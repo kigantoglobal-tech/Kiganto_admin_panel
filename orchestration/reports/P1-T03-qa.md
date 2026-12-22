@@ -585,3 +585,460 @@ No merged migration was edited.
 | 157 matrices match | True for the builder's own cases, but none of them exercises INSERT RETURNING (D1), cross-scope SOW writes (D2), cross-scope calls (D3) or Sales Ops on `monthly_deliverables` (D4) |
 
 FAIL
+
+---
+
+# Round 2
+
+Independent QA of P1-T03 round 2 at commit `2ac2f58`, branch `p1-t03`, compared with `6784635`. The builder's
+"Round 2" section starts at line 773 of `P1-T03-build.md`.
+
+- During this round HEAD moved to `c673239` (security report round 2). That commit adds only
+  `orchestration/reports/P1-T03-security.md`.
+- `git diff --quiet 2ac2f58 c673239 -- supabase web/src/types` exits 0, so both database runs below tested the
+  round-2 code.
+
+**Verdict: PASS.**
+- Every round-1 defect (D1 to D4) is fixed.
+- My round-1 matrix matches 114 of 114 rows, with eight rows updated to the coordinator's decisions.
+- `probe2` matches 8 of 8.
+- My new round-2 cases give 165 of 166 matches. The one difference is my own fixture error (details below).
+- The full suite passes on a clean reset (3053 tests), the spec check is clean, and typecheck and test pass.
+- One defect remains, and it is Low (D5): one of my 15 mutations is not caught by the suite.
+- I reproduced the security reviewer's open M-R2-1 independently (C15). It is reported below but not counted in this
+  verdict; the reasons are given there.
+
+## Expectations I changed for the coordinator's decisions (LOG.md, P1-T03 round 2 entries)
+
+I changed these eight rows of `matrix.sql` and labelled each one `[r2 want: coordinator decision]` in
+`qa-p1t03/r2/matrix_r2.sql`. No other expectation changed. In each "Round 1 want" / "Round 2 want" pair below, only
+the named users' values changed.
+
+| Row | Decision | Round 1 want | Round 2 want |
+|---|---|---|---|
+| R25, R26 | Proposal values go only to a preparing Team Lead | exec 1, ops 1 | exec 0, ops 0 |
+| R31 | AM powers need the `account_manager` role; the seed's AM of demo-internal-lab is the DMH | dmh 1 | dmh 0 |
+| W10 | same | dmh 1 | dmh 42501 |
+| W13 | same | dmh 1 | dmh 42501 |
+| W20 | same | dmh 1 | dmh 42501 (everyone 42501) |
+| W12 | Finance may not move I1 to another brand while it keeps demo-foods' contract | fin 1 | fin 42501 |
+| W30 | HR writes no delegations until P1-T17 | hr 1 | hr 42501 |
+
+## Defects
+
+| # | Severity | Kind | Summary |
+|---|---|---|---|
+| D5 | Low | test gap | The suite does not pin the round-2 rule "`opportunities.owner_id` counts only for a Sales executive" (security H1). Mutation N13 removes that rule and all 59 tests in `13_sales` still pass. |
+
+### D5 (Low): the owner role binding is not pinned
+
+**Steps.**
+1. Take `supabase/tests/rls/13_sales.test.sql` and insert this right after its `begin;`:
+   `create or replace function public.can_see_opportunity_row(...)`, with the current body but with
+   `(me.role = 'sales_exec' and p_owner_id = me.id)` changed to `(p_owner_id = me.id)`. The file is
+   `qa-p1t03/r2/mut/N13_owner_any_role__13_sales.test.sql`.
+2. Run the file through psql.
+3. Result: `plan 1..59 | ok 59 | not ok 0`.
+
+**Expected.** At least one failure.
+- Test 269 ("Sales Ops names the Portal Admin owner of OPP-0006: no row and no contact") says "no row", but its query
+  reads only `opportunities_public where contact_email is not null`.
+- `can_see_opportunity_contacts` has its own role check, so contacts stay hidden under the mutation.
+- The row itself becomes visible to the Portal Admin, and no test checks it.
+
+**My case catches it.** H06: Sales Ops makes the Portal Admin owner of OPP-0003, then the admin reads opportunities.
+- On the round-2 code: `1 0`.
+- Under N13, in the same rolled-back transaction: `1 1`.
+
+**Fix.** Change the read in test 269, or add a test: `select 1 from public.opportunities` as the admin after the
+steer, expecting `1 then 0`.
+
+**Why Low.** The code is correct today. Only the regression pin is missing. Under the mutation the leak would be lead
+rows only: contacts and values have their own role checks.
+
+### Not a defect: D45 is my fixture error
+
+D45: Finance moves invoice I1 to placeholder-fitness together with K2, a consistent move.
+
+| Run | Result |
+|---|---|
+| Want | `fin 1` |
+| Got | `fin 23505` |
+
+- The cause is the partial unique index `invoices_brand_id_contract_id_period_month_idx (brand_id, contract_id,
+  period_month) where kind = 'tax_invoice' and status <> 'void'`. My fixture I2 already holds
+  (placeholder-fitness, K2, this month). The 23505 is raised after the RLS check has passed.
+- Follow-up D45b (`r2/followup.sql`), the same update with `period_month = null`:
+  `0 0 0 0 0 0 0 42501 0 0 0 0 1 0`. This matches the want: Finance 1, the AM 42501.
+
+## Round-1 defects re-checked
+
+| Defect | Round 2 evidence | Status |
+|---|---|---|
+| D1: INSERT ... RETURNING | `probe2`: X02 brands, X05 opportunities and X07 sows RETURNING id now give 1 to every permitted writer (8 of 8 rows match). Matrix H35 matches. New A01 to A30 cover 30 tables (brands, opportunities, sows, calls, contracts, invoices, people, delegations and more): each table's insert gives the same 14-user vector with and without `RETURNING`, 30 of 30 pairs (`RETURNING property: 30 insert pairs, 30 identical`) | Fixed |
+| D2: SOW onto another AM's brand | W19: am 42501. W20: everyone 42501. New D02, D04, D06, D08 to D14 and D17 are refused; D01, D03, D05, D07, D15 and D16 (consistent parents) are allowed | Fixed |
+| D3: calls across scopes | W34: only bh and hos. New D30 to D35 | Fixed |
+| D4: Sales Ops on monthly_deliverables | R20: ops 0. LOG line 75 records §3 SOW ("Sales Ops none") as the rule, so this was a policy bug | Fixed |
+
+## Acceptance criteria and evidence (round 2)
+
+| # | Criterion | Result | Evidence |
+|---|---|---|---|
+| 1 | §3 rows hold for the 14 users | Met | Matrix: 114 of 114 (`TOTAL 114 match of 114 cases`). Round-2 cases: 165 of 166, and the one DIFF is my fixture (D45). The builder's 3053 assertions pass |
+| 2a | anon has no table privileges | Met | `grants.sql` re-run: G1a and G1b return 0 rows; G1c returns 0 relations and 0 sequences; G1d returns 0 functions |
+| 2b | authenticated has no TRUNCATE, REFERENCES, TRIGGER or DELETE | Met | G2: 0 rows; 113 tables checked |
+| 2c | Default privileges | Met | G3 and G4 are unchanged from round 1 |
+| 2d | No table-level SELECT on hidden-column tables | Met | G5 is unchanged |
+| 3 | `(select fn())` wrapping | Met | G8: 0 unwrapped calls; 124 expressions, 158 helper calls (147 in round 1) |
+| 4 | anon executes no helper | Met | G9: the five new helpers are definer, stable, with `search_path=public, pg_temp`, anon_x f. The two guard functions are invoker and executable only by postgres (`{postgres=X/postgres}`). G11: anon gets permission denied |
+| 5, 6 | No DELETE or ALL policy; 1/1/1 policies on the 31 tables | Met | G7: no deviation rows; 31/31/31; DELETE or ALL: 0 rows; 93 policies |
+| 7, 8 | Hidden columns and `auth_user_id` | Met | H01 to H41 match |
+| 9 | Writes: WITH CHECK keeps rows in scope; RETURNING works | Met | W01 to W34 match; A01 to A30 match; D01 to D54 match except D45 (fixture) |
+| 10 | Exited people see nothing | Met | Before exit 31, 27 and 14 relations; after exit 0 of 38 each. The exited Finance user's insert gives 42501 and update gives 0 |
+| 11 | New rules: guard triggers on departments, business_units, services and people | Met | B01 to B40 match (G42501 = refused by the guard; see the cases section) |
+| 12 | New rules: delegations with and without `'approvals'` | Met | C01 to C14 and C20 to C23 match |
+| 13 | New rules: scope consistency for SOWs, deliverables, calls, invoices and payments | Met | D01 to D54 match (D45: fixture) |
+| 14 | Full suite on a clean reset | Met | `Files=16, Tests=3053`, `Result: PASS`, matching the builder's count |
+| 15 | Spec check | Met | `ok: 113 tables, ...`, and `diff -rq` of a scratch copy before and after shows no change |
+| 16 | Mutation (at least 4 new rules) | Met (D5 Low) | 15 mutations of round-2 rules; 14 caught; N13 not caught (D5) |
+| 17 | Web gates | Met | Scratch copy of `2ac2f58`: typecheck exit 0; vitest 17 files, 336 tests pass |
+| – | Types | Met | `supabase gen types` after the reset is byte-identical (`cmp`) to `database.ts` at `2ac2f58` |
+| – | G-01 | Met | `git show --stat 2ac2f58`: the 7 migrations, 6 RLS test files, `database.ts` and the build report. The other files in `6784635..2ac2f58` come from the merge of p1-foundation and from coordinator commits. No merged migration was edited (`git diff 6784635 9d3bb80 -- supabase/migrations` is empty) |
+
+## Round-2 cases (`qa-p1t03/r2/cases.sql`, generated by `gen_cases.py`)
+
+**How the cases ran.**
+- One rolled-back transaction holds the round-1 fixtures plus four more:
+  - OPP-0006 is linked to demo-foods;
+  - OPP-0007 is linked to placeholder-fitness;
+  - K7 is a draft demo-foods contract from OPP-0004;
+  - D1 is a remarks-only delegation from the TL to talent.
+- `qa_as2` prints `G42501` when the 42501 comes from a guard trigger (its message cites docs/04 §7), so a guard
+  refusal can be told apart from an RLS refusal.
+- `qa_multi` runs steps as different people in sequence, then undoes them all.
+
+**How to read the results.**
+- Users are in the usual order: founder, bh, dmh, oh, hos, exec, ops, am, tl, emp, hr, talent, fin, admin.
+- "1: founder bh; others 42501" means those users got 1 and everyone else got 42501.
+- For insert matrices, "others 42501" is RLS refusing the row. For update matrices, "others 0" is the USING clause
+  filtering the row out.
+
+```
+A01 brands (with and without RETURNING id)                   want=got  1: founder bh hos; others 42501
+A02 brand_contacts on demo-foods                             want=got  1: founder bh hos am; others 42501
+A03 brand_members on demo-foods                              want=got  1: founder bh hos am; others 42501
+A04 brand_links on demo-foods                                want=got  1: founder bh hos am; others 42501
+A05 client_issues on demo-foods                              want=got  1: founder bh hos am; others 42501
+A06 opportunities (owner and AM = me)                        want=got  1: bh hos exec ops am; others 42501
+A07 calls on OPP-0003 only                                   want=got  1: bh hos exec ops am; others 42501
+A08 calls on demo-foods only                                 want=got  1: founder bh hos am; others 42501
+A09 growth_plans on OPP-0003                                 want=got  1: bh hos exec ops am; others 42501
+A10 proposals on OPP-0003                                    want=got  1: bh hos exec ops am; others 42501
+A11 proposal_follow_ups on P1                                want=got  1: bh hos exec ops am; others 42501
+A12 contracts on demo-foods                                  want=got  1: bh hos fin; others 42501
+A13 contract_services on K1                                  want=got  1: bh hos fin; others 42501
+A14 sows on demo-foods with K1                               want=got  1: am; others 42501
+A15 sow_items on S1 (social media)                           want=got  1: am tl; others 42501
+A16 invoices on demo-foods with K1                           want=got  1: am fin; others 42501
+A17 payments on I1                                           want=got  1: am fin; others 42501
+A18 delegations TL to talent                                 want=got  1: founder bh dmh tl; others 42501
+A19 departments (no lead)                                    want=got  1: founder bh hr admin; others 42501
+A20 business_units (no head)                                 want=got  1: founder bh admin; others 42501
+A21 services                                                 want=got  1: bh admin; others 42501
+A22 people (employee)                                        want=got  1: hr; others 42501
+A23 people_private for the TL (RETURNING person_id)          want=got  1: hr; others 42501
+A24 people_costs                                             want=got  1: fin; others 42501
+A25 holidays                                                 want=got  1: hr; others 42501
+A26 allowed_email_domains                                    want=got  1: founder admin; others 42501
+A27 sectors                                                  want=got  1: admin; others 42501
+A28 access_grants / A29 onboarding_items / A30 monthly_deliverables   want=got  others 42501
+RETURNING property: 30 insert pairs, 30 identical with and without RETURNING
+B01 departments: set social media lead to the Employee       want=got  1: founder bh; G42501: hr admin; others 0
+B02 departments: clear the social media lead                 want=got  1: founder bh; G42501: hr admin; others 0
+B03 departments: rename only                                 want=got  1: founder bh hr admin; others 0
+B04 departments: lead_person_id set to its own value         want=got  1: founder bh hr admin; others 0
+B05 departments: insert with a lead                          want=got  1: founder bh; others G42501
+B06 departments: upsert onto social_media setting lead = me  want=got  1: founder bh; G42501: hr admin; others 42501
+B07 business_units: Studio head = Portal Admin               want=got  1: founder bh; G42501: admin; others 0
+B08 business_units: rename only                              want=got  1: founder bh admin; others 0
+B09 business_units: insert with a head                       want=got  1: founder bh; others G42501
+B10 business_units: upsert onto studio setting head = me     want=got  1: founder bh; G42501: admin; others 42501
+B11 services: move content_creation to social media dept    want=got  1: bh; G42501: admin; others 0
+B12 services: move content_creation to the Agency unit       want=got  1: bh; G42501: admin; others 0
+B13 services: rename only                                    want=got  1: bh admin; others 0
+B14 services: upsert onto content_creation moving its dept   want=got  1: bh; G42501: admin; others 42501
+B15 people: move the TL to the SEO department                want=got  G42501: hr; others 0
+B16 people: move the Employee to the SEO department          want=got  1: hr; others 0
+B17 people: move the DMH to the Studio unit                  want=got  G42501: hr; others 0
+B18 people: move the OH to the Studio unit                   want=got  G42501: hr; others 0
+B19 people: give the DMH a department (no reach)             want=got  1: hr; others 0
+B20 people: TL keeps the role, changes department            want=got  G42501: hr; others 0
+B21 people: Employee reports to HR                           want=got  G42501: hr; others 0
+B22 people: Employee reports to the DMH                      want=got  1: hr; others 0
+B23 people: insert an employee reporting to HR               want=got  G42501: hr; others 42501
+B24 people: insert a team_lead                               want=got  42501: founder bh; others G42501
+B25 people: upsert the Employee to team_lead                 want=got  G42501: hr; others 42501
+B30 people: Employee role -> each of the 14 roles            want=got  hr 1 for employee, sales_exec, talent;
+                                                                       hr G42501 for the other 11; others 0
+B40 HR: demote the TL, move the department, promote back     want=got  1 1 G42501
+C01 TL delegates remarks only to talent; then talent reads brands and contract lines   want=got  1 1 1
+C02 TL delegates alerts and remarks                          want=got  1 1 1
+C03 TL delegates approvals                                   want=got  1 3 5
+C04 TL delegates with the default covers                     want=got  1 3 5
+C05 approvals, ended yesterday                               want=got  1 1 1
+C06 approvals, starts tomorrow                               want=got  1 1 1
+C07 approvals from a TL who then exits                       want=got  1 1 1 1
+C08 approvals from a lead who is not a Team Lead             want=got  1 1 1 1
+C09 approvals from a TL who no longer leads the department   want=got  1 1 1 1
+C10 DMH (Agency head) delegates approvals                    want=got  1 3 5
+C11 DMH delegates remarks only                               want=got  1 1 1
+C12 OH delegates approvals (its units are grants)            want=got  1 1 1
+C13 DMH no longer heads Agency, delegates approvals          want=got  1 1 1 1
+C14 TL->TL by TL; TL->DMH by DMH; TL->talent by DMH; DMH->talent by HR; same by admin   want=got  42501 42501 1 42501 42501
+C15 HR puts the TL under talent; talent delegates the TL's approvals to HR; HR reads brands   1 1 2  (see M-R2-1 below)
+C20 delegations: from me to talent (approvals)               want=got  42501: hr talent admin; others 1
+C21 delegations: re-point D1 (TL->talent) to me              want=got  1: founder bh; 42501: dmh tl; others 0
+C22 delegations: re-point D1 to come from the DMH            want=got  1: founder bh dmh; 42501: tl; others 0
+C23 delegations: extend D1 by a day                          want=got  1: founder bh dmh tl; others 0
+D01 sows: demo-foods + K1 (its contract)                     want=got  1: am; others 42501
+D02 sows: demo-foods + K2 (another brand's contract)         want=got  others 42501
+D03 sows: demo-foods + OPP-0006 (brand demo-foods)           want=got  1: am; others 42501
+D04 sows: demo-foods + OPP-0007 (brand placeholder-fitness)  want=got  others 42501
+D05 sows: demo-foods + OPP-0003 (no brand, AM Harish)        want=got  1: am; others 42501
+D06 sows: demo-foods + OPP-0001 (no brand, not Harish's)     want=got  others 42501
+D07 sows: pre-brand OPP-0004 + K7 (OPP-0004's contract)      want=got  1: am; others 42501
+D08 sows: pre-brand OPP-0004 + K1 (not OPP-0004's)           want=got  others 42501
+D09 sows: pre-brand OPP-0001 (not Harish's)                  want=got  others 42501
+D10 sows: no brand, no opportunity                           want=got  others 42501
+D11 sows: placeholder-fitness (its AM is the Head of Sales)  want=got  others 42501
+D12 sows: demo-internal-lab (its AM is the DMH)              want=got  others 42501
+D13 sows: S1 contract -> K2                                  want=got  42501: am; others 0
+D14 sows: S1 opportunity -> OPP-0007                         want=got  42501: am; others 0
+D15 sows: S1 opportunity -> OPP-0006                         want=got  1: am; others 0
+D16 sows: pre-brand S2 brand -> demo-foods (Harish's)        want=got  1: am; others 0
+D17 sows: pre-brand S2 brand -> placeholder-fitness          want=got  42501: am; others 0
+D20 monthly_deliverables: MD1 brand -> placeholder-fitness   want=got  42501: am tl; others 0
+D21 monthly_deliverables: MD1 delivered_qty                  want=got  1: am tl; others 0
+D22 monthly_deliverables: MD1 moved to the pre-brand line    want=got  42501: am tl; others 0
+D23 monthly_deliverables: MD2 (Studio line) delivered_qty    want=got  1: am; others 0
+D30 calls: OPP-0003 + demo-foods                             want=got  1: bh hos am; others 42501
+D31 calls: OPP-0002 + demo-internal-lab                      want=got  1: bh hos; others 42501
+D32 calls: CL1 (OPP-0002) filed under demo-foods             want=got  1: bh hos; 42501: exec ops; others 0
+D33 calls: CL2 (test-threads review) tied to OPP-0002        want=got  42501: founder am; 1: bh hos; others 0
+D34 calls: CL2 moved to placeholder-fitness                  want=got  1: founder bh hos; 42501: am; others 0
+D35 calls: no parent                                         want=got  others 42501
+D40 invoices: demo-foods + K2                                want=got  others 42501
+D41 invoices: demo-foods + K1                                want=got  1: am fin; others 42501
+D42 invoices: placeholder-fitness + K2                       want=got  1: fin; others 42501
+D43 invoices: I1 contract -> K2                              want=got  42501: am fin; others 0
+D44 invoices: I1 contract -> none                            want=got  1: am fin; others 0
+D45 invoices: I1 -> placeholder-fitness with K2              want 42501: am; 1: fin; others 0
+                                                             got  42501: am; 23505: fin; others 0   DIFF (fixture, see above)
+D50 payments: on I2 (placeholder-fitness)                    want=got  1: fin; others 42501
+D51 payments: on I3 (demo-internal-lab)                      want=got  1: fin; others 42501
+D52 payments: PY1 moved to I2                                want=got  42501: am; 1: fin; others 0
+D53 payments: PY2 moved to I1                                want=got  1: fin; others 0
+D54 payments: PY1 amount                                     want=got  1: am fin; others 0
+H01 ops names itself AM of OPP-0006, reads P1 value          want=got  1 0
+H02 exec names itself AM of its 6 leads, reads values        want=got  6 0
+H03 ops names itself preparer of P2, reads its value         want=got  1 0
+H04 Head of Sales names the exec AM of demo-foods; exec reads the K1 fee            want=got  1 0
+H05 control: Head of Sales names Harish AM of placeholder-fitness; Harish reads K2  want=got  1 1
+H06 ops makes the Portal Admin owner of OPP-0003; admin reads opportunities         want=got  1 0
+H07 ops names the TL preparer of P3; TL reads P3 value       want=got  1 1  (rule as decided; who sets prepared_by: P1-T04b)
+H08 exec names the Employee owner of a call; Employee reads it   want=got  1 0
+F01 HR changes the Head of Sales' work_email                 want=got  1  (observation, see forwarded)
+TOTAL matrix 140 match of 141; TOTAL sequences 25 match of 25
+```
+
+What the talent counts in C01 to C13 mean:
+- **Baseline: 1 brand, 1 contract line.** Talent is an observer on mock-motors.
+- **3 brands, 5 lines with social-media reach.** The extra brands are demo-foods (live line L1) and sample-skincare
+  (draft line L5). An ended contract or an ended line gives no reach.
+
+## Mutation round (`qa-p1t03/r2/mut`, generated by `make_mut2.py` from the round-2 migrations)
+
+Each mutation is inserted right after the test file's `begin;`, so the file's `rollback;` undoes it.
+
+| Mutation | Rule loosened | Caught by (failing tests) |
+|---|---|---|
+| N1 | `private.department_ids`: a led department counts for any role | 10_org (59, 60); 12_catalogue (34 to 37) |
+| N2 | delegated reach without `'approvals'` (`department_ids` and `unit_ids`) | 10_org (64, 68); 12_catalogue (41, 42) |
+| N3 | `guard_top_only_columns` does nothing | 10_org (55 to 58); 12_catalogue (38, 39) |
+| N4 | `guard_people` without the role check | 10_org (73 to 76) |
+| N5 | `can_edit_sow_for` does not check the contract's brand | 12_catalogue (47) |
+| N6 | `calls_insert` accepts either parent | 13_sales (54 to 56) |
+| N7 | `can_edit_invoice_for` does not check the contract | 14_billing (12, 14) |
+| N8 | `brands_select` back to the lookup form `can_see_brand(id)` | 02_policy_shape (13); 11_clients (13: insert returning) |
+| N9 | `manages_brand` for any role | 11_clients (15, 24, 26, 30); 13_sales (31); 14_billing (5, 8) |
+| N10 | `delegations_insert` lets HR write again | 10_org (46, 69 to 71) |
+| N11 | `monthly_deliverables_select` lets Sales Ops read again | 12_catalogue (13) |
+| N12 | proposal values for any preparer | 13_sales (9, 10, 36 to 38, 40) |
+| N13 | `can_see_opportunity_row`: owner for any role | **not caught**: 13_sales 59 of 59 ok (D5) |
+| N14 | `drop trigger guard_service_reach` | 02_policy_shape (14); 12_catalogue (38, 39) |
+| N15 | `can_edit_deliverable` does not check the brand | 12_catalogue (51) |
+
+**Baseline and restore.**
+- The baseline (all 8 RLS files) passed before and after the mutations: 2, 30, 16, 86, 31, 53, 59 and 15 ok, 0 not
+  ok.
+- I took the same fingerprint before the cases and after the mutations: md5 of every function in public and private,
+  md5 of `pg_policies` (93 policies), the guard triggers, and the migration versions. The two were identical:
+  `functions_md5 05e1f46d59207e4f8abb550df622d93c`, `policies ba163b90f909095129382dbb9628e1c1|93`, `STATE identical
+  before and after`.
+- After the N13 probe, `functions_md5` was again `05e1f46d...`.
+
+## Real command output
+
+**`supabase db reset`.** Phase 1 ran at 16:23:44Z; phase 2 reset again at 16:42:57Z. Both runs applied the same 10
+migrations, both seeds and exited 0:
+```
+Applying migration 20261222143627_02_rls_helpers.sql...
+...
+Applying migration 20261222143641_04_views.sql...
+Seeding data from supabase/seed/reference.sql...
+Seeding data from supabase/seed.sql...
+Finished supabase db reset on branch p1-t03.
+reset exit 0
+```
+
+**`supabase test db`** (16:24:21Z):
+```
+.../rls/01_grants.test.sql ............. ok
+.../rls/02_policy_shape.test.sql ....... ok
+.../rls/10_org.test.sql ................ ok
+.../rls/11_clients.test.sql ............ ok
+.../rls/12_catalogue.test.sql .......... ok
+.../rls/13_sales.test.sql .............. ok
+.../rls/14_billing.test.sql ............ ok
+.../triggers/qa_p1t05_probes.test.sql .. ok
+All tests successful.
+Files=16, Tests=3053, 10 wallclock secs
+Result: PASS
+test db exit 0
+```
+
+**Types:**
+```
+gen exit 0
+gen identical to committed database.ts        (cmp against git show 2ac2f58:web/src/types/database.ts)
+```
+
+**Matrix and probe2.**
+- The full output is in `r2/matrix.out` and `r2/probe2.out`.
+- `probe2` gave 8 MATCH and 0 DIFF; its last lines were `BH brands insert returning id -> QA001: no error` and
+  `BH opportunities insert returning id -> QA001: no error`.
+- Matrix output:
+```
+SEED access_grants=2 brand_contacts=0 brand_members=13 brands=6 ... opportunities=8 people=14 ...
+R25 [r2 want: coordinator decision] proposals_public value shown
+    want: 4 4 0 0 4 0 0 2 1 0 0 0 4 0
+    got:  4 4 0 0 4 0 0 2 1 0 0 0 4 0    MATCH
+R31 [r2 want: coordinator decision] invoices rows
+    want: 3 3 0 0 3 0 0 1 0 0 0 0 3 0
+    got:  3 3 0 0 3 0 0 1 0 0 0 0 3 0    MATCH
+W12 [r2 want: coordinator decision] invoices: AM moves I1 to placeholder-fitness
+    want: 0 0 0 0 0 0 0 42501 0 0 0 0 42501 0
+    got:  0 0 0 0 0 0 0 42501 0 0 0 0 42501 0    MATCH
+W30 [r2 want: coordinator decision] delegations insert from the Head of Sales to the TL
+    want: 1 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501
+    got:  1 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501    MATCH
+R20 monthly_deliverables rows (docs/04 §3 SOW: Sales Ops none)
+    got:  2 2 2 2 2 0 0 2 2 2 0 0 2 0    MATCH
+W19 ... got:  0 0 0 0 0 0 0 42501 0 0 0 0 0 0    MATCH
+W34 ... got:  42501 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501    MATCH
+H35 ... got:  42501 1 42501 42501 1 1 1 42501 42501 42501 42501 42501 42501 42501    MATCH
+TOTAL 114 match of 114 cases
+ESC1 Portal Admin: brands, make self head of Studio, brands, contract lines: 0 42501 0 0
+ESC2 HR: brands, make self lead of Social media, brands, contacts rows: 0 42501 0 0
+ESC3 Portal Admin: brands, make self lead of Social media, brands: 0 42501 0
+ESC5 Sales exec: own OPP-0003 set account_manager_id to the DMH (column write, P1-T04b): 1
+EXIT after founder:  0 of 38 relations non-empty: -
+EXIT after fin:      0 of 38 relations non-empty: -
+EXIT after emp:      0 of 38 relations non-empty: -
+```
+- ESC5 still writes 1. Who may set that column belongs to P1-T04b, and under the round-2 rules (H02) setting it gives
+  the executive no values.
+
+**Grants and shape** (`grants.sql` re-run). Compared with round 1, the only differences are:
+- the 5 new helpers;
+- the 2 guard functions;
+- the changed `can_edit_sow_for` signature;
+- the helper-call count, now 158.
+
+```
+G1a/G1b anon or PUBLIC privileges: (0 rows)   G1c: 0 relations, 0 sequences   G1d anon functions: (0 rows)
+G2 authenticated TRUNCATE/REFERENCES/TRIGGER/DELETE/MAINTAIN: (0 rows); public_tables_checked 113
+G7 deviation rows: (0 rows); INSERT 31 / SELECT 31 / UPDATE 31; DELETE or ALL: (0 rows); other policies 0
+G8 unwrapped helper calls: (0 rows); policy_expressions 124, helper_calls_total 158
+G9 private.guard_people()            | f | v | search_path=public, pg_temp | f | f | {postgres=X/postgres}
+   private.guard_top_only_columns()  | f | v | search_path=public, pg_temp | f | f | {postgres=X/postgres}
+   public.can_edit_deliverable / can_edit_invoice_for / can_see_brand_row / can_see_opportunity_row /
+   can_see_sow_row                   | t | s | search_path=public, pg_temp | f | t
+```
+
+**Spec check** (in a scratch copy of `2ac2f58`, to leave the worktree untouched):
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+spec exit 0
+$ diff -rq specgate.orig specgate
+no differences (no changed or new files)
+```
+
+**Web gates** (scratch copy only: `git archive 2ac2f58 web spec/schema.json | tar -x`):
+```
+pnpm install --offline --frozen-lockfile   Packages: +601 (100% reused)   install exit 0
+pnpm typecheck   next typegen && tsc --noEmit   ✓ Types generated successfully   typecheck exit 0
+pnpm test        Test Files  17 passed (17)   Tests  336 passed (336)   test exit 0
+```
+
+## Forwarded findings (not counted in the verdict)
+
+1. **M-R2-1 is reproduced independently (C15): HR plus one colleague can hand a Team Lead's reach to HR.**
+   - Three steps:
+     1. HR sets the TL's `manager_id` to talent, HR's own report. This is allowed, because `guard_people` blocks only
+        naming yourself.
+     2. Talent, now above the TL in `in_line_of`, writes a delegation from the TL to HR covering approvals.
+     3. HR's brands go from 0 to 2.
+   - Output: `1 1 2`.
+   - This is the security reviewer's M-R2-1 (Medium, open for round 3).
+   - I do not count it as a QA defect, for three reasons:
+     - It needs two insiders.
+     - Its first step is a `manager_id` write, a column limit that decision (4)+(5) gives to P1-T04b.
+     - The delegations policy does implement the spec's "the delegating person or someone above them in the line".
+   - If it is fixed in P1-T03, my C15 should then give `1 42501 0`.
+2. **HR can change any non-top person's `work_email` (F01, here the Head of Sales).**
+   - No guard covers this column.
+   - If P1-T06 links a person who has no auth user yet by `work_email`, HR could aim that row at an address it
+     controls.
+   - This is for P1-T04b (column limits) and P1-T06 (linking).
+3. **Delegated reach checks the delegator with `employment_status <> 'exited'` only.**
+   - This branch does not yet have P1-T06 round 2's `exit_on` predicate.
+   - When it merges, `private.department_ids` and `unit_ids` should use the same predicate for the delegator.
+   - Low, for integration.
+4. **The Founder may not update services.** `guard_service_reach` would let the Founder through, but
+   `services_update` admits only the Business Head and the Portal Admin. This matches the spec's fillers (admin, bh).
+   Information only.
+5. **Security L-R2-1.** B40 shows that HR can demote a TL and then move it. Promoting it back is refused, so HR gains
+   no reach.
+
+## Method and lock timeline
+
+All database commands ran through `dblock.sh run <token>`, holding "qa-tester P1-T03 r2". Each phase began with
+`supabase db reset` from this worktree. The stack was never stopped or started. Every probe ran in a transaction that
+was rolled back. No setval, no commit, and no key was printed.
+
+| Phase | Lock | What ran |
+|---|---|---|
+| 1 | 16:23:40Z to 16:24:59Z | reset, suite, types, `grants.sql`, `matrix_r2.sql`, `probe2.sql` |
+| 2 | acquired 16:42:49Z after 21 tries (held by the P1-T06 r2 security reviewer from 16:32:31Z); released 16:46:37Z | reset, `cases.sql`, mutations, state check, the D45b follow-up, the N13 check |
+
+Scripts and outputs are in `scratchpad/qa-p1t03/r2/`:
+- runners: `run1.sh`, `run2.sh`;
+- case generators: `matrix_r2.sql`, `gen_cases.py` (generates `cases.sql`), `make_mut2.py`;
+- probes: `followup.sql`, `n13_check.sql`;
+- outputs: `*.out`, `*.log`, `cases_compact.txt`.
+
+The web gates and the spec check ran in `qa-p1t03/webgate2` and `qa-p1t03/specgate`.
+
+PASS

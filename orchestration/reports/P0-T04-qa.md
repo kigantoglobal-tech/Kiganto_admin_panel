@@ -444,3 +444,355 @@ Production licences (`pnpm -C web licenses list --prod`): MIT 209, ISC 12, Apach
 6. **No `web/AGENTS.md` rewrite.** No run in this session rewrote `web/AGENTS.md`.
 
 FAIL
+
+---
+
+# P0-T04 QA report, round 2
+
+Tester: qa-tester (independent). Date: 2026-12-22. Change under test: `b78e954..e9a38af`, a single commit: `e9a38af Round 2 for P0-T03 and P0-T04, guard rails, review reports`.
+Environment: as in round 1. Windows 10 Pro 19045, Git for Windows 2.56.1, Node v26.15.1, pnpm 12.30.1, Python 3.12.10.
+
+How I tested:
+
+- **Main working tree** (`C:\Users\ADMIN\Downloads\admin_panel`):
+  - `HEAD` = `e9a38af`.
+  - `git status --short` is clean apart from two untracked reports that other tasks own (`orchestration/reports/P0-T02-qa.md`, `P0-T05-qa.md`). I did not touch them.
+- **Fresh clone with Windows defaults** in my scratchpad: `git -c core.autocrlf=true clone`, then `git checkout e9a38af`. I deleted it when I was done.
+- **What I left alone:** I did not touch Docker, `supabase/` in the working tree, or `admin_panel-p1`. I read no `.env` file other than `web/.env.example`.
+- **What I wrote:** I changed no tracked file. I only appended this section.
+
+## R2.1 Write paths (G-01)
+
+```
+$ git diff --name-only b78e954 e9a38af -- web
+web/.env.example
+web/README.md
+
+$ git diff --name-only 95e9f2d e9a38af -- web
+web/.env.example
+web/README.md
+
+$ git diff b78e954 e9a38af -- web
+--- a/web/.env.example
++++ b/web/.env.example
+-# Only the publishable (anon) key belongs here; the service_role key never goes in web/ (G-05).
++# Only the publishable (anon) key belongs here. The secret service role key never goes in web/ (G-05).
+--- a/web/README.md
++++ b/web/README.md
+-Copy `.env.example` to `.env.local` and fill it in from `supabase status`. Never put the `service_role` key in this folder.
++Copy `.env.example` to `.env.local` and fill it in from `supabase status`. Never put the secret service role key in this folder (CLAUDE.md G-05).
+```
+
+Under `web/`, only these two prose lines changed.
+
+The rest of `e9a38af` touches files outside `web/`:
+
+- the root `.gitattributes`, added by the architect. LOG.md line 38 records it ("root .gitattributes (eol=lf) added by the architect").
+- `orchestration/reports/P0-T04-build.md`.
+- `FILE_STRUCTURE.md`. It now lists `.gitattributes`, `pnpm-workspace.yaml`, `eslint.config.mjs` and `vitest.config.mts`, and says there is no PostCSS config. That closes round-1 observation 1.
+- P0-T03 and guard-rail files, which are not part of this task.
+
+Result: **pass**.
+
+## R2.2 Defect 1 (`service_role` grep gate): FIXED
+
+```
+$ git grep -nE "service_role|SUPABASE_SERVICE_ROLE" -- web          (.claude/commands/verify.md step 5)
+exit: 1        (no output)
+
+$ git grep -nE "service_role|SUPABASE_SERVICE_ROLE" e9a38af -- web
+exit: 1        (no output)
+
+$ git grep -nE "service_role|sk_live|EAAG|ya29\.|AIza|-----BEGIN|sbp_" e9a38af -- web       (round-1 brief grep)
+exit: 1        (no output)
+
+$ git grep -nE 'SERVICE_ROLE|sb_secret_|c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG' e9a38af -- web   (CI guard, ci.yml line 66)
+exit: 1        (no output)
+
+$ git grep -niE "service.?role" e9a38af -- web       (my own probe: the prose is still there, without the literal token)
+e9a38af:web/.env.example:3:# Only the publishable (anon) key belongs here. The secret service role key never goes in web/ (G-05).
+e9a38af:web/README.md:15:Copy `.env.example` to `.env.local` and fill it in from `supabase status`. Never put the secret service role key in this folder (CLAUDE.md G-05).
+exit: 0
+```
+
+`verify.md` step 5 now returns nothing. The two warnings are still in the prose, but without the literal token. `web/.env.example` is still tracked and holds names only:
+
+```
+NEXT_PUBLIC_SUPABASE_URL=
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=
+```
+
+`web/.gitignore:34 .env*` still ignores `web/.env.local` and `web/.env`.
+
+## R2.3 Defect 2 (format check on a fresh Windows clone): FIXED
+
+The root `.gitattributes`, checked with `cat -A`: LF only, 11 lines.
+
+```
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.jpg binary
+*.woff2 binary
+*.csv -text
+docs/sources/** -text
+```
+
+The file also has three comment lines. Every text file in the index is LF, so adding the file needs no renormalisation:
+
+```
+$ git ls-files --eol | awk '{print $1, $3}' | sort | uniq -c        (main repository, 123 tracked files)
+     43 i/crlf attr/-text          (41 templates/import/*.csv + 2 docs/sources/*.txt)
+      1 i/lf attr/-text            (docs/sources/README.md)
+     77 i/lf attr/text=auto
+      2 i/-text attr/-text         (orchestration/reports/P0-T04/home.png, web/src/app/favicon.ico)
+```
+
+Fresh clone:
+
+```
+$ git -c core.autocrlf=true clone C:/Users/ADMIN/Downloads/admin_panel p0t04-r2
+Cloning into 'p0t04-r2'...
+done.
+exit: 0
+$ git checkout e9a38af
+HEAD is now at e9a38af Round 2 for P0-T03 and P0-T04, guard rails, review reports
+exit: 0
+$ git config --show-origin --get-all core.autocrlf
+file:C:/Program Files/Git/etc/gitconfig	true
+$ git status --short
+(empty)
+
+$ git ls-files --eol | awk '{print $1, $2, $3}' | sort | uniq -c
+     43 i/crlf w/crlf attr/-text
+      1 i/lf w/lf attr/-text
+     77 i/lf w/lf attr/text=auto
+      2 i/-text w/-text attr/-text
+
+$ git ls-files --eol -- web
+i/lf    w/lf    attr/text=auto eol=lf 	web/.env.example
+...     (all 23 text files in web/: i/lf w/lf attr/text=auto eol=lf)
+i/-text w/-text attr/-text            	web/src/app/favicon.ico
+```
+
+In round 1 the clone had `w/crlf`. Now every text file is checked out with LF, although `core.autocrlf=true` comes from the system config.
+
+**Byte identity.** For every tracked file, I compared `git hash-object --no-filters <file>` with `git rev-parse HEAD:<file>`:
+
+```
+files whose working bytes differ from the committed blob: (none)  (count: 0 of 123)
+
+templates/import/brands.csv                       CR in worktree=1     CR in blob=1     sha256 81f71c7c3f8b9352 = 81f71c7c3f8b9352
+templates/import/people.csv                       CR in worktree=1     CR in blob=1     sha256 e1eb9b1424d2bc5c = e1eb9b1424d2bc5c
+docs/sources/master-conversation-script.txt       CR in worktree=69    CR in blob=69    sha256 eb1753f239172444 = eb1753f239172444
+docs/sources/roles-kpis-workflows-blueprint.txt   CR in worktree=1483  CR in blob=1483  sha256 728e6ccdfb326fb1 = 728e6ccdfb326fb1
+docs/sources/README.md                            CR in worktree=0     CR in blob=0     sha256 7f8222f3717498d0 = 7f8222f3717498d0
+```
+
+`git check-attr -a` gives `text: unset` for `templates/import/brands.csv` and `docs/sources/master-conversation-script.txt`. The CSV templates and source extracts are kept byte for byte (CRLF stays CRLF), and every other file matches its blob exactly.
+
+Web checks in the clone:
+
+```
+$ pnpm -C web install --frozen-lockfile
+Packages: +601 (100% reused)
+✓ Lockfile passes supply-chain policies
+· Lockfile is up to date, resolution step is skipped
+Packages awaiting approval:
+  @tanstack/react-table  skills
+Done in 1m 21.7s using pnpm v12.30.1
+exit: 0
+
+$ pnpm -C web format:check
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+exit: 0
+
+$ pnpm -C web lint
+$ eslint
+exit: 0
+
+$ pnpm -C web typecheck
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+exit: 0
+
+$ pnpm -C web test
+$ vitest run
+ RUN  v5.1.2 C:/Users/ADMIN/AppData/Local/Temp/claude/s/665062145251/scratchpad/p0t04-r2/web
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Duration  5.49s
+exit: 0
+
+$ pnpm -C web build
+$ next build
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 78ms
+- Cache Components enabled
+- Partial Prefetching enabled
+  Creating an optimized production build ...
+✓ Compiled successfully in 12.8s
+  Running TypeScript ...
+  Finished TypeScript in 7.3s ...
+  Collecting page data using 3 workers ...
+✓ Generating static pages using 3 workers (4/4) in 315ms
+  Finalizing page optimization ...
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+○  (Static)  prerendered as static content
+exit: 0
+
+$ CI=1 pnpm -C web e2e          (port 3000 was free; CI path = next build && next start)
+[WebServer] $ next build
+[WebServer] $ next start --hostname 127.0.0.1 --port 3000
+Running 1 test using 1 worker
+  ✓  1 [chromium] › e2e\smoke.spec.ts:3:1 › home page loads (3.8s)
+  1 passed (27.0s)
+exit: 0
+$ git status --short
+(empty)
+```
+
+Spec regeneration check in the same clone:
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2460 schema tests
+exit: 0
+$ git diff --exit-code -- spec docs/*.generated.md templates supabase/seed/reference.sql supabase/tests/schema
+exit: 0        (no output; the round-1 "LF will be replaced by CRLF" warnings are gone)
+$ git status --short
+(empty)
+```
+
+After the regeneration, the byte-identity check again found 0 of 123 files different from the commit. The scratch clone was then deleted (`rm -rf`, exit 0, directory gone).
+
+## R2.4 Defect 3 (dependency reasons, G-18): FIXED
+
+Every entry in `web/package.json`, checked against both rounds of `P0-T04-build.md` and the task row:
+
+| Package | Covered by |
+|---|---|
+| `next` | task row: Next.js App Router |
+| `react`, `react-dom` | task row: Next.js. They are required peers of `next` (`next/package.json` peerDependencies: `react` and `react-dom` `^18.2.0 \|\| … \|\| ^19.0.0`) |
+| `@types/react`, `@types/react-dom` | task row: TypeScript (React types from the create-next-app template) |
+| `typescript` | task row |
+| `tailwindcss` | task row |
+| `@tailwindcss/turbopack` | report round 2. Verified: `next.config.ts` lines 7-10 use `loaders: ["@tailwindcss/turbopack"]`, and there is no `postcss.config.*` |
+| `shadcn` | report round 2. Verified: `globals.css` line 3 is `@import "shadcn/tailwind.css"` |
+| `@base-ui/react` | report round 2. Verified: `button.tsx` line 1 imports from `@base-ui/react/button` |
+| `class-variance-authority` | report round 2. Verified: `button.tsx` line 2 imports `cva` |
+| `tw-animate-css` | report round 2. Verified: `globals.css` line 2 is `@import "tw-animate-css"` |
+| `cn` | report round 2. Verified: `button.tsx` line 3 and `src/lib/utils.ts` |
+| `eslint`, `eslint-config-next` | task row: ESLint |
+| `eslint-config-prettier` | report round 1 |
+| `prettier` | task row |
+| `prettier-plugin-tailwindcss` | report round 1 |
+| `vitest` | task row |
+| `@vitejs/plugin-react`, `jsdom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/jest-dom` | report round 1 |
+| `@playwright/test` | task row: Playwright |
+| `@supabase/ssr`, `zod`, `react-hook-form`, `@tanstack/react-table`, `lucide-react` | task row |
+| `@supabase/supabase-js`, `@hookform/resolvers`, `@types/node` | report round 1 |
+
+Every dependency is either in the task row or has a reason, and each round-2 reason matches how the code uses the package. The "From: shadcn init" column cannot be confirmed offline, because the shadcn CLI reads its dependency list from the remote registry. The `cn` module specifier is in the installed CLI (round 1).
+
+## R2.5 Main repository: acceptance commands again (regression)
+
+```
+$ git log --oneline -1
+e9a38af Round 2 for P0-T03 and P0-T04, guard rails, review reports
+$ git diff --name-only e9a38af -- web
+(empty)
+
+$ pnpm -C web format:check
+All matched files use Prettier code style!
+exit: 0
+
+$ pnpm -C web lint
+$ eslint
+exit: 0
+
+$ pnpm -C web typecheck
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+exit: 0
+
+$ pnpm -C web test
+ RUN  v5.1.2 C:/Users/ADMIN/Downloads/admin_panel/web
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Duration  4.31s
+exit: 0
+
+$ pnpm -C web build
+▲ Next.js 16.5.3 (Turbopack)
+✓ Compiled successfully in 2.7s
+  Finished TypeScript in 5.8s ...
+✓ Generating static pages using 3 workers (4/4) in 280ms
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+○  (Static)  prerendered as static content
+exit: 0
+
+$ git status --short web
+(empty)
+
+$ pnpm -C web audit --audit-level high
+No known vulnerabilities found
+exit: 0
+```
+
+| Criterion (BUILD_PLAN P0-T04) | Round 2 evidence | Result |
+|---|---|---|
+| Scaffold with all listed tools and libraries | R2.4: every package present and accounted for. No code change since round 1 apart from two prose lines | pass |
+| `pnpm -C web build` passes on an empty home page | exit 0 in the main repository and the fresh clone; `/` static | pass |
+| `lint` passes | exit 0 in both | pass |
+| `typecheck` passes | exit 0 in both | pass |
+| `test` passes | 1 file, 1 test, in both | pass |
+| Extra: `format:check` on a default Windows clone | exit 0 (round 1: exit 1 on 18 files) | pass |
+| Extra: `verify.md` step 5 and the CI key guard | no output | pass |
+| Extra: spec regeneration check in the clone | exit 0, no diff | pass |
+| Extra: e2e (CI mode, clone) | 1 passed | pass |
+
+## R2.6 New defect
+
+1. **The round-2 build report shows no output for the re-run checks, and it says that output is "below" when it is not there.** Severity: low; the fix is to the report only. This is G-19 and the definition of done, items 1 and 5.
+   - Steps: read `orchestration/reports/P0-T04-build.md` from line 82 to the end (line 109).
+   - Expected: like every round's report, the round-2 section follows the template in `.claude/commands/build-next.md`:
+     - "Commands run and real output (lint, typecheck, unit, supabase test db, spec check, e2e)";
+     - "Acceptance criteria: each one with evidence";
+     - "TODO(Q-xx) defaults used";
+     - "Anything outside the write paths that is needed".
+
+     G-19 says to "List the commands you ran and paste their real output".
+   - Actual:
+     - The section pastes only the key grep, and as "nothing (passes)" instead of the real result (empty output, exit 1).
+     - Line 109 then says: `(lint, format check, typecheck, unit tests and build re-run below in the round 2 check.)`. Nothing follows that line in the file. `git grep -n -i "round 2 check" e9a38af` matches only that line, so no such check exists anywhere in the repository.
+     - The section has no acceptance-criteria table and no TODO section. The `.gitattributes` change outside `web/**` is mentioned only under "Changed files".
+   - Impact: none on the product. I reproduced every one of those commands myself, and they all pass (R2.3, R2.5). The problem is only that the builder's own round-2 evidence is missing and the report points to output that does not exist.
+   - Fix (inside the task's report path):
+     - paste the real round-2 output of `lint`, `format:check`, `typecheck`, `test` and `build`, together with the exit code of the grep;
+     - add the acceptance-criteria and TODO sections, or drop the line-109 sentence and state plainly what was and was not re-run.
+
+     No code or config change is needed.
+
+## Observations (not defects)
+
+1. **The word "secret" in the prose.** The new prose says "secret service role key", so a case-insensitive grep for `secret` in `web/` (my round-1 broad probe) now matches `web/.env.example:3` and `web/README.md:15`. Neither line is a key, and neither the CI guard nor `verify.md` matches them. Future secret scans of `web/` should expect these two lines.
+2. **`eol` on `-text` files.** `git check-attr` shows `eol: lf` on `-text` files such as the CSVs. Git ignores `eol` when `text` is unset, and the byte-identity check confirms the files keep CRLF. No action needed.
+3. **No CRLF-only files are tracked.** No `.bat`, `.cmd` or `.ps1` files exist. If any are added later, they need an `eol=crlf` line in `.gitattributes`.
+4. **Round-1 observation 1 is closed.** FILE_STRUCTURE.md was updated in `e9a38af`. Round-1 observations 2 to 5 still apply as written. Round-1 observation 6 was about that session only.
+
+## Round 2 verdict
+
+- Round-1 defects 1, 2 and 3 are **fixed**, and I verified each one with my own commands in the main repository and in a fresh `core.autocrlf=true` clone.
+- Nothing regressed: build, lint, typecheck, test, format check, e2e, audit and the spec regeneration check all pass.
+- One new low defect remains (R2.6 item 1). The round-2 build report does not show its own command output and says that output is "below" when it is not. This breaks hard rule G-19, so in line with round 1 (where a gap in the report under G-18 counted as a defect), the verdict is FAIL. Round 3 needs a report-only fix; no code change.
+
+FAIL

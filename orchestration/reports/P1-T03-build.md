@@ -255,11 +255,10 @@ $ git diff --stat -- web/src/types/database.ts
 
 Left raw (unformatted), as asked. The regeneration after the incident was compared with `cmp`: identical.
 
-### Not run
+### Not run (at first), now run
 
-`pnpm -C web lint`, `typecheck`, `test` and `e2e`: the worktree has no `web/node_modules` and `pnpm` is not on
-this shell's PATH; installing would mean network access. No web source changed apart from the generated
-types. `typecheck` against the new `database.ts` is still to be run (QA or CI).
+The web gates were not run in the first pass (no `web/node_modules`, pnpm not on PATH). They were run after the
+commit, with the coordinator's PATH and an offline install: see "Web gates" at the end. All pass.
 
 ## Matrix per module (real output, the 14 seeded users)
 
@@ -686,3 +685,85 @@ brands: the exited Employee reads nothing
 - **Shared stack**: in Git Bash, `docker` is not on PATH, so `supabase db reset` fails to restart services
   unless `C:/Users/ADMIN/AppData/Local/Programs/DockerDesktop/resources/bin` is added to PATH (my first
   reset attempt failed this way, before any migration ran).
+
+## Web gates
+
+Run after the commit `be0205a`, in `web/` of this worktree, with
+`PATH=/c/Users/ADMIN/scoop/shims:/c/Program Files/nodejs:/c/Users/ADMIN/AppData/Roaming/npm:...` (node v26.15.1, pnpm 12.30.1).
+No database command was run for these. `web/` has no `.env*` file other than `.env.example`, no Supabase variable is set
+in the shell, and the build ran under `env -u` for the Supabase variable names, as CI does. No source file changed:
+the new `database.ts` typechecks as generated. `git status` afterwards shows only ignored build output
+(`web/.next/`, `web/next-env.d.ts`, `web/tsconfig.tsbuildinfo`).
+
+```
+$ pnpm install --offline --frozen-lockfile
+(progress lines omitted)
+Packages: +601 (100% reused)
+✓ Lockfile passes supply-chain policies
+· Lockfile is up to date, resolution step is skipped
+Packages awaiting approval:
+  @tanstack/react-table  skills
+Run "pnpm approve" to review the packages awaiting approval.
+Done in 1m 20.1s using pnpm v12.30.1
+(exit 0)
+
+$ pnpm lint
+$ eslint
+(exit 0)
+
+$ pnpm format:check
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+(exit 0)
+
+$ pnpm typecheck
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+(exit 0)
+
+$ pnpm test
+$ vitest run
+ RUN  v5.1.2 C:/Users/ADMIN/Downloads/admin_panel-p1-t03/web
+ Test Files  17 passed (17)
+      Tests  336 passed (336)
+   Start at  20:29:52
+   Duration  27.75s (environment 55%, setup 32%, import 7%, transform 3%, tests 3%)
+Environment  jsdom was created 17 times · 38.23s total, 55% of tracked time
+             create it once per worker with pool: 'vmThreads' (keeps per-file isolation) or isolate: false (shares it across files)
+             learn more: https://vitest.dev/guide/improving-performance#test-environments
+(exit 0)
+
+$ env -u NEXT_PUBLIC_SUPABASE_URL -u NEXT_PUBLIC_SUPABASE_ANON_KEY -u NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY -u SUPABASE_URL -u SUPABASE_SERVICE_ROLE_KEY pnpm build
+$ next build
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 95ms
+- Cache Components enabled
+- Partial Prefetching enabled
+  Creating an optimized production build ...
+✓ Compiled successfully in 13.6s
+  Running TypeScript ...
+  Finished TypeScript in 12.5s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/7) ...
+  Generating static pages using 3 workers (1/7) 
+  Generating static pages using 3 workers (3/7) 
+  Generating static pages using 3 workers (5/7) 
+✓ Generating static pages using 3 workers (7/7) in 524ms
+  Finalizing page optimization ...
+Route (app)
+┌ ○ /
+├ ○ /_not-found
+├ ƒ /auth/callback
+├ ƒ /auth/signout
+└ ◐ /login
+ƒ Proxy (Middleware)
+○  (Static)             prerendered as static content
+◐  (Partial Prerender)  prerendered as static HTML with dynamic server-streamed content
+ƒ  (Dynamic)            server-rendered on demand
+(exit 0)
+```
+
+`pnpm install` lists `@tanstack/react-table` as awaiting build-script approval; nothing was approved, and every gate
+passed without it.

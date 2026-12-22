@@ -2,7 +2,7 @@
 -- Remark 1: an instruction on task KG-1001 by the TL (readers: Founder, BH, DMH, AM, TL, Employee).
 -- Storage uploads are simulated by inserting storage.objects rows as postgres, owned by the uploader.
 begin;
-select plan(19);
+select plan(20);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -132,6 +132,17 @@ select is(array[
   array['ok', '22023: Upload the file to this remark first (docs/03 §2)', '22023: An attached link starts with https:// (docs/03 §2)',
         '22023: A message has up to 3 attachments (docs/03 §2)', '22023: Each attachment is {name, url} or {name, path} (docs/03 §2)'],
   'message attachments: an attached file of this remark or an https link, at most 3');
+
+select is(array[
+  pg_temp.say('a0000000-0000-4000-8000-000000000009',
+    '[{"name": "brief.pdf", "url": "https://abcd.supabase.co/storage/v1/object/sign/attachments/thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000001/brief.pdf?token=x"}]'),
+  pg_temp.say('a0000000-0000-4000-8000-000000000009',
+    '[{"name": "brief.pdf", "url": "https://abcd.supabase.co/storage/v1/object/public/attachments/brief.pdf"}]'),
+  pg_temp.say('a0000000-0000-4000-8000-000000000009',
+    '[{"name": "brief.png", "url": "https://abcd.supabase.co/STORAGE/v1/render/image/sign/attachments/brief.png?token=x"}]')],
+  array['22023: Attach the file instead of a link to it (docs/03 §2)', '22023: Attach the file instead of a link to it (docs/03 §2)',
+        '22023: Attach the file instead of a link to it (docs/03 §2)'],
+  'message attachments: no link into Storage (signed URLs outlive sign-out; files are kept by path and signed when shown)');
 
 -- ---- realtime topics --------------------------------------------------------------------------------
 select is(pg_temp.matrix($q$ select 1 where public.can_use_realtime_topic('thread:09000000-0000-4000-8000-000000000001') $q$),

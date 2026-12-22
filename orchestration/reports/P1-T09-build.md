@@ -4,7 +4,7 @@
 
 ### 0. Update after the coordinator's decisions
 
-The orchestrator committed the draft as 885f675 and the first update as 931817c. The P1-T06r part (section 0.1) is uncommitted. I made no commit.
+The orchestrator committed the draft as 885f675 and the updates as 931817c and f9523dc. Section 0.2 is uncommitted. I made no commit.
 
 **Decisions recorded.** Section 10 holds all 20, with the decision for each. In short:
 - Question 1: the content check will be `private.can_read_record_content(record_type text, record_id uuid)`: definer, deciding from `current_person_id()`, false for unknown types.
@@ -125,6 +125,82 @@ not ok 13 - … have: {…09,true,false,true,…09}   want: {…09,true,true,tru
 
 **At apply:** if P1-T06r is already on p1-foundation, 08_claims #13 to #15 run against the real rule. The checklist (section 9) now says so.
 
+### 0.2 After sign-out: storage policy, Realtime and signed URLs (P1-T06r QA and security I-2)
+
+I used only the private scratch container, as before, never the shared database. P1-T06r's real `13b_session_check.sql` was applied in scratch, read from 332975f with `git show`. p1-t09 was not merged; that waits for your go.
+
+#### 1. Storage policies go through `current_person_id()`
+
+The draft's `attachments_bucket_select` let an uploader read their own files by `owner_id = auth.uid()`. So did `can_attach_to_thread` and `private.guard_attachment_insert`. A token whose session had ended, or of an exited person, still matched.
+
+- **Fixed.** A new `public.is_my_upload(owner_id)` (definer, stable) is true only when `owner_id` is the auth user of the person `current_person_id()` returns. The policy and both functions use it.
+- **Narrower read.** A file not yet attached is readable only by its uploader, and only while they could still attach it: they read the remark and it is still open. An attached file is read by the remark's readers.
+- **Not changed:** the upload policy, which already went through `can_upload_thread_file` and so `current_person_id()`.
+
+Tests:
+- **01_shape #26:** no policy in `public`, `storage` or `realtime` mentions `auth.uid()`, `auth.jwt()` or `request.jwt.*`. It passes, so P1-T04's policies are clean too.
+- **01_shape #27:** the same holds for the P1-T09 storage, attachment and realtime helpers (`prosrc`).
+- **09_sessions #5 (new file):** the uploader whose session row is deleted cannot read their own file. #4 to #7 also show the signed-out token cannot read the attached file, cannot attach or upload, cannot reply, gets no badge counts and no mention answers. #8 is a control: the TL's live session is unaffected.
+
+#### 2. A Realtime private channel joined before sign-out
+
+| Route | What it carries | After the session ends |
+|---|---|---|
+| `postgres_changes` on `thread_messages`, `threads`, `message_reactions`, `notifications` | all message content | **Stops.** P1-T06r security I-2: `realtime.apply_rls` re-runs RLS with the subscription's stored claims on every change, so `current_person_id()` is null for a dead session. 09_sessions #4 runs that same RLS with the same claims: 0 messages, 0 notifications, 0 remarks |
+| Joining or sending on `thread:<id>` (broadcast, presence) | typing and presence only, never message text | **New joins and sends are refused.** `can_use_realtime_topic` is false for a dead session (09_sessions #4: topic 0) |
+| A channel joined **before** sign-out | the same typing and presence events | **The limit, documented.** Realtime decides private-channel access at join (I-2), so a socket joined before sign-out may keep getting typing and presence events until its token's `exp`: at most `auth.jwt_expiry` = 3600 s (config, per 13b's header). Not verified live: pgTAP cannot hold a socket open |
+
+Plans for the last row:
+- **Live test at apply,** on the local stack under the lock: join `thread:<T1>` as the Employee, sign out, broadcast as the TL, and record whether it arrives and when the channel closes. I will report the observed behaviour.
+- **Mitigations for other paths** (not in my write paths):
+  - the web app removes all channels and closes the socket on sign-out (the task that builds the Realtime client);
+  - a shorter `jwt_expiry` would shorten the window (config owner).
+
+#### 3. Attachments use short-lived signed URLs
+
+Done in the database:
+- The bucket is private (01_shape), so there are no public URLs.
+- Storage checks the select policy before it signs a URL. After sign-out, no new URL can be made (09_sessions #4 and #5).
+- Nothing in the database stores a URL to a stored file: `attachments` has only `storage_path` (spec), and a message refers to a file by `{name, path}`.
+- **New:** the message guard refuses a `{name, url}` link into Storage (`/storage/v1/object/…` signed or public, `/storage/v1/render/…`) with "Attach the file instead of a link to it (docs/03 §2)" (06 #14). So a bearer link cannot be saved where it would outlive sign-out.
+
+Not in the database: Storage takes the expiry from the caller (`createSignedUrl(path, expiresIn)`); the database cannot cap it. Needed from the task that shows attachments in the RemarkWindow:
+- sign each file when it is shown, with a short expiry (suggested 60 s);
+- never store, cache or log signed URLs.
+
+Recorded in section 8.
+
+#### Evidence (scratch)
+
+```
+### A: this branch (no P1-T06r)
+== 01_shape.test.sql: plan 1..27, 27 run, 0 failed
+== 02_visibility … 05_status: 26, 31, 32, 29 — 0 failed
+== 06_attachments_realtime.test.sql: plan 1..20, 20 run, 0 failed
+== 07_badges.test.sql: plan 1..14, 14 run, 0 failed
+# thread_badges_for, 50 keys on the seed, median of 5 runs (ms): emp 4.41, founder 7.95, hos 14.34, tl 4.37
+== 08_claims.test.sql: plan 1..15, 15 run, 0 failed
+== 09_sessions.test.sql: plan 1..9, 9 run, 5 failed      (#4 to #8: without P1-T06r a deleted session changes nothing:
+   have: files 2 | topic 1 | messages 1 | notifications 1 | remarks 1)
+### B: this branch + P1-T06r's 13b_session_check (from 332975f)
+== 01_shape 27/27, 02 26/26, 03 31/31, 04 32/32, 05 29/29, 06 20/20, 07 14/14, 08 15/15
+# thread_badges_for, 50 keys on the seed, median of 5 runs (ms): emp 4.58, founder 4.03, hos 13.81, tl 3.82
+# thread_badges_for, 50 keys, every task with remarks, median of 5 runs (ms): emp 401.46, founder 41.29, hos 350.45, tl 371.67
+== 09_sessions.test.sql: plan 1..9, 9 run, 0 failed
+### C: B + the draft's old auth.uid() select policy put back (scratch only)
+not ok 26 - no policy in public, storage or realtime reads auth.uid(), auth.jwt() or request.jwt.* directly
+#         (storage.objects.attachments_bucket_select)
+not ok 4 - signed out, same token: … have: files 1 | topic 0 | messages 0 | notifications 0 | remarks 0
+not ok 5 - signed out: the uploader cannot read their own file (P1-T06r QA)   have: 1  want: 0
+```
+
+09_sessions fails on this branch until p1-foundation (P1-T06r) is merged. That merge comes before apply, and the file says so in its header. I did not add a skip, so a missing session check fails loudly.
+
+- **Existing suite** (branch state, rebuilt): unchanged. Everything passes except the 6 approved placeholder assertions. `auth_hook` 172/172, `23_platform` 49/49, `01_grants` 30/30, `00_spec_columns` 2476/2476.
+- `python spec/spec.py` → `ok: 113 tables, …`.
+- `git diff --stat` → `3 files changed, 64 insertions(+), 11 deletions(-)` (the migration, 01_shape, 06), plus the new `09_sessions.test.sql`.
+- The scratch container was removed.
+
 ### 1. Changed files
 
 | File | What |
@@ -138,6 +214,7 @@ not ok 13 - … have: {…09,true,false,true,…09}   want: {…09,true,true,tru
 | `supabase/tests/threads/05_status.test.sql` (29) | Status machine, N6, N7, reassign, reply-by, cancel |
 | `supabase/tests/threads/06_attachments_realtime.test.sql` (19) | Storage upload and read, attachments insert path, message attachments, realtime topics |
 | `supabase/tests/threads/07_badges.test.sql` (14) | `thread_badges_for` counts, unread, KPI anchors, limits, timing |
+| `supabase/tests/threads/09_sessions.test.sql` (9, added after the draft; needs P1-T06r) | After sign-out: storage files (own upload included), attaching, uploading, realtime topic, published tables, replies, badges, mentions; notifications still written |
 | `supabase/tests/threads/08_claims.test.sql` (15, added after the draft) | Claim switching: transaction-local only, restored on normal and error paths, computed people only, not callable from the API, no `session_id` carried to a recipient (P1-T06r) |
 | `orchestration/reports/P1-T09-build.md` | This report |
 
@@ -523,6 +600,8 @@ None of these changes edits a P1-T04 file; all are in `*_07_threads.sql`.
 1. **The 6 P1-T04 placeholder assertions** (22_collab #7, #8, #9, #10, #12; 03_policy_shape_t04 #21): **approved by the coordinator**. At apply I update exactly these 6 to the P1-T09 expectations and list each one, old against new, in this report. Nothing else in P1-T04's tests changes.
 2. **The `auto_resolve` hourly cron entry** belongs to P1-T12.
 3. **The P1-T04 round 2 content-level check**, in definer form (section 2.1).
+4. **The task that shows attachments (RemarkWindow):** sign each file when shown, with a short expiry (suggested 60 s); never store, cache or log signed URLs (section 0.2 item 3).
+5. **The Realtime client:** on sign-out, remove all channels and close the socket. **The config owner:** consider a shorter `auth.jwt_expiry`, which bounds an already joined channel (section 0.2 item 2).
 
 ### 9. Apply checklist (for when the database lock is given)
 
@@ -536,7 +615,8 @@ None of these changes edits a P1-T04 file; all are in `*_07_threads.sql`.
    - `supautils` lets `postgres` create the `storage.objects` and `realtime.messages` policies;
    - publication `supabase_realtime` exists.
 4. Update exactly the 6 approved placeholder assertions (section 8), each listed old against new.
-5. Run `supabase db reset` then `supabase test db`, and measure the badge timing and the `record_readers` cost on the shared database. If P1-T06r is on p1-foundation, check that 08_claims #13 to #15 pass against its real `current_person_id()`.
+5. Run `supabase db reset` then `supabase test db`, and measure the badge timing and the `record_readers` cost on the shared database. With P1-T06r merged, 08_claims #13 to #15 and all of 09_sessions must pass against its real `current_person_id()`.
+6. Live Realtime probe on the local stack (section 0.2 item 2): does a channel joined before sign-out keep getting broadcasts until `exp`? Report what is observed.
 
 ### 10. Open questions and the coordinator's decisions
 

@@ -1090,6 +1090,11 @@ begin
         if a ? 'url' and (coalesce(a ->> 'url', '') !~ '^https://[^[:space:]]+$' or length(a ->> 'url') > 2000) then
           raise exception using errcode = '22023', message = 'An attached link starts with https:// (docs/03 §2)';
         end if;
+        -- A link into Supabase Storage (a signed, public or render URL) is a bearer link that outlives
+        -- sign-out (P1-T06r security I-2): files are kept by path and signed when shown, briefly.
+        if a ? 'url' and (a ->> 'url') ~* '/storage/v1/(object|render)/' then
+          raise exception using errcode = '22023', message = 'Attach the file instead of a link to it (docs/03 §2)';
+        end if;
         if a ? 'path' and not exists (select 1 from public.attachments x
                                       where x.record_type = 'thread' and x.record_id = new.thread_id
                                         and x.storage_path = a ->> 'path') then
@@ -1255,7 +1260,7 @@ begin
   end if;
   select o.metadata into v_meta
   from storage.objects o
-  where o.bucket_id = 'attachments' and o.name = new.storage_path and o.owner_id = (select auth.uid())::text;
+  where o.bucket_id = 'attachments' and o.name = new.storage_path and public.is_my_upload(o.owner_id);
   new.mime := left(v_meta ->> 'mimetype', 200);
   new.size_bytes := case when (v_meta ->> 'size') ~ '^[0-9]{1,15}$' then (v_meta ->> 'size')::bigint end;
   new.name := left(btrim(coalesce(new.name, '')), 200);
@@ -1651,6 +1656,19 @@ values ('attachments', 'attachments', false, 26214400,
               'application/vnd.openxmlformats-officedocument.presentationml.presentation'])
 on conflict (id) do nothing;
 
+-- Is this stored object the signed-in person's own upload? storage.objects.owner_id is the auth user id
+-- Storage took from the token. It is compared with the person current_person_id() returns, never with
+-- auth.uid() directly, so a token whose session has ended (P1-T06r), or of an exited person, owns nothing
+-- (P1-T06r QA: no policy or policy helper reads auth.uid() or auth.jwt() directly).
+create or replace function public.is_my_upload(p_owner_id text) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(p_owner_id is not null and exists (
+    select 1 from public.people p
+    where p.id = public.current_person_id() and p.auth_user_id::text = p_owner_id), false);
+$$;
+comment on function public.is_my_upload(text) is
+  'Storage: is this object (owner_id) the signed-in person''s own upload? Through current_person_id(), never auth.uid().';
+
 -- An upload goes to thread/<thread id>/<uuid>/<file name>, on a remark the caller can read that is still
 -- open, done-check or reopened.
 create or replace function public.can_upload_thread_file(p_name text) returns boolean
@@ -1670,7 +1688,7 @@ end $$;
 comment on function public.can_upload_thread_file(text) is
   'Storage: may the caller upload this object name (thread/<thread>/<uuid>/<file>) to the attachments bucket?';
 
--- A file of a remark is read by the remark's readers (and by the uploader).
+-- An attached file of a remark is read by the remark's readers.
 create or replace function public.can_read_thread_file(p_name text) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(exists (select 1 from public.attachments a
@@ -1687,7 +1705,7 @@ create or replace function public.can_attach_to_thread(p_thread_id uuid, p_path 
     and split_part(p_path, '/', 2) = p_thread_id::text
     and public.can_upload_thread_file(p_path)
     and exists (select 1 from storage.objects o
-                where o.bucket_id = 'attachments' and o.name = p_path and o.owner_id = (select auth.uid())::text)
+                where o.bucket_id = 'attachments' and o.name = p_path and public.is_my_upload(o.owner_id))
     and not exists (select 1 from public.attachments a where a.storage_path = p_path), false);
 $$;
 comment on function public.can_attach_to_thread(uuid, text) is
@@ -1702,12 +1720,19 @@ alter policy attachments_insert on public.attachments
               and (select public.can_attach_to_thread(record_id, storage_path)));
 
 -- storage.objects (Supabase Storage RLS). No update or delete policy: files are never replaced or deleted
--- by a person (upload with upsert off).
+-- by a person (upload with upsert off). Every check goes through current_person_id() (P1-T06r QA):
+--   insert  into the folder of a remark the caller reads that is still open;
+--   select  an attached file: the remark's readers; a file not attached yet: only its uploader, and only
+--           while they could still attach it (they read the remark, it is still open).
+-- Reading is also what Storage checks before it signs a URL, so after sign-out no new link is made. A
+-- signed URL already made is a bearer link until it expires: the app signs briefly and stores paths only
+-- (report, section 0.2).
 create policy attachments_bucket_insert on storage.objects for insert to authenticated
   with check (bucket_id = 'attachments' and (select public.can_upload_thread_file(name)));
 create policy attachments_bucket_select on storage.objects for select to authenticated
   using (bucket_id = 'attachments'
-         and (owner_id = (select auth.uid())::text or (select public.can_read_thread_file(name))));
+         and ((select public.can_read_thread_file(name))
+              or ((select public.is_my_upload(owner_id)) and (select public.can_upload_thread_file(name)))));
 
 -- =====================================================================================================
 -- L. Indexes
@@ -1753,7 +1778,7 @@ revoke all on function
   public.thread_mention_check(text, uuid, text, uuid[]), public.thread_people_check(uuid, uuid[]),
   public.start_thread(text, uuid, text, text, public.thread_type, text, uuid, timestamptz, public.priority, uuid[], jsonb),
   public.mark_threads_read(uuid[]), public.can_upload_thread_file(text), public.can_read_thread_file(text),
-  public.can_attach_to_thread(uuid, text)
+  public.can_attach_to_thread(uuid, text), public.is_my_upload(text)
   from public, anon;
 grant execute on function
   public.can_see_page(text), public.can_see_thread_record(text, uuid, text),
@@ -1763,7 +1788,7 @@ grant execute on function
   public.thread_mention_check(text, uuid, text, uuid[]), public.thread_people_check(uuid, uuid[]),
   public.start_thread(text, uuid, text, text, public.thread_type, text, uuid, timestamptz, public.priority, uuid[], jsonb),
   public.mark_threads_read(uuid[]), public.can_upload_thread_file(text), public.can_read_thread_file(text),
-  public.can_attach_to_thread(uuid, text)
+  public.can_attach_to_thread(uuid, text), public.is_my_upload(text)
   to authenticated;
 -- The visibility helpers are also what service_role code may ask (as P1-T04 grants its helpers).
 grant execute on function

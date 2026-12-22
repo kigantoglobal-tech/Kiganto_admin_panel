@@ -1,6 +1,6 @@
 -- P1-T09: shape of the remark threads work (07_threads, 11_realtime). Behaviour is in 02 to 07.
 begin;
-select plan(25);
+select plan(27);
 
 create temp table t09_tables (t text) on commit drop;
 insert into t09_tables values ('threads'), ('thread_messages'), ('thread_participants'), ('message_reactions');
@@ -54,10 +54,10 @@ insert into t09_public values
   ('can_react_to', 's'), ('can_start_remark', 's'), ('thread_rights', 's'), ('thread_badges_for', 's'),
   ('thread_defaults', 'v'), ('thread_mention_check', 'v'), ('thread_people_check', 'v'), ('start_thread', 'v'),
   ('mark_threads_read', 'v'), ('can_upload_thread_file', 's'), ('can_read_thread_file', 's'),
-  ('can_attach_to_thread', 's'), ('can_use_realtime_topic', 's');
+  ('can_attach_to_thread', 's'), ('can_use_realtime_topic', 's'), ('is_my_upload', 's');
 select is(
   (select count(*)::int from pg_proc p join t09_public f on f.fn = p.proname where p.pronamespace = 'public'::regnamespace),
-  17, 'the 17 P1-T09 functions exist in public, one signature each');
+  18, 'the 18 P1-T09 functions exist in public, one signature each');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p join t09_public f on f.fn = p.proname
      where p.pronamespace = 'public'::regnamespace
@@ -198,6 +198,23 @@ select is(
      and p.prosrc ~ 'threads\.record_readers\(' and p.prosrc !~ 'person_sees'
      and p.prosrc !~ 'set_config'),
   2, 'thread_mention_check and thread_people_check answer by membership in record_readers and switch no claims');
+
+-- No policy reads the token directly (P1-T06r QA): every check goes through current_person_id() (and the
+-- helpers built on it), which also ends a signed-out session. auth.uid(), auth.jwt() and
+-- request.jwt.* appear in no policy in public, storage or realtime.
+select is_empty(
+  $$ select p.schemaname || '.' || p.tablename || '.' || p.policyname from pg_policies p
+     where p.schemaname in ('public', 'storage', 'realtime')
+       and (coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) ~* '\m(uid|jwt)\(\)|request\.jwt' $$,
+  'no policy in public, storage or realtime reads auth.uid(), auth.jwt() or request.jwt.* directly');
+-- The same for the functions the P1-T09 storage policies and the attachments path call.
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p
+     where p.oid in ('public.can_upload_thread_file(text)'::regprocedure, 'public.can_read_thread_file(text)'::regprocedure,
+                     'public.can_attach_to_thread(uuid, text)'::regprocedure, 'public.is_my_upload(text)'::regprocedure,
+                     'public.can_use_realtime_topic(text)'::regprocedure, 'private.guard_attachment_insert()'::regprocedure)
+       and p.prosrc ~* '\m(uid|jwt)\(\)|request\.jwt' $$,
+  'the storage, attachment and realtime helpers of P1-T09 read no token directly either');
 
 select * from finish();
 rollback;

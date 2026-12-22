@@ -1,0 +1,31 @@
+import type { Metadata } from "next";
+import { Geist_Mono, Inter } from "next/font/google";
+import "./globals.css";
+
+// Inter until the brand font is decided (docs/09 §1). TODO(Q-22)
+const inter = Inter({
+  variable: "--font-sans",
+  subsets: ["latin"],
+});
+
+const geistMono = Geist_Mono({
+  variable: "--font-geist-mono",
+  subsets: ["latin"],
+});
+
+export const metadata: Metadata = {
+  title: "Kiganto OS",
+  description: "Internal admin panel of Kiganto Global",
+  robots: { index: false, follow: false },
+};
+
+export default function RootLayout({ children }: LayoutProps<"/">) {
+  return (
+    <html
+      lang="en"
+      className={`${inter.variable} ${geistMono.variable} h-full antialiased`}
+    >
+      <body className="flex min-h-full flex-col font-sans">{children}</body>
+    </html>
+  );
+}

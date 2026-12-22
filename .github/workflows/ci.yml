@@ -1,0 +1,136 @@
+name: CI
+
+# BUILD_PLAN rule 7: every task ends green on lint, typecheck, unit tests,
+# supabase test db, the spec regeneration check and e2e.
+
+on:
+  pull_request:
+  push:
+    branches: [main, staging]
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  # Newer pushes cancel older runs on pull requests only; runs on main and staging always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+  PYTHON_VERSION: "3.12"
+  SUPABASE_CLI_VERSION: "3.7.0"
+
+jobs:
+  web:
+    name: Web (lint, format, typecheck, unit tests, build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: pnpm format:check
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build
+
+  guards:
+    name: Spec check and key guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Regenerate from the spec; generated files must not change (G-03)
+        # git diff misses generated files that were never committed, so untracked files fail too.
+        run: |
+          python spec/spec.py
+          paths=(spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema)
+          git diff --exit-code -- "${paths[@]}"
+          untracked=$(git status --porcelain --untracked-files=all -- "${paths[@]}")
+          if [ -n "$untracked" ]; then echo "$untracked"; echo "::error::Generated files are missing from git"; exit 1; fi
+      - name: No service_role key in web/ (G-05)
+        # Matches the variable names (legacy SERVICE_ROLE, new SUPABASE_SECRET, SERVICE_KEY), new-style
+        # secret keys, and "service_role" inside a base64 JWT payload (all three alignments).
+        # Prose that names the rule is not matched.
+        run: |
+          if git grep -nE 'SERVICE_ROLE|SUPABASE_SECRET|SERVICE_KEY|sb_secret_|c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG' -- web; then
+            echo "::error::A service_role key or its variable is in web/ (CLAUDE.md G-05)"
+            exit 1
+          fi
+
+  local:
+    name: Database tests and e2e against local Supabase
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Start local Supabase
+        run: supabase start -x studio,imgproxy
+      - name: Pass the local URL and publishable key to the web app
+        # Local defaults built into the CLI, not project secrets; the secret key is never exported.
+        run: |
+          # jq -e fails the step when a value is missing or null, instead of exporting an empty value.
+          supabase status -o json > /tmp/status.json
+          url=$(jq -er .API_URL /tmp/status.json)
+          key=$(jq -er .PUBLISHABLE_KEY /tmp/status.json)
+          rm /tmp/status.json
+          echo "NEXT_PUBLIC_SUPABASE_URL=$url" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: supabase test db
+        # The generated schema test expects every spec table, so it runs from the
+        # first migration (P1-T01) on (BUILD_PLAN rule 7).
+        run: |
+          if compgen -G "supabase/migrations/*.sql" > /dev/null; then
+            supabase test db
+          else
+            echo "::notice::No migrations yet: supabase test db starts with P1-T01 (BUILD_PLAN rule 7)."
+          fi
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Install Playwright Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+      - name: End-to-end tests (production build)
+        working-directory: web
+        run: pnpm e2e
+      - name: Keep the Playwright report when e2e fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: web/playwright-report
+          retention-days: 7

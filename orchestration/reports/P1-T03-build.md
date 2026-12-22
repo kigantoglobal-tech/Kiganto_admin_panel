@@ -767,3 +767,444 @@ Route (app)
 
 `pnpm install` lists `@tanstack/react-table` as awaiting build-script approval; nothing was approved, and every gate
 passed without it.
+
+---
+
+# Round 2: security FAIL (H1, H2, M1, M2, L2 to L4) and QA FAIL (D1 to D4)
+
+Base: `c249510` (QA report round 1), on top of `d889c29` (security report) and `9d3bb80`, the merge of `p1-foundation`
+that I made when the coordinator asked. No commit, no push. The seven P1-T03 migrations are **edited in place**: they are
+not merged to main, so G-03 ("never edit a merged migration") does not apply yet. They must not be edited again once
+merged.
+
+## Changed files (round 2, uncommitted)
+
+```
+ .../migrations/20261222143627_02_rls_helpers.sql   | 243 ++++++++++++++++-----
+ supabase/migrations/20261222143629_03_rls_org.sql  | 122 ++++++++++-
+ .../migrations/20261222143631_03_rls_clients.sql   |   7 +-
+ .../migrations/20261222143634_03_rls_catalogue.sql |  27 ++-
+ .../migrations/20261222143636_03_rls_sales.sql     |  55 +++--
+ .../migrations/20261222143639_03_rls_billing.sql   |   5 +-
+ supabase/migrations/20261222143641_04_views.sql    |  35 ++-
+ supabase/tests/rls/02_policy_shape.test.sql        |  44 +++-
+ supabase/tests/rls/10_org.test.sql                 | 178 +++++++++++++--
+ supabase/tests/rls/11_clients.test.sql             |  74 ++++++-
+ supabase/tests/rls/12_catalogue.test.sql           | 131 ++++++++++-
+ supabase/tests/rls/13_sales.test.sql               | 150 +++++++++++--
+ supabase/tests/rls/14_billing.test.sql             |  35 ++-
+ web/src/types/database.ts                          |  17 +-
+ 14 files changed, 946 insertions(+), 177 deletions(-)
+```
+
+This report gains this section. Nothing outside the write paths changed.
+
+## What changed, per finding
+
+### H1: person columns are trusted only for the role that holds the post
+
+- **The rule.** A person column now counts only when the viewer also holds the matching role. This applies in every
+  helper, policy and accessor.
+
+  | Column | Counts only for |
+  |---|---|
+  | `brands.account_manager_id`, `opportunities.account_manager_id` | `account_manager` |
+  | `opportunities.owner_id` | `sales_exec` |
+  | `proposals.prepared_by`, rows | `team_lead`, `account_manager`, `sales_exec` (the spec's fillers, am and sales, plus the Team Lead brief) |
+  | `proposals.prepared_by`, values in `private.proposals_hidden` | `team_lead` only, as asked |
+  | `growth_plans.prepared_by` | `team_lead`, `account_manager` (spec fillers am and tl) |
+  | `growth_plans.presented_by` | `account_manager`, `sales_exec` |
+  | `calls.owner_id` | `sales_exec`, `account_manager` |
+  | `sow_items.owner_person_id` | `team_lead`, `employee` |
+
+- **Helpers changed.** `manages_brand`, `can_see_brand`, `can_see_opportunity`, `can_edit_opportunity`,
+  `can_see_opportunity_contacts`, `can_see_opportunity_fees`, `can_see_proposal`, `can_see_sow` and `can_edit_sow`
+  all apply the rule.
+- **Write checks.** The `brands_update` and `opportunities_update` WITH CHECK clauses also bind the AM and the owner
+  to their roles.
+- **Pinned by tests.** Sales Ops or the Sales executive naming themselves, or the Portal Admin, as AM, owner,
+  preparer or presenter still sees 0 values, 0 contacts and 0 extra rows.
+  - H1a to H1d, B7 and H5h are in `13_sales` and `11_clients`.
+  - Further cases cover the Portal Admin as owner, preparer, presenter and call owner.
+  - Controls show that a real AM still gets its values.
+
+### H2: reach comes only from posts held by the right role, and only the top sets posts
+
+- **Leads, heads and delegations.** `private.department_ids` and `private.unit_ids` now apply these conditions:
+  - A led department counts only for `team_lead`.
+  - A headed unit counts only for `digital_marketing_head` or `operations_head`.
+  - Delegated reach counts only when the delegator holds that post themselves (role and lead or head, not
+    exited), and only when the delegation's `covers` includes `'approvals'`. This also fixes L2.
+- **New guard triggers.** They are security invoker, use `search_path = public, pg_temp`, raise 42501, act only on
+  `authenticated` and pass `is_top()`. The comment in `03_rls_org` lists them for P1-T04b.
+
+  | Trigger | Guards |
+  |---|---|
+  | `guard_lead_person_id` | `departments.lead_person_id` |
+  | `guard_head_person_id` | `business_units.head_person_id` |
+  | `guard_service_reach` | `services.department_id`, `services.unit_id`. This one is my addition: a service's department decides who reaches the contract lines that use it. |
+
+- **Delegations.** Insert and update are allowed to the Founder and the Business Head. Otherwise the writer must meet
+  all three conditions:
+  - The writer is not HR and not the Portal Admin.
+  - The writer is the delegator or above them in the line (`in_line_of(from_person_id)`).
+  - The writer is not named as the delegate.
+- **Pinned by tests.** Each of the reviewer's routes has a test in `10_org` and `12_catalogue`: H2a to H2d, H3a, H3c,
+  L2, the exited delegator and the non-TL delegator.
+
+### M1: a write may only name parents that agree with each other and that the writer holds
+
+- **SOWs.** `can_edit_sow_for(brand, opportunity, contract)` replaces the two-argument form. It requires the AM role
+  and then:
+  - **Brand set:** I must manage the brand. Any contract must have `brand_id` equal to that brand. Any opportunity must
+    have the same `brand_id`, or have no brand and be one where I am the AM.
+  - **No brand:** I must be the opportunity's AM, and any contract must have `opportunity_id` equal to that
+    opportunity.
+- **Calls.** Every parent the row names must be editable by the writer: `can_edit_opportunity` for the opportunity and
+  `can_edit_brand` for the brand. Only the Business Head and the Head of Sales hold both sides.
+  - This is stricter than the security ask, which was "visible", and it is what QA D3 asked ("edit both").
+  - It makes QA W34 match: the Founder and Sales Ops each edit only one side.
+- **monthly_deliverables.** The update WITH CHECK uses `can_edit_deliverable(sow_item_id, brand_id)`, which checks
+  that the item's SOW has this `brand_id`.
+- **Invoices.** Insert and update WITH CHECK use `can_edit_invoice_for(brand_id, contract_id)`: the contract must
+  belong to the brand.
+
+### M2: guard_people, a BEFORE INSERT OR UPDATE trigger on people
+
+- **Roles.** Signed-in callers other than the top may give only `employee`, `sales_exec` and `talent`. Every other
+  role carries money, brand, lead or post reach, HR data or portal settings, so `is_top()` is needed.
+- **Moves.** Moving a Team Lead to another department, or a DMH or OH to another unit, needs `is_top()`.
+- **Manager line.** Nobody sets their own `manager_id` or names themselves someone's manager unless `is_top()`.
+- **Pinned by tests.** H4, H4b and H11, and the full role enumeration, are tested in `10_org`.
+
+### L3 and L4
+
+- **L3.** `monthly_deliverables_select` excludes Sales Ops.
+- **L4.** Every `private.<table>_hidden` accessor checks first that the caller can see the row, using the same rule as
+  that table's select policy, and then checks the column audience.
+
+### QA D1: INSERT ... RETURNING
+
+- **Row-form helpers.** Select policies on brands, opportunities and sows used to look up their own row by id. They
+  now call row forms that take the row's own columns:
+  - `can_see_brand_row(id, account_manager_id)`
+  - `can_see_opportunity_row(owner_id, account_manager_id)`
+  - `can_see_sow_row(id, brand_id, opportunity_id)`
+- **Lookup forms kept.** The lookup forms remain for parent checks.
+- **Shape test.** `02_policy_shape` asserts that no select policy contains `(<table>.id)`.
+- **RETURNING tests.** Every insert matrix in tests 10 to 14 now ends in `returning id` (`returning person_id` for
+  `people_private`): 37 cases. With the new tests added, every one of the 27 tables that authenticated may insert into
+  has at least one `insert ... returning` matrix, in which each permitted writer must get 1 row.
+
+## Behaviour changes and open decisions for the coordinator
+
+1. **The DMH is the seed's AM of demo-internal-lab, but is not an Account Manager.** Under H1 the DMH loses AM powers
+   there.
+   - Lost: edit, brand contacts, invoices (read and write) and SOW writes.
+   - QA rows affected: W10, W13, W20, R31.
+   - The DMH still reads the brand as a member.
+   - Decide: keep the rule (and change the seed's AM of demo-internal-lab to an AM in P1-T04 or a seed task), or
+     allow the DMH on internal brands.
+2. **The Head of Sales is AM of placeholder-fitness in the seed.**
+   - The HoS keeps every read and its brand writes by role.
+   - The HoS loses AM-only writes there: invoices, payments and SOWs (`14_billing`).
+3. **Preparers no longer see values.**
+   - The Sales executive and Sales Ops no longer see values on proposals they prepared (QA R25 and R26). This was
+     asked for in H1.
+   - The executive still reads the row (QA R24 matches).
+4. **HR and the Portal Admin can no longer write delegations at all, even their own.**
+   - This is as asked, but it conflicts with the spec filler `hr` and docs/02 F17 ("a person or HR sets
+     delegations"). QA W30 now gives `hr 42501`.
+5. **HR can now create or promote people only to employee, sales_exec or talent.**
+   - `people_insert` and `people_update` are HR-only, so no signed-in user can create a Team Lead, AM and so on
+     through the Data API.
+   - This needs `service_role` or a Founder or Business Head RPC (P1-T04b).
+6. **Using `'approvals'` in `delegations.covers` as the reach carrier is my choice.** There is no Q number for it.
+   `covers` defaults to `{approvals,remarks,alerts}`, so default delegations keep working.
+7. **Additions I chose beyond the brief:**
+   - the services department and unit guard;
+   - the owner, presenter, call-owner and SOW-item-owner role bindings;
+   - preparer row reach for the spec's fillers;
+   - calls "edit both" (QA D3) instead of "see both".
+8. **`can_edit_sow_for` changed signature** from 2 to 3 arguments. Five helpers are new. `database.ts` is regenerated.
+9. **LOG.md.** It is not in my write paths, so the coordinator should add the round-2 entry.
+
+## Commands run and real output
+
+The database commands ran under `dblock.sh`, holding "P1-T03 builder round 2":
+- token `160113-…`, 16:01Z to about 16:10Z;
+- token `161624-…`, 16:16Z, for the final suite after two test descriptions changed.
+
+Each run reset from this worktree first. The stack was never stopped or started, and the lock was released both times.
+
+### Final suite (16:16Z: `supabase db reset`, then `supabase test db`)
+
+```
+supabase/tests/helpers/00_search_path.test.sql .... ok
+supabase/tests/helpers/01_identity.test.sql ....... ok
+supabase/tests/helpers/02_working_time.test.sql ... ok
+supabase/tests/helpers/qa_p1t02_probes.test.sql ... ok
+supabase/tests/rls/00_rls_guard.test.sql .......... ok
+supabase/tests/rls/01_grants.test.sql ............. ok
+supabase/tests/rls/02_policy_shape.test.sql ....... ok
+supabase/tests/rls/10_org.test.sql ................ ok
+supabase/tests/rls/11_clients.test.sql ............ ok
+supabase/tests/rls/12_catalogue.test.sql .......... ok
+supabase/tests/rls/13_sales.test.sql .............. ok
+supabase/tests/rls/14_billing.test.sql ............ ok
+supabase/tests/schema/00_spec_columns.test.sql .... ok
+supabase/tests/seed/seed_shape.test.sql ........... ok
+supabase/tests/triggers/audit.test.sql ............ ok
+supabase/tests/triggers/qa_p1t05_probes.test.sql .. ok
+Files=16, Tests=3053, 11 wallclock secs ( 0.45 usr  0.06 sys +  0.34 cusr  0.38 csys =  1.23 CPU)
+Result: PASS
+```
+
+The first round-2 run failed once:
+- `02_policy_shape` stopped at test 13 with `could not determine which collation to use for string comparison`. The
+  cause was a `results_eq` on a `text` concatenation of `name` columns.
+- I rewrote it as `is(array(...), array[...])`, and it now passes.
+- In the same run, the exploit script misread SQLSTATE `42501` as a row count and returned `EXPLOIT WORKS` for blocked
+  writes. Errors now print as `E42501`. That first run also showed D1a `23502`: the brand insert lacked
+  `account_manager_id`, which is a fixture bug in my script.
+- Both scripts were fixed before the runs reported above.
+
+**Assertions per file: round 1 → round 2.** The suite total is 3053.
+
+| File | Round 1 | Round 2 | New | Changed expectations |
+|---|---|---|---|---|
+| `02_policy_shape` | 12 | 16 | 4 | Helper list: 28 names |
+| `10_org` | 56 | 86 | 30 | Delegations insert and update: `hr` is now refused (42501 and 0) |
+| `11_clients` | 26 | 31 | 5 | brands and client_issues update on demo-internal-lab: `dmh 0` |
+| `12_catalogue` | 34 | 53 | 19 | monthly_deliverables select: `ops 0` |
+| `13_sales` | 34 | 59 | 25 | Proposal value and monthly_value: `exec 0`. onboarding update on demo-internal-lab: `dmh 0` |
+| `14_billing` | 12 | 15 | 3 | invoices and payments insert on placeholder-fitness: `hos 42501` |
+
+The 37 insert matrices that existed in round 1 now end in `returning id`.
+
+**New tests, by finding:**
+
+- **H1** (`11_clients`, `13_sales`):
+  - H1a twice: through `proposals_public` and through `private.proposals_hidden`.
+  - H1b, H1c, H1d, B7 (values, contacts and the row), H5h.
+  - The Portal Admin named as AM of demo-foods (brand and contacts), owner, preparer (P1 and P2), presenter (G1) or
+    call owner (CL1) gets nothing.
+  - The executive keeps the P2 row after its lead moves away, but not the values.
+  - The DMH named on demo-internal-lab neither manages nor edits it.
+  - Controls: a real AM on placeholder-fitness sees its fee; an AM assigned to OPP-0002 sees P2.
+- **H2** (`10_org`, `12_catalogue`):
+  - The lead and head guards, for self and for others, including a new department with a lead.
+  - Helper reach after the top sets a post: the Portal Admin or HR as a lead or head reaches nothing, while the TL
+    (seo) and the DMH (studio) reach it.
+  - Delegations: remarks only, approvals, an exited delegator, a delegator without the TL role, and the DMH to HR.
+  - Delegations WITH CHECK: H3a, H3c, own delegations and re-pointing.
+  - The services department and unit guards, and the H2a, H2b and H2d brand, contract-line and SOW counts.
+  - L2 with a control.
+- **M2** (`10_org`):
+  - H4, H4b and the 14-role enumeration.
+  - HR creating a TL (refused) or a talent user (allowed).
+  - H11, and a new person reporting to HR.
+  - A manager change.
+  - Moves of the TL, the DMH and the Employee.
+  - A demotion, AM to Employee, which is allowed.
+- **M1** (`12_catalogue`, `13_sales`, `14_billing`):
+  - SOWs: H5a, H5b, W19, a contract from another brand, an opportunity from another brand, a pre-brand contract
+    mismatch, and a control.
+  - Deliverables: B1 with no WHERE, and H5c.
+  - Calls: H5d, H5e, W34 and the CL2 re-point.
+  - Invoices: a contract mismatch on insert and on update, and a control.
+- **L4** (`13_sales`): `proposals_hidden` on a row the caller cannot see, with a control; `opportunities_hidden` for
+  the executive.
+- **D1:**
+  - `02_policy_shape`: no select policy looks up `(<table>.id)`.
+  - RETURNING matrices for services and growth_plans.
+- **Guards** (`02_policy_shape`): the four triggers exist; their functions are invoker, have `search_path` set, are
+  not executable by anon or authenticated, and are the two expected functions.
+
+### Exploit replay: the reviewer's exploits on the new code and, as a control, on the round-1 code
+
+The script is `scratchpad/p1t03/r2/exploits.sql`. It runs in one transaction that is rolled back, and it replays each
+exploit from `roles.sql` and `roles2.sql` as compact steps.
+- **Steer.** The attacker writes, then the beneficiary reads. The result is written `<write rows or E<SQLSTATE>> then
+  <read rows>`.
+- **Write.** The probe prints rows written, or `E<SQLSTATE>`.
+- **Read.** The probe prints rows read.
+- **D1.** QA's D1 features (INSERT ... RETURNING) are included as controls.
+
+Control run: I copied the round-1 migrations (saved before editing) over the seven files, ran `supabase db reset` and
+ran the script. I then restored the round-2 files (`cmp` clean), ran the reset again and re-ran the script.
+
+```
+$ psql < exploits.sql      # round-1 migrations
+TOTAL exploits: 26, working: 26; D1 features working: 0 of 3
+$ psql < exploits.sql      # round-2 migrations
+TOTAL exploits: 26, working: 0; D1 features working: 3 of 3
+```
+
+| Probe | Round-1 code (control) | Round-2 code |
+|---|---|---|
+| H1a: ops makes itself AM of OPP-0006, reads proposal values | `1 then 1` EXPLOIT WORKS | `1 then 0` BLOCKED |
+| H1b: exec makes itself AM of its leads, reads values | `6 then 6` EXPLOIT WORKS | `6 then 0` BLOCKED |
+| H1c: ops names itself preparer of OPP-0005's proposal, reads values | `1 then 1` EXPLOIT WORKS | `1 then 0` BLOCKED |
+| H1d: exec names itself preparer of its proposals, reads values | `6 then 6` EXPLOIT WORKS | `6 then 0` BLOCKED |
+| B7: ops names admin AM of OPP-0003, admin reads values | `1 then 1` EXPLOIT WORKS | `1 then 0` BLOCKED |
+| B7b: ... admin reads lead contacts | `1 then 1` EXPLOIT WORKS | `1 then 0` BLOCKED |
+| H5h: hos names exec AM of demo-foods, exec reads fees | `1 then 1` EXPLOIT WORKS | `1 then 0` BLOCKED |
+| H2a: admin makes itself lead of social media, reads brands | `1 then 1` EXPLOIT WORKS | `E42501 then 0` BLOCKED |
+| H2b: admin makes itself head of agency, reads brands | `1 then 2` EXPLOIT WORKS | `E42501 then 0` BLOCKED |
+| H2c: admin creates a department it leads, moves content_creation in, reads brands | `1,1 then 1` EXPLOIT WORKS | `E42501,E42501 then 0` BLOCKED |
+| H2d: hr makes itself lead of social media, reads brands | `1 then 1` EXPLOIT WORKS | `E42501 then 0` BLOCKED |
+| H3a: hr writes a delegation from the DMH to itself, reads brands | `1 then 2` EXPLOIT WORKS | `E42501 then 0` BLOCKED |
+| L2: tl delegates remarks only to talent, talent reads brands | `1 then 1` EXPLOIT WORKS | `1 then 0` BLOCKED |
+| H4: hr makes admin Head of Sales, admin reads fees | `1 then 3` EXPLOIT WORKS | `E42501 then 0` BLOCKED |
+| H4b: hr makes talent an HR user | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| H11: hr makes itself the employee's manager | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| H5a: am inserts a SOW on placeholder-fitness through its OPP-0003 | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| H5b: am moves the demo-foods SOW to placeholder-fitness | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| M1s: am points the demo-foods SOW at placeholder-fitness's contract | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| B1: tl moves the deliverable to placeholder-fitness (no WHERE) | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| H5d: exec logs a call on its lead under placeholder-fitness | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| H5e: am ties a demo-foods call to OPP-0002, which it cannot see | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| M1i: am invoices demo-foods under placeholder-fitness's contract | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| M1f: finance invoices demo-foods under placeholder-fitness's contract | `1` EXPLOIT WORKS | `E42501` BLOCKED |
+| L3: ops reads monthly deliverables | `1` EXPLOIT WORKS | `0` BLOCKED |
+| L4: am reads OPP-0001's proposal value through the accessor (row not visible) | `1` EXPLOIT WORKS | `0` BLOCKED |
+| D1a: bh inserts a brand RETURNING id | `E42501` BROKEN | `1` WORKS |
+| D1b: bh inserts an opportunity RETURNING id | `E42501` BROKEN | `1` WORKS |
+| D1c: am inserts a demo-foods SOW RETURNING id | `E42501` BROKEN | `1` WORKS |
+
+**The reviewer's own probes on the new code.** I ran `roles.sql` and `roles2.sql` from `sec-p1t03` unchanged and
+compared them with the reviewer's `roles.out` and `roles2.out` from round 1.
+
+- **What changed.** Every exploit line flipped:
+  - `kept 1` became `42501` with the guard's or the policy's message;
+  - the values read became `<null>` or 0.
+- **H12 (31 tables × 14 roles).** The only change is `ops md=1 -> md=0` (L3). Every other count is identical, and no
+  role errors on any table.
+
+Excerpts (`diff roles.out new.roles.out`, `<` is round 1 and `>` is round 2):
+
+```
+<  ops: OPP-0006=1234500                 >  ops: <null>
+<  exec: 6/6                             >  exec: 0/6
+<  admin: kept 1                         >  admin: 42501 departments.lead_person_id: only the Founder or the Business Head may set this (docs/04 §7)
+<  admin: 2 brands: Demo Foods,Placeholder Fitness   >  admin: <null>
+<  admin: kept 1                         >  admin: 42501 services.department_id: only the Founder or the Business Head may set this (docs/04 §7)
+<  hr: kept 1                            >  hr: 42501 new row violates row-level security policy for table "delegations"
+<  hr: kept 1                            >  hr: 42501 people.role sales_head: needs the Founder or the Business Head (docs/04 §7)
+<  hr: kept 1                            >  hr: 42501 people.role hr: needs the Founder or the Business Head (docs/04 §7)
+<  am: kept 1                            >  am: 42501 new row violates row-level security policy for table "sows"
+<  exec: kept 1                          >  exec: 42501 new row violates row-level security policy for table "calls"
+<  am: 1234500                           >  am: <null>
+<  hr: 1                                 >  hr: 42501 people.manager_id: nobody sets their own manager or makes themselves a manager (docs/04 §7)
+(roles2)
+<  tl: kept 1                            >  tl: 42501 new row violates row-level security policy for table "monthly_deliverables"
+<  ops: 2026-12-01 planned 12            >  ops: <null>
+<  talent: 1 brands; sow lines 1         >  talent: 0 brands; sow lines 0
+<  admin: 1/1                            >  admin: 0/0
+```
+
+### QA's matrix (`qa-p1t03/matrix.sql`, unchanged) on the new code
+
+Round 1 (QA's `matrix.out`): 109 MATCH, 5 DIFF (H35, W19, W20, W34, R20). Round 2: **106 MATCH, 8 DIFF**.
+
+- **The expected changes.** H35, W19, W34 and R20 now match. W20 now refuses the AM, as expected, but still differs on
+  the DMH (see below).
+- **The other DIFFs.** All seven come from rules the coordinator asked for:
+
+| Row | Change against QA's want | Cause |
+|---|---|---|
+| R25, R26 | exec 1 to 0, ops 1 to 0 | H1: proposal values go to the preparer only when a Team Lead (`private.proposals_hidden`) |
+| R31, W10, W13, W20 | dmh 1 to 0 or 42501 | H1: `account_manager_id` counts only for the `account_manager` role; the seed's AM of demo-internal-lab is the DMH (decision 1) |
+| W12 | fin 1 to 42501 | M1: moving invoice QA-I1 to placeholder-fitness while it keeps demo-foods' contract now fails the "contract belongs to the brand" check |
+| W30 | hr 1 to 42501 | H2: HR may not write delegations (decision 4) |
+
+Real output, the DIFF rows (columns: founder bh dmh oh hos exec ops am tl emp hr talent fin admin):
+
+```
+R25 proposals_public value shown                                                                    
+    want: 4 4 0 0 4 1 1 2 1 0 0 0 4 0
+    got:  4 4 0 0 4 0 0 2 1 0 0 0 4 0    DIFF
+R26 proposals_public monthly_value shown                                                            
+    want: 4 4 0 0 4 1 1 2 1 0 0 0 4 0
+    got:  4 4 0 0 4 0 0 2 1 0 0 0 4 0    DIFF
+R31 invoices rows                                                                                   
+    want: 3 3 1 0 3 0 0 1 0 0 0 0 3 0
+    got:  3 3 0 0 3 0 0 1 0 0 0 0 3 0    DIFF
+W10 brand_contacts insert on demo-internal-lab (its AM is the DMH)                                  
+    want: 1 1 1 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501
+    got:  1 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501    DIFF
+W12 invoices: AM moves I1 to placeholder-fitness                                                    
+    want: 0 0 0 0 0 0 0 42501 0 0 0 0 1 0
+    got:  0 0 0 0 0 0 0 42501 0 0 0 0 42501 0    DIFF
+W13 invoices insert for demo-internal-lab                                                           
+    want: 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501
+    got:  42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501    DIFF
+W20 sows insert on demo-internal-lab with OPP-0003 (brand AM is the DMH, opp AM is Harish)          
+    want: 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501
+    got:  42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501    DIFF
+W30 delegations insert from the Head of Sales to the TL                                             
+    want: 1 1 42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501
+    got:  1 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501    DIFF
+```
+
+QA's escalation lines (`diff`):
+
+```
+< ESC1 Portal Admin: brands, make self head of Studio, brands, contract lines: 0 1 1 2
+< ESC2 HR: brands, make self lead of Social media, brands, contacts rows: 0 1 2 2
+< ESC3 Portal Admin: brands, make self lead of Social media, brands: 0 1 2
+---
+> ESC1 Portal Admin: brands, make self head of Studio, brands, contract lines: 0 42501 0 0
+> ESC2 HR: brands, make self lead of Social media, brands, contacts rows: 0 42501 0 0
+> ESC3 Portal Admin: brands, make self lead of Social media, brands: 0 42501 0
+```
+
+`ESC5` (the Sales executive sets `account_manager_id` on its own OPP-0003) still reports `1`. Who may set that
+column is P1-T04b's. Since round 2, setting it gives the executive nothing (H1b).
+
+QA's `probe2.sql`: 8 MATCH, 0 DIFF. Round 1 had 3 DIFF, the RETURNING cases. Its last lines:
+
+```
+BH brands insert returning id -> QA001: no error
+BH opportunities insert returning id -> QA001: no error
+```
+
+### Types
+
+`supabase gen types typescript --local > web/src/types/database.ts`, run under the lock against the round-2 database: +16 −1.
+
+- **New:** `can_edit_deliverable`, `can_edit_invoice_for`, `can_see_brand_row`, `can_see_opportunity_row` and
+  `can_see_sow_row`.
+- **Changed:** `can_edit_sow_for` now takes `p_contract_id`.
+
+### Web gates and spec check (after the database work and the lock release)
+
+```
+$ pnpm -C web typecheck
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+typecheck exit 0
+$ pnpm -C web lint
+$ eslint
+lint exit 0
+$ pnpm -C web test
+ Test Files  17 passed (17)
+      Tests  336 passed (336)
+test exit 0
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+```
+
+`git status --short` shows only the 14 files above.
+
+## Left to other tasks (as instructed)
+
+- **P1-T05b:** L1 and L5.
+- **P1-T04:** the audit-log and table-level SELECT notes.
+- **P1-T06 round 2:** `exit_on`.
+- **P1-T04b:**
+  - who may set `account_manager_id`, `owner_id` and `prepared_by`;
+  - taking over the guard triggers listed in `03_rls_org`;
+  - a Founder or Business Head path to create people with roles beyond employee, sales_exec and talent.

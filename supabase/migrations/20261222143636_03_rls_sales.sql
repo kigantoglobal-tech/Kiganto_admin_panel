@@ -13,19 +13,25 @@
 -- an opportunity they are assigned to (upsell).
 -- Update: can_edit_opportunity on the old row; the new row must stay with the writer, so an owner
 -- or AM cannot pass a lead on (assignment is for Sales Ops and the Head of Sales).
+-- Read decides from the row's own columns (can_see_opportunity_row), so INSERT ... RETURNING works
+-- (round 2, QA D1).
 create policy opportunities_select on public.opportunities for select to authenticated
-  using ((select public.can_see_opportunity(id)));
+  using ((select public.can_see_opportunity_row(owner_id, account_manager_id)));
 create policy opportunities_insert on public.opportunities for insert to authenticated
   with check (
     (select public.my_role()) in ('business_head', 'sales_head', 'sales_ops')
     or ((select public.my_role()) = 'sales_exec' and owner_id = (select public.current_person_id()))
     or ((select public.my_role()) = 'account_manager' and account_manager_id = (select public.current_person_id())));
+-- The owner and assigned-AM clauses hold only for the role each column is meant for (round 2, H1):
+-- naming yourself owner or AM gives a Sales executive or an AM nothing it did not have, and anyone
+-- else nothing at all (the helpers check the role too). Who may set owner_id and account_manager_id
+-- (spec: Sales Ops and Head of Sales; Head of Sales) is a P1-T04b column limit.
 create policy opportunities_update on public.opportunities for update to authenticated
   using ((select public.can_edit_opportunity(id)))
   with check (
     (select public.my_role()) in ('business_head', 'sales_head', 'sales_ops')
-    or owner_id = (select public.current_person_id())
-    or account_manager_id = (select public.current_person_id()));
+    or ((select public.my_role()) = 'sales_exec' and owner_id = (select public.current_person_id()))
+    or ((select public.my_role()) = 'account_manager' and account_manager_id = (select public.current_person_id())));
 
 -- ---- opportunity_stage_history: same as the opportunity -------------------------------------------
 -- Rows are written by the stage-change trigger (a later task; it must be security definer). People
@@ -39,46 +45,61 @@ create policy opportunity_stage_history_update on public.opportunity_stage_histo
   with check ((select public.can_edit_opportunity(opportunity_id)));
 
 -- ---- calls: same as the opportunity or the brand -------------------------------------------------
--- Read: who sees the opportunity, who sees the brand, and the call's owner.
--- Write: who edits the opportunity, or who edits the brand (account reviews).
+-- Read: who sees the opportunity, who sees the brand, and the call's owner when that owner is a Sales
+-- executive or an AM (spec: owner_id filled by sales, am; round 2, H1: no one else is named in).
+-- Write: the writer must be able to edit every parent the row names (round 2, security M1 and QA D3):
+-- the opportunity (a sales call), the brand (an account review), or both. A call on my lead cannot be
+-- filed under a brand I do not edit, nor a call on my brand under an opportunity I do not edit. Only
+-- the Business Head and the Head of Sales edit both sides, so only they tie a lead to a brand.
 create policy calls_select on public.calls for select to authenticated
   using (
     (select public.can_see_opportunity(opportunity_id))
     or (select public.can_see_brand(brand_id))
-    or owner_id = (select public.current_person_id()));
+    or ((select public.my_role()) in ('sales_exec', 'account_manager')
+        and owner_id = (select public.current_person_id())));
 create policy calls_insert on public.calls for insert to authenticated
   with check (
-    (select public.can_edit_opportunity(opportunity_id))
-    or (select public.can_edit_brand(brand_id)));
+    (opportunity_id is not null or brand_id is not null)
+    and (opportunity_id is null or (select public.can_edit_opportunity(opportunity_id)))
+    and (brand_id is null or (select public.can_edit_brand(brand_id))));
 create policy calls_update on public.calls for update to authenticated
   using (
     (select public.can_edit_opportunity(opportunity_id))
     or (select public.can_edit_brand(brand_id)))
   with check (
-    (select public.can_edit_opportunity(opportunity_id))
-    or (select public.can_edit_brand(brand_id)));
+    (opportunity_id is not null or brand_id is not null)
+    and (opportunity_id is null or (select public.can_edit_opportunity(opportunity_id)))
+    and (brand_id is null or (select public.can_edit_brand(brand_id))));
 
 -- ---- growth_plans: same as the opportunity; Founder and Business Head list every plan -----------
--- The Team Lead who prepares or the person who presents a plan reads it ("brief only").
+-- The Team Lead or AM who prepares or the AM or Sales executive who presents a plan reads it ("brief
+-- only"; spec: prepared_by am/tl, presented_by am/sales). The role check keeps a writer from naming
+-- anyone else into the row (round 2, H1).
 create policy growth_plans_select on public.growth_plans for select to authenticated
   using (
     (select public.can_see_opportunity(opportunity_id))
-    or prepared_by = (select public.current_person_id())
-    or presented_by = (select public.current_person_id()));
+    or ((select public.my_role()) in ('team_lead', 'account_manager')
+        and prepared_by = (select public.current_person_id()))
+    or ((select public.my_role()) in ('account_manager', 'sales_exec')
+        and presented_by = (select public.current_person_id())));
 create policy growth_plans_insert on public.growth_plans for insert to authenticated
   with check ((select public.can_edit_opportunity(opportunity_id)));
 create policy growth_plans_update on public.growth_plans for update to authenticated
   using ((select public.can_edit_opportunity(opportunity_id)))
   with check ((select public.can_edit_opportunity(opportunity_id)));
 
--- ---- proposals: same as the opportunity, plus whoever prepares the proposal ----------------------
+-- ---- proposals: same as the opportunity, plus its preparer (Team Lead, AM, Sales executive) ---------
 -- value and monthly_value are hidden (proposals_public shows them to Founder, Business Head, Head of
--- Sales, Finance and the AM, docs/04 §6). Approval (approved_at) by the Business Head or Head of
--- Sales goes through can_edit_opportunity; the Founder reads only (§3 R).
+-- Sales, Finance, the AM and the preparing Team Lead, docs/04 §6). Approval (approved_at) by the
+-- Business Head or Head of Sales goes through can_edit_opportunity; the Founder reads only (§3 R).
+-- The preparer reads the row when a Team Lead (the brief), an AM or a Sales executive (spec: prepared_by
+-- am/sales); anyone else named preparer gets nothing. The values stay with the fee audience and the
+-- preparing Team Lead (round 2, H1; same as can_see_proposal).
 create policy proposals_select on public.proposals for select to authenticated
   using (
     (select public.can_see_opportunity(opportunity_id))
-    or prepared_by = (select public.current_person_id()));
+    or ((select public.my_role()) in ('team_lead', 'account_manager', 'sales_exec')
+        and prepared_by = (select public.current_person_id())));
 create policy proposals_insert on public.proposals for insert to authenticated
   with check ((select public.can_edit_opportunity(opportunity_id)));
 create policy proposals_update on public.proposals for update to authenticated

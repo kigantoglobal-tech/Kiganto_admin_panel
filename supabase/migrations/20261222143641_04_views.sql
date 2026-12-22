@@ -19,12 +19,15 @@
 --                               (+ brand_id, service_code, service_name for delivery teams)
 --   opportunities_public        contact_email, contact_phone           can_see_opportunity_contacts
 --   proposals_public            value, monthly_value                   can_see_opportunity_fees, and
---                                                                      whoever prepared it (prepared_by)
+--                                                                      the Team Lead who prepared it
 --
 -- Views are read-only for authenticated (writes go to the base tables under their policies). The
 -- views add no column to the schema: every column is a base column or a lookup of one.
 -- The accessors take a row id and re-check access themselves, so calling one directly (it is not
--- reachable through the Data API: schema private is not exposed) reveals nothing extra.
+-- reachable through the Data API: schema private is not exposed) reveals nothing extra. Each one checks
+-- two things (round 2, security L4): the caller may select the row (the table's select policy, as a
+-- helper), and may see the hidden columns. A row the caller cannot select returns no row at all, so an
+-- accessor is never an oracle for rows outside the caller's reach.
 
 -- =====================================================================================================
 -- Accessors (schema private)
@@ -36,7 +39,9 @@ create or replace function private.people_private_hidden(p_person_id uuid)
   language sql stable security definer set search_path = public, pg_temp as $$
   select pp.personal_email, pp.personal_phone, pp.date_of_birth, pp.emergency_contact, pp.documents_due_on
   from public.people_private pp
-  where pp.person_id = p_person_id and public.my_role() = 'hr';
+  where pp.person_id = p_person_id
+    and public.my_role() in ('hr', 'founder')   -- row: people_private_select
+    and public.my_role() = 'hr';                -- columns: HR only
 $$;
 
 create or replace function private.people_costs_hidden(p_id uuid)
@@ -44,7 +49,8 @@ create or replace function private.people_costs_hidden(p_id uuid)
   language sql stable security definer set search_path = public, pg_temp as $$
   select pc.monthly_cost
   from public.people_costs pc
-  where pc.id = p_id and public.my_role() in ('founder', 'business_head', 'finance');
+  where pc.id = p_id
+    and public.my_role() in ('founder', 'business_head', 'finance');  -- row (people_costs_select) and column
 $$;
 
 create or replace function private.brand_contacts_hidden(p_id uuid)
@@ -53,7 +59,8 @@ create or replace function private.brand_contacts_hidden(p_id uuid)
   select bc.email, bc.phone
   from public.brand_contacts bc
   where bc.id = p_id
-    and (public.can_see_brand_contacts(bc.brand_id)
+    and public.can_see_brand(bc.brand_id)                       -- row: brand_contacts_select
+    and (public.can_see_brand_contacts(bc.brand_id)             -- columns
          or (bc.is_billing and public.my_role() = 'finance'));
 $$;
 
@@ -62,7 +69,8 @@ create or replace function private.contracts_hidden(p_id uuid)
   language sql stable security definer set search_path = public, pg_temp as $$
   select c.monthly_fee, c.one_time_fee, c.performance_terms
   from public.contracts c
-  where c.id = p_id and public.can_see_brand_fees(c.brand_id);
+  where c.id = p_id
+    and public.can_see_brand_fees(c.brand_id);  -- row (contracts_select) and columns
 $$;
 
 -- brand_id comes through here because delivery teams do not see the contracts row itself.
@@ -74,7 +82,8 @@ create or replace function private.contract_services_hidden(p_id uuid)
          case when public.can_see_brand_fees(c.brand_id) then cs.one_time_fee end
   from public.contract_services cs
   join public.contracts c on c.id = cs.contract_id
-  where cs.id = p_id and public.can_see_contract_services(cs.contract_id);
+  where cs.id = p_id
+    and public.can_see_contract_services(cs.contract_id);  -- row: contract_services_select
 $$;
 
 create or replace function private.opportunities_hidden(p_id uuid)
@@ -82,7 +91,9 @@ create or replace function private.opportunities_hidden(p_id uuid)
   language sql stable security definer set search_path = public, pg_temp as $$
   select o.contact_email, o.contact_phone
   from public.opportunities o
-  where o.id = p_id and public.can_see_opportunity_contacts(o.id);
+  where o.id = p_id
+    and public.can_see_opportunity(o.id)            -- row: opportunities_select
+    and public.can_see_opportunity_contacts(o.id);  -- columns
 $$;
 
 create or replace function private.proposals_hidden(p_id uuid)
@@ -91,8 +102,10 @@ create or replace function private.proposals_hidden(p_id uuid)
   select pr.value, pr.monthly_value
   from public.proposals pr
   where pr.id = p_id
-    and (public.can_see_opportunity_fees(pr.opportunity_id)
-         or pr.prepared_by = public.current_person_id());
+    and public.can_see_proposal(pr.id)                          -- row: proposals_select
+    and (public.can_see_opportunity_fees(pr.opportunity_id)     -- columns: the fee audience, and the
+         or (public.my_role() = 'team_lead'                     -- Team Lead who prepared it (round 2,
+             and pr.prepared_by = public.current_person_id())); -- H1: not whoever is named preparer)
 $$;
 
 revoke all on function
@@ -176,7 +189,7 @@ select pr.id, pr.opportunity_id, pr.version, pr.status, pr.brief_sent_at, pr.pre
 from public.proposals pr
 left join lateral private.proposals_hidden(pr.id) h on true;
 comment on view public.proposals_public is
-  'proposals with value and monthly_value for the Founder, Business Head, Head of Sales, Finance, the AM and whoever prepared it. docs/04 §6.';
+  'proposals with value and monthly_value for the Founder, Business Head, Head of Sales, Finance, the AM and the Team Lead who prepared it. docs/04 §6.';
 
 -- Read-only for signed-in users; nothing for anon.
 revoke all on public.people_private_public, public.people_costs_public, public.brand_contacts_public,

@@ -8,7 +8,96 @@
 -- people_private and people_costs also have hidden columns: see 02_rls_helpers section B and the
 -- *_public views in 04_views.
 
+-- ---- early column guards (round 2, security H2 and M2) -------------------------------------------
+-- Some columns carry reach that docs/04 §7 says only the Founder or the Business Head grants (the
+-- approval flow comes later). Until P1-T04b's column limits exist, these BEFORE INSERT OR UPDATE
+-- triggers refuse a change to them with 42501 unless is_top(). They are security invoker and act only
+-- on statements run as authenticated (the Data API): the seed, migrations, service_role jobs and the
+-- security definer approval functions (which run as their owner) pass.
+-- P1-T04b: take these over with the column limits, and keep them listed there.
+--   departments.lead_person_id            set or changed               Founder or Business Head
+--   business_units.head_person_id         set or changed               Founder or Business Head
+--   services.department_id, unit_id       changed (03_rls_catalogue)   Founder or Business Head
+--   people.role                           given a role in the list in private.guard_people
+--   people.department_id / unit_id        changed for a Team Lead / a unit head
+--   people.manager_id                     my own, or naming me as the manager
+-- They complement private.department_ids and private.unit_ids (02_rls_helpers), which count a lead or a
+-- head only for the role that holds the post.
+
+-- The named columns (trigger arguments) may be set on insert, or changed on update, only by the
+-- Founder or the Business Head.
+create or replace function private.guard_top_only_columns() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  c text;
+  n jsonb := to_jsonb(new);
+  o jsonb := case when tg_op = 'UPDATE' then to_jsonb(old) end;
+begin
+  if current_user <> 'authenticated' or public.is_top() then
+    return new;
+  end if;
+  foreach c in array tg_argv loop
+    if (tg_op = 'INSERT' and coalesce(n -> c, 'null'::jsonb) <> 'null'::jsonb)
+       or (tg_op = 'UPDATE' and n -> c is distinct from o -> c) then
+      raise exception using errcode = '42501',
+        message = format('%s.%s: only the Founder or the Business Head may set this (docs/04 §7)', tg_table_name, c);
+    end if;
+  end loop;
+  return new;
+end $$;
+comment on function private.guard_top_only_columns() is
+  'Early column guard (P1-T04b takes it over): the columns named as trigger arguments change only by is_top().';
+
+-- people (docs/04 §7: HR creates people, but cannot by itself grant reach that belongs to others):
+--   role        HR may give only employee, sales_exec and talent. Every other role carries money, brand
+--               or lead reach, a unit or department post, personal data (hr) or the portal's settings
+--               (portal_admin), and needs the Founder or the Business Head.
+--   department  moving a Team Lead (home department reach) or a unit head (home unit reach) needs them
+--   / unit      too.
+--   manager_id  nobody sets their own manager, or makes themselves someone's manager (line reach,
+--               in_line_of), unless is_top().
+create or replace function private.guard_people() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+begin
+  if current_user <> 'authenticated' or public.is_top() then
+    return new;
+  end if;
+  me := public.current_person_id();
+  if new.role not in ('employee', 'sales_exec', 'talent')
+     and (tg_op = 'INSERT' or new.role is distinct from old.role) then
+    raise exception using errcode = '42501',
+      message = format('people.role %s: needs the Founder or the Business Head (docs/04 §7)', new.role);
+  end if;
+  if tg_op = 'UPDATE'
+     and ((new.role = 'team_lead' and new.department_id is distinct from old.department_id)
+          or (new.role in ('digital_marketing_head', 'operations_head') and new.unit_id is distinct from old.unit_id)) then
+    raise exception using errcode = '42501',
+      message = 'people: moving a Team Lead or a unit head needs the Founder or the Business Head (docs/04 §7)';
+  end if;
+  if (tg_op = 'INSERT' or new.manager_id is distinct from old.manager_id)
+     and new.manager_id is not null
+     and (new.id = me or new.manager_id = me) then
+    raise exception using errcode = '42501',
+      message = 'people.manager_id: nobody sets their own manager or makes themselves a manager (docs/04 §7)';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_people() is
+  'Early column guard on people (P1-T04b takes it over): roles with reach, moves of post holders, own line.';
+
+revoke all on function private.guard_top_only_columns(), private.guard_people() from public, anon, authenticated;
+
+create trigger guard_lead_person_id before insert or update of lead_person_id on public.departments
+  for each row execute function private.guard_top_only_columns('lead_person_id');
+create trigger guard_head_person_id before insert or update of head_person_id on public.business_units
+  for each row execute function private.guard_top_only_columns('head_person_id');
+create trigger guard_people before insert or update of role, department_id, unit_id, manager_id on public.people
+  for each row execute function private.guard_people();
+
 -- ---- business_units: everyone reads; Founder, Business Head and Portal Admin write ----------------
+-- head_person_id: Founder or Business Head only (trigger guard_head_person_id above).
 create policy business_units_select on public.business_units for select to authenticated
   using ((select public.current_person_id()) is not null);
 create policy business_units_insert on public.business_units for insert to authenticated
@@ -18,6 +107,7 @@ create policy business_units_update on public.business_units for update to authe
   with check ((select public.my_role()) in ('founder', 'business_head', 'portal_admin'));
 
 -- ---- departments: everyone reads; Founder, Business Head, HR and Portal Admin write ---------------
+-- lead_person_id: Founder or Business Head only (trigger guard_lead_person_id above).
 -- (daily_update_fields is filled by the Team Lead in the spec: a column-limited write that needs a
 -- trigger or a definer function; not granted here.)
 create policy departments_select on public.departments for select to authenticated
@@ -36,7 +126,8 @@ create policy departments_update on public.departments for update to authenticat
 -- would let them promote themselves). The spec rls note ("HR, Founder and Business Head write"),
 -- self-service fields (avatar_url, capacity_points_per_week) and the Portal Admin's role edits are
 -- P1-T04b's (column guards and definer functions). auth_user_id is never written or read by
--- authenticated (02_rls_helpers section B).
+-- authenticated (02_rls_helpers section B). Roles, moves of post holders and manager_id: trigger
+-- guard_people above (round 2, security M2).
 create policy people_select on public.people for select to authenticated
   using ((select public.current_person_id()) is not null);
 create policy people_insert on public.people for insert to authenticated
@@ -71,6 +162,7 @@ create policy people_costs_update on public.people_costs for update to authentic
 -- ---- access_grants: the person reads their own; Founder, Business Head, Portal Admin read all ----
 -- Writes only through approved access requests (spec rls note, F17): the approval function (a later
 -- task) is security definer. No direct insert or update for anyone signed in.
+-- person_id = me needs no role check: any role may hold a grant, and no one signed in writes the rows.
 create policy access_grants_select on public.access_grants for select to authenticated
   using (
     person_id = (select public.current_person_id())
@@ -82,10 +174,13 @@ create policy access_grants_update on public.access_grants for update to authent
   with check (false);
 
 -- ---- delegations: both people, their managers, HR, Founder, Business Head --------------------------
--- Write: the delegating person or someone above them in the line (in_line_of), HR, Founder,
--- Business Head (spec: filled by tl, hr, founder, bh). A delegation passes on the delegator's led
--- departments and headed units (my_department_ids, my_unit_ids), so nobody can create one from a
--- person outside their line.
+-- Read: both people, their line, HR, Founder, Business Head (spec rls note).
+-- Write (round 2, security H2): the Founder and the Business Head; otherwise the delegating person or
+-- someone above them in the line (in_line_of), never HR or the Portal Admin, and never naming
+-- themselves as the delegate. A delegation covering approvals passes on the delegator's led
+-- department or headed unit (02_rls_helpers, private.department_ids and unit_ids), so it must come
+-- from that person's own line. The spec also lists hr as a filler and docs/02 F17 says "a person or
+-- HR sets delegations": HR is refused here for now (P1-T03 build report, round 2, open decision).
 create policy delegations_select on public.delegations for select to authenticated
   using (
     (select public.in_line_of(from_person_id))
@@ -93,15 +188,20 @@ create policy delegations_select on public.delegations for select to authenticat
     or (select public.my_role()) in ('hr', 'founder', 'business_head'));
 create policy delegations_insert on public.delegations for insert to authenticated
   with check (
-    (select public.in_line_of(from_person_id))
-    or (select public.my_role()) in ('hr', 'founder', 'business_head'));
+    (select public.is_top())
+    or ((select public.my_role()) not in ('hr', 'portal_admin')
+        and (select public.in_line_of(from_person_id))
+        and to_person_id <> (select public.current_person_id())));
 create policy delegations_update on public.delegations for update to authenticated
   using (
-    (select public.in_line_of(from_person_id))
-    or (select public.my_role()) in ('hr', 'founder', 'business_head'))
+    (select public.is_top())
+    or ((select public.my_role()) not in ('hr', 'portal_admin')
+        and (select public.in_line_of(from_person_id))))
   with check (
-    (select public.in_line_of(from_person_id))
-    or (select public.my_role()) in ('hr', 'founder', 'business_head'));
+    (select public.is_top())
+    or ((select public.my_role()) not in ('hr', 'portal_admin')
+        and (select public.in_line_of(from_person_id))
+        and to_person_id <> (select public.current_person_id())));
 
 -- ---- allowed_email_domains: Portal Admin and Founder ----------------------------------------------
 create policy allowed_email_domains_select on public.allowed_email_domains for select to authenticated

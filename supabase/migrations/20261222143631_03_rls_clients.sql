@@ -14,15 +14,18 @@
 -- Insert: Founder, Business Head, Head of Sales (account_manager_id is filled by sales_head or bh).
 -- Update: those three, or the brand's AM; the new row must still be theirs, so an AM cannot hand a
 -- brand to someone else (reassignment is for the Head of Sales and Business Head).
+-- Read decides from the row's own columns (can_see_brand_row), never by looking the same row up by
+-- id, so INSERT ... RETURNING works for every writer (round 2, QA D1).
 create policy brands_select on public.brands for select to authenticated
-  using ((select public.can_see_brand(id)));
+  using ((select public.can_see_brand_row(id, account_manager_id)));
 create policy brands_insert on public.brands for insert to authenticated
   with check ((select public.my_role()) in ('founder', 'business_head', 'sales_head'));
 create policy brands_update on public.brands for update to authenticated
   using ((select public.can_edit_brand(id)))
   with check (
     (select public.my_role()) in ('founder', 'business_head', 'sales_head')
-    or account_manager_id = (select public.current_person_id()));
+    or ((select public.my_role()) = 'account_manager'
+        and account_manager_id = (select public.current_person_id())));
 
 -- ---- brand_contacts: same as the brand; written by the brand's writers (spec: filled by am) ------
 create policy brand_contacts_select on public.brand_contacts for select to authenticated

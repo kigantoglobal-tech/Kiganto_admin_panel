@@ -8,11 +8,12 @@
 -- ---- invoices ------------------------------------------------------------------------------------
 create policy invoices_select on public.invoices for select to authenticated
   using ((select public.can_see_brand_fees(brand_id)));
+-- The contract, if set, must be the invoice brand's contract (can_edit_invoice_for; round 2, M1).
 create policy invoices_insert on public.invoices for insert to authenticated
-  with check ((select public.my_role()) = 'finance' or (select public.manages_brand(brand_id)));
+  with check ((select public.can_edit_invoice_for(brand_id, contract_id)));
 create policy invoices_update on public.invoices for update to authenticated
   using ((select public.my_role()) = 'finance' or (select public.manages_brand(brand_id)))
-  with check ((select public.my_role()) = 'finance' or (select public.manages_brand(brand_id)));
+  with check ((select public.can_edit_invoice_for(brand_id, contract_id)));
 
 -- ---- payments: same as the invoice ----------------------------------------------------------------
 create policy payments_select on public.payments for select to authenticated

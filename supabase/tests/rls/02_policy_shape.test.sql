@@ -2,16 +2,17 @@
 -- catalogue, sales and billing modules (spec modules Organisation, Clients, Catalogue, Sales,
 -- Billing). Behaviour per user is in 10_org .. 14_billing.
 begin;
-select plan(12);
+select plan(16);
 
 create temp table t03_helpers (fn text) on commit drop;
 insert into t03_helpers values
   ('my_department_ids'), ('my_unit_ids'), ('delegated_to_me'), ('can_see_person'), ('manages_brand'),
-  ('can_see_brand'), ('can_edit_brand'), ('can_see_brand_fees'), ('can_see_brand_contacts'),
-  ('can_see_opportunity'), ('can_edit_opportunity'), ('can_see_opportunity_fees'),
+  ('can_see_brand_row'), ('can_see_brand'), ('can_edit_brand'), ('can_see_brand_fees'), ('can_see_brand_contacts'),
+  ('can_see_opportunity_row'), ('can_see_opportunity'), ('can_edit_opportunity'), ('can_see_opportunity_fees'),
   ('can_see_opportunity_contacts'), ('can_see_proposal'), ('can_edit_proposal'),
-  ('can_see_contract_services'), ('can_see_sow'), ('can_edit_sow_for'), ('can_edit_sow'),
-  ('can_edit_sow_line'), ('can_edit_sow_item'), ('can_see_invoice'), ('can_edit_invoice');
+  ('can_see_contract_services'), ('can_see_sow_row'), ('can_see_sow'), ('can_edit_sow_for'), ('can_edit_sow'),
+  ('can_edit_sow_line'), ('can_edit_sow_item'), ('can_edit_deliverable'), ('can_see_invoice'), ('can_edit_invoice'),
+  ('can_edit_invoice_for');
 
 create temp table t03_tables (t text) on commit drop;
 insert into t03_tables values
@@ -32,7 +33,7 @@ insert into t03_tables values
 select is(
   (select count(*)::int from pg_proc p join t03_helpers h on h.fn = p.proname
    where p.pronamespace = 'public'::regnamespace),
-  23, 'the 23 P1-T03 helpers exist in public (one signature each)');
+  28, 'the 28 P1-T03 helpers exist in public (one signature each; round 2 added three row forms and two write checks)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p join t03_helpers h on h.fn = p.proname
      where p.pronamespace = 'public'::regnamespace
@@ -103,6 +104,37 @@ select is_empty(
      where p.schemaname = 'public'
        and (coalesce(p.qual, '') || ' ' || coalesce(p.with_check, '')) ~* '(user_metadata|auth\.jwt|auth\.uid)' $$,
   'G-04: no policy reads user_metadata or the JWT directly (roles come from people.role)');
+-- Round 2, QA D1: a select policy decides from the row's own columns (and its parents), never by
+-- looking the same row up again by id: a helper whose only argument is the table's own id would
+-- refuse INSERT ... RETURNING, because the statement's snapshot cannot see the new row.
+select is_empty(
+  $$ select p.tablename || '.' || p.policyname from pg_policies p join t03_tables t on t.t = p.tablename
+     where p.schemaname = 'public' and p.cmd = 'SELECT'
+       and p.qual ~ ('\(\s*' || p.tablename || '\.id\s*\)') $$,
+  'no select policy looks its own row up by id (INSERT ... RETURNING works)');
+
+-- ---- round 2: early column guards (security H2 and M2; P1-T04b takes them over) --------------------
+select is(
+  array(select c.relname::text || '.' || tg.tgname::text || ' -> ' || pr.proname::text
+        from pg_trigger tg join pg_class c on c.oid = tg.tgrelid join pg_proc pr on pr.oid = tg.tgfoid
+        where not tg.tgisinternal and tg.tgname like 'guard\_%' and c.relnamespace = 'public'::regnamespace
+        order by 1),
+  array['business_units.guard_head_person_id -> guard_top_only_columns',
+        'departments.guard_lead_person_id -> guard_top_only_columns',
+        'people.guard_people -> guard_people',
+        'services.guard_service_reach -> guard_top_only_columns'],
+  'the four guard triggers exist: unit head, department lead, people, service department and unit');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p
+     where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_top_only_columns', 'guard_people')
+       and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
+            or has_function_privilege('anon', p.oid, 'EXECUTE')
+            or has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
+  'guard functions: security invoker, search_path = public, pg_temp, not executable by anon or authenticated');
+select is(
+  (select count(*)::int from pg_proc p
+   where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_top_only_columns', 'guard_people')),
+  2, 'the two guard functions exist');
 
 select * from finish();
 rollback;

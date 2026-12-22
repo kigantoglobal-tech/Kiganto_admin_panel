@@ -4556,8 +4556,14 @@ isOneToOne: false
             "can_edit_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
+"can_edit_deliverable":
+{ Args: { "p_brand_id": string,"p_sow_item_id": string }; Returns: boolean
+                           },
 "can_edit_invoice":
 { Args: { "p_invoice_id": string }; Returns: boolean
+                           },
+"can_edit_invoice_for":
+{ Args: { "p_brand_id": string,"p_contract_id": string }; Returns: boolean
                            },
 "can_edit_opportunity":
 { Args: { "p_opportunity_id": string }; Returns: boolean
@@ -4569,7 +4575,7 @@ isOneToOne: false
 { Args: { "p_sow_id": string }; Returns: boolean
                            },
 "can_edit_sow_for":
-{ Args: { "p_brand_id": string,"p_opportunity_id": string }; Returns: boolean
+{ Args: { "p_brand_id": string,"p_contract_id": string,"p_opportunity_id": string }; Returns: boolean
                            },
 "can_edit_sow_item":
 { Args: { "p_sow_item_id": string }; Returns: boolean
@@ -4586,6 +4592,9 @@ isOneToOne: false
 "can_see_brand_fees":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
+"can_see_brand_row":
+{ Args: { "p_account_manager_id": string,"p_brand_id": string }; Returns: boolean
+                           },
 "can_see_contract_services":
 { Args: { "p_contract_id": string }; Returns: boolean
                            },
@@ -4601,6 +4610,9 @@ isOneToOne: false
 "can_see_opportunity_fees":
 { Args: { "p_opportunity_id": string }; Returns: boolean
                            },
+"can_see_opportunity_row":
+{ Args: { "p_account_manager_id": string,"p_owner_id": string }; Returns: boolean
+                           },
 "can_see_person":
 { Args: { "p_person_id": string }; Returns: boolean
                            },
@@ -4609,6 +4621,9 @@ isOneToOne: false
                            },
 "can_see_sow":
 { Args: { "p_sow_id": string }; Returns: boolean
+                           },
+"can_see_sow_row":
+{ Args: { "p_brand_id": string,"p_opportunity_id": string,"p_sow_id": string }; Returns: boolean
                            },
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string

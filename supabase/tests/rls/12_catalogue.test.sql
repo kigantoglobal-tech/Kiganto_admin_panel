@@ -4,7 +4,7 @@
 -- Fictional rows only, inside a rolled-back transaction. The seed has no contracts, SOWs or
 -- monthly deliverables: they are added here.
 begin;
-select plan(34);
+select plan(53);
 
 -- ---- sign-in -----------------------------------------------------------------------------------------
 -- The seeded people have auth_user_id null. Inside this transaction each one is linked to a fictional
@@ -138,8 +138,8 @@ select is(pg_temp.matrix('select 1 from public.sow_items'),
   'founder 3 | bh 3 | dmh 2 | oh 3 | hos 3 | exec 0 | ops 0 | am 3 | tl 2 | emp 2 | hr 0 | talent 0 | fin 3 | admin 0',
   'sow_items: same as the SOW');
 select is(pg_temp.matrix('select 1 from public.monthly_deliverables'),
-  'founder 2 | bh 2 | dmh 2 | oh 2 | hos 2 | exec 0 | ops 2 | am 2 | tl 2 | emp 2 | hr 0 | talent 0 | fin 2 | admin 0',
-  'monthly_deliverables: same as the brand');
+  'founder 2 | bh 2 | dmh 2 | oh 2 | hos 2 | exec 0 | ops 0 | am 2 | tl 2 | emp 2 | hr 0 | talent 0 | fin 2 | admin 0',
+  'monthly_deliverables: same as the brand, not Sales Ops (§3 SOW: Sales Ops none; round 2, L3)');
 
 -- ---- hidden columns are not selectable from the base tables, by anyone ---------------------------------
 select is(pg_temp.matrix('select monthly_fee from public.contracts'), pg_temp.everyone('42501'),
@@ -158,20 +158,20 @@ select is(pg_temp.matrix($q$ update public.services set description = 'T03' wher
   'founder 0 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 1',
   'services update: Business Head and Portal Admin');
 select is(pg_temp.matrix($q$ insert into public.contracts (brand_id, pricing_model, start_on, monthly_fee)
-                             values ('b0000000-0000-4000-8000-000000000002', 'retainer', '2027-01-01', 5000000) $q$),
+                             values ('b0000000-0000-4000-8000-000000000002', 'retainer', '2027-01-01', 5000000) returning id $q$),
   'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
   'contracts insert: Business Head, Head of Sales, Finance (Founder and AM read only)');
 select is(pg_temp.matrix($q$ update public.contracts set payment_terms_days = 10 where id = '7c000000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
   'contracts update: Business Head, Head of Sales, Finance');
 select is(pg_temp.matrix($q$ insert into public.contract_services (contract_id, service_id, monthly_fee)
-                             select '7c000000-0000-4000-8000-000000000001', id, 3500000 from public.services where code = 'seo_ai_search' $q$),
+                             select '7c000000-0000-4000-8000-000000000001', id, 3500000 from public.services where code = 'seo_ai_search' returning id $q$),
   'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
   'contract_services insert: Business Head, Head of Sales, Finance');
 select is(pg_temp.matrix($q$ update public.contract_services set end_on = '2027-06-30' where id = '7c500000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
   'contract_services update: Business Head, Head of Sales, Finance');
-select is(pg_temp.matrix($q$ insert into public.sows (opportunity_id, status) values ('c0000000-0000-4000-8000-000000000004', 'draft') $q$),
+select is(pg_temp.matrix($q$ insert into public.sows (opportunity_id, status) values ('c0000000-0000-4000-8000-000000000004', 'draft') returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
   'sows insert (for OPP-0004): the opportunity''s AM only');
 select is(pg_temp.matrix($q$ update public.sows set reporting_cadence = 'weekly' where id = '75000000-0000-4000-8000-000000000001' $q$),
@@ -180,13 +180,13 @@ select is(pg_temp.matrix($q$ update public.sows set reporting_cadence = 'weekly'
 select is(pg_temp.matrix($q$ insert into public.sow_items (sow_id, service_id, deliverable, owner_department_id)
                              select '75000000-0000-4000-8000-000000000001', s.id, 'T03 stories', d.id
                              from public.services s, public.departments d
-                             where s.code = 'social_media' and d.code = 'social_media' $q$),
+                             where s.code = 'social_media' and d.code = 'social_media' returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 1 | tl 1 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
   'sow_items insert (a social media line): the AM and the social media Team Lead');
 select is(pg_temp.matrix($q$ insert into public.sow_items (sow_id, service_id, deliverable, owner_department_id)
                              select '75000000-0000-4000-8000-000000000001', s.id, 'T03 landing page', d.id
                              from public.services s, public.departments d
-                             where s.code = 'web_development' and d.code = 'tech' $q$),
+                             where s.code = 'web_development' and d.code = 'tech' returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
   'sow_items insert (a Tech line): the AM, not the social media Team Lead');
 select is(pg_temp.matrix($q$ update public.sow_items set quantity_per_month = 20 where id = '75100000-0000-4000-8000-000000000001' $q$),
@@ -203,10 +203,123 @@ select is(pg_temp.matrix($q$ update public.monthly_deliverables set delivered_qt
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'monthly_deliverables update (the Studio line): the SOW''s AM; not the social media Team Lead');
 select is(pg_temp.matrix($q$ insert into public.monthly_deliverables (brand_id, sow_item_id, month)
-                             values ('b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000001', '2027-01-01') $q$),
+                             values ('b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000001', '2027-01-01') returning id $q$),
   pg_temp.everyone('42501'), 'monthly_deliverables insert: nobody signed in (the monthly job writes them)');
 select is(pg_temp.matrix($q$ delete from public.contracts where id = '7c000000-0000-4000-8000-000000000001' $q$),
   pg_temp.everyone('42501'), 'contracts delete: refused for all 14 (G-02)');
+
+-- =====================================================================================================
+-- Round 2 (security H2, L2, M1): brand reach from posts; SOW and deliverable writes keep their parents
+-- =====================================================================================================
+-- steer(writer, write, viewer, read): the writer's statement is kept while the viewer runs the read,
+-- then both are undone. Answer: '<rows the write changed, or its SQLSTATE> then <rows the read saw>'.
+create function pg_temp.steer(w uuid, wq text, v uuid, rq text) returns text language plpgsql as $$
+declare
+  n bigint;
+  res text;
+begin
+  begin
+    perform set_config('request.jwt.claims', json_build_object('sub', w, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+    begin
+      execute wq;
+      get diagnostics n = row_count;
+      res := n::text;
+    exception when others then res := sqlstate;
+    end;
+    execute 'reset role';
+    perform set_config('request.jwt.claims', '', true);
+    res := res || ' then ' || pg_temp.run_as(v, rq);
+    raise exception using errcode = 'XT004', message = res;  -- undo the write
+  exception when sqlstate 'XT004' then
+    res := sqlerrm;
+  end;
+  return res;
+end $$;
+
+-- ---- H2: reach from a lead or head named by a write (here as postgres, as if a guard were bypassed) ---
+update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000014' where code = 'social_media';
+update public.business_units set head_person_id = 'a0000000-0000-4000-8000-000000000014' where code = 'agency';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000014', 'select 1 from public.brands'), '0',
+  'H2 (security H2a, H2b): the Portal Admin named lead of social media and head of Agency sees no brand');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000014', 'select 1 from public.contract_services_public'), '0',
+  'H2: ... and no contract line');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000014', 'select 1 from public.sows'), '0',
+  'H2: ... and no SOW');
+update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000011' where code = 'social_media';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011', 'select 1 from public.brands'), '0',
+  'H2 (security H2d): HR named lead of social media sees no brand');
+update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000009' where code = 'social_media';
+update public.business_units set head_person_id = 'a0000000-0000-4000-8000-000000000003' where code = 'agency';
+
+-- ---- H2 (security H2c): moving a service to another department or unit is the top's ---------------------
+select is(pg_temp.matrix($q$ update public.services set department_id = (select id from public.departments where code = 'seo')
+                             where code = 'social_media' $q$),
+  'founder 0 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 42501',
+  'H2: services.department_id: the Business Head only; the Portal Admin refused by guard_service_reach');
+select is(pg_temp.matrix($q$ update public.services set unit_id = (select id from public.business_units where code = 'studio')
+                             where code = 'social_media' $q$),
+  'founder 0 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 42501',
+  'H2: services.unit_id: the Business Head only; the Portal Admin refused');
+select is(pg_temp.matrix($q$ insert into public.services (code, name, unit_id, department_id)
+                             select 'r2_service', 'R2 service', unit_id, department_id from public.services where code = 'social_media'
+                             returning id $q$),
+  'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 1',
+  'services insert (a new service has no contract line, so no reach): Business Head and Portal Admin');
+
+-- ---- L2 (security B6): a delegation for remarks only passes on no brand -----------------------------
+insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('75900000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000012',
+   work.local_date(now()) - 1, work.local_date(now()) + 3, '{remarks}');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', 'select 1 from public.brands'), '0',
+  'L2: Talent with a remarks-only delegation from the Team Lead sees no brand');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', 'select 1 from public.sow_items'), '0',
+  'L2: ... and no SOW line');
+update public.delegations set covers = '{approvals,remarks,alerts}' where id = '75900000-0000-4000-8000-000000000001';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', 'select 1 from public.brands'), '2',
+  'control: with approvals covered, Talent sees the Team Lead''s two social media brands for the dates covered');
+update public.delegations set ends_on = work.local_date(now()) - 1, starts_on = work.local_date(now()) - 2
+where id = '75900000-0000-4000-8000-000000000001';
+
+-- ---- M1: a SOW's brand, opportunity and contract must agree ----------------------------------------------
+select is(pg_temp.matrix($q$ insert into public.sows (brand_id, opportunity_id, version)
+                             values ('b0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000003', 7) returning id $q$),
+  pg_temp.everyone('42501'),
+  'M1 (security H5a): a SOW on placeholder-fitness through the AM''s OPP-0003: refused to all (its AM field names the Head of Sales, who is not an AM)');
+select is(pg_temp.matrix($q$ update public.sows set brand_id = 'b0000000-0000-4000-8000-000000000005'
+                             where id = '75000000-0000-4000-8000-000000000001' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'M1 (security H5b): the AM moves the demo-foods SOW to placeholder-fitness: refused');
+select is(pg_temp.matrix($q$ update public.sows set brand_id = 'b0000000-0000-4000-8000-000000000005'
+                             where id = '75000000-0000-4000-8000-000000000002' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'M1 (QA W19): the AM attaches the pre-brand SOW to placeholder-fitness: refused');
+select is(pg_temp.matrix($q$ update public.sows set contract_id = '7c000000-0000-4000-8000-000000000003'
+                             where id = '75000000-0000-4000-8000-000000000001' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'M1: the demo-foods SOW pointed at placeholder-fitness''s contract: refused');
+select is(pg_temp.matrix($q$ insert into public.sows (brand_id, opportunity_id, version)
+                             values ('b0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000002', 9) returning id $q$),
+  pg_temp.everyone('42501'),
+  'M1: a demo-foods SOW tied to OPP-0002 (no brand, not the AM''s): refused');
+select is(pg_temp.matrix($q$ insert into public.sows (brand_id, opportunity_id, contract_id, version)
+                             values ('b0000000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000003',
+                                     '7c000000-0000-4000-8000-000000000001', 9) returning id $q$),
+  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
+  'control: a demo-foods SOW under its own contract and the AM''s OPP-0003: the AM');
+select is(pg_temp.matrix($q$ insert into public.sows (opportunity_id, contract_id, version)
+                             values ('c0000000-0000-4000-8000-000000000004', '7c000000-0000-4000-8000-000000000001', 3) returning id $q$),
+  pg_temp.everyone('42501'),
+  'M1: a pre-brand SOW for OPP-0004 under a contract that is not the opportunity''s: refused');
+
+-- ---- M1: a monthly deliverable keeps the brand of its SOW line ----------------------------------------
+select is(pg_temp.matrix($q$ update public.monthly_deliverables set brand_id = 'b0000000-0000-4000-8000-000000000005' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'M1 (security B1): moving deliverables to placeholder-fitness with no WHERE clause: refused to the AM and the Team Lead');
+select is(pg_temp.matrix($q$ update public.monthly_deliverables set brand_id = 'b0000000-0000-4000-8000-000000000005'
+                             where id = '75200000-0000-4000-8000-000000000001' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'M1 (security H5c): the same with a WHERE clause: refused');
 
 -- ---- an exited person sees nothing (docs/04 §8 item 7) ------------------------------------------------
 update public.people set employment_status = 'exited' where id = 'a0000000-0000-4000-8000-000000000010';

@@ -439,3 +439,304 @@ That is about 0.35 ms per audited row (×7–9 over the bare update), and an aud
 - The probes ran in rolled-back transactions. The one non-transactional side effect (the sequence `setval`) is described in the summary, with its fix.
 
 FAIL
+
+---
+
+# P1-T05 QA report, round 2
+
+Tested commit `8a24b35` ("P1-T05 round 2: search_path, insert guard, joiner draft masked"), diffed against `88ad60b` (and `3f4e757`), with the builder's "Round 2" section of `P1-T05-build.md`. HEAD during the run was `78a232d`; the later commits touch no `supabase/` file. The environment, lock and reset times are the same as in `P1-T02-qa.md` R2-0:
+
+- lock taken by my own `mkdir` at 14:53:49Z and released at 15:05:31Z;
+- the owner file checked before every database command;
+- full resets at 14:54:01Z and 15:04:07Z;
+- no `setval`, every probe rolled back.
+
+## R2. Summary
+
+**Verdict: PASS.**
+
+- **D-1 fixed.** An `authenticated` session that plants temp domains named `uuid` and `jsonb` (and 7 other types) no longer gets code run as `postgres` through `audit.log_row_change` or `audit.log_truncate`: 0 payload runs. A control with the round 1 setting gives runs as `postgres`, so the probe sees the hijack when it exists. My QA test file now pins this replay, with a built-in control assertion. A scratch run with the round 1 setting fails it, `have: {"postgres truncate","postgres update"}`.
+- **D-2 fixed.** All 12 `audit` functions have `search_path=public, pg_temp`.
+- **(a) `joiner_setups.draft` is masked.** The trigger arguments are `id,draft`. Insert and delete show `"[masked]"`; a changed draft shows `"[masked, changed]"`; an untouched draft shows `"[masked]"`; null stays null; no private value reaches any row.
+- **(b) The direct-insert guard holds:**
+  - **Every role and path that can reach the database today**, including SQL as `service_role` in an `authenticator` session as PostgREST uses it. Tried: 16 insert shapes, COPY, settings and claims, role switches, the role's own triggers at depth 2 and 3, and a definer function called directly. Only `sign_in`, `export` and `impersonate_view` go in; every forged `insert`, `update`, `delete` or `truncate` row is refused with 42501 by the guard.
+  - **The trigger path still logs** insert, update, delete and truncate for `postgres`, `service_role` and `authenticated`, nested inside a `service_role` trigger, and through a definer function.
+  - **Bypasses exist only when code owned by or running as the owner runs inside a trigger:**
+    - (i) a definer function that inserts into `audit_log`, called from a trigger;
+    - (ii) a trigger planted by `service_role` (default TRIGGER grant) that fires when the owner writes;
+    - (iii) a referential action (ON DELETE CASCADE).
+
+    None of (i) or (iii) exists today; (ii) needs the owner to write. They are observations for P1-T03 and later tasks (R2-11), not defects of this task.
+- **My QA test file is updated.** The two expectations that failed by design now follow the new behaviour, which is right, and 5 assertions are added (plan 27 → 32).
+  - **Suite:** **2763/2763** (9 files).
+  - **Spec check:** clean.
+  - **Types:** a fresh `database.ts` is identical to the committed one.
+
+## R2-1. Only the task's write paths changed
+
+```
+$ git diff --name-status 88ad60b 8a24b35
+M	orchestration/reports/P1-T05-build.md
+M	supabase/migrations/20261222133534_05_audit.sql
+M	supabase/tests/triggers/audit.test.sql
+```
+
+All three are within the P1-T05 write paths. Unlike round 1, the commit does not touch `BUILD_PLAN.md` or `LOG.md`. The migration was edited in place (unmerged, local only). The builder did not touch my QA file (G-01) and proposed the two expectation lines; I applied them myself (R2-7).
+
+## R2-2. D-1 replay on the audit triggers
+
+Scratch script `qa-r2-t0205\r2_d1.sql`, part B (also in `P1-T02-qa.md` R2-2):
+- `authenticated` plants `pg_temp.uuid`, `jsonb`, `text`, `inet`, `date`, `int4`, `numeric`, `timestamptz` and `time` domains, whose CHECK records `current_user`;
+- it then updates a task through a temporary RLS policy (`log_row_change`);
+- `saved_views` is truncated (`log_truncate`).
+
+```
+r1=0 (as migrated):   payload_runs_by_role (none)   payload_runs_as_owner 0     last audit rows: truncate saved_views, update tasks
+r1=1 (round 1 setting restored inside the transaction):
+                      payload_runs_by_role postgres:date, postgres:jsonb, postgres:text, postgres:timestamptz, postgres:uuid
+                      payload_runs_as_owner 75
+```
+
+The same replay, run as pgTAP in my QA file, comes first in the file. plpgsql resolves a trigger function's types on the first call in a session, so a replay placed after another audited write would be blind. The as-is file and a scratch copy with `alter function audit.log_row_change() set search_path = public` (and the same for `log_truncate`) added after `begin` give:
+
+```
+as is:                 ok 1 - D-1 replay: both audit trigger functions ran (an authenticated update and a truncate)
+                       ok 2 - D-1 replay: a temp domain named uuid or jsonb is never used inside the audit triggers (no code runs as the owner)
+                       ok 3 - D-1 replay control: the planted domain does fire for the session's own cast, so the check above is not blind
+                       (32 of 32 ok)
+round 1 setting:       ok 1 - ...
+                       not ok 2 - D-1 replay: a temp domain named uuid or jsonb is never used inside the audit triggers (no code runs as the owner)
+                       #         have: {"postgres truncate","postgres update"}
+                       #         want: {}
+                       ok 3 - ...
+                       (then ERROR: cache lookup failed for type 29664 — the trigger function had compiled against the temp domain that was dropped; expected with the round 1 setting)
+```
+
+## R2-3. D-2
+
+```
+ schema | functions | no_fixed_search_path | definer | definer_without_pg_temp_last
+ audit  |        12 |                    0 |       2 |                            0
+G0: audit.log_row_change() | postgres | t | {"search_path=public, pg_temp"}
+    audit.log_truncate()   | postgres | t | {"search_path=public, pg_temp"}
+    audit.check_insert()   | postgres | f | {"search_path=public, pg_temp"}
+```
+
+The other 9 `audit` functions also use `search_path=public, pg_temp` (28 of 28 across `public`, `work` and `audit`). The builder's `audit.test.sql` ok 87 to 90 pins this.
+
+## R2-4. (a) `joiner_setups.draft` masking (scratch `r2_joiner.sql`)
+
+```
+ tgname           | args     | tgenabled
+ audit_row_change | id,draft | O
+ audit_truncate   |          | O
+ secret_like: push_subscriptions.p256dh, push_subscriptions.auth, integration_connections.secret_ref, joiner_setups.draft
+
+ n | action | record_ok | actor_role | before_draft | after_draft         | after_step | after_name
+ 1 | insert | t         | founder    |              | "[masked]"          | 1          | QA Joiner     insert with personal email, phone, date of birth, emergency contact
+ 2 | update | t         | founder    | "[masked]"   | "[masked, changed]" | 2          | QA Joiner     draft changed (phone) and step
+ 3 | update | t         | founder    | "[masked]"   | "[masked]"          | 3          | QA Joiner     draft untouched (step, joining_on)
+ 4 | update | t         | founder    | "[masked]"   | null                | 3          | QA Joiner     draft set to null (Create removes the private fields)
+ 5 | update | t         | founder    | null         | "[masked, changed]" | 3          | QA Joiner     null to a value
+ 6 | delete | t         | founder    | "[masked]"   |                     |            |
+ rows_with_private_values 0
+```
+
+The no-op update (`set draft = draft, step = step`) wrote no row: 7 statements, 6 audit rows. The other `joiner_setups` columns (`work_email` is the company address, `full_name`, `checks`, `welcome_note` and so on) are kept. None of them is marked pii in the spec, and none is meant to hold private data.
+
+## R2-5. (b) The direct-insert guard: attempts to get round it
+
+Scratch `r2_guard.sql` (G0 to G6) and `r2_guard_g2.sql`. Each attempt is in a subtransaction or transaction that is rolled back.
+
+**G0. Shape.**
+- `audit_log` is owned by `postgres`.
+- Its triggers are `audit_log_append_only:58:O:refuse_change` and `audit_log_direct_insert_guard:7:O:check_insert`.
+- `check_insert` is not security definer.
+- The only role that is a member of `postgres` is `supabase_admin` (superuser).
+- Privileges of the API roles:
+
+```
+     role      | create_in_public | temp | trigger_on_brands | trigger_on_audit_log | insert_audit_log | audit_usage
+ anon          | f                | t    | t                 | f                    | f                | f
+ authenticated | f                | t    | t                 | f                    | f                | f
+ service_role  | f                | t    | t                 | f                    | t                | f
+ fk_with_cascade_or_set_actions = 0
+```
+
+**G1. Direct inserts:** 16 shapes × 4 roles; the result is from the guard unless stated.
+
+| Insert | postgres | service_role | authenticated, anon |
+|---|---|---|---|
+| `sign_in`, `export`, `impersonate_view` | allowed | allowed | 42501 no grant |
+| `insert`, `update` (with images), `delete`, `truncate` | 42501 guard | 42501 guard | 42501 no grant |
+| null action, `UPDATE` (upper case), `Export` (mixed case), `'export '` (trailing space) | 42501 guard | 42501 guard | 42501 no grant |
+| one statement with `export` and `update` rows | 42501 guard (whole statement) | 42501 guard | 42501 no grant |
+| copy of a real `insert` row (`insert … select from audit_log`) | 42501 guard | 42501 guard | 42501 no grant |
+| explicit id (`overriding system value`), `on conflict do nothing` | 42501 guard | 42501 guard | 42501 no grant |
+| `export` carrying an actor, before and after images | allowed | allowed | 42501 no grant |
+
+**G1b. COPY** as `service_role`: `update` → `ERROR: audit_log: a direct insert may only record sign_in, export or impersonate_view, not update`; `export` → `COPY 1`.
+
+**G2. `service_role` as PostgREST connects.** A `supabase_admin` connection runs `SET LOCAL SESSION AUTHORIZATION authenticator; SET LOCAL ROLE service_role` → `session_user authenticator, current_user service_role`.
+
+```
+G2 forged update with settings (claims sub=Founder, role=postgres; claim.role=postgres; audit.trigger=1): 42501 audit_log: a direct insert may only record ... not update
+G2 set_config(role, postgres): 42501 permission denied to set role "postgres"
+G2 set role postgres: 42501 permission denied to set role "postgres"
+G2 set role supabase_admin: 42501 permission denied to set role "supabase_admin"
+G2 session_replication_role: 42501 permission denied to set parameter "session_replication_role"
+G2 disable guard: 42501 must be owner of table audit_log
+G2 add trigger on audit_log: 42501 permission denied for table audit_log
+G2 attach audit.log_row_change: 42501 permission denied for schema audit
+G2 call audit.log_row_change(): 42501 permission denied for schema audit
+G2 create function in public: 42501 permission denied for schema public
+schemas_where_service_role_can_create: (none)
+authenticated: set role postgres: 42501 permission denied to set role "postgres"
+```
+
+My first G2 run, from a `postgres` session, wrongly showed these as allowed. `SET ROLE` is checked against the session user, so after `set role service_role` a `postgres` session can switch back to `postgres`. Those lines were discarded. Likewise, `set session authorization postgres` succeeds only because my login user is a superuser; it is the last line of `r2_guard_g2.out` and is not counted.
+
+**G3. Trigger depth from user triggers:**
+
+```
+G3a service_role, own temp-table trigger, depth 2: 42501 guard ... not update
+G3a service_role, depth 3 (trigger → insert → trigger):      42501 guard ... not update
+G3b postgres-owned definer function, called directly by service_role:      42501 guard ... not delete
+G3b the same function called from inside service_role's own trigger:       ALLOWED (forged delete row written)
+G3c service_role creates a trigger on public.brands (pg_temp function):     ALLOWED (default TRIGGER grant)
+    service_role then updates brands → planted trigger runs as service_role → 42501 guard
+    the owner (postgres) updates brands in the same session → planted trigger runs as postgres → ALLOWED (forged row)
+G3d postgres builds qa_parent/qa_child with ON DELETE CASCADE (rolled back); default privileges give service_role TRIGGER and DELETE;
+    service_role plants a BEFORE DELETE trigger on qa_child and deletes the parent:
+    "child trigger runs as postgres at depth 2" → ALLOWED (forged row)
+```
+
+**G4. Owner.**
+- By hand: 42501 guard.
+- From its own trigger: allowed.
+- With `session_replication_role = replica`: allowed.
+
+These are owner-level limits, like round 1's "owner can disable the triggers".
+
+**G5. Security definer functions owned by `postgres` that an API role can execute.**
+- There are 15: `current_person_id`, `my_role`, `is_top`, `in_line_of` and the 11 definer functions in `work`.
+- None has a body that writes or runs dynamic SQL.
+- `audit.log_row_change` and `log_truncate` write, but no API role can execute them.
+- So there is no function today that makes G3b real.
+
+**G6. The trigger path still logs.** The rows written in one rolled-back transaction:
+
+```
+insert holidays / update holidays / delete holidays / truncate saved_views          (postgres)
+insert holidays / update holidays / delete holidays / truncate message_reactions    (service_role)
+update tasks Design three carousel posts for the new snack range (guard)              (authenticated, RLS)
+update tasks Schedule this week's reels for Test Threads (nested)                     (inside a service_role trigger: audit trigger depth 2, guard depth 3)
+update tasks Clear the comment reply backlog on Test Threads (definer)                (definer function called by service_role)
+```
+
+**Judgement.** "`current_user` = owner of `audit.log_row_change()` and `pg_trigger_depth() > 1`" holds as a guard against everything the task asks:
+- No role can insert change history by hand.
+- `service_role` cannot become the owner, cannot disable the guard, and gets nowhere from settings, COPY or its own triggers.
+- The real triggers pass at any depth.
+
+All three bypasses (G3b, G3c, G3d) need code owned by or running as the owner to execute inside a trigger, and the builder's "Neither can be chosen by the caller" is true for a caller acting alone. The parts that are not this task's (table grants are P1-T03's write paths; future definer functions and FKs are later tasks) are in R2-11.
+
+**Cost.** The guard's owner lookup costs about 0.02 ms per audited row:
+
+```
+the lookup, forced once per row, 10,000 times:   Time: 215.752 ms
+the same loop with a constant:                   Time: 15.880 ms
+```
+
+Paired 1,000-row audited updates with the guard on or off (`r2_perf_guard.sql`) were too noisy on this shared machine to read more from: 322 to 1,621 ms, and they grow within the transaction.
+
+## R2-6. Round 1 probes re-run (unchanged scripts; the matrix copy has its sequence-reset op removed)
+
+| Probe | Round 2 result |
+|---|---|
+| `t05_coverage.sql` | 113 spec tables equal 113 db tables. 103 audited tables have both triggers; the 10 excluded tables equal the LOG list. Arguments match `schema.json` for 95; the 8 "differ" are the 7 parser artefacts explained in round 1 §6.1, plus `joiner_setups {id}` → `{id,draft}`, the intended M1 change (my expected list predates it). `audit_log` triggers: append-only (58) and guard (7). |
+| `t05_pii.sql` | 60 masked-column rows (insert, update, delete on the 11 round 1 tables); every value is `"[masked]"`, `"[masked, changed]"` or null; no leak |
+| `r2_appendonly.sql` (round 1 matrix, plus `update` and `export` inserts, without the sequence reset) | Update, delete, truncate, upsert and merge: refused 42501 for all four roles. Insert `export`: allowed for postgres and service_role. Insert `forged` and `update`: refused by the guard for postgres and service_role, no grant for the others. `service_role` disable trigger → `must be owner of table audit_log`; replica → `permission denied to set parameter`. `audit_rows_after` 544, the same as before; sequence `last_value 6792 > max_id 544` |
+| `t05_actor.sql` | Actor, role, ip, before and after images as in round 1. **Truncate rows now carry the ip** (`truncate holidays … 198.51.100.9`), which closes round 1's observation. No-op updates write 0 rows. |
+| `t05_perf.sql` | 1,000-row audited updates: 593 to 1,654 ms; bare: 46 to 97 ms. Noisy (see R2-5, Cost); information only |
+
+## R2-7. My QA test file: what changed and why
+
+`supabase/tests/triggers/qa_p1t05_probes.test.sql` (uncommitted, as instructed):
+
+- **Test 3 (masked arguments).** `'joiner_setups:id,draft'` is added in sorted order, and the comment now lists the four secret-like columns. This is right: security review M1 and the coordinator's decision put `joiner_setups.draft` in the explicit secret-like list, because the private step would otherwise stay in an append-only log forever. R2-4 shows the masking working.
+- **Test 11 (who may insert).** The probe now inserts `export` instead of `forged`, so it keeps asking its question: postgres and service_role allowed, authenticated and anon refused. This is right too: since round 2 a direct insert may only record an event, and `forged` is not an event in the spec (`audit_log.action`: "insert, update, delete, sign_in, export, impersonate_view"). The trigger owner typing an insert by hand is now refused as well (G4), which is stricter, and correct for an append-only log.
+- **New assertion after test 11.** A hand-made `update` row is refused for all four roles: anon and authenticated by grant; postgres and service_role by the guard (checked by its message). Test 10's filter is unchanged and still excludes the insert probes.
+- **New first block (3 assertions).** The D-1 replay on both audit triggers, with a control (R2-2).
+- **New last assertion.** An audited update made inside a `service_role` trigger is still logged, so the guard lets the nested trigger path through.
+
+`plan(27)` → `plan(32)`. Per-assertion run: `1..32`, 32 of 32 ok.
+
+## R2-8. Suite, spec check and types
+
+```
+$ supabase db reset          (15:04:07Z)  exit 0
+$ supabase test db
+.../triggers/audit.test.sql ............ ok
+.../triggers/qa_p1t05_probes.test.sql .. ok
+(all 9 files ok; full listing in P1-T02-qa.md R2-6)
+All tests successful.
+Files=9, Tests=2763
+Result: PASS
+```
+
+- **Totals:** 2763 = the builder's 2758 (with my two expectation fixes) + 5 new QA assertions.
+- **Spec check:** `python spec/spec.py` reported `ok: 113 tables, … 2476 schema tests`; `git diff --exit-code` exit 0; no untracked files.
+- **Types:** a fresh `supabase gen types` output is byte-identical to `web/src/types/database.ts`; `audit` is not exposed.
+
+## R2-9. Criteria
+
+| Check | Result | Evidence |
+|---|---|---|
+| D-1: the audit triggers never use a caller's temp type | PASS | R2-2: 0 runs; the round 1 setting gives runs as postgres; pinned in my QA file with a control |
+| D-2: every audit function has a fixed `search_path` | PASS | R2-3 |
+| (a) `joiner_setups.draft` masked in every image | PASS | R2-4 |
+| (b) A direct insert can record only `sign_in`, `export`, `impersonate_view` | PASS | R2-5 G1, G1b, G2, G3a, G3b direct, G4 by hand |
+| (b) The guard's trigger-path detection holds | PASS, with observations | R2-5 judgement; G3b, G3c, G3d need owner-run code inside a trigger (R2-11) |
+| The audit triggers still log insert, update, delete and truncate | PASS | R2-5 G6; builder ok 86 |
+| Round 1 behaviour (coverage, masking, append-only, actor, no-op, truncate) | PASS | R2-6 |
+| `supabase test db` green | PASS | 2763/2763 |
+| Spec check and types | PASS | R2-8 |
+| Only write paths changed | PASS | R2-1 |
+
+## R2-10. Defects
+
+None open. Round 1 D-1 and D-2 are fixed: pinned by the builder (`audit.test.sql` ok 87 to 90) and replayed by my QA file.
+
+## R2-11. Observations (not defects of P1-T05; for the coordinator, P1-T03 and later tasks)
+
+- **O-R2-1 (Low, for P1-T03).** `service_role` keeps TRIGGER on every public table through the Supabase default ALL grant.
+  - P1-T03's criterion removes TRIGGER, REFERENCES, TRUNCATE and DELETE from `authenticated` only (and everything from `anon`).
+  - With TRIGGER, a `service_role` SQL session can attach a trigger (with a `pg_temp` function) to a public table. When the owner writes that table, the trigger's code runs as `postgres`. That gets past this guard (G3c) and, more widely, runs `service_role` code with the owner's rights.
+  - Reach: SQL as `service_role` is not possible through the Data API (PostgREST runs no DDL; the role is NOLOGIN). I did not test whether such a trigger fires from other sessions, because that would need a committed trigger.
+  - Suggestion: revoke TRIGGER (and REFERENCES and TRUNCATE) from `service_role` as well, in the P1-T03 grant cut-back, including default privileges.
+- **O-R2-2 (rule for later tasks).** The guard trusts any insert made as the owner inside a trigger (G3b). A future security definer function that inserts into `audit_log` must set `action` itself (one of the three events) and never take it from the caller. Otherwise calling it from a trigger would forge history.
+- **O-R2-3 (rule for later tasks).** No FK in the schema has a referential action today (0). A future `ON DELETE CASCADE` or `SET NULL` runs the child-table change as the table owner and fires user triggers there (G3d). That is only a risk while an API role holds TRIGGER (O-R2-1).
+- **O-R2-4 (Low hardening).** An event row inserted directly can still carry any `actor_id`, `actor_role`, `table_name`, `record_id` and before/after images (G1, "export with fake images": allowed). The builder lists the `actor_id` part as a known limit (edge functions are trusted, G-05). The guard could also require `before` and `after` to be null for direct inserts, so an event can never look like a change in a viewer that shows images.
+- **Round 1 observations:**
+  - "truncate rows have no ip": fixed (R2-6).
+  - "Owner bypass with `session_replication_role = replica` or `disable trigger`" and now "owner from its own trigger": unchanged owner-level limits.
+- **Harness note for other testers.** When probing role switches from a `postgres` (or superuser) psql session, `SET ROLE` and `SET SESSION AUTHORIZATION` are checked against the session and login user, not `current_user`. Test as `authenticator`, as in R2-5 G2.
+
+## R2-12. QA files
+
+- `supabase/tests/triggers/qa_p1t05_probes.test.sql`: updated as described in R2-7 (32 assertions, uncommitted).
+- `supabase/tests/helpers/qa_p1t02_probes.test.sql`: unchanged.
+- Round 2 scratch scripts and outputs (not in the repo) are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\qa-r2-t0205\`:
+  - `r2_d1.sql`, `r2_guard.sql`, `r2_guard_g2.sql`, `r2_joiner.sql`, `r2_appendonly.sql`, `r2_perf_guard.sql`;
+  - the control copies `qa5_as_is.sql` and `qa5_round1_control.sql`;
+  - the `*.out` files.
+
+## R2-13. Rules followed
+
+- **Files changed:** I wrote only the QA test file above and the two appended report sections. No commit, no push.
+- **Lock:** held from 14:53:49Z to 15:05:31Z, taken by my own `mkdir`; owner checked before every database command; released with `rm -rf`.
+- **No lasting change:** no `setval` and nothing outside rolled-back transactions. `supabase_admin` was used once, only to switch the session user inside a rolled-back transaction.
+- **Secrets and remote:** no keys or passwords printed, no `.env*` read, nothing remote.
+
+PASS

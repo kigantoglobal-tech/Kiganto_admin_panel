@@ -1,0 +1,442 @@
+# P1-T09 build report, round 1
+
+## Draft
+
+Phase 1 (draft, no database). Nothing has been applied to the shared database, no database lock was taken, nothing was committed, no `.env*` file was read and nothing remote was called. Every database result below comes from a private scratch container (section 6), not the shared database.
+
+Branch `p1-t09` in worktree `admin_panel-p1-t09`, created from `p1-t04` at a0347f5. P1-T04 is still under review, so section 9 lists what must be re-checked when P1-T04 round 2 merges.
+
+### 1. Changed files
+
+| File | What |
+|---|---|
+| `supabase/migrations/20261222185354_07_threads.sql` (new, `supabase migration new 07_threads`, 1,717 lines) | Sections A to M: schema `threads`, constants, visibility, notify, status rules and fan-out triggers, the 12 thread policies, column grants, RPCs, auto-resolve, storage bucket and policies, the attachments insert path, indexes, grants |
+| `supabase/migrations/20261222185355_11_realtime.sql` (new, 42 lines) | Publication `supabase_realtime` (+4 tables), `can_use_realtime_topic`, 2 policies on `realtime.messages` |
+| `supabase/tests/threads/01_shape.test.sql` (23 tests) | Catalogue shape: policies, functions, grants, triggers, bucket, publication, realtime policies, indexes |
+| `supabase/tests/threads/02_visibility.test.sql` (26) | Record visibility per type, per seeded user; `can_see_record` 'thread', 'kpi', 'page', 'alert' |
+| `supabase/tests/threads/03_policies.test.sql` (31) | Select, insert, update, delete matrices on the 4 tables |
+| `supabase/tests/threads/04_notify.test.sql` (32) | N4, N5, N13, mentions, watchers, mute, escalation, `notify()` filters |
+| `supabase/tests/threads/05_status.test.sql` (29) | Status machine, N6, N7, reassign, reply-by, cancel |
+| `supabase/tests/threads/06_attachments_realtime.test.sql` (19) | Storage upload and read, attachments insert path, message attachments, realtime topics |
+| `supabase/tests/threads/07_badges.test.sql` (14) | `thread_badges_for` counts, unread, KPI anchors, limits, timing |
+| `orchestration/reports/P1-T09-build.md` | This report |
+
+No table, column or enum was added, so `spec/spec.py` is unchanged. No file outside the write paths was modified.
+
+### 2. Design
+
+#### 2.1 Visibility is on the record's content (coordinator instruction)
+
+A remark is readable only by people who may read the **content** of the record it is on. Being a participant (raiser, owner, watcher, mentioned) never widens access. If someone loses access to the record, they lose its remarks too. For example, the seeded Talent user is a watcher on two fixture remarks and reads 0 of them (03_policies).
+
+- **Dispatcher.** `public.can_see_thread_record(record_type, record_id, page_key)` is security definer and stable. It is the only check behind every thread policy, RPC, notification and realtime topic:
+  - signed out → false;
+  - `page` → `can_see_page(page_key)`, and only when there is no record id;
+  - `kpi` → `can_see_kpi_scope` on the person or department scorecard;
+  - `alert` → `can_see_alert_for(owner, rule)`;
+  - the 10 business types (brand, task, opportunity, invoice, ad_account, content_item, studio_item, project, meeting, person) → the seam `threads.record_content_readable`;
+  - anything else → false.
+- **The seam, `threads.record_content_readable(type, id)`.** This is the one place where P1-T04 round 2's content-level check plugs in. It is marked `TODO(P1-T04r2)`. Until then it calls the P1-T03 definer helpers (`can_see_brand`, `can_see_task`, and so on).
+  - None of the 10 types is in P1-T04's list of tables with hidden columns.
+  - The one column-hidden field among them, `opportunities.contact_email`/`contact_phone`, is never shown by a remark. The label is `code · name`.
+- **What P1-T04 round 2's function must provide.** It must be callable from a security definer function and decide from `current_person_id()`.
+  - `threads.person_sees(person, …)` answers "may this other person see it" (used by notify, mentions, default owners) by switching `request.jwt.claims` for the call. `current_user` stays the function owner during the switch.
+  - So a check that relies on the caller's RLS (security invoker) would answer for the owner, not the person. The current `can_see_record` is invoker, which is why the seam does not call it.
+- **`can_see_record` (create or replace, still invoker, same signature).** It gains 3 types, each with content meaning:
+  - `thread` → `can_see_thread(id)`: readers of the record's content;
+  - `kpi` → readers of the scorecard;
+  - `page` → false, because a page is not a record (page remarks are read through the thread policies);
+  - `alert` stays refused, as P1-T04 decided;
+  - the other types are P1-T04's map verbatim.
+- **Pages.** `threads.pages()` lists the 16 page keys with the roles and departments that read them. Founder and Business Head read every page; unknown keys → false.
+  - `people` and `performance`: HR only (plus Founder and Business Head).
+  - `reviews`: Founder and Business Head only (open question 3).
+
+#### 2.2 Status machine (docs/03 §1, exactly the diagram)
+
+| From → to | How | Who |
+|---|---|---|
+| open → answered | the owner (assignee) replies | automatic (a direct update to `answered` is refused for everyone) |
+| answered → open | the raiser replies | automatic |
+| open, answered, reopened → done_check | update | the owner only |
+| done_check → resolved | update, or `threads.auto_resolve()` after 3 working days with no raiser message | the raiser, or a manager of the record's owner (`in_line_of`, not the owner themself) |
+| open, answered → resolved | update | as above |
+| done_check → reopened ("not done") | update | the raiser only |
+| resolved → reopened | update | anyone who is a participant |
+| open → cancelled | update | the raiser only |
+| reopened → answered | the owner replies | automatic (docs/03 rule: "Replying moves it to answered", open question 19) |
+
+- **System line.** Each move writes a system line, for example "Jai T. marked this done. Isha T., please check it." or "Resolved automatically: no reply from the person who raised it for 3 working days after it was marked done." `resolved_at` and `resolved_by` are stamped; `resolved_by` is null for auto-resolve.
+- **Overdue** = not a note, status open or reopened, `due_at < now()`. It is computed in `thread_badges_for`, never stored.
+- **Notes** have no owner, no reply-by and normal priority. They never go overdue and notify only on @mention.
+- **Immutable after creation:** the record, page, anchor, label and type. Replies are refused on resolved and cancelled remarks, so a person reopens first.
+
+#### 2.3 Default owner, reply-by, participants
+
+- **Default owner** (`threads.default_owner`):
+  - the record's owner from `threads.record_facts` (task assignee, brand AM, opportunity owner, and so on);
+  - for a page, `settings.page_owners` (department lead, else unit head; a role means the one person holding it, else none);
+  - kept only if that person has access and can read the record.
+  - Invoices and people records have no default owner, so the writer picks (open question 12).
+- **Reply-by** (`threads.default_due`), on the owner's working calendar:
+  - instruction and question: end of the next working day;
+  - feedback and decision: end of the second working day;
+  - escalation: 4 working hours.
+  - A reply-by in the past is refused.
+- **Participants** are written only by the workers. People can add only themselves, as watchers.
+  - raiser = the person who started it;
+  - assignee = the owner;
+  - for an escalation, the owner's manager joins as a watcher;
+  - repliers become watchers;
+  - mentioned people are added.
+  - Role upgrades: assignee beats watcher beats mentioned. On reassign, the old owner stays as a watcher.
+
+#### 2.4 `threads.notify()` (definer; executable only by the owner)
+
+1. It validates the kind against the 28 spec kinds, the reason, the priority and the title.
+2. It drops the actor, nulls and duplicates.
+3. It drops every recipient who cannot read the remark's record (or the alert, or the given record), checked as that person through `threads.person_sees`. Unlinked people (no `auth_user_id`) are never told (open question 5).
+4. It drops muted participants for mutable kinds when the reason is `reply` or `watching`.
+5. **Grouping**, per recipient, as a sliding 10-minute window: a notification joins `<base>:<stamp>` if that recipient's newest notification with that base is under 10 minutes old; otherwise it starts a new group. Replies use the base `thread:<id>:reply` (N5).
+6. It inserts with the title cut to 200 characters and the body to 280. The link is the record's page plus `thread=<id>&msg=<id>`.
+
+**Fan-out** (the triggers call `notify`):
+
+| Event | Who is told |
+|---|---|
+| First message | the owner: `remark_assigned`, or `remark_escalation` (critical) to the owner and the manager |
+| Reply | the raiser and owner (reason `reply`) and watchers (reason `watching`) |
+| Mention | each mentioned person not already told |
+| Reassign | the new owner |
+| done_check | the raiser |
+| Resolved or reopened | the owner (reason `assigned`) and the raiser (reason `reply`) |
+| Cancelled | the owner |
+| A removed message | the bodies of its notifications are blanked |
+| Any event on a note | only mentions |
+
+#### 2.5 Badges: `thread_badges_for(keys jsonb)`
+
+- **Input:** an array of up to 500 keys `{record_type, record_id | page_key, anchor?}`. More is refused with 22023; a non-array returns no rows; signed out returns no rows.
+- **Output:** one row per distinct key with `open_count`, `unread_for_me`, `overdue` and `escalation`. Keys the caller cannot read return zeros.
+- **Cost:** visibility is checked once per key, and only for keys that have a remark that is not cancelled. A key without remarks costs one index probe.
+
+#### 2.6 `threads.auto_resolve()`
+
+For each done_check remark whose latest done_check line is older than 3 working days, with no raiser message since, it sets the status to resolved. It returns the count. It runs hourly; the cron entry belongs to P1-T12. Authenticated callers get 42501.
+
+#### 2.7 Realtime (`*_11_realtime.sql`)
+
+- **Publication:** `notifications`, `threads`, `thread_messages` and `message_reactions` are added to `supabase_realtime`. Postgres changes respect RLS, so each person receives only rows they can read: notifications go only to the recipient, messages only to the remark's readers (06 tests 17 and 18).
+- **Topics:** `thread:<uuid>` only, a private channel for typing and presence. `public.can_use_realtime_topic(topic)` accepts exactly `^thread:<uuid>$` when `can_see_thread` is true for the caller.
+- **Policies** on `realtime.messages`:
+  - `thread_topics_select` (receive) and `thread_topics_insert` (send);
+  - both for authenticated, broadcast and presence only, checking `can_use_realtime_topic(realtime.topic())`.
+
+#### 2.8 Files on remarks
+
+- **Bucket `attachments`:** private, 25 MB, with a MIME allowlist (pdf, png, jpeg, webp, gif, text, csv, docx, xlsx, pptx); no HTML, SVG, scripts or archives.
+- **Storage policies:**
+  - upload to `thread/<remark>/<uuid>/<file>` on a remark the caller reads that is still open, answered, done_check or reopened;
+  - read: the uploader, plus the remark's readers once the file is attached;
+  - no update or delete policy.
+- **Attachments insert path:**
+  - `attachments_insert` allows `record_type = 'thread'` only, with size 1 to 26214400, through `can_attach_to_thread`: only the uploader, only once, only in that remark's folder;
+  - `attachments_20_guard` fills `mime` and `size_bytes` from the stored object, not from the browser;
+  - other record types stay closed until their own tasks open them (open question 10).
+- **Message `attachments`:** at most 3, each `{name, path}` of a file attached to this remark or `{name, url}` with https.
+
+#### 2.9 Writes: guards and column grants
+
+- **Column grants.** Table-level UPDATE is revoked; authenticated may change only:
+  - `threads`: status, assignee_id, due_at, priority;
+  - `thread_messages`: body, removed_at;
+  - `thread_participants`: last_read_at, muted;
+  - `message_reactions`: emoji.
+- **Guards** (`private.guard_*`, invoker, active only for `current_user = 'authenticated'`) enforce:
+  - the move rules in 2.2 through `thread_rights`;
+  - a typed remark needs an owner who can read the record;
+  - the reply-by is in the future;
+  - message status, length (1 to 4,000), mentions (at most 20) and attachments;
+  - a removed message is final; an edit keeps the first `original_body`.
+- **Refusals that carry a reason:**
+  - mention or owner without access: 42501 "Kavya T. can't see this record (docs/03 §1)" (N13);
+  - a person the caller cannot name shows as "Someone".
+- **Workers** (`threads.*`, definer) fill the derived columns, participants, system lines and notifications. No definer function sets `created_by`, `updated_by`, `created_at` or `updated_at`.
+
+### 3. Acceptance criteria and how each is met
+
+| Criterion (BUILD_PLAN P1-T09) | How | Evidence (scratch) |
+|---|---|---|
+| Status rules | triggers `threads_10/11`, guard `threads_20`, `thread_rights` | 05_status 1–12, 19–21, 25–29; 03_policies update matrices |
+| Default owner and reply-by | `threads.default_owner`, `threads.default_due` | 03_policies labels and owners; 04_notify escalation (due = `add_working_hours(now(), 4, emp)`); 05 #25–28 |
+| Participants | `threads.add_participant`, `after_thread_*`, `after_message_insert` | 04_notify escalation participants; 05 #26 (old owner keeps watching) |
+| `thread_badges_for(keys)` | Section I | 07_badges 2–7, 11–14 |
+| Badge: 50 keys under 50 ms on the seed | visibility only for keys with remarks; indexes in Section L | 07 #9: seed median max **22.24 ms**. Worst case (every task with remarks): **380–503 ms** for non-top users, see section 6.3 and open question 18 |
+| `notify()` with grouping and visibility check | Section F | 04_notify: drops actor, duplicates, nulls and HR (1 of 5 kept); grouping 5→1 and a new group after 11 min |
+| `threads.auto_resolve()` | Section J | 05_status 13–19 (N7) |
+| Realtime publication and `realtime.messages` policies | `*_11_realtime.sql` | 01_shape (publication 4 tables, 2 policies); 06 #14–18 |
+| Replace P1-T04's deny-all policies on the 4 tables | `alter policy` ×12, names kept, 3 per table | 01_shape; 03_policies (31) |
+| Attachments insert path | Sections G and K | 06 #2–13 |
+| 'thread', 'page' and 'kpi' in `can_see_record`; 'alert' refused | Section C | 02_visibility |
+| pgTAP N4 | assigning notifies exactly the owner, not the actor | 04_notify: one `remark_assigned` to emp, "Isha T. assigned you an instruction on KG-1001 · Draft the January content calendar for Demo Foods", link `/tasks/KG-1001`, `thread=…&msg=…`; only the recipient reads it. The "bell within 2 s" part is realtime delivery and UI (P1-T10 e2e) |
+| pgTAP N5 | grouping | 04_notify: 5 replies → 1 `group_key`; aged 11 min → new group |
+| pgTAP N6 | overdue, then a reply clears it | 05 #23–24: `1 true` → reply → `answered`, `1 false` |
+| pgTAP N7 | done_check + 3 working days → resolved with a system line | 05 #15–19: returns 1; controls (marked done today; raiser answered) are not resolved; system line; raiser and owner told; second run returns 0 |
+| pgTAP N13 | mention without access blocked with the reason | 04_notify: "Kavya T. can't see this record (docs/03 §1)"; `thread_mention_check` lists who can see; HR gets an empty answer on a record HR cannot read |
+
+### 4. Policies by table and role
+
+None of the 4 tables has a DELETE policy. A delete by anyone fails (03_policies: 42501 for all 14 users on all 4 tables).
+
+| Table | Select | Insert | Update |
+|---|---|---|---|
+| threads | `can_see_thread_record(record_type, record_id, page_key)`: readers of the record's content or the page | same, plus `can_start_remark(type)`: a note for anyone who reads the record; typed remarks only for the raiser roles; the guard requires an owner who can read it | same, using and check; columns status, assignee_id, due_at, priority; who may make which move: 2.2 and `thread_rights` |
+| thread_messages | `can_see_thread(thread_id)` | `author_id = me`, `kind = 'message'`, no system_event, readable remark; the guard checks status, body, mentions, attachments | own messages only (`author_id = me`, kind message, still readable); columns body, removed_at |
+| thread_participants | `can_see_thread(thread_id)` | `person_id = me`, `role = 'watcher'`, readable remark (Watch) | own row on a remark still readable; columns last_read_at, muted |
+| message_reactions | `can_see_message(message_id)` | `person_id = me`, emoji in (ack, thumbs_up, eyes), `can_react_to` (a live person's message) | own reaction; column emoji; check as insert |
+
+**By role**, using the rules above. Raiser roles: Founder, Business Head, DMH, OH, Head of Sales, Team Lead, AM, HR. The right-hand column is for the example remark T1: an instruction by the TL on task KG-1001, whose owner is the Employee.
+
+| Role | Starts a note / typed remark (on records they read) | Read and reply on T1 | Moves on T1 |
+|---|---|---|---|
+| Founder, Business Head | note / typed | yes | resolve; reassign; change priority and reply-by |
+| Digital Marketing Head | note / typed | yes | resolve (manager of the owner); reassign |
+| Operations Head, Head of Sales | note / typed | no (cannot read KG-1001) | none |
+| Sales Exec, Sales Ops | note only | no | none |
+| Account Manager | note / typed | yes | reply only (resolve 42501, priority 42501) |
+| Team Lead (raiser) | note / typed | yes | resolve, cancel (open), "not done" (done_check), reassign |
+| Employee (owner) | note only | yes | mark done; reply (→ answered); reopen once resolved |
+| HR | note / typed | no | none |
+| Talent, Finance, Portal Admin | note only | no | none |
+
+### 5. Test plan and expected results per seeded user
+
+Each matrix lists the 14 seeded users in this order: founder, bh, dmh, oh, hos, exec, ops, am, tl, emp, hr, talent, fin, admin. 1/0 means a row or no row, a number is a row count, and 42501 means refused.
+
+**02_visibility (26)**
+- `can_see_thread_record` equals `can_see_record` on all 74 fixture records for every user: 0 differences.
+- Tasks visible: `40 40 16 1 14 4 3 18 20 15 4 2 2 1`.
+- Task KG-1001: `1 1 1 0 0 0 0 1 1 1 0 0 0 0`.
+- Person (Employee) and KPI scorecard (Employee): `1 1 1 0 0 0 0 0 1 1 1 0 0 0`.
+- Alert fixture: `1 1 1 0 0 0 0 0 1 1 0 0 0 0`; `can_see_record('alert')` gives 0 for all.
+- Pages:
+  - sales `1 1 0 0 1 1 1 1 0 0 0 0 1 0`;
+  - people `1 1 0 0 0 0 0 0 0 0 1 0 0 0`;
+  - content `1 1 1 1 1 0 0 1 1 1 0 0 0 0`;
+  - tasks `1 1 1 1 1 1 1 1 1 1 1 1 1 0`;
+  - reviews: top only;
+  - an unknown page, or a page with an id → 0; `can_see_record('page')` gives 0.
+- Threads read: `2 2 2 0 0 0 0 1 2 2 1 0 0 0` (talent is a participant and still reads 0); participants the same.
+
+**03_policies (31)**
+- Fixtures: T1 (TL instruction on KG-1001, plus a reply), T2 (Employee note on brand b2), T3 (BH instruction on the page `people`, owner HR), T4 (HR feedback on the Employee's person record, owner TL).
+- Rows read:
+  - threads `4 4 2 0 1 0 1 2 3 3 2 0 1 0`;
+  - messages `5 5 3 0 1 0 1 3 4 4 2 0 1 0`;
+  - participants `9 9 6 0 1 0 1 4 7 7 5 0 1 0`;
+  - reactions `2 2 1 0 1 0 1 2 2 2 0 0 1 0`.
+- Inserts: a note; an instruction (Employee 42501); an owner who cannot read (all 42501); type 'thread' (22023); a nonexistent record (42501); replies; a system line (42501); a message in someone else's name; watch (TL and Employee 23505, already in); reactions and a bad emoji.
+- Updates:
+  - priority `1 1 1 0 0 0 0 42501 1 42501 0 0 0 0`;
+  - anchor 42501;
+  - cancel of an answered remark refused;
+  - message edit: the author only;
+  - kind 42501;
+  - muted: TL and Employee only;
+  - role 42501;
+  - reaction emoji: Employee only.
+- Deletes: 42501 for everyone.
+
+**04_notify (32):** N4, N5, N13, the mention, watcher and mute flow (Talent and an unlinked DMH are never told), escalation (urgent, 4 working hours, the TL watching, critical notifications to the Employee and TL), notes notify only mentions, the `notify()` filters, and 42501 for authenticated on `notify` and `auto_resolve`.
+
+**05_status (29)**, on T1:
+- done_check `42501 42501 42501 0 0 0 0 42501 42501 1 0 0 0 0`;
+- resolved `1 1 1 0 0 0 0 42501 1 42501 0 0 0 0`;
+- cancelled: TL only;
+- answered and reopened from open: nobody;
+- done_check → reopened: TL only;
+- resolved → reopened `42501 42501 42501 0 0 0 0 42501 1 1 0 0 0 0`;
+- a reply on a resolved remark: refused for all;
+- also N6 and N7, reassign (HR refused with the reason, the AM accepted), past reply-by refused, a note never gets an owner, cancel.
+
+**06_attachments_realtime (19)**
+- Storage upload into the remark's folder: `1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501`.
+- An attached file is read by `1 1 1 0 0 0 0 1 1 1 0 0 0 0`.
+- Attach someone else's file: only the uploader succeeds. A second attach, other record types and other paths are refused for everyone.
+- `mime` and `size_bytes` come from the object.
+- Message attachments: a file, a link, http (refused), 4 attachments (refused), a mixed entry (refused).
+- Realtime topic `thread:<T1>`: `1 1 1 0 0 0 0 1 1 1 0 0 0 0`; every other topic: 0 for all.
+
+**07_badges (14):** counts and unread for the TL, Employee and HR on 8 keys (including KPI anchors `kpi:EMP-01` and `kpi:EMP-02`); `mark_threads_read` (1 left unread, its notification read); limits; timing; totals over the 50 keys: Founder 84, Employee 34, TL 44; one row per key.
+
+### 6. Commands run and real output (scratch container, NOT the shared database)
+
+#### 6.1 Scratch setup
+
+- **Container:** `p1t09-scratch` from the image already on the machine, `public.ecr.aws/supabase/postgres:17.12.0.009`, run with `--rm`, no published port and a random password (never printed). Built by a script in the session scratchpad: all migrations of this branch, then the seeds.
+- **Scratch-only stand-ins** for the service schemas the CLI normally creates (they are not part of any migration):
+  - `storage.buckets` and `storage.objects`;
+  - `realtime.messages` and `realtime.topic()`;
+  - `auth.identities`, `auth.sessions` and `auth.refresh_tokens` columns;
+  - `auth.uid()` replaced with the auth service's version, which reads `request.jwt.claims ->> 'sub'`. The image's old version reads only `request.jwt.claim.sub`, so every impersonated read returned 0.
+- The container was removed at the end: `docker rm -f p1t09-scratch` → `p1t09-scratch`.
+
+#### 6.2 P1-T09 tests (final run, migration unchanged since rebuild)
+
+```
+migrations ok
+seeds ok
+== 01_shape.test.sql: plan 1..23, 23 run, 0 failed
+== 02_visibility.test.sql: plan 1..26, 26 run, 0 failed
+== 03_policies.test.sql: plan 1..31, 31 run, 0 failed
+== 04_notify.test.sql: plan 1..32, 32 run, 0 failed
+== 05_status.test.sql: plan 1..29, 29 run, 0 failed
+== 07_badges.test.sql: plan 1..14, 14 run, 0 failed
+# thread_badges_for, 50 keys on the seed, median of 5 runs (ms): emp 4.84, founder 8.17, hos 22.24, tl 4.72
+
+# thread_badges_for, 50 keys, every task with remarks, median of 5 runs (ms): emp 502.77, founder 46.21, hos 380.87, tl 418.21
+== 06_attachments_realtime.test.sql: plan 1..19, 19 run, 0 failed
+```
+
+In that same run, 06 first failed 2 tests (#17 and #18). Their expected counts were mine and wrong: the test adds a second message (#13), so readers see 2 messages and the Employee has 2 notifications. I corrected the expected values, and the re-run gave 19 of 19.
+
+The run before it failed, and these changes were made:
+- **Code: a message with an https link failed** with `2201B: invalid regular expression: invalid repetition count(s)`. `{1,2000}` is over Postgres' limit of 255, so the code now uses `+` and checks `length() <= 2000`.
+- **Code: a system line had a double period:** "assigned this to Harish T..". It now reads "Isha T. made Harish T. the owner."
+- **Code: badges with 50 keys took 52 to 437 ms** (median, by user). Visibility is now checked only for keys that have remarks.
+- **Tests:** "the last system line" relied on `created_at` order, but all rows in one test transaction share `now()`. Subqueries in the same statement as a write did not see it (snapshot). N7 aged only the done_check lines, so the raiser's earlier message counted as "after" them. Plan counts were 30→29 and 20→19.
+- **Wording:** the N4 title "assigned you a instruction" now reads "assigned you an instruction" (`threads.type_phrase`).
+
+#### 6.3 Badge timing in context
+
+The worst case is bound by P1-T03's `can_see_task`, which is one call per task key. I measured it in the same container, as the Employee, best or median of 3 to 5 runs:
+
+```
+auth: can_see_task x 40 | 376.55
+auth: select tasks (RLS) | 322.13
+auth: in_line_of x 40 | 278.59      (later run: 24.06, so the machine load varies)
+can_see_task x 40 | 850.35          (later run)
+in_line_of (language sql) x 40 | 24.06
+same body, plpgsql x 40 | 23.18
+```
+
+- Reading the same 40 tasks under P1-T04's own RLS (`select count(*) from tasks`) costs as much as the badge worst case.
+- The cost is in the `can_see_task_row` chain, not in planning `language sql` helpers: a plpgsql copy of `in_line_of` costs the same.
+- The machine was busy: the shared stack showed 10 to 22% CPU per container.
+
+Badges therefore meet the plan's target on the seed. They do not meet it when every one of 40 task keys has remarks, and fixing that belongs to P1-T03's or P1-T04's helpers (open question 18). It must be measured again at apply on the shared database.
+
+#### 6.4 Existing tests, run with my migrations (scratch)
+
+```
+== auth_hook.test.sql: plan 1..172, 172 run, 0 failed      (after adding auth.refresh_tokens.session_id to the scratch stub)
+== 00_search_path.test.sql: plan 1..9, 9 run, 0 failed
+== 01_identity.test.sql: plan 1..45, 45 run, 0 failed
+== 02_working_time.test.sql: plan 1..39, 39 run, 0 failed
+== qa_p1t02_probes.test.sql: plan 1..46, 46 run, 0 failed
+== 00_rls_guard.test.sql: plan 1..2, 2 run, 0 failed
+== 01_grants.test.sql: plan 1..30, 30 run, 0 failed
+== 02_policy_shape.test.sql: plan 1..16, 16 run, 0 failed
+== 03_policy_shape_t04.test.sql: plan 1..36, 36 run, 1 failed
+not ok 21 - threads: deny-all placeholder until P1-T09
+== 10_org.test.sql: plan 1..98, 98 run, 0 failed
+== 11_clients.test.sql: plan 1..31, 31 run, 0 failed
+== 12_catalogue.test.sql: plan 1..54, 54 run, 0 failed
+== 13_sales.test.sql: plan 1..60, 60 run, 0 failed
+== 14_billing.test.sql: plan 1..15, 15 run, 0 failed
+== 15_work.test.sql: plan 1..78, 78 run, 0 failed
+== 16_agency.test.sql: plan 1..78, 78 run, 0 failed
+== 17_studio.test.sql: plan 1..13, 13 run, 0 failed
+== 18_tech.test.sql: plan 1..22, 22 run, 0 failed
+== 19_insight.test.sql: plan 1..22, 22 run, 0 failed
+== 20_management.test.sql: plan 1..30, 30 run, 0 failed
+== 21_people.test.sql: plan 1..83, 83 run, 0 failed
+== 22_collab.test.sql: plan 1..52, 52 run, 5 failed
+not ok 7 - threads: nobody reads (placeholder, P1-T09)
+not ok 8 - threads insert: nobody yet
+not ok 9 - thread_messages insert: nobody yet
+not ok 10 - thread_participants insert: nobody yet
+not ok 12 - threads update: nobody yet
+== 23_platform.test.sql: plan 1..49, 49 run, 0 failed
+== 00_spec_columns.test.sql: plan 1..2476, 2476 run, 0 failed
+== seed_shape.test.sql: plan 1..24, 24 run, 0 failed
+== audit.test.sql: plan 1..90, 90 run, 0 failed
+== qa_p1t05_probes.test.sql: plan 1..32, 32 run, 0 failed
+```
+
+The 6 failures are P1-T04's deny-all placeholder assertions, which say "until P1-T09". They now see the real policies.
+- 22_collab #12 now gets 42501 rather than 0: it updates `person_id` and `anchor`, which the column grants no longer allow.
+- I did not edit them: they are outside my write paths, and FILE_STRUCTURE says a builder never weakens or deletes a test. See section 8.
+
+#### 6.5 Spec check and worktree
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+$ git status --short
+?? supabase/migrations/20261222185354_07_threads.sql
+?? supabase/migrations/20261222185355_11_realtime.sql
+?? supabase/tests/threads/
+$ git diff --stat
+(empty)
+```
+
+Not run in phase 1: `supabase test db` on the shared database, the timing on the shared database, and lint, typecheck and e2e (no web code in this task).
+
+### 7. Changed outside this task's own objects
+
+None of these changes edits a P1-T04 file; all are in `*_07_threads.sql`.
+- `public.can_see_record(text, uuid)`: `create or replace`, still invoker, same signature and grants. It adds 'thread', 'kpi' and 'page'; the rest is P1-T04's map verbatim.
+- 12 policies, `alter policy` with names kept: `threads_*`, `thread_messages_*`, `thread_participants_*`, `message_reactions_*` (select, insert, update).
+- `attachments_insert` (`alter policy`): was `with check (false)`.
+- The UPDATE privilege of `authenticated` on the 4 thread tables changes from table level to column level.
+- New objects in shared schemas:
+  - bucket `attachments` and 2 policies on `storage.objects`;
+  - 2 policies on `realtime.messages`;
+  - 4 tables added to publication `supabase_realtime`;
+  - 6 indexes;
+  - triggers `attachments_20_guard` and 8 thread triggers.
+
+### 8. Outside the write paths: needed from others
+
+1. **The 6 P1-T04 placeholder assertions** (22_collab #7, #8, #9, #10, #12; 03_policy_shape_t04 #21) need the architect to record that P1-T09 supersedes them. Then someone with that write path replaces them with pointers to `tests/threads/01_shape` and `03_policies`.
+2. **The `auto_resolve` hourly cron entry** belongs to P1-T12.
+3. **The P1-T04 round 2 content-level check**, in definer form (section 2.1).
+
+### 9. Apply checklist (for when the database lock is given)
+
+1. Merge `p1-foundation` with P1-T04 round 2.
+   - Re-sync my `can_see_record` copy with their final version. Otherwise my later `create or replace` would undo their changes.
+   - Put their content check in `threads.record_content_readable`.
+   - Re-check the 12 policies and `attachments_insert` against their final text.
+2. Check the migration order: my two files must sort after every P1-T04 file. If round 2 adds later timestamps, re-create mine with `supabase migration new`.
+3. Verify on the CLI stack:
+   - the storage and realtime schemas exist before user migrations;
+   - `supautils` lets `postgres` create the `storage.objects` and `realtime.messages` policies;
+   - publication `supabase_realtime` exists.
+4. Run `supabase db reset` then `supabase test db`, and measure the badge timing on the shared database.
+
+### 10. Open questions (each with the narrowest safe default used)
+
+| # | Question | Default used in the draft |
+|---|---|---|
+| 1 | Name and form of P1-T04 round 2's content check. Should it also decide 'thread', 'kpi' and 'page'? | Seam `threads.record_content_readable`, `TODO(P1-T04r2)`, calling the P1-T03 definer helpers. It needs a definer form that decides from `current_person_id()`. 'thread', 'kpi' and 'page' stay in `can_see_thread_record` |
+| 2 | docs/03 §1 implies participants keep seeing a thread; the coordinator says content only | Participation never widens access |
+| 3 | Who reads which page (`threads.pages()`) | Narrow: `people` and `performance` HR plus top; `reviews` top only; unknown keys refused |
+| 4 | `can_see_record('page')` | false: a page is not a record (no attachments or reviews on a page) |
+| 5 | People without a linked login (`auth_user_id` null) | Never notified, mentioned or made owner |
+| 6 | Reaction names: the spec says ack, thumbs_up, eyes; the docs show other labels | The spec's three |
+| 7 | Un-react, given there is no delete (G-02) | A reaction can be changed, not removed |
+| 8 | Audit rows from `last_read_at` and counter updates (P1-T05 audit trigger) | Left audited; ask the P1-T05 owner whether to exclude these columns |
+| 9 | Notification kinds copied into SQL from `spec/notification_kinds.json` (drift risk) | Copied; 01_shape pins all 28. Proposal: let `spec.py` generate them |
+| 10 | Attachments on other record types; the MIME allowlist | Threads only; documents, images, text and Office only |
+| 11 | Replies on resolved or cancelled remarks | Refused: reopen first |
+| 12 | Default owner for invoices and people records | None: the writer picks |
+| 13 | A page owner given as a role held by several people | None: the writer picks |
+| 14 | Reasons on status notifications | Owner: `assigned`; raiser: `reply` |
+| 15 | docs say "critical"; the enum has `urgent` | Escalation = `urgent`, notification priority critical |
+| 16 | Badges as an RPC or a view | RPC (one call per page, at most 500 keys) |
+| 17 | The 6 placeholder assertions | Left as they are (section 8) |
+| 18 | Badge worst case: 380 to 503 ms in scratch for 40 task keys, all with remarks | Target met on the seed; fixing the worst case means a cheaper `can_see_task` (for example, compute reach once per statement) in P1-T03 or P1-T04; measure at apply |
+| 19 | reopened → answered on the owner's reply (not in the diagram, but in the rule text) | Allowed |
+| 20 | Escalation reply-by | 4 working hours on the owner's calendar; an escalation stays urgent |

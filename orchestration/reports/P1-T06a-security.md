@@ -365,3 +365,224 @@ Both servers were stopped with `Stop-Process`. Afterwards there were 0 listeners
 `web/.next` (gitignored) is left as the build with the env unset. `git status` shows no tracked change from this review; the only untracked file is the QA agent's `orchestration/reports/P1-T06a/qa-login.png`.
 
 PASS
+
+---
+
+# Round 2
+
+Scope: commit `c03d00e` diffed against `375f51b`, files under `web/` only. That is 20 files:
+
+- new: `cookies.ts`, `same-origin.ts` and their tests, plus `server.test.ts`;
+- changed: `proxy.ts`, `server.ts`, `browser.ts`, `redirect.ts`, `callback.ts`, `signout.ts`, `routes.ts`, `src/proxy.ts`, `app/auth/signout/route.ts` and `e2e/smoke.spec.ts`.
+
+Inputs: the build report's "Round 2" section, and the LOG.md line `2026-12-22 | P1-T06a | - | DECISION | Round 2 accepted as built …`.
+
+**Method.** I worked in an isolated copy and did not touch the shared `web/.next` or `web/node_modules`:
+
+- extracted `git archive c03d00e web spec/schema.json` into `scratchpad/sec-r2/`;
+- ran `pnpm install --offline --frozen-lockfile` there (601 packages reused, nothing downloaded);
+- built with a placeholder `sb_publishable_` key and `NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321`;
+- served it with `next start` on 127.0.0.1:3218, probed it with curl, then stopped it.
+
+**Result: no High finding.**
+
+- **Round 1 findings:** M-1, L-1, L-2 and L-3 are fixed (evidence below). L-4 stays accepted.
+- **New in this round:** two Low findings.
+  - R2-L1: Secure depends on `X-Forwarded-Proto`. This is hardening only; spoofing the header only affects the sender's own cookies.
+  - R2-L2: the leftover public rule for top-level image names, which now also matches an encoded `%2F`. Nothing is exposed unless a top-level dynamic route is added.
+
+## Round 2 findings
+
+| ID | Rating | Title |
+|---|---|---|
+| R2-L1 | Low | `Secure` is decided per request from `X-Forwarded-Proto`. Spoofing it only strips `Secure` from the sender's own cookies, but deployed environments should not rely on the header |
+| R2-L2 | Low | `isPublicPath` treats any single top-level segment ending in an image extension as public, including `/brands%2Facme.png`. It only matters if a top-level dynamic route is added |
+
+### R2-L1 (Low): `Secure` relies on `X-Forwarded-Proto`
+
+**What the code does.**
+- `cookies.ts:33-51`: `isHttpsRequest` is true if any comma-separated entry of `X-Forwarded-Proto` is `https`, or if the URL is `https:`.
+- The proxy passes the URL as well (`proxy.ts:41-43`). `server.ts:23-25` passes only the headers; `next start` sets `x-forwarded-proto` itself when it is missing.
+- The browser uses `location.protocol` (`cookies.ts:54-56`, `browser.ts:12-14`), which no request header can change.
+
+**Probes.** A cookie that holds JSON but no session, `GET /inbox`, so the proxy clears it:
+
+```
+no X-Forwarded-Proto            set-cookie: sb-127-auth-token=; Path=/; Max-Age=0; SameSite=lax
+X-Forwarded-Proto: https        set-cookie: sb-127-auth-token=; Path=/; Max-Age=0; Secure; SameSite=lax
+X-Forwarded-Proto: http         set-cookie: sb-127-auth-token=; Path=/; Max-Age=0; SameSite=lax
+X-Forwarded-Proto: http, https  set-cookie: sb-127-auth-token=; Path=/; Max-Age=0; Secure; SameSite=lax
+X-Forwarded-Proto: HTTPS        set-cookie: sb-127-auth-token=; Path=/; Max-Age=0; Secure; SameSite=lax
+```
+
+The server client, on an allowed sign-out with `X-Forwarded-Proto: https`, also writes `…; Secure; SameSite=lax`.
+
+**Can a spoofed `X-Forwarded-Proto: http` downgrade `Secure` over real https?** Only for the request that carries the header, so only for the sender's own cookies.
+
+- **Browsers.** A browser never sends this header. A page on another site cannot add it to a form POST. A `fetch` that adds it is not a simple request, so the browser sends a preflight first. The app answers `OPTIONS /auth/signout` with `HTTP/1.1 204` and `allow: OPTIONS, POST`, with no `Access-Control-Allow-Origin`, so the real request never leaves the browser.
+- **Network attackers.** They cannot change headers inside TLS.
+- **Same-origin script.** That would be XSS, which can already read the cookies (L-4).
+- **Behind Vercel.** Vercel documents `x-forwarded-proto` as "the protocol of the forwarded server, typically `https` in production". It promises to overwrite only `X-Forwarded-For`, so I do not assume a client value is replaced.
+  - If Vercel appends its own `https`, the any-entry rule keeps `Secure` (the `http, https` row above).
+  - If it passed a client value through unchanged, only that client's own cookies would lose `Secure`, and the next write would restore it.
+  - So it does not matter behind Vercel.
+
+**Residual (why it is still Low).** In deployed environments, `Secure` now depends on the platform supplying the header. A host or proxy that ends TLS without setting `X-Forwarded-Proto`, or that strips it, would quietly write cookies without `Secure`, and no test would fail.
+
+**Fix (hardening, not blocking).**
+- In the server and proxy clients, use `secure: isHttpsRequest(…) || process.env.VERCEL === "1"`. Vercel sets `VERCEL=1` at build and at run time, so every Vercel deployment always gets `Secure`.
+- Keep `location.protocol` in the browser.
+- I do not recommend "always Secure in production builds": `next start` over http://127.0.0.1 is a production build in CI e2e, and the tests assert no `Secure` there.
+
+### R2-L2 (Low): the top-level image rule also matches encoded slashes
+
+**Evidence.**
+- `routes.ts:35`: `STATIC_IMAGE = /^\/(?:icons\/)?[^/]+\.(?:svg|png|jpg|jpeg|gif|webp|ico)$/`. `isPublicPath` tests it against the raw `nextUrl.pathname`, in which `%2F` stays encoded.
+- Live, the proxy runs for `/brands%2Facme.png`: the response clears the test cookie. It then lets the request through as public, with no redirect:
+
+  ```
+  /brands%2Facme.png   404 Not Found  set-cookie: sb-127-auth-token=; Path=/; Max-Age=0; SameSite=lax
+  /a%2Fb.png           404 Not Found  set-cookie: sb-127-auth-token=; Path=/; Max-Age=0; SameSite=lax
+  ```
+
+**Impact.**
+- Next routes the raw path and does not decode `%2F` into a separator. All of these give 404, and none reached the home page:
+  - `/auth/x%2F..%2F..%2F`
+  - `/login/..%2F..%2F`
+  - `/auth/callback%2F..%2F..%2F`
+  - `/auth/%2e%2e%2f`
+  - `/login/x%5C..%5C..%5C`
+  - `/%66avicon.ico`
+- So such a path could only reach a **top-level** dynamic route (`app/[x]/page.tsx` or a root catch-all). Plain `/acme.png` already reaches one, as the leftover of round 1's L-3.
+- No such route exists. The plan's routes are all under fixed first segments (`/brands`, `/inbox`, and so on).
+
+**Fix (when convenient).** Either:
+- keep the rule "no dynamic segment at the app root", stated next to `STATIC_IMAGE`; or
+- make the backstop exact, by matching only names that exist in `public/` (or refusing any `%` in the `STATIC_IMAGE` branch). Then the matcher and the backstop cannot disagree on encoded paths.
+
+## Round 1 findings re-checked
+
+### M-1: fixed
+
+- All three clients pass one shared `cookieOptions` (`cookies.ts:17-23`): `path: "/"`, `sameSite: "lax"`, `secure: https`, and no `httpOnly`.
+- The server, proxy and browser clients each set it (`server.ts:23-25`, `proxy.ts:41-43`, `browser.ts:12-14`).
+- The probes in R2-L1 show `Secure` on https and none on local http.
+- The coordinator's choice to decide per request, instead of from a build-time site URL, is acceptable. Its only weakness is R2-L1.
+
+### L-1: fixed
+
+`redirect.ts:25-30` sets `Cache-Control: private, no-store` first. It then adds the library's headers, so the library's stricter value wins, and sets `Location` last, so those headers cannot replace it. `server.ts:30-33` now forwards the `headers` argument. Observed responses:
+
+```
+proxy redirect     GET /inbox                        307  cache-control: private, no-store
+callback           GET /auth/callback                307  cache-control: private, no-store   location: /login?error=missing_code
+callback           GET /auth/callback?code=x         307  cache-control: private, no-store   location: /login?error=exchange_failed
+callback           GET /auth/callback?error=access_denied  307  cache-control: private, no-store   location: /login?error=provider
+sign-out allowed   POST /auth/signout                303  cache-control: private, no-cache, no-store, must-revalidate, max-age=0
+                                                          expires: 0 · pragma: no-cache · location: /login
+sign-out refused   POST /auth/signout                403  cache-control: private, no-store   (no Location, no Set-Cookie)
+```
+
+The successful code exchange could not run live, because there is no Google flow. Its headers go through the same `setAll` → `responseHeaders` → `redirectToPath` path as the allowed sign-out above, and `callback.test.ts` and `server.test.ts` cover it.
+
+### L-2: fixed
+
+Each request below carries a test cookie that any session load would clear:
+
+```
+same-origin form (Origin = app, Sec-Fetch-Site same-origin)        303 + clears the cookie + library cache headers
+same-origin over https (X-Forwarded-Proto https, Origin https://…)  303 + clears with Secure
+Origin evil.example, Sec-Fetch-Site cross-site                     403, no Set-Cookie
+Origin 127.0.0.1:3999 (same site, other port), same-site           403
+Origin evil.example, no Sec-Fetch-Site (older browser)             403
+Origin null, Sec-Fetch-Site cross-site (sandboxed frame/redirect)  403
+Origin null, no Sec-Fetch-Site                                     403
+Origin null, Sec-Fetch-Site same-origin (no-referrer policy)       303
+Origin http://localhost:3218 against Host 127.0.0.1:3218           403
+Origin with a trailing slash                                       403
+X-Forwarded-Host with a path or userinfo                           403
+```
+
+The server log carries only the reason (`[auth] sign-out refused (cross-site|foreign-origin|no-origin).`), never the Origin.
+
+**The 403 decision.** A plain-text 403 is fine. It has a fixed body, `text/plain`, `no-store`, no `Location`, and changes no cookie. It differs from my 303 suggestion only in what a person sees, and the build report notes that a browser user never gets it.
+
+**Can a spoofed `Host` or `X-Forwarded-Host` make a cross-origin sign-out pass?** No.
+
+- The check derives the app's origin from `X-Forwarded-Host`, or else `Host` (`same-origin.ts:46-62`). A request that sets both a foreign `Host` or `X-Forwarded-Host` **and** a matching foreign `Origin` does pass:
+
+  ```
+  Host: evil.example + Origin http://evil.example              303 (clears the sender's own cookie)
+  X-Forwarded-Host: evil.example + Origin http://evil.example  303
+  X-Forwarded-Host: "evil.example, 127.0.0.1:3218" + Origin evil  303 (first value is used)
+  X-Forwarded-Host: "127.0.0.1:3218, evil.example" + Origin evil  403
+  ```
+
+- Only a client that writes its own headers can send these, so it can only sign out its own cookies:
+  - in a browser, `Host` and `Sec-Fetch-*` are headers that pages cannot set;
+  - `X-Forwarded-Host` forces a preflight, which fails (R2-L1);
+  - browsers without `Sec-Fetch-Site` still send `Origin` on a cross-origin POST, and their `Host` is the app's own, so they get `foreign-origin`.
+- DNS rebinding puts the attacker's name in `Host`. The session cookies are host-only for the app's own host, so they are not sent, and on Vercel an unknown `Host` does not reach the deployment.
+- **No finding.**
+
+### L-3: fixed, with the leftover in R2-L2
+
+I ran Next's `unstable_doesMiddlewareMatch` over the committed matcher, then sent the same paths live with a test cookie:
+
+- **The proxy runs for** (live result: 307 to `/login?next=…`, or 404 under `/_next/` after the proxy ran):
+  - `/brands/acme.png`, `/brands/x.png?thread=1`, `/people/a.jpg`, `/kpis/roas.svg`, `/x/y/z.webp`;
+  - `/icons/admin`, `/icons/x/y.png`, `/icons/x.png/y`;
+  - `/sw.jsx`, `/sw.js/x`, `/sw.js.map`;
+  - `/robots.txt.bak`, `/robots.txt/x`, `/favicon.ico.evil`, `/favicon.icon`, `/favicon.ico/x`, `/sitemap.xml/x`, `/manifest.webmanifestX`;
+  - `/_next/staticx`, `/_next/imagex`, `/_next/image/x`, `/_next/data/…`;
+  - `/x.PNG`, `/a.png/`, `/.png`.
+- **It skips only:**
+  - the exact files `/favicon.ico`, `/robots.txt`, `/sitemap.xml`, `/manifest.webmanifest` and `/sw.js`;
+  - `/_next/static/…` and `/_next/image`;
+  - top-level and `icons/` top-level image names (`/acme.png`, `/x.ico`, `/icons/x.png`).
+
+  Live, those return 200 (favicon), 400 (`/_next/image`) or 404.
+
+## Other changes in this round
+
+- **The proxy does no session work on `/login` and `/auth/*`** (`proxy.ts:37`). This opens no protected path.
+  - Those paths were already public in round 1, so the redirect decision is unchanged. Only the session refresh is skipped.
+  - With the test cookie, no `Set-Cookie` came back on `/login`, `/login?error=provider`, `/auth/callback` (three variants), a refused sign-out, or RSC requests to `/login`. On those, Next's own `_rsc` cache-busting gives a 307 to `/login?_rsc=…`.
+  - Dot segments are resolved before the proxy runs, so they reach the real path and get redirected. These all gave a 307 to `/login` or to `/login?next=%2Finbox`, with no home page:
+    - `/auth/../`, `/auth/../inbox`, `/login/../inbox`, `/auth/./../inbox`;
+    - `/auth/%2e%2e/inbox`, `/auth/%2E%2E/inbox`, `/auth/.%2e/inbox`, `/login/%2e%2e/`;
+    - `/login;/../inbox`, `/auth/callback/../../`.
+  - Encoded separators give 404: `/auth/..%2Finbox`, `/login/..%5C`, `/auth/..;/inbox`.
+  - Other spellings count as protected paths and are redirected: `/LOGIN`, `/Auth/callback`, `/l%6Fgin`, `/%61uth/callback`.
+  - The callback still maps errors to fixed codes; the server log shows `pkce_code_verifier_not_found` for a bad code. Sign-out still clears the session when allowed.
+  - Round 1's note still holds: any future route under `/login/*` or `/auth/*` is public and now also gets no session refresh, so it must check the session itself.
+- **Keys and secrets.** Both checks print nothing (exit 1):
+  - `git grep -nE "service_role|sk_live|EAAG|ya29\.|AIza|-----BEGIN|sb_secret_|SERVICE_ROLE" c03d00e -- web`;
+  - the same pattern over the lines added by `375f51b..c03d00e` under `web/`, together with `eyJ…`.
+
+  The client bundle of my build holds only the placeholder publishable key (1 chunk), plus supabase-js's own `sb_secret_` prefix check. The server log has no cookie or key value (0 matches).
+- **Tests.**
+  - The new e2e tests use only the reserved `.example` domain and loopback ports, so there is no live call (G-12).
+  - No dependency was added: `web/package.json` is not in the diff.
+  - In the scratch copy, this task's tests give 13 files and 248 tests passed; the whole web suite gives 17 files and 336 tests passed.
+
+## Round 2 commands run
+
+```
+git diff --stat 375f51b c03d00e                       # web: 20 files
+git archive c03d00e web spec/schema.json | tar -x -C scratchpad/sec-r2
+pnpm install --offline --frozen-lockfile              # in sec-r2/web: lockfile up to date, 601 reused
+node node_modules/vitest/vitest.mjs run src/lib/supabase src/app/auth "src/app/(auth)"   # Tests 248 passed (248)
+node node_modules/vitest/vitest.mjs run                                                   # Test Files 17 passed, Tests 336 passed
+node matcher-probe-r2.cjs sec-r2/web                  # unstable_doesMiddlewareMatch, 56 paths (L-3 above)
+NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_<placeholder> \
+  node node_modules/next/dist/bin/next build          # ✓ Compiled; ○ /  ○ /_not-found  ƒ /auth/callback  ƒ /auth/signout  ◐ /login  ƒ Proxy
+node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3218
+curl probes: X-Forwarded-Proto variants, sign-out origin matrix, Host and X-Forwarded-Host spoofing, CORS preflight,
+             auth-path session skip, auth-prefixed and encoded bypasses, RSC variants, matcher paths  (results above)
+git grep … c03d00e -- web ; git diff 375f51b c03d00e -- web | grep '^+' | grep …                                  # both exit 1
+```
+
+The server on 3218 was stopped with `Stop-Process`; afterwards there were 0 listeners. No supabase or docker command was run, no `.env` file was read, and nothing was committed or pushed. The scratch copy `scratchpad/sec-r2` (with its own `.next`) is outside the repository.
+
+PASS

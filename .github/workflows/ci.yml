@@ -11,7 +11,8 @@ on:
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # Newer pushes cancel older runs on pull requests only; runs on main and staging always finish.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
   contents: read
@@ -31,6 +32,8 @@ jobs:
         working-directory: web
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: pnpm/action-setup@v4
         with:
           package_json_file: web/package.json
@@ -52,18 +55,25 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ env.PYTHON_VERSION }}
       - name: Regenerate from the spec; generated files must not change (G-03)
+        # git diff misses generated files that were never committed, so untracked files fail too.
         run: |
           python spec/spec.py
-          git diff --exit-code -- spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema
+          paths=(spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema)
+          git diff --exit-code -- "${paths[@]}"
+          untracked=$(git status --porcelain --untracked-files=all -- "${paths[@]}")
+          if [ -n "$untracked" ]; then echo "$untracked"; echo "::error::Generated files are missing from git"; exit 1; fi
       - name: No service_role key in web/ (G-05)
-        # Matches the variable name, new-style secret keys, and "service_role" inside a
-        # base64 JWT payload (all three alignments). Prose that names the rule is not matched.
+        # Matches the variable names (legacy SERVICE_ROLE, new SUPABASE_SECRET, SERVICE_KEY), new-style
+        # secret keys, and "service_role" inside a base64 JWT payload (all three alignments).
+        # Prose that names the rule is not matched.
         run: |
-          if git grep -nE 'SERVICE_ROLE|sb_secret_|c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG' -- web; then
+          if git grep -nE 'SERVICE_ROLE|SUPABASE_SECRET|SERVICE_KEY|sb_secret_|c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG' -- web; then
             echo "::error::A service_role key or its variable is in web/ (CLAUDE.md G-05)"
             exit 1
           fi
@@ -74,11 +84,20 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: supabase/setup-cli@v1
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Start local Supabase
         run: supabase start -x studio,imgproxy
+      - name: Pass the local URL and publishable key to the web app
+        # Local defaults built into the CLI, not project secrets; the secret key is never exported.
+        run: |
+          supabase status -o json > /tmp/status.json
+          echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r .API_URL /tmp/status.json)" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(jq -r .PUBLISHABLE_KEY /tmp/status.json)" >> "$GITHUB_ENV"
+          rm /tmp/status.json
       - name: supabase test db
         # The generated schema test expects every spec table, so it runs from the
         # first migration (P1-T01) on (BUILD_PLAN rule 7).

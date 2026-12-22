@@ -690,6 +690,12 @@ isOneToOne: false
       referencedRelation: "opportunities"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "brands_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "brands_sector_id_fkey"
       columns: ["sector_id"]
 isOneToOne: false
@@ -808,6 +814,12 @@ isOneToOne: false
       columns: ["opportunity_id"]
 isOneToOne: false
       referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calls_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "calls_owner_id_fkey"
@@ -1120,6 +1132,12 @@ isOneToOne: false
       referencedRelation: "contracts"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "contract_services_contract_id_fkey"
+      columns: ["contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "contract_services_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
@@ -1174,6 +1192,12 @@ isOneToOne: false
       columns: ["opportunity_id"]
 isOneToOne: false
       referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "contracts_updated_by_fkey"
@@ -1638,6 +1662,12 @@ isOneToOne: false
       referencedRelation: "opportunities"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "growth_plans_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "growth_plans_prepared_by_fkey"
       columns: ["prepared_by"]
 isOneToOne: false
@@ -1936,6 +1966,12 @@ isOneToOne: false
       referencedRelation: "contracts"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "invoices_contract_id_fkey"
+      columns: ["contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "invoices_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
@@ -2194,6 +2230,12 @@ isOneToOne: false
       columns: ["opportunity_id"]
 isOneToOne: false
       referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meetings_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "meetings_organizer_id_fkey"
@@ -2468,6 +2510,12 @@ isOneToOne: false
       referencedRelation: "opportunities"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "opportunities_duplicate_of_fkey"
+      columns: ["duplicate_of"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "opportunities_owner_id_fkey"
       columns: ["owner_id"]
 isOneToOne: false
@@ -2516,6 +2564,12 @@ isOneToOne: false
       columns: ["opportunity_id"]
 isOneToOne: false
       referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunity_stage_history_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "opportunity_stage_history_updated_by_fkey"
@@ -2900,6 +2954,12 @@ isOneToOne: false
       referencedRelation: "proposals"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "proposal_follow_ups_proposal_id_fkey"
+      columns: ["proposal_id"]
+isOneToOne: false
+      referencedRelation: "proposals_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "proposal_follow_ups_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -2936,6 +2996,12 @@ isOneToOne: false
       columns: ["opportunity_id"]
 isOneToOne: false
       referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "proposals_prepared_by_fkey"
@@ -3648,6 +3714,12 @@ isOneToOne: false
       referencedRelation: "contracts"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "sows_contract_id_fkey"
+      columns: ["contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "sows_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
@@ -3658,6 +3730,12 @@ isOneToOne: false
       columns: ["opportunity_id"]
 isOneToOne: false
       referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sows_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "sows_updated_by_fkey"
@@ -4224,11 +4302,319 @@ isOneToOne: false
                 }
           }
           Views: {
-            [_ in never]: never
+            "brand_contacts_public": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_contacts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_contacts_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_contacts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"contract_services_public": {
+                  Row: {
+                    "brand_id": string | null,"contract_id": string,"created_at": string,"created_by": string | null,"end_on": string | null,"id": string,"monthly_fee": number | null,"one_time_fee": number | null,"service_code": string | null,"service_id": string,"service_name": string | null,"start_on": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "contract_services_contract_id_fkey"
+      columns: ["contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contract_services_contract_id_fkey"
+      columns: ["contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contract_services_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contract_services_service_id_fkey"
+      columns: ["service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contract_services_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"contracts_public": {
+                  Row: {
+                    "approved_by": string | null,"below_billing_rule": boolean | null,"brand_id": string,"created_at": string,"created_by": string | null,"end_on": string | null,"gst_rate": number | null,"id": string,"monthly_fee": number | null,"number": string | null,"one_time_fee": number | null,"opportunity_id": string | null,"payment_terms_days": number | null,"performance_terms": Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on": string | null,"signed_deed_url": string | null,"signed_on": string | null,"start_on": string,"status": Database["public"]['Enums']["contract_status"],"term_months": number | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "contracts_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"opportunities_public": {
+                  Row: {
+                    "account_manager_id": string | null,"brand_id": string | null,"city": string | null,"code": string,"company_name": string,"competitor_context": string | null,"contact_email": string | null,"contact_name": string | null,"contact_phone": string | null,"created_at": string,"created_by": string | null,"crm_lead_id": string | null,"duplicate_of": string | null,"expected_monthly_value": number | null,"expected_term_months": number | null,"first_contacted_at": string | null,"follow_up_on": string | null,"id": string,"lost_at_stage": Database["public"]['Enums']["opp_stage"] | null,"lost_reason": string | null,"next_action": string | null,"next_action_due_on": string | null,"nurture_until": string | null,"owner_assigned_at": string | null,"owner_id": string | null,"qualification": Database["public"]['Enums']["qualification"] | null,"sector_id": string | null,"services_interested": (string)[] | null,"source": Database["public"]['Enums']["lead_source"],"source_detail": string | null,"stage": Database["public"]['Enums']["opp_stage"],"stage_entered_at": string | null,"updated_at": string,"updated_by": string | null,"won_at": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "opportunities_account_manager_id_fkey"
+      columns: ["account_manager_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_duplicate_of_fkey"
+      columns: ["duplicate_of"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_duplicate_of_fkey"
+      columns: ["duplicate_of"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_sector_id_fkey"
+      columns: ["sector_id"]
+isOneToOne: false
+      referencedRelation: "sectors"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"people_costs_public": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"effective_from": string,"id": string,"monthly_cost": number | null,"person_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "people_costs_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "people_costs_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "people_costs_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"people_private_public": {
+                  Row: {
+                    "date_of_birth": string | null,"documents_complete": boolean | null,"documents_due_on": string | null,"emergency_contact": string | null,"person_id": string,"personal_email": string | null,"personal_phone": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "people_private_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: true
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"proposals_public": {
+                  Row: {
+                    "approved_at": string | null,"approver_id": string | null,"brief_sent_at": string | null,"created_at": string,"created_by": string | null,"decision_due_on": string | null,"file_url": string | null,"follow_up_due_on": string | null,"id": string,"last_follow_up_at": string | null,"monthly_value": number | null,"opportunity_id": string,"prepared_by": string | null,"sent_at": string | null,"status": Database["public"]['Enums']["proposal_status"],"term_months": number | null,"updated_at": string,"updated_by": string | null,"valid_until": string | null,"value": number | null,"version": number
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "proposals_approver_id_fkey"
+      columns: ["approver_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_prepared_by_fkey"
+      columns: ["prepared_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
           }
           Functions: {
-            "current_person_id":
+            "can_edit_brand":
+{ Args: { "p_brand_id": string }; Returns: boolean
+                           },
+"can_edit_invoice":
+{ Args: { "p_invoice_id": string }; Returns: boolean
+                           },
+"can_edit_opportunity":
+{ Args: { "p_opportunity_id": string }; Returns: boolean
+                           },
+"can_edit_proposal":
+{ Args: { "p_proposal_id": string }; Returns: boolean
+                           },
+"can_edit_sow":
+{ Args: { "p_sow_id": string }; Returns: boolean
+                           },
+"can_edit_sow_for":
+{ Args: { "p_brand_id": string,"p_opportunity_id": string }; Returns: boolean
+                           },
+"can_edit_sow_item":
+{ Args: { "p_sow_item_id": string }; Returns: boolean
+                           },
+"can_edit_sow_line":
+{ Args: { "p_owner_department_id": string,"p_service_id": string,"p_sow_id": string }; Returns: boolean
+                           },
+"can_see_brand":
+{ Args: { "p_brand_id": string }; Returns: boolean
+                           },
+"can_see_brand_contacts":
+{ Args: { "p_brand_id": string }; Returns: boolean
+                           },
+"can_see_brand_fees":
+{ Args: { "p_brand_id": string }; Returns: boolean
+                           },
+"can_see_contract_services":
+{ Args: { "p_contract_id": string }; Returns: boolean
+                           },
+"can_see_invoice":
+{ Args: { "p_invoice_id": string }; Returns: boolean
+                           },
+"can_see_opportunity":
+{ Args: { "p_opportunity_id": string }; Returns: boolean
+                           },
+"can_see_opportunity_contacts":
+{ Args: { "p_opportunity_id": string }; Returns: boolean
+                           },
+"can_see_opportunity_fees":
+{ Args: { "p_opportunity_id": string }; Returns: boolean
+                           },
+"can_see_person":
+{ Args: { "p_person_id": string }; Returns: boolean
+                           },
+"can_see_proposal":
+{ Args: { "p_proposal_id": string }; Returns: boolean
+                           },
+"can_see_sow":
+{ Args: { "p_sow_id": string }; Returns: boolean
+                           },
+"current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"delegated_to_me":
+{ Args: { "p_person_id": string,"p_what"?: string }; Returns: boolean
                            },
 "in_line_of":
 { Args: { "p_person_id": string }; Returns: boolean
@@ -4236,8 +4622,17 @@ isOneToOne: false
 "is_top":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
+"manages_brand":
+{ Args: { "p_brand_id": string }; Returns: boolean
+                           },
+"my_department_ids":
+{ Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
 "my_role":
 { Args: Record<PropertyKey, never>; Returns: Database["public"]['Enums']["app_role"]
+                           },
+"my_unit_ids":
+{ Args: Record<PropertyKey, never>; Returns: (string)[]
                            }
           }
           Enums: {

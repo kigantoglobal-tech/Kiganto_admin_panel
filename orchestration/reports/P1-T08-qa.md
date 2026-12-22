@@ -359,3 +359,311 @@ Item 3 is borderline, because the extra text is a shortcut hint and `aria-keysho
 I looked at each one. The layouts match docs/09. For example, the hr More sheet shows exactly Home, Inbox, Tasks, Updates, Calendar, KPIs, People, Hiring, Handover, Role profiles, Imports, Settings and Sign out.
 
 FAIL
+
+# Round 2
+
+- **Code checked:** branch `p1-t08` at **dc4b7cc**. It comes after merge commit 48d652a, which brought in p1-foundation with P1-T05b.
+  - The round 2 change set is `git diff 431971f dc4b7cc`. It contains 24 files beyond the merge; all are named in the builder's "Round 2" section.
+- **Write paths:**
+  - `web/src/lib/auth/require-me.ts` and `web/e2e/helpers/axe.ts` lie outside the task's original paths.
+  - The coordinator approved them; p1-foundation LOG.md lines 101 and 102 record that.
+  - The axe-core dependency has its own DECISION (line 102).
+  - The mobile "K" link rename was accepted (line 106).
+- **Tester and date:** qa-tester (independent), 2026-12-23.
+- **Where I worked:** a new scratch copy, `git archive dc4b7cc web spec supabase docs/09-ui-ux-spec.md .gitattributes`, then `pnpm install --frozen-lockfile --offline`. The database and e2e ran from this worktree's `supabase/` config, under the shared lock.
+- **Lock:**
+  - Held 21:17:29Z to 21:28:26Z, after waiting about 35 minutes while other agents held it.
+  - Before release, the stack was restored from `admin_panel-p1`, which is at **10adf54**. That commit is 6b87b13 plus two lines of documentation only (`.claude/agents/frontend-engineer.md` and LOG.md); `supabase/` is the same.
+  - Restore results: stop exit 0, start exit 0, reset exit 0 ("Finished supabase db reset on branch p1-foundation."), auth health 200.
+  - Left afterwards: 0 linked people, 0 auth users.
+  - My scratch Next server is stopped; port 3000 has 0 listeners.
+- **What I wrote:**
+  - this section;
+  - 6 screenshots in `orchestration/reports/P1-T08/qa/r2/`.
+- **What I did not do:** edit code, tests, docs or the spec; commit; print keys; read .env files; contact anything remote.
+
+## R2 result in one paragraph
+
+**D1 is fixed.** My own axe run gives **0 violations** on 40 page states (WCAG 2.0, 2.1 and 2.2, A and AA). The states are `/` and `/no-access` for 4 roles, plus an unlinked person, at desktop and 375 px, by day and by night. In Chromium's accessibility tree, the four renamed controls each have a name that starts with the text they show, and the shortcut hint is hidden. The 15 sidebar labels that axe leaves "incomplete" measure at least 5.21:1. The axe helper fails when I break it in 3 different ways. The builder's shell axe test fails when I put the round 1 markup back.
+
+The other round 2 changes also hold:
+- `requireMe()` runs first in the layout, the home page and `searchRecords`;
+- its 8 unit cases and 2 scan cases pass, and the scan fails for a page, a `"use server"` module or an inline `"use server"` without the call;
+- both e2e files refuse a non-local Supabase URL before any test runs;
+- the dependency change is exactly the 4 lines described.
+
+All gates pass. My full round 1 spec passes again (20 of 20), so nothing regressed. **No defects.**
+
+## R2.1 Gates in my scratch copy
+
+Run with no `NEXT_PUBLIC_*`, `KIGANTO_*`, `E2E_*` or `CI` variables (`env | grep -c` printed 0):
+
+```
+lint exit=0                       $ eslint
+format:check exit=0               All matched files use Prettier code style!
+typecheck exit=0                  ✓ Types generated successfully
+test exit=0                       Test Files  34 passed (34)
+                                       Tests  525 passed (525)
+build exit=0                      ✓ Compiled successfully in 17.5s
+                                  ✓ Generating static pages using 3 workers (9/9) in 1974ms
+  Route (app)
+  ┌ ◐ /
+  ├ ○ /_not-found
+  ├ ƒ /auth/callback
+  ├ ƒ /auth/signout
+  ├ ◐ /login
+  ├ ○ /login/test
+  └ ◐ /no-access
+```
+
+I copied my own QA specs into the scratch copy while these gates were running. To make sure they had no effect, I moved them out and ran lint, format:check and typecheck again: all three exit 0.
+
+**`pnpm install --frozen-lockfile --offline`** (the dependency check, item 5): exit 0.
+```
+✓ Lockfile passes supply-chain policies
+· Lockfile is up to date, resolution step is skipped
+Packages awaiting approval:
+  @tanstack/react-table  skills
+```
+The approval notice is the same as in round 1. I approved nothing.
+
+**`supabase test db`**, from this worktree's config on a fresh reset ("Finished supabase db reset on branch p1-t08."):
+
+```
+/Users/ADMIN/Downloads/admin_panel-p1-t08/supabase/tests/search/search_rpc.test.sql       (Wstat: 0 Tests: 102 Failed: 4)
+  Failed tests:  61-62, 65, 68
+Files=19, Tests=3396, 20 wallclock secs
+Result: FAIL
+```
+
+- 19 files and 3396 tests: P1-T05b's `audit_hardening.test.sql` is new since round 1, and it passes (`ok`).
+- Only the 4 known KG-1017 cases fail, all in `search_rpc.test.sql`.
+- `grep -c "^not ok"` counted 0, because the failing lines are inside the TAP subtest output.
+
+**CI-like e2e** (`CI=1 pnpm e2e`, after `rm -rf .next`, on a second fresh reset; Playwright builds the app and runs `pnpm start`):
+
+```
+  2 skipped
+  43 passed (1.2m)
+e2e exit=0
+```
+
+- **Skips:** the same 2 as in round 1. F1's "is a 404 page where it is switched off" (the switch is on in this run), and `finds the tasks record "KG-1017"`, which waits for P1-T04.
+- **Stability:** 0 retries, flaky or failed tests; 0 "unstable" lines.
+- **Server log:** the only messages are the expected refusals:
+  - `callback: code exchange failed (pkce_code_verifier_not_found)`;
+  - `sign-out refused (cross-site)`, twice;
+  - `sign-out refused (no-origin)`.
+- **axe:** the builder's test (`/ passes axe … at desktop and 375 px, by day and by night`) passed, with the same "axe incomplete" lines as the builder reported (15 `color-contrast` nodes at 1280 px). The axe self-check passed too: `finds known violations and fails on them` and `passes a page with none`.
+
+## R2.2 D1: my own axe run and the names by ear
+
+**axe 4.14.1, my own spec** (`qa-r2.spec.ts`, scratch only). Tags: wcag2a, wcag2aa, wcag21a, wcag21aa, wcag22a and wcag22aa.
+- **Roles:** founder (Asha), hr (Kavya), employee (Jai) and portal_admin (Nikhil).
+- **Each role:** a fresh browser context with `colorScheme` light or dark, at 1280 × 720 and 375 × 812, on `/` and then on `/no-access`.
+- **Plus:** `/no-access` for a signed-in person with no person record (Lokesh, unlinked), in the same 4 views.
+- **Theme:** the `dark` class matched the scheme on every `/` view and every unlinked `/no-access` view. I did not record it for the linked `/no-access` views.
+
+| Page | Views checked | Violations | Incomplete |
+|---|---|---|---|
+| `/`, 4 roles | 16 | **0** | founder at 1280 px: `color-contrast` on 15 nodes (both themes; see below). None for the other 3 roles. |
+| `/no-access`, the same 4 linked people ("You do not have access to that page") | 16 | **0** | 0 |
+| `/no-access`, unlinked ("This account has no access yet") | 4 | **0** | 0 |
+| `/` with the sidebar folded, 4 roles, day | 4 | **0** | 0 |
+
+Total: 0 violation nodes in 40 page states. Screenshots: `qa/r2/r2-no-access-{1280,375}-{light,dark}.png`.
+
+**By ear:** names as Chromium's accessibility tree gives them to a screen reader (CDP `Accessibility.getFullAXTree`, ignored nodes left out), with Playwright's `ariaSnapshot` as a cross-check.
+
+| Control | Shows on screen | Name in Chromium's tree | Verdict |
+|---|---|---|---|
+| Sidebar brand link (desktop) | "K" tile, "Company OS" | `link: "Company OS home"` | Starts with the visible words. The "K" tile is `aria-hidden`. |
+| Mobile home link (375 px) | "K" | `link: "K , Kiganto OS home"` | Starts with "K". See note (a). |
+| Top-bar search button | "Search" and "Ctrl K" (desktop); icon only (375 px) | `button: "Search"` in every view | The `<kbd>` hint has `aria-hidden="true"` in every view. No node in the tree carries "Ctrl K" except the home page's own sentence ("…search with Ctrl K (⌘K on a Mac)…"). `aria-keyshortcuts="Control+K Meta+K"` is still set. |
+| Account menu button | initials, e.g. "AT" | `button: "AT, account menu for Asha T."`; also "KT, … Kavya T.", "JT, … Jai T.", "NT, … Nikhil T." | Starts with the initials shown. |
+
+- **Folded sidebar:** the brand link is still one link named "Company OS home". The words take a 1 × 1 px box (`sr-only`), and axe finds nothing.
+- **Focus after closing the palette:** Escape returns focus to the Search button (`b === document.activeElement` is true). My round 1 probe read the button's `aria-label` and now prints null, only because that attribute was removed.
+
+**Judging the mobile "K, Kiganto OS home" link: acceptable.**
+- The link shows one letter, "K". Its name now starts with that letter as a word, so a voice-control user can say "click K" or "click Kiganto OS home". axe can now decide the rule (no longer "incomplete").
+- (a) In a real browser the name is "K **,** Kiganto OS home", with a space before the comma. The `sr-only` span is positioned absolutely, so Chromium treats it as a separate block and adds a space. Screen readers read it the same way.
+  - The unit test in `AppShell.test.tsx` checks "K, Kiganto OS home" in jsdom, which ignores CSS, so it checks a slightly different string from what browsers compute.
+  - No user impact; noted only.
+- (b) Two notes, not defects:
+  - When folded, the sidebar brand link also shows only the "K" tile, but is named "Company OS home". By the builder's own reasoning for the mobile link, "click K" would not match it. axe passes it, because the name comes from the content and the "K" is `aria-hidden`.
+  - The same "home" link is named "Company OS home" on desktop and "K, Kiganto OS home" on mobile. This is not a WCAG 3.2.4 failure: at each width it is consistent across pages. Aligning the product name in one place later would be tidier.
+
+**The 15 nodes axe calls "incomplete" at 1280 × 720.**
+- axe's reason: "Element's background color could not be determined because it's partially obscured by another element".
+- They sit below the visible part of the sidebar's scrolling list, from "Studio" down to "Audit log", plus the "Admin" group heading.
+- I measured them with a script, converting every CSS colour to sRGB through a canvas and blending each background layer up to the first solid one:
+
+| Theme | 14 item labels (14 px) | "Admin" heading (12 px, `text-tertiary`) | Reference: "Inbox" (in view, axe measured it) |
+|---|---|---|---|
+| Day | rgb(52,59,76) on rgb(255,255,255): **11.19:1** | rgb(101,109,124) on white: **5.21:1** | 11.19:1 |
+| Night | rgb(201,207,220) on rgb(10,11,15): **12.59:1** | rgb(129,137,155) on rgb(10,11,15): **5.61:1** | 12.59:1 |
+
+- Every value is above 4.5:1.
+- After scrolling the list to the bottom, axe again found 0 violations and 14 "incomplete" nodes. These are now the items scrolled off the top: the cause is the scroll area, not the colours.
+- Screenshots: `qa/r2/r2-sidebar-scrolled-{light,dark}.png`.
+
+## R2.3 The axe helper and its self-check (`web/e2e/helpers/axe.ts`, `axe.spec.ts`)
+
+**How it works:**
+- `expectNoAxeViolations` ends with `expect(violations).toEqual([])`, so any violation fails the test.
+- axe's "incomplete" results are only noted, as an annotation and a log line.
+- The runOnly tags are the six WCAG A and AA tags.
+
+**Mutations,** each tried in my scratch copy, run with a config that has no web server, then reverted:
+
+| Mutation | `axe.spec.ts` result |
+|---|---|
+| none (baseline) | 2 passed |
+| `axeCheck` returns no violations (`findings([])`) | `✘ finds known violations and fails on them`, 1 failed, 1 passed |
+| `expectNoAxeViolations` no longer asserts | `✘ finds known violations and fails on them`, 1 failed, 1 passed |
+| runOnly tags cut to `wcag2a` only | `✘ finds known violations and fails on them`, 1 failed, 1 passed |
+
+So the self-check cannot pass with a helper that checks nothing, asserts nothing, or runs the wrong rules.
+
+**End to end:** I put the round 1 brand markup back (`aria-label="Kiganto OS home"` and an `aria-hidden` "Company OS"), rebuilt, and ran the builder's `shell.spec.ts -g "passes axe"`:
+
+```
+shell axe test exit=1
+    Error: axe on / at 1280 px by day
+    +     "rule": "label-content-name-mismatch",
+    +       "a[aria-label=\"Kiganto OS home\"]",
+  1 failed
+```
+
+The markup was then reverted: 0 changed files in `web/src`.
+
+## R2.4 `requireMe()` (security L-1)
+
+**Where it is called** (read in the diff): `(app)/layout.tsx` (`SignedInShell` calls `requireMe()` before anything else), `(app)/page.tsx` (`await requireMe()` on its first line) and `searchRecords` (`requireMe()` before the query is parsed). In each, only a `MeUnavailableError` is caught; the redirect is thrown on.
+
+**Unit cases** (`vitest --reporter=verbose`): 8 `requireMe()` cases and 2 scan cases pass, among 14 in the two files:
+
+```
+✓ requireMe() > returns the person behind the session
+✓ requireMe() > sends a session with no person (not linked, exited) to /no-access
+✓ requireMe() > sends a request with no claims to /login
+✓ requireMe() > sends a request with a claims error to /login
+✓ requireMe() > sends a request with claims without a subject to /login
+✓ requireMe() > keeps a safe deep link for after sign-in, and drops an unsafe one
+✓ requireMe() > sends everyone to /login while sign-in is not set up
+✓ requireMe() > lets 'the database could not answer' through to the error boundary
+✓ pages and Server Functions under (app) > are found (the scan works)
+✓ pages and Server Functions under (app) > all call requireMe()
+✓ AppShell > names each control starting with the text it shows (WCAG 2.5.3)
+      Tests  14 passed (14)
+```
+
+**The scan, tried with probe files** in my scratch copy. Each probe was removed again afterwards (`git status` on `web/src` shows 0 changes):
+
+| Probe | Scan result |
+|---|---|
+| baseline | 10 passed |
+| `app/(app)/qa-probe/page.tsx` without the call | **fails**: `expected [ 'app/(app)/qa-probe/page.tsx' ] to deeply equal []` |
+| `components/qa-probe-action.ts` with `"use server"` and no call | **fails**: `[ 'components/qa-probe-action.ts' ]` |
+| an inline `"use server"` inside a function in a component file | **fails**: `[ 'components/qa-inline-action.tsx' ]` |
+| a second exported function added to `search-action.ts`, without the call | passes (limit) |
+| `import { requireMe }` plus `// await requireMe()` in a comment only | passes (limit) |
+| a plain data loader, `lib/data/qa-loader.ts` (no directive) | passes (limit, as the coordinator noted) |
+| a route handler, `app/(app)/qa-api/route.ts` | passes (limit) |
+| a nested `app/(app)/qa-nested/layout.tsx` | passes (limit) |
+| a page in another route group, `app/(qa)/qa-outside/page.tsx` (no (app) layout at all) | passes (limit) |
+| a `.jsx` page under (app) | passes (limit) |
+
+**What the scan cannot see** (for the architect; not defects today, since the code has one page and one Server Function, and both call it):
+- it matches text, file by file, so it cannot tell whether each exported Server Function calls `requireMe()` first, or calls it at all outside a comment;
+- it does not look at plain-module data loaders, route handlers or nested layouts under (app);
+- it does not look at pages outside `app/(app)`, or at `.js`/`.jsx` files.
+
+A per-function wrapper, or a scan of `route.ts` and loader folders, would close most of this when P2 adds them.
+
+**In the browser:**
+- **A person who leaves mid-session:** sales_ops Gauri searched "Mock" ("2 records found."). She was then set to exited, and her next search went to **`/no-access`** ("This account has no access yet"), with no Main nav and no "Mock Motors" on the page.
+- **Replaying the captured `searchRecords` call:**
+
+  | Session | Result |
+  |---|---|
+  | none | 307 to `/login` (the proxy) |
+  | unlinked | 200 with `x-action-redirect: /no-access;push` and no `"ok"` or "Mock Motors" in the body |
+  | exited | 200 with `x-action-redirect: /no-access;push`, no `"ok"`, no "Nikhil" |
+
+- **An exited person reloading `/`:** the HTML has neither the name nor `aria-label="Main"`, and the browser settles on `/no-access` ("This account has no access yet", 0 Main nav).
+
+## R2.5 The Supabase URL guard (security L-3)
+
+Both specs call `requireLocalSupabaseUrl(SUPABASE_URL)` at the top level, and their ready and skip conditions use `isLocalSupabaseUrl`. With `--list`, which loads the files but runs no test and starts no server (`remote.example` is a reserved name, so nothing was contacted):
+
+```
+e2e/shell.spec.ts | https://remote.example | exit=1 | 2 guard errors | Total: 0 tests in 0 files
+e2e/shell.spec.ts | http://127.0.0.1:54321@remote.example | exit=1 | 2 guard errors | Total: 0 tests in 0 files
+e2e/shell.spec.ts | http://127.0.0.1:54321 | exit=0 | 0 guard errors | Total: 12 tests in 1 file
+e2e/f1-sign-in.spec.ts | https://remote.example | exit=1 | 2 guard errors | Total: 0 tests in 0 files
+e2e/f1-sign-in.spec.ts | http://127.0.0.1:54321@remote.example | exit=1 | 2 guard errors | Total: 0 tests in 0 files
+e2e/f1-sign-in.spec.ts | http://127.0.0.1:54321 | exit=0 | 0 guard errors | Total: 15 tests in 1 file
+```
+
+No other e2e file reads `NEXT_PUBLIC_SUPABASE_URL`. I also ran 21 tricky URLs through `isLocalSupabaseUrl` directly, with Node 26 importing `local-db.ts`.
+
+**Accepted** (6 inputs), all of which a URL parser turns into 127.0.0.1 or localhost:
+- `http://127.0.0.1:54321` and `http://localhost:54321/`;
+- `http://127.1:54321` and `http://0x7f000001:54321`;
+- `http://LOCALHOST:54321` and `http://localhost:54321/.`
+
+**Refused** (15 inputs):
+- lookalike hosts: `http://localhost.:54321` and `http://127.0.0.1.nip.io:54321`;
+- a path: `…/rest/v1` and `/../x`;
+- `@` tricks: `http://127.0.0.1:54321@remote.example` and `http://remote.example#@127.0.0.1`;
+- IPv6 forms: `[::1]` and `[::ffff:127.0.0.1]`;
+- the hosted form `https://abcd.supabase.co`;
+- stray whitespace: a trailing tab and a leading space;
+- the wrong scheme: `HTTP://`;
+- port 65536;
+- malformed URLs: `http:/127.0.0.1:54321` and `http:127.0.0.1`.
+
+`requireLocalSupabaseUrl("")` passes, so the tests skip as before. `requireLocalSupabaseUrl("https://remote.example")` throws.
+
+## R2.6 The dependency (G-18)
+
+`git diff 431971f dc4b7cc -- web/package.json web/pnpm-lock.yaml` shows exactly 4 added lines:
+- `"axe-core": "4.14.1",` in `devDependencies`;
+- `axe-core: specifier: 4.14.1, version: 4.14.1` in the lockfile's importer entry.
+
+There is no new `packages:` or `snapshots:` entry. `pnpm install --frozen-lockfile --offline` worked in my fresh scratch copy (R2.1).
+
+## R2.7 No regressions from round 1
+
+I ran my full round 1 spec again (`qa-p1t08.spec.ts`, 20 tests) against the production build of dc4b7cc on a fresh database. **20 passed (2.4m).** Four small changes, none weakening a check:
+- the account-menu locator now uses the new name;
+- the two Server Function expectations now look for the redirect instead of the removed `no_access` answer;
+- the palette helper now waits for a closing animation (the round 1 race);
+- the axe tags now include `wcag22a`.
+
+| Area | Round 2 result |
+|---|---|
+| Menu for all 14 roles | Sidebar hrefs and the More sheet equal my §3 expectations. Bottom bar: Home/Inbox/Tasks/Update (13 roles), Home/Inbox (portal_admin). Forbidden URL 404. No sideways scroll at 375 px. |
+| ⌘K scope, 14 roles | Same table as §4, identical letter for letter (e.g. founder TTTT with Pages/Brands/People/Leads, sales_exec FFFT with his own lead only, hr FFFT with Pages/People). |
+| Palette behaviour | Ctrl+K and Meta+K open and close it. Debounce: 1 call (40 ms typing), 3 calls (350 ms). Limit: People 5. Wildcards: "Nothing found for “%%”.". Over 100 characters: "Search uses up to 100 characters.". `aria-selected` on 1 option. 0 focus escapes. Enter opens `/brands/mock-motors`. "Searching…". The error text shows for a network abort and for an HTTP 500. |
+| Session | No cookie: 307 to `/login`. Unlinked or exited: redirect to `/no-access`. Sign-out leaves 0 auth cookies; Back shows `/login` then `/login?next=%2Fno-access`; Forward shows `/login`. |
+| Error states | Layout ErrorState: 0 leaks, Try again recovers, ACL the same before and after. |
+| Theme | All 4 no-JS combinations correct before hydration; the script is in `<head>`; persists per device; another device is not dark; 0 console errors. |
+| Mobile and accessibility | 768 px: sidebar. 375 px: bottom bar. 0 sideways scroll (shell, sheet, palette, no-access, login). 0 focus escapes from the More sheet; focus returns to "More". Reduced motion 1e-05 s. Skip link to `#main`. Focus ring by keyboard: day 2px solid rgb(36,81,245), night 2px solid rgb(61,97,245) (`:focus-visible` true). **axe: 0 violations** on login, shell day, palette, shell night, mobile, sheet and no-access (round 1 had D1 on the shell). |
+
+**Informational, unchanged since round 1 (I3):** a copied set of pre-sign-out cookies still renders the shell (`replayAfterSignOut: shell 1, name true`). P1-T06r on p1-foundation is recorded in LOG.md (line 105) as closing this gap once it merges. It is not P1-T08 code.
+
+## R2.8 Defects
+
+None.
+
+## R2.9 Notes (not defects)
+
+1. In the browser, the mobile home link's name is "K , Kiganto OS home", with a space before the comma, while the jsdom unit test expects "K, Kiganto OS home". No user impact (R2.2 a).
+2. The folded sidebar's "K" brand link is named "Company OS home", and the product is named "Company OS" on desktop but "Kiganto OS" on mobile. Both are naming consistency only; axe passes both (R2.2 b).
+3. The `requireMe` scan has limits: one Server Function per file, a call in a comment, route handlers, nested layouts, plain loaders, pages outside (app), and `.js` files (R2.4). Worth tightening before P2 adds pages, loaders or route handlers.
+4. The "incomplete" sidebar contrast comes from the scrolling list. Every label measures 5.21:1 or more (R2.2).
+
+PASS

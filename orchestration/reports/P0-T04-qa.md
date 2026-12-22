@@ -796,3 +796,238 @@ exit: 0
 - One new low defect remains (R2.6 item 1). The round-2 build report does not show its own command output and says that output is "below" when it is not. This breaks hard rule G-19, so in line with round 1 (where a gap in the report under G-18 counted as a defect), the verdict is FAIL. Round 3 needs a report-only fix; no code change.
 
 FAIL
+
+---
+
+# P0-T04 QA report, round 3
+
+Tester: qa-tester (independent). Date: 2026-12-22. Change under test: `7ddc8ad..1c3b0ca`, a single commit: `1c3b0ca P0-T04 round 3: build report evidence`. Round 2 tested `e9a38af`.
+Environment: as in rounds 1 and 2. Windows 10 Pro 19045, Node v26.15.1, pnpm 12.30.1, Python 3.12.10.
+
+How I tested:
+
+- **Main working tree** (`C:\Users\ADMIN\Downloads\admin_panel`):
+  - branch `p0-setup`, `HEAD` = `1c3b0ca`;
+  - `git status --short` is empty before and after my runs.
+- **Scratch clone** for the spec check only, because `python spec/spec.py` writes into `supabase/`:
+  - `git -c core.autocrlf=true clone`, then `git checkout 1c3b0ca`;
+  - deleted afterwards.
+- **What I left alone:** I did not touch Docker, `supabase/` in the working tree, or `admin_panel-p1`. I read no `.env` file.
+- **What I wrote:** I changed no tracked file except this report, where I only appended this section.
+
+## R3.1 What round 3 changed; no code under `web/` (check 4)
+
+```
+$ git log --oneline -6
+1c3b0ca P0-T04 round 3: build report evidence
+7ddc8ad P0-T03 done; security round 2 follow-ups
+4d1ce76 P0-T05 round 2: stricter guards, e2e env, P0-T02 done
+e9a38af Round 2 for P0-T03 and P0-T04, guard rails, review reports
+b78e954 CI workflow (P0-T05) and the P0-T02 report
+aa0eb12 Configure local Supabase (P0-T03)
+
+$ git show --stat 1c3b0ca
+ LOG.md                                |   1 +
+ orchestration/reports/P0-T04-build.md |  73 ++++++-
+ orchestration/reports/P0-T04-qa.md    | 352 ++++++++++++++++++++++++++++++++++
+ 3 files changed, 425 insertions(+), 1 deletion(-)
+
+$ git diff e9a38af 1c3b0ca -- web | wc -c
+0
+$ git log --oneline e9a38af..1c3b0ca -- web
+(empty)
+$ git diff --quiet e9a38af 7ddc8ad -- web        exit: 0
+$ git diff --quiet 7ddc8ad 1c3b0ca -- web        exit: 0
+$ git diff --quiet 1c3b0ca -- web                exit: 0   (working tree = commit)
+$ git status --short
+(empty)
+$ git diff e9a38af 1c3b0ca --stat -- QUESTIONS.md docs spec templates supabase
+(empty)
+```
+
+What the commit contains:
+
+- `orchestration/reports/P0-T04-build.md`: the round-3 section, plus the one-line fix at line 109;
+- `LOG.md`: one line (the round-2 QA FAIL entry, written by the architect);
+- `orchestration/reports/P0-T04-qa.md`: this QA report (rounds 1 and 2), committed for the first time.
+
+No file under `web/`, `spec/`, `docs/`, `templates/` or `supabase/` changed since round 2. Result: **pass**.
+
+## R3.2 The new round-3 section of the build report (check 1)
+
+`orchestration/reports/P0-T04-build.md`, lines 113 to 180. I compared each part with the template in `.claude/commands/build-next.md` and with the fix that round 2 asked for (R2.6).
+
+| Item | Where | Result |
+|---|---|---|
+| Line 109, the misleading round-2 sentence | It now says: "The round 2 build did not paste the other checks (QA round 2 defect 1); they are in the round 3 section below." That is true, and the round-3 section follows. `git grep -n -i "round 2 check" 1c3b0ca` matches only my own quote of the old sentence (`P0-T04-qa.md:776`) | fixed |
+| Real output for `lint`, `format:check`, `typecheck`, `test`, `build` | lines 125 to 159: each command, its exit code and the last lines of its output | present |
+| The grep's exit code (it was "nothing (passes)" in round 2) | lines 155 to 158: `exit 1 (1 = no match)` for the `verify.md` step 5 grep and for the CI key guard | present |
+| Acceptance criteria with evidence | lines 163 to 172: all four BUILD_PLAN criteria (build on an empty home page, lint, typecheck, test), the scaffold package list, and G-05 | present |
+| `TODO(Q-xx) defaults used` | lines 174 to 176: `TODO(Q-22)` in `web/src/app/layout.tsx` | present |
+| `Anything outside the write paths that is needed` | lines 178 to 180: "None." | present |
+| Honest scope | line 123 says who ran the commands (the architect), at which commit (`7ddc8ad`), that `web/` is unchanged since `e9a38af`, and that the output is trimmed. Line 161 credits the fresh-clone run to QA round 2 instead of claiming it | honest |
+
+**Is the output a real capture?** The scratchpad holds the file that the run wrote: `p0t04r3.txt`, 34 lines, saved at 18:41:02 +0530. That is 18 seconds before the commit time (18:41:20 +0530). Its first line is `7ddc8ad`, and the remaining 33 lines match the report's code block line for line, including `Start at 18:40:41` and `Duration 7.20s`. The format of each block matches the tool output I get myself (R3.3).
+
+## R3.3 Re-running the checks and comparing with the report (check 2)
+
+Main working tree at `1c3b0ca`:
+
+```
+$ pnpm -C web lint
+exit: 0
+$ eslint
+
+$ pnpm -C web format:check
+exit: 0
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+
+$ pnpm -C web typecheck
+exit: 0
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+
+$ pnpm -C web test
+exit: 0
+$ vitest run
+
+ RUN  v5.1.2 C:/Users/ADMIN/Downloads/admin_panel/web
+
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  18:42:38
+   Duration  2.93s (environment 68%, setup 25%, tests 3%, import 2%, transform 1%)
+
+$ pnpm -C web build
+exit: 0
+$ next build
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 56ms
+- Cache Components enabled
+- Partial Prefetching enabled
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 605ms
+  Running TypeScript ...
+  Finished TypeScript in 4.0s ...
+  Collecting page data using 3 workers ...
+  Generating static pages using 3 workers (0/4) ...
+  Generating static pages using 3 workers (1/4)
+  Generating static pages using 3 workers (2/4)
+  Generating static pages using 3 workers (3/4)
+✓ Generating static pages using 3 workers (4/4) in 450ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+
+
+○  (Static)  prerendered as static content
+
+$ git grep -nE "service_role|SUPABASE_SERVICE_ROLE" -- web
+exit: 1        (no output)
+$ git grep -nE 'SERVICE_ROLE|SUPABASE_SECRET|SERVICE_KEY|sb_secret_|c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG' -- web
+exit: 1        (no output)
+$ git grep -nE "service_role|SUPABASE_SERVICE_ROLE" 1c3b0ca -- web
+exit: 1        (no output)
+$ git grep -nE 'SERVICE_ROLE|SUPABASE_SECRET|SERVICE_KEY|sb_secret_|c2VydmljZV9yb2xl|NlcnZpY2Vfcm9sZ|zZXJ2aWNlX3JvbG' 1c3b0ca -- web
+exit: 1        (no output)
+$ git status --short
+(empty)
+```
+
+The second grep uses the same pattern as the CI key guard (`.github/workflows/ci.yml` line 76).
+
+Spec regeneration check (BUILD_PLAN rule 7), in the scratch clone at `1c3b0ca`:
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2460 schema tests
+exit: 0
+$ git diff --exit-code -- spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema
+exit: 0        (no output)
+$ git status --porcelain --untracked-files=all -- spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema
+(empty)
+$ git status --short
+(empty)
+```
+
+`supabase test db` is skipped in P0 while `supabase/migrations/` is empty (BUILD_PLAN rule 7). I did not re-run e2e: no file under `web/` changed since round 2, where e2e passed in CI mode in the fresh clone (R2.3).
+
+My results compared with the report:
+
+| Check | Report (round 3) | My run | Match |
+|---|---|---|---|
+| `lint` | exit 0, `$ eslint`, no findings | exit 0, `$ eslint`, no findings | yes |
+| `format:check` | exit 0, "All matched files use Prettier code style!" | same | yes |
+| `typecheck` | exit 0, "✓ Types generated successfully" | same | yes |
+| `test` | exit 0, 1 file passed, 1 test passed, vitest v5.1.2 | exit 0, 1 file passed, 1 test passed, vitest v5.1.2 | yes (only the timings differ) |
+| `build` | exit 0; 4/4 static pages; routes `○ /` and `○ /_not-found`, both static | exit 0; 4/4 static pages; routes `○ /` and `○ /_not-found`, both static | yes (557 ms vs 450 ms) |
+| `verify.md` step 5 grep | exit 1, no match | exit 1, no output | yes |
+| CI key guard grep | exit 1, no match | exit 1, no output | yes |
+
+## R3.4 TODO(Q-xx) markers (check 3)
+
+```
+$ git grep -n "TODO(Q-" -- web
+web/src/app/layout.tsx:5:// Inter until the brand font is decided (docs/09 §1). TODO(Q-22)
+exit: 0
+$ git grep -n "TODO(Q-" 1c3b0ca -- web
+1c3b0ca:web/src/app/layout.tsx:5:// Inter until the brand font is decided (docs/09 §1). TODO(Q-22)
+exit: 0
+$ git grep -niE "TODO|FIXME|XXX" -- web
+web/pnpm-lock.yaml:3435:    resolution: {integrity: sha512-wtF8fVtodOhD/...}     (a hash that happens to contain "todo"; not a marker)
+Binary file web/src/app/favicon.ico matches
+web/src/app/layout.tsx:5:// Inter until the brand font is decided (docs/09 §1). TODO(Q-22)
+$ git status --short
+(empty)     (no untracked source files outside .gitignore)
+
+$ grep -n "Q-22" QUESTIONS.md
+36:| Q-22 | Brand assets: logo, colours, font | 🟠 P1 | P1-T08 |
+328:### Q-22 Brand assets
+```
+
+`QUESTIONS.md` lines 328 to 334: the question asks for the logo, colours and font. The default is "a neutral palette with a blue accent and the Inter font", and the answer is still empty. `layout.tsx` lines 5 to 9 load `Inter` as `--font-sans`, which is the default that Q-22 names.
+
+So `web/` has exactly one `TODO(Q-` marker, and the round-3 report lists it, with the correct file. Round 1 listed the same marker; round 2 had no TODO section. Result: **pass**.
+
+## R3.5 Acceptance criteria (BUILD_PLAN P0-T04), checked again
+
+| Criterion | Round 3 evidence (mine) | Result |
+|---|---|---|
+| Scaffold with all listed tools and libraries | `web/` is byte-identical to round 2, where every package was present and accounted for (R2.4) | pass |
+| `pnpm -C web build` passes on an empty home page | exit 0; `/` static | pass |
+| `lint` passes | exit 0 | pass |
+| `typecheck` passes | exit 0 | pass |
+| `test` passes | 1 file, 1 test | pass |
+| Extra: `format:check` | exit 0 | pass |
+| Extra: `verify.md` step 5 and the CI key guard (G-05) | exit 1, no output | pass |
+| Extra: spec regeneration check | exit 0, no diff, nothing untracked | pass |
+| Round-2 defect R2.6 item 1 (the report's own evidence, G-19) | R3.2 | fixed |
+
+## Observations (not defects)
+
+1. **The CI key-guard command is recorded by a label.** The report, and the raw capture behind it, show `git grep -nE (CI key guard) -- web` instead of the pattern. BUILD_PLAN rule 5 asks for "the exact commands run". This is not a defect here because ci.yml has only one such pattern (line 76), and my run of it gives the same result. Future reports should still paste the pattern.
+2. **Each block lists its exit code before its output.** The output is trimmed, which line 123 says. In future reports, put the exit code after the output, as in rounds 1 and 2.
+3. **The round-3 section leaves out two items:**
+   - It has no "What was done (short)" heading. Its opening paragraph covers that.
+   - It does not say that e2e and the spec check were not re-run in round 3. Line 161 credits the e2e run to QA round 2. I re-ran the spec check myself (pass) and skipped e2e because `web/` is unchanged.
+4. **"Changed files" lists only the build report.** Commit `1c3b0ca` also adds the `LOG.md` line and commits this QA report. Both files belong to the architect and to QA, not to the builder, so this is not a G-01 issue.
+
+## Round 3 verdict
+
+- The one round-2 defect (R2.6 item 1) is **fixed**.
+  - The round-3 section of the build report has the real output of `lint`, `format:check`, `typecheck`, `test`, `build` and both greps.
+  - It has the acceptance-criteria table, the `TODO(Q-xx)` section and the outside-write-paths section.
+  - The misleading round-2 sentence at line 109 is corrected.
+- The pasted output is a real capture. It matches the raw capture file line for line, and my own runs give the same exit codes, test counts and routes.
+- `TODO(Q-22)` is the only `TODO(Q-` in `web/`, and it matches an open question with that default in QUESTIONS.md.
+- Nothing under `web/` changed since round 2.
+- Every P0-T04 acceptance criterion passes. The rule 7 checks that apply in P0 pass: `supabase test db` is skipped while there are no migrations.
+
+PASS

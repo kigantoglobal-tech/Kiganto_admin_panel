@@ -13,7 +13,7 @@ create function pg_temp.sign_in(p uuid) returns void language sql as $$
   select set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
 $$;
 
--- ---- shape: security definer, stable, search_path = public, grants ---------------------------------
+-- ---- shape: security definer, stable, search_path = public, pg_temp, grants ---------------------------------
 select ok(p.prosecdef, p.proname || ' is security definer')
 from pg_proc p where p.oid in ('public.current_person_id()'::regprocedure, 'public.my_role()'::regprocedure,
                                'public.is_top()'::regprocedure, 'public.in_line_of(uuid)'::regprocedure)
@@ -22,7 +22,7 @@ select is(p.provolatile, 's', p.proname || ' is stable')
 from pg_proc p where p.oid in ('public.current_person_id()'::regprocedure, 'public.my_role()'::regprocedure,
                                'public.is_top()'::regprocedure, 'public.in_line_of(uuid)'::regprocedure)
 order by p.proname;
-select ok('search_path=public' = any (p.proconfig), p.proname || ' sets search_path = public')
+select ok('search_path=public, pg_temp' = any (p.proconfig), p.proname || ' sets search_path = public, pg_temp')
 from pg_proc p where p.oid in ('public.current_person_id()'::regprocedure, 'public.my_role()'::regprocedure,
                                'public.is_top()'::regprocedure, 'public.in_line_of(uuid)'::regprocedure)
 order by p.proname;

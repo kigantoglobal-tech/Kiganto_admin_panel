@@ -240,3 +240,167 @@ spec check exit 0
   - "end of next working day" = `work.working_day_end(work.add_working_days(work.local_date(now()), 1, owner))`;
   - "2 working days" = `work.add_working_hours(now(), 2 * work.day_hours(), owner)`;
   - "4 working hours" = `work.add_working_hours(now(), 4, owner)`.
+
+---
+
+# Round 2
+
+Inputs:
+- QA FAIL on two Low defects: D-1 (definer functions without `pg_temp` last) and D-2 (`work.default_working_days()` without a fixed `search_path`).
+- Security review P1-T02 L1 (same as D-1) and L2 (`working_days_between` had no range cap).
+
+The migration was edited in place: it exists only on this branch and has only been applied locally (coordinator's instruction; logged by the coordinator). Started at HEAD `32dddf2`. The coordinator's commits `c03d00e` and `720423d`, made while I worked, touch no file of mine.
+
+## Changed files (round 2)
+
+| File | Change |
+|---|---|
+| `supabase/migrations/20261222133231_01_helpers.sql` | edited in place: see below |
+| `supabase/tests/helpers/00_search_path.test.sql` | new, 9 tests |
+| `supabase/tests/helpers/01_identity.test.sql` | the 4 shape checks now expect `search_path=public, pg_temp` (plan unchanged, 45) |
+| `supabase/tests/helpers/02_working_time.test.sql` | the shape check now expects `search_path=public, pg_temp` (plan unchanged, 39) |
+| `web/src/types/database.ts` | regenerated, byte-identical (no exposed signature changed) |
+
+## What was done
+
+- **D-1:**
+  - Every security definer function now has `set search_path = public, pg_temp`: `my_role`, `is_top`, `in_line_of`, and the 11 definer functions in `work`.
+  - `public.current_person_id()` (core schema) gets `alter function public.current_person_id() set search_path = public, pg_temp;` in 01_helpers. Its body is unchanged.
+  - The header comment explains why `pg_temp` goes last.
+- **D-2:**
+  - `work.default_working_days()` gets `set search_path = public, pg_temp`.
+  - Every function in `public` and `work` now has one (listing below).
+- **Security L2:** `work.working_days_between` raises for a range over 3660 days, like `add_working_days`. It is now plpgsql. Results are unchanged: QA's year-boundary and 3-day cases pass.
+- **Pinned in pgTAP** (`00_search_path.test.sql`). Functions that belong to an extension, such as pgTAP while the suite runs, are skipped through `pg_depend` deptype `e`.
+  1. Every function in `public` and `work` has `search_path=` in `proconfig`.
+  2. Every security definer one ends with `pg_temp`.
+  3. `current_person_id` and `default_working_days` each have exactly `search_path=public, pg_temp`.
+  4. QA's D-1 replayed:
+     - temp domains `pg_temp.date` and `pg_temp.uuid` have a CHECK that records `current_user` in a temp table;
+     - every helper is called as `authenticated`;
+     - no row may appear.
+  5. `working_days_between` refuses a range over 10 years.
+- **A mistake I caught and fixed:** my first version of the D-1 replay recorded the payload through `set_config`, and it passed even on the round 1 settings. That made it a blind test, for two reasons:
+  - A function with a `SET` clause undoes every setting changed inside it when it returns.
+  - My probe also wrapped the stable helpers in `count(*) from (select ...)`, so the planner never called them.
+
+  The test now records into a temp table. The control run below proves it catches D-1.
+
+## Commands run and real output
+
+Function settings after `supabase db reset` (non-extension functions in public, work and audit):
+
+```
+public.current_person_id definer=true search_path=public, pg_temp
+public.in_line_of definer=true search_path=public, pg_temp
+public.is_top definer=true search_path=public, pg_temp
+public.my_role definer=true search_path=public, pg_temp
+work.add_working_days definer=true search_path=public, pg_temp
+work.add_working_hours definer=true search_path=public, pg_temp
+work.day_hours definer=true search_path=public, pg_temp
+work.day_window definer=true search_path=public, pg_temp
+work.default_working_days definer=false search_path=public, pg_temp
+work.is_working_day definer=true search_path=public, pg_temp
+work.local_date definer=true search_path=public, pg_temp
+work.person_working_days definer=true search_path=public, pg_temp
+work.time_zone definer=true search_path=public, pg_temp
+work.working_day_end definer=true search_path=public, pg_temp
+work.working_days_between definer=true search_path=public, pg_temp
+work.working_hours_between definer=true search_path=public, pg_temp
+```
+
+`00_search_path.test.sql` (psql, inside its own rolled-back transaction):
+
+```
+1..9
+ok 1 - public has the identity helpers
+ok 2 - work has the working-time functions
+ok 3 - every function in public and work has a fixed search_path
+ok 4 - every security definer function in public and work ends its search_path with pg_temp
+ok 5 - current_person_id (from the core schema) now has search_path = public, pg_temp
+ok 6 - the constant work.default_working_days() has a fixed search_path too
+ok 7 - the helpers run as authenticated while temp domains named date and uuid exist in the session
+ok 8 - a temp domain shadowing date or uuid is never used by the definer helpers (no code runs as the owner)
+ok 9 - working_days_between refuses a range over 10 years
+```
+
+Control: the same file after first resetting every definer function in public and work to the round 1 `search_path = public` (rolled back):
+
+```
+not ok 4 - every security definer function in public and work ends its search_path with pg_temp
+#         have: {current_person_id(),in_line_of(uuid),is_top(),my_role(),"work.add_working_days(date,integer,uuid)", ... 15 functions}
+not ok 5 - current_person_id (from the core schema) now has search_path = public, pg_temp
+#         have: search_path=public
+not ok 8 - a temp domain shadowing date or uuid is never used by the definer helpers (no code runs as the owner)
+#         have: {postgres}
+#         want: {}
+# Looks like you failed 3 tests of 9
+```
+
+QA's exact D-1 steps from P1-T02-qa.md:
+- the temp domain `pg_temp.date` is created as `authenticated`;
+- its CHECK writes a holiday;
+- `work.add_working_days('2027-01-04', 1)` is called.
+
+Run once on the round 1 settings and once on the round 2 settings, each rolled back:
+
+```
+2027-01-05
+R1: written as postgres
+2027-01-05
+R2: (no row)
+```
+
+Updated shape checks:
+
+```
+01_identity:     ok 9 - current_person_id sets search_path = public, pg_temp
+                 ok 10 - in_line_of sets search_path = public, pg_temp
+                 ok 11 - is_top sets search_path = public, pg_temp
+                 ok 12 - my_role sets search_path = public, pg_temp
+02_working_time: ok 1 - every work.* function reading tables is security definer, stable, search_path = public, pg_temp
+```
+
+`supabase db reset`, then `supabase test db` (all files, shared with P1-T05 round 2):
+
+```
+Applying migration 20261222125112_00_core_schema.sql...
+Applying migration 20261222133231_01_helpers.sql...
+Applying migration 20261222133534_05_audit.sql...
+Seeding data from supabase/seed/reference.sql...
+Seeding data from supabase/seed.sql...
+Finished supabase db reset on branch p1-foundation.
+
+supabase/tests/helpers/00_search_path.test.sql .... ok
+supabase/tests/helpers/01_identity.test.sql ....... ok
+supabase/tests/helpers/02_working_time.test.sql ... ok
+supabase/tests/helpers/qa_p1t02_probes.test.sql ... ok
+supabase/tests/rls/00_rls_guard.test.sql .......... ok
+supabase/tests/schema/00_spec_columns.test.sql .... ok
+supabase/tests/seed/seed_shape.test.sql ........... ok
+supabase/tests/triggers/audit.test.sql ............ ok
+supabase/tests/triggers/qa_p1t05_probes.test.sql .. Failed 2/27 subtests (tests 3 and 11)
+Files=9, Tests=2758
+Result: FAIL
+```
+
+Every P1-T02 file passes, QA's `qa_p1t02_probes` (46) included. The two failures are in QA's P1-T05 probe file. They are the intended effect of the P1-T05 round 2 changes; see P1-T05-build.md, Round 2.
+
+Spec check and types:
+
+```
+$ python spec/spec.py && git diff --exit-code -- spec docs/*.generated.md templates supabase/seed/reference.sql supabase/tests/schema
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+spec check exit 0
+$ supabase gen types typescript --local > web/src/types/database.ts
+gen types exit 0
+database.ts unchanged by round 2      (diff against the round 1 file: empty)
+```
+
+## Acceptance criteria
+
+Unchanged from round 1 and still passing (`02_working_time`, 39 tests; `01_identity`, 45 tests): Sunday and holiday skipped; 17:00 + 4 working hours = next day 12:00; exited person gives null.
+
+## Anything outside the write paths
+
+Nothing. All P1-T02 files are within `*_01_helpers.sql` and `supabase/tests/helpers/*.test.sql`. I did not edit QA's `qa_p1t02_probes.test.sql`; it passes as committed.

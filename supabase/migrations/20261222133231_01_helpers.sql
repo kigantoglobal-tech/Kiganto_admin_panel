@@ -4,8 +4,11 @@
 --   2. Working time: schema "work" (docs/07 §6: work.add_working_hours, work.working_days_between).
 --                    Holidays, settings.working_hours, settings.timezone and people.working_days are
 --                    read only here (G-09).
--- Every helper is security definer, stable, set search_path = public, so it works the same for every
--- caller whatever RLS later allows on people, holidays and settings.
+-- Every helper is security definer, stable, set search_path = public, pg_temp, so it works the same for
+-- every caller whatever RLS later allows on people, holidays and settings. pg_temp is listed last on
+-- purpose: unlisted, Postgres searches the caller's temp schema first for table and type names, so a
+-- temp type could shadow one used here and run code as the owner (QA round 1, D-1). Every function
+-- here, definer or not, has a fixed search_path (D-2).
 
 -- =====================================================================================================
 -- 1. Who am I
@@ -16,18 +19,20 @@
 -- redefined. Only its grants are narrowed (P1-T01 security review L1): anon never needs it. It stays
 -- executable by authenticated and service_role, which evaluate the created_by / updated_by defaults.
 -- (supabase_auth_admin will need a grant in P1-T06 if the auth hook writes rows with those defaults.)
+-- Its search_path gets pg_temp last too, like every definer helper below (the body stays as it is).
+alter function public.current_person_id() set search_path = public, pg_temp;
 revoke all on function public.current_person_id() from public, anon;
 grant execute on function public.current_person_id() to authenticated, service_role;
 
 create or replace function public.my_role() returns public.app_role
-  language sql stable security definer set search_path = public as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   select p.role from public.people p where p.id = public.current_person_id();
 $$;
 comment on function public.my_role() is
   'Role of the signed-in person (people.role, never user_metadata, G-04); null when signed out or exited.';
 
 create or replace function public.is_top() returns boolean
-  language sql stable security definer set search_path = public as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(public.my_role() in ('founder', 'business_head'), false);
 $$;
 comment on function public.is_top() is
@@ -38,7 +43,7 @@ comment on function public.is_top() is
 -- whatever the status of the people in it, so a manager keeps the line over an exited report
 -- (handover, F24); an exited caller gets false because current_person_id() is null.
 create or replace function public.in_line_of(p_person_id uuid) returns boolean
-  language sql stable security definer set search_path = public as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   with recursive
   me as (select public.current_person_id() as id),
   chain (manager_id, depth) as (
@@ -83,14 +88,14 @@ grant usage on schema work to authenticated, service_role;
 
 -- Company time zone. settings.timezone is seeded as "Asia/Kolkata"; G-09 fixes it when unset.
 create or replace function work.time_zone() returns text
-  language sql stable security definer set search_path = public as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((select s.value #>> '{}' from public.settings s where s.key = 'timezone'), 'Asia/Kolkata');
 $$;
 
 -- Office hours from settings.working_hours. Raises a readable error when missing or malformed rather
 -- than guessing.
 create or replace function work.day_window(out starts time, out ends time)
-  language plpgsql stable security definer set search_path = public as $$
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v jsonb;
 begin
@@ -109,7 +114,7 @@ end $$;
 
 -- Length of one working day in hours (9 for 09:30 to 18:30).
 create or replace function work.day_hours() returns numeric
-  language sql stable security definer set search_path = public as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   select extract(epoch from (w.ends - w.starts)) / 3600 from work.day_window() w;
 $$;
 
@@ -117,14 +122,14 @@ $$;
 -- TODO(Q-12): Mon to Sat until the Founder answers. Kept equal to the people.working_days column
 -- default by a pgTAP test, so the two cannot drift.
 create or replace function work.default_working_days() returns int[]
-  language sql immutable as $$
+  language sql immutable set search_path = public, pg_temp as $$
   select '{1,2,3,4,5,6}'::int[];
 $$;
 
 -- A person's ISO weekdays (Mon = 1). Null person: company default. Unknown person or no weekday at
 -- all: readable error (otherwise the maths below would never find a working day).
 create or replace function work.person_working_days(p_person uuid) returns int[]
-  language plpgsql stable security definer set search_path = public as $$
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v int[];
 begin
@@ -144,12 +149,12 @@ end $$;
 
 -- Local calendar date of a timestamp in the company time zone.
 create or replace function work.local_date(p_ts timestamptz) returns date
-  language sql stable security definer set search_path = public as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   select (p_ts at time zone work.time_zone())::date;
 $$;
 
 create or replace function work.is_working_day(p_day date, p_person uuid default null) returns boolean
-  language sql stable security definer set search_path = public as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   select case when p_day is null then null else
     extract(isodow from p_day)::int = any (work.person_working_days(p_person))
     and not exists (select 1 from public.holidays h where h.day = p_day)
@@ -159,7 +164,7 @@ $$;
 -- The working day p_days working days after p_day (p_days >= 0). 0 returns p_day itself.
 -- Example: Saturday + 1 = Monday (Sunday skipped); the day before a holiday + 1 = the day after it.
 create or replace function work.add_working_days(p_day date, p_days int, p_person uuid default null) returns date
-  language plpgsql stable security definer set search_path = public as $$
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_days int[];
   v_day date := p_day;
@@ -188,23 +193,33 @@ begin
 end $$;
 
 -- Number of working days d with p_from < d <= p_to (so Friday to Monday is 2 for Mon to Sat: Saturday
--- and Monday). Negative when p_to is before p_from.
+-- and Monday). Negative when p_to is before p_from. Ranges over 10 years raise, like the other
+-- functions (security review P1-T02 L2).
 create or replace function work.working_days_between(p_from date, p_to date, p_person uuid default null) returns int
-  language sql stable security definer set search_path = public as $$
-  with d as (select work.person_working_days(p_person) as days)
-  select case
-    when p_from is null or p_to is null then null
-    else sign(p_to - p_from)::int * (
-      select count(*)::int
-      from d, generate_series(1, abs(p_to - p_from)) g(n)
-      where extract(isodow from least(p_from, p_to) + g.n)::int = any (d.days)
-        and not exists (select 1 from public.holidays h where h.day = least(p_from, p_to) + g.n))
-  end;
-$$;
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_days int[];
+  v_lo date;
+  v_n int;
+begin
+  if p_from is null or p_to is null then
+    return null;
+  end if;
+  if abs(p_to - p_from) > 3660 then
+    raise exception 'work.working_days_between: range longer than 10 years (% to %)', p_from, p_to;
+  end if;
+  v_days := work.person_working_days(p_person);
+  v_lo := least(p_from, p_to);
+  select count(*)::int into v_n
+  from generate_series(1, abs(p_to - p_from)) g(n)
+  where extract(isodow from v_lo + g.n)::int = any (v_days)
+    and not exists (select 1 from public.holidays h where h.day = v_lo + g.n);
+  return sign(p_to - p_from)::int * v_n;
+end $$;
 
 -- End of working hours on a day, as timestamptz ("end of next working day" reply-by).
 create or replace function work.working_day_end(p_day date) returns timestamptz
-  language sql stable security definer set search_path = public as $$
+  language sql stable security definer set search_path = public, pg_temp as $$
   select (p_day + w.ends) at time zone work.time_zone() from work.day_window() w;
 $$;
 
@@ -213,7 +228,7 @@ $$;
 -- closing stays on that day (17:00 + 1.5 h = 18:30). 0 hours returns p_from unchanged.
 create or replace function work.add_working_hours(p_from timestamptz, p_hours numeric, p_person uuid default null)
   returns timestamptz
-  language plpgsql stable security definer set search_path = public as $$
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_tz text;
   v_days int[];
@@ -267,7 +282,7 @@ end $$;
 -- Working hours between two timestamps (numeric hours). Negative when p_to is before p_from.
 create or replace function work.working_hours_between(p_from timestamptz, p_to timestamptz, p_person uuid default null)
   returns numeric
-  language plpgsql stable security definer set search_path = public as $$
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_tz text;
   v_days int[];

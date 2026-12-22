@@ -20,8 +20,8 @@ from public.business_units u where u.code = 'agency';
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'work'::regnamespace
      and p.proname <> 'default_working_days'
-     and not (p.prosecdef and p.provolatile = 's' and 'search_path=public' = any (p.proconfig))),
-  0, 'every work.* function reading tables is security definer, stable, search_path = public');
+     and not (p.prosecdef and p.provolatile = 's' and 'search_path=public, pg_temp' = any (p.proconfig))),
+  0, 'every work.* function reading tables is security definer, stable, search_path = public, pg_temp');
 select ok(has_function_privilege('authenticated', 'work.add_working_hours(timestamptz, numeric, uuid)', 'execute'),
   'authenticated may call work.add_working_hours');
 select ok(not has_function_privilege('anon', 'work.add_working_hours(timestamptz, numeric, uuid)', 'execute'),

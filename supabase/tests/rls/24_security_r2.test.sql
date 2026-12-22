@@ -606,11 +606,12 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 -- requester (and holds a grant on performance ads here).
 select is(pg_temp.matrix($q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
                              where id = '24d00000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 42501 0 0 0 0 42501 0 0 0 0 0'), 'M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH');
+  pg_temp.want('0 1 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
+  'M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH; not the DMH, who holds the TL''s delegation (P1-T04m R2-L2)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
     $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
         where id = '24d00000-0000-4000-8000-000000000001' $q$),
-  '1', 'M-2 control: tl2, the receiving Team Lead, accepts HO1');
+  '42501', 'M-2: tl2 leads performance ads but holds the TL''s delegation, so it does not accept the TL''s HO1 (P1-T04m R2-L2; 25_workflow_integrity has tl2 accepting without one)');
 select is(pg_temp.matrix(format($q$ insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on, status)
     values (%L, %L, public.current_person_id(), '2027-01-09', 'accepted') $q$, pg_temp.dept('social_media'), pg_temp.dept('seo'))),
   pg_temp.everyone('42501'), 'M-2: nobody files a handoff already accepted');

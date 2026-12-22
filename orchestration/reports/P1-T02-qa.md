@@ -427,3 +427,197 @@ config.jsonc api.schemas: ["public", "graphql_public"]; PostgREST log: db-schema
   - The D-1 demonstration ran at HEAD (after the 14:07 reset). The P1-T05 migration does not change any `work.*` or identity function.
 
 FAIL
+
+---
+
+# P1-T02 QA report, round 2
+
+Tested commit `88ad60b` ("P1-T02 round 2: pg_temp last in every definer search_path"), diffed against `3f4e757`, with the builder's "Round 2" section of `P1-T02-build.md`. HEAD during the run was `78a232d`. The two commits after `8a24b35` touch only `BUILD_PLAN.md`, `LOG.md` and the P1-T06a reports (`git diff --name-status 8a24b35 HEAD` lists no `supabase/` file).
+
+## R2. Summary
+
+**Verdict: PASS.**
+
+- **D-1 fixed.** I replayed my round 1 hijack exactly (temp domain `pg_temp.date`, payload writes a holiday): no row now. I also replayed it on all 16 functions, with temp domains over 9 types: 0 payload runs. A control run in the same transaction with the round 1 setting (`search_path = public`) brings the hijack back ("written as postgres"; 75 payload runs as `postgres` across the helpers and the audit triggers), so the probe is not blind.
+- **D-2 fixed.** No function in `public`, `work` or `audit` lacks a fixed `search_path`. All 28 use `search_path=public, pg_temp`.
+- **Security L2 (range cap) works.** 3,660 days are allowed. 3,661 days raise P0001 in both directions, for `authenticated` too.
+- **No regression:**
+  - the 72 working-time probes give output identical to round 1;
+  - the slot oracle matches 4,500/4,500;
+  - `in_line_of` matches 213/213 (46 true pairs);
+  - grants are unchanged.
+- **Suite:** full suite 9 files, **2763/2763**; P1-T02 alone (`--last 1`, helper tests) 4 files, 139/139. The spec check is clean, and a fresh `database.ts` is byte-identical to the committed one.
+
+## R2-0. Environment and database lock
+
+- **Lock:**
+  - On my first `mkdir` the lock was held by the P1-T06 builder (since 14:36:18Z).
+  - My own loop's `mkdir` took it at **14:53:49Z**, after 905 s.
+  - I checked `dblock/owner` before every database command; it always read `qa-tester P1-T02/P1-T05 round 2 (worktree admin_panel-p1), since 14:53:49Z`.
+  - I released it with `rm -rf` at **15:05:31Z**.
+- **Resets, all from `C:\Users\ADMIN\Downloads\admin_panel-p1`:**
+  - 14:54:01Z full reset, first, because another worktree's migrations could be loaded;
+  - about 15:02Z `--last 1` (P1-T02 alone);
+  - 15:04:07Z full reset, before the final suite run.
+
+  Each printed `Finished supabase db reset on branch p1-foundation.` with exit 0.
+- **No `setval` and no other non-transactional change.** Every probe ran in a transaction that was rolled back. The only lasting effect is that rolled-back inserts consumed `audit_log` sequence numbers: `last_value 6792`, `max(id) 544`, so there are gaps but no collision.
+- **One harness note:** I connected once as `supabase_admin`, only to `SET LOCAL SESSION AUTHORIZATION authenticator` in a rolled-back transaction (P1-T05 G2). No key or password was used or printed.
+
+## R2-1. Only the task's write paths changed
+
+```
+$ git diff --name-status 3f4e757 88ad60b
+M	orchestration/reports/P1-T02-build.md
+M	supabase/migrations/20261222133231_01_helpers.sql
+A	supabase/tests/helpers/00_search_path.test.sql
+M	supabase/tests/helpers/01_identity.test.sql
+M	supabase/tests/helpers/02_working_time.test.sql
+```
+
+- All of these are inside the P1-T02 write paths. `web/src/types/database.ts` is not in the commit; see R2-6.
+- The migration was edited in place. The branch is unmerged and the migration has only been applied locally, so this is not "a merged migration" under G-03.
+
+## R2-2. D-1 replay (scratch script `qa-r2-t0205\r2_d1.sql`, run with `-v r1=0` and with `-v r1=1` as control)
+
+A: my exact round 1 steps (`authenticated` plants `pg_temp.date` with a CHECK that inserts a holiday, then calls `work.add_working_days('2027-01-04'::pg_catalog.date, 1)`):
+
+```
+round 2 settings (r1=0)                                   control: round 1 setting restored in the transaction (r1=1)
+ result_still_correct  2027-01-05                          result_still_correct  2027-01-05
+ NOTICE: control, session's own cast to pg_temp.date:      NOTICE: control, session's own cast to pg_temp.date:
+   42501 new row violates row-level security policy          42501 new row violates row-level security policy
+   for table "holidays"                                       for table "holidays"
+ holiday_2098_01_01  (no row)                              holiday_2098_01_01  written as postgres
+```
+
+The NOTICE shows that the payload is live: it fires for the session's own cast, runs as `authenticated`, and RLS refuses it.
+
+B: temp domains over `uuid`, `date`, `jsonb`, `inet`, `int4`, `numeric`, `timestamptz`, `text` and `time`. The CHECK records `current_user` in a temp table. All 16 functions (`current_person_id`, `my_role`, `is_top`, `in_line_of` and the 12 in `work`) are called as `authenticated`, then an RLS update of `tasks` and a truncate of `saved_views` run as well (audit triggers, see the P1-T05 report):
+
+```
+r1=0:  payload_runs_by_role (none)          payload_runs_as_owner 0
+r1=1:  payload_runs_by_role postgres:date, postgres:jsonb, postgres:text, postgres:timestamptz, postgres:uuid
+       payload_runs_as_owner 75
+```
+
+The function results under round 2 are correct and unchanged:
+- `add_working_days('2027-01-04', 2)` = 2027-01-06;
+- `working_days_between('2027-01-01', '2027-01-11')` = 8;
+- `add_working_hours('2027-01-04 11:30Z', 4)` = 2027-01-05 06:30Z;
+- `working_hours_between` over two days = 18.
+
+## R2-3. D-2: fixed `search_path` (same script, part C)
+
+```
+ schema | functions | no_fixed_search_path | definer | definer_without_pg_temp_last
+ audit  |        12 |                    0 |       2 |                            0
+ public |         4 |                    0 |       4 |                            0
+ work   |        12 |                    0 |      11 |                            0
+Supabase lint condition function_search_path_mutable, our schemas (expect 0 rows)
+(0 rows)
+         search_path         | count
+ search_path=public, pg_temp |    28
+```
+
+The same output came back after the control transaction rolled back, so the control left nothing behind. The builder's `00_search_path.test.sql` pins this: ok 3 and 4, ok 5 for `current_person_id`, ok 6 for `default_working_days`. Its own replay is ok 7 and 8, with the builder's control run in the build report.
+
+## R2-4. Security L2: `working_days_between` range cap
+
+```
+ span_3660_days | span_minus_3660 | fri_to_mon | mon_to_fri | year_boundary | null_arg
+           3137 |           -3137 |          2 |         -2 |             2 |
+NOTICE:  3661 days: P0001 work.working_days_between: range longer than 10 years (2027-01-01 to 2037-01-09)
+NOTICE:  minus 3661 days: P0001 work.working_days_between: range longer than 10 years (2037-01-09 to 2027-01-01)
+NOTICE:  authenticated 10,000 years: P0001 work.working_days_between: range longer than 10 years (0001-01-01 to 9999-12-31)
+```
+
+Round 1 observation O-1 (no cap; 7.8 s for 10,000 years) is closed.
+
+## R2-5. Round 1 probes re-run (scratch scripts from round 1, unchanged, outputs in `qa-r2-t0205\*.r2.out`)
+
+| Probe | Round 2 result |
+|---|---|
+| `t02_probe_time.sql`, 72 working-time cases | `diff` against the round 1 output: identical apart from psql's "Pager usage is off." line and the final `ROLLBACK` echo |
+| `t02_oracle.sql`, 15-min slot oracle | `add_working_hours` 1500/1500, `working_hours_between` 1500/1500, round trip 1500/1500 |
+| `t02_identity.sql` | `in_line_of matrix + chain 213 / 213 / 0`; 46 true pairs of 196; `is_top` true only for founder and business_head; exited gives null role and false |
+| `t02_grants.sql` | 16 functions, owner postgres, all `{"search_path=public, pg_temp"}`, no dynamic SQL; anon may execute none (9 calls denied); authenticated and service_role may execute all (12 calls allowed) |
+
+## R2-6. Suite, spec check and types
+
+```
+$ supabase db reset --last 1          (00_core_schema and 01_helpers only)        exit 0
+$ supabase test db supabase/tests/helpers
+.../00_search_path.test.sql ... ok
+.../01_identity.test.sql ...... ok
+.../02_working_time.test.sql .. ok
+.../qa_p1t02_probes.test.sql .. ok
+All tests successful.
+Files=4, Tests=139
+Result: PASS
+
+$ supabase db reset                   (15:04:07Z, 3 migrations and both seeds)    exit 0
+$ supabase test db
+.../helpers/00_search_path.test.sql .... ok
+.../helpers/01_identity.test.sql ....... ok
+.../helpers/02_working_time.test.sql ... ok
+.../helpers/qa_p1t02_probes.test.sql ... ok
+.../rls/00_rls_guard.test.sql .......... ok
+.../schema/00_spec_columns.test.sql .... ok
+.../seed/seed_shape.test.sql ........... ok
+.../triggers/audit.test.sql ............ ok
+.../triggers/qa_p1t05_probes.test.sql .. ok
+All tests successful.
+Files=9, Tests=2763
+Result: PASS
+
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+$ git diff --exit-code --stat -- spec 'docs/*.generated.md' templates supabase/seed/reference.sql supabase/tests/schema   → exit 0, no output
+$ git status --porcelain --untracked-files=all -- spec docs templates supabase/seed/reference.sql supabase/tests/schema → no output
+
+$ supabase gen types typescript --local > <scratch>/database.r2.gen.ts     exit 0
+$ cmp <scratch>/database.r2.gen.ts web/src/types/database.ts
+raw generation IDENTICAL to committed database.ts
+```
+
+The total of 2763 is the builder's 2758 plus the 5 assertions I added to my P1-T05 QA file (see `P1-T05-qa.md`, Round 2).
+
+## R2-7. Criteria
+
+| Check | Result | Evidence |
+|---|---|---|
+| D-1: no definer helper uses a temp type of the caller | PASS | R2-2: 0 payload runs; the control with the round 1 setting gives "written as postgres" and 75 runs |
+| D-2: every function has a fixed `search_path` | PASS | R2-3: 0 rows; 28 of 28 use `public, pg_temp` |
+| Security L2: range cap | PASS | R2-4 |
+| Round 1 acceptance criteria (Sunday and holiday skipped; 17:00 + 4 h = next day 12:00; exited gives null) | PASS | R2-5 (identical outputs), builder tests ok |
+| `supabase test db` green | PASS | 2763/2763; P1-T02 alone 139/139 |
+| Spec check and `database.ts` | PASS | R2-6 |
+| Only write paths changed | PASS | R2-1 |
+
+## R2-8. Defects
+
+None open. Round 1 D-1 and D-2 are fixed and pinned by the builder's `00_search_path.test.sql`. My control run proves that its replay catches the round 1 setting.
+
+## R2-9. Observations
+
+- **O-1 (round 1):** closed by the range cap.
+- **O-2 to O-5 (round 1):** unchanged and not in scope for this round.
+- **No new observation for P1-T02.**
+
+## R2-10. QA files
+
+- `supabase/tests/helpers/qa_p1t02_probes.test.sql`: unchanged, 46/46 at round 2.
+- Round 2 scratch scripts and outputs (not in the repo) are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\qa-r2-t0205\`:
+  - `r2_d1.sql`, with `r2_d1.r2.out` and `r2_d1.r1control.out`;
+  - `t02_*.r2.out`.
+
+  The round 1 scripts in the scratchpad root were re-run unchanged.
+
+## R2-11. Rules followed
+
+- **Files changed:** the only file in the worktree that I changed is my P1-T05 QA test file. My other output is this appended section and the one in `P1-T05-qa.md`. No commit, no push.
+- **Lock:** I followed the lock protocol, including the coordinator's addition: I checked the owner before every database command.
+- **Secrets and remote:** no keys printed, no `.env*` read, nothing remote.
+
+PASS

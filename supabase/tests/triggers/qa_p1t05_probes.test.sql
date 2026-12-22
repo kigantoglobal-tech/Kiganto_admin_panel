@@ -1,9 +1,46 @@
 -- QA (independent) probes for P1-T05: audit coverage, masking on all 11 masked tables, the audit_log
 -- write matrix for every role, actor on the authenticated path, no-op updates and truncate.
+-- Round 2: the D-1 replay on the audit trigger path, joiner_setups.draft in the masked list, and the
+-- direct-insert guard (a hand-made change-history row is refused; the nested trigger path still logs).
 -- Fictional data only (G-13). Everything is transactional and rolled back (no setval, nothing outside
 -- the transaction).
 begin;
-select plan(27);
+select plan(32);
+
+-- ---- round 2, D-1 replay on the audit trigger path ---------------------------------------------------------
+-- This block must stay first: plpgsql resolves a trigger function's type names when it first runs in a
+-- session and keeps them, so the replay only means something before any other audited write here.
+-- An authenticated session plants temp domains named uuid and jsonb whose CHECK records who ran it.
+-- With pg_temp last in the definer search_path, the audit triggers never use them.
+create temp table qa_payload_runs (who text, phase text);
+grant insert on qa_payload_runs to authenticated;
+create function pg_temp.qa_payload() returns boolean language plpgsql as $$
+begin insert into pg_temp.qa_payload_runs values (current_user, current_setting('qa.phase', true)); return true; end $$;
+create policy qa_d1_tasks on public.tasks for all to authenticated using (true) with check (true);
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "a0000000-0000-4000-8000-000000000008", "role": "authenticated"}', true);
+create domain pg_temp.uuid as pg_catalog.uuid check (pg_temp.qa_payload());
+create domain pg_temp.jsonb as pg_catalog.jsonb check (pg_temp.qa_payload());
+select set_config('qa.phase', 'update', true);
+update public.tasks set title = title || ' (d1)' where id = 'd0000000-0000-4000-8000-000000000005';
+reset role;
+select set_config('qa.phase', 'truncate', true);
+truncate public.saved_views;
+select set_config('qa.phase', 'own cast', true);
+set local role authenticated;
+do $$ begin perform 'a0000000-0000-4000-8000-000000000008'::uuid; end $$;
+reset role;
+select set_config('qa.phase', '', true);
+drop domain pg_temp.uuid;
+drop domain pg_temp.jsonb;
+drop policy qa_d1_tasks on public.tasks;
+select ok(exists (select 1 from public.audit_log where action = 'update' and table_name = 'tasks' and record_id = 'd0000000-0000-4000-8000-000000000005')
+          and exists (select 1 from public.audit_log where action = 'truncate' and table_name = 'saved_views'),
+  'D-1 replay: both audit trigger functions ran (an authenticated update and a truncate)');
+select is(array(select distinct who || ' ' || phase from pg_temp.qa_payload_runs where phase in ('update', 'truncate') order by 1), '{}'::text[],
+  'D-1 replay: a temp domain named uuid or jsonb is never used inside the audit triggers (no code runs as the owner)');
+select is(array(select distinct who || ' ' || phase from pg_temp.qa_payload_runs where phase = 'own cast' order by 1), array['authenticated own cast'],
+  'D-1 replay control: the planted domain does fire for the session''s own cast, so the check above is not blind');
 
 update public.people set auth_user_id = id where id::text like 'a0000000-0000-4000-8000-0000000000%';
 
@@ -24,13 +61,15 @@ select is(
                and exists (select 1 from pg_trigger t where t.tgrelid = c.oid and t.tgname = 'audit_truncate' and t.tgenabled = 'O' and t.tgtype = 32))
         order by 1),
   '{}'::text[], 'every audited table has both triggers, enabled');
--- Expected arguments derived from spec/schema.json (pii flags, in column order) plus the three secret-like columns.
+-- Expected arguments derived from spec/schema.json (pii flags, in column order) plus the secret-like columns:
+-- push_subscriptions.p256dh and auth, integration_connections.secret_ref, and (round 2, security review M1)
+-- joiner_setups.draft, the joiner panel autosave that holds the private step until Create.
 select is(
   array(select c.relname || ':' || array_to_string(string_to_array(rtrim(encode(t.tgargs, 'escape'), '\000'), '\000'), ',')
         from pg_trigger t join pg_class c on c.oid = t.tgrelid
         where t.tgname = 'audit_row_change' and t.tgnargs > 1 order by 1),
   array['brand_contacts:id,email,phone', 'candidates:id,email', 'creators:id,contact_email,contact_phone',
-        'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'leave_requests:id,reason',
+        'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'joiner_setups:id,draft', 'leave_requests:id,reason',
         'meeting_participants:id,external_email', 'opportunities:id,contact_email,contact_phone',
         'people_costs:id,monthly_cost',
         'people_private:person_id,personal_email,personal_phone,date_of_birth,emergency_contact',
@@ -93,9 +132,11 @@ select ok((select count(*) from qa_mask where (coalesce(before::text, '') || coa
   'non-pii values are kept in the images');
 
 -- ---- audit_log write matrix: every role, every path -------------------------------------------------------
-create temp table qa_mx (role text, op text, result text);
+-- Round 2: a direct insert may only record an event (sign_in, export, impersonate_view), so "who may insert"
+-- is probed with an export, and a hand-made change-history row (update) is probed separately.
+create temp table qa_mx (role text, op text, result text, msg text);
 do $$
-declare r text; op text; res text;
+declare r text; op text; res text; m text;
 begin
   foreach r in array array['postgres', 'service_role', 'authenticated', 'anon'] loop
     foreach op in array array[
@@ -107,24 +148,30 @@ begin
       'insert into public.audit_log (id, action) overriding system value values (1, ''x'') on conflict (id) do update set action = ''x''',
       'merge into public.audit_log t using (select 1::bigint as id) s on t.id = s.id when matched then update set action = ''x''',
       'merge into public.audit_log t using (select 1::bigint as id) s on t.id = s.id when matched then delete',
-      'insert into public.audit_log (action, table_name) values (''forged'', ''brands'')'] loop
+      'insert into public.audit_log (action, table_name) values (''export'', ''brands'')',
+      'insert into public.audit_log (action, table_name) values (''update'', ''brands'')'] loop
+      m := null;
       begin
         execute format('set local role %I', r);
         execute op;
         res := 'allowed';
         raise exception using errcode = 'QA001';  -- undo it
       exception when sqlstate 'QA001' then null;
-                when others then res := 'refused ' || sqlstate;
+                when others then res := 'refused ' || sqlstate; m := sqlerrm;
       end;
-      insert into qa_mx values (r, op, res);
+      insert into qa_mx values (r, op, res, m);
     end loop;
   end loop;
 end $$;
 select is((select count(*)::int from qa_mx where op not like 'insert into public.audit_log (action%' and result <> 'refused 42501'), 0,
   'update, delete, truncate, upsert and merge on audit_log are refused (42501) for postgres, service_role, authenticated and anon');
-select is((select array_agg(role || '=' || result order by role) from qa_mx where op like 'insert into public.audit_log (action%'),
+select is((select array_agg(role || '=' || result order by role) from qa_mx where op like '%values (''export''%'),
   array['anon=refused 42501', 'authenticated=refused 42501', 'postgres=allowed', 'service_role=allowed'],
-  'only postgres and service_role may insert into audit_log; authenticated and anon may not');
+  'only postgres and service_role may insert into audit_log (an export event); authenticated and anon may not');
+select is((select array_agg(role || '=' || result || case when msg like 'audit_log: a direct insert may only record%' then ' (guard)' else '' end
+                            order by role) from qa_mx where op like '%values (''update''%'),
+  array['anon=refused 42501', 'authenticated=refused 42501', 'postgres=refused 42501 (guard)', 'service_role=refused 42501 (guard)'],
+  'nobody can insert a change-history row by hand: anon and authenticated have no grant, the guard stops postgres and service_role');
 set local role service_role;
 select throws_ok($$ alter table public.audit_log disable trigger audit_log_append_only $$, '42501', null, 'service_role cannot disable the append-only trigger');
 select throws_ok($$ set local session_replication_role = replica $$, '42501', null, 'service_role cannot switch triggers off with session_replication_role');
@@ -177,6 +224,20 @@ select is((select array_agg(action || ' ' || table_name || ' by ' || actor_id or
 select set_config('qa.s2', (select max(id)::text from public.audit_log), true);
 truncate public.sync_runs;
 select is((select max(id)::text from public.audit_log), current_setting('qa.s2'), 'a truncate of an excluded table (sync_runs) writes nothing');
+
+-- ---- round 2: the guard lets the real trigger path through when it is nested ------------------------------
+-- A service_role trigger updates an audited table: the audit trigger runs at depth 2 and the guard at depth 3.
+create temp table qa_nest (n int);
+grant insert on qa_nest to service_role;
+create function pg_temp.qa_nested() returns trigger language plpgsql as $$
+begin update public.tasks set title = title || ' (nested)' where id = 'd0000000-0000-4000-8000-000000000006'; return null; end $$;
+create trigger qa_nest_update after insert on qa_nest for each row execute function pg_temp.qa_nested();
+set local role service_role;
+insert into pg_temp.qa_nest values (1);
+reset role;
+select is((select action || ' ' || table_name || ' ' || record_id from public.audit_log order by id desc limit 1),
+  'update tasks d0000000-0000-4000-8000-000000000006',
+  'an audited update made inside a service_role trigger is still logged (the nested trigger path passes the guard)');
 
 select * from finish();
 rollback;

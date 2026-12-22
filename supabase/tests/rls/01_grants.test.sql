@@ -1,0 +1,162 @@
+-- P1-T03: grants cut back from the Supabase defaults (P1-T01 security review M2) and the hidden
+-- columns of docs/04 §6 (no table-level SELECT; column grants plus security_invoker views).
+-- Structure only: who may see which value is tested per user in 10_org .. 14_billing.
+begin;
+select plan(30);
+
+-- ---- anon: nothing ------------------------------------------------------------------------------------
+select is_empty(
+  $$ select c.relname::text from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+       and has_table_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN') $$,
+  'anon: no privilege on any table or view in public');
+select is_empty(
+  $$ select c.relname::text from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+       and has_any_column_privilege('anon', c.oid, 'SELECT,INSERT,UPDATE,REFERENCES') $$,
+  'anon: no column privilege on any table or view in public');
+select is_empty(
+  $$ select c.relname::text from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relkind = 'S'
+       -- CASE: the planner may test the privilege before relkind, and only sequences have one
+       and case when c.relkind = 'S' then has_sequence_privilege('anon', c.oid, 'USAGE,SELECT,UPDATE') end $$,
+  'anon: no privilege on any sequence in public');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p
+     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace, 'work'::regnamespace, 'audit'::regnamespace)
+       and not exists (select 1 from pg_depend d
+                       where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
+       and has_function_privilege('anon', p.oid, 'EXECUTE') $$,
+  'anon: cannot execute any function in public, private, work or audit (helpers included)');
+select is(has_schema_privilege('anon', 'private', 'USAGE'), false, 'anon: no usage on schema private');
+
+-- ---- authenticated: no DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ------------------------------
+select is_empty(
+  $$ select c.relname || ' ' || x.priv from pg_class c
+     cross join unnest(array['DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) x(priv)
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+       and has_table_privilege('authenticated', c.oid, x.priv) $$,
+  'authenticated: no DELETE, TRUNCATE, REFERENCES, TRIGGER or MAINTAIN on any table or view in public');
+select is_empty(
+  $$ select c.relname::text from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
+       and has_any_column_privilege('authenticated', c.oid, 'REFERENCES') $$,
+  'authenticated: no column-level REFERENCES either');
+
+-- ---- default privileges for objects created later (by postgres, in public) ---------------------------
+select is_empty(
+  $$ select d.defaclobjtype::text || ' ' || a.privilege_type
+     from pg_default_acl d cross join aclexplode(d.defaclacl) a
+     where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace
+       and a.grantee = 'anon'::regrole $$,
+  'default privileges: nothing for anon on new tables, sequences or functions in public');
+select is_empty(
+  $$ select a.privilege_type
+     from pg_default_acl d cross join aclexplode(d.defaclacl) a
+     where d.defaclrole = 'postgres'::regrole and d.defaclnamespace = 'public'::regnamespace
+       and d.defaclobjtype = 'r' and a.grantee = 'authenticated'::regrole
+       and a.privilege_type in ('DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN') $$,
+  'default privileges: no DELETE, TRUNCATE, REFERENCES, TRIGGER or MAINTAIN for authenticated on new tables');
+
+-- The same, on real objects created now (rolled back with the test).
+create table public.t03_grants_probe (id int);
+create sequence public.t03_grants_probe_seq;
+select is(has_table_privilege('anon', 'public.t03_grants_probe', 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'),
+  false, 'a table created later: anon has no privilege');
+select is(has_table_privilege('authenticated', 'public.t03_grants_probe', 'DELETE,TRUNCATE,REFERENCES,TRIGGER,MAINTAIN'),
+  false, 'a table created later: authenticated has no DELETE, TRUNCATE, REFERENCES, TRIGGER or MAINTAIN');
+select is(has_table_privilege('authenticated', 'public.t03_grants_probe', 'SELECT')
+          and has_table_privilege('authenticated', 'public.t03_grants_probe', 'INSERT')
+          and has_table_privilege('authenticated', 'public.t03_grants_probe', 'UPDATE'),
+  true, 'a table created later: authenticated keeps SELECT, INSERT and UPDATE (its RLS policies decide)');
+select is(has_sequence_privilege('anon', 'public.t03_grants_probe_seq', 'USAGE,SELECT,UPDATE'),
+  false, 'a sequence created later: anon has no privilege');
+
+-- ---- hidden columns (docs/04 §6): no table-level SELECT, column grants -------------------------------
+select is_empty(
+  $$ select t from unnest(array['people', 'people_private', 'people_costs', 'brand_contacts', 'contracts',
+                                'contract_services', 'opportunities', 'proposals']) t
+     where has_table_privilege('authenticated', ('public.' || t)::regclass, 'SELECT') $$,
+  'the seven tables with hidden columns, and people (auth_user_id), have no table-level SELECT for authenticated');
+select is_empty(
+  $$ select t from unnest(array['people_private', 'people_costs', 'brand_contacts', 'contracts',
+                                'contract_services', 'opportunities', 'proposals']) t
+     where not (has_table_privilege('authenticated', ('public.' || t)::regclass, 'INSERT')
+                and has_table_privilege('authenticated', ('public.' || t)::regclass, 'UPDATE')) $$,
+  'they keep table-level INSERT and UPDATE (rows are still decided by RLS)');
+
+-- Exactly the hidden columns are not selectable; every other column is. A column added later stays
+-- hidden until a migration grants it, and this pin fails until it is listed.
+create function pg_temp.not_selectable(t text) returns text[] language sql as $$
+  select coalesce(array_agg(a.attname::text order by a.attnum), '{}')
+  from pg_attribute a
+  where a.attrelid = ('public.' || t)::regclass and a.attnum > 0 and not a.attisdropped
+    and not has_column_privilege('authenticated', a.attrelid, a.attnum, 'SELECT');
+$$;
+select is(pg_temp.not_selectable('people_private'),
+  '{personal_email,personal_phone,date_of_birth,emergency_contact,documents_due_on}'::text[],
+  'people_private: only person_id and documents_complete are selectable');
+select is(pg_temp.not_selectable('people_costs'), '{monthly_cost}'::text[],
+  'people_costs: every column but monthly_cost is selectable');
+select is(pg_temp.not_selectable('brand_contacts'), '{email,phone}'::text[],
+  'brand_contacts: every column but email and phone is selectable');
+select is(pg_temp.not_selectable('contracts'), '{monthly_fee,one_time_fee,performance_terms}'::text[],
+  'contracts: every column but monthly_fee, one_time_fee and performance_terms is selectable');
+select is(pg_temp.not_selectable('contract_services'), '{monthly_fee,one_time_fee}'::text[],
+  'contract_services: every column but monthly_fee and one_time_fee is selectable');
+select is(pg_temp.not_selectable('opportunities'), '{contact_email,contact_phone}'::text[],
+  'opportunities: every column but contact_email and contact_phone is selectable');
+select is(pg_temp.not_selectable('proposals'), '{value,monthly_value}'::text[],
+  'proposals: every column but value and monthly_value is selectable');
+select is(pg_temp.not_selectable('people'), '{auth_user_id}'::text[],
+  'people: every column but auth_user_id is selectable (LOG.md P1-T03 decision 6)');
+
+-- people.auth_user_id: linked only by the P1-T06 trigger, never written by authenticated.
+select is(
+  array(select a.attname || ' ' || x.priv
+        from pg_attribute a cross join unnest(array['INSERT', 'UPDATE']) x(priv)
+        where a.attrelid = 'public.people'::regclass and a.attnum > 0 and not a.attisdropped
+          and not has_column_privilege('authenticated', a.attrelid, a.attnum, x.priv)
+        order by a.attnum, x.priv),
+  '{"id UPDATE","auth_user_id INSERT","auth_user_id UPDATE","created_at UPDATE","created_by UPDATE"}'::text[],
+  'people: authenticated never inserts or updates auth_user_id (nor updates id, created_at, created_by); no table-level INSERT or UPDATE');
+
+-- ---- the *_public views ----------------------------------------------------------------------------------
+select is(
+  array(select c.relname::text from pg_class c
+        where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
+          and c.relname like '%\_public' and c.reloptions @> array['security_invoker=true']
+        order by 1),
+  '{brand_contacts_public,contract_services_public,contracts_public,opportunities_public,people_costs_public,people_private_public,proposals_public}'::text[],
+  'the seven *_public views exist and run as the caller (security_invoker)');
+select is_empty(
+  $$ select c.relname::text from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
+       and not coalesce(c.reloptions @> array['security_invoker=true'], false) $$,
+  'no view in public runs with its owner''s rights');
+select is_empty(
+  $$ select v || ' ' || x.priv
+     from unnest(array['people_private_public', 'people_costs_public', 'brand_contacts_public', 'contracts_public',
+                       'contract_services_public', 'opportunities_public', 'proposals_public']) v
+     cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) x(priv)
+     where has_table_privilege('authenticated', ('public.' || v)::regclass, x.priv) $$,
+  'the *_public views are read-only for authenticated');
+select ok(
+  (select bool_and(has_table_privilege('authenticated', ('public.' || v)::regclass, 'SELECT'))
+   from unnest(array['people_private_public', 'people_costs_public', 'brand_contacts_public', 'contracts_public',
+                     'contract_services_public', 'opportunities_public', 'proposals_public']) v),
+  'authenticated can select from the *_public views');
+
+-- ---- the accessors behind the views ------------------------------------------------------------------
+select is(
+  (select count(*)::int from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname like '%\_hidden'),
+  7, 'seven accessors in schema private, one per view');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p
+     where p.pronamespace = 'private'::regnamespace and p.proname like '%\_hidden'
+       and (not p.prosecdef or p.provolatile <> 's' or p.proconfig is distinct from array['search_path=public, pg_temp']
+            or not has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
+  'accessors: security definer, stable, search_path = public, pg_temp, executable by authenticated (the views call them as the caller)');
+
+select * from finish();
+rollback;

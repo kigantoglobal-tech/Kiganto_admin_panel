@@ -63,7 +63,8 @@ select is(
   '{}'::text[], 'every audited table has both triggers, enabled');
 -- Expected arguments derived from spec/schema.json (pii flags, in column order) plus the secret-like columns:
 -- push_subscriptions.p256dh and auth, integration_connections.secret_ref, and (round 2, security review M1)
--- joiner_setups.draft, the joiner panel autosave that holds the private step until Create.
+-- joiner_setups.draft, the joiner panel autosave that holds the private step until Create. P1-T04 adds
+-- people.auth_user_id and people_private.documents_due_on (hidden columns the audit readers may not read).
 select is(
   array(select c.relname || ':' || array_to_string(string_to_array(rtrim(encode(t.tgargs, 'escape'), '\000'), '\000'), ',')
         from pg_trigger t join pg_class c on c.oid = t.tgrelid
@@ -71,8 +72,8 @@ select is(
   array['brand_contacts:id,email,phone', 'candidates:id,email', 'creators:id,contact_email,contact_phone',
         'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'joiner_setups:id,draft', 'leave_requests:id,reason',
         'meeting_participants:id,external_email', 'opportunities:id,contact_email,contact_phone',
-        'people_costs:id,monthly_cost',
-        'people_private:person_id,personal_email,personal_phone,date_of_birth,emergency_contact',
+        'people:id,auth_user_id', 'people_costs:id,monthly_cost',
+        'people_private:person_id,personal_email,personal_phone,date_of_birth,emergency_contact,documents_due_on',
         'push_subscriptions:id,auth,p256dh'],
   'masked columns per table match spec/schema.json pii flags plus the secret-like list');
 

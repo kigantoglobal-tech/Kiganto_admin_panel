@@ -4229,6 +4229,15 @@ isOneToOne: false
           Functions: {
             "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string
+                           },
+"in_line_of":
+{ Args: { "p_person_id": string }; Returns: boolean
+                           },
+"is_top":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"my_role":
+{ Args: Record<PropertyKey, never>; Returns: Database["public"]['Enums']["app_role"]
                            }
           }
           Enums: {

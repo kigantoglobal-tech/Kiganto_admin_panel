@@ -1,0 +1,11 @@
+# Keep LF line endings in every clone, also on Windows (core.autocrlf=true would otherwise
+# check files out with CRLF and break Prettier, SQL diffs and the spec regeneration check).
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.jpg binary
+*.woff2 binary
+# Byte-for-byte as written: spec.py writes the import CSVs with CRLF (Python csv default),
+# and the source extracts are kept exactly as received.
+*.csv -text
+docs/sources/** -text

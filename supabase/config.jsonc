@@ -133,7 +133,8 @@
   "storage": {
     "enabled": true,
     // The maximum file size allowed (e.g. "5MB", "500KB").
-    "file_size_limit": "50MiB",
+    // Kiganto OS: 25 MB upload limit (docs/07 §7).
+    "file_size_limit": "25MiB",
 
     // Uncomment to configure local storage buckets
     // "buckets": {
@@ -145,9 +146,9 @@
     //   }
     // },
 
-    // Allow connections via S3 compatible clients
+    // Allow connections via S3 compatible clients. Kiganto OS: off, the panel uses signed URLs only (docs/07 §7).
     "s3_protocol": {
-      "enabled": true
+      "enabled": false
     },
 
     // Image transformation API is available to Supabase Pro plan.

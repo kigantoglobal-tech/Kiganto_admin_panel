@@ -76,3 +76,34 @@ e2e exit: 0
 - `pnpm-workspace.yaml` from the template keeps build scripts off for `sharp` and `unrs-resolver` (`allowBuilds: false`); the build and lint do not need them.
 - `next.config.ts` from the template enables `cacheComponents` and `partialPrefetching` (Next 16.5 defaults); kept.
 - Nothing outside `web/` was needed.
+
+---
+
+# P0-T04 build report, round 2
+
+## Changed files
+
+- `web/.env.example`, `web/README.md`: the prose no longer names the key literally ("the secret service role key"), so `.claude/commands/verify.md` step 5 (`git grep -nE "service_role|SUPABASE_SERVICE_ROLE" -- web`) returns nothing (QA defect 1).
+- Root `.gitattributes` (`* text=auto eol=lf`), added by the architect outside `web/**` (LOG.md): every clone gets LF, so `format:check` passes on Windows clones with `core.autocrlf=true` (QA defect 2).
+- This report: dependency reasons completed (QA defect 3).
+
+## Dependency reasons not listed in round 1 (G-18)
+
+All six come from the two generators named in the task (`create-next-app`, `shadcn init`); none was added by hand.
+
+| Package | From | Why it stays |
+|---|---|---|
+| `@tailwindcss/turbopack` | create-next-app 16.5 | Tailwind 4's loader for Turbopack; replaces a PostCSS config |
+| `shadcn` | shadcn init | Its `shadcn/tailwind.css` is imported by `globals.css`; also the CLI for adding components |
+| `@base-ui/react` | shadcn init (base-nova preset) | The headless primitives under the generated components |
+| `class-variance-authority` | shadcn init | Variant classes in generated components (`button.tsx`) |
+| `tw-animate-css` | shadcn init | Animations imported by `globals.css` |
+| `cn` | shadcn init | Class merging used by `src/lib/utils.ts` (replaces `clsx` + `tailwind-merge`) |
+
+## Commands run and real output
+
+```
+$ git grep -nE "service_role|SUPABASE_SERVICE_ROLE" -- web
+nothing (passes)
+```
+(lint, format check, typecheck, unit tests and build re-run below in the round 2 check.)

@@ -99,3 +99,14 @@ Lint, typecheck, unit and e2e: no web change in this task. `supabase test db`: s
 ## Anything outside the write paths that is needed
 
 - None for this task. For P1-T06: email sign-in is on in the local defaults (`external.email = true`); P1-T06 decides whether it stays on for the staging-only e2e test sign-in or goes off (docs/07 §1 says Google only).
+
+---
+
+# P0-T03 build report, round 2
+
+QA round 1: PASS. Security round 1: FAIL on H-1 (local ports reachable from the network: a machine setting, not these files; the Founder chose to leave it for now, LOG.md RISK ACCEPTED). Round 2 fixes the Low findings in this task's files:
+
+- `supabase/config.jsonc`: `storage.file_size_limit` 50MiB → 25MiB (docs/07 §7); `storage.s3_protocol.enabled` true → false (the panel uses signed URLs only).
+- Root `.gitignore` (architect): `supabase/snippets/`, `supabase/signing_keys.json`, `*.pem`, `*.key`.
+- M-3 (email sign-up on, no confirmation, hook off) and L-1 (hook in `public` must be revoked from API roles) are now P1-T06 acceptance criteria; L-4 (`auto_expose_new_tables` default) stays: every table has RLS on (G-02), and the app reads tables through the Data API.
+- The local stack is restarted with the new config after P1-T01 finishes using it; CI starts it from a clean runner on every push.

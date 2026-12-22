@@ -202,10 +202,12 @@ insert into public.audit_log (actor_id, action) values ('a0000000-0000-4000-8000
 -- =====================================================================================================
 -- attachments (as the record, can_see_record run as the caller)
 -- =====================================================================================================
--- AT1: readers of task 1 (founder bh dmh am tl emp). AT2: can_see_person(hos) (founder bh hr hos).
+-- AT1: readers of task 1 (founder bh dmh am tl emp). AT2, on the Head of Sales's person record: a
+-- personal document, so people_private's content readers, HR only (round 2, coordinator's decision on
+-- H-2; it was can_see_person: founder bh hr hos).
 -- AT3: an unknown record type is refused.
 select is(pg_temp.matrix('select 1 from public.attachments'),
-  pg_temp.want('2 2 1 0 1 0 0 1 1 1 1 0 0 0'), 'attachments: as the record; unknown record types to nobody');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 1 1 0 0 0'), 'attachments: the record''s content readers (a person: HR); unknown record types to nobody');
 select is(pg_temp.matrix($q$ insert into public.attachments (record_type, record_id, storage_path, name)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 't04/x.pdf', 'x.pdf') $q$),
   pg_temp.everyone('42501'), 'attachments insert: nobody until the storage work (P1-T09)');
@@ -225,14 +227,24 @@ select is(pg_temp.matrix('select 1 from public.sync_runs'),
 select is(pg_temp.matrix($q$ insert into public.sync_runs (provider, job) values ('meta', 'x') $q$),
   pg_temp.everyone('42501'), 'sync_runs insert: jobs only');
 select is(pg_temp.matrix('update public.sync_runs set error = error'), pg_temp.everyone('0'), 'sync_runs update: nobody');
--- IM1 by HR, IM2 by the AM: the uploader; the Founder and the Portal Admin read all.
+-- IM1 by HR (people), IM2 by the AM (brands, from before round 2): the uploader; the Founder, the
+-- Business Head (docs/04 §3 R; round 2, QA D-2) and the Portal Admin read all.
 select is(pg_temp.matrix('select 1 from public.imports'),
-  pg_temp.want('2 0 0 0 0 0 0 1 0 0 1 0 0 2'), 'imports: the uploader, the Founder, the Portal Admin');
+  pg_temp.want('2 2 0 0 0 0 0 1 0 0 1 0 0 2'), 'imports: the uploader, the Founder, the Business Head, the Portal Admin');
+-- Upload (round 2, QA D-2, docs/04 §3): the Portal Admin any sheet, Finance the billing sheets, HR the
+-- people sheets (24_security_r2 has each). tasks.csv is none of those, so only the Portal Admin.
 select is(pg_temp.matrix($q$ insert into public.imports (sheet, file_name, created_by) values ('tasks', 'tasks.csv', public.current_person_id()) returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 1 1 1 42501 1 42501 42501 1'),
-  'imports insert (own name): the roles that fill import sheets (Portal Admin, HR, AM, TL, Sales Ops)');
-select is(pg_temp.matrix($q$ insert into public.imports (sheet, file_name, created_by) values ('tasks', 'tasks.csv', 'a0000000-0000-4000-8000-000000000011') returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'imports insert in HR''s name: only HR');
+  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'),
+  'imports insert (own name) of tasks.csv: the Portal Admin only (docs/04 §3; no longer HR, AM, TL, Sales Ops)');
+-- Since P1-T05b, the _stamp_actor trigger sets created_by to the caller before the policy is checked, so an
+-- import "in HR's name" is recorded in the caller's own name: the result is the own-name result above
+-- (since round 2, D-2: the Portal Admin only, for tasks.csv), and the stored created_by is the caller,
+-- never HR (the policy's intent, no import in someone else's name, holds).
+select is(pg_temp.matrix($q$ with i as (insert into public.imports (sheet, file_name, created_by)
+                                          values ('tasks', 'tasks.csv', 'a0000000-0000-4000-8000-000000000011') returning created_by)
+                             select 1 from i where i.created_by = public.current_person_id() $q$),
+  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'),
+  'imports insert naming HR: stamped with the caller (P1-T05b), so only the own-name uploader of tasks.csv passes (the Portal Admin, D-2), in its own name');
 select is(pg_temp.matrix($q$ update public.imports set status = 'cancelled' where id = '23200000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'imports update (IM1): the uploader only');
 

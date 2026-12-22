@@ -2,14 +2,25 @@
 --   attachments, integration_connections, sync_runs, imports, settings, saved_views, audit_log
 -- It also masks, in the audit trigger, every hidden column the audit readers may not read.
 --
---   Attachments     Same as the record: can_see_record, run as the caller. Uploading belongs to the
+--   Attachments     Those who may read the record's content: can_see_record, which is
+--                   private.can_read_record_content (round 2, security H-2: a file attached to a daily
+--                   update, an HR request, a joiner or a work sheet repeats the hidden content, so the
+--                   row readers who may not read it do not get the file). Uploading belongs to the
 --                   storage work in P1-T09 (signed upload, then a definer insert), so authenticated
 --                   inserts and updates nothing yet.
 --   Integrations    Spec: Portal Admin and Founder read connections; the Portal Admin writes them.
 --                   Sync runs: Portal Admin, Founder and Business Head read; only jobs write them.
---   Imports         Spec: the uploader, the Portal Admin and the Founder. The uploader is created_by. It
---                   is pinned to the caller on insert and on update, and is the one place a policy reads
---                   created_by (02b rule R4; P1-T05b stamps it server side).
+--   Imports         docs/04 §3 "Integrations, imports, sync runs" decides (round 2, QA D-2; the spec's
+--                   filled-by on imports.sheet says who fills a CSV in, not who may upload it):
+--                     read: the Founder and the Business Head (R), the Portal Admin (RW), and the
+--                     uploader;
+--                     upload: the Portal Admin any sheet; Finance "import billing", the billing sheets
+--                     invoices and payments; HR "import people", the people sheets people and
+--                     people_private; nobody else.
+--                   The uploader is created_by. It is pinned to the caller on insert and on update, and
+--                   is the one place a policy reads created_by (02b rule R4; P1-T05b stamps it server
+--                   side). The sheet rule holds on update too, so an upload is never moved to a sheet
+--                   its uploader may not load.
 --   Settings        Everyone reads. The Founder and the Business Head change every key, including
 --                   working_hours and timezone, which drive every SLA (BUILD_PLAN P1-T04). The Portal
 --                   Admin changes only the platform keys in private.portal_admin_setting_keys(). The rows
@@ -45,16 +56,22 @@ create policy sync_runs_update on public.sync_runs for update to authenticated
   using (false) with check (false);
 
 -- ---- imports -----------------------------------------------------------------------------------------
--- Spec: sheet is filled by admin, hr, am, tl and sales_ops; those roles upload.
+-- docs/04 §3: Founder R, BH R, HR "import people", Finance "import billing", Admin RW, everyone else none
+-- (round 2, QA D-2). The sheet is the template's table name (spec imports.sheet; templates/import).
 create policy imports_select on public.imports for select to authenticated
   using (created_by = (select public.current_person_id())
-         or (select public.my_role()) in ('founder', 'portal_admin'));
+         or (select public.my_role()) in ('founder', 'business_head', 'portal_admin'));
 create policy imports_insert on public.imports for insert to authenticated
   with check (created_by = (select public.current_person_id())
-              and (select public.my_role()) in ('portal_admin', 'hr', 'account_manager', 'team_lead', 'sales_ops'));
+              and ((select public.my_role()) = 'portal_admin'
+                   or ((select public.my_role()) = 'finance' and sheet in ('invoices', 'payments'))
+                   or ((select public.my_role()) = 'hr' and sheet in ('people', 'people_private'))));
 create policy imports_update on public.imports for update to authenticated
   using (created_by = (select public.current_person_id()))
-  with check (created_by = (select public.current_person_id()));
+  with check (created_by = (select public.current_person_id())
+              and ((select public.my_role()) = 'portal_admin'
+                   or ((select public.my_role()) = 'finance' and sheet in ('invoices', 'payments'))
+                   or ((select public.my_role()) = 'hr' and sheet in ('people', 'people_private'))));
 
 -- ---- settings ----------------------------------------------------------------------------------------
 create policy settings_select on public.settings for select to authenticated

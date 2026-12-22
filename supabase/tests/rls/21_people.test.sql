@@ -263,18 +263,21 @@ select is(pg_temp.matrix($q$ insert into public.leave_requests (person_id, from_
 select is(pg_temp.matrix($q$ insert into public.leave_requests (person_id, from_date, to_date, kind, status)
     values ('a0000000-0000-4000-8000-000000000010', '2027-02-02', '2027-02-02', 'casual', 'approved') returning id $q$),
   pg_temp.everyone('42501'), 'self-approval: a leave is filed only as pending (the Employee and HR refused for approved)');
--- LR1 (emp) to approved: the line decides (founder, bh, dmh, tl: can_manage_person) and HR; the Employee
--- reaches the row but may not approve their own leave.
+-- LR1 (emp) to approved: the line decides (bh, dmh, tl: can_manage_person) and HR; the Employee reaches
+-- the row but may not approve their own leave. The Founder reaches the row (top of the line) but decides
+-- only as direct manager or Q-19 cover (round 2, QA D-4); the Employee's manager is the TL, whose manager
+-- is the DMH, so the Founder is refused (42501, the new row fails can_decide_request_of).
 select is(pg_temp.matrix($q$ update public.leave_requests set status = 'approved' where id = '21200000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 1 42501 1 0 0 0'), 'leave_requests update (LR1) to approved: their line and HR; not the Employee (own)');
+  pg_temp.want('42501 1 1 0 0 0 0 0 1 42501 1 0 0 0'), 'leave_requests update (LR1) to approved: their line below the Founder and HR; not the Employee (own), not the Founder (D-4)');
 select is(pg_temp.matrix($q$ update public.leave_requests set status = 'cancelled' where id = '21200000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 1 1 1 0 0 0'), 'leave_requests update (LR1) to cancelled: the Employee withdraws their own; line, HR');
+  pg_temp.want('42501 1 1 0 0 0 0 0 1 1 1 0 0 0'), 'leave_requests update (LR1) to cancelled: the Employee withdraws their own; line, HR; not the Founder (D-4)');
 -- LR3: HR's own leave (inserted here, after the reads above). HR updates every leave, but not their own to
--- approved; the line above HR (bh, founder) decides it.
+-- approved; the line above HR decides it: the BH (HR's manager). The Founder is not HR's direct manager
+-- (round 2, QA D-4), so is refused.
 insert into public.leave_requests (id, person_id, from_date, to_date, kind, reason) values
   ('21200000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000011', '2027-01-08', '2027-01-08', 'casual', 'Errand');
 select is(pg_temp.matrix($q$ update public.leave_requests set status = 'approved' where id = '21200000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 0 0 42501 0 0 0'), 'self-approval: HR cannot approve their own leave (LR3); the BH and the Founder can');
+  pg_temp.want('42501 1 0 0 0 0 0 0 0 0 42501 0 0 0'), 'self-approval: HR cannot approve their own leave (LR3); the BH can (the Founder no longer, D-4)');
 -- The requester never changes (column grants without person_id): HR cannot hand LR3 to Talent, whom
 -- HR manages, and approve it in the same statement. The privilege check refuses everyone, whatever rows
 -- they reach.

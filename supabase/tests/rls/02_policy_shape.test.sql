@@ -119,11 +119,13 @@ select is(
         from pg_trigger tg join pg_class c on c.oid = tg.tgrelid join pg_proc pr on pr.oid = tg.tgfoid
         where not tg.tgisinternal and tg.tgname like 'guard\_%' and c.relnamespace = 'public'::regnamespace
         order by 1),
-  array['business_units.guard_head_person_id -> guard_top_only_columns',
+  array['alert_rules.guard_alert_rules -> guard_alert_rules',
+        'business_units.guard_head_person_id -> guard_top_only_columns',
         'departments.guard_lead_person_id -> guard_top_only_columns',
         'people.guard_people -> guard_people',
+        'performance_reviews.guard_performance_reviews -> guard_performance_reviews',
         'services.guard_service_reach -> guard_top_only_columns'],
-  'the four guard triggers exist: unit head, department lead, people, service department and unit');
+  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_top_only_columns', 'guard_people')

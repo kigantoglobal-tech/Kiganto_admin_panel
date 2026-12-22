@@ -108,6 +108,12 @@ create policy candidates_update on public.candidates for update to authenticated
 --     whatever their role, HR included. can_manage_person never covers oneself.
 -- The status is checked on the new row; person_id cannot change (the column grants above), so a row of
 -- one's own stays one's own.
+-- Nor does a delegate decide the requests of whoever delegated to them while the delegation runs
+-- (can_decide_request_of; round 2, security M-1): nobody chooses who decides their own request. The
+-- Founder and the Business Head are not bound by it. The same holds for HR requests and access requests.
+-- And the Founder, at the top of every line, decides only as the requester's direct manager or as the
+-- manager of the requester's Team Lead (Q-19 cover); otherwise the Founder reads (round 2, QA D-4;
+-- docs/04 §3 Leave, HR requests: Founder R). That is in can_decide_request_of too.
 create policy leave_requests_select on public.leave_requests for select to authenticated
   using ((select public.can_see_person(person_id)));
 create policy leave_requests_insert on public.leave_requests for insert to authenticated
@@ -119,6 +125,7 @@ create policy leave_requests_update on public.leave_requests for update to authe
          or (select public.can_manage_person(person_id)))
   with check ((person_id = (select public.current_person_id()) and status in ('pending', 'cancelled'))
               or (person_id <> (select public.current_person_id())
+                  and (select public.can_decide_request_of(person_id))
                   and ((select public.my_role()) = 'hr' or (select public.can_manage_person(person_id)))));
 
 -- HR requests (request_status: open, in_progress, resolved, cancelled): the same rule. A request is
@@ -132,7 +139,9 @@ create policy hr_requests_insert on public.hr_requests for insert to authenticat
 create policy hr_requests_update on public.hr_requests for update to authenticated
   using (person_id = (select public.current_person_id()) or (select public.my_role()) = 'hr')
   with check ((person_id = (select public.current_person_id()) and status in ('open', 'cancelled'))
-              or (person_id <> (select public.current_person_id()) and (select public.my_role()) = 'hr'));
+              or (person_id <> (select public.current_person_id())
+                  and (select public.can_decide_request_of(person_id))
+                  and (select public.my_role()) = 'hr'));
 
 -- ---- joiner checklist and policies -------------------------------------------------------------------
 -- HR creates the items and names their owner. The owner, and the Portal Admin for access (it) items,
@@ -345,3 +354,80 @@ revoke all on public.candidates_public, public.leave_requests_public, public.hr_
   public.joiner_setups_public, public.work_sheets_public from public, anon, authenticated;
 grant select on public.candidates_public, public.leave_requests_public, public.hr_requests_public,
   public.joiner_setups_public, public.work_sheets_public to authenticated;
+
+-- =====================================================================================================
+-- people.manager_id (round 2, security H-1)
+-- =====================================================================================================
+-- P1-T03's guard_people refused only "my own manager" and "I become the manager". HR, the only writer of
+-- people below the top (people_update), could still put anyone under its own report (Talent reports to
+-- HR) and so gain the line (in_line_of) over them: their daily update content, tasks, meetings,
+-- performance reviews and leave and access decisions. The line is the widest reach in docs/04 §4, so
+-- below the Founder and the Business Head (is_top) a manager changes only when all of these hold:
+--   (a) the person is in a base role (employee, sales_exec, talent), before and after the change; the
+--       manager of a post holder is set by the Founder or the Business Head (docs/04 §7);
+--   (b) the new manager holds a managing post: founder, business_head, digital_marketing_head,
+--       operations_head, sales_head or team_lead (docs/04 §1: the roles with people under them). The
+--       account manager is not one: an AM manages brands, not people;
+--   (c) the new manager is not the caller, nor anyone below the caller (public.in_line_of), so the
+--       caller never gains line reach by a move;
+--   (d) the person is not the caller.
+-- Clearing the manager (null) of a base-role person is allowed: it gives nobody reach.
+-- P1-T04 replaces P1-T03's function in place (create or replace; the trigger guard_people of 03_rls_org
+-- keeps pointing at it). Every other rule is P1-T03's, unchanged. The role list is written out because
+-- this function runs as the caller, who cannot execute the private constant lists.
+create or replace function private.guard_people() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+begin
+  if current_user <> 'authenticated' or public.is_top() then
+    return new;
+  end if;
+  me := public.current_person_id();
+  if new.role not in ('employee', 'sales_exec', 'talent')
+     and (tg_op = 'INSERT' or new.role is distinct from old.role) then
+    raise exception using errcode = '42501',
+      message = format('people.role %s: needs the Founder or the Business Head (docs/04 §7)', new.role);
+  end if;
+  if tg_op = 'UPDATE' and new.role is distinct from old.role
+     and old.role not in ('employee', 'sales_exec', 'talent') then
+    raise exception using errcode = '42501',
+      message = format('people.role %s to %s: taking a post-holding role away needs the Founder or the Business Head (docs/04 §7)',
+                       old.role, new.role);
+  end if;
+  if tg_op = 'UPDATE'
+     and (('team_lead' in (new.role, old.role) and new.department_id is distinct from old.department_id)
+          or ((new.role in ('digital_marketing_head', 'operations_head')
+               or old.role in ('digital_marketing_head', 'operations_head'))
+              and new.unit_id is distinct from old.unit_id)) then
+    raise exception using errcode = '42501',
+      message = 'people: moving a Team Lead or a unit head needs the Founder or the Business Head (docs/04 §7)';
+  end if;
+  if (tg_op = 'INSERT' and new.manager_id is not null)
+     or (tg_op = 'UPDATE' and new.manager_id is distinct from old.manager_id) then
+    if new.id = me
+       or new.role not in ('employee', 'sales_exec', 'talent')
+       or (tg_op = 'UPDATE' and old.role not in ('employee', 'sales_exec', 'talent')) then
+      raise exception using errcode = '42501',
+        message = 'people.manager_id: below the Founder and the Business Head, only the manager of an employee, sales executive or talent changes, and never one''s own (docs/04 §7)';
+    end if;
+    if new.manager_id is not null
+       and (public.in_line_of(new.manager_id)
+            or not exists (select 1 from public.people m
+                           where m.id = new.manager_id
+                             and m.role in ('founder', 'business_head', 'digital_marketing_head',
+                                            'operations_head', 'sales_head', 'team_lead'))) then
+      raise exception using errcode = '42501',
+        message = 'people.manager_id: the new manager must hold a managing post and must not be the caller or below the caller (docs/04 §4, §7)';
+    end if;
+  end if;
+  if tg_op = 'UPDATE' and new.work_email is distinct from old.work_email
+     and (old.auth_user_id is not null or old.role not in ('employee', 'sales_exec', 'talent')) then
+    raise exception using errcode = '42501',
+      message = 'people.work_email: only on a person not yet linked, with role employee, sales_exec or talent (sign-in links by work_email)';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_people() is
+  'Early column guard on people (P1-T04b takes it over): roles with reach, moves of post holders, manager_id (base roles only, to a managing post outside the caller''s line; P1-T04 round 2, H-1), work_email.';
+revoke all on function private.guard_people() from public, anon, authenticated;

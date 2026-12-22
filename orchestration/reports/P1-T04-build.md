@@ -500,3 +500,274 @@ Other open points, marked "open question" in comments, are not in QUESTIONS.md. 
 - **For P1-T09:**
   - it replaces the deny-all policies on the four thread tables;
   - it adds 'thread', 'page' and 'kpi' to `can_see_record`, which must keep refusing 'alert' and any table whose select policy calls it (pinned by shape #20).
+
+# Round 2
+
+This section is by the round 2 finisher. The round 2 builder wrote the fixes for security H-1 to M-3 and L-3 but did not run them (LOG.md line 103). I verified them, added QA D-2 to D-6 and the 'person' change from the coordinator's decisions, and ran everything below.
+
+- Nothing is committed or pushed. No `.env*` file was read, and nothing remote was used.
+- Every database command ran through the lock helper. Lock periods: 20:26:26 to 20:41:09Z, 20:59:48 to 21:12:52Z, 21:30:27 to 21:40:59Z and 21:41:04 to 21:45:26Z. Each was under 15 minutes, and I released the lock between them. I never stopped or started the stack.
+- Branch `p1-t04` at `d64d6b7` (the QA report commit on top of `9cc7cbe`, the P1-T05b merge). The round 2 work is uncommitted in the worktree.
+
+## Changed files (round 2)
+
+| File | What |
+|---|---|
+| `20261222172907_02b_rls_helpers_more.sql` | H-2: `private.can_read_record_content(record_type, record_id)` (definer, stable, from `current_person_id()`; the 10 hidden-column types through their accessor; 'person' for HR only; 'alert', unknown types and a null id false) and `public.can_see_record` as its definer alias. M-1: `can_decide_request_of`. M-2: `can_write_task`, `can_review` and `can_write_handoff` check the outcome columns. L-3. D-3, D-4, D-5 (below). D-6: new `public.can_edit_alert_rule(code)`. 79 public helpers (was 77). |
+| `20261222172909_03_rls_work.sql` | tasks and handoffs pass the outcome columns to the helpers (M-2, L-3); reviews header |
+| `20261222172920_03_rls_management.sql` | M-3: review insert check, and `guard_performance_reviews` (before update) |
+| `20261222172922_03_rls_people.sql` | H-1: `guard_people` replaced (the manager rule). D-4: a comment only; the leave policies are unchanged |
+| `20261222172924_03_rls_collab.sql` | M-1: access request update through `can_decide_request_of`. D-6: `alert_rules_update` through `can_edit_alert_rule`, and `guard_alert_rules` |
+| `20261222172926_03_rls_platform.sql` | D-2: imports read and upload per docs/04 §3; attachments header (H-2) |
+| `supabase/tests/rls/24_security_r2.test.sql` | new, 114 assertions. #1 to #82, by the round 2 builder, cover H-1 to M-3 and L-3; I corrected two of them (#43, #47). #83 to #113, mine, cover 'person' and D-2 to D-6. #114 is the M-3 gap that the mutation check found. |
+| `02_policy_shape`, `03_policy_shape_t04`, `10_org`, `12_catalogue`, `20_management`, `21_people`, `22_collab`, `23_platform` | see "Changed expectations" |
+| `web/src/types/database.ts` | regenerated raw: `can_decide_request_of` and `can_edit_alert_rule` added; `can_write_handoff` and `can_write_task` gain the M-2 arguments (8 lines added, 2 changed) |
+| `orchestration/reports/P1-T04-build.md` | this section |
+
+## Findings and fixes
+
+| Finding | Fix | Tests (24 = `24_security_r2`) |
+|---|---|---|
+| H-1 (High): HR sets `manager_id` under its own report and gains line reach | `guard_people`: below the top, only the manager of an employee, sales executive or talent changes, never one's own; the new manager must hold a managing post (founder, BH, DMH, OH, Head of Sales, TL) and must not be the caller or below the caller. The AM is not a managing post (decision 2). | 24 #3 to #15; 10_org and 12_catalogue M-R2-1 |
+| H-2 (High): `can_see_record` is row-level, so files, alerts and reviews leak hidden content | `private.can_read_record_content`: each mapped table's select rule by hand, plus the accessor for the 10 types with hidden columns; `can_see_record` is its definer alias. Content = the row plus its hidden columns (decision 1). | 24 #16 to #50; 03_policy_shape_t04 #3, #4, #20 to #23 |
+| QA D-1 (Medium): HR reads records attached to a daily update | the same flaw as H-2, same fix. Confirmed covered: 24 #16 (review note), #18 (attachment), #22 and #23 (alert and its events), #24 (rpc), #32 (content check), all with HR = 0 | 24 #16, #18, #22 to #24, #32 |
+| 'person' (coordinator's change to H-2) | `v := my_role() = 'hr' and the person exists`: the readers of `people_private`'s content, not `can_see_person` | 24 #43, #83 to #85; 23_platform #13 |
+| M-1 (Medium): a Team Lead picks who approves its own request (peer delegation) | `can_decide_request_of(person)`: the decider's normal rule, and never through a delegation from that person (literal reading, decision 2) | 24 #51 to #57 |
+| M-2 (Medium): the assignee approves their own work; self-review; handoffs accepted by the requester | `can_write_task`: the assignee cannot approve, cannot close unless approved, cannot set `first_pass` or `approved_at`. `can_review`: six record types with a review flow, never the subject. `can_write_handoff`: filed as requested; accepted only by the receiving side. These are the policy parts. The column parts (`due_at`, and `daily_updates.submitted_at` and `is_late`) go to P1-T04b (LOG.md line 96). | 24 #58 to #69 |
+| L-3 (Low): handoffs filed in someone else's name | `requested_by` = the caller on insert, frozen on update | 24 #70 to #72 |
+| M-3 (Medium): the subject rewrites a submitted review; HR writes its own review | review policies plus `guard_performance_reviews`: after submission only the reviewer changes score and status, the subject only acknowledges; nobody reviews themself; HR does not read or write its own | 24 #39, #40, #73 to #82, #114; 20_management PR2 |
+| QA D-2 (Medium): Finance cannot import; roles outside §3 can | docs/04 §3 "Integrations, imports, sync runs": read by the Founder and the BH (R), the Portal Admin and the uploader; upload by the Portal Admin (any sheet), Finance ("import billing": `invoices`, `payments`) and HR ("import people": `people`, `people_private`); the sheet rule holds on update too. **HR: see "For the coordinator".** | 24 #86 to #92; 23_platform #22 to #24 |
+| QA D-3 (Low): handoffs filed by roles without Tasks write | the insert branch of `can_write_handoff` needs a Tasks-and-projects writer per §3 (BH RW, DMH S W, OH S W, AM S W, TL S W, Employee O W), inside the existing department rules. Not the Founder (R), the Head of Sales (S), the Sales executive or Sales Ops (O), HR, Talent, Finance or the Portal Admin. | 24 #93 |
+| QA D-4 (Low): the Founder decides every leave and access request | `can_decide_request_of`: the Founder decides only as the person's direct manager, or as the manager of the person's Team Lead (the Q-19 cover chain). The BH and DMH are unchanged. HR requests were already HR-only. | 24 #94 to #101; 21_people #26 to #28; 22_collab #42 |
+| QA D-5 (Low): the Head of Sales cannot read Sales KPI targets | `can_see_kpi_scope`: a DMH, OH or Head of Sales reads the department scope of a department it leads (`lead_person_id`). Targets and measurements; editing unchanged; the team_lead-only parts of P1-T03 H2 elsewhere untouched. | 24 #102 to #105 |
+| QA D-6 (Low): the Portal Admin cannot change the integration alert rules | `can_edit_alert_rule(code)`: the Founder and the BH any rule, the Portal Admin the three in `private.integration_alert_rules()`. `guard_alert_rules`: below the top, only `enabled` and `params` (the thresholds) change. | 24 #106 to #113; 03_policy_shape_t04 #2, #25, #26; 02_policy_shape #14 |
+| QA D-7 (Low): 02b outside the write paths | accepted after the fact (decision 10); nothing to change | none |
+
+## Control runs
+
+**Round 1 code** (the round 2 builder's run, `run/control_round1_24.out` in its scratch folder, test 24 as it then stood): plan 62, ok 16, not ok 46. The 16 that passed are the setup checks (#1 to #3) and the 13 controls; every other assertion failed.
+
+I did not run the current test 24 against round 1 code; the snapshot control below covers my additions.
+
+**Snapshot of the round 2 builder's code, before my changes** (a copy of `supabase/` taken before I edited anything; `supabase db reset --workdir <snapshot>`, then the worktree tests through psql with the pgTAP prelude; test 24 then had 113 assertions, and #114 came later). 20:26:36 to 20:30:30Z:
+
+```
+24_security_r2: plan 1..113 ok 90 not_ok 23 errors 0
+21_people: plan 1..83 ok 80 not_ok 3 errors 0
+22_collab: plan 1..52 ok 51 not_ok 1 errors 0
+23_platform: plan 1..49 ok 45 not_ok 4 errors 0
+20_management: plan 1..30 ok 30 not_ok 0 errors 0
+15_work: plan 1..78 ok 78 not_ok 0 errors 0
+03_policy_shape_t04: plan 1..42 ok 40 not_ok 2 errors 0
+02_policy_shape: plan 1..16 ok 15 not_ok 1 errors 0
+```
+
+Every failure is one of mine, and every one of mine that is not a control fails:
+- 24: #43, #83 to #85 ('person'); #86 to #90, #92 (D-2); #93 (D-3); #94, #96, #101 (D-4); #102, #103 (D-5); #106, #108 to #112 (D-6); and #47, the coverage count, which was a wrong hand estimate (see below). The controls #91, #95, #97 to #100, #104, #105, #107, #113 pass on the snapshot, as they should.
+- 21_people #26 to #28 and 22_collab #42 (D-4); 23_platform #13 ('person'), #22 to #24 (D-2); 03_policy_shape_t04 #2 (helper count 79) and #25 (`guard_alert_rules`); 02_policy_shape #14 (the guard list).
+- The H-1 to M-3 assertions (24 #3 to #82 but #43 and #47) all pass on the snapshot: the round 2 builder's fixes hold.
+
+Some of the real values on the snapshot, for the record: Finance got 42501 on `invoices.csv` while the AM, the TL, Sales Ops and HR got 1 (#86); the Founder approved the Employee's leave (#94) and access request (#96); the Head of Sales read 0 sales targets (#102); the Portal Admin changed 0 alert rules (#108).
+
+## Full suite
+
+**Run f1** (20:30:37Z reset from the worktree, 20:31:21Z `supabase test db`): one failure, 24 #47.
+
+```
+# Failed test 47: "parity coverage: 28 of the 53 mapped tables hold rows (seed and fixtures); the other 25 are empty in the seed"
+#         have: 39
+#         want: 25
+# Looks like you failed 1 test of 113
+Files=29, Tests=3876, 549 wallclock secs ( 1.03 usr  0.20 sys +  0.72 cusr  0.97 csys =  2.92 CPU)
+Result: FAIL
+```
+
+I counted the rows (below), corrected #47 to 39, and ran again.
+
+**Run f2** (20:59:57Z `supabase db reset` from the worktree: 22 migrations applied, "Finished supabase db reset on branch p1-t04.", exit 0; then `supabase test db` at 21:00:54Z):
+
+```
+/Users/ADMIN/Downloads/admin_panel-p1-t04/supabase/tests/rls/24_security_r2.test.sql ........ ok
+...
+All tests successful.
+Files=29, Tests=3876, 350 wallclock secs ( 1.02 usr  0.24 sys +  0.74 cusr  1.09 csys =  3.09 CPU)
+Result: PASS
+```
+
+**Run f3, the final run.** The mutation check found a gap (R10, below), so I added 24 #114 and ran again: `supabase db reset` from the worktree at 21:41:27Z (22 migrations, exit 0), then `supabase test db` at 21:42:11Z.
+
+```
+/Users/ADMIN/Downloads/admin_panel-p1-t04/supabase/tests/rls/24_security_r2.test.sql ........ ok
+All tests successful.
+Files=29, Tests=3877, 183 wallclock secs ( 0.63 usr  0.16 sys +  0.57 cusr  0.68 csys =  2.04 CPU)
+Result: PASS
+```
+
+All 29 files pass. The round 1 total was 3702. Round 2 adds 175:
+- 114 in 24_security_r2;
+- 6 in 03_policy_shape_t04;
+- 55 in `triggers/audit_hardening.test.sql`, from the P1-T05b merge.
+
+The P1-T04 files now hold 583 assertions:
+- 03_policy_shape_t04: 42;
+- 15_work to 23_platform: 427 (78, 78, 13, 22, 22, 30, 83, 52 and 49, the round 1 counts);
+- 24_security_r2: 114.
+
+## Changed expectations, old against new
+
+| Test | Old | New | Reason |
+|---|---|---|---|
+| 10_org M-R2-1 (QA C15) | `1 42501 0` | `42501 42501 0` | H-1: HR can no longer put the TL under Talent (approved, decision 3) |
+| 10_org M-R2-1 (security A4b) | `1 42501 0` | `42501 42501 0` | H-1 (approved) |
+| 12_catalogue M-R2-1 (QA C15) | `1 42501 0` | `42501 42501 0` | H-1 (approved) |
+| 02_policy_shape #14, the guard triggers | 4 guards | + `performance_reviews.guard_performance_reviews` (M-3, approved) and + `alert_rules.guard_alert_rules` (D-6, **mine, please confirm**: same P1-T03 file, same kind of change) | new guards |
+| 03_policy_shape_t04 #2 | 77 helpers | 79 | `can_decide_request_of` (M-1), `can_edit_alert_rule` (D-6) |
+| 03_policy_shape_t04 #3, #4 | `can_see_record` security invoker on purpose | every helper definer, `can_see_record` included; `private.can_read_record_content` definer and not executable by anon or authenticated | H-2 |
+| 03_policy_shape_t04 #20 | the no-recursion check read `can_see_record` | it reads `private.can_read_record_content` | H-2 |
+| 03_policy_shape_t04, plan | 36 | 42: + 3 H-2 content checks (#21 to #23), + the two guard pins (#24, #25), + the guard function check (#26) | M-3, D-6, H-2 |
+| 20_management PR2 submitted, to acknowledged | HR `1` | HR `42501` | M-3: after submission only the reviewer, and the subject's acknowledgement |
+| 20_management PR2, back to draft | HR `1` | HR `42501` | M-3 |
+| 21_people #26, LR1 to approved | `1 1 1 0 0 0 0 0 1 42501 1 0 0 0` | `42501 1 1 0 0 0 0 0 1 42501 1 0 0 0` | D-4: the Founder is not the Employee's manager or its TL's manager |
+| 21_people #27, LR1 to cancelled | `1 1 1 0 0 0 0 0 1 1 1 0 0 0` | `42501 1 1 0 0 0 0 0 1 1 1 0 0 0` | D-4 ("otherwise the Founder only reads") |
+| 21_people #28, HR's own LR3 | `1 1 0 0 0 0 0 0 0 0 42501 0 0 0` | `42501 1 0 0 0 0 0 0 0 0 42501 0 0 0` | D-4: HR reports to the BH, not the Founder |
+| 22_collab #42, AR1 | `1 1 1 0 0 0 0 0 1 0 0 0 0 0` | `0 1 1 0 0 0 0 0 1 0 0 0 0 0` | D-4. 0, not 42501: the access request update's USING clause already calls `can_decide_request_of`; the leave USING clause does not, so there the Founder reaches the row and the check refuses (42501) |
+| 23_platform #13, attachments | `2 2 1 0 1 0 0 1 1 1 1 0 0 0` | `1 1 1 0 0 0 0 1 1 1 1 0 0 0` | 'person': AT2, on the Head of Sales's person record, is now HR only (the Founder, the BH and the Head of Sales lose it) |
+| 23_platform #22, imports read | `2 0 0 0 0 0 0 1 0 0 1 0 0 2` | `2 2 0 0 0 0 0 1 0 0 1 0 0 2` | D-2: the BH reads (§3 R) |
+| 23_platform #23, `tasks.csv` in one's own name | `42501 ×6, 1 1 1, 42501, 1, 42501 42501, 1` | `42501 ×13, 1` | D-2: `tasks.csv` is neither billing nor people, so only the Portal Admin |
+| 23_platform #24, `tasks.csv` naming HR | round 1 `42501 ×10, 1, 42501 ×3` ("only HR"); LOG.md line 92 approved the own-name result after P1-T05b | `42501 ×13, 1` | see "The imports in HR's name vector" |
+| 24 #43, 'person' content | `1 1 1 0 0 0 0 0 1 1 1 0 0 0` (the round 2 builder's `can_see_person`) | HR only | the coordinator's 'person' decision |
+| 24 #47, parity coverage | 25 empty of 53 | 39 empty of 53 | real data, see below |
+
+### The imports "in HR's name" vector (decision 11)
+
+Since P1-T05b, `_stamp_actor` sets `created_by` to the caller before RLS checks the row, so an insert that names HR is stored in the caller's own name. The result is therefore the own-name result for `tasks.csv`, which under D-2 is the Portal Admin only. The assertion now also checks the stored value (`returning created_by`, then `where created_by = current_person_id()`), so the Portal Admin's 1 shows the row was stored in the Portal Admin's name, never HR's. Recomputed: `42501` for 13 users, `1` for the Portal Admin. Real run f1: 23_platform passed, #24 included.
+
+### Hand estimates corrected from real data
+
+- **24 #47, parity coverage.** The round 2 builder wrote "28 of the 53 mapped tables hold rows; the other 25 are empty". Real counts after a reset from the worktree (`select count(*)` on each mapped table): the seed fills 3 (`brands` 6, `opportunities` 8, `tasks` 40); the file's own fixtures fill 11 more (`daily_updates`, `hr_requests`, `joiner_setups`, `work_sheets`, `requisitions`, `candidates`, `access_requests`, `leave_requests`, `handoffs`, `meetings`, `performance_reviews`). So 14 hold rows and 39 are empty, and the run said `have: 39, want: 25`. I changed the expectation to 39. For the 39 empty tables only the shape checks (03_policy_shape_t04 #21 to #23) hold the branch, not the row-by-row parity. That is weaker, and a P1-T04b or QA fixture would close it.
+- No matrix value was wrong. Apart from #47, the first full run passed every assertion.
+
+## Mutation check (round 2)
+
+**Method**, as in round 1:
+- Each mutation is SQL inserted right after `begin;` in a copy of a test file, so it rolls back with the test. `make_mut_r2b.py` holds the round 2 builder's 13 prepared mutations (R1 to R12, with R2 in two forms) and my 8 (R13 to R20).
+- Each copy creates pgTAP in the same transaction and runs through psql under the lock. The database was reset from the worktree at the start of each lock period.
+- **Trimmed copies of test 24.** A full copy of 24 took 250 s through psql, and 21 of them would have held the shared lock for over 80 minutes. So, apart from the full R0 baseline, each mutated copy of 24 keeps the setup (harness and fixtures, lines 1 to 284) plus only the sections that hold the mutated rule, with `plan(113)` replaced by `no_plan()`. The sections do not depend on each other (H-1 puts the seed line back before H-2 starts). A trimmed baseline of the later sections passed in full, and every mutated run had zero SQL errors.
+- Trimmed numbers are given below in the full file's numbering: the H-2 sections are #16 to #50, M-1 #51 to #57, M-2 #58 to #69, L-3 #70 to #72, M-3 #73 to #82, the finisher's part #83 to #114.
+- Tools, all in my scratch folder `p1t04/fin/mut/`: `make_mut_r2b.py`, `trim24.py`, `run_mutphase.sh`.
+
+Baselines (no mutation), 21:07Z to 21:12Z, and 21:30Z:
+
+```
+R0_baseline__10_org.test: plan 1..98 | ok 98 | not ok 0 | errors 0 | 4s
+R0_baseline__15_work.test: plan 1..78 | ok 78 | not ok 0 | errors 0 | 35s
+R0_baseline__20_management.test: plan 1..30 | ok 30 | not ok 0 | errors 0 | 3s
+R0_baseline__21_people.test: plan 1..83 | ok 83 | not ok 0 | errors 0 | 6s
+R0_baseline__22_collab.test: plan 1..52 | ok 52 | not ok 0 | errors 0 | 5s
+R0_baseline__23_platform.test: plan 1..49 | ok 49 | not ok 0 | errors 0 | 27s
+R0_baseline__24_security_r2.test: plan 1..113 | ok 113 | not ok 0 | errors 0 | 250s
+R0t_baseline_trimmed__24t_M1+M2+L3+M3+FIN: plan 1..65 | ok 65 | not ok 0 | errors 0 | 2s
+```
+
+Mutations, 21:30Z to 21:40Z (test 24 at 113 assertions):
+
+```
+R1_H1_manager_id__10_org.test: plan 1..98 | ok 96 | not ok 2 | errors 0 | 3s
+R1_H1_manager_id__24t_H1: plan 1..15 | ok 6 | not ok 9 | errors 0 | 2s
+R2a_H2_daily_update_row_only__24t_H2a+H2b: plan 1..37 | ok 28 | not ok 9 | errors 0 | 246s
+R2b_H2_rls_based_check__22_collab.test: plan 1..52 | ok 50 | not ok 2 | errors 0 | 3s
+R2b_H2_rls_based_check__24t_H2a+H2b: plan 1..37 | ok 8 | not ok 29 | errors 0 | 23s
+R3_M1_delegate_decides__24t_M1: plan 1..9 | ok 6 | not ok 3 | errors 0 | 1s
+R4_M1_tl_decides_post_holders__24t_M1: plan 1..9 | ok 8 | not ok 1 | errors 0 | 0s
+R5_M2_assignee_outcome__24t_M2: plan 1..14 | ok 10 | not ok 4 | errors 0 | 1s
+R6_M2_review_role_only__15_work.test: plan 1..78 | ok 78 | not ok 0 | errors 0 | 11s
+R6_M2_review_role_only__24t_M2: plan 1..14 | ok 11 | not ok 3 | errors 0 | 1s
+R7_M2_handoff_accept_any_writer__15_work.test: plan 1..78 | ok 78 | not ok 0 | errors 0 | 11s
+R7_M2_handoff_accept_any_writer__24t_M2: plan 1..14 | ok 13 | not ok 1 | errors 0 | 2s
+R8_L3_handoff_requester_free__15_work.test: plan 1..78 | ok 78 | not ok 0 | errors 0 | 11s
+R8_L3_handoff_requester_free__24t_L3: plan 1..5 | ok 3 | not ok 2 | errors 0 | 1s
+R9_M3_no_column_guard__20_management.test: plan 1..30 | ok 28 | not ok 2 | errors 0 | 2s
+R9_M3_no_column_guard__24t_M3: plan 1..12 | ok 8 | not ok 4 | errors 0 | 1s
+R10_M3_hr_writes_own_review__20_management.test: plan 1..30 | ok 30 | not ok 0 | errors 0 | 1s
+R10_M3_hr_writes_own_review__24t_M3: plan 1..12 | ok 12 | not ok 0 | errors 0 | 1s
+R11_M3_reads_own_draft__20_management.test: plan 1..30 | ok 29 | not ok 1 | errors 0 | 1s
+R11_M3_reads_own_draft__24t_M3: plan 1..12 | ok 11 | not ok 1 | errors 0 | 1s
+R12_M3_insert_own_review__20_management.test: plan 1..30 | ok 30 | not ok 0 | errors 0 | 2s
+R12_M3_insert_own_review__24t_M3: plan 1..12 | ok 10 | not ok 2 | errors 0 | 1s
+R13_D2_imports_any_sheet__23_platform.test: plan 1..49 | ok 47 | not ok 2 | errors 0 | 5s
+R13_D2_imports_any_sheet__24t_FIN: plan 1..33 | ok 29 | not ok 4 | errors 0 | 2s
+R14_D2_imports_update_sheet_free__24t_FIN: plan 1..33 | ok 32 | not ok 1 | errors 0 | 2s
+R15_D3_handoff_any_role__15_work.test: plan 1..78 | ok 78 | not ok 0 | errors 0 | 12s
+R15_D3_handoff_any_role__24t_FIN: plan 1..33 | ok 32 | not ok 1 | errors 0 | 1s
+R16_D4_founder_decides_all__21_people.test: plan 1..83 | ok 80 | not ok 3 | errors 0 | 2s
+R16_D4_founder_decides_all__22_collab.test: plan 1..52 | ok 51 | not ok 1 | errors 0 | 2s
+R16_D4_founder_decides_all__24t_FIN: plan 1..33 | ok 30 | not ok 3 | errors 0 | 2s
+R17_D5_led_department_any_role__20_management.test: plan 1..30 | ok 30 | not ok 0 | errors 0 | 2s
+R17_D5_led_department_any_role__24t_FIN: plan 1..33 | ok 32 | not ok 1 | errors 0 | 2s
+R18_D6_admin_every_rule__22_collab.test: plan 1..52 | ok 51 | not ok 1 | errors 0 | 3s
+R18_D6_admin_every_rule__24t_FIN: plan 1..33 | ok 31 | not ok 2 | errors 0 | 2s
+R19_D6_no_alert_rule_guard__24t_FIN: plan 1..33 | ok 30 | not ok 3 | errors 0 | 2s
+R20_person_as_can_see_person__23_platform.test: plan 1..49 | ok 48 | not ok 1 | errors 0 | 6s
+R20_person_as_can_see_person__24t_H2b+FIN: plan 1..53 | ok 49 | not ok 4 | errors 0 | 171s
+```
+
+**R10 was not caught.** Its loosened rule lets HR write any review, its own included. Two other layers mask it for every vector the suite had: the select rule hides HR's own draft from HR (so its update reaches 0 rows), and `guard_performance_reviews` refuses the subject everything after submission except the acknowledgement. One part of HR's write rule has no second layer: "nobody is the reviewer of their own review" on update (#79 tests it on insert only). I added **24 #114**, an update matrix that sets `reviewer_id = person_id` on the Employee's draft PE1. Expected and real: `0 0 0 0 0 0 0 0 42501 0 42501 0 0 0`. Rerun at 21:40Z, against a trimmed copy with M-3 and the finisher's part:
+
+```
+R0t_baseline_trimmed__24t_M3+FIN: plan 1..44 | ok 44 | not ok 0 | errors 0
+R10_M3_hr_writes_own_review__24t_M3+FIN: plan 1..44 | ok 43 | not ok 1 | errors 0
+ not ok 44 - M-3: nobody makes the subject the reviewer of their own review on update (HR and the TL refused)
+ #         have: founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0
+ #         want: founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0
+```
+
+| # | Finding | Rule loosened | Caught by (24 in full numbering) |
+|---|---|---|---|
+| R1 | H-1 | `guard_people` back to round 1's manager rule | 24 #4 to #8, #11 to #14; 10_org M-R2-1 (both) |
+| R2a | H-2 | daily update checked by its row (HR passes), not its content | 24 #16, #18, #22, #23, #24, #29, #32, #49, #50 |
+| R2b | H-2 | an RLS-based check (round 1's form), which answers true as postgres with the claims switched | 24 #16 to #30, #32 to #43, #49, #50 (29); 22_collab alerts, alert_events |
+| R3 | M-1 | a delegate decides the delegator's requests | 24 #53, #54, #56 |
+| R4 | M-1 | the TL decides access requests of post holders | 24 #57 |
+| R5 | M-2 | the assignee sets the outcome | 24 #58 to #61 |
+| R6 | M-2 | `can_review` by role only (round 1) | 24 #63, #65, #66 (not 15_work) |
+| R7 | M-2 | handoffs accepted by any writer | 24 #67 (not 15_work) |
+| R8 | L-3 | `requested_by` free | 24 #70, #71 (not 15_work) |
+| R9 | M-3 | `guard_performance_reviews` dropped | 24 #73, #74, #80, #82; 20_management PR2 (2) |
+| R10 | M-3 | HR writes any review, its own included | **24 #114 (new)**; nothing before it |
+| R11 | M-3 | HR reads its own draft | 24 #76; 20_management #21 |
+| R12 | M-3 | insert check `my_role() = 'hr'` only | 24 #78, #79 (not 20_management) |
+| R13 | D-2 | imports insert: Portal Admin, Finance or HR, any sheet | 24 #86 to #89; 23_platform #23, #24 |
+| R14 | D-2 | imports update without the sheet rule | 24 #90 |
+| R15 | D-3 | handoffs filed by any role inside the department rules | 24 #93 (not 15_work) |
+| R16 | D-4 | the Founder decides every request again | 24 #94, #96, #101; 21_people #26 to #28; 22_collab #42 |
+| R17 | D-5 | a led department's KPIs for any role | 24 #104 (Finance, which leads finance, then reads its targets) |
+| R18 | D-6 | the Portal Admin edits every alert rule | 24 #107, #108; 22_collab alert_rules update |
+| R19 | D-6 | `guard_alert_rules` dropped (inside the rolled-back test transaction) | 24 #110 to #112 |
+| R20 | 'person' | 'person' back to `can_see_person` | 24 #43, #83 to #85; 23_platform #13 |
+
+All 21 mutations are caught, R10 only since #114. Each mutated file ran with zero SQL errors.
+
+## Types, spec, web
+
+- `supabase gen types typescript --local > web/src/types/database.ts` (under the lock, stderr kept apart). Exit 0. stderr: "Warning: --local isn't needed (local is the default) and will be removed in v4", then "Generated TypeScript is unformatted. Format it with: npx oxfmt". Raw output kept, as in round 1 (`.prettierignore` lists the file). `git diff --stat`: `1 file changed, 8 insertions(+), 2 deletions(-)`.
+- `python spec/spec.py`: `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests`. Then `git diff --exit-code --stat -- spec docs/*.generated.md templates supabase/seed/reference.sql supabase/tests/schema`: no output, exit 0.
+- In `web/`: `pnpm install --offline --frozen-lockfile` ("Done in 814ms using pnpm v12.30.1"). Then `pnpm lint` exit 0; `pnpm typecheck` exit 0 ("Types generated successfully", tsc clean); `pnpm test` exit 0, "Tests  411 passed (411)".
+
+## For the coordinator
+
+1. **D-2 and HR (possible conflict, my call).** The decision said "the Portal Admin any sheet; Finance the billing sheets only; nobody else", and also "check §3's exact wording for every role and implement exactly that". docs/04 §3 gives HR "import people". I followed §3: HR may upload `people.csv` and `people_private.csv`. If "nobody else" was meant, drop the HR branch in `imports_insert` and `imports_update` (one line each, `03_rls_platform.sql`), and change 24 #88 to the Portal Admin only. 23_platform #22 (HR reads its own IM1, sheet `people`) holds either way. #25 (HR cancels its own IM1, today `1` for HR) would turn to 42501 for HR, because the update check repeats the upload rule.
+2. **Which sheets are "billing" and "people"** is my reading: billing = `invoices`, `payments`; people = `people`, `people_private`. Not included: `people_costs` (Finance's table in docs/04 §1, but a cost, not billing), `contracts`, `holidays`, `delegations`, `departments`. These stay Portal Admin only.
+3. **D-4, 42501 against 0.** Both refuse the Founder, in two different ways. On leave the Founder gets 42501: the leave update USING clause (`person_id = me or HR or can_manage_person(person_id)`) still lets the Founder reach the row, and the WITH CHECK, which calls `can_decide_request_of`, refuses it. On access requests the Founder gets 0 rows, because that USING clause already calls `can_decide_request_of`. I left the leave policies as the round 2 builder wrote them. If you want 0 on leave too, add `can_decide_request_of` to the leave USING clause (it is a narrowing).
+4. **D-3 and the DMH.** The DMH is a writer (S W) but has no home department in the seed, so 24 #93 shows 0 for the DMH (no row to insert), not a positive result. The R15 mutation is still caught.
+5. **The 02_policy_shape guard list** gains `guard_alert_rules` (D-6), beside the approved `guard_performance_reviews`. Please confirm, as it is a P1-T03 file.
+6. **'person' consequence.** Alerts and threads on a person record now reach others only through the record owner path, not through `can_see_person`.
+7. **M-2 residuals.** These stay with P1-T04b, as LOG.md lines 96 and 103 say: reassign, then approve; and the column parts, which are `due_at` and the assignee's self-certified `daily_updates.submitted_at` and `is_late`.
+8. **LOG.md**: I did not add the entry.
+
+## Not done
+
+- I did not rerun the current test 24 against round 1 code. The controls are the round 2 builder's run (62 assertions) and my snapshot control. The control for #114 is the R10 mutation, which puts back the round 1 form of HR's write rule.
+- The mutated copies of test 24 are trimmed, apart from the full baseline (see "Mutation check (round 2)").
+- The parity check (24 #49, #50) compares row by row only for the 14 mapped tables that hold rows here. For the other 39, only the shape checks hold the branch.
+- I did not run e2e (`pnpm e2e`); this task changes no UI.
+- I did not add the LOG.md entry, and I committed nothing.

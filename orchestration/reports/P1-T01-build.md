@@ -235,3 +235,11 @@ e2e: not run (no UI change).
    - no opportunity is at sow or onboarding, so the "SOW signed" gate cannot be hit.
 
    If a later trigger adds a rule on insert, that task must keep `supabase db reset` clean by adjusting `seed.sql`.
+
+---
+
+## Architect note (after QA)
+
+- `web/src/types/database.ts` is committed as the raw `supabase gen types` output, not Prettier-formatted as written above: the architect added it to `web/.prettierignore` so regenerations never leave a diff (commit b43dfba).
+- The task was committed by the architect in b43dfba; "nothing committed" above describes the state when the builder finished.
+- The web test counts quoted above include another builder's files; QA measured this task alone (see P1-T01-qa.md).

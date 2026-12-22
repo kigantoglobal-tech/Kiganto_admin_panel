@@ -1,0 +1,4358 @@
+
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[]
+
+export type Database = {
+  
+  "graphql_public": {
+          Tables: {
+            [_ in never]: never
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "graphql":
+{ Args: { "extensions"?: Json,"operationName"?: string,"query"?: string,"variables"?: Json }; Returns: Json
+                           }
+          }
+          Enums: {
+            [_ in never]: never
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        },"public": {
+          Tables: {
+            "access_grants": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"expires_at": string | null,"granted_by": string | null,"id": string,"person_id": string,"reason": string | null,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"granted_by"?: string | null,"id"?: string,"person_id": string,"reason"?: string | null,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"granted_by"?: string | null,"id"?: string,"person_id"?: string,"reason"?: string | null,"scope_id"?: string,"scope_type"?: Database["public"]['Enums']["scope_type"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "access_grants_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "access_grants_granted_by_fkey"
+      columns: ["granted_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "access_grants_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "access_grants_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"access_requests": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"decided_at": string | null,"decider_id": string | null,"decision_note": string | null,"id": string,"person_id": string,"reason": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"status": Database["public"]['Enums']["access_status"] | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decider_id"?: string | null,"decision_note"?: string | null,"id"?: string,"person_id": string,"reason": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"status"?: Database["public"]['Enums']["access_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decider_id"?: string | null,"decision_note"?: string | null,"id"?: string,"person_id"?: string,"reason"?: string,"scope_id"?: string,"scope_type"?: Database["public"]['Enums']["scope_type"],"status"?: Database["public"]['Enums']["access_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "access_requests_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "access_requests_decider_id_fkey"
+      columns: ["decider_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "access_requests_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "access_requests_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ad_accounts": {
+                  Row: {
+                    "brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"cpa_target": number | null,"cpl_target": number | null,"created_at": string,"created_by": string | null,"currency": string | null,"daily_cap": number | null,"external_id": string,"id": string,"last_error": string | null,"last_synced_at": string | null,"monthly_budget": number | null,"name": string | null,"objective": Database["public"]['Enums']["ad_objective"] | null,"owner_id": string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor": number | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id": string,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id"?: string,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform"?: Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ad_accounts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_accounts_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_accounts_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_accounts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ad_campaigns": {
+                  Row: {
+                    "ad_account_id": string,"created_at": string,"created_by": string | null,"daily_budget": number | null,"external_id": string,"id": string,"launched_on": string | null,"name": string | null,"objective": string | null,"planned_launch_on": string | null,"priority": boolean | null,"status": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_id": string,"created_at"?: string,"created_by"?: string | null,"daily_budget"?: number | null,"external_id": string,"id"?: string,"launched_on"?: string | null,"name"?: string | null,"objective"?: string | null,"planned_launch_on"?: string | null,"priority"?: boolean | null,"status"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "ad_account_id"?: string,"created_at"?: string,"created_by"?: string | null,"daily_budget"?: number | null,"external_id"?: string,"id"?: string,"launched_on"?: string | null,"name"?: string | null,"objective"?: string | null,"planned_launch_on"?: string | null,"priority"?: boolean | null,"status"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ad_campaigns_ad_account_id_fkey"
+      columns: ["ad_account_id"]
+isOneToOne: false
+      referencedRelation: "ad_accounts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_campaigns_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_campaigns_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ad_change_log": {
+                  Row: {
+                    "ad_account_id": string,"at": string,"campaign_id": string | null,"change": string,"changed_by": string | null,"created_at": string,"created_by": string | null,"id": string,"reason": string,"result": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_id": string,"at"?: string,"campaign_id"?: string | null,"change": string,"changed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"reason": string,"result"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "ad_account_id"?: string,"at"?: string,"campaign_id"?: string | null,"change"?: string,"changed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"reason"?: string,"result"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ad_change_log_ad_account_id_fkey"
+      columns: ["ad_account_id"]
+isOneToOne: false
+      referencedRelation: "ad_accounts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_change_log_campaign_id_fkey"
+      columns: ["campaign_id"]
+isOneToOne: false
+      referencedRelation: "ad_campaigns"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_change_log_changed_by_fkey"
+      columns: ["changed_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_change_log_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_change_log_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ad_creatives": {
+                  Row: {
+                    "ad_account_id": string,"created_at": string,"created_by": string | null,"ctr_28d": number | null,"ctr_change_pct": number | null,"external_ad_id": string,"fatigued": boolean | null,"format": Database["public"]['Enums']["creative_format"] | null,"frequency_7d": number | null,"id": string,"name": string | null,"results_28d": number | null,"spend_28d": number | null,"status": string | null,"studio_item_id": string | null,"thumbnail_url": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_id": string,"created_at"?: string,"created_by"?: string | null,"ctr_28d"?: number | null,"ctr_change_pct"?: number | null,"external_ad_id": string,"fatigued"?: boolean | null,"format"?: Database["public"]['Enums']["creative_format"] | null,"frequency_7d"?: number | null,"id"?: string,"name"?: string | null,"results_28d"?: number | null,"spend_28d"?: number | null,"status"?: string | null,"studio_item_id"?: string | null,"thumbnail_url"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "ad_account_id"?: string,"created_at"?: string,"created_by"?: string | null,"ctr_28d"?: number | null,"ctr_change_pct"?: number | null,"external_ad_id"?: string,"fatigued"?: boolean | null,"format"?: Database["public"]['Enums']["creative_format"] | null,"frequency_7d"?: number | null,"id"?: string,"name"?: string | null,"results_28d"?: number | null,"spend_28d"?: number | null,"status"?: string | null,"studio_item_id"?: string | null,"thumbnail_url"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ad_creatives_ad_account_id_fkey"
+      columns: ["ad_account_id"]
+isOneToOne: false
+      referencedRelation: "ad_accounts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_creatives_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_creatives_studio_item_id_fkey"
+      columns: ["studio_item_id"]
+isOneToOne: false
+      referencedRelation: "studio_items"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_creatives_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ad_metrics_daily": {
+                  Row: {
+                    "ad_account_id": string,"campaign_id": string | null,"clicks": number | null,"date": string,"frequency": number | null,"id": number,"impressions": number | null,"leads": number | null,"purchases": number | null,"qualified_leads": number | null,"results": number | null,"revenue": number | null,"spend": number | null,"synced_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_id": string,"campaign_id"?: string | null,"clicks"?: number | null,"date": string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"spend"?: number | null,"synced_at"?: string | null
+                  }
+                  Update: {
+                    "ad_account_id"?: string,"campaign_id"?: string | null,"clicks"?: number | null,"date"?: string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"spend"?: number | null,"synced_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ad_metrics_daily_ad_account_id_fkey"
+      columns: ["ad_account_id"]
+isOneToOne: false
+      referencedRelation: "ad_accounts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "ad_metrics_daily_campaign_id_fkey"
+      columns: ["campaign_id"]
+isOneToOne: false
+      referencedRelation: "ad_campaigns"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"ad_spend_intraday": {
+                  Row: {
+                    "ad_account_id": string,"captured_at": string,"spend_today": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_id": string,"captured_at": string,"spend_today": number
+                  }
+                  Update: {
+                    "ad_account_id"?: string,"captured_at"?: string,"spend_today"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "ad_spend_intraday_ad_account_id_fkey"
+      columns: ["ad_account_id"]
+isOneToOne: false
+      referencedRelation: "ad_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"alert_events": {
+                  Row: {
+                    "actor_id": string | null,"alert_id": string,"at": string,"created_at": string,"created_by": string | null,"id": string,"kind": string,"note": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"alert_id": string,"at"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": string,"note"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"alert_id"?: string,"at"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: string,"note"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "alert_events_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alert_events_alert_id_fkey"
+      columns: ["alert_id"]
+isOneToOne: false
+      referencedRelation: "alerts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alert_events_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alert_events_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"alert_rules": {
+                  Row: {
+                    "code": string,"enabled": boolean | null,"escalation": Json | null,"manual_resolve": boolean | null,"name": string,"params": Json | null,"schedule": string,"severity": Database["public"]['Enums']["severity"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"enabled"?: boolean | null,"escalation"?: Json | null,"manual_resolve"?: boolean | null,"name": string,"params"?: Json | null,"schedule": string,"severity": Database["public"]['Enums']["severity"]
+                  }
+                  Update: {
+                    "code"?: string,"enabled"?: boolean | null,"escalation"?: Json | null,"manual_resolve"?: boolean | null,"name"?: string,"params"?: Json | null,"schedule"?: string,"severity"?: Database["public"]['Enums']["severity"]
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"alerts": {
+                  Row: {
+                    "ack_note": string | null,"acknowledged_at": string | null,"acknowledged_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"dedupe_key": string,"department_id": string | null,"detail": string,"escalated_at": string | null,"escalation_level": number | null,"first_seen_at": string,"id": string,"last_seen_at": string,"link_path": string,"link_query": string | null,"owner_id": string,"record_id": string | null,"record_type": string,"resolution_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"rule_code": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until": string | null,"state": Database["public"]['Enums']["alert_state"],"task_id": string | null,"title": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key": string,"department_id"?: string | null,"detail": string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path": string,"link_query"?: string | null,"owner_id": string,"record_id"?: string | null,"record_type": string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key"?: string,"department_id"?: string | null,"detail"?: string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path"?: string,"link_query"?: string | null,"owner_id"?: string,"record_id"?: string | null,"record_type"?: string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code"?: string,"severity"?: Database["public"]['Enums']["severity"],"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "alerts_acknowledged_by_fkey"
+      columns: ["acknowledged_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alerts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alerts_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alerts_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alerts_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alerts_resolved_by_fkey"
+      columns: ["resolved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alerts_rule_code_fkey"
+      columns: ["rule_code"]
+isOneToOne: false
+      referencedRelation: "alert_rules"
+      referencedColumns: ["code"]
+    },{
+      foreignKeyName: "alerts_task_id_fkey"
+      columns: ["task_id"]
+isOneToOne: false
+      referencedRelation: "tasks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "alerts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"allowed_email_domains": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"domain": string,"id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"domain": string,"id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"domain"?: string,"id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "allowed_email_domains_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "allowed_email_domains_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"attachments": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"mime": string | null,"name": string,"record_id": string,"record_type": string,"size_bytes": number | null,"storage_path": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name": string,"record_id": string,"record_type": string,"size_bytes"?: number | null,"storage_path": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name"?: string,"record_id"?: string,"record_type"?: string,"size_bytes"?: number | null,"storage_path"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "attachments_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "attachments_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"audit_log": {
+                  Row: {
+                    "action": string,"actor_id": string | null,"actor_role": Database["public"]['Enums']["app_role"] | null,"after": Json | null,"at": string,"before": Json | null,"id": number,"ip": unknown,"record_id": string | null,"table_name": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "action": string,"actor_id"?: string | null,"actor_role"?: Database["public"]['Enums']["app_role"] | null,"after"?: Json | null,"at"?: string,"before"?: Json | null,"id"?: never,"ip"?: unknown,"record_id"?: string | null,"table_name"?: string | null
+                  }
+                  Update: {
+                    "action"?: string,"actor_id"?: string | null,"actor_role"?: Database["public"]['Enums']["app_role"] | null,"after"?: Json | null,"at"?: string,"before"?: Json | null,"id"?: never,"ip"?: unknown,"record_id"?: string | null,"table_name"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "audit_log_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"blockers": {
+                  Row: {
+                    "brand_id": string | null,"created_at": string,"created_by": string | null,"id": string,"impact": string | null,"needed_from_id": string | null,"next_action": string | null,"owner_id": string | null,"project_id": string | null,"raised_by": string | null,"required_by": string | null,"resolved_at": string | null,"review_on": string | null,"severity": Database["public"]['Enums']["severity"] | null,"status": Database["public"]['Enums']["blocker_status"] | null,"task_id": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"impact"?: string | null,"needed_from_id"?: string | null,"next_action"?: string | null,"owner_id"?: string | null,"project_id"?: string | null,"raised_by"?: string | null,"required_by"?: string | null,"resolved_at"?: string | null,"review_on"?: string | null,"severity"?: Database["public"]['Enums']["severity"] | null,"status"?: Database["public"]['Enums']["blocker_status"] | null,"task_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"impact"?: string | null,"needed_from_id"?: string | null,"next_action"?: string | null,"owner_id"?: string | null,"project_id"?: string | null,"raised_by"?: string | null,"required_by"?: string | null,"resolved_at"?: string | null,"review_on"?: string | null,"severity"?: Database["public"]['Enums']["severity"] | null,"status"?: Database["public"]['Enums']["blocker_status"] | null,"task_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "blockers_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blockers_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blockers_needed_from_id_fkey"
+      columns: ["needed_from_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blockers_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blockers_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blockers_raised_by_fkey"
+      columns: ["raised_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blockers_task_id_fkey"
+      columns: ["task_id"]
+isOneToOne: false
+      referencedRelation: "tasks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "blockers_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"brand_contacts": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name": string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name"?: string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_contacts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_contacts_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_contacts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"brand_links": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"id": string,"kind": Database["public"]['Enums']["link_kind"],"label": string | null,"updated_at": string,"updated_by": string | null,"url": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["link_kind"],"label"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url": string
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["link_kind"],"label"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_links_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_links_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_links_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"brand_members": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"department_id": string | null,"from_date": string,"id": string,"person_id": string,"role_on_brand": Database["public"]['Enums']["member_role"],"to_date": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"from_date"?: string,"id"?: string,"person_id": string,"role_on_brand": Database["public"]['Enums']["member_role"],"to_date"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"from_date"?: string,"id"?: string,"person_id"?: string,"role_on_brand"?: Database["public"]['Enums']["member_role"],"to_date"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brand_members_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_members_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_members_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_members_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brand_members_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"brands": {
+                  Row: {
+                    "account_manager_id": string,"city": string | null,"client_since": string | null,"created_at": string,"created_by": string | null,"crm_account_id": string | null,"drive_folder_url": string | null,"gstin": string | null,"health": Database["public"]['Enums']["health"] | null,"health_reason": string | null,"health_updated_at": string | null,"id": string,"industry": string | null,"kind": Database["public"]['Enums']["brand_kind"],"legal_name": string | null,"name": string,"next_review_on": string | null,"notes": string | null,"opportunity_id": string | null,"review_cadence_months": number | null,"sector_id": string | null,"slug": string,"status": Database["public"]['Enums']["brand_status"],"updated_at": string,"updated_by": string | null,"website": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_manager_id": string,"city"?: string | null,"client_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"crm_account_id"?: string | null,"drive_folder_url"?: string | null,"gstin"?: string | null,"health"?: Database["public"]['Enums']["health"] | null,"health_reason"?: string | null,"health_updated_at"?: string | null,"id"?: string,"industry"?: string | null,"kind"?: Database["public"]['Enums']["brand_kind"],"legal_name"?: string | null,"name": string,"next_review_on"?: string | null,"notes"?: string | null,"opportunity_id"?: string | null,"review_cadence_months"?: number | null,"sector_id"?: string | null,"slug": string,"status"?: Database["public"]['Enums']["brand_status"],"updated_at"?: string,"updated_by"?: string | null,"website"?: string | null
+                  }
+                  Update: {
+                    "account_manager_id"?: string,"city"?: string | null,"client_since"?: string | null,"created_at"?: string,"created_by"?: string | null,"crm_account_id"?: string | null,"drive_folder_url"?: string | null,"gstin"?: string | null,"health"?: Database["public"]['Enums']["health"] | null,"health_reason"?: string | null,"health_updated_at"?: string | null,"id"?: string,"industry"?: string | null,"kind"?: Database["public"]['Enums']["brand_kind"],"legal_name"?: string | null,"name"?: string,"next_review_on"?: string | null,"notes"?: string | null,"opportunity_id"?: string | null,"review_cadence_months"?: number | null,"sector_id"?: string | null,"slug"?: string,"status"?: Database["public"]['Enums']["brand_status"],"updated_at"?: string,"updated_by"?: string | null,"website"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "brands_account_manager_id_fkey"
+      columns: ["account_manager_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brands_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brands_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brands_sector_id_fkey"
+      columns: ["sector_id"]
+isOneToOne: false
+      referencedRelation: "sectors"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "brands_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"budget_plans": {
+                  Row: {
+                    "approved_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"id": string,"month": string,"splits": NonNullable<Json>,"status": string | null,"total": number,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_by"?: string | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"month": string,"splits": NonNullable<Json>,"status"?: string | null,"total": number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "approved_by"?: string | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"month"?: string,"splits"?: NonNullable<Json>,"status"?: string | null,"total"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "budget_plans_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "budget_plans_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "budget_plans_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "budget_plans_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"business_units": {
+                  Row: {
+                    "active": boolean | null,"code": string,"created_at": string,"created_by": string | null,"head_person_id": string | null,"id": string,"name": string,"sort": number | null,"tagline": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean | null,"code": string,"created_at"?: string,"created_by"?: string | null,"head_person_id"?: string | null,"id"?: string,"name": string,"sort"?: number | null,"tagline"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "active"?: boolean | null,"code"?: string,"created_at"?: string,"created_by"?: string | null,"head_person_id"?: string | null,"id"?: string,"name"?: string,"sort"?: number | null,"tagline"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "business_units_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "business_units_head_person_id_fkey"
+      columns: ["head_person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "business_units_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"calls": {
+                  Row: {
+                    "brand_id": string | null,"created_at": string,"created_by": string | null,"decisions": string | null,"held_at": string | null,"id": string,"kind": Database["public"]['Enums']["call_kind"],"meeting_id": string | null,"next_action": string | null,"next_follow_up_at": string | null,"notes": Json | null,"notes_complete": boolean | null,"notes_submitted_at": string | null,"opportunity_id": string | null,"owner_id": string | null,"scheduled_at": string,"status": Database["public"]['Enums']["call_status"],"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decisions"?: string | null,"held_at"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["call_kind"],"meeting_id"?: string | null,"next_action"?: string | null,"next_follow_up_at"?: string | null,"notes"?: Json | null,"notes_complete"?: boolean | null,"notes_submitted_at"?: string | null,"opportunity_id"?: string | null,"owner_id"?: string | null,"scheduled_at": string,"status"?: Database["public"]['Enums']["call_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decisions"?: string | null,"held_at"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["call_kind"],"meeting_id"?: string | null,"next_action"?: string | null,"next_follow_up_at"?: string | null,"notes"?: Json | null,"notes_complete"?: boolean | null,"notes_submitted_at"?: string | null,"opportunity_id"?: string | null,"owner_id"?: string | null,"scheduled_at"?: string,"status"?: Database["public"]['Enums']["call_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "calls_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calls_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calls_meeting_id_fkey"
+      columns: ["meeting_id"]
+isOneToOne: false
+      referencedRelation: "meetings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calls_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calls_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calls_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"campaign_creators": {
+                  Row: {
+                    "approved": boolean | null,"campaign_id": string,"clicks": number | null,"created_at": string,"created_by": string | null,"creator_id": string,"deliverables": string | null,"disclosure_ok": boolean | null,"due_on": string | null,"engagements": number | null,"fee": number | null,"id": string,"leads": number | null,"live_url": string | null,"reach": number | null,"received_on": string | null,"rights_doc_url": string | null,"status": Database["public"]['Enums']["creator_status"],"updated_at": string,"updated_by": string | null,"usage_rights_until": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved"?: boolean | null,"campaign_id": string,"clicks"?: number | null,"created_at"?: string,"created_by"?: string | null,"creator_id": string,"deliverables"?: string | null,"disclosure_ok"?: boolean | null,"due_on"?: string | null,"engagements"?: number | null,"fee"?: number | null,"id"?: string,"leads"?: number | null,"live_url"?: string | null,"reach"?: number | null,"received_on"?: string | null,"rights_doc_url"?: string | null,"status"?: Database["public"]['Enums']["creator_status"],"updated_at"?: string,"updated_by"?: string | null,"usage_rights_until"?: string | null
+                  }
+                  Update: {
+                    "approved"?: boolean | null,"campaign_id"?: string,"clicks"?: number | null,"created_at"?: string,"created_by"?: string | null,"creator_id"?: string,"deliverables"?: string | null,"disclosure_ok"?: boolean | null,"due_on"?: string | null,"engagements"?: number | null,"fee"?: number | null,"id"?: string,"leads"?: number | null,"live_url"?: string | null,"reach"?: number | null,"received_on"?: string | null,"rights_doc_url"?: string | null,"status"?: Database["public"]['Enums']["creator_status"],"updated_at"?: string,"updated_by"?: string | null,"usage_rights_until"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "campaign_creators_campaign_id_fkey"
+      columns: ["campaign_id"]
+isOneToOne: false
+      referencedRelation: "influencer_campaigns"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "campaign_creators_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "campaign_creators_creator_id_fkey"
+      columns: ["creator_id"]
+isOneToOne: false
+      referencedRelation: "creators"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "campaign_creators_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"candidates": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"email": string | null,"id": string,"joined": boolean | null,"joining_on": string | null,"name": string,"offer_accepted": boolean | null,"offer_issued_on": string | null,"owner_id": string | null,"requisition_id": string,"source": string | null,"stage": Database["public"]['Enums']["candidate_stage"] | null,"stage_at": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"joined"?: boolean | null,"joining_on"?: string | null,"name": string,"offer_accepted"?: boolean | null,"offer_issued_on"?: string | null,"owner_id"?: string | null,"requisition_id": string,"source"?: string | null,"stage"?: Database["public"]['Enums']["candidate_stage"] | null,"stage_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"email"?: string | null,"id"?: string,"joined"?: boolean | null,"joining_on"?: string | null,"name"?: string,"offer_accepted"?: boolean | null,"offer_issued_on"?: string | null,"owner_id"?: string | null,"requisition_id"?: string,"source"?: string | null,"stage"?: Database["public"]['Enums']["candidate_stage"] | null,"stage_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "candidates_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidates_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidates_requisition_id_fkey"
+      columns: ["requisition_id"]
+isOneToOne: false
+      referencedRelation: "requisitions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidates_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"client_issues": {
+                  Row: {
+                    "brand_id": string,"channel": Database["public"]['Enums']["contact_channel"] | null,"created_at": string,"created_by": string | null,"department_id": string | null,"due_at": string | null,"id": string,"owner_id": string | null,"raised_on": string,"resolved_at": string | null,"responded_at": string | null,"severity": Database["public"]['Enums']["severity"] | null,"status": Database["public"]['Enums']["issue_status"] | null,"summary": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_at"?: string | null,"id"?: string,"owner_id"?: string | null,"raised_on": string,"resolved_at"?: string | null,"responded_at"?: string | null,"severity"?: Database["public"]['Enums']["severity"] | null,"status"?: Database["public"]['Enums']["issue_status"] | null,"summary": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_at"?: string | null,"id"?: string,"owner_id"?: string | null,"raised_on"?: string,"resolved_at"?: string | null,"responded_at"?: string | null,"severity"?: Database["public"]['Enums']["severity"] | null,"status"?: Database["public"]['Enums']["issue_status"] | null,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_issues_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_issues_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_issues_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_issues_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_issues_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"client_reports": {
+                  Row: {
+                    "brand_id": string,"channel": string | null,"created_at": string,"created_by": string | null,"due_at": string,"file_url": string | null,"id": string,"kind": Database["public"]['Enums']["report_kind"],"period_end": string,"period_start": string,"sent_at": string | null,"service_code": string | null,"summary": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"channel"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at": string,"file_url"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["report_kind"],"period_end": string,"period_start": string,"sent_at"?: string | null,"service_code"?: string | null,"summary"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"channel"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_at"?: string,"file_url"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["report_kind"],"period_end"?: string,"period_start"?: string,"sent_at"?: string | null,"service_code"?: string | null,"summary"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "client_reports_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_reports_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "client_reports_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"competitor_snapshots": {
+                  Row: {
+                    "active_ads_google": number | null,"active_ads_meta": number | null,"captured_on": string,"channels": (string)[] | null,"competitor_id": string,"created_at": string,"created_by": string | null,"differentiators": string | null,"id": string,"main_formats": (string)[] | null,"posts_per_week": number | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active_ads_google"?: number | null,"active_ads_meta"?: number | null,"captured_on": string,"channels"?: (string)[] | null,"competitor_id": string,"created_at"?: string,"created_by"?: string | null,"differentiators"?: string | null,"id"?: string,"main_formats"?: (string)[] | null,"posts_per_week"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "active_ads_google"?: number | null,"active_ads_meta"?: number | null,"captured_on"?: string,"channels"?: (string)[] | null,"competitor_id"?: string,"created_at"?: string,"created_by"?: string | null,"differentiators"?: string | null,"id"?: string,"main_formats"?: (string)[] | null,"posts_per_week"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "competitor_snapshots_competitor_id_fkey"
+      columns: ["competitor_id"]
+isOneToOne: false
+      referencedRelation: "competitors"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "competitor_snapshots_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "competitor_snapshots_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"competitors": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"google_advertiser_id": string | null,"id": string,"meta_page_id": string | null,"name": string,"notes": string | null,"updated_at": string,"updated_by": string | null,"website": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"google_advertiser_id"?: string | null,"id"?: string,"meta_page_id"?: string | null,"name": string,"notes"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"website"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"google_advertiser_id"?: string | null,"id"?: string,"meta_page_id"?: string | null,"name"?: string,"notes"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"website"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "competitors_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "competitors_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "competitors_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"content_items": {
+                  Row: {
+                    "brand_id": string,"caption": string | null,"client_approved_at": string | null,"created_at": string,"created_by": string | null,"designer_id": string | null,"engagements": number | null,"format": Database["public"]['Enums']["content_format"],"id": string,"owner_id": string,"planned_publish_at": string,"publish_correct": boolean | null,"published_at": string | null,"published_url": string | null,"qc_checklist": Json | null,"qc_passed_at": string | null,"qc_passed_by": string | null,"reach": number | null,"social_account_id": string | null,"status": Database["public"]['Enums']["content_status"],"studio_item_id": string | null,"title": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"caption"?: string | null,"client_approved_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"designer_id"?: string | null,"engagements"?: number | null,"format": Database["public"]['Enums']["content_format"],"id"?: string,"owner_id": string,"planned_publish_at": string,"publish_correct"?: boolean | null,"published_at"?: string | null,"published_url"?: string | null,"qc_checklist"?: Json | null,"qc_passed_at"?: string | null,"qc_passed_by"?: string | null,"reach"?: number | null,"social_account_id"?: string | null,"status"?: Database["public"]['Enums']["content_status"],"studio_item_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"caption"?: string | null,"client_approved_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"designer_id"?: string | null,"engagements"?: number | null,"format"?: Database["public"]['Enums']["content_format"],"id"?: string,"owner_id"?: string,"planned_publish_at"?: string,"publish_correct"?: boolean | null,"published_at"?: string | null,"published_url"?: string | null,"qc_checklist"?: Json | null,"qc_passed_at"?: string | null,"qc_passed_by"?: string | null,"reach"?: number | null,"social_account_id"?: string | null,"status"?: Database["public"]['Enums']["content_status"],"studio_item_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "content_items_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_designer_id_fkey"
+      columns: ["designer_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_qc_passed_by_fkey"
+      columns: ["qc_passed_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_social_account_id_fkey"
+      columns: ["social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_studio_item_id_fkey"
+      columns: ["studio_item_id"]
+isOneToOne: false
+      referencedRelation: "studio_items"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "content_items_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"contract_services": {
+                  Row: {
+                    "contract_id": string,"created_at": string,"created_by": string | null,"end_on": string | null,"id": string,"monthly_fee": number | null,"one_time_fee": number | null,"service_id": string,"start_on": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "contract_id": string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"id"?: string,"monthly_fee"?: number | null,"one_time_fee"?: number | null,"service_id": string,"start_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "contract_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"id"?: string,"monthly_fee"?: number | null,"one_time_fee"?: number | null,"service_id"?: string,"start_on"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "contract_services_contract_id_fkey"
+      columns: ["contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contract_services_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contract_services_service_id_fkey"
+      columns: ["service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contract_services_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"contracts": {
+                  Row: {
+                    "approved_by": string | null,"below_billing_rule": boolean | null,"brand_id": string,"created_at": string,"created_by": string | null,"end_on": string | null,"gst_rate": number | null,"id": string,"monthly_fee": number | null,"number": string | null,"one_time_fee": number | null,"opportunity_id": string | null,"payment_terms_days": number | null,"performance_terms": Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on": string | null,"signed_deed_url": string | null,"signed_on": string | null,"start_on": string,"status": Database["public"]['Enums']["contract_status"],"term_months": number | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"gst_rate"?: number | null,"id"?: string,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on": string,"status"?: Database["public"]['Enums']["contract_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"gst_rate"?: number | null,"id"?: string,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model"?: Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on"?: string,"status"?: Database["public"]['Enums']["contract_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "contracts_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "contracts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"creator_outreach": {
+                  Row: {
+                    "at": string,"brand_id": string | null,"by_id": string | null,"campaign_id": string | null,"channel": Database["public"]['Enums']["contact_channel"] | null,"created_at": string,"created_by": string | null,"creator_id": string,"id": string,"outcome": string | null,"responded": boolean | null,"responded_at": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"brand_id"?: string | null,"by_id"?: string | null,"campaign_id"?: string | null,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"creator_id": string,"id"?: string,"outcome"?: string | null,"responded"?: boolean | null,"responded_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "at"?: string,"brand_id"?: string | null,"by_id"?: string | null,"campaign_id"?: string | null,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"creator_id"?: string,"id"?: string,"outcome"?: string | null,"responded"?: boolean | null,"responded_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "creator_outreach_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creator_outreach_by_id_fkey"
+      columns: ["by_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creator_outreach_campaign_id_fkey"
+      columns: ["campaign_id"]
+isOneToOne: false
+      referencedRelation: "influencer_campaigns"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creator_outreach_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creator_outreach_creator_id_fkey"
+      columns: ["creator_id"]
+isOneToOne: false
+      referencedRelation: "creators"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creator_outreach_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"creators": {
+                  Row: {
+                    "avg_views": number | null,"categories": (string)[] | null,"city": string | null,"contact_email": string | null,"contact_phone": string | null,"created_at": string,"created_by": string | null,"engagement_rate": number | null,"followers": number | null,"handle": string,"id": string,"internal_score": number | null,"last_outreach_at": string | null,"manager_name": string | null,"name": string,"platform": Database["public"]['Enums']["social_platform"],"profile_url": string | null,"rate_card": Json | null,"sector_id": string,"status": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avg_views"?: number | null,"categories"?: (string)[] | null,"city"?: string | null,"contact_email"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"created_by"?: string | null,"engagement_rate"?: number | null,"followers"?: number | null,"handle": string,"id"?: string,"internal_score"?: number | null,"last_outreach_at"?: string | null,"manager_name"?: string | null,"name": string,"platform": Database["public"]['Enums']["social_platform"],"profile_url"?: string | null,"rate_card"?: Json | null,"sector_id": string,"status"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "avg_views"?: number | null,"categories"?: (string)[] | null,"city"?: string | null,"contact_email"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"created_by"?: string | null,"engagement_rate"?: number | null,"followers"?: number | null,"handle"?: string,"id"?: string,"internal_score"?: number | null,"last_outreach_at"?: string | null,"manager_name"?: string | null,"name"?: string,"platform"?: Database["public"]['Enums']["social_platform"],"profile_url"?: string | null,"rate_card"?: Json | null,"sector_id"?: string,"status"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "creators_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creators_sector_id_fkey"
+      columns: ["sector_id"]
+isOneToOne: false
+      referencedRelation: "sectors"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creators_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"daily_update_items": {
+                  Row: {
+                    "brand_id": string | null,"created_at": string,"created_by": string | null,"daily_update_id": string,"hours": number | null,"id": string,"task_id": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"daily_update_id": string,"hours"?: number | null,"id"?: string,"task_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"daily_update_id"?: string,"hours"?: number | null,"id"?: string,"task_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "daily_update_items_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_update_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_update_items_daily_update_id_fkey"
+      columns: ["daily_update_id"]
+isOneToOne: false
+      referencedRelation: "daily_updates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_update_items_task_id_fkey"
+      columns: ["task_id"]
+isOneToOne: false
+      referencedRelation: "tasks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_update_items_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"daily_updates": {
+                  Row: {
+                    "blocker": string | null,"completed": string | null,"created_at": string,"created_by": string | null,"dept_fields": Json | null,"id": string,"in_progress": string | null,"is_late": boolean | null,"next_step": string | null,"no_blocker": boolean | null,"pending": string | null,"person_id": string,"submitted_at": string | null,"updated_at": string,"updated_by": string | null,"work_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blocker"?: string | null,"completed"?: string | null,"created_at"?: string,"created_by"?: string | null,"dept_fields"?: Json | null,"id"?: string,"in_progress"?: string | null,"is_late"?: boolean | null,"next_step"?: string | null,"no_blocker"?: boolean | null,"pending"?: string | null,"person_id": string,"submitted_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"work_date": string
+                  }
+                  Update: {
+                    "blocker"?: string | null,"completed"?: string | null,"created_at"?: string,"created_by"?: string | null,"dept_fields"?: Json | null,"id"?: string,"in_progress"?: string | null,"is_late"?: boolean | null,"next_step"?: string | null,"no_blocker"?: boolean | null,"pending"?: string | null,"person_id"?: string,"submitted_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"work_date"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "daily_updates_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_updates_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_updates_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"decisions": {
+                  Row: {
+                    "brand_id": string | null,"context": string | null,"created_at": string,"created_by": string | null,"decided_at": string | null,"decider_id": string,"decision": string | null,"id": string,"impact_if_delayed": string | null,"options": string | null,"owner_id": string | null,"recommendation": string | null,"required_by": string,"status": Database["public"]['Enums']["decision_status"] | null,"title": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id"?: string | null,"context"?: string | null,"created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decider_id": string,"decision"?: string | null,"id"?: string,"impact_if_delayed"?: string | null,"options"?: string | null,"owner_id"?: string | null,"recommendation"?: string | null,"required_by": string,"status"?: Database["public"]['Enums']["decision_status"] | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string | null,"context"?: string | null,"created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decider_id"?: string,"decision"?: string | null,"id"?: string,"impact_if_delayed"?: string | null,"options"?: string | null,"owner_id"?: string | null,"recommendation"?: string | null,"required_by"?: string,"status"?: Database["public"]['Enums']["decision_status"] | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "decisions_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "decisions_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "decisions_decider_id_fkey"
+      columns: ["decider_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "decisions_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "decisions_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"defects": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"due_on": string | null,"id": string,"owner_id": string | null,"project_id": string,"reported_on": string,"resolved_on": string | null,"severity": Database["public"]['Enums']["severity"],"status": string | null,"title": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"due_on"?: string | null,"id"?: string,"owner_id"?: string | null,"project_id": string,"reported_on": string,"resolved_on"?: string | null,"severity": Database["public"]['Enums']["severity"],"status"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"due_on"?: string | null,"id"?: string,"owner_id"?: string | null,"project_id"?: string,"reported_on"?: string,"resolved_on"?: string | null,"severity"?: Database["public"]['Enums']["severity"],"status"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "defects_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "defects_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "defects_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "defects_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"delegations": {
+                  Row: {
+                    "covers": (string)[] | null,"created_at": string,"created_by": string | null,"ends_on": string,"from_person_id": string,"id": string,"starts_on": string,"to_person_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "covers"?: (string)[] | null,"created_at"?: string,"created_by"?: string | null,"ends_on": string,"from_person_id": string,"id"?: string,"starts_on": string,"to_person_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "covers"?: (string)[] | null,"created_at"?: string,"created_by"?: string | null,"ends_on"?: string,"from_person_id"?: string,"id"?: string,"starts_on"?: string,"to_person_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "delegations_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "delegations_from_person_id_fkey"
+      columns: ["from_person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "delegations_to_person_id_fkey"
+      columns: ["to_person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "delegations_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"department_summaries": {
+                  Row: {
+                    "blockers": string | null,"client_issues": string | null,"created_at": string,"created_by": string | null,"decisions_needed": string | null,"deliverables": string | null,"department_id": string,"id": string,"is_late": boolean | null,"milestones": string | null,"next_priorities": string | null,"submitted_at": string | null,"submitted_by": string | null,"updated_at": string,"updated_by": string | null,"week_start": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "blockers"?: string | null,"client_issues"?: string | null,"created_at"?: string,"created_by"?: string | null,"decisions_needed"?: string | null,"deliverables"?: string | null,"department_id": string,"id"?: string,"is_late"?: boolean | null,"milestones"?: string | null,"next_priorities"?: string | null,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"week_start": string
+                  }
+                  Update: {
+                    "blockers"?: string | null,"client_issues"?: string | null,"created_at"?: string,"created_by"?: string | null,"decisions_needed"?: string | null,"deliverables"?: string | null,"department_id"?: string,"id"?: string,"is_late"?: boolean | null,"milestones"?: string | null,"next_priorities"?: string | null,"submitted_at"?: string | null,"submitted_by"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"week_start"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "department_summaries_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "department_summaries_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "department_summaries_submitted_by_fkey"
+      columns: ["submitted_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "department_summaries_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"departments": {
+                  Row: {
+                    "active": boolean | null,"code": string,"created_at": string,"created_by": string | null,"daily_update_fields": Json | null,"id": string,"lead_person_id": string | null,"name": string,"unit_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean | null,"code": string,"created_at"?: string,"created_by"?: string | null,"daily_update_fields"?: Json | null,"id"?: string,"lead_person_id"?: string | null,"name": string,"unit_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "active"?: boolean | null,"code"?: string,"created_at"?: string,"created_by"?: string | null,"daily_update_fields"?: Json | null,"id"?: string,"lead_person_id"?: string | null,"name"?: string,"unit_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "departments_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "departments_lead_person_id_fkey"
+      columns: ["lead_person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "departments_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "business_units"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "departments_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"employee_onboarding_items": {
+                  Row: {
+                    "category": string | null,"created_at": string,"created_by": string | null,"done_at": string | null,"due_on": string | null,"id": string,"item": string,"owner_id": string | null,"person_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "category"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"due_on"?: string | null,"id"?: string,"item": string,"owner_id"?: string | null,"person_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "category"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"due_on"?: string | null,"id"?: string,"item"?: string,"owner_id"?: string | null,"person_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "employee_onboarding_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_onboarding_items_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_onboarding_items_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "employee_onboarding_items_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"evaluations": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"metric": string,"project_id": string,"release_id": string | null,"run_at": string,"target": number | null,"updated_at": string,"updated_by": string | null,"value": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"metric": string,"project_id": string,"release_id"?: string | null,"run_at"?: string,"target"?: number | null,"updated_at"?: string,"updated_by"?: string | null,"value": number
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"metric"?: string,"project_id"?: string,"release_id"?: string | null,"run_at"?: string,"target"?: number | null,"updated_at"?: string,"updated_by"?: string | null,"value"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "evaluations_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "evaluations_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "evaluations_release_id_fkey"
+      columns: ["release_id"]
+isOneToOne: false
+      referencedRelation: "releases"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "evaluations_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"growth_plans": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"file_url": string | null,"id": string,"opportunity_id": string,"prepared_by": string | null,"presented_by": string | null,"presented_on": string | null,"proposed_actions": string | null,"status": string | null,"summary": string | null,"updated_at": string,"updated_by": string | null,"version": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"file_url"?: string | null,"id"?: string,"opportunity_id": string,"prepared_by"?: string | null,"presented_by"?: string | null,"presented_on"?: string | null,"proposed_actions"?: string | null,"status"?: string | null,"summary"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"file_url"?: string | null,"id"?: string,"opportunity_id"?: string,"prepared_by"?: string | null,"presented_by"?: string | null,"presented_on"?: string | null,"proposed_actions"?: string | null,"status"?: string | null,"summary"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "growth_plans_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "growth_plans_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "growth_plans_prepared_by_fkey"
+      columns: ["prepared_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "growth_plans_presented_by_fkey"
+      columns: ["presented_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "growth_plans_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"handoffs": {
+                  Row: {
+                    "accepted_at": string | null,"accepted_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"due_on": string,"from_department_id": string,"id": string,"notes_complete": boolean | null,"requested_by": string | null,"status": Database["public"]['Enums']["handoff_status"] | null,"task_id": string | null,"to_department_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on": string,"from_department_id": string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"task_id"?: string | null,"to_department_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string,"from_department_id"?: string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"task_id"?: string | null,"to_department_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "handoffs_accepted_by_fkey"
+      columns: ["accepted_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handoffs_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handoffs_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handoffs_from_department_id_fkey"
+      columns: ["from_department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handoffs_requested_by_fkey"
+      columns: ["requested_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handoffs_task_id_fkey"
+      columns: ["task_id"]
+isOneToOne: false
+      referencedRelation: "tasks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handoffs_to_department_id_fkey"
+      columns: ["to_department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handoffs_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"holidays": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"day": string,"id": string,"name": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"day": string,"id"?: string,"name": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"day"?: string,"id"?: string,"name"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "holidays_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "holidays_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"hr_requests": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"due_at": string | null,"id": string,"person_id": string,"resolved_at": string | null,"status": Database["public"]['Enums']["request_status"] | null,"summary": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"due_at"?: string | null,"id"?: string,"person_id": string,"resolved_at"?: string | null,"status"?: Database["public"]['Enums']["request_status"] | null,"summary": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"due_at"?: string | null,"id"?: string,"person_id"?: string,"resolved_at"?: string | null,"status"?: Database["public"]['Enums']["request_status"] | null,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "hr_requests_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "hr_requests_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "hr_requests_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"imports": {
+                  Row: {
+                    "applied_at": string | null,"created_at": string,"created_by": string | null,"errors": Json | null,"file_name": string,"id": string,"rows_error": number | null,"rows_ok": number | null,"rows_total": number | null,"sheet": string,"status": Database["public"]['Enums']["import_status"] | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name": string,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet": string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name"?: string,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet"?: string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "imports_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "imports_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"incidents": {
+                  Row: {
+                    "cause": string | null,"created_at": string,"created_by": string | null,"id": string,"project_id": string,"release_id": string | null,"restored_at": string | null,"severity": Database["public"]['Enums']["severity"],"started_at": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cause"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"project_id": string,"release_id"?: string | null,"restored_at"?: string | null,"severity": Database["public"]['Enums']["severity"],"started_at": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "cause"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"project_id"?: string,"release_id"?: string | null,"restored_at"?: string | null,"severity"?: Database["public"]['Enums']["severity"],"started_at"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "incidents_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "incidents_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "incidents_release_id_fkey"
+      columns: ["release_id"]
+isOneToOne: false
+      referencedRelation: "releases"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "incidents_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"influencer_campaigns": {
+                  Row: {
+                    "brand_id": string,"budget": number | null,"created_at": string,"created_by": string | null,"end_on": string | null,"id": string,"name": string,"objective": string | null,"owner_id": string | null,"start_on": string | null,"status": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"budget"?: number | null,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"id"?: string,"name": string,"objective"?: string | null,"owner_id"?: string | null,"start_on"?: string | null,"status"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"budget"?: number | null,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"id"?: string,"name"?: string,"objective"?: string | null,"owner_id"?: string | null,"start_on"?: string | null,"status"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "influencer_campaigns_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "influencer_campaigns_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "influencer_campaigns_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "influencer_campaigns_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"integration_connections": {
+                  Row: {
+                    "account_ref": string | null,"connected_by": string | null,"created_at": string,"created_by": string | null,"id": string,"last_error": string | null,"last_ok_at": string | null,"provider": Database["public"]['Enums']["provider"],"scopes": (string)[] | null,"secret_ref": string | null,"status": Database["public"]['Enums']["connection_status"] | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_ref"?: string | null,"connected_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"last_error"?: string | null,"last_ok_at"?: string | null,"provider": Database["public"]['Enums']["provider"],"scopes"?: (string)[] | null,"secret_ref"?: string | null,"status"?: Database["public"]['Enums']["connection_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "account_ref"?: string | null,"connected_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"last_error"?: string | null,"last_ok_at"?: string | null,"provider"?: Database["public"]['Enums']["provider"],"scopes"?: (string)[] | null,"secret_ref"?: string | null,"status"?: Database["public"]['Enums']["connection_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "integration_connections_connected_by_fkey"
+      columns: ["connected_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "integration_connections_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "integration_connections_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"invoices": {
+                  Row: {
+                    "amount": number,"brand_id": string,"contract_id": string | null,"created_at": string,"created_by": string | null,"due_on": string | null,"external_id": string | null,"gst": number | null,"id": string,"issued_on": string | null,"kind": Database["public"]['Enums']["invoice_kind"],"number": string | null,"paid_on": string | null,"pdf_url": string | null,"period_month": string | null,"sent_by": string | null,"sent_on": string | null,"source": Database["public"]['Enums']["invoice_source"] | null,"status": Database["public"]['Enums']["invoice_status"],"total": number | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"brand_id": string,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string | null,"external_id"?: string | null,"gst"?: number | null,"id"?: string,"issued_on"?: string | null,"kind": Database["public"]['Enums']["invoice_kind"],"number"?: string | null,"paid_on"?: string | null,"pdf_url"?: string | null,"period_month"?: string | null,"sent_by"?: string | null,"sent_on"?: string | null,"source"?: Database["public"]['Enums']["invoice_source"] | null,"status"?: Database["public"]['Enums']["invoice_status"],"total"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "amount"?: number,"brand_id"?: string,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string | null,"external_id"?: string | null,"gst"?: number | null,"id"?: string,"issued_on"?: string | null,"kind"?: Database["public"]['Enums']["invoice_kind"],"number"?: string | null,"paid_on"?: string | null,"pdf_url"?: string | null,"period_month"?: string | null,"sent_by"?: string | null,"sent_on"?: string | null,"source"?: Database["public"]['Enums']["invoice_source"] | null,"status"?: Database["public"]['Enums']["invoice_status"],"total"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "invoices_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_contract_id_fkey"
+      columns: ["contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_sent_by_fkey"
+      columns: ["sent_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "invoices_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"joiner_setups": {
+                  Row: {
+                    "buddy_id": string | null,"cancelled_reason": string | null,"checks": Json | null,"created_at": string,"created_by": string | null,"created_person_at": string | null,"department_id": string | null,"draft": Json | null,"full_name": string,"id": string,"intro_meeting_at": string | null,"joining_on": string | null,"manager_id": string | null,"person_id": string | null,"policies": (string)[] | null,"role": Database["public"]['Enums']["app_role"] | null,"sheet_columns": Json | null,"sheet_link": string | null,"sheet_setup_by": Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id": string | null,"status": Database["public"]['Enums']["joiner_setup_status"],"step": number | null,"tools": (string)[] | null,"updated_at": string,"updated_by": string | null,"welcome_note": string | null,"work_email": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "buddy_id"?: string | null,"cancelled_reason"?: string | null,"checks"?: Json | null,"created_at"?: string,"created_by"?: string | null,"created_person_at"?: string | null,"department_id"?: string | null,"draft"?: Json | null,"full_name": string,"id"?: string,"intro_meeting_at"?: string | null,"joining_on"?: string | null,"manager_id"?: string | null,"person_id"?: string | null,"policies"?: (string)[] | null,"role"?: Database["public"]['Enums']["app_role"] | null,"sheet_columns"?: Json | null,"sheet_link"?: string | null,"sheet_setup_by"?: Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id"?: string | null,"status"?: Database["public"]['Enums']["joiner_setup_status"],"step"?: number | null,"tools"?: (string)[] | null,"updated_at"?: string,"updated_by"?: string | null,"welcome_note"?: string | null,"work_email": string
+                  }
+                  Update: {
+                    "buddy_id"?: string | null,"cancelled_reason"?: string | null,"checks"?: Json | null,"created_at"?: string,"created_by"?: string | null,"created_person_at"?: string | null,"department_id"?: string | null,"draft"?: Json | null,"full_name"?: string,"id"?: string,"intro_meeting_at"?: string | null,"joining_on"?: string | null,"manager_id"?: string | null,"person_id"?: string | null,"policies"?: (string)[] | null,"role"?: Database["public"]['Enums']["app_role"] | null,"sheet_columns"?: Json | null,"sheet_link"?: string | null,"sheet_setup_by"?: Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id"?: string | null,"status"?: Database["public"]['Enums']["joiner_setup_status"],"step"?: number | null,"tools"?: (string)[] | null,"updated_at"?: string,"updated_by"?: string | null,"welcome_note"?: string | null,"work_email"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "joiner_setups_buddy_id_fkey"
+      columns: ["buddy_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_manager_id_fkey"
+      columns: ["manager_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_sheet_template_id_fkey"
+      columns: ["sheet_template_id"]
+isOneToOne: false
+      referencedRelation: "sheet_templates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"kpi_definitions": {
+                  Row: {
+                    "active": boolean | null,"cadence": Database["public"]['Enums']["period_type"],"code": string,"department_code": string | null,"direction": string,"formula": string,"name": string,"role": Database["public"]['Enums']["app_role"] | null,"unit": Database["public"]['Enums']["kpi_unit"],"weight": number | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean | null,"cadence": Database["public"]['Enums']["period_type"],"code": string,"department_code"?: string | null,"direction": string,"formula": string,"name": string,"role"?: Database["public"]['Enums']["app_role"] | null,"unit": Database["public"]['Enums']["kpi_unit"],"weight"?: number | null
+                  }
+                  Update: {
+                    "active"?: boolean | null,"cadence"?: Database["public"]['Enums']["period_type"],"code"?: string,"department_code"?: string | null,"direction"?: string,"formula"?: string,"name"?: string,"role"?: Database["public"]['Enums']["app_role"] | null,"unit"?: Database["public"]['Enums']["kpi_unit"],"weight"?: number | null
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"kpi_measurements": {
+                  Row: {
+                    "actual_value": number | null,"computed_at": string,"created_at": string,"created_by": string | null,"data_complete": boolean | null,"denominator": number | null,"id": string,"kpi_code": string,"numerator": number | null,"period_end": string,"period_start": string,"source_record_ids": (string)[] | null,"subject_id": string | null,"subject_type": string,"target_value": number | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actual_value"?: number | null,"computed_at"?: string,"created_at"?: string,"created_by"?: string | null,"data_complete"?: boolean | null,"denominator"?: number | null,"id"?: string,"kpi_code": string,"numerator"?: number | null,"period_end": string,"period_start": string,"source_record_ids"?: (string)[] | null,"subject_id"?: string | null,"subject_type": string,"target_value"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "actual_value"?: number | null,"computed_at"?: string,"created_at"?: string,"created_by"?: string | null,"data_complete"?: boolean | null,"denominator"?: number | null,"id"?: string,"kpi_code"?: string,"numerator"?: number | null,"period_end"?: string,"period_start"?: string,"source_record_ids"?: (string)[] | null,"subject_id"?: string | null,"subject_type"?: string,"target_value"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "kpi_measurements_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "kpi_measurements_kpi_code_fkey"
+      columns: ["kpi_code"]
+isOneToOne: false
+      referencedRelation: "kpi_definitions"
+      referencedColumns: ["code"]
+    },{
+      foreignKeyName: "kpi_measurements_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"kpi_targets": {
+                  Row: {
+                    "baseline_value": number | null,"created_at": string,"created_by": string | null,"effective_from": string,"id": string,"kpi_code": string,"period_type": Database["public"]['Enums']["period_type"],"scope_id": string | null,"scope_type": string,"target_value": number,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "baseline_value"?: number | null,"created_at"?: string,"created_by"?: string | null,"effective_from": string,"id"?: string,"kpi_code": string,"period_type": Database["public"]['Enums']["period_type"],"scope_id"?: string | null,"scope_type": string,"target_value": number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "baseline_value"?: number | null,"created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"id"?: string,"kpi_code"?: string,"period_type"?: Database["public"]['Enums']["period_type"],"scope_id"?: string | null,"scope_type"?: string,"target_value"?: number,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "kpi_targets_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "kpi_targets_kpi_code_fkey"
+      columns: ["kpi_code"]
+isOneToOne: false
+      referencedRelation: "kpi_definitions"
+      referencedColumns: ["code"]
+    },{
+      foreignKeyName: "kpi_targets_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"leave_requests": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"decided_at": string | null,"decided_by": string | null,"from_date": string,"id": string,"kind": string,"person_id": string,"reason": string | null,"status": Database["public"]['Enums']["leave_status"] | null,"to_date": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decided_by"?: string | null,"from_date": string,"id"?: string,"kind": string,"person_id": string,"reason"?: string | null,"status"?: Database["public"]['Enums']["leave_status"] | null,"to_date": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decided_by"?: string | null,"from_date"?: string,"id"?: string,"kind"?: string,"person_id"?: string,"reason"?: string | null,"status"?: Database["public"]['Enums']["leave_status"] | null,"to_date"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "leave_requests_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leave_requests_decided_by_fkey"
+      columns: ["decided_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leave_requests_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leave_requests_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"meeting_participants": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"external_email": string | null,"id": string,"meeting_id": string,"person_id": string | null,"required": boolean | null,"response": Database["public"]['Enums']["rsvp"] | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"id"?: string,"meeting_id": string,"person_id"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"id"?: string,"meeting_id"?: string,"person_id"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "meeting_participants_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meeting_participants_meeting_id_fkey"
+      columns: ["meeting_id"]
+isOneToOne: false
+      referencedRelation: "meetings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meeting_participants_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meeting_participants_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"meetings": {
+                  Row: {
+                    "agenda": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"ends_at": string,"gcal_event_id": string | null,"id": string,"kind": Database["public"]['Enums']["meeting_kind"],"location": string | null,"meet_url": string | null,"opportunity_id": string | null,"organizer_id": string | null,"outcome": string | null,"project_id": string | null,"starts_at": string,"status": string | null,"title": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agenda"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"gcal_event_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["meeting_kind"],"location"?: string | null,"meet_url"?: string | null,"opportunity_id"?: string | null,"organizer_id"?: string | null,"outcome"?: string | null,"project_id"?: string | null,"starts_at": string,"status"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "agenda"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"gcal_event_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["meeting_kind"],"location"?: string | null,"meet_url"?: string | null,"opportunity_id"?: string | null,"organizer_id"?: string | null,"outcome"?: string | null,"project_id"?: string | null,"starts_at"?: string,"status"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "meetings_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meetings_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meetings_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meetings_organizer_id_fkey"
+      columns: ["organizer_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meetings_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meetings_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"message_reactions": {
+                  Row: {
+                    "emoji": string,"message_id": string,"person_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "emoji": string,"message_id": string,"person_id": string
+                  }
+                  Update: {
+                    "emoji"?: string,"message_id"?: string,"person_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "message_reactions_message_id_fkey"
+      columns: ["message_id"]
+isOneToOne: false
+      referencedRelation: "thread_messages"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "message_reactions_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"milestones": {
+                  Row: {
+                    "acceptance_criteria": string | null,"accepted_at": string | null,"accepted_by": string | null,"created_at": string,"created_by": string | null,"due_on": string,"id": string,"name": string,"project_id": string,"status": Database["public"]['Enums']["milestone_status"],"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acceptance_criteria"?: string | null,"accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on": string,"id"?: string,"name": string,"project_id": string,"status"?: Database["public"]['Enums']["milestone_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "acceptance_criteria"?: string | null,"accepted_at"?: string | null,"accepted_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string,"id"?: string,"name"?: string,"project_id"?: string,"status"?: Database["public"]['Enums']["milestone_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "milestones_accepted_by_fkey"
+      columns: ["accepted_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "milestones_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "milestones_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "milestones_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"monthly_deliverables": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"delivered_qty": number | null,"id": string,"month": string,"note": string | null,"planned_qty": number | null,"sow_item_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"delivered_qty"?: number | null,"id"?: string,"month": string,"note"?: string | null,"planned_qty"?: number | null,"sow_item_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"delivered_qty"?: number | null,"id"?: string,"month"?: string,"note"?: string | null,"planned_qty"?: number | null,"sow_item_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "monthly_deliverables_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "monthly_deliverables_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "monthly_deliverables_sow_item_id_fkey"
+      columns: ["sow_item_id"]
+isOneToOne: false
+      referencedRelation: "sow_items"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "monthly_deliverables_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notification_preferences": {
+                  Row: {
+                    "email": boolean | null,"in_app": boolean | null,"kind": string,"person_id": string,"push": boolean | null,"whatsapp": boolean | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "email"?: boolean | null,"in_app"?: boolean | null,"kind": string,"person_id": string,"push"?: boolean | null,"whatsapp"?: boolean | null
+                  }
+                  Update: {
+                    "email"?: boolean | null,"in_app"?: boolean | null,"kind"?: string,"person_id"?: string,"push"?: boolean | null,"whatsapp"?: boolean | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notification_preferences_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"notifications": {
+                  Row: {
+                    "actor_id": string | null,"alert_id": string | null,"body": string | null,"created_at": string,"created_by": string | null,"done_at": string | null,"email_sent_at": string | null,"group_key": string | null,"id": string,"kind": string,"link_path": string,"link_query": string | null,"priority": Database["public"]['Enums']["notif_priority"] | null,"push_sent_at": string | null,"read_at": string | null,"reason": string,"recipient_id": string,"record_id": string | null,"record_type": string | null,"seen_at": string | null,"snoozed_until": string | null,"thread_id": string | null,"title": string,"updated_at": string,"updated_by": string | null,"whatsapp_sent_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"alert_id"?: string | null,"body"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"email_sent_at"?: string | null,"group_key"?: string | null,"id"?: string,"kind": string,"link_path": string,"link_query"?: string | null,"priority"?: Database["public"]['Enums']["notif_priority"] | null,"push_sent_at"?: string | null,"read_at"?: string | null,"reason": string,"recipient_id": string,"record_id"?: string | null,"record_type"?: string | null,"seen_at"?: string | null,"snoozed_until"?: string | null,"thread_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_sent_at"?: string | null
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"alert_id"?: string | null,"body"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"email_sent_at"?: string | null,"group_key"?: string | null,"id"?: string,"kind"?: string,"link_path"?: string,"link_query"?: string | null,"priority"?: Database["public"]['Enums']["notif_priority"] | null,"push_sent_at"?: string | null,"read_at"?: string | null,"reason"?: string,"recipient_id"?: string,"record_id"?: string | null,"record_type"?: string | null,"seen_at"?: string | null,"snoozed_until"?: string | null,"thread_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_sent_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "notifications_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_alert_id_fkey"
+      columns: ["alert_id"]
+isOneToOne: false
+      referencedRelation: "alerts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_recipient_id_fkey"
+      columns: ["recipient_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_thread_id_fkey"
+      columns: ["thread_id"]
+isOneToOne: false
+      referencedRelation: "threads"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"onboarding_items": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"done_at": string | null,"done_by": string | null,"due_on": string | null,"id": string,"item_code": string,"label": string,"na_reason": string | null,"owner_id": string | null,"status": Database["public"]['Enums']["checklist_status"],"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_on"?: string | null,"id"?: string,"item_code": string,"label": string,"na_reason"?: string | null,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["checklist_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_on"?: string | null,"id"?: string,"item_code"?: string,"label"?: string,"na_reason"?: string | null,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["checklist_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "onboarding_items_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "onboarding_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "onboarding_items_done_by_fkey"
+      columns: ["done_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "onboarding_items_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "onboarding_items_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"opportunities": {
+                  Row: {
+                    "account_manager_id": string | null,"brand_id": string | null,"city": string | null,"code": string,"company_name": string,"competitor_context": string | null,"contact_email": string | null,"contact_name": string | null,"contact_phone": string | null,"created_at": string,"created_by": string | null,"crm_lead_id": string | null,"duplicate_of": string | null,"expected_monthly_value": number | null,"expected_term_months": number | null,"first_contacted_at": string | null,"follow_up_on": string | null,"id": string,"lost_at_stage": Database["public"]['Enums']["opp_stage"] | null,"lost_reason": string | null,"next_action": string | null,"next_action_due_on": string | null,"nurture_until": string | null,"owner_assigned_at": string | null,"owner_id": string | null,"qualification": Database["public"]['Enums']["qualification"] | null,"sector_id": string | null,"services_interested": (string)[] | null,"source": Database["public"]['Enums']["lead_source"],"source_detail": string | null,"stage": Database["public"]['Enums']["opp_stage"],"stage_entered_at": string | null,"updated_at": string,"updated_by": string | null,"won_at": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "account_manager_id"?: string | null,"brand_id"?: string | null,"city"?: string | null,"code": string,"company_name": string,"competitor_context"?: string | null,"contact_email"?: string | null,"contact_name"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"created_by"?: string | null,"crm_lead_id"?: string | null,"duplicate_of"?: string | null,"expected_monthly_value"?: number | null,"expected_term_months"?: number | null,"first_contacted_at"?: string | null,"follow_up_on"?: string | null,"id"?: string,"lost_at_stage"?: Database["public"]['Enums']["opp_stage"] | null,"lost_reason"?: string | null,"next_action"?: string | null,"next_action_due_on"?: string | null,"nurture_until"?: string | null,"owner_assigned_at"?: string | null,"owner_id"?: string | null,"qualification"?: Database["public"]['Enums']["qualification"] | null,"sector_id"?: string | null,"services_interested"?: (string)[] | null,"source": Database["public"]['Enums']["lead_source"],"source_detail"?: string | null,"stage"?: Database["public"]['Enums']["opp_stage"],"stage_entered_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"won_at"?: string | null
+                  }
+                  Update: {
+                    "account_manager_id"?: string | null,"brand_id"?: string | null,"city"?: string | null,"code"?: string,"company_name"?: string,"competitor_context"?: string | null,"contact_email"?: string | null,"contact_name"?: string | null,"contact_phone"?: string | null,"created_at"?: string,"created_by"?: string | null,"crm_lead_id"?: string | null,"duplicate_of"?: string | null,"expected_monthly_value"?: number | null,"expected_term_months"?: number | null,"first_contacted_at"?: string | null,"follow_up_on"?: string | null,"id"?: string,"lost_at_stage"?: Database["public"]['Enums']["opp_stage"] | null,"lost_reason"?: string | null,"next_action"?: string | null,"next_action_due_on"?: string | null,"nurture_until"?: string | null,"owner_assigned_at"?: string | null,"owner_id"?: string | null,"qualification"?: Database["public"]['Enums']["qualification"] | null,"sector_id"?: string | null,"services_interested"?: (string)[] | null,"source"?: Database["public"]['Enums']["lead_source"],"source_detail"?: string | null,"stage"?: Database["public"]['Enums']["opp_stage"],"stage_entered_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"won_at"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "opportunities_account_manager_id_fkey"
+      columns: ["account_manager_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_duplicate_of_fkey"
+      columns: ["duplicate_of"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_sector_id_fkey"
+      columns: ["sector_id"]
+isOneToOne: false
+      referencedRelation: "sectors"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunities_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"opportunity_stage_history": {
+                  Row: {
+                    "changed_at": string,"changed_by": string | null,"created_at": string,"created_by": string | null,"from_stage": Database["public"]['Enums']["opp_stage"] | null,"id": string,"note": string | null,"opportunity_id": string,"to_stage": Database["public"]['Enums']["opp_stage"],"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "changed_at"?: string,"changed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"from_stage"?: Database["public"]['Enums']["opp_stage"] | null,"id"?: string,"note"?: string | null,"opportunity_id": string,"to_stage": Database["public"]['Enums']["opp_stage"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "changed_at"?: string,"changed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"from_stage"?: Database["public"]['Enums']["opp_stage"] | null,"id"?: string,"note"?: string | null,"opportunity_id"?: string,"to_stage"?: Database["public"]['Enums']["opp_stage"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "opportunity_stage_history_changed_by_fkey"
+      columns: ["changed_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunity_stage_history_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunity_stage_history_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "opportunity_stage_history_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"payments": {
+                  Row: {
+                    "amount": number,"created_at": string,"created_by": string | null,"id": string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "amount": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id": string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "amount"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id"?: string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on"?: string,"reference"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "payments_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payments_invoice_id_fkey"
+      columns: ["invoice_id"]
+isOneToOne: false
+      referencedRelation: "invoices"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "payments_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"people": {
+                  Row: {
+                    "auth_user_id": string | null,"avatar_url": string | null,"capacity_points_per_week": number | null,"created_at": string,"created_by": string | null,"daily_update_required": boolean | null,"department_id": string | null,"designation": string | null,"display_name": string | null,"employee_code": string | null,"employment_status": Database["public"]['Enums']["employment_status"],"employment_type": Database["public"]['Enums']["employment_type"] | null,"exit_on": string | null,"first_sign_in_at": string | null,"full_name": string,"id": string,"joined_on": string | null,"location": string | null,"manager_id": string | null,"probation_ends_on": string | null,"role": Database["public"]['Enums']["app_role"],"role_changed_at": string | null,"setup_completed_at": string | null,"unit_id": string,"updated_at": string,"updated_by": string | null,"welcome_sent_at": string | null,"work_email": string,"work_phone": string | null,"working_days": (number)[] | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth_user_id"?: string | null,"avatar_url"?: string | null,"capacity_points_per_week"?: number | null,"created_at"?: string,"created_by"?: string | null,"daily_update_required"?: boolean | null,"department_id"?: string | null,"designation"?: string | null,"display_name"?: string | null,"employee_code"?: string | null,"employment_status"?: Database["public"]['Enums']["employment_status"],"employment_type"?: Database["public"]['Enums']["employment_type"] | null,"exit_on"?: string | null,"first_sign_in_at"?: string | null,"full_name": string,"id"?: string,"joined_on"?: string | null,"location"?: string | null,"manager_id"?: string | null,"probation_ends_on"?: string | null,"role": Database["public"]['Enums']["app_role"],"role_changed_at"?: string | null,"setup_completed_at"?: string | null,"unit_id": string,"updated_at"?: string,"updated_by"?: string | null,"welcome_sent_at"?: string | null,"work_email": string,"work_phone"?: string | null,"working_days"?: (number)[] | null
+                  }
+                  Update: {
+                    "auth_user_id"?: string | null,"avatar_url"?: string | null,"capacity_points_per_week"?: number | null,"created_at"?: string,"created_by"?: string | null,"daily_update_required"?: boolean | null,"department_id"?: string | null,"designation"?: string | null,"display_name"?: string | null,"employee_code"?: string | null,"employment_status"?: Database["public"]['Enums']["employment_status"],"employment_type"?: Database["public"]['Enums']["employment_type"] | null,"exit_on"?: string | null,"first_sign_in_at"?: string | null,"full_name"?: string,"id"?: string,"joined_on"?: string | null,"location"?: string | null,"manager_id"?: string | null,"probation_ends_on"?: string | null,"role"?: Database["public"]['Enums']["app_role"],"role_changed_at"?: string | null,"setup_completed_at"?: string | null,"unit_id"?: string,"updated_at"?: string,"updated_by"?: string | null,"welcome_sent_at"?: string | null,"work_email"?: string,"work_phone"?: string | null,"working_days"?: (number)[] | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "people_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "people_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "people_manager_id_fkey"
+      columns: ["manager_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "people_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "business_units"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "people_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"people_costs": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"effective_from": string,"id": string,"monthly_cost": number,"person_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"effective_from": string,"id"?: string,"monthly_cost": number,"person_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"effective_from"?: string,"id"?: string,"monthly_cost"?: number,"person_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "people_costs_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "people_costs_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "people_costs_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"people_private": {
+                  Row: {
+                    "date_of_birth": string | null,"documents_complete": boolean | null,"documents_due_on": string | null,"emergency_contact": string | null,"person_id": string,"personal_email": string | null,"personal_phone": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "date_of_birth"?: string | null,"documents_complete"?: boolean | null,"documents_due_on"?: string | null,"emergency_contact"?: string | null,"person_id": string,"personal_email"?: string | null,"personal_phone"?: string | null
+                  }
+                  Update: {
+                    "date_of_birth"?: string | null,"documents_complete"?: boolean | null,"documents_due_on"?: string | null,"emergency_contact"?: string | null,"person_id"?: string,"personal_email"?: string | null,"personal_phone"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "people_private_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: true
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"performance_reviews": {
+                  Row: {
+                    "completed_at": string | null,"created_at": string,"created_by": string | null,"cycle": string,"due_on": string,"id": string,"improvements": string | null,"kpi_snapshot": Json | null,"person_id": string,"reviewer_id": string,"score": number | null,"status": Database["public"]['Enums']["perf_review_status"] | null,"strengths": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cycle": string,"due_on": string,"id"?: string,"improvements"?: string | null,"kpi_snapshot"?: Json | null,"person_id": string,"reviewer_id": string,"score"?: number | null,"status"?: Database["public"]['Enums']["perf_review_status"] | null,"strengths"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cycle"?: string,"due_on"?: string,"id"?: string,"improvements"?: string | null,"kpi_snapshot"?: Json | null,"person_id"?: string,"reviewer_id"?: string,"score"?: number | null,"status"?: Database["public"]['Enums']["perf_review_status"] | null,"strengths"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "performance_reviews_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "performance_reviews_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "performance_reviews_reviewer_id_fkey"
+      columns: ["reviewer_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "performance_reviews_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"person_settings": {
+                  Row: {
+                    "digest_time": string | null,"email_unread_delay_min": number | null,"person_id": string,"quiet_end": string | null,"quiet_start": string | null,"theme": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "digest_time"?: string | null,"email_unread_delay_min"?: number | null,"person_id": string,"quiet_end"?: string | null,"quiet_start"?: string | null,"theme"?: string | null
+                  }
+                  Update: {
+                    "digest_time"?: string | null,"email_unread_delay_min"?: number | null,"person_id"?: string,"quiet_end"?: string | null,"quiet_start"?: string | null,"theme"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "person_settings_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: true
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"person_setup_steps": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"done_at": string | null,"due_on": string | null,"id": string,"label": string,"link_path": string,"person_id": string,"required": boolean | null,"skipped_reason": string | null,"step_code": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"due_on"?: string | null,"id"?: string,"label": string,"link_path": string,"person_id": string,"required"?: boolean | null,"skipped_reason"?: string | null,"step_code": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"due_on"?: string | null,"id"?: string,"label"?: string,"link_path"?: string,"person_id"?: string,"required"?: boolean | null,"skipped_reason"?: string | null,"step_code"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "person_setup_steps_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "person_setup_steps_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "person_setup_steps_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"policy_acknowledgements": {
+                  Row: {
+                    "acknowledged_at": string | null,"assigned_on": string,"created_at": string,"created_by": string | null,"id": string,"person_id": string,"policy": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acknowledged_at"?: string | null,"assigned_on": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"person_id": string,"policy": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "acknowledged_at"?: string | null,"assigned_on"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"person_id"?: string,"policy"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "policy_acknowledgements_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "policy_acknowledgements_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "policy_acknowledgements_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"project_members": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"person_id": string,"project_id": string,"role": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"person_id": string,"project_id": string,"role"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"person_id"?: string,"project_id"?: string,"role"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "project_members_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_members_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_members_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "project_members_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"projects": {
+                  Row: {
+                    "approver_id": string | null,"brand_id": string | null,"code": string,"created_at": string,"created_by": string | null,"department_id": string | null,"description": string | null,"docs_complete": boolean | null,"health": Database["public"]['Enums']["health"] | null,"health_reason": string | null,"id": string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id": string | null,"owner_id": string,"start_on": string | null,"status": Database["public"]['Enums']["project_status"],"target_end_on": string | null,"unit_id": string,"updated_at": string,"updated_by": string | null,"value": number | null,"waiting_since": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approver_id"?: string | null,"brand_id"?: string | null,"code": string,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"description"?: string | null,"docs_complete"?: boolean | null,"health"?: Database["public"]['Enums']["health"] | null,"health_reason"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id"?: string | null,"owner_id": string,"start_on"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"target_end_on"?: string | null,"unit_id": string,"updated_at"?: string,"updated_by"?: string | null,"value"?: number | null,"waiting_since"?: string | null
+                  }
+                  Update: {
+                    "approver_id"?: string | null,"brand_id"?: string | null,"code"?: string,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"description"?: string | null,"docs_complete"?: boolean | null,"health"?: Database["public"]['Enums']["health"] | null,"health_reason"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["project_kind"],"name"?: string,"next_milestone_id"?: string | null,"owner_id"?: string,"start_on"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"target_end_on"?: string | null,"unit_id"?: string,"updated_at"?: string,"updated_by"?: string | null,"value"?: number | null,"waiting_since"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "projects_approver_id_fkey"
+      columns: ["approver_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_next_milestone_id_fkey"
+      columns: ["next_milestone_id"]
+isOneToOne: false
+      referencedRelation: "milestones"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "business_units"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"proposal_follow_ups": {
+                  Row: {
+                    "at": string,"channel": Database["public"]['Enums']["contact_channel"],"created_at": string,"created_by": string | null,"id": string,"next_follow_up_on": string | null,"outcome": string,"proposal_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "at"?: string,"channel": Database["public"]['Enums']["contact_channel"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"next_follow_up_on"?: string | null,"outcome": string,"proposal_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "at"?: string,"channel"?: Database["public"]['Enums']["contact_channel"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"next_follow_up_on"?: string | null,"outcome"?: string,"proposal_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "proposal_follow_ups_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposal_follow_ups_proposal_id_fkey"
+      columns: ["proposal_id"]
+isOneToOne: false
+      referencedRelation: "proposals"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposal_follow_ups_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"proposals": {
+                  Row: {
+                    "approved_at": string | null,"approver_id": string | null,"brief_sent_at": string | null,"created_at": string,"created_by": string | null,"decision_due_on": string | null,"file_url": string | null,"follow_up_due_on": string | null,"id": string,"last_follow_up_at": string | null,"monthly_value": number | null,"opportunity_id": string,"prepared_by": string | null,"sent_at": string | null,"status": Database["public"]['Enums']["proposal_status"],"term_months": number | null,"updated_at": string,"updated_by": string | null,"valid_until": string | null,"value": number | null,"version": number
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"approver_id"?: string | null,"brief_sent_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"decision_due_on"?: string | null,"file_url"?: string | null,"follow_up_due_on"?: string | null,"id"?: string,"last_follow_up_at"?: string | null,"monthly_value"?: number | null,"opportunity_id": string,"prepared_by"?: string | null,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["proposal_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null,"valid_until"?: string | null,"value"?: number | null,"version"?: number
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"approver_id"?: string | null,"brief_sent_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"decision_due_on"?: string | null,"file_url"?: string | null,"follow_up_due_on"?: string | null,"id"?: string,"last_follow_up_at"?: string | null,"monthly_value"?: number | null,"opportunity_id"?: string,"prepared_by"?: string | null,"sent_at"?: string | null,"status"?: Database["public"]['Enums']["proposal_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null,"valid_until"?: string | null,"value"?: number | null,"version"?: number
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "proposals_approver_id_fkey"
+      columns: ["approver_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_prepared_by_fkey"
+      columns: ["prepared_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "proposals_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"push_subscriptions": {
+                  Row: {
+                    "auth": string,"created_at": string,"created_by": string | null,"endpoint": string,"id": string,"p256dh": string,"person_id": string,"updated_at": string,"updated_by": string | null,"user_agent": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "auth": string,"created_at"?: string,"created_by"?: string | null,"endpoint": string,"id"?: string,"p256dh": string,"person_id": string,"updated_at"?: string,"updated_by"?: string | null,"user_agent"?: string | null
+                  }
+                  Update: {
+                    "auth"?: string,"created_at"?: string,"created_by"?: string | null,"endpoint"?: string,"id"?: string,"p256dh"?: string,"person_id"?: string,"updated_at"?: string,"updated_by"?: string | null,"user_agent"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "push_subscriptions_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "push_subscriptions_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "push_subscriptions_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"qc_templates": {
+                  Row: {
+                    "active": boolean | null,"applies_to": string,"created_at": string,"created_by": string | null,"id": string,"items": NonNullable<Json>,"name": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean | null,"applies_to": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"items": NonNullable<Json>,"name": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "active"?: boolean | null,"applies_to"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"items"?: NonNullable<Json>,"name"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "qc_templates_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "qc_templates_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"recommendations": {
+                  Row: {
+                    "brand_id": string,"created_at": string,"created_by": string | null,"id": string,"source": string | null,"status": string | null,"text": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"source"?: string | null,"status"?: string | null,"text": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"source"?: string | null,"status"?: string | null,"text"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "recommendations_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recommendations_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "recommendations_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"releases": {
+                  Row: {
+                    "caused_incident": boolean | null,"created_at": string,"created_by": string | null,"id": string,"notes": string | null,"project_id": string,"released_at": string,"rolled_back": boolean | null,"updated_at": string,"updated_by": string | null,"version": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "caused_incident"?: boolean | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notes"?: string | null,"project_id": string,"released_at": string,"rolled_back"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"version": string
+                  }
+                  Update: {
+                    "caused_incident"?: boolean | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"notes"?: string | null,"project_id"?: string,"released_at"?: string,"rolled_back"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "releases_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "releases_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "releases_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"requisitions": {
+                  Row: {
+                    "approved_at": string | null,"approved_by": string | null,"created_at": string,"created_by": string | null,"department_id": string,"first_shortlist_on": string | null,"id": string,"reason": string | null,"requested_by": string | null,"role_title": string,"skills": string | null,"status": Database["public"]['Enums']["requisition_status"] | null,"updated_at": string,"updated_by": string | null,"urgency": Database["public"]['Enums']["priority"] | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"department_id": string,"first_shortlist_on"?: string | null,"id"?: string,"reason"?: string | null,"requested_by"?: string | null,"role_title": string,"skills"?: string | null,"status"?: Database["public"]['Enums']["requisition_status"] | null,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: Database["public"]['Enums']["priority"] | null
+                  }
+                  Update: {
+                    "approved_at"?: string | null,"approved_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string,"first_shortlist_on"?: string | null,"id"?: string,"reason"?: string | null,"requested_by"?: string | null,"role_title"?: string,"skills"?: string | null,"status"?: Database["public"]['Enums']["requisition_status"] | null,"updated_at"?: string,"updated_by"?: string | null,"urgency"?: Database["public"]['Enums']["priority"] | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "requisitions_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "requisitions_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "requisitions_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "requisitions_requested_by_fkey"
+      columns: ["requested_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "requisitions_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"reviews": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"decided_at": string,"decision": Database["public"]['Enums']["review_decision"],"id": string,"note": string | null,"record_id": string,"record_type": string,"reviewer_id": string,"round": number,"score": number | null,"submitted_at": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string,"decision": Database["public"]['Enums']["review_decision"],"id"?: string,"note"?: string | null,"record_id": string,"record_type": string,"reviewer_id": string,"round"?: number,"score"?: number | null,"submitted_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string,"decision"?: Database["public"]['Enums']["review_decision"],"id"?: string,"note"?: string | null,"record_id"?: string,"record_type"?: string,"reviewer_id"?: string,"round"?: number,"score"?: number | null,"submitted_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "reviews_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reviews_reviewer_id_fkey"
+      columns: ["reviewer_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "reviews_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"role_profiles": {
+                  Row: {
+                    "capacity_points_per_week": number | null,"daily_update_required": boolean | null,"default_kpi_codes": (string)[] | null,"get_started_steps": NonNullable<Json>,"home_page": string,"joiner_items": NonNullable<Json>,"role": Database["public"]['Enums']["app_role"]
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "capacity_points_per_week"?: number | null,"daily_update_required"?: boolean | null,"default_kpi_codes"?: (string)[] | null,"get_started_steps": NonNullable<Json>,"home_page": string,"joiner_items": NonNullable<Json>,"role": Database["public"]['Enums']["app_role"]
+                  }
+                  Update: {
+                    "capacity_points_per_week"?: number | null,"daily_update_required"?: boolean | null,"default_kpi_codes"?: (string)[] | null,"get_started_steps"?: NonNullable<Json>,"home_page"?: string,"joiner_items"?: NonNullable<Json>,"role"?: Database["public"]['Enums']["app_role"]
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"saved_views": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"filters": NonNullable<Json>,"id": string,"name": string,"page_key": string,"person_id": string,"shared": boolean | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"filters": NonNullable<Json>,"id"?: string,"name": string,"page_key": string,"person_id": string,"shared"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"filters"?: NonNullable<Json>,"id"?: string,"name"?: string,"page_key"?: string,"person_id"?: string,"shared"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "saved_views_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "saved_views_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "saved_views_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sectors": {
+                  Row: {
+                    "code": string,"created_at": string,"created_by": string | null,"id": string,"name": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sectors_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sectors_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"seo_issues": {
+                  Row: {
+                    "agreed_for_month": string | null,"created_at": string,"created_by": string | null,"fixed_on": string | null,"found_on": string | null,"id": string,"owner_id": string | null,"priority": boolean | null,"severity": Database["public"]['Enums']["severity"] | null,"site_id": string,"status": Database["public"]['Enums']["seo_issue_status"] | null,"title": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "agreed_for_month"?: string | null,"created_at"?: string,"created_by"?: string | null,"fixed_on"?: string | null,"found_on"?: string | null,"id"?: string,"owner_id"?: string | null,"priority"?: boolean | null,"severity"?: Database["public"]['Enums']["severity"] | null,"site_id": string,"status"?: Database["public"]['Enums']["seo_issue_status"] | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "agreed_for_month"?: string | null,"created_at"?: string,"created_by"?: string | null,"fixed_on"?: string | null,"found_on"?: string | null,"id"?: string,"owner_id"?: string | null,"priority"?: boolean | null,"severity"?: Database["public"]['Enums']["severity"] | null,"site_id"?: string,"status"?: Database["public"]['Enums']["seo_issue_status"] | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "seo_issues_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seo_issues_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seo_issues_site_id_fkey"
+      columns: ["site_id"]
+isOneToOne: false
+      referencedRelation: "seo_sites"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seo_issues_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"seo_keywords": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"current_position": number | null,"id": string,"keyword": string,"last_checked_on": string | null,"priority": boolean | null,"site_id": string,"target_position": number,"updated_at": string,"updated_by": string | null,"url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"current_position"?: number | null,"id"?: string,"keyword": string,"last_checked_on"?: string | null,"priority"?: boolean | null,"site_id": string,"target_position"?: number,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"current_position"?: number | null,"id"?: string,"keyword"?: string,"last_checked_on"?: string | null,"priority"?: boolean | null,"site_id"?: string,"target_position"?: number,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "seo_keywords_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seo_keywords_site_id_fkey"
+      columns: ["site_id"]
+isOneToOne: false
+      referencedRelation: "seo_sites"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seo_keywords_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"seo_metrics_daily": {
+                  Row: {
+                    "avg_position": number | null,"clicks": number | null,"date": string,"impressions": number | null,"organic_conversions": number | null,"organic_sessions": number | null,"site_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "avg_position"?: number | null,"clicks"?: number | null,"date": string,"impressions"?: number | null,"organic_conversions"?: number | null,"organic_sessions"?: number | null,"site_id": string
+                  }
+                  Update: {
+                    "avg_position"?: number | null,"clicks"?: number | null,"date"?: string,"impressions"?: number | null,"organic_conversions"?: number | null,"organic_sessions"?: number | null,"site_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "seo_metrics_daily_site_id_fkey"
+      columns: ["site_id"]
+isOneToOne: false
+      referencedRelation: "seo_sites"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"seo_sites": {
+                  Row: {
+                    "brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"created_at": string,"created_by": string | null,"domain": string,"ga4_property_id": string | null,"gsc_property": string | null,"id": string,"owner_id": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"created_at"?: string,"created_by"?: string | null,"domain": string,"ga4_property_id"?: string | null,"gsc_property"?: string | null,"id"?: string,"owner_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"created_at"?: string,"created_by"?: string | null,"domain"?: string,"ga4_property_id"?: string | null,"gsc_property"?: string | null,"id"?: string,"owner_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "seo_sites_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seo_sites_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seo_sites_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "seo_sites_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"services": {
+                  Row: {
+                    "active": boolean | null,"code": string,"created_at": string,"created_by": string | null,"deliverable_unit": string | null,"department_id": string | null,"description": string | null,"id": string,"min_monthly_fee": number | null,"name": string,"unit_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean | null,"code": string,"created_at"?: string,"created_by"?: string | null,"deliverable_unit"?: string | null,"department_id"?: string | null,"description"?: string | null,"id"?: string,"min_monthly_fee"?: number | null,"name": string,"unit_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "active"?: boolean | null,"code"?: string,"created_at"?: string,"created_by"?: string | null,"deliverable_unit"?: string | null,"department_id"?: string | null,"description"?: string | null,"id"?: string,"min_monthly_fee"?: number | null,"name"?: string,"unit_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "services_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "services_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "services_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "business_units"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "services_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"settings": {
+                  Row: {
+                    "description": string | null,"key": string,"value": NonNullable<Json>
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "description"?: string | null,"key": string,"value": NonNullable<Json>
+                  }
+                  Update: {
+                    "description"?: string | null,"key"?: string,"value"?: NonNullable<Json>
+                  }
+                  Relationships: [
+                    
+                  ]
+                },"setup_requests": {
+                  Row: {
+                    "approver_id": string,"created_at": string,"created_by": string | null,"decided_at": string | null,"decision_note": string | null,"handover_from_id": string | null,"id": string,"joiner_setup_id": string | null,"kind": Database["public"]['Enums']["setup_request_kind"],"note": string | null,"person_id": string,"role_on_brand": Database["public"]['Enums']["member_role"] | null,"scope_id": string,"status": Database["public"]['Enums']["access_status"],"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "approver_id": string,"created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decision_note"?: string | null,"handover_from_id"?: string | null,"id"?: string,"joiner_setup_id"?: string | null,"kind": Database["public"]['Enums']["setup_request_kind"],"note"?: string | null,"person_id": string,"role_on_brand"?: Database["public"]['Enums']["member_role"] | null,"scope_id": string,"status"?: Database["public"]['Enums']["access_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "approver_id"?: string,"created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decision_note"?: string | null,"handover_from_id"?: string | null,"id"?: string,"joiner_setup_id"?: string | null,"kind"?: Database["public"]['Enums']["setup_request_kind"],"note"?: string | null,"person_id"?: string,"role_on_brand"?: Database["public"]['Enums']["member_role"] | null,"scope_id"?: string,"status"?: Database["public"]['Enums']["access_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "setup_requests_approver_id_fkey"
+      columns: ["approver_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "setup_requests_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "setup_requests_handover_from_id_fkey"
+      columns: ["handover_from_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "setup_requests_joiner_setup_id_fkey"
+      columns: ["joiner_setup_id"]
+isOneToOne: false
+      referencedRelation: "joiner_setups"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "setup_requests_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "setup_requests_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sheet_template_columns": {
+                  Row: {
+                    "col_key": string,"col_order": number,"col_type": Database["public"]['Enums']["sheet_column_type"],"created_at": string,"created_by": string | null,"id": string,"label": string,"maps_to": string | null,"options": (string)[] | null,"required": boolean,"template_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "col_key": string,"col_order": number,"col_type": Database["public"]['Enums']["sheet_column_type"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"label": string,"maps_to"?: string | null,"options"?: (string)[] | null,"required"?: boolean,"template_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "col_key"?: string,"col_order"?: number,"col_type"?: Database["public"]['Enums']["sheet_column_type"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string,"maps_to"?: string | null,"options"?: (string)[] | null,"required"?: boolean,"template_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sheet_template_columns_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sheet_template_columns_template_id_fkey"
+      columns: ["template_id"]
+isOneToOne: false
+      referencedRelation: "sheet_templates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sheet_template_columns_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sheet_templates": {
+                  Row: {
+                    "active": boolean,"created_at": string,"created_by": string | null,"default_setup_by": Database["public"]['Enums']["sheet_setup_by"],"department_id": string | null,"id": string,"name": string,"role": Database["public"]['Enums']["app_role"],"row_grain": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean,"created_at"?: string,"created_by"?: string | null,"default_setup_by"?: Database["public"]['Enums']["sheet_setup_by"],"department_id"?: string | null,"id"?: string,"name": string,"role": Database["public"]['Enums']["app_role"],"row_grain"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "active"?: boolean,"created_at"?: string,"created_by"?: string | null,"default_setup_by"?: Database["public"]['Enums']["sheet_setup_by"],"department_id"?: string | null,"id"?: string,"name"?: string,"role"?: Database["public"]['Enums']["app_role"],"row_grain"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sheet_templates_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sheet_templates_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sheet_templates_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"social_accounts": {
+                  Row: {
+                    "brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"created_at": string,"created_by": string | null,"external_id": string | null,"handle": string,"id": string,"last_synced_at": string | null,"owner_id": string | null,"platform": Database["public"]['Enums']["social_platform"],"posts_per_month_target": number | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"created_at"?: string,"created_by"?: string | null,"external_id"?: string | null,"handle": string,"id"?: string,"last_synced_at"?: string | null,"owner_id"?: string | null,"platform": Database["public"]['Enums']["social_platform"],"posts_per_month_target"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"created_at"?: string,"created_by"?: string | null,"external_id"?: string | null,"handle"?: string,"id"?: string,"last_synced_at"?: string | null,"owner_id"?: string | null,"platform"?: Database["public"]['Enums']["social_platform"],"posts_per_month_target"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "social_accounts_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "social_accounts_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "social_accounts_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "social_accounts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"social_metrics_daily": {
+                  Row: {
+                    "date": string,"engagements": number | null,"followers": number | null,"impressions": number | null,"link_clicks": number | null,"reach": number | null,"saves": number | null,"shares": number | null,"social_account_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "date": string,"engagements"?: number | null,"followers"?: number | null,"impressions"?: number | null,"link_clicks"?: number | null,"reach"?: number | null,"saves"?: number | null,"shares"?: number | null,"social_account_id": string
+                  }
+                  Update: {
+                    "date"?: string,"engagements"?: number | null,"followers"?: number | null,"impressions"?: number | null,"link_clicks"?: number | null,"reach"?: number | null,"saves"?: number | null,"shares"?: number | null,"social_account_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "social_metrics_daily_social_account_id_fkey"
+      columns: ["social_account_id"]
+isOneToOne: false
+      referencedRelation: "social_accounts"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sow_items": {
+                  Row: {
+                    "acceptance_criteria": string | null,"created_at": string,"created_by": string | null,"deliverable": string,"exclusions": string | null,"goal_metric": string | null,"id": string,"owner_department_id": string | null,"owner_person_id": string | null,"quantity_per_month": number | null,"service_id": string,"sow_id": string,"timeline": string | null,"unit": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acceptance_criteria"?: string | null,"created_at"?: string,"created_by"?: string | null,"deliverable": string,"exclusions"?: string | null,"goal_metric"?: string | null,"id"?: string,"owner_department_id"?: string | null,"owner_person_id"?: string | null,"quantity_per_month"?: number | null,"service_id": string,"sow_id": string,"timeline"?: string | null,"unit"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "acceptance_criteria"?: string | null,"created_at"?: string,"created_by"?: string | null,"deliverable"?: string,"exclusions"?: string | null,"goal_metric"?: string | null,"id"?: string,"owner_department_id"?: string | null,"owner_person_id"?: string | null,"quantity_per_month"?: number | null,"service_id"?: string,"sow_id"?: string,"timeline"?: string | null,"unit"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sow_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sow_items_owner_department_id_fkey"
+      columns: ["owner_department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sow_items_owner_person_id_fkey"
+      columns: ["owner_person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sow_items_service_id_fkey"
+      columns: ["service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sow_items_sow_id_fkey"
+      columns: ["sow_id"]
+isOneToOne: false
+      referencedRelation: "sows"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sow_items_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sows": {
+                  Row: {
+                    "brand_id": string | null,"client_signatory": string | null,"contract_id": string | null,"created_at": string,"created_by": string | null,"id": string,"opportunity_id": string | null,"reporting_cadence": string | null,"sent_on": string | null,"signed_file_url": string | null,"signed_on": string | null,"status": Database["public"]['Enums']["sow_status"],"updated_at": string,"updated_by": string | null,"version": number,"written_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id"?: string | null,"client_signatory"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"opportunity_id"?: string | null,"reporting_cadence"?: string | null,"sent_on"?: string | null,"signed_file_url"?: string | null,"signed_on"?: string | null,"status"?: Database["public"]['Enums']["sow_status"],"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"written_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string | null,"client_signatory"?: string | null,"contract_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"opportunity_id"?: string | null,"reporting_cadence"?: string | null,"sent_on"?: string | null,"signed_file_url"?: string | null,"signed_on"?: string | null,"status"?: Database["public"]['Enums']["sow_status"],"updated_at"?: string,"updated_by"?: string | null,"version"?: number,"written_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sows_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sows_contract_id_fkey"
+      columns: ["contract_id"]
+isOneToOne: false
+      referencedRelation: "contracts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sows_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sows_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sows_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sows_written_by_fkey"
+      columns: ["written_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"studio_categories": {
+                  Row: {
+                    "code": string,"created_at": string,"created_by": string | null,"id": string,"name": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "code": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "studio_categories_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "studio_categories_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"studio_items": {
+                  Row: {
+                    "asset_url": string | null,"brand_id": string,"brief_ready": boolean | null,"brief_ready_at": string | null,"category_id": string | null,"created_at": string,"created_by": string | null,"delivered_on": string | null,"due_on": string,"handover_ok": boolean | null,"id": string,"location": string | null,"owner_id": string,"rework": boolean | null,"rework_reason": string | null,"shoot_date": string | null,"shot_list_url": string | null,"sow_item_id": string | null,"stage": Database["public"]['Enums']["studio_stage"],"title": string,"type": Database["public"]['Enums']["studio_type"],"updated_at": string,"updated_by": string | null,"updated_by_name": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "asset_url"?: string | null,"brand_id": string,"brief_ready"?: boolean | null,"brief_ready_at"?: string | null,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"delivered_on"?: string | null,"due_on": string,"handover_ok"?: boolean | null,"id"?: string,"location"?: string | null,"owner_id": string,"rework"?: boolean | null,"rework_reason"?: string | null,"shoot_date"?: string | null,"shot_list_url"?: string | null,"sow_item_id"?: string | null,"stage"?: Database["public"]['Enums']["studio_stage"],"title": string,"type": Database["public"]['Enums']["studio_type"],"updated_at"?: string,"updated_by"?: string | null,"updated_by_name"?: string | null
+                  }
+                  Update: {
+                    "asset_url"?: string | null,"brand_id"?: string,"brief_ready"?: boolean | null,"brief_ready_at"?: string | null,"category_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"delivered_on"?: string | null,"due_on"?: string,"handover_ok"?: boolean | null,"id"?: string,"location"?: string | null,"owner_id"?: string,"rework"?: boolean | null,"rework_reason"?: string | null,"shoot_date"?: string | null,"shot_list_url"?: string | null,"sow_item_id"?: string | null,"stage"?: Database["public"]['Enums']["studio_stage"],"title"?: string,"type"?: Database["public"]['Enums']["studio_type"],"updated_at"?: string,"updated_by"?: string | null,"updated_by_name"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "studio_items_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "studio_items_category_id_fkey"
+      columns: ["category_id"]
+isOneToOne: false
+      referencedRelation: "studio_categories"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "studio_items_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "studio_items_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "studio_items_sow_item_id_fkey"
+      columns: ["sow_item_id"]
+isOneToOne: false
+      referencedRelation: "sow_items"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "studio_items_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"sync_runs": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"id": string,"job": string,"provider": Database["public"]['Enums']["provider"],"rows_in": number | null,"rows_upserted": number | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"job": string,"provider": Database["public"]['Enums']["provider"],"rows_in"?: number | null,"rows_upserted"?: number | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"job"?: string,"provider"?: Database["public"]['Enums']["provider"],"rows_in"?: number | null,"rows_upserted"?: number | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "sync_runs_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "sync_runs_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"task_events": {
+                  Row: {
+                    "actor_id": string | null,"at": string,"created_at": string,"created_by": string | null,"from_value": string | null,"id": string,"kind": string,"note": string | null,"task_id": string,"to_value": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "actor_id"?: string | null,"at"?: string,"created_at"?: string,"created_by"?: string | null,"from_value"?: string | null,"id"?: string,"kind": string,"note"?: string | null,"task_id": string,"to_value"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "actor_id"?: string | null,"at"?: string,"created_at"?: string,"created_by"?: string | null,"from_value"?: string | null,"id"?: string,"kind"?: string,"note"?: string | null,"task_id"?: string,"to_value"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "task_events_actor_id_fkey"
+      columns: ["actor_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "task_events_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "task_events_task_id_fkey"
+      columns: ["task_id"]
+isOneToOne: false
+      referencedRelation: "tasks"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "task_events_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"task_templates": {
+                  Row: {
+                    "active": boolean | null,"created_at": string,"created_by": string | null,"department_id": string | null,"id": string,"items": NonNullable<Json>,"name": string,"recurrence": string | null,"service_id": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "active"?: boolean | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"id"?: string,"items": NonNullable<Json>,"name": string,"recurrence"?: string | null,"service_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "active"?: boolean | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"id"?: string,"items"?: NonNullable<Json>,"name"?: string,"recurrence"?: string | null,"service_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "task_templates_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "task_templates_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "task_templates_service_id_fkey"
+      columns: ["service_id"]
+isOneToOne: false
+      referencedRelation: "services"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "task_templates_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"tasks": {
+                  Row: {
+                    "acceptance_criteria": string | null,"acknowledged_at": string | null,"approved_at": string | null,"assigned_by": string,"assignee_id": string,"blocked_needed_from": string | null,"blocked_reason": string | null,"brand_id": string | null,"cancelled_reason": string | null,"closed_at": string | null,"created_at": string,"created_by": string | null,"deliverable_url": string | null,"department_id": string,"description": string | null,"due_at": string,"effort": Database["public"]['Enums']["effort"],"first_pass": boolean | null,"id": string,"key": string,"meet_url": string | null,"milestone_id": string | null,"priority": Database["public"]['Enums']["priority"],"project_id": string | null,"reviewed_at": string | null,"reviewer_id": string | null,"source": Database["public"]['Enums']["task_source"] | null,"source_ref": string | null,"started_at": string | null,"status": Database["public"]['Enums']["task_status"],"submitted_at": string | null,"template_id": string | null,"title": string,"unit_id": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "acceptance_criteria"?: string | null,"acknowledged_at"?: string | null,"approved_at"?: string | null,"assigned_by": string,"assignee_id": string,"blocked_needed_from"?: string | null,"blocked_reason"?: string | null,"brand_id"?: string | null,"cancelled_reason"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"deliverable_url"?: string | null,"department_id": string,"description"?: string | null,"due_at": string,"effort"?: Database["public"]['Enums']["effort"],"first_pass"?: boolean | null,"id"?: string,"key": string,"meet_url"?: string | null,"milestone_id"?: string | null,"priority"?: Database["public"]['Enums']["priority"],"project_id"?: string | null,"reviewed_at"?: string | null,"reviewer_id"?: string | null,"source"?: Database["public"]['Enums']["task_source"] | null,"source_ref"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"submitted_at"?: string | null,"template_id"?: string | null,"title": string,"unit_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "acceptance_criteria"?: string | null,"acknowledged_at"?: string | null,"approved_at"?: string | null,"assigned_by"?: string,"assignee_id"?: string,"blocked_needed_from"?: string | null,"blocked_reason"?: string | null,"brand_id"?: string | null,"cancelled_reason"?: string | null,"closed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"deliverable_url"?: string | null,"department_id"?: string,"description"?: string | null,"due_at"?: string,"effort"?: Database["public"]['Enums']["effort"],"first_pass"?: boolean | null,"id"?: string,"key"?: string,"meet_url"?: string | null,"milestone_id"?: string | null,"priority"?: Database["public"]['Enums']["priority"],"project_id"?: string | null,"reviewed_at"?: string | null,"reviewer_id"?: string | null,"source"?: Database["public"]['Enums']["task_source"] | null,"source_ref"?: string | null,"started_at"?: string | null,"status"?: Database["public"]['Enums']["task_status"],"submitted_at"?: string | null,"template_id"?: string | null,"title"?: string,"unit_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tasks_assigned_by_fkey"
+      columns: ["assigned_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_assignee_id_fkey"
+      columns: ["assignee_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_blocked_needed_from_fkey"
+      columns: ["blocked_needed_from"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_milestone_id_fkey"
+      columns: ["milestone_id"]
+isOneToOne: false
+      referencedRelation: "milestones"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_reviewer_id_fkey"
+      columns: ["reviewer_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_template_id_fkey"
+      columns: ["template_id"]
+isOneToOne: false
+      referencedRelation: "task_templates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "business_units"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tasks_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"thread_messages": {
+                  Row: {
+                    "attachments": Json | null,"author_id": string,"body": string,"created_at": string,"created_by": string | null,"edited_at": string | null,"id": string,"kind": Database["public"]['Enums']["message_kind"] | null,"mentions": (string)[] | null,"original_body": string | null,"removed_at": string | null,"system_event": string | null,"thread_id": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "attachments"?: Json | null,"author_id": string,"body": string,"created_at"?: string,"created_by"?: string | null,"edited_at"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["message_kind"] | null,"mentions"?: (string)[] | null,"original_body"?: string | null,"removed_at"?: string | null,"system_event"?: string | null,"thread_id": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "attachments"?: Json | null,"author_id"?: string,"body"?: string,"created_at"?: string,"created_by"?: string | null,"edited_at"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["message_kind"] | null,"mentions"?: (string)[] | null,"original_body"?: string | null,"removed_at"?: string | null,"system_event"?: string | null,"thread_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "thread_messages_author_id_fkey"
+      columns: ["author_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "thread_messages_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "thread_messages_thread_id_fkey"
+      columns: ["thread_id"]
+isOneToOne: false
+      referencedRelation: "threads"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "thread_messages_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"thread_participants": {
+                  Row: {
+                    "last_read_at": string | null,"muted": boolean | null,"person_id": string,"role": Database["public"]['Enums']["participant_role"],"thread_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "last_read_at"?: string | null,"muted"?: boolean | null,"person_id": string,"role": Database["public"]['Enums']["participant_role"],"thread_id": string
+                  }
+                  Update: {
+                    "last_read_at"?: string | null,"muted"?: boolean | null,"person_id"?: string,"role"?: Database["public"]['Enums']["participant_role"],"thread_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "thread_participants_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "thread_participants_thread_id_fkey"
+      columns: ["thread_id"]
+isOneToOne: false
+      referencedRelation: "threads"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"threads": {
+                  Row: {
+                    "anchor": string | null,"assignee_id": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"department_id": string | null,"due_at": string | null,"escalated_at": string | null,"id": string,"last_message_at": string | null,"message_count": number | null,"page_key": string,"priority": Database["public"]['Enums']["priority"] | null,"record_id": string | null,"record_label": string,"record_type": string,"resolved_at": string | null,"resolved_by": string | null,"status": Database["public"]['Enums']["thread_status"],"type": Database["public"]['Enums']["thread_type"],"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "anchor"?: string | null,"assignee_id"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_at"?: string | null,"escalated_at"?: string | null,"id"?: string,"last_message_at"?: string | null,"message_count"?: number | null,"page_key": string,"priority"?: Database["public"]['Enums']["priority"] | null,"record_id"?: string | null,"record_label": string,"record_type": string,"resolved_at"?: string | null,"resolved_by"?: string | null,"status"?: Database["public"]['Enums']["thread_status"],"type"?: Database["public"]['Enums']["thread_type"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "anchor"?: string | null,"assignee_id"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_at"?: string | null,"escalated_at"?: string | null,"id"?: string,"last_message_at"?: string | null,"message_count"?: number | null,"page_key"?: string,"priority"?: Database["public"]['Enums']["priority"] | null,"record_id"?: string | null,"record_label"?: string,"record_type"?: string,"resolved_at"?: string | null,"resolved_by"?: string | null,"status"?: Database["public"]['Enums']["thread_status"],"type"?: Database["public"]['Enums']["thread_type"],"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "threads_assignee_id_fkey"
+      columns: ["assignee_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "threads_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "threads_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "threads_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "threads_resolved_by_fkey"
+      columns: ["resolved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "threads_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"tracking_checks": {
+                  Row: {
+                    "ad_account_id": string,"capi_ok": boolean | null,"checked_by": string | null,"checked_on": string,"created_at": string,"created_by": string | null,"events_ok": boolean | null,"id": string,"notes": string | null,"pixel_ok": boolean | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "ad_account_id": string,"capi_ok"?: boolean | null,"checked_by"?: string | null,"checked_on": string,"created_at"?: string,"created_by"?: string | null,"events_ok"?: boolean | null,"id"?: string,"notes"?: string | null,"pixel_ok"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "ad_account_id"?: string,"capi_ok"?: boolean | null,"checked_by"?: string | null,"checked_on"?: string,"created_at"?: string,"created_by"?: string | null,"events_ok"?: boolean | null,"id"?: string,"notes"?: string | null,"pixel_ok"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "tracking_checks_ad_account_id_fkey"
+      columns: ["ad_account_id"]
+isOneToOne: false
+      referencedRelation: "ad_accounts"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tracking_checks_checked_by_fkey"
+      columns: ["checked_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tracking_checks_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "tracking_checks_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"work_sheet_columns": {
+                  Row: {
+                    "added_by": string | null,"archived_at": string | null,"col_key": string,"col_order": number,"col_type": Database["public"]['Enums']["sheet_column_type"],"created_at": string,"created_by": string | null,"id": string,"label": string,"maps_to": string | null,"options": (string)[] | null,"required": boolean,"source": string,"updated_at": string,"updated_by": string | null,"work_sheet_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "added_by"?: string | null,"archived_at"?: string | null,"col_key": string,"col_order": number,"col_type": Database["public"]['Enums']["sheet_column_type"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"label": string,"maps_to"?: string | null,"options"?: (string)[] | null,"required"?: boolean,"source"?: string,"updated_at"?: string,"updated_by"?: string | null,"work_sheet_id": string
+                  }
+                  Update: {
+                    "added_by"?: string | null,"archived_at"?: string | null,"col_key"?: string,"col_order"?: number,"col_type"?: Database["public"]['Enums']["sheet_column_type"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string,"maps_to"?: string | null,"options"?: (string)[] | null,"required"?: boolean,"source"?: string,"updated_at"?: string,"updated_by"?: string | null,"work_sheet_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "work_sheet_columns_added_by_fkey"
+      columns: ["added_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_columns_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_columns_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_columns_work_sheet_id_fkey"
+      columns: ["work_sheet_id"]
+isOneToOne: false
+      referencedRelation: "work_sheets"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"work_sheet_rows": {
+                  Row: {
+                    "brand_id": string | null,"cells": NonNullable<Json>,"created_at": string,"created_by": string | null,"daily_update_id": string | null,"errors": Json | null,"id": string,"person_id": string,"read_at": string,"row_date": string | null,"row_key": string,"sheet_row": number | null,"status": string,"updated_at": string,"updated_by": string | null,"work_sheet_id": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id"?: string | null,"cells": NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"daily_update_id"?: string | null,"errors"?: Json | null,"id"?: string,"person_id": string,"read_at": string,"row_date"?: string | null,"row_key": string,"sheet_row"?: number | null,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"work_sheet_id": string
+                  }
+                  Update: {
+                    "brand_id"?: string | null,"cells"?: NonNullable<Json>,"created_at"?: string,"created_by"?: string | null,"daily_update_id"?: string | null,"errors"?: Json | null,"id"?: string,"person_id"?: string,"read_at"?: string,"row_date"?: string | null,"row_key"?: string,"sheet_row"?: number | null,"status"?: string,"updated_at"?: string,"updated_by"?: string | null,"work_sheet_id"?: string
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "work_sheet_rows_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_rows_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_rows_daily_update_id_fkey"
+      columns: ["daily_update_id"]
+isOneToOne: false
+      referencedRelation: "daily_updates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_rows_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_rows_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_rows_work_sheet_id_fkey"
+      columns: ["work_sheet_id"]
+isOneToOne: false
+      referencedRelation: "work_sheets"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"work_sheets": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"google_file_id": string | null,"header_locked": boolean,"id": string,"last_sync_error": string | null,"last_synced_at": string | null,"linked_existing": boolean,"made_at": string | null,"made_by": string | null,"person_id": string,"rows_invalid": number,"rows_synced": number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status": Database["public"]['Enums']["work_sheet_status"],"template_id": string | null,"updated_at": string,"updated_by": string | null,"url": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"google_file_id"?: string | null,"header_locked"?: boolean,"id"?: string,"last_sync_error"?: string | null,"last_synced_at"?: string | null,"linked_existing"?: boolean,"made_at"?: string | null,"made_by"?: string | null,"person_id": string,"rows_invalid"?: number,"rows_synced"?: number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status"?: Database["public"]['Enums']["work_sheet_status"],"template_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"google_file_id"?: string | null,"header_locked"?: boolean,"id"?: string,"last_sync_error"?: string | null,"last_synced_at"?: string | null,"linked_existing"?: boolean,"made_at"?: string | null,"made_by"?: string | null,"person_id"?: string,"rows_invalid"?: number,"rows_synced"?: number,"setup_by"?: Database["public"]['Enums']["sheet_setup_by"],"status"?: Database["public"]['Enums']["work_sheet_status"],"template_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "work_sheets_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheets_made_by_fkey"
+      columns: ["made_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheets_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheets_template_id_fkey"
+      columns: ["template_id"]
+isOneToOne: false
+      referencedRelation: "sheet_templates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheets_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                }
+          }
+          Views: {
+            [_ in never]: never
+          }
+          Functions: {
+            "current_person_id":
+{ Args: Record<PropertyKey, never>; Returns: string
+                           }
+          }
+          Enums: {
+            "access_status": "pending"|"approved"|"declined"|"expired"|"revoked","ad_objective": "sales"|"leads"|"traffic"|"awareness"|"app_installs"|"engagement","ad_platform": "meta"|"google","alert_state": "open"|"acknowledged"|"snoozed"|"resolved"|"auto_resolved","app_role": "founder"|"business_head"|"digital_marketing_head"|"operations_head"|"sales_head"|"sales_exec"|"sales_ops"|"account_manager"|"team_lead"|"employee"|"hr"|"talent"|"finance"|"portal_admin","blocker_status": "open"|"resolved"|"cancelled","brand_kind": "client"|"internal","brand_status": "onboarding"|"active"|"paused"|"notice"|"churned","call_kind": "sales_call"|"c1"|"c2"|"growth_plan"|"negotiation"|"account_review","call_status": "scheduled"|"completed"|"no_show"|"cancelled"|"rescheduled","candidate_stage": "sourced"|"screened"|"shortlisted"|"submitted"|"interview"|"offer"|"accepted"|"joined"|"rejected"|"withdrawn","checklist_status": "pending"|"done"|"not_applicable","connection_status": "connected"|"request_sent"|"token_expired"|"access_removed"|"payment_issue"|"disconnected","contact_channel": "call"|"email"|"whatsapp"|"meeting"|"other","content_format": "post"|"reel"|"story"|"carousel"|"short"|"video"|"blog"|"page"|"newsletter","content_status": "idea"|"brief"|"in_production"|"internal_review"|"changes_requested"|"client_review"|"approved"|"scheduled"|"published"|"cancelled","contract_status": "draft"|"active"|"paused"|"ended"|"cancelled","creative_format": "video"|"reel"|"static"|"carousel"|"collection"|"text","creator_status": "shortlisted"|"submitted"|"accepted"|"rejected"|"contracted"|"content_due"|"content_received"|"approved"|"live"|"paid"|"cancelled","decision_status": "open"|"decided"|"deferred"|"cancelled","effort": "xs"|"s"|"m"|"l"|"xl","employment_status": "onboarding"|"active"|"on_leave"|"notice"|"exited","employment_type": "full_time"|"part_time"|"intern"|"contract"|"consultant","handoff_status": "requested"|"accepted"|"declined"|"done","health": "green"|"amber"|"red","import_status": "validating"|"ready"|"applied"|"failed"|"cancelled","invoice_kind": "pro_forma"|"tax_invoice"|"credit_note","invoice_source": "panel"|"finance_invoice","invoice_status": "draft"|"not_sent"|"sent"|"partially_paid"|"paid"|"void","issue_status": "open"|"responded"|"resolved"|"cancelled","joiner_setup_status": "draft"|"created"|"cancelled","kpi_unit": "pct"|"count"|"inr"|"days"|"hours"|"ratio"|"score","lead_source": "website"|"referral"|"meta_ads"|"google_ads"|"outbound"|"event"|"partner"|"crm"|"import"|"other","leave_status": "pending"|"approved"|"declined"|"cancelled","link_kind": "meta_ads_manager"|"google_ads"|"meta_business_suite"|"instagram"|"facebook"|"youtube_studio"|"linkedin"|"google_analytics"|"search_console"|"drive_folder"|"website"|"crm"|"brand_guidelines"|"other","meeting_kind": "client_call"|"internal"|"shoot"|"interview"|"review"|"other","member_role": "account_manager"|"team_lead"|"executor"|"reviewer"|"observer","message_kind": "message"|"system","milestone_status": "planned"|"in_progress"|"submitted"|"accepted"|"changes_requested"|"missed"|"cancelled","notif_priority": "low"|"normal"|"high"|"critical","opp_stage": "lead"|"contacted"|"c1"|"c2"|"growth_plan"|"proposal"|"negotiation"|"pro_forma"|"payment"|"sow"|"onboarding"|"active"|"review"|"lost"|"nurture","participant_role": "raiser"|"assignee"|"mentioned"|"watcher","payment_method": "bank_transfer"|"upi"|"card"|"cheque"|"cash"|"other","perf_review_status": "draft"|"submitted"|"acknowledged","period_type": "day"|"week"|"month"|"quarter"|"cycle","pricing_model": "retainer"|"project"|"performance"|"hybrid","priority": "low"|"normal"|"high"|"urgent","project_kind": "retainer_delivery"|"campaign"|"website"|"app"|"saas"|"ecommerce"|"chatbot"|"ai_agent"|"automation"|"ai_creative"|"consulting"|"shoot_series"|"seo"|"internal"|"product","project_status": "proposal_drafting"|"awaiting_approval"|"proposal_sent"|"planning"|"build"|"uat"|"live"|"active"|"on_hold"|"done"|"cancelled","proposal_status": "drafting"|"in_review"|"approved"|"sent"|"revised"|"accepted"|"rejected"|"expired","provider": "meta"|"google_ads"|"ga4"|"search_console"|"google_calendar"|"google_drive"|"google_sheets"|"gmail"|"whatsapp"|"youtube"|"linkedin"|"kiganto_crm"|"finance_invoice"|"resend","qualification": "unqualified"|"qualified"|"disqualified","report_kind": "daily"|"weekly"|"monthly"|"quarterly","request_status": "open"|"in_progress"|"resolved"|"cancelled","requisition_status": "draft"|"approved"|"open"|"on_hold"|"filled"|"cancelled","review_decision": "approved"|"changes_requested"|"rejected","rsvp": "needs_action"|"accepted"|"declined"|"tentative","run_status": "running"|"ok"|"partial"|"failed","scope_type": "unit"|"department"|"brand"|"project","seo_issue_status": "open"|"in_progress"|"fixed"|"wont_fix","setup_request_kind": "department_lead"|"unit_head"|"scope_grant"|"brand_account_manager"|"brand_member"|"project_member","severity": "critical"|"high"|"medium"|"low","sheet_column_type": "text"|"number"|"money"|"date"|"yes_no"|"list","sheet_setup_by": "hr"|"joiner"|"none","social_platform": "instagram"|"facebook"|"youtube"|"linkedin"|"x"|"whatsapp","sow_status": "draft"|"sent"|"signed"|"superseded","studio_stage": "brief"|"scheduled"|"shoot_generate"|"edit"|"internal_review"|"client_review"|"changes"|"delivered"|"cancelled","studio_type": "shoot"|"photo"|"video"|"raw_content"|"edit"|"design"|"animation"|"ugc"|"ai_creative","task_source": "manual"|"remark"|"alert"|"decision"|"template"|"recurring"|"improvement"|"import","task_status": "draft"|"assigned"|"acknowledged"|"in_progress"|"blocked"|"submitted"|"under_review"|"changes_requested"|"approved"|"closed"|"cancelled","thread_status": "open"|"answered"|"done_check"|"resolved"|"reopened"|"cancelled","thread_type": "instruction"|"question"|"feedback"|"decision"|"escalation"|"note","work_sheet_status": "pending"|"created"|"linked"|"sync_error"|"archived"
+          }
+          CompositeTypes: {
+            [_ in never]: never
+          }
+        }
+}
+
+type DatabaseWithoutInternals = Omit<Database, '__InternalSupabase'>
+
+type DefaultSchema = DatabaseWithoutInternals[Extract<keyof Database, "public">]
+
+export type Tables<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+        DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? (DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"] &
+      DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Views"])[TableName] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof (DefaultSchema["Tables"] & DefaultSchema["Views"])
+  ? (DefaultSchema["Tables"] & DefaultSchema["Views"])[DefaultSchemaTableNameOrOptions] extends {
+      Row: infer R
+    }
+    ? R
+    : never
+  : never
+
+export type TablesInsert<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Insert: infer I
+    }
+    ? I
+    : never
+  : never
+
+export type TablesUpdate<
+  DefaultSchemaTableNameOrOptions extends
+    | keyof DefaultSchema["Tables"]
+    | { schema: keyof DatabaseWithoutInternals },
+  TableName extends DefaultSchemaTableNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"]
+    : never = never
+> = DefaultSchemaTableNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaTableNameOrOptions["schema"]]["Tables"][TableName] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : DefaultSchemaTableNameOrOptions extends keyof DefaultSchema["Tables"]
+  ? DefaultSchema["Tables"][DefaultSchemaTableNameOrOptions] extends {
+      Update: infer U
+    }
+    ? U
+    : never
+  : never
+
+export type Enums<
+  DefaultSchemaEnumNameOrOptions extends
+    | keyof DefaultSchema["Enums"]
+    | { schema: keyof DatabaseWithoutInternals },
+  EnumName extends DefaultSchemaEnumNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"]
+    : never = never
+> = DefaultSchemaEnumNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[DefaultSchemaEnumNameOrOptions["schema"]]["Enums"][EnumName]
+  : DefaultSchemaEnumNameOrOptions extends keyof DefaultSchema["Enums"]
+  ? DefaultSchema["Enums"][DefaultSchemaEnumNameOrOptions]
+  : never
+
+export type CompositeTypes<
+  PublicCompositeTypeNameOrOptions extends
+    | keyof DefaultSchema["CompositeTypes"]
+    | { schema: keyof DatabaseWithoutInternals },
+  CompositeTypeName extends PublicCompositeTypeNameOrOptions extends {
+    schema: keyof DatabaseWithoutInternals
+  }
+    ? keyof DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"]
+    : never = never
+> = PublicCompositeTypeNameOrOptions extends { schema: keyof DatabaseWithoutInternals }
+  ? DatabaseWithoutInternals[PublicCompositeTypeNameOrOptions["schema"]]["CompositeTypes"][CompositeTypeName]
+  : PublicCompositeTypeNameOrOptions extends keyof DefaultSchema["CompositeTypes"]
+  ? DefaultSchema["CompositeTypes"][PublicCompositeTypeNameOrOptions]
+  : never
+
+export const Constants = {
+  "graphql_public": {
+          Enums: {
+            
+          }
+        },"public": {
+          Enums: {
+            "access_status": ["pending", "approved", "declined", "expired", "revoked"],"ad_objective": ["sales", "leads", "traffic", "awareness", "app_installs", "engagement"],"ad_platform": ["meta", "google"],"alert_state": ["open", "acknowledged", "snoozed", "resolved", "auto_resolved"],"app_role": ["founder", "business_head", "digital_marketing_head", "operations_head", "sales_head", "sales_exec", "sales_ops", "account_manager", "team_lead", "employee", "hr", "talent", "finance", "portal_admin"],"blocker_status": ["open", "resolved", "cancelled"],"brand_kind": ["client", "internal"],"brand_status": ["onboarding", "active", "paused", "notice", "churned"],"call_kind": ["sales_call", "c1", "c2", "growth_plan", "negotiation", "account_review"],"call_status": ["scheduled", "completed", "no_show", "cancelled", "rescheduled"],"candidate_stage": ["sourced", "screened", "shortlisted", "submitted", "interview", "offer", "accepted", "joined", "rejected", "withdrawn"],"checklist_status": ["pending", "done", "not_applicable"],"connection_status": ["connected", "request_sent", "token_expired", "access_removed", "payment_issue", "disconnected"],"contact_channel": ["call", "email", "whatsapp", "meeting", "other"],"content_format": ["post", "reel", "story", "carousel", "short", "video", "blog", "page", "newsletter"],"content_status": ["idea", "brief", "in_production", "internal_review", "changes_requested", "client_review", "approved", "scheduled", "published", "cancelled"],"contract_status": ["draft", "active", "paused", "ended", "cancelled"],"creative_format": ["video", "reel", "static", "carousel", "collection", "text"],"creator_status": ["shortlisted", "submitted", "accepted", "rejected", "contracted", "content_due", "content_received", "approved", "live", "paid", "cancelled"],"decision_status": ["open", "decided", "deferred", "cancelled"],"effort": ["xs", "s", "m", "l", "xl"],"employment_status": ["onboarding", "active", "on_leave", "notice", "exited"],"employment_type": ["full_time", "part_time", "intern", "contract", "consultant"],"handoff_status": ["requested", "accepted", "declined", "done"],"health": ["green", "amber", "red"],"import_status": ["validating", "ready", "applied", "failed", "cancelled"],"invoice_kind": ["pro_forma", "tax_invoice", "credit_note"],"invoice_source": ["panel", "finance_invoice"],"invoice_status": ["draft", "not_sent", "sent", "partially_paid", "paid", "void"],"issue_status": ["open", "responded", "resolved", "cancelled"],"joiner_setup_status": ["draft", "created", "cancelled"],"kpi_unit": ["pct", "count", "inr", "days", "hours", "ratio", "score"],"lead_source": ["website", "referral", "meta_ads", "google_ads", "outbound", "event", "partner", "crm", "import", "other"],"leave_status": ["pending", "approved", "declined", "cancelled"],"link_kind": ["meta_ads_manager", "google_ads", "meta_business_suite", "instagram", "facebook", "youtube_studio", "linkedin", "google_analytics", "search_console", "drive_folder", "website", "crm", "brand_guidelines", "other"],"meeting_kind": ["client_call", "internal", "shoot", "interview", "review", "other"],"member_role": ["account_manager", "team_lead", "executor", "reviewer", "observer"],"message_kind": ["message", "system"],"milestone_status": ["planned", "in_progress", "submitted", "accepted", "changes_requested", "missed", "cancelled"],"notif_priority": ["low", "normal", "high", "critical"],"opp_stage": ["lead", "contacted", "c1", "c2", "growth_plan", "proposal", "negotiation", "pro_forma", "payment", "sow", "onboarding", "active", "review", "lost", "nurture"],"participant_role": ["raiser", "assignee", "mentioned", "watcher"],"payment_method": ["bank_transfer", "upi", "card", "cheque", "cash", "other"],"perf_review_status": ["draft", "submitted", "acknowledged"],"period_type": ["day", "week", "month", "quarter", "cycle"],"pricing_model": ["retainer", "project", "performance", "hybrid"],"priority": ["low", "normal", "high", "urgent"],"project_kind": ["retainer_delivery", "campaign", "website", "app", "saas", "ecommerce", "chatbot", "ai_agent", "automation", "ai_creative", "consulting", "shoot_series", "seo", "internal", "product"],"project_status": ["proposal_drafting", "awaiting_approval", "proposal_sent", "planning", "build", "uat", "live", "active", "on_hold", "done", "cancelled"],"proposal_status": ["drafting", "in_review", "approved", "sent", "revised", "accepted", "rejected", "expired"],"provider": ["meta", "google_ads", "ga4", "search_console", "google_calendar", "google_drive", "google_sheets", "gmail", "whatsapp", "youtube", "linkedin", "kiganto_crm", "finance_invoice", "resend"],"qualification": ["unqualified", "qualified", "disqualified"],"report_kind": ["daily", "weekly", "monthly", "quarterly"],"request_status": ["open", "in_progress", "resolved", "cancelled"],"requisition_status": ["draft", "approved", "open", "on_hold", "filled", "cancelled"],"review_decision": ["approved", "changes_requested", "rejected"],"rsvp": ["needs_action", "accepted", "declined", "tentative"],"run_status": ["running", "ok", "partial", "failed"],"scope_type": ["unit", "department", "brand", "project"],"seo_issue_status": ["open", "in_progress", "fixed", "wont_fix"],"setup_request_kind": ["department_lead", "unit_head", "scope_grant", "brand_account_manager", "brand_member", "project_member"],"severity": ["critical", "high", "medium", "low"],"sheet_column_type": ["text", "number", "money", "date", "yes_no", "list"],"sheet_setup_by": ["hr", "joiner", "none"],"social_platform": ["instagram", "facebook", "youtube", "linkedin", "x", "whatsapp"],"sow_status": ["draft", "sent", "signed", "superseded"],"studio_stage": ["brief", "scheduled", "shoot_generate", "edit", "internal_review", "client_review", "changes", "delivered", "cancelled"],"studio_type": ["shoot", "photo", "video", "raw_content", "edit", "design", "animation", "ugc", "ai_creative"],"task_source": ["manual", "remark", "alert", "decision", "template", "recurring", "improvement", "import"],"task_status": ["draft", "assigned", "acknowledged", "in_progress", "blocked", "submitted", "under_review", "changes_requested", "approved", "closed", "cancelled"],"thread_status": ["open", "answered", "done_check", "resolved", "reopened", "cancelled"],"thread_type": ["instruction", "question", "feedback", "decision", "escalation", "note"],"work_sheet_status": ["pending", "created", "linked", "sync_error", "archived"]
+          }
+        }
+} as const

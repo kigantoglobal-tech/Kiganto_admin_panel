@@ -4,3 +4,4 @@ pnpm-lock.yaml
 playwright-report
 test-results
 src/components/ui
+src/types/database.ts

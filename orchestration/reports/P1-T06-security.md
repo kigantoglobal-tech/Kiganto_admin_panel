@@ -2,6 +2,8 @@
 
 Reviewer: security-reviewer. Date: 2026-12-22. Worktree `admin_panel-p1-t06`, branch `p1-t06`, commit `03cc0fa`. Change reviewed: `git diff 8a24b35 03cc0fa`.
 
+> Round 2 (commit `4f8949e`) is at the end of this file. Its verdict, **PASS**, replaces the round 1 verdict below.
+
 Read first: `.claude/agents/security-reviewer.md`, `CLAUDE.md`, the P1-T06 and P1-T06a rows in BUILD_PLAN.md, the LOG.md line `P1-T06 | - | DECISION` (decisions 1 to 16), docs/02 F1 and F24, docs/04, and `orchestration/reports/P1-T06-build.md`.
 
 ## Verdict
@@ -327,4 +329,308 @@ The app was built with `KIGANTO_TEST_SIGN_IN=on`, then run three ways:
 - **Accounts:** every account I made was on `kigantoglobal.test` or `site.example`, and the final reset removed them all.
 - **Secrets:** no key, token or `.env` file was read into output.
 
-FAIL
+Round 1 verdict: FAIL (replaced by round 2 below).
+
+## Round 2
+
+Reviewer: security-reviewer. Date: 2026-12-22. Commit `4f8949e`. Change reviewed: `git diff 03cc0fa 4f8949e`, which includes a merge of p1-foundation. In scope:
+- `13_auth_hook.sql`;
+- `auth_hook.test.sql`;
+- `config.jsonc`;
+- `f1-sign-in.spec.ts`;
+- `web/src/lib/supabase/proxy.ts` and `routes.ts`, with their tests.
+
+Read first: the round 2 parts of `P1-T06-build.md`, and lines 74 and 77 of `admin_panel-p1/LOG.md`.
+
+Not raised again, because LOG.md line 77 accepts it: a person whose `exit_on` has passed can still get a session from an existing account. That session reaches nothing until the sweep ends it. L-2, L-5, L-6 and the staging Auth settings belong to P1-T23.
+
+### Round 2 verdict
+
+**PASS.**
+- H-1 and M-1 are closed, checked live.
+- L-1 and L-4 are closed.
+- L-3 is closed for the route I reported. A deliberately crafted URL of a different kind still gets past the guard (R2-L1, Low).
+- I found nothing new at High or Medium.
+
+| # | Round 1 | Round 2 status |
+|---|---|---|
+| H-1 | High | Closed |
+| M-1 | Medium | Closed |
+| L-1 | Low | Closed |
+| L-3 | Low | Closed for `?host=` and the PG variables. Residual: R2-L1 |
+| L-4 | Low | Closed |
+| L-2, L-5, L-6 | Low | Moved to P1-T23. Not re-tested and unchanged |
+
+New findings in round 2:
+
+| # | Severity | Finding |
+|---|---|---|
+| R2-L1 | Low | The e2e guard splits the URL at the last `@` and libpq at the first, so a host list hidden in the user part gets past the guard |
+| R2-I1 | Info | A refused email change still sends the confirmation emails. Their links do not work |
+| R2-I2 | Info | An invalid `settings.timezone` makes `person_has_access()` raise an error for anyone with an `exit_on` |
+
+### Round 1 findings, re-run
+
+#### H-1: closed
+
+Tested live on the p1-t06 stack with the hook on.
+
+**A passed `exit_on` (probe.exit, linked, status notice):**
+- Before the change, `me()` returned the person and `/auth/v1/user` returned 200.
+- HR set `exit_on` to yesterday. Straight away:
+  - `me()` returned null;
+  - `/auth/v1/user` returned 403;
+  - a refresh got `refresh_token_not_found`;
+  - the account was not banned.
+- A new password sign-in after that got a session. This is the accepted case. With it:
+  - `me()` returned null;
+  - no `sign_in` audit row was written (the count stayed at 1).
+- The sweep ended that session (1 person). A second sweep found 0.
+
+**Midnight, with no write.** The stand-in moved `exit_on` from today to yesterday with the exit trigger disabled.
+- `me()` and `my_role()` returned null at once.
+- The Auth session still answered `/user` with 200 until the sweep, which ended it (1 person, then 403). This is the accepted case.
+
+**Other checks:**
+- The hook refuses an unlinked person whose `exit_on` has passed, with the same generic 403 as every other refusal.
+- Exit by status still bans the account.
+
+**`person_has_access()` cases (in a rolled-back transaction):**
+
+| Person | Access |
+|---|---|
+| `exit_on` yesterday | false |
+| `exit_on` today | true |
+| `exit_on` tomorrow | true |
+| no `exit_on` | true |
+| status `exited`, future `exit_on` | false |
+| null id | false |
+| unknown id | false |
+
+`employment_status` is NOT NULL.
+
+**The IST boundary:**
+- `work.local_date('2026-12-22 18:29:59+00')` is 22 Dec.
+- `work.local_date('2026-12-22 18:30:00+00')` is 23 Dec.
+
+So a person keeps access through the whole `exit_on` day and loses it at midnight IST.
+
+#### M-1: closed
+
+**Through the API.** jai.test is a password account. Results of `PUT /auth/v1/user` with a new email:
+
+| New email | Result |
+|---|---|
+| `probe.victim@kigantoglobal.test` | 500 |
+| `probe.other@site.example` | 500 |
+| `JAI.TEST@kigantoglobal.test` (case variant) | 200, no change: same address |
+
+- For both 500s, the Auth log shows `the email address of a password account cannot be changed`, and `email_change` stays empty.
+- Auth sends its emails before its database write. The link in them does not work: following it gives `otp_expired` (see R2-I1).
+
+**The automatic-link stand-in.** A Google identity for probe.victim on jai's password account does not link.
+
+**As the database owner, several columns in one update.** Google `app_metadata`, the password cleared and a new email in one statement: `guard_user_update` refuses it.
+
+**As the database owner, two statements.**
+- First the `app_metadata` and the password, then the email: both pass the guard.
+- A Google identity then linked probe.victim. This is the `.test` exemption doing what it was designed to do. All three of its conditions held:
+  - the address is a test address;
+  - the test sign-in is on;
+  - the account email equals the identity email.
+- It also needs the database owner. Auth never clears a password, and users cannot write `app_metadata`.
+- The same two steps onto a real-domain address (`probe.staff2@fixture-corp.example`) did not link: the account's email identity blocks it.
+
+**On a real-looking domain** (`fixture-corp.example`, added to the allowed domains for the probe):
+- A Google-only account was linked at its first Google sign-in.
+- A second Google subject on the same account did not link.
+
+**A Google-only staff account that signed in with a magic link** (the L-5 route, now under P1-T23):
+- Setting a password returned 500 (`Error during password storage`) and nothing was stored.
+- Changing the email returned 500, because the account belongs to a person.
+
+#### L-1: closed
+
+The allow-list in the auth container now holds `/auth/callback` and `/auth/callback\?**`, for 127.0.0.1:3000 and for localhost:3000. Results on localhost:3000:
+
+| URL | Result |
+|---|---|
+| `callbackX/../../steal` | Refused (falls back to site_url) |
+| `callbacks` | Refused |
+| `callback%3Fx/../../steal` | Refused |
+| `callback?next=%2Fbrands` | Kept |
+| `callback?code=x` | Kept |
+| `callback?/../../steal` | Kept, but everything after `?` is the query, so the path stays `/auth/callback` |
+| `evil.example` | Refused |
+
+127.0.0.1:3000 still accepts any path, because of the site_url host rule. The build report notes this, and it belongs to P1-T23.
+
+#### L-3: closed as reported, with residual R2-L1
+
+I ran the committed `isLocalDatabase()` with an empty env. It refuses:
+- `?host=`;
+- `#`;
+- several hosts in the host part;
+- a percent-encoded host;
+- `localhost.`, `[::1]` and `LOCALHOST`;
+- backslash forms;
+- the keyword form;
+- any set `PGHOST`, `PGHOSTADDR` or `PGSERVICE`, even an empty one.
+
+Three forms pass in Node. I ran each through libpq inside the db container:
+
+| URL | What libpq did |
+|---|---|
+| `postgresql://postgres@example.invalid@127.0.0.1:5432/postgres` | Read the host as `example.invalid@127.0.0.1`, which does not resolve |
+| `.../postgres host=example.invalid` | Took it as the database name: connected to 127.0.0.1, which refused it |
+| `.../postgres%3Fhost%3Dexample.invalid` | Same: database name, connected to 127.0.0.1, refused |
+
+The one that does get through is R2-L1 below.
+
+#### L-4: closed
+
+**Admin API with the secret key, creating accounts:**
+
+| Request | Result |
+|---|---|
+| `probe.admin@site.example` with a password | 500 |
+| fixture-corp address, no password | 500 |
+| fixture-corp address, `app_metadata` provider google | 500 |
+| phone only | 500 |
+| `.test` address with a password | 200 (test domain, test sign-in on) |
+| invite to a fixture-corp address | 403 (the hook runs for invites) |
+
+- `guard_new_user` refuses every 500 above. The Auth log shows `a password account is allowed only for a test address where the test sign-in is on`.
+- An admin-created account counts as a password account whatever `app_metadata` the caller sends.
+
+**Admin API on a Google-only staff account that is linked to a person:**
+- setting a password returned 500;
+- adding the email provider returned 500;
+- changing the email returned 500;
+- nothing was stored.
+
+After all probes, 0 non-test accounts have a password or the email provider.
+
+### New findings
+
+#### R2-L1 (Low): the guard and libpq split the URL at different `@` signs
+
+**Evidence.**
+- Node's URL parser treats the last `@` as the end of the user part. libpq treats the first `@` that way.
+- `isLocalDatabase("postgresql://postgres:postgres@supabase_rest_kiganto-os:3000,x@127.0.0.1:5432/postgres", {})` returns true, because Node reads the hostname as 127.0.0.1.
+- psql in the db container, given that same URL:
+  - first connected to `supabase_rest_kiganto-os (172.18.0.7), port 3000`, which timed out;
+  - then tried the host `x@127.0.0.1`.
+- Without the `:3000`, it tried `supabase_rest_kiganto-os` on port 5432, which refused.
+- If that first host were a reachable remote database, the fixture's `delete from public.people` and `delete from auth.users` would run there.
+
+**Risk.** Low. Someone has to write such a URL on purpose. The guard is meant to catch mistakes, and the value comes from CI or a developer. Still, the guard's comment says it is "True only for a plain URL of a database on this machine", which is not yet the case.
+
+**Fix.** Before parsing, refuse a comma or more than one `@` in the raw string:
+
+```ts
+if (url.includes(",") || url.indexOf("@") !== url.lastIndexOf("@")) return false;
+```
+
+Another way is to match the raw string against a strict pattern such as `^postgres(ql)?://([^@/?#,:]+(:[^@/?#,]*)?@)?(127\.0\.0\.1|localhost)(:\d+)?/[^/?#]*$`. Either way, add the two URLs above to the unit test.
+
+#### R2-I1 (Info): a refused email change still sends the emails
+
+Auth sends the "Confirm your new email address" emails before it writes `email_change`. The guard then refuses the write, and Auth answers 500.
+
+Live, `PUT /user` to `probe.victim2@kigantoglobal.test`:
+- sent an email to both the old and the new address;
+- the link answered `otp_expired`;
+- `email_change` and its token stayed empty.
+
+So nothing changes. But any signed-in user can make Auth send that email, with a link that does not work, to any address, up to Auth's email rate limit. In production that is any staff member. This is a note for P1-T23 (pin the hosted email rate limit). P1-T06 needs no code change.
+
+#### R2-I2 (Info): an invalid time zone fails closed
+
+I set `settings.timezone` to `Not/A_Zone` in a rolled-back transaction.
+- For a person with an `exit_on`, `person_has_access()` raised `time zone "Not/A_Zone" not recognized`. So `current_person_id()`, the hook and the sweep would raise too.
+- For a person without an `exit_on`, it returned true, because the `exit_on is null` check gave the answer before the time zone was read.
+
+A wrong but valid zone moves the cut-off. With `Pacific/Kiritimati`, today's IST date counts as already past.
+
+Only the owner and service_role can write `public.settings`: RLS is on and it has no policies. Because it fails closed, no change is needed in P1-T06. When the settings screen is built, it should check the value against `pg_timezone_names`, so that a typo cannot cause an outage.
+
+### New code: checked and found sound
+
+**Definer functions and grants** (read from the catalog, live):
+- Every `auth_hooks` function is owned by postgres, with `search_path = pg_catalog, pg_temp`.
+- No `auth_hooks` function can be run by anon, authenticated or service_role.
+- Only supabase_auth_admin can run `before_user_created`, and only it has usage on the `auth_hooks` schema.
+
+| Function | Settings | Callable by |
+|---|---|---|
+| `current_person_id()` | definer; `public, pg_temp`; every name schema-qualified; pg_catalog searched first | authenticated, service_role |
+| `me()` | | authenticated |
+| `revoke_exited_sessions()` | | service_role |
+
+- No public function can be run by anon.
+- anon and authenticated cannot create objects in schema public.
+- `people.auth_user_id` has a unique key (`people_auth_user_id_key`), so `current_person_id()` can never return more than one row.
+
+**Triggers:**
+- `guard_new_user` and `guard_user_update` are BEFORE triggers and enabled.
+- The linking trigger is AFTER, on identities. `end_sessions_on_exit` is AFTER, on people. `record_sign_in` is on sessions.
+- A trigger needs no EXECUTE grant, so the revoke does not stop them: live, they all fired.
+
+**The auth.users guards:**
+- **Several columns changed at once:** refused, because the rules check both the old and the new row.
+- **Provider fields:** only `raw_app_meta_data` is read, and users cannot write it. Neither the guards nor the linking trigger read `raw_user_meta_data`, which users can write. The trigger reads `identity_data`.
+- **Phone and anonymous providers:** both are off. Phone sign-up and phone OTP got 400, anonymous sign-up got 422. An admin phone-only create is refused. There are 0 phone accounts.
+- **Identity rows:** the linking trigger only acts on a Google identity with a verified email. Outside the test-address exemption, any of these blocks linking:
+  - a second Google subject on the account;
+  - a password;
+  - any other identity.
+
+**Exit trigger:** a passed `exit_on` ends sessions without a ban. Exit by status bans.
+
+**The proxy's early 404.** I built my own copy of 4f8949e in scratch and ran three servers:
+- test sign-in off;
+- test sign-in on with `VERCEL_ENV=production`;
+- test sign-in on, as a preview.
+
+With the test sign-in off:
+
+| Path | Result |
+|---|---|
+| `/login/test`, `/login/test/x`, `/login/test?x=1`, `/login/TEST`, `/login/%74est`, `/login/./test`, `/login/test%2F`, `/login/test;x`, `/login/test.txt`, `/x/../login/test`, `/login/test%20` | 404, no form |
+| `/login/test/`, `//login/test`, `/login//test` | 308 to `/login/test` |
+| `/Login/Test`, `/login%2Ftest` | 307 to `/login`, no form |
+| `/login/test/..` | 308 to `/login` |
+
+The test sign-in Server Action, posted directly:
+
+| Posted to | Result |
+|---|---|
+| `/login/test` | 404 |
+| `/` | 307 |
+| `/login` | `{}` 200, action not run |
+| `/auth/callback` | 405 |
+
+With the setting on, as a preview, the form appears only for the paths that normalise to `/login/test`. Nothing is opened.
+
+**The e2e fixture's deletes:**
+- They run only through `localSql`, which refuses unless `isLocalDatabase` passes (R2-L1 aside).
+- They delete only the fixture person, by its fixed id (`e2e06000-…`), and the fixture account, by its `.test` address.
+- Values go in as psql variables.
+
+### How I tested (round 2)
+
+- **Worktree:** at 4f8949e, clean.
+- **DB lock** "security-reviewer P1-T06 r2", held from 16:32:31Z to about 16:43Z. In that time I:
+  - reset the database from p1-t06;
+  - ran `supabase stop` and `supabase start` from p1-t06, and confirmed the hook URI and the allow-list in the auth container;
+  - ran the probes;
+  - ran `supabase stop`, `supabase start` and `supabase db reset` from admin_panel-p1;
+  - checked that `/auth/v1/health` returned 200;
+  - released the lock.
+- **Fixtures:** the probe people and accounts were on `kigantoglobal.test`, `site.example` and `fixture-corp.example`. I added `fixture-corp.example` to the allowed domains for the probe. The final reset removed all of them.
+- **Google sign-ins:** these are stand-ins. I inserted identity rows as the database owner, as Auth does in its own transaction.
+- **Web:** my own copy of 4f8949e in scratch (`git archive`), installed with `pnpm install --offline`. The build exited with 0, using a dummy publishable key.
+- **Safety:** no key, token or `.env` content appears in any output. Nothing remote was touched. No commits.
+
+PASS

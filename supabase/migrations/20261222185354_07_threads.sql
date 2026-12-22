@@ -363,6 +363,10 @@ comment on function public.can_see_record(text, uuid) is
 --     evaluated or has no access: false. They are not told and cannot be mentioned or assigned.
 --   * Switching rules (coordinator, after the P1-T09 draft):
 --       - set_config(..., true) only: transaction-local, never session-wide;
+--       - the claims put on are built new and hold only the person's sub and role 'authenticated'. They
+--         never copy the caller's claims: P1-T06r's current_person_id() accepts a session_id claim only
+--         for a live auth.sessions row of that same user, so a copied session_id would make every
+--         recipient read nothing and notifications would drop silently (08_claims #13 to #15);
 --       - the caller's claims are put back before returning, on every path: after the read, and in an
 --         exception handler that restores them and re-raises (the block's subtransaction rollback has
 --         already undone both settings; the handler sets them again explicitly). After the restore the

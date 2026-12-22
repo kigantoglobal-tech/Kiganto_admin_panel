@@ -4,7 +4,7 @@
 
 ### 0. Update after the coordinator's decisions
 
-This update is uncommitted. The draft itself was committed by the orchestrator as 885f675; I made no commit.
+The orchestrator committed the draft as 885f675 and the first update as 931817c. The P1-T06r part (section 0.1) is uncommitted. I made no commit.
 
 **Decisions recorded.** Section 10 holds all 20, with the decision for each. In short:
 - Question 1: the content check will be `private.can_read_record_content(record_type text, record_id uuid)`: definer, deciding from `current_person_id()`, false for unknown types.
@@ -70,6 +70,61 @@ Phase 1 (draft, no database). Nothing has been applied to the shared database, n
 
 Branch `p1-t09` in worktree `admin_panel-p1-t09`, created from `p1-t04` at a0347f5. P1-T04 is still under review, so section 9 lists what must be re-checked when P1-T04 round 2 merges.
 
+### 0.1 P1-T06r requirement: the recipient's claims carry no `session_id`
+
+P1-T06r (in review) changes `current_person_id()`: a `session_id` claim must be a live `auth.sessions` row of the same user, and claims without a `session_id` behave as before.
+
+**No code fix was needed.** `threads.person_sees` already builds new claims, `json_build_object('sub', <recipient's auth id>, 'role', 'authenticated')`. It never copies the caller's claims, so the caller's `session_id` never reaches a recipient. The function's comment now states this rule and why. The tests are new.
+
+**New tests in 08_claims (now 15):**
+- **#13.** The TL signs in with a real auth user, session and refresh token, as `auth/auth_hook` makes them, so the caller's claims hold a `session_id`. A function that `person_sees` calls during the switch records the claims it sees. The test asserts:
+  - they are exactly `{"sub": <Employee>, "role": "authenticated"}`;
+  - the Employee reads their KPI scorecard;
+  - afterwards the TL's claims, `session_id` included, are back, and the session is the TL.
+- **#14.** Under the TL's session claims, `thread_mention_check` still finds that the Employee can read KG-1001 and HR cannot.
+- **#15.** Under the TL's session claims, a reply still notifies the Employee (`remark_reply`, reason `reply`). Nothing is dropped silently.
+
+**Do these tests catch the bug?** Checked in scratch with two stand-ins, both scratch-only and not committed:
+- a stand-in for P1-T06r's rule, as you described it (not P1-T06r's code);
+- a mutant `person_sees` that copies the caller's claims and changes only `sub`.
+
+```
+### case 1: stand-in + my person_sees
+== 01_shape … 07_badges: all pass (25, 26, 31, 32, 29, 19, 14)
+== 08_claims.test.sql: plan 1..15, 15 run, 0 failed
+### case 2 (stand-in + mutant)
+== 08_claims.test.sql: plan 1..15, 15 run, 3 failed
+not ok 13 - … have: {…09,false,"not reached",true,…09}   want: {…09,true,true,true,…09}
+not ok 14 - … have: …010 false, …011 false | claims kept true   want: …010 true, …011 false | claims kept true
+not ok 15 - … have: {"ok | claims kept true",NULL}   want: {"ok | claims kept true","…010 remark_reply reply"}
+### case 3 (this branch + mutant, no stand-in)
+== 08_claims.test.sql: plan 1..15, 15 run, 1 failed
+not ok 13 - … have: {…09,true,false,true,…09}   want: {…09,true,true,true,…09}
+```
+
+- **Case 1:** under the P1-T06r rule, every P1-T09 test still passes. The fixtures without a `session_id` behave as before.
+- **Case 2:** the mutant fails exactly as you warned. The recipient reads nothing, the mention check says no, and the reply's notification is dropped (NULL).
+- **Case 3:** #13 catches the copy even before P1-T06r is merged.
+
+**Final run** (rebuilt, this branch, no stand-ins):
+
+```
+== 01_shape.test.sql: plan 1..25, 25 run, 0 failed
+== 02_visibility.test.sql: plan 1..26, 26 run, 0 failed
+== 03_policies.test.sql: plan 1..31, 31 run, 0 failed
+== 04_notify.test.sql: plan 1..32, 32 run, 0 failed
+== 05_status.test.sql: plan 1..29, 29 run, 0 failed
+== 06_attachments_realtime.test.sql: plan 1..19, 19 run, 0 failed
+== 07_badges.test.sql: plan 1..14, 14 run, 0 failed
+# thread_badges_for, 50 keys on the seed, median of 5 runs (ms): emp 4.56, founder 6.44, hos 15.58, tl 4.59
+# thread_badges_for, 50 keys, every task with remarks, median of 5 runs (ms): emp 528.67, founder 42.99, hos 342.03, tl 356.74
+== 08_claims.test.sql: plan 1..15, 15 run, 0 failed
+```
+
+`python spec/spec.py` → `ok: 113 tables, …, 2476 schema tests`. `git diff --stat` → `2 files changed, 90 insertions(+), 2 deletions(-)`: the migration's comment and `08_claims.test.sql`. The scratch container was removed.
+
+**At apply:** if P1-T06r is already on p1-foundation, 08_claims #13 to #15 run against the real rule. The checklist (section 9) now says so.
+
 ### 1. Changed files
 
 | File | What |
@@ -83,7 +138,7 @@ Branch `p1-t09` in worktree `admin_panel-p1-t09`, created from `p1-t04` at a0347
 | `supabase/tests/threads/05_status.test.sql` (29) | Status machine, N6, N7, reassign, reply-by, cancel |
 | `supabase/tests/threads/06_attachments_realtime.test.sql` (19) | Storage upload and read, attachments insert path, message attachments, realtime topics |
 | `supabase/tests/threads/07_badges.test.sql` (14) | `thread_badges_for` counts, unread, KPI anchors, limits, timing |
-| `supabase/tests/threads/08_claims.test.sql` (12, added after the draft) | Claim switching: transaction-local only, restored on normal and error paths, computed people only, not callable from the API |
+| `supabase/tests/threads/08_claims.test.sql` (15, added after the draft) | Claim switching: transaction-local only, restored on normal and error paths, computed people only, not callable from the API, no `session_id` carried to a recipient (P1-T06r) |
 | `orchestration/reports/P1-T09-build.md` | This report |
 
 No table, column or enum was added, so `spec/spec.py` is unchanged. No file outside the write paths was modified.
@@ -481,7 +536,7 @@ None of these changes edits a P1-T04 file; all are in `*_07_threads.sql`.
    - `supautils` lets `postgres` create the `storage.objects` and `realtime.messages` policies;
    - publication `supabase_realtime` exists.
 4. Update exactly the 6 approved placeholder assertions (section 8), each listed old against new.
-5. Run `supabase db reset` then `supabase test db`, and measure the badge timing and the `record_readers` cost on the shared database.
+5. Run `supabase db reset` then `supabase test db`, and measure the badge timing and the `record_readers` cost on the shared database. If P1-T06r is on p1-foundation, check that 08_claims #13 to #15 pass against its real `current_person_id()`.
 
 ### 10. Open questions and the coordinator's decisions
 

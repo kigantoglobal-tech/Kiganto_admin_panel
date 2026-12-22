@@ -20,15 +20,17 @@ describe("LoginError", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
-  it.each(["missing_code", "exchange_failed", "provider"] as const)(
-    "shows fixed text for %s",
-    async (code) => {
-      await renderLoginError(code);
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        loginErrorMessage(code),
-      );
-    },
-  );
+  it.each([
+    "missing_code",
+    "exchange_failed",
+    "provider",
+    "not_allowed",
+  ] as const)("shows fixed text for %s", async (code) => {
+    await renderLoginError(code);
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      loginErrorMessage(code),
+    );
+  });
 
   it("never shows text from the URL", async () => {
     await renderLoginError("Call 000 to unlock your account");

@@ -191,7 +191,17 @@
     // The public URL that Auth serves on. Defaults to the API external URL with `/auth/v1` appended.
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
-    "additional_redirect_urls": ["http://127.0.0.1:3000/auth/callback", "http://localhost:3000/auth/callback"],
+    // Kiganto OS (P1-T06): the sign-in button sends /auth/callback?next=<path> so deep links survive
+    // sign-in. Entries are globs: "?" matches one character (here the literal "?") and "**" matches
+    // the rest of the query, so these stay on this site's callback path. The exact entries cover a
+    // callback with no query. Staging's list is set in the dashboard by P1-T23, with the same shape and
+    // never a broad "https://*.vercel.app/**".
+    "additional_redirect_urls": [
+      "http://127.0.0.1:3000/auth/callback",
+      "http://127.0.0.1:3000/auth/callback?**",
+      "http://localhost:3000/auth/callback",
+      "http://localhost:3000/auth/callback?**"
+    ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,
     // JWT issuer URL. If not set, defaults to auth.external_url.
@@ -210,10 +220,12 @@
     // Allow/disallow testing manual linking of accounts
     "enable_manual_linking": false,
     // Passwords shorter than this value will be rejected as weak. Minimum 6, recommended 8 or more.
-    "minimum_password_length": 6,
+    // Kiganto OS (P1-T06, P0-T03 security M-3): passwords exist only for the fictional test sign-in
+    // accounts; staff sign in with Google. 12 or more, with upper and lower case letters and digits.
+    "minimum_password_length": 12,
     // Passwords that do not meet the following requirements will be rejected as weak. Supported values
     // are: `letters_digits`, `lower_upper_letters_digits`, `lower_upper_letters_digits_symbols`
-    "password_requirements": "",
+    "password_requirements": "lower_upper_letters_digits",
 
     // Configure passkey sign-ins.
     // "passkey": {
@@ -254,23 +266,30 @@
     "email": {
       // Allow/disallow the email provider. When false, users can't sign up or sign in with email.
       // To block new signups only, set enable_signup = false under [auth] instead.
+      // Kiganto OS (P1-T06): on locally only for the e2e test sign-in (/login/test). The Before User
+      // Created hook refuses every email sign-up except the fictional kigantoglobal.test people, and only
+      // where auth_hooks.test_sign_in_enabled() is true; such accounts are never linked to a person.
+      // Production: the email provider is off (dashboard, P5-T06). Staging: on only for the test
+      // sign-in, with enable_confirmations true so nobody can make a usable account by signing up;
+      // CI makes the test accounts with the service role (P1-T23).
       "enabled": true,
       // If enabled, a user will be required to confirm any email change on both the old, and new email
       // addresses. If disabled, only the new email is required to confirm.
       "double_confirm_changes": true,
       // If enabled, users need to confirm their email address before signing in.
+      // Local only: false, so local and CI e2e can make a test account without a mailbox. Staging: true.
       "enable_confirmations": false,
       // If enabled, users will need to reauthenticate or have logged in recently to change their password.
-      "secure_password_change": false,
+      "secure_password_change": true,
       // If enabled, users will need to provide their current password to change their password, unless
       // they signed in with a one-time password, magic link, or recovery link.
       // "require_current_password": true,
       // Controls the minimum amount of time that must pass before sending another signup confirmation or password reset email.
-      "max_frequency": "1s",
+      "max_frequency": "60s",
       // Number of characters used in the email OTP.
       "otp_length": 6,
       // Number of seconds before the email OTP expires (defaults to 1 hour).
-      "otp_expiry": 3600,
+      "otp_expiry": 900,
 
       // Use a production-ready SMTP server
       // "smtp": {
@@ -336,12 +355,13 @@
     //   "inactivity_timeout": "8h"
     // },
 
-    // Kiganto OS: the Before User Created hook refuses other domains and people not in the allowlist (docs/07 §1).
-    // Placeholder until P1-T06 adds the function in *_13_auth_hook.sql; then set "enabled": true.
+    // Kiganto OS: the Before User Created hook refuses other domains, other providers and people not in
+    // the allowlist (docs/07 §1). Defined in supabase/migrations/*_13_auth_hook.sql, in the auth_hooks
+    // schema, which the Data API does not expose; only supabase_auth_admin may execute it (P0-T03 L-1).
     "hook": {
       "before_user_created": {
-        "enabled": false,
-        "uri": "pg-functions://postgres/public/hook_before_user_created"
+        "enabled": true,
+        "uri": "pg-functions://postgres/auth_hooks/before_user_created"
       }
     },
 
@@ -378,7 +398,8 @@
     "external": {
       // Kiganto OS: Google sign-in only (docs/07 §1). The client ID and secret come from supabase/.env,
       // copied from supabase/.env.example and filled in by a person; agents never read it (CLAUDE.md G-06).
-      // Off until docs/10 step 8 creates the local client; P1-T06 turns it on. TODO(Q-02)
+      // Off until docs/10 step 8 creates the local client; P1-T06g turns it on, and only once
+      // supabase/.env exists (without it the CLI passes the literal env(...) text). TODO(Q-02)
       "google": {
         "enabled": false,
         "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
@@ -472,6 +493,17 @@
     // "secrets": {
     //   "secret_key": "env(SECRET_VALUE)"
     // },
+  },
+
+  // Kiganto OS: per-function settings.
+  "functions": {
+    // revoke-sessions (P1-T06) checks its callers itself: a signed-in person's JWT whose people.role
+    // may end sessions, or the optional shared secret header for server callers (off unless the
+    // function secret CRON_SECRET is set). The gateway's JWT check would refuse a secret-header call,
+    // which carries no JWT. The scheduled sweep is SQL (P1-T12 cron calls revoke_exited_sessions()).
+    "revoke-sessions": {
+      "verify_jwt": false
+    }
   },
 
   // Kiganto OS: off locally. On Windows the log collector (vector) cannot list Docker containers

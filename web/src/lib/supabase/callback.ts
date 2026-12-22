@@ -1,8 +1,25 @@
 import type { NextRequest, NextResponse } from "next/server";
 import { getSupabaseEnv } from "./env";
 import { redirectToPath } from "./redirect";
-import { loginPath, safeNextPath, type LoginErrorCode } from "./routes";
+import {
+  AUTH_HOOK_REFUSAL,
+  loginPath,
+  safeNextPath,
+  type LoginErrorCode,
+} from "./routes";
 import { createClient } from "./server";
+
+/**
+ * True when Supabase Auth refused the account itself: the sign-in hook's
+ * refusal (wrong domain, not in people, exited), or a banned account (an
+ * exited person whose sessions were ended). Anything else is a provider error.
+ */
+export function isAccountRefusal(params: URLSearchParams): boolean {
+  return (
+    params.get("error_code") === "user_banned" ||
+    params.get("error_description") === AUTH_HOOK_REFUSAL
+  );
+}
 
 /**
  * GET /auth/callback. Supabase Auth sends the browser here after Google with
@@ -27,7 +44,7 @@ export async function handleAuthCallback(
 
   // Supabase Auth reports a refused or cancelled sign-in with ?error=.
   if (params.has("error") || params.has("error_code")) {
-    return toLogin("provider");
+    return toLogin(isAccountRefusal(params) ? "not_allowed" : "provider");
   }
   const code = params.get("code");
   if (!code) return toLogin("missing_code");

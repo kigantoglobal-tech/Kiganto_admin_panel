@@ -194,6 +194,7 @@ describe("parseLoginError", () => {
     expect(parseLoginError("exchange_failed")).toBe("exchange_failed");
     expect(parseLoginError("provider")).toBe("provider");
     expect(parseLoginError("not_configured")).toBe("not_configured");
+    expect(parseLoginError("not_allowed")).toBe("not_allowed");
     expect(parseLoginError(["provider", "missing_code"])).toBe("provider");
   });
 

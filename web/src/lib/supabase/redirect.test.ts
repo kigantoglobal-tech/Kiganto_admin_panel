@@ -10,7 +10,36 @@ describe("redirectToPath", () => {
   });
 
   it("can answer a POST with 303", () => {
-    expect(redirectToPath("/login", 303).status).toBe(303);
+    expect(redirectToPath("/login", { status: 303 }).status).toBe(303);
+  });
+
+  it("is never cached", () => {
+    expect(redirectToPath("/").headers.get("cache-control")).toBe(
+      "private, no-store",
+    );
+  });
+
+  it("adds the headers @supabase/ssr asked for", () => {
+    const headers = new Headers({
+      "Cache-Control":
+        "private, no-cache, no-store, must-revalidate, max-age=0",
+      Expires: "0",
+      Pragma: "no-cache",
+    });
+    const response = redirectToPath("/inbox", { headers });
+    expect(response.headers.get("cache-control")).toBe(
+      "private, no-cache, no-store, must-revalidate, max-age=0",
+    );
+    expect(response.headers.get("expires")).toBe("0");
+    expect(response.headers.get("pragma")).toBe("no-cache");
+    expect(response.headers.get("location")).toBe("/inbox");
+  });
+
+  it("keeps its own Location even if the extra headers carry one", () => {
+    const headers = new Headers({ Location: "https://evil.example/" });
+    expect(redirectToPath("/inbox", { headers }).headers.get("location")).toBe(
+      "/inbox",
+    );
   });
 
   it.each([

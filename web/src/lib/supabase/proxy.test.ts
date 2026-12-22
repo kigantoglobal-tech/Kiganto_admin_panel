@@ -100,7 +100,84 @@ describe("updateSession when the settings are missing", () => {
   });
 });
 
+describe("updateSession cookie flags", () => {
+  // A session cookie that holds JSON but no session, encoded the way
+  // @supabase/ssr writes it: getClaims clears it without calling Supabase,
+  // which shows the options the cookie is written with. A real session is
+  // written with the same options.
+  const brokenSession = {
+    cookie: `sb-127-auth-token=base64-${Buffer.from('{"not":"a session"}').toString("base64url")}`,
+  };
+
+  beforeEach(() => {
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
+      "sb_publishable_test-only-value",
+    );
+  });
+
+  async function clearedCookie(url: string, headers: Record<string, string>) {
+    const updateSession = await loadUpdateSession();
+    const response = await updateSession(
+      new NextRequest(url, { headers: { ...brokenSession, ...headers } }),
+    );
+    expect(redirectedTo(response)).toBe("/login?next=%2Finbox");
+    const cookie = response.headers
+      .getSetCookie()
+      .find((line) => line.startsWith("sb-127-auth-token="));
+    expect(cookie).toBeDefined();
+    return cookie ?? "";
+  }
+
+  it("writes Secure cookies on https", async () => {
+    const cookie = await clearedCookie("https://os.example.test/inbox", {});
+    expect(cookie).toMatch(/; Secure/i);
+    expect(cookie).toMatch(/; SameSite=lax/i);
+    expect(cookie).toMatch(/; Path=\//);
+    expect(cookie).not.toMatch(/HttpOnly/i);
+  });
+
+  it("writes Secure cookies behind Vercel (X-Forwarded-Proto: https)", async () => {
+    const cookie = await clearedCookie("http://localhost:3000/inbox", {
+      "x-forwarded-proto": "https",
+    });
+    expect(cookie).toMatch(/; Secure/i);
+  });
+
+  it.each([
+    ["POST", "/auth/signout"],
+    ["GET", "/auth/callback?code=abc"],
+    ["GET", "/login"],
+  ])(
+    "leaves the cookies alone on %s %s (the handler or page owns them)",
+    async (method, path) => {
+      const updateSession = await loadUpdateSession();
+      const response = await updateSession(
+        new NextRequest(new URL(path, ORIGIN), {
+          method,
+          headers: brokenSession,
+        }),
+      );
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+      expect(response.headers.getSetCookie()).toEqual([]);
+    },
+  );
+
+  it("leaves Secure off on local http", async () => {
+    const cookie = await clearedCookie(`${ORIGIN}/inbox`, {
+      "x-forwarded-proto": "http",
+    });
+    expect(cookie).not.toMatch(/Secure/i);
+    expect(cookie).toMatch(/; SameSite=lax/i);
+    expect(cookie).toMatch(/; Path=\//);
+  });
+});
+
 describe("proxy matcher", () => {
+  const matches = (url: string) =>
+    unstable_doesMiddlewareMatch({ config, url });
+
   it.each([
     "/",
     "/login",
@@ -108,20 +185,43 @@ describe("proxy matcher", () => {
     "/brands/demo-foods",
     "/auth/callback",
     "/auth/signout",
+    // Image names below the top level are pages, not public/ files.
+    "/brands/acme.png",
+    "/brands/x.png?thread=1",
+    "/x/y.svg",
+    "/people/a.jpg",
+    "/kpis/roas.svg",
+    "/icons/admin",
+    "/icons/sub/icon.png",
+    // File names are matched exactly.
+    "/favicon.ico.evil",
+    "/favicon.ico/x",
+    "/robots.txt/x",
+    "/robots.txt.bak",
+    "/sitemap.xml/x",
+    "/manifest.webmanifestX",
+    "/sw.jsx",
+    "/sw.js/x",
+    "/_next/staticx",
+    "/_next/data/build/x.json",
   ])("runs for %s", (url) => {
-    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(true);
+    expect(matches(url)).toBe(true);
   });
 
   it.each([
     "/_next/static/chunks/main.js",
+    "/_next/static/media/font.woff2",
     "/_next/image",
+    "/_next/image?url=%2Flogo.png&w=64&q=75",
     "/favicon.ico",
     "/robots.txt",
+    "/sitemap.xml",
     "/manifest.webmanifest",
     "/sw.js",
     "/icons/icon-192.png",
     "/logo.svg",
+    "/x.webp",
   ])("skips the static file %s", (url) => {
-    expect(unstable_doesMiddlewareMatch({ config, url })).toBe(false);
+    expect(matches(url)).toBe(false);
   });
 });

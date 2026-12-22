@@ -1,7 +1,9 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { authCookieOptions, isHttpsRequest } from "./cookies";
 import { describeMissingEnv, getSupabaseEnv } from "./env";
-import { decideRoute } from "./routes";
+import { NO_STORE } from "./redirect";
+import { decideRoute, isAuthPath } from "./routes";
 
 let warnedNotConfigured = false;
 
@@ -9,6 +11,12 @@ let warnedNotConfigured = false;
  * Called by src/proxy.ts (Next.js 16's name for middleware) on every page and
  * route handler request. Refreshes the Supabase session cookie, then sends
  * signed-out visitors to /login with the requested path in `next`.
+ *
+ * The sign-in page and the auth route handlers (/login, /auth/*) are let
+ * through without touching the session. They need none, and the callback
+ * and sign-out handlers write the auth cookies themselves, so a refused
+ * sign-out (403) changes no cookie and nothing here can remove the PKCE
+ * verifier on the way back from Google.
  *
  * This is a convenience redirect: pages still read as the person and RLS
  * decides what they see (CLAUDE.md G-04).
@@ -20,8 +28,19 @@ export async function updateSession(
   let response = NextResponse.next({ request });
   let signedIn = false;
 
+  if (!env.configured && !warnedNotConfigured) {
+    warnedNotConfigured = true;
+    console.warn(
+      `[auth] ${describeMissingEnv(env.missing)} Until then every visitor is treated as signed out.`,
+    );
+  }
+  if (isAuthPath(request.nextUrl.pathname)) return response;
+
   if (env.configured) {
     const supabase = createServerClient(env.url, env.publishableKey, {
+      cookieOptions: authCookieOptions({
+        https: isHttpsRequest(request.headers, request.url),
+      }),
       cookies: {
         getAll() {
           return request.cookies.getAll();
@@ -50,11 +69,6 @@ export async function updateSession(
     } catch {
       signedIn = false;
     }
-  } else if (!warnedNotConfigured) {
-    warnedNotConfigured = true;
-    console.warn(
-      `[auth] ${describeMissingEnv(env.missing)} Until then every visitor is treated as signed out.`,
-    );
   }
 
   const decision = decideRoute({
@@ -72,6 +86,6 @@ export async function updateSession(
   for (const cookie of response.cookies.getAll()) {
     redirect.cookies.set(cookie);
   }
-  redirect.headers.set("Cache-Control", "private, no-store");
+  redirect.headers.set("Cache-Control", NO_STORE);
   return redirect;
 }

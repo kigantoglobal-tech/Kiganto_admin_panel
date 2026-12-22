@@ -1,13 +1,17 @@
 import { createBrowserClient } from "@supabase/ssr";
+import { authCookieOptions, isHttpsPage } from "./cookies";
 import { requireSupabaseEnv } from "./env";
 
 /**
  * Supabase client for Client Components, with the publishable key only
- * (CLAUDE.md G-05). The session lives in cookies shared with the server.
+ * (CLAUDE.md G-05). The session lives in cookies shared with the server,
+ * written with the same options (Secure on an https page).
  */
 export function createClient() {
   const { url, publishableKey } = requireSupabaseEnv();
-  return createBrowserClient(url, publishableKey);
+  return createBrowserClient(url, publishableKey, {
+    cookieOptions: authCookieOptions({ https: isHttpsPage() }),
+  });
 }
 
 export type GoogleSignInAvailability = "on" | "off" | "unknown" | "unreachable";

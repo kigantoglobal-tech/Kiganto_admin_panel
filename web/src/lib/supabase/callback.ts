@@ -9,6 +9,8 @@ import { createClient } from "./server";
  * ?code= (PKCE flow). Exchange the code for a session cookie, then go to the
  * validated ?next= path, or "/".
  *
+ * Every answer is a redirect that no cache keeps (redirectToPath).
+ *
  * Every failure goes to /login with a fixed error code. Error text from the
  * URL is never passed on, so this route cannot be used to show someone
  * else's message on the sign-in page.
@@ -18,8 +20,10 @@ export async function handleAuthCallback(
 ): Promise<NextResponse> {
   const params = request.nextUrl.searchParams;
   const next = safeNextPath(params.get("next"));
+  // Filled with @supabase/ssr's no-cache headers if it writes cookies.
+  const responseHeaders = new Headers();
   const toLogin = (error: LoginErrorCode) =>
-    redirectToPath(loginPath({ next, error }));
+    redirectToPath(loginPath({ next, error }), { headers: responseHeaders });
 
   // Supabase Auth reports a refused or cancelled sign-in with ?error=.
   if (params.has("error") || params.has("error_code")) {
@@ -30,7 +34,7 @@ export async function handleAuthCallback(
   if (!getSupabaseEnv().configured) return toLogin("not_configured");
 
   try {
-    const supabase = await createClient();
+    const supabase = await createClient(responseHeaders);
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) {
       console.warn(
@@ -45,5 +49,5 @@ export async function handleAuthCallback(
     return toLogin("exchange_failed");
   }
 
-  return redirectToPath(next);
+  return redirectToPath(next, { headers: responseHeaders });
 }

@@ -108,6 +108,47 @@ describe("handleAuthCallback", () => {
   });
 
   it.each([
+    ["no code", ""],
+    ["a provider error", "?error=access_denied"],
+    ["a bad code", "?code=not-a-real-code"],
+    ["a good code", "?code=abc&next=%2Finbox"],
+  ])("keeps the redirect for %s out of every cache", async (_label, query) => {
+    configure();
+    exchangeCodeForSession.mockResolvedValue(
+      query.includes("not-a-real-code")
+        ? { data: {}, error: { name: "AuthApiError", code: "bad_code" } }
+        : { data: {}, error: null },
+    );
+    const response = await callback(query);
+    expect(response.status).toBe(307);
+    expect(response.headers.get("cache-control")).toBe("private, no-store");
+  });
+
+  it("puts the library's no-cache headers on the redirect with the session", async () => {
+    configure();
+    vi.mocked(createClient).mockImplementation(async (responseHeaders) => {
+      // What @supabase/ssr does through setAll when it writes the session.
+      responseHeaders?.set(
+        "Cache-Control",
+        "private, no-cache, no-store, must-revalidate, max-age=0",
+      );
+      responseHeaders?.set("Expires", "0");
+      responseHeaders?.set("Pragma", "no-cache");
+      return { auth: { exchangeCodeForSession } } as unknown as Awaited<
+        ReturnType<typeof createClient>
+      >;
+    });
+    exchangeCodeForSession.mockResolvedValue({ data: {}, error: null });
+    const response = await callback("?code=abc&next=%2Finbox");
+    expect(response.headers.get("location")).toBe("/inbox");
+    expect(response.headers.get("cache-control")).toBe(
+      "private, no-cache, no-store, must-revalidate, max-age=0",
+    );
+    expect(response.headers.get("expires")).toBe("0");
+    expect(response.headers.get("pragma")).toBe("no-cache");
+  });
+
+  it.each([
     ["an absolute URL", "https%3A%2F%2Fevil.example"],
     ["a protocol-relative URL", "%2F%2Fevil.example"],
     ["a path that collapses to //", "%2F.%2F%2Fevil.example"],

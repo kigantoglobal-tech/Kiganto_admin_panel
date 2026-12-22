@@ -131,7 +131,8 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   └── home/                 one component per role home
         ├── lib/
         │   ├── supabase/             server.ts, browser.ts (publishable key only, NO service role); proxy.ts (session refresh),
-        │   │                         routes.ts (public paths, safe ?next=), callback.ts, signout.ts, redirect.ts, env.ts
+        │   │                         routes.ts (public paths, safe ?next=), callback.ts, signout.ts, redirect.ts, env.ts,
+        │   │                         cookies.ts (Secure over https), same-origin.ts (sign-out origin check)
         │   ├── auth/me.ts            getMe(): person, role, unit, grants
         │   ├── deeplink.ts           build/parse ?thread= ?alert= ?tab=
         │   ├── format.ts             paise↔rupees, Indian grouping, IST dates

@@ -20,7 +20,10 @@ export const LOGIN_ERROR_CODES = [
 ] as const;
 export type LoginErrorCode = (typeof LOGIN_ERROR_CODES)[number];
 
-/** Public static files. The proxy matcher skips them too; this is the backstop. */
+/**
+ * Public static files. The proxy matcher (src/proxy.ts) skips the same
+ * files; this is the backstop, so keep the two in step.
+ */
 const STATIC_FILES = new Set([
   "/favicon.ico",
   "/robots.txt",
@@ -28,7 +31,10 @@ const STATIC_FILES = new Set([
   "/manifest.webmanifest",
   "/sw.js",
 ]);
-const STATIC_PREFIXES = ["/_next/", "/icons/"];
+/** Image files at the top level of public/ and of public/icons/ only. */
+const STATIC_IMAGE = /^\/(?:icons\/)?[^/]+\.(?:svg|png|jpg|jpeg|gif|webp|ico)$/;
+/** Next.js internals: build output, image optimisation, dev reloads. */
+const NEXT_INTERNALS = "/_next/";
 
 const MAX_NEXT_LENGTH = 2048;
 const PLACEHOLDER_ORIGIN = "http://next.invalid";
@@ -48,7 +54,8 @@ export function isPublicPath(pathname: string): boolean {
   return (
     isAuthPath(pathname) ||
     STATIC_FILES.has(pathname) ||
-    STATIC_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+    STATIC_IMAGE.test(pathname) ||
+    pathname.startsWith(NEXT_INTERNALS)
   );
 }
 

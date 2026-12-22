@@ -21,6 +21,8 @@ describe("isPublicPath", () => {
     "/manifest.webmanifest",
     "/sw.js",
     "/icons/icon-192.png",
+    "/logo.svg",
+    "/apple-touch-icon.png",
   ])("lets %s through without a session", (pathname) => {
     expect(isPublicPath(pathname)).toBe(true);
   });
@@ -36,6 +38,17 @@ describe("isPublicPath", () => {
     "/LOGIN",
     "/login%2F..%2Fbrands",
     "/no-access",
+    // The same as the proxy matcher: exact file names, and image names only
+    // at the top level of public/ or public/icons/.
+    "/brands/acme.png",
+    "/x/y.svg",
+    "/icons/admin",
+    "/icons/sub/icon.png",
+    "/favicon.ico/x",
+    "/robots.txt.bak",
+    "/sw.jsx",
+    "/sitemap.xml/x",
+    "/manifest.webmanifestX",
   ])("needs a session for %s", (pathname) => {
     expect(isPublicPath(pathname)).toBe(false);
   });

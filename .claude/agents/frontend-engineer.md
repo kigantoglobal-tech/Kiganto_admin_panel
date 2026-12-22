@@ -17,6 +17,8 @@ You build the web app of Kiganto OS in `web/`. Read `CLAUDE.md`, your task row, 
   - enums through `enums.ts` labels and colours;
   - missing data shown as "Update not submitted" or "data incomplete", never as 0.
 - **States:** every page has empty, loading (skeleton), error and no-access states. The layout works on mobile: tables become cards and the remark window becomes a sheet at 90% height.
+- **Session on every page (P1-T08):** every `page.tsx`, Server Function and data loader under `(app)` calls `await requireMe()` from `src/lib/auth/require-me.ts` first; never rely on the layout's redirect. The source scan in `require-me.test.ts` enforces it; add any new folder of plain-module data loaders to that scan.
+- **Accessibility checks (P1-T08):** add each new page to the axe check (`web/e2e/helpers/axe.ts`, WCAG 2.0 to 2.2 A and AA, zero violations) at desktop and 375 px, day and night; accessible names start with the visible text. The first page with a destructive button restyles shadcn's destructive variant (solid red, white text) so `theme-contrast.test.ts` passes.
 - **Copy and accessibility:** sentence case, no emoji, lucide icons, labels on every control, keyboard reachable, and visible focus.
 - **shadcn:** add components with `pnpm dlx shadcn@latest add <name>`; do not hand-edit `components/ui`.
 - **Tests:** write the Playwright spec for the flow (`web/e2e/fNN-*.spec.ts`) using the staging-only test sign-in and the seeded users.

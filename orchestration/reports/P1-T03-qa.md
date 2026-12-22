@@ -1042,3 +1042,235 @@ Scripts and outputs are in `scratchpad/qa-p1t03/r2/`:
 The web gates and the spec check ran in `qa-p1t03/webgate2` and `qa-p1t03/specgate`.
 
 PASS
+
+# Round 3
+
+Focused QA re-check of P1-T03 round 3 at commit `8a9cdc3`, branch `p1-t03`. The round 3 diff is
+`git diff 630b25a 8a9cdc3`; `630b25a` merges `p1-foundation`, which brings P1-T06. The builder's "Round 3" section
+starts at line 1214 of `P1-T03-build.md`. HEAD stayed at `8a9cdc3` with a clean worktree for the whole database run
+(`== HEAD 8a9cdc3 status: 0 changed`).
+
+**Verdict: PASS.**
+- D5 is fixed. Mutation N13 is now caught by 13_sales test 45, and the unmutated 13_sales passes 60 of 60.
+- C15 gives `1 42501 0`, on both my round 2 file and my round 3 file.
+- My round 2 cases, unchanged, give exactly the builder's numbers: 135 of 141 matrix rows and 21 of 25 sequences. All
+  10 differences follow from the round 3 rules (table below). No other row moved.
+- After those expectations were updated, and with 43 new round 3 cases added (32 matrix rows, 11 sequences), my round 3 cases give 173 of 173 matrix
+  rows and 36 of 36 sequences. The RETURNING property holds on 30 of 30 insert pairs.
+- My round 1 matrix gives 114 of 114 and `probe2` gives 8 of 8. Both outputs are byte-identical to round 2.
+- On a clean reset the full suite passes: 17 files, 3239 tests. The spec check leaves no difference. Typecheck, lint
+  and the web unit tests pass (20 files, 411 tests). The generated types are identical to `database.ts`.
+- One new defect, Low (D6), a test gap: no test pins the new exit_on access check for a unit head delegator. Mutation
+  R7 survives the suite, and my case X04 catches it.
+
+## Differences on my unchanged round 2 cases, checked against the round 3 rules
+
+The round 3 rules, as the coordinator decided them:
+- delegations are written only by the delegator or `is_top()`;
+- HR changes a role only when both the old and the new role are employee, sales_exec or talent;
+- HR changes `work_email` only on an unlinked person in one of those roles.
+
+The code that implements them:
+- `delegations_insert` WITH CHECK is `is_top() or (my_role() not in ('hr','portal_admin') and from_person_id =
+  current_person_id() and to_person_id <> current_person_id())`.
+- `delegations_update` USING is the same without the `to_person_id` part; its WITH CHECK is the same as insert.
+- `guard_people` adds an old-role check and a `work_email` check.
+
+| Case | Round 2 want | Got on `8a9cdc3` | Why it follows from round 3 |
+|---|---|---|---|
+| A18 (with and without RETURNING), DMH inserts TL to talent | dmh 1 | dmh 42501 | `from_person_id` is the TL, not the DMH, and the `in_line_of` path is gone. Founder, BH and TL still get 1. |
+| C14 step 3, DMH writes TL to talent | 1 | 42501 | Same as A18. The other four steps were already 42501. |
+| C21, re-point D1 to me | dmh 42501 | dmh 0 | The DMH now fails the update USING clause (D1 is from the TL), so the row is filtered out: 0 rows, the same as for every other non-writer. TL 42501 is unchanged: it passes USING but fails `to_person_id <> me`. |
+| C22, re-point D1 to come from the DMH | dmh 1 | dmh 0 | The DMH fails USING. The TL passes USING, but the new `from_person_id` is not the TL, so WITH CHECK gives 42501 (unchanged). |
+| C23, extend D1 by a day | dmh 1 | dmh 0 | The DMH fails USING. Founder, BH and TL still get 1. |
+| C15 | `1 1 2` | `1 42501 0` | Step 1: HR may still write `manager_id`. Step 2: talent is not the delegator, so 42501. Step 3: HR reads no brands. |
+| B40 | `1 1 G42501` | `G42501 G42501 1` | Step 1: the old role `team_lead` is not one of HR's three roles, so the guard refuses. Step 2: the TL is still a TL, and the move rule refuses. Step 3: the role does not change (team_lead to team_lead), so the update changes nothing and returns 1 row. |
+| F01, HR changes the HoS work_email | 1 | 42501 | The HoS is linked (the harness links all 14) and `sales_head` is not one of the three roles, so the `work_email` guard refuses. My round 3 harness prints this guard's refusals as W42501 (see note 1). |
+| D45 | fin 1 | fin 23505 | My own fixture error from round 2: the unique index `invoices_brand_id_contract_id_period_month_idx`. In round 3 the row also sets `period_month = null` (as D45b did in round 2) and matches. |
+
+## Expectations I changed for round 3
+
+These are in `qa-p1t03/r3/gen_cases3.py`, each labelled `[r3 ...]`:
+- A18: `vec(E, founder=1, bh=1, tl=1)`;
+- C14: `42501` five times;
+- C15: `1 42501 0`;
+- C21 and C22: `vec(0, founder=1, bh=1, tl=E)`;
+- C23: `vec(0, founder=1, bh=1, tl=1)`;
+- B40: `G42501 G42501 1`;
+- F01: `W42501`;
+- D45: fixture fixed (`period_month = null`).
+
+No other expectation changed. The harness change: a 42501 whose message starts `people.work_email:` prints as W42501,
+so the `work_email` guard can be told apart from RLS and from the other guards (G42501).
+
+## New round 3 cases (43: 32 matrix rows, 11 sequences)
+
+**Fixtures.** Postgres inserts four unlinked joiners (`auth_user_id` null): U1 employee, U2 finance, U3 team_lead
+(no post) and U4 sales_exec. The output line `R3 FIXTURES unlinked=4 of 4` confirms them. The 14 seeded people are
+linked by the harness.
+
+**The `work_email` guard (13 matrix rows, 3 sequences).** Only HR can write people, so every other user's value is 0
+(or 42501 for the upsert and the unlink). Only HR's result is shown.
+
+| Case | HR | Result |
+|---|---|---|
+| E01 to E04: linked Employee, TL, Talent, Sales executive | W42501 | MATCH |
+| E05, E06: unlinked Employee U1, unlinked Sales executive U4 | 1 | MATCH |
+| E07: unlinked Finance U2 | W42501 | MATCH |
+| E08: unlinked TL U3 | W42501 | MATCH |
+| E09: `work_email = work_email` on the linked Employee (no change) | 1 | MATCH |
+| E10: role and `work_email` in one statement on U1 (employee to talent) | 1 | MATCH |
+| E11: upsert onto the linked Employee, `do update set work_email` | W42501 (everyone else 42501) | MATCH |
+| E12: `auth_user_id = null` on the linked Employee (unlink, then rewrite) | 42501 for everyone: the column has no UPDATE grant | MATCH |
+| E13: `work_email` on every row in one statement | W42501 | MATCH |
+| E20: postgres links U1, then HR changes its `work_email` | `1 W42501` | MATCH |
+| E21: HR moves U2 (finance) to employee, then changes its `work_email` | `G42501 W42501` | MATCH |
+| E22: HR changes U1's `work_email` twice | `1 1` | MATCH |
+
+**Role changes (19 matrix rows).**
+- B31 has HR set every seeded person's role to `employee`:
+  - from employee, sales_exec or talent: 1;
+  - from dmh, oh, hos, ops, am, tl, fin or admin: G42501;
+  - the Founder, the BH and HR's own row: 0, because the people policy does not reach them.
+- B32 (talent to sales_exec): 1. B33 (sales_exec to talent): 1.
+- B34 (AM to sales_exec), B35 (unlinked TL U3 to employee) and B36 (unlinked finance U2 to talent): G42501.
+- All match.
+
+**Delegator whose `exit_on` has passed (8 sequences).** Talent's reads are brands and contract lines; base reach is
+`1 1` and TL or Agency reach is `3 5`.
+
+| Case | Steps | Want = got |
+|---|---|---|
+| X01 | TL delegates approvals; TL `exit_on` yesterday; talent reads | `1 1 1 1` |
+| X02 | the same with `exit_on` today (not passed in IST) | `1 1 3 5` |
+| X03 | the same with `exit_on` tomorrow | `1 1 3 5` |
+| X04 | DMH delegates approvals; DMH `exit_on` yesterday | `1 1 1 1` |
+| X05 | the same with `exit_on` today | `1 1 3 5` |
+| X06 | TL `exit_on` yesterday, then the TL tries to delegate | `1 42501` (`current_person_id()` is null) |
+| X07 | TL `exit_on` yesterday; the Founder writes the TL's delegation | `1 1 1 1` |
+| X08 | control: TL delegates; `exit_on` set to yesterday, then cleared | `1 1 1 3 5` |
+
+## Defects
+
+| # | Severity | Kind | Summary |
+|---|---|---|---|
+| D6 | Low | test gap | No test pins `auth_hooks.person_has_access(head.id)` in `private.unit_ids`, the access check for a delegating unit head. Mutation R7 puts back `head.employment_status <> 'exited'`, and 10_org (98 of 98) and 12_catalogue (54 of 54) still pass. |
+
+### D6 (Low): the unit head's `exit_on` check is not pinned
+
+**Steps.**
+1. Take `supabase/tests/rls/10_org.test.sql` and insert, right after its `begin;`,
+   `private.unit_ids` with `and auth_hooks.person_has_access(head.id)` replaced by
+   `and head.employment_status <> 'exited'`. The file is
+   `qa-p1t03/r3/mut/R7_head_access_by_status_only__10_org.test.sql`.
+2. Run it through psql. Do the same for 12_catalogue.
+
+**Expected:** at least one test fails, because a DMH or OH whose `exit_on` has passed must pass on no unit reach.
+
+**Actual:**
+```
+R7_head_access_by_status_only__10_org: plan 1..98 | ok 98 | not ok 0 | errors 0
+R7_head_access_by_status_only__12_catalogue: plan 1..54 | ok 54 | not ok 0 | errors 0
+```
+
+**The code is right.** X04 gives `1 1 1 1` on `8a9cdc3`. Under the same mutation, applied inside my cases file, X04
+gives `1 1 3 5` (DIFF) and nothing else moves:
+```
+== R7: TOTAL matrix 173 match of 173 TOTAL sequences 35 match of 36
+X04 DMH delegates approvals; DMH exit_on yesterday
+ want: 1 1 1 1
+ got:  1 1 3 5    DIFF
+```
+
+**Fix:** add a 10_org test beside test 67, the TL `exit_on` case, for the DMH: the DMH delegates approvals, its
+`exit_on` is set to yesterday, and the delegate reaches no Agency unit.
+
+## D5 and the mutation round
+
+I regenerated the mutations from the round 3 migrations and tests (`make_mut3.py`). All 15 round 2 mutations still
+apply, and I added R1 to R8, each undoing one round 3 rule. Every baseline passes:
+`10_org 98/98, 11_clients 31/31, 12_catalogue 54/54, 13_sales 60/60, 14_billing 15/15, 00 2/2, 01 30/30, 02 16/16`.
+
+| Mutation | Rule loosened | Caught by (failing tests) |
+|---|---|---|
+| N13 (D5) | `can_see_opportunity_row`: owner for any role | **13_sales 45** ("H1 (round 3, QA D5): ... and not the opportunity row itself"); 59 of 60 ok. Round 2: 59 of 59 ok |
+| N1 to N12, N14, N15 | the round 2 rules | all caught; failing test numbers in `r3/mutations.out` (for example N10: 10_org 46, 70 to 72, 86, 87) |
+| R1 | delegation writes by the line again (`in_line_of`), insert and update | 10_org 46, 47, 71, 73, 86, 87; 12_catalogue 44 |
+| R2 | `guard_people` without the old-role check | 10_org 85, 89, 91 |
+| R3 | `guard_people` without the `work_email` check | 10_org 94, 95, 96 |
+| R4 | `work_email` check without the linked test | 10_org 94 |
+| R5 | `work_email` check without the role test | 10_org 95 |
+| R6 | `department_ids`: TL delegator by `employment_status` only | 10_org 67 (12_catalogue 54 of 54 ok). My X01 and X07 also catch it |
+| R7 | `unit_ids`: unit head delegator by `employment_status` only | **not caught** (D6). My X04 catches it |
+| R8 | `delegations_update` USING by the line again (WITH CHECK kept) | 10_org 47, 73 |
+
+I did not run one mutation, removing the old-role half of the move rule (`'team_lead' in (new.role, old.role)`),
+because it is equivalent. A non-top caller can never reach that half: any role change away from team_lead, DMH or OH
+is refused by the old-role check first, and a change to those roles by the new-role check. It is defence in depth,
+and no test can observe it.
+
+**State.** I took a fingerprint before the cases and after the mutations. It covers the functions in public, private
+and auth_hooks, `pg_policies`, the guard triggers, the migrations, and the people, linked, delegations and invoices
+counts. Both were identical:
+```
+f92119b3a9c97929a066b960f9988550|60
+2875f0d6d98599909b572e01c296ec47|93
+guard_head_person_id,guard_lead_person_id,guard_people,guard_service_reach
+20261222125112,...,20261222143641,20261222150000
+people=14 linked=0 delegations=0 invoices=0
+STATE identical before and after
+```
+After the R6 and R7 runs of my cases file, `functions_md5` was again `f92119b3...`.
+
+## Acceptance checks (round 3)
+
+| Check | Result |
+|---|---|
+| `supabase db reset` from this worktree | exit 0; 11 migrations (the 10 of round 2 plus `20261222150000_13_auth_hook`), both seeds |
+| `supabase test db` | `Files=17, Tests=3239 ... Result: PASS` |
+| `supabase gen types typescript --local` | `gen identical to database.ts at 8a9cdc3` |
+| `grants.sql` (G0 to G11) | Same as round 2, except G8: the list of distinct helper names grows from 46 to 47, because P1-T06 adds `public.revoke_exited_sessions`, and `public.me` shares its name with `private.me`. G8 still has 0 unwrapped calls (124 expressions, 158 calls). G1, G2 and the DELETE/ALL check: 0 rows. 31/31/31 policies. |
+| Round 1 matrix (`r2/matrix_r2.sql`) | `TOTAL 114 match of 114 cases`; output byte-identical to round 2 (`diff` exit 0), ESC and EXIT included |
+| `probe2.sql` | 8 of 8; byte-identical to round 2 |
+| Round 2 cases, unchanged | `TOTAL matrix 135 match of 141`, `TOTAL sequences 21 match of 25`; the 10 differences are those in the table above |
+| Round 3 cases | `TOTAL matrix 173 match of 173`, `TOTAL sequences 36 match of 36`, `RETURNING property: 30 insert pairs, 30 identical` |
+| Spec check (`git archive 8a9cdc3` into `qa-p1t03/r3/specgate`, then `python spec/spec.py`) | `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests`; `diff -r` against an untouched copy: exit 0, no lines |
+| Web, scratch copy `qa-p1t03/r3/webgate` | `pnpm install --offline --frozen-lockfile` exit 0; `typecheck exit 0`; `lint exit 0`; `Test Files 20 passed (20)`, `Tests 411 passed (411)`, `test exit 0` |
+
+The first web test run in my scratch copy failed one test:
+`callback.test.ts > matches the refusal text in the auth hook migration: ENOENT ... webgate\supabase\migrations`.
+That P1-T06 test reads `supabase/migrations`, which I had not copied. With the migrations from `8a9cdc3` added, all
+411 tests passed. This was my setup, not a defect.
+
+## Notes (not counted in the verdict)
+
+1. **The `work_email` guard's message does not cite docs/04 §7.** Every other guard message ends
+   "(docs/04 §7)". This one reads "people.work_email: only on a person not yet linked, with role employee,
+   sales_exec or talent (sign-in links by work_email)". The behaviour is right; only the wording differs. My round 2
+   harness therefore printed F01 as a plain 42501.
+2. **Migration order.** `02_rls_helpers` now calls `auth_hooks.person_has_access`, which `13_auth_hook` creates later.
+   It is built with `check_function_bodies = off`. A full reset and every helper call work. The dependency means
+   `13_auth_hook` must stay in the chain, and the function must keep its name and signature.
+3. **`in_line_of` still governs reading delegations.** HR's `manager_id` writes can still let a colleague read a Team
+   Lead's delegation rows: who, to whom, dates and covers, but no reach. This is outside the M-R2-1 fix, and the
+   `manager_id` column limit belongs to P1-T04b.
+
+## Method and lock timeline
+
+All database commands ran through `dblock.sh run <token>`, holding "qa-tester P1-T03 r3":
+- taken at 17:18:32Z on the first try;
+- `supabase db reset` from this worktree at 17:18:35Z, before anything else;
+- the R6 and R7 runs of my cases file ended at 17:23:31Z;
+- released at 17:23:36Z.
+
+The stack was never stopped or started. Every probe ran in a transaction that was rolled back. No setval and no
+commit, and no key or token was printed.
+
+Scripts and outputs are in `scratchpad/qa-p1t03/r3/`:
+- runner: `run_r3.sh`;
+- generators: `gen_cases3.py` (generates `cases.sql`; its additions are in `new_cases.txt`, applied by
+  `patch_r3.py`) and `make_mut3.py` (generates `mut/`);
+- mutation runs of my cases: `cases_R6.sql`, `cases_R7.sql`;
+- outputs: `*.out`, `*.log`, `spec_diff.txt`, `web_*.log`.
+
+PASS

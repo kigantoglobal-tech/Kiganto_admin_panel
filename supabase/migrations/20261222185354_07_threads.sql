@@ -117,7 +117,8 @@ $$;
 
 -- Notification kinds: kind, default priority (null = the caller passes it, alert_raised is by severity)
 -- and whether a person may mute it. A copy of spec/notification_kinds.json (28 kinds), pinned by
--- supabase/tests/threads/01_shape.test.sql. TODO(P1-T12): have spec.py generate it.
+-- supabase/tests/threads/01_shape.test.sql (coordinator decision 9: copy and pin now).
+-- TODO(P1-T12): spec.py generates it.
 create or replace function threads.notification_kinds()
   returns table (kind text, priority public.notif_priority, can_mute boolean)
   language sql stable set search_path = public, pg_temp as $$
@@ -166,10 +167,13 @@ comment on function public.can_see_page(text) is
 -- The CONTENT of the record a remark lives on. A remark on a record is read only by those who may read
 -- the record's content, not merely see that its row exists (coordinator, P1-T04 round 2: HR sees that a
 -- daily update was submitted and late, not what it says, and must not read a remark about it either).
--- P1-T04 round 2 adds the content-level check for every record type; its final name is not known yet.
--- This seam is the one place threads ask it:
---   TODO(P1-T04r2): make the body a call to the content-level check, in a form that decides for
---   public.current_person_id() inside a security definer function. threads.person_sees asks it for
+-- P1-T04 round 2 adds the content-level check for every record type:
+-- private.can_read_record_content(record_type text, record_id uuid), security definer, deciding from
+-- public.current_person_id(), false for unknown types (coordinator decision, P1-T09 draft question 1).
+-- This seam is the one place threads ask it; 'thread', 'kpi' and 'page' stay in can_see_thread_record.
+--   TODO(P1-T04r2): when it lands, the body becomes
+--   select coalesce(private.can_read_record_content(p_record_type, p_record_id), false).
+--   It must decide for public.current_person_id() inside a definer function: threads.person_sees asks it for
 --   another person by switching the JWT claims while current_user stays the owner, and the thread
 --   policies call it through definer helpers; an RLS-based (security invoker) check would answer true
 --   for everyone here.
@@ -357,8 +361,16 @@ comment on function public.can_see_record(text, uuid) is
 --     new way in. Only the owner can execute it (Section M); the callers are definer functions here.
 --   * A person never linked (auth_user_id null: has not signed in yet), exited, or past exit_on cannot be
 --     evaluated or has no access: false. They are not told and cannot be mentioned or assigned.
---   * If the read fails, the error propagates; an enclosing exception block rolls back its
---     subtransaction, which also undoes both settings, and an uncaught error ends the transaction.
+--   * Switching rules (coordinator, after the P1-T09 draft):
+--       - set_config(..., true) only: transaction-local, never session-wide;
+--       - the caller's claims are put back before returning, on every path: after the read, and in an
+--         exception handler that restores them and re-raises (the block's subtransaction rollback has
+--         already undone both settings; the handler sets them again explicitly). After the restore the
+--         function checks that both settings hold the caller's values and raises if not;
+--       - it is called only with people this file computed, never with a person an API caller named:
+--         notify() recipients (raiser, owner, watchers, the owner's manager, and mentions the guard
+--         has already proved readers), default_owner, the escalation manager, and record_readers, which
+--         walks everyone with access. 01_shape pins these call sites.
 --   * Record types: those of can_see_thread_record, plus 'thread' (can_see_thread). Anything else is
 --     false, so notify() drops every recipient. A later task that notifies about another record type adds
 --     it to the content check with an equality test (02_visibility shows how).
@@ -379,17 +391,54 @@ begin
   if v_auth is null then
     return false;
   end if;
-  perform set_config('request.jwt.claims', json_build_object('sub', v_auth, 'role', 'authenticated')::text, true);
-  perform set_config('request.jwt.claim.sub', v_auth::text, true);
-  v_ok := public.current_person_id() = p_person
-          and case when p_record_type = 'thread' then public.can_see_thread(p_record_id)
-                   else public.can_see_thread_record(p_record_type, p_record_id, p_page_key) end;
+  begin
+    perform set_config('request.jwt.claims', json_build_object('sub', v_auth, 'role', 'authenticated')::text, true);
+    perform set_config('request.jwt.claim.sub', v_auth::text, true);
+    v_ok := public.current_person_id() = p_person
+            and case when p_record_type = 'thread' then public.can_see_thread(p_record_id)
+                     else public.can_see_thread_record(p_record_type, p_record_id, p_page_key) end;
+  exception when others then
+    perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
+    perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+    raise;
+  end;
   perform set_config('request.jwt.claims', coalesce(v_claims, ''), true);
   perform set_config('request.jwt.claim.sub', coalesce(v_sub, ''), true);
+  if current_setting('request.jwt.claims', true) is distinct from coalesce(v_claims, '')
+     or current_setting('request.jwt.claim.sub', true) is distinct from coalesce(v_sub, '') then
+    raise exception using errcode = 'XX000', message = 'threads.person_sees: the caller''s claims were not restored';
+  end if;
   return coalesce(v_ok, false);
 end $$;
+
 comment on function threads.person_sees(uuid, text, uuid, text) is
   'Can that person see the record or page (as can_see_thread_record would answer for them)? Owner only.';
+
+-- Everyone who can read the record or page, among the people with access (a linked login, not exited).
+-- The people evaluated are computed here, the same list whoever asks and whatever they ask about, so no
+-- API caller chooses whose claims are put on (coordinator rule). The N13 checks (thread_mention_check,
+-- thread_people_check and, through them, the mention and owner guards) answer by membership in this list.
+-- Cost: one person_sees per person with access; measured in the P1-T09 report.
+create or replace function threads.record_readers(p_record_type text, p_record_id uuid, p_page_key text)
+  returns uuid[]
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_readers uuid[] := '{}';
+  r uuid;
+begin
+  for r in
+    select p.id from public.people p
+    where p.auth_user_id is not null and auth_hooks.person_has_access(p.id)
+    order by p.id
+  loop
+    if threads.person_sees(r, p_record_type, p_record_id, p_page_key) then
+      v_readers := v_readers || r;
+    end if;
+  end loop;
+  return v_readers;
+end $$;
+comment on function threads.record_readers(text, uuid, text) is
+  'Everyone with access who can read the record or page, each evaluated as themself. Owner only.';
 
 -- =====================================================================================================
 -- E. Record facts, page owners, reply-by
@@ -1451,11 +1500,14 @@ comment on function public.thread_defaults(text, uuid, text, text, public.thread
 
 -- Who among these people can see the record or page (the composer's @mention and owner pickers, N13).
 -- Answers only for a record the signed-in person can see; at most 50 people. Unknown ids, people without
--- access and people never signed in come back as can_see false.
+-- access and people never signed in come back as can_see false. The answer is membership in
+-- threads.record_readers: nobody named here is evaluated as themself.
 create or replace function public.thread_mention_check(p_record_type text, p_record_id uuid, p_page_key text,
                                                        p_people uuid[])
   returns table (person_id uuid, display_name text, can_see boolean)
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_readers uuid[];
 begin
   if p_people is null or not public.can_see_thread_record(p_record_type, p_record_id, p_page_key) then
     return;
@@ -1463,10 +1515,9 @@ begin
   if cardinality(p_people) > 50 then
     raise exception using errcode = '22023', message = 'thread_mention_check: at most 50 people per call';
   end if;
+  v_readers := threads.record_readers(p_record_type, p_record_id, p_page_key);
   return query
-  select x.id, threads.person_name(p.id),
-         coalesce(p.id is not null and auth_hooks.person_has_access(p.id)
-                  and threads.person_sees(p.id, p_record_type, p_record_id, p_page_key), false)
+  select x.id, threads.person_name(p.id), coalesce(p.id = any (v_readers), false)
   from (select distinct u as id from unnest(p_people) u where u is not null) x
   left join public.people p on p.id = x.id;
 end $$;
@@ -1474,12 +1525,13 @@ comment on function public.thread_mention_check(text, uuid, text, uuid[]) is
   'Composer: which of these people can see the record or page (only for a record the caller can see).';
 
 -- The same for an existing remark (replies, owner changes): answers only for a remark the signed-in
--- person can read, about the remark's record or page.
+-- person can read, about the remark's record or page, by membership in threads.record_readers.
 create or replace function public.thread_people_check(p_thread_id uuid, p_people uuid[])
   returns table (person_id uuid, display_name text, can_see boolean)
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   t record;
+  v_readers uuid[];
 begin
   if p_people is null or not public.can_see_thread(p_thread_id) then
     return;
@@ -1488,10 +1540,9 @@ begin
     raise exception using errcode = '22023', message = 'thread_people_check: at most 50 people per call';
   end if;
   select th.record_type, th.record_id, th.page_key into t from public.threads th where th.id = p_thread_id;
+  v_readers := threads.record_readers(t.record_type, t.record_id, t.page_key);
   return query
-  select x.id, threads.person_name(p.id),
-         coalesce(p.id is not null and auth_hooks.person_has_access(p.id)
-                  and threads.person_sees(p.id, t.record_type, t.record_id, t.page_key), false)
+  select x.id, threads.person_name(p.id), coalesce(p.id = any (v_readers), false)
   from (select distinct u as id from unnest(p_people) u where u is not null) x
   left join public.people p on p.id = x.id;
 end $$;
@@ -1674,7 +1725,7 @@ create index attachments_storage_path_idx on public.attachments (storage_path);
 revoke all on function
   threads.record_types(), threads.record_content_readable(text, uuid), threads.raiser_roles(), threads.pages(),
   threads.notification_kinds(), threads.type_phrase(public.thread_type), threads.kpi_scope_type(uuid),
-  threads.person_sees(uuid, text, uuid, text), threads.person_name(uuid), threads.page_owner(text),
+  threads.person_sees(uuid, text, uuid, text), threads.record_readers(text, uuid, text), threads.person_name(uuid), threads.page_owner(text),
   threads.record_facts(text, uuid, text, text), threads.default_owner(text, uuid, text, text),
   threads.default_due(public.thread_type, uuid),
   threads.notify(text, text, uuid[], uuid, text, text, text, text, text, uuid, text, uuid, uuid, public.notif_priority, text),

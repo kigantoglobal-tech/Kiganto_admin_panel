@@ -1,6 +1,6 @@
 -- P1-T09: shape of the remark threads work (07_threads, 11_realtime). Behaviour is in 02 to 07.
 begin;
-select plan(23);
+select plan(25);
 
 create temp table t09_tables (t text) on commit drop;
 insert into t09_tables values ('threads'), ('thread_messages'), ('thread_participants'), ('message_reactions');
@@ -80,10 +80,10 @@ select is(
      and not has_function_privilege('public', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('service_role', p.oid, 'EXECUTE')),
-  22, 'schema threads: 22 functions, search_path set, executable only by the owner (notify, auto_resolve, workers)');
+  23, 'schema threads: 23 functions, search_path set, executable only by the owner (notify, auto_resolve, workers)');
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'threads'::regnamespace),
-  22, 'schema threads: no other function');
+  23, 'schema threads: no other function');
 select is(
   (select count(*)::int from pg_proc p
    where p.pronamespace = 'private'::regnamespace
@@ -179,6 +179,25 @@ select results_eq(
   $$ values ('attachments_record_idx'), ('attachments_storage_path_idx'), ('notifications_recipient_created_idx'),
             ('thread_messages_thread_created_idx'), ('threads_page_idx'), ('threads_record_anchor_idx') $$,
   'indexes for badges, chats, the bell and attachments');
+
+-- Claim switching (coordinator rule): threads.person_sees puts someone else's claims on only for people
+-- this migration computed. These are its only call sites, and the two N13 checks reach it only through
+-- threads.record_readers (everyone with access), never with the people they were asked about.
+select results_eq(
+  $$ select n.nspname::text collate "default" || '.' || p.proname::text collate "default"
+     from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+     where n.nspname in ('public', 'private', 'threads', 'auth_hooks', 'work') and p.prokind = 'f'
+       and p.prosrc ~ 'person_sees\(' and p.proname <> 'person_sees'
+     order by 1 $$,
+  $$ values ('threads.after_thread_insert'), ('threads.default_owner'), ('threads.notify'), ('threads.record_readers') $$,
+  'threads.person_sees is called only by notify (computed recipients), default_owner, the escalation manager and record_readers');
+select is(
+  (select count(*)::int from pg_proc p
+   where p.oid in ('public.thread_mention_check(text, uuid, text, uuid[])'::regprocedure,
+                   'public.thread_people_check(uuid, uuid[])'::regprocedure)
+     and p.prosrc ~ 'threads\.record_readers\(' and p.prosrc !~ 'person_sees'
+     and p.prosrc !~ 'set_config'),
+  2, 'thread_mention_check and thread_people_check answer by membership in record_readers and switch no claims');
 
 select * from finish();
 rollback;

@@ -2,6 +2,70 @@
 
 ## Draft
 
+### 0. Update after the coordinator's decisions
+
+This update is uncommitted. The draft itself was committed by the orchestrator as 885f675; I made no commit.
+
+**Decisions recorded.** Section 10 holds all 20, with the decision for each. In short:
+- Question 1: the content check will be `private.can_read_record_content(record_type text, record_id uuid)`: definer, deciding from `current_person_id()`, false for unknown types.
+  - The placeholder stays until P1-T04 round 2 lands.
+  - Its `TODO(P1-T04r2)` now names that function and the exact body it gets.
+  - 'thread', 'kpi' and 'page' stay in `can_see_thread_record`.
+- Question 17: the 6 placeholder assertions are approved for update at apply (section 9).
+- Question 18: the plan's criterion is met. The cheaper `can_see_task` goes to P1-T04p, and the worst case is reported below.
+- Question 9: the 28 kinds stay copied and pinned now; P1-T12 generates them from the spec.
+- Question 8: read-state and counter updates stay audited; the performance task reviews the audit volume.
+
+**Claim switching, made to follow the coordinator's three rules.** Only `threads.person_sees` switches claims (pinned by 08_claims #2).
+
+1. **Transaction-local only.** All 6 `set_config` calls in `person_sees` pass `true` (pinned by 08_claims #2).
+2. **The caller's claims come back before returning, on every path.**
+   - Normal path: both settings are restored after the read.
+   - Error path (new): an exception handler restores both settings and re-raises. The block's subtransaction rollback has already undone them; the handler sets them again explicitly.
+   - After the restore, the function checks that both settings hold the caller's values and raises `XX000` if not.
+   - Tests: 08_claims #3 (normal path), #4 and #5 (a read made to fail on purpose: the error reaches the caller, the caller's claims are back and the session is still the TL).
+3. **No switch to a person an API caller named.**
+   - Before this update, `thread_mention_check` and `thread_people_check` (and, through them, the mention guard and the owner guard) switched to the people the caller asked about.
+   - Now they answer by membership in the new `threads.record_readers(type, id, page)`. That function switches to each person in a list it builds itself: everyone with a linked login and access, the same list whoever asks and whatever they name.
+   - The remaining call sites of `person_sees` use only people this migration computed:
+     - `notify()` recipients: raiser, owner, watchers, mentions the guard has already proved to be readers;
+     - `default_owner`;
+     - the escalation manager (in `after_thread_insert`);
+     - `record_readers`.
+   - 01_shape #24 pins these 4 call sites. #25 pins that the two N13 checks use `record_readers` and contain no `person_sees` or `set_config`.
+   - 08_claims #10 to #12: after a mention check, a reply with a mention, and a refused mention, the TL is still the TL with the same claims.
+
+**Cost of rule 3.** One `person_sees` per person with access for each N13 check. Measured in scratch with 14 linked people, as the TL:
+
+```
+people with access and a login | 14
+record_readers(task KG-1001), median ms | 154.99
+person_sees x1 (emp, task), median ms | 1.40
+record_readers(page people), median ms | 22.36
+```
+
+The cost grows with company size and with the record's check (`can_see_task` is the expensive one, section 6.3). It is paid only when a remark or message names an owner or mentions, and when the composer asks. It is not paid by `notify`, which switches only to its few computed recipients. This is the price of not switching to caller-named people. If it is too slow at company scale, the alternative is a person-parameterised content check from P1-T04 round 2, which would remove switching altogether.
+
+**Results after this update** (scratch, rebuilt from scratch):
+
+```
+migrations ok
+seeds ok
+== 01_shape.test.sql: plan 1..25, 25 run, 0 failed
+== 02_visibility.test.sql: plan 1..26, 26 run, 0 failed
+== 03_policies.test.sql: plan 1..31, 31 run, 0 failed
+== 04_notify.test.sql: plan 1..32, 32 run, 0 failed
+== 05_status.test.sql: plan 1..29, 29 run, 0 failed
+== 06_attachments_realtime.test.sql: plan 1..19, 19 run, 0 failed
+== 07_badges.test.sql: plan 1..14, 14 run, 0 failed
+# thread_badges_for, 50 keys on the seed, median of 5 runs (ms): emp 3.51, founder 4.22, hos 14.75, tl 3.82
+
+# thread_badges_for, 50 keys, every task with remarks, median of 5 runs (ms): emp 413.30, founder 41.66, hos 334.94, tl 350.12
+== 08_claims.test.sql: plan 1..12, 12 run, 0 failed
+```
+
+The existing suite, re-run after the update, matches section 6.4. Every file passes except the same 6 placeholder assertions (03_policy_shape_t04 #21; 22_collab #7, #8, #9, #10, #12). `auth_hook` gives 172/172 once the scratch stub's `auth.refresh_tokens.session_id` is re-added. `python spec/spec.py` → `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests`. `git diff --stat` → `2 files changed, 94 insertions(+), 24 deletions(-)` (the migration and 01_shape), plus the new `08_claims.test.sql`. The scratch container was removed again.
+
 Phase 1 (draft, no database). Nothing has been applied to the shared database, no database lock was taken, nothing was committed, no `.env*` file was read and nothing remote was called. Every database result below comes from a private scratch container (section 6), not the shared database.
 
 Branch `p1-t09` in worktree `admin_panel-p1-t09`, created from `p1-t04` at a0347f5. P1-T04 is still under review, so section 9 lists what must be re-checked when P1-T04 round 2 merges.
@@ -10,15 +74,16 @@ Branch `p1-t09` in worktree `admin_panel-p1-t09`, created from `p1-t04` at a0347
 
 | File | What |
 |---|---|
-| `supabase/migrations/20261222185354_07_threads.sql` (new, `supabase migration new 07_threads`, 1,717 lines) | Sections A to M: schema `threads`, constants, visibility, notify, status rules and fan-out triggers, the 12 thread policies, column grants, RPCs, auto-resolve, storage bucket and policies, the attachments insert path, indexes, grants |
+| `supabase/migrations/20261222185354_07_threads.sql` (new, `supabase migration new 07_threads`, 1,768 lines after the update) | Sections A to M: schema `threads`, constants, visibility, notify, status rules and fan-out triggers, the 12 thread policies, column grants, RPCs, auto-resolve, storage bucket and policies, the attachments insert path, indexes, grants |
 | `supabase/migrations/20261222185355_11_realtime.sql` (new, 42 lines) | Publication `supabase_realtime` (+4 tables), `can_use_realtime_topic`, 2 policies on `realtime.messages` |
-| `supabase/tests/threads/01_shape.test.sql` (23 tests) | Catalogue shape: policies, functions, grants, triggers, bucket, publication, realtime policies, indexes |
+| `supabase/tests/threads/01_shape.test.sql` (25 tests) | Catalogue shape: policies, functions, grants, triggers, bucket, publication, realtime policies, indexes, claim-switch call sites |
 | `supabase/tests/threads/02_visibility.test.sql` (26) | Record visibility per type, per seeded user; `can_see_record` 'thread', 'kpi', 'page', 'alert' |
 | `supabase/tests/threads/03_policies.test.sql` (31) | Select, insert, update, delete matrices on the 4 tables |
 | `supabase/tests/threads/04_notify.test.sql` (32) | N4, N5, N13, mentions, watchers, mute, escalation, `notify()` filters |
 | `supabase/tests/threads/05_status.test.sql` (29) | Status machine, N6, N7, reassign, reply-by, cancel |
 | `supabase/tests/threads/06_attachments_realtime.test.sql` (19) | Storage upload and read, attachments insert path, message attachments, realtime topics |
 | `supabase/tests/threads/07_badges.test.sql` (14) | `thread_badges_for` counts, unread, KPI anchors, limits, timing |
+| `supabase/tests/threads/08_claims.test.sql` (12, added after the draft) | Claim switching: transaction-local only, restored on normal and error paths, computed people only, not callable from the API |
 | `orchestration/reports/P1-T09-build.md` | This report |
 
 No table, column or enum was added, so `spec/spec.py` is unchanged. No file outside the write paths was modified.
@@ -36,12 +101,13 @@ A remark is readable only by people who may read the **content** of the record i
   - `alert` → `can_see_alert_for(owner, rule)`;
   - the 10 business types (brand, task, opportunity, invoice, ad_account, content_item, studio_item, project, meeting, person) → the seam `threads.record_content_readable`;
   - anything else → false.
-- **The seam, `threads.record_content_readable(type, id)`.** This is the one place where P1-T04 round 2's content-level check plugs in. It is marked `TODO(P1-T04r2)`. Until then it calls the P1-T03 definer helpers (`can_see_brand`, `can_see_task`, and so on).
+- **The seam, `threads.record_content_readable(type, id)`.** This is the one place where P1-T04 round 2's content-level check plugs in: `private.can_read_record_content(record_type, record_id)` (coordinator decision). It is marked `TODO(P1-T04r2)`. Until then it calls the P1-T03 definer helpers (`can_see_brand`, `can_see_task`, and so on).
   - None of the 10 types is in P1-T04's list of tables with hidden columns.
   - The one column-hidden field among them, `opportunities.contact_email`/`contact_phone`, is never shown by a remark. The label is `code · name`.
 - **What P1-T04 round 2's function must provide.** It must be callable from a security definer function and decide from `current_person_id()`.
   - `threads.person_sees(person, …)` answers "may this other person see it" (used by notify, mentions, default owners) by switching `request.jwt.claims` for the call. `current_user` stays the function owner during the switch.
   - So a check that relies on the caller's RLS (security invoker) would answer for the owner, not the person. The current `can_see_record` is invoker, which is why the seam does not call it.
+  - The switching rules and the people it may switch to are in section 0.
 - **`can_see_record` (create or replace, still invoker, same signature).** It gains 3 types, each with content meaning:
   - `thread` → `can_see_thread(id)`: readers of the record's content;
   - `kpi` → readers of the scorecard;
@@ -399,7 +465,7 @@ None of these changes edits a P1-T04 file; all are in `*_07_threads.sql`.
 
 ### 8. Outside the write paths: needed from others
 
-1. **The 6 P1-T04 placeholder assertions** (22_collab #7, #8, #9, #10, #12; 03_policy_shape_t04 #21) need the architect to record that P1-T09 supersedes them. Then someone with that write path replaces them with pointers to `tests/threads/01_shape` and `03_policies`.
+1. **The 6 P1-T04 placeholder assertions** (22_collab #7, #8, #9, #10, #12; 03_policy_shape_t04 #21): **approved by the coordinator**. At apply I update exactly these 6 to the P1-T09 expectations and list each one, old against new, in this report. Nothing else in P1-T04's tests changes.
 2. **The `auto_resolve` hourly cron entry** belongs to P1-T12.
 3. **The P1-T04 round 2 content-level check**, in definer form (section 2.1).
 
@@ -407,36 +473,39 @@ None of these changes edits a P1-T04 file; all are in `*_07_threads.sql`.
 
 1. Merge `p1-foundation` with P1-T04 round 2.
    - Re-sync my `can_see_record` copy with their final version. Otherwise my later `create or replace` would undo their changes.
-   - Put their content check in `threads.record_content_readable`.
+   - Put their content check in `threads.record_content_readable`: `select coalesce(private.can_read_record_content(p_record_type, p_record_id), false)`. Check that it is definer and decides from `current_person_id()`, and re-run 02_visibility and 08_claims against it.
    - Re-check the 12 policies and `attachments_insert` against their final text.
 2. Check the migration order: my two files must sort after every P1-T04 file. If round 2 adds later timestamps, re-create mine with `supabase migration new`.
 3. Verify on the CLI stack:
    - the storage and realtime schemas exist before user migrations;
    - `supautils` lets `postgres` create the `storage.objects` and `realtime.messages` policies;
    - publication `supabase_realtime` exists.
-4. Run `supabase db reset` then `supabase test db`, and measure the badge timing on the shared database.
+4. Update exactly the 6 approved placeholder assertions (section 8), each listed old against new.
+5. Run `supabase db reset` then `supabase test db`, and measure the badge timing and the `record_readers` cost on the shared database.
 
-### 10. Open questions (each with the narrowest safe default used)
+### 10. Open questions and the coordinator's decisions
 
-| # | Question | Default used in the draft |
-|---|---|---|
-| 1 | Name and form of P1-T04 round 2's content check. Should it also decide 'thread', 'kpi' and 'page'? | Seam `threads.record_content_readable`, `TODO(P1-T04r2)`, calling the P1-T03 definer helpers. It needs a definer form that decides from `current_person_id()`. 'thread', 'kpi' and 'page' stay in `can_see_thread_record` |
-| 2 | docs/03 §1 implies participants keep seeing a thread; the coordinator says content only | Participation never widens access |
-| 3 | Who reads which page (`threads.pages()`) | Narrow: `people` and `performance` HR plus top; `reviews` top only; unknown keys refused |
-| 4 | `can_see_record('page')` | false: a page is not a record (no attachments or reviews on a page) |
-| 5 | People without a linked login (`auth_user_id` null) | Never notified, mentioned or made owner |
-| 6 | Reaction names: the spec says ack, thumbs_up, eyes; the docs show other labels | The spec's three |
-| 7 | Un-react, given there is no delete (G-02) | A reaction can be changed, not removed |
-| 8 | Audit rows from `last_read_at` and counter updates (P1-T05 audit trigger) | Left audited; ask the P1-T05 owner whether to exclude these columns |
-| 9 | Notification kinds copied into SQL from `spec/notification_kinds.json` (drift risk) | Copied; 01_shape pins all 28. Proposal: let `spec.py` generate them |
-| 10 | Attachments on other record types; the MIME allowlist | Threads only; documents, images, text and Office only |
-| 11 | Replies on resolved or cancelled remarks | Refused: reopen first |
-| 12 | Default owner for invoices and people records | None: the writer picks |
-| 13 | A page owner given as a role held by several people | None: the writer picks |
-| 14 | Reasons on status notifications | Owner: `assigned`; raiser: `reply` |
-| 15 | docs say "critical"; the enum has `urgent` | Escalation = `urgent`, notification priority critical |
-| 16 | Badges as an RPC or a view | RPC (one call per page, at most 500 keys) |
-| 17 | The 6 placeholder assertions | Left as they are (section 8) |
-| 18 | Badge worst case: 380 to 503 ms in scratch for 40 task keys, all with remarks | Target met on the seed; fixing the worst case means a cheaper `can_see_task` (for example, compute reach once per statement) in P1-T03 or P1-T04; measure at apply |
-| 19 | reopened → answered on the owner's reply (not in the diagram, but in the rule text) | Allowed |
-| 20 | Escalation reply-by | 4 working hours on the owner's calendar; an escalation stays urgent |
+| # | Question | Default used in the draft | Decision |
+|---|---|---|---|
+| 1 | Name and form of P1-T04 round 2's content check | Placeholder seam, `TODO(P1-T04r2)` | `private.can_read_record_content(record_type text, record_id uuid)`: definer, from `current_person_id()`, false for unknown types. Keep the placeholder until it lands; 'thread', 'kpi' and 'page' stay in `can_see_thread_record` |
+| 2 | Do participants keep seeing a thread (docs/03 §1)? | Participation never widens | Accepted |
+| 3 | Who reads which page | Narrow: `people` and `performance` HR plus top; `reviews` top only | Accepted |
+| 4 | `can_see_record('page')` | false | Accepted |
+| 5 | People without a linked login | Never told, mentioned or made owner | Accepted |
+| 6 | Reaction names | The spec's ack, thumbs_up, eyes | Accepted |
+| 7 | Un-react without a delete | Change, not remove | Accepted |
+| 8 | Audit rows from read-state and counters | Left audited | Stays audited; audit volume review goes to the performance task |
+| 9 | Notification kinds copied into SQL | Copied and pinned | Copy and pin now; spec.py generation is P1-T12 (`TODO(P1-T12)` in the code) |
+| 10 | Attachments on other record types; MIME list | Threads only; the listed types | Accepted |
+| 11 | Replies on resolved or cancelled remarks | Refused; reopen first | Accepted |
+| 12 | Default owner for invoices and people records | None | Accepted |
+| 13 | A page owner given as a role held by several people | None | Accepted |
+| 14 | Reasons on status notifications | Owner `assigned`, raiser `reply` | Accepted |
+| 15 | "critical" vs `urgent` | Escalation = `urgent`, critical notification | Accepted |
+| 16 | Badges as a function or a view | Function, at most 500 keys | Accepted |
+| 17 | The 6 placeholder assertions | Left as they are | Approved: update exactly those 6 at apply, listed old against new |
+| 18 | Badge worst case | Target met on the seed | Criterion met. The cheaper `can_see_task` goes to P1-T04p; report the worst case honestly (section 0 and 6.3) |
+| 19 | reopened → answered on the owner's reply | Allowed | Accepted |
+| 20 | Escalation reply-by | 4 working hours; stays urgent | Accepted |
+
+New, for the coordinator (from the claim-switching rules): the N13 checks now cost one `person_sees` per person with access. With 14 people in scratch, `record_readers` on a task takes 155 ms (section 0). If that is too slow at company scale, the clean fix is a person-parameterised content check from P1-T04 round 2 (no switching at all). Default: keep `record_readers` and measure at apply.

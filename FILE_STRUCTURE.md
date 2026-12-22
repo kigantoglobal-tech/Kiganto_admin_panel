@@ -46,7 +46,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 ├── orchestration/reports/            <task-id>-build.md and <task-id>-qa.md per round
 │
 ├── supabase/                         database, jobs, edge functions, tests
-│   ├── config.toml                   created by `supabase init`; auth providers, hook, cron
+│   ├── config.jsonc                  created by `supabase init` (CLI 3 writes JSONC, not TOML); auth providers, hook
 │   ├── .env.example                  Google sign-in variable names for local, no values (copy to .env)
 │   ├── migrations/                   timestamped SQL, applied in order, NEVER edited once merged
 │   │   ├── <ts>_00_core_schema.sql            ← spec/schema.sql at P1-T01

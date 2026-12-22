@@ -281,4 +281,166 @@ Results:
   - GoTrue `/auth/v1/user` returned 200 for the probe accounts and 403 for a sub with no account.
 - **Safety.** No key, token or `.env` content appears in any output or in this report. Nothing remote was touched. No commits, and no edits to code or tests. My only write in the repository is this file.
 
+## Round 2
+
+Branch `p1-t08` at `dc4b7cc`. Round 2 diff: `git diff 431971f dc4b7cc`. `48d652a` merges `p1-foundation`, which brings P1-T05b. This is a focused re-check of L-1 and L-3, the new devDependency `axe-core`, and the removed palette `no_access` branch. I tested in my own copy (`git archive dc4b7cc web spec/schema.json supabase`, plus `docs/09-ui-ux-spec.md` for one test that reads it), after `pnpm install --offline --frozen-lockfile`.
+
+### Round 2 verdict
+
+**PASS. No High or Medium finding.** L-1 and L-3 are closed. One new Low (R2-L1): the source scan that should enforce `requireMe()` is a text match and is easy to get around. Data is still protected by RLS, so nothing leaks today.
+
+| ID | Severity | Status |
+|---|---|---|
+| L-1 | Low | **Closed.** No page content, in the HTML or the RSC payload, for an unlinked, exited or signed-out caller. |
+| L-2 | Low | Open, unchanged (out of scope for round 2). |
+| L-3 | Low | **Closed.** `isLocalSupabaseUrl` held against 43 bypass attempts. |
+| R2-L1 | Low | **New.** The `requireMe` source scan is easy to get around. |
+
+### R2-L1 (Low): the `requireMe` source scan is a text match
+
+**What it is.** `web/src/lib/auth/require-me.test.ts` should make every page and Server Function call `requireMe()`. It checks this by looking at each file's text:
+- pages: files matching `^app/\(app\)/(.+/)?page\.tsx?$`;
+- Server Functions: files with a `"use server"` line, outside `app/(auth)/`;
+- a file passes if its text contains `await requireMe(` and `from "@/lib/auth/require-me"` anywhere;
+- only `.ts` and `.tsx` files are read, and test files are skipped.
+
+**Steps.** In my scratch copy only, I added six files that each leave out the check, ran `pnpm exec vitest run src/lib/auth/require-me.test.ts`, then deleted the files.
+
+**Result.** The scan passed (10/10) with all six present:
+
+| # | Omission | Why the scan misses it |
+|---|---|---|
+| 1 | Nested `(app)/zz1/layout.tsx` that reads `brands`, with no `requireMe` | Only `page.tsx` is scanned, not layouts, templates or `default.tsx` |
+| 2 | Route handler `(app)/zz2/route.ts` that calls `search_records` | Route handlers are not scanned |
+| 3 | A page that names `await requireMe(` and the import only in a comment | Comments are not stripped |
+| 4 | A page whose `generateMetadata`, and a plain-module loader (`lib/zzdata/brands.ts`), read data before or next to the check | A call anywhere in the file passes the whole file; the loader is not scanned at all |
+| 5 | A `"use server"` module with one checked and one unchecked exported action | One call anywhere passes every export in the file |
+| 6 | A `page.jsx` | `.js` and `.jsx` files are not scanned |
+
+**Impact today.** None. No such file exists at `dc4b7cc`, and RLS still decides every row for an unlinked or exited session (round 1, section 3).
+
+**Risk later.** The scan gives confidence it can't back up. A P2 page that reads data in `generateMetadata`, a layout, a route handler or a helper module would pass CI without the check. The same goes for a Server Function module where only the first action is checked.
+
+**Fix (any one helps; the first two cover most of it):**
+- Check per export, not per file. Use the TypeScript AST, or an ESLint rule, to require that every exported function in `"use server"` modules, and every default export and `generateMetadata` in `(app)` pages, starts with `await requireMe()`.
+- Scan `layout`, `template`, `default`, `route` and `page` files with `.ts`, `.tsx`, `.js` or `.jsx` extensions, and strip comments before matching.
+- For data loaders, a `server-only` module that takes a `Me` argument, so it can't be called without one, is easier to enforce than a text scan.
+
+### L-1 re-check: `requireMe()` in the layout, the home page and `searchRecords`
+
+**Code read.**
+- `require-me.ts` runs `await io()`, then `getMe()`. A null person redirects to `/no-access` if `getClaims()` found a session, and to `/login` otherwise.
+- `(app)/layout.tsx` catches only `MeUnavailableError` and rethrows everything else, including the redirect.
+- `(app)/page.tsx` calls `await requireMe()` before it renders.
+- `searchRecords` calls `requireMe()` before it parses the query or calls the database. It answers only `{status:"error"}`, and only for `MeUnavailableError`.
+- `/no-access` still uses `getMe()`, not `requireMe()`, which is right: it must render for an unlinked session without redirecting to itself.
+
+**Live probes.** My build of `dc4b7cc` (Supabase env set, `CI=1`), `next start` on 127.0.0.1:3218. Session cookies were built from minted HS256 tokens for five callers:
+- `am`: linked Account Manager, the control;
+- `unlinked`: GoTrue user with no person;
+- `exiton`: person with `exit_on` passed but status not exited;
+- `exited`: status exited, so GoTrue answers 403 because the trigger bans the user;
+- `ghost`: a sub with no GoTrue user.
+
+Each body was searched for:
+- the home page text "home page is on its way";
+- the Main navigation label;
+- the Account Manager's name;
+- any `kigantoglobal.test` email;
+- a search result (`"label":"Mock Motors"`).
+
+| Request | none / ghost / exited | unlinked / exiton | am (control) |
+|---|---|---|---|
+| Document `GET /` | 307 to `/login` from the proxy; the login page only | 200, 19,278 bytes: the static shell plus `<meta id="__next-page-redirect">` and `NEXT_REDIRECT;replace;/no-access`; no home page text, nav, name or email | 200, 46,347 bytes; home page, nav, name, email |
+| RSC `GET /` (following the `_rsc` 307) | exited: to `/login`; nothing (none and ghost not sent; the proxy treats them like the document request) | 200; nothing | 200; home page, name, email |
+| Prefetch and segment prefetch (`__PAGE__`, `_full`) | not sent | static `HIT`; nothing | static `HIT`; nothing (the same bytes for everyone) |
+| Action `POST /` | 307 to `/login` from the proxy; no answer | `x-action-redirect: /no-access;push`; no result, no `status` | `{"status":"ok"` with results |
+| Action `POST /login` (public path) | none: 200 with the body `{}` (2 bytes); no answer | `x-action-redirect: /no-access;push`; no result | `{"status":"ok"` with results |
+| Action on `/` with a bad query (`[42]`) or no arguments, and on `/no-access` | not sent | redirect to `/no-access`; no result | not sent |
+
+Two results needed explaining:
+- **The document is a 200, not a 307, for unlinked and exited callers.** With Cache Components the static shell is sent before the request-time check runs. The redirect then arrives in the stream as `__next-page-redirect` and a `NEXT_REDIRECT` row, and the browser moves to `/no-access`. The shell holds nothing personal (round 1, section 2), and the page and layout content never streams. A crawler or `curl` sees an empty shell, not the page.
+- **A signed-out `POST /login` gets `{}`.** `/login`'s worker doesn't hold `searchRecords`, so Next forwards the POST by internal fetch to the `/` worker with the caller's cookies (`action-handler.js`, `createForwardedActionResponse`). The proxy answers that forward with a 307 to `/login`, which is not an RSC reply, so Next sends `{}`. The action never runs. If the proxy rule ever changes, `requireMe` would still redirect: my scratch unit probe shows a bare `/login` for no session.
+
+**Result.** Unlinked and exited callers get no page content: not in the HTML, not in the RSC payload, not in any prefetch, and the Server Function gives no answer. The redirect is now thrown in the page itself as well as the layout, so round 1's leak (the page text in the response for an unlinked session) is gone. **L-1 is closed.** R2-L1 covers the remaining gap: future pages are only as safe as the scan that enforces the call.
+
+### `next` handling in `requireMe`
+
+No caller passes `next` today; every redirect is a bare `/login` or `/no-access`. I checked the option anyway in a scratch-only Vitest file, kept in my copy and not in the repository. It called the real `requireMe` with a mocked Supabase client and no session, using 22 hostile `next` values:
+- `//evil`, `///evil`, `/\evil`, `https://evil`, `http:evil`, `javascript:`, `/..//evil`, `/%2e%2e//evil`, `/.//evil`, tab, newline, `/login`, `/auth/callback?next=//evil`, an empty string and 3,000 characters all gave a bare `/login`.
+- `/%2F%2Fevil.example` gave `next=%2F%252F%252Fevil.example`, an on-site path. So did `/@evil.example`, and U+3000 and U+FF0F came out percent-encoded.
+- `/brands?thread=42` was kept. `/login/../brands` became `/brands`.
+- An unlinked session went to `/no-access` whatever `next` was.
+
+No open redirect. `next` goes through the same `safeNextPath` as round 1, section 5.
+
+### L-3 re-check: `isLocalSupabaseUrl` and `requireLocalSupabaseUrl`
+
+**Code read** (`web/e2e/helpers/local-db.ts`). The guard:
+- rejects any of `?#@,%\` and whitespace;
+- requires the text to start with `http://` and to parse with protocol `http:`;
+- allows no user info, no query or hash, and only the path `/`;
+- allows only the hostnames `127.0.0.1` and `localhost`.
+
+`requireLocalSupabaseUrl` allows an empty string (meaning "no Supabase env set") and throws for anything else that fails. Both specs (`f1-sign-in.spec.ts`, `shell.spec.ts`) call it at the top and include it in `ready` and `haveSupabase`.
+
+**Probes** (43 URLs, scratch-only Vitest, run through the real helpers):
+- **Accepted**, all of which the WHATWG URL parser (the one fetch, undici and Playwright use) turns into hostname `127.0.0.1` or `localhost`:
+  - `http://127.0.0.1:54321`, `localhost`, a trailing `/`, `LOCALHOST`;
+  - `127.1`, `0x7f000001`, `2130706433`, `0177.0.0.1`;
+  - fullwidth digits, `ⓛocalhost`;
+  - a trailing NUL (which an environment variable can't hold).
+- **Refused** (`requireLocalSupabaseUrl` throws):
+  - look-alike hosts: `localhost。evil.example`, `127.0.0.1.evil.example`, `localhost.evil.example`, `localhost.`, `xn--` forms, a zero-width space;
+  - `#@`, `?@` and `\@` host confusion, user info, `@evil`, a comma, `%2e`;
+  - tab, newline, leading or trailing spaces;
+  - `https:`, `HTTP://`, `http:/`, `http:`, `ws:`, backslashes, `;evil`;
+  - `[::1]`, `[::ffff:127.0.0.1]`, `0.0.0.0`, `127.0.0.2`;
+  - a path, port 99999.
+
+No bypass. **L-3 is closed.**
+
+**Residual (theoretical, no action).** A proxy variable (`HTTP_PROXY` with `NODE_USE_ENV_PROXY`) or a hosts-file entry could still send `localhost` traffic somewhere else. That is outside any URL check, like `PGHOST` for the database guard.
+
+### `axe-core@4.14.1` (new devDependency)
+
+- **Pinned and dev-only.** `web/package.json` has `"axe-core": "4.14.1"` (exact) under `devDependencies` only.
+- **Lockfile.** The only change is a new importer entry. The package's integrity (`sha512-FHfa+lmN…udVGtQ==`) is the same as at `431971f`, where it was already resolved for `eslint-plugin-jsx-a11y`. No new tarball came in.
+- **Used only in e2e.** It is imported only by `web/e2e/helpers/axe.ts` (`require.resolve("axe-core/axe.min.js")`, injected into the page under test), which `e2e/shell.spec.ts` uses. That spec's `test.use({ bypassCSP: true })` applies only to the test browser, not to the app's CSP.
+- **Not in the build.** In a CI-like build (env unset, `CI=1`, exit 0), `grep -rlaE "axe-core|axe\.run|axe\.min|Deque Systems" .next` matches only `.next/cache/.tsbuildinfo`, TypeScript's build cache, which is not served. Nothing in `.next/static` or `.next/server`.
+- **Keys.** The key scan of `.next/static` is unchanged from round 1: no `service_role` and no key. `sb_secret_` appears only in supabase-js's own prefix check.
+
+### The removed palette `no_access` branch
+
+- `SearchResponse` is now `{status:"ok";results} | {status:"error"}`. `CommandPalette.tsx` lost the `no_access` message, and the only other change is `aria-hidden` on the shortcut hint.
+- `searchRecords` now runs `requireMe()` before it parses the query, so even a malformed query from an unlinked caller is redirected. Before, it got an empty `ok`.
+- Live: on `/`, `/login` and `/no-access`, with a valid query, `[42]` or `[]`, the unlinked and exited callers got a redirect and no `status` or result field. The redirect response carries the `/no-access` page's RSC, which is the public "no access yet" text and nothing else; no name, email or nav. `error` is returned only for `MeUnavailableError` and carries no detail.
+
+Nothing leaks.
+
+### P1-T05b (brought in by the merge)
+
+`20261222173754_05b_hardening.sql` changes no select grant on `brands`, `people`, `opportunities` or `tasks`, and doesn't touch `search_records`. Its changes are:
+- `service_role` truncate, references and trigger;
+- sequence updates;
+- audit functions;
+- `auth_hooks` revokes.
+
+Round 1's search_records results still hold. That change set had its own security review.
+
+### How I tested (round 2)
+
+- **Unit tests** in my copy: `pnpm exec vitest run`, 35 files and 528 tests passed. That is the project's 525 plus my 3 scratch-only probes, which are not in the repository.
+- **Builds:** a CI-like build with the env unset, and one with the local env for the live probes. Both exit 0, with the same routes as round 1 (`◐ /`, `◐ /login`, `○ /login/test`, `◐ /no-access`, `ƒ /auth/*`).
+- **Database lock**, every database and API command through `dblock.sh run <token>`:
+  - Pass 1, "security-reviewer P1-T08 r2", 20:57:09Z to 20:59:47Z (about 2.5 minutes):
+    - `supabase db reset` from this worktree at `dc4b7cc`;
+    - the probe accounts (four `auth.users` rows, people linked to them);
+    - GoTrue `/auth/v1/user` returned 200 for `am`, `unlinked` and `exiton`, and 403 for `exited` (banned) and `ghost`;
+    - the web probes;
+    - a final `supabase db reset`, after which `linked=0`, `probe_users=0`.
+  - Pass 2, "security-reviewer P1-T08 r2b", 21:28:30Z to 21:30:22Z (about 2 minutes), the same steps on the same build. It saved each body separately, to explain the document redirect and the signed-out `/login` action. After its final `supabase db reset`: `linked=0`, `probe_users=0`.
+  - The stack was never stopped or started.
+- **Safety.** Minted tokens stayed in shell variables, and no key, token or `.env` content was printed or written here. Nothing remote was touched. No commits and no code or test edits in the repository. My only write there is this file.
+
 PASS

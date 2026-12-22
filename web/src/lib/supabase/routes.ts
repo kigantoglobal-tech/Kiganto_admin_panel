@@ -10,15 +10,32 @@ export const HOME_PATH = "/";
 export const LOGIN_PATH = "/login";
 export const CALLBACK_PATH = "/auth/callback";
 export const SIGNOUT_PATH = "/auth/signout";
+/** The staging-only test sign-in page, app/(auth)/login/test. */
+export const TEST_SIGN_IN_PATH = "/login/test";
 
-/** Error codes /login understands. Text from the URL is never shown as is. */
+/**
+ * Error codes /login understands. Text from the URL is never shown as is.
+ * "not_allowed": the sign-in hook refused the account (wrong domain, not in
+ * people, exited), or Supabase Auth refused a banned (exited) account.
+ */
 export const LOGIN_ERROR_CODES = [
   "missing_code",
   "exchange_failed",
   "provider",
   "not_configured",
+  "not_allowed",
 ] as const;
 export type LoginErrorCode = (typeof LOGIN_ERROR_CODES)[number];
+
+/**
+ * The message of the database sign-in hook's one refusal (auth_hooks.refusal()
+ * in supabase/migrations/*_13_auth_hook.sql). Supabase Auth passes it back as
+ * ?error_description=. It is only compared, never shown: /login shows its own
+ * fixed text for "not_allowed". callback.test.ts checks the migration holds
+ * the same text; the F1 e2e uses it too.
+ */
+export const AUTH_HOOK_REFUSAL =
+  "This account is not allowed to sign in to Kiganto OS. Use your company Google account, or ask HR to check your access.";
 
 /**
  * Public static files. The proxy matcher (src/proxy.ts) skips the same
@@ -46,6 +63,17 @@ export function isAuthPath(pathname: string): boolean {
     pathname.startsWith(`${LOGIN_PATH}/`) ||
     pathname === "/auth" ||
     pathname.startsWith("/auth/")
+  );
+}
+
+/**
+ * The test sign-in page and anything below it. Where the test sign-in is off,
+ * the proxy answers these with a 404 before the page starts streaming.
+ */
+export function isTestSignInPath(pathname: string): boolean {
+  return (
+    pathname === TEST_SIGN_IN_PATH ||
+    pathname.startsWith(`${TEST_SIGN_IN_PATH}/`)
   );
 }
 

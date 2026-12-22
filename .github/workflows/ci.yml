@@ -78,6 +78,23 @@ jobs:
             exit 1
           fi
 
+  functions:
+    name: Edge functions (deno check and test)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - name: Type-check and test revoke-sessions (mocked, no network calls from the tests)
+        working-directory: supabase/functions/revoke-sessions
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
+
   local:
     name: Database tests and e2e against local Supabase
     runs-on: ubuntu-latest
@@ -101,6 +118,19 @@ jobs:
           rm /tmp/status.json
           echo "NEXT_PUBLIC_SUPABASE_URL=$url" >> "$GITHUB_ENV"
           echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
+      - name: Settings for the F1 e2e (test sign-in and local fixture database)
+        # Local-only values: the test sign-in switch, a password made for this run, and the local
+        # database URL for the exit test's fixture (the test refuses any host but a local one).
+        run: |
+          supabase status -o json > /tmp/status.json
+          db=$(jq -er .DB_URL /tmp/status.json)
+          rm /tmp/status.json
+          echo "::add-mask::$db"
+          echo "E2E_DATABASE_URL=$db" >> "$GITHUB_ENV"
+          password="$(openssl rand -hex 16)Aa1"
+          echo "::add-mask::$password"
+          echo "E2E_TEST_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "KIGANTO_TEST_SIGN_IN=on" >> "$GITHUB_ENV"
       - name: supabase test db
         # The generated schema test expects every spec table, so it runs from the
         # first migration (P1-T01) on (BUILD_PLAN rule 7).

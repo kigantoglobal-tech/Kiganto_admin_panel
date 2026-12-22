@@ -1,8 +1,12 @@
 import { execFileSync } from "node:child_process";
 
 // The local database helpers of the e2e tests, shared by f1-sign-in.spec.ts
-// and shell.spec.ts (moved from f1-sign-in.spec.ts in P1-T08, unchanged).
+// and shell.spec.ts (moved from f1-sign-in.spec.ts in P1-T08, unchanged),
+// and the matching guard for the Supabase URL (P1-T08 security L-3).
 //
+//   NEXT_PUBLIC_SUPABASE_URL  local Supabase only: the specs that sign up test
+//                     accounts call requireLocalSupabaseUrl before any test
+//                     runs, so a remote URL fails the run (isLocalSupabaseUrl).
 //   E2E_DATABASE_URL  local database only (from `supabase status`). Refused
 //                     unless it is a plain URL on 127.0.0.1 or localhost with
 //                     no query string, and none of PGHOST, PGHOSTADDR or
@@ -51,6 +55,42 @@ export function isLocalDatabase(url: string, env: Env = process.env): boolean {
   }
   if (parsed.search !== "" || parsed.hash !== "") return false;
   return parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+}
+
+/**
+ * True only for a plain URL of Supabase on this machine, as strict as
+ * isLocalDatabase: scheme http, host 127.0.0.1 or localhost (any port), no
+ * user info, path, query string or fragment, and none of the characters that
+ * parsers read differently ("@", ",", "%", a backslash, whitespace). The
+ * e2e tests sign up test accounts there, so it must never be staging or
+ * production.
+ */
+export function isLocalSupabaseUrl(url: string): boolean {
+  if (/[?#@,%\\\s]/.test(url)) return false;
+  if (!url.startsWith("http://")) return false;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return false;
+  }
+  if (parsed.protocol !== "http:") return false;
+  if (parsed.username !== "" || parsed.password !== "") return false;
+  if (parsed.search !== "" || parsed.hash !== "") return false;
+  if (parsed.pathname !== "/") return false;
+  return parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
+}
+
+/**
+ * For the top of a spec: an unset URL is fine (its tests skip), a set one
+ * must be local, or the spec fails before any of its tests runs.
+ */
+export function requireLocalSupabaseUrl(url: string): void {
+  if (url !== "" && !isLocalSupabaseUrl(url)) {
+    throw new Error(
+      "NEXT_PUBLIC_SUPABASE_URL must be the local Supabase (http://127.0.0.1 or http://localhost, any port, nothing else) for the e2e tests.",
+    );
+  }
 }
 
 export function psqlCommand(): string[] {

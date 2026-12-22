@@ -16,9 +16,16 @@ import { APP_ROLES, navForRole } from "@/lib/nav";
 import AppLayout from "@/app/(app)/layout";
 
 const getMe = vi.fn();
+const getClaims = vi.fn();
 vi.mock("@/lib/auth/me", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth/me")>()),
   getMe: () => getMe(),
+}));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({ auth: { getClaims } }),
+}));
+vi.mock("@/lib/supabase/env", () => ({
+  getSupabaseEnv: () => ({ configured: true }),
 }));
 vi.mock("next/navigation", () => ({
   redirect: (path: string) => {
@@ -48,6 +55,8 @@ beforeAll(() => {
 });
 beforeEach(() => {
   getMe.mockReset();
+  getClaims.mockReset();
+  getClaims.mockResolvedValue({ data: { claims: { sub: "u1" } }, error: null });
 });
 afterEach(cleanup);
 
@@ -55,6 +64,12 @@ describe("(app) layout", () => {
   it("sends a session without a person to /no-access, whatever the token says", async () => {
     getMe.mockResolvedValue(null);
     await expect(signedInShell()).rejects.toThrow("NEXT_REDIRECT /no-access");
+  });
+
+  it("sends a request with no session to /login", async () => {
+    getMe.mockResolvedValue(null);
+    getClaims.mockResolvedValue({ data: null, error: null });
+    await expect(signedInShell()).rejects.toThrow("NEXT_REDIRECT /login");
   });
 
   it("shows the error state, not a guessed role, when the person cannot be read", async () => {

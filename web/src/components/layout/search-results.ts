@@ -31,11 +31,9 @@ export interface SearchResult extends SearchRow {
   href: string;
 }
 
+/** No session or no person never gets an answer: requireMe() redirects. */
 export type SearchResponse =
-  | { status: "ok"; results: SearchResult[] }
-  /** The session belongs to no person with access (getMe() is null). */
-  | { status: "no_access" }
-  | { status: "error" };
+  { status: "ok"; results: SearchResult[] } | { status: "error" };
 
 /** The page of a record (docs/09 §4 routes). */
 export function searchHref(

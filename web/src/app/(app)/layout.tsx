@@ -1,22 +1,22 @@
-import { io } from "next/cache";
-import { redirect } from "next/navigation";
 import { type ReactNode, Suspense } from "react";
 import { ErrorState } from "@/components/data/ErrorState";
 import { AppShell } from "@/components/layout/AppShell";
 import { ShellSkeleton } from "@/components/layout/ShellSkeleton";
 import { initialsOf } from "@/components/layout/shell-types";
-import { getMe, type Me, MeUnavailableError } from "@/lib/auth/me";
+import { type Me, MeUnavailableError } from "@/lib/auth/me";
+import { requireMe } from "@/lib/auth/require-me";
 import { roleLabel } from "@/lib/enums";
 import { navForRole } from "@/lib/nav";
-
-const NO_ACCESS_PATH = "/no-access";
 
 /**
  * The signed-in app (P1-T08, docs/09 §2). The proxy has already sent
  * signed-out visitors to /login; this layout asks the database who the
- * session belongs to (getMe(), public.me()). A null answer means no access,
+ * session belongs to (requireMe(), public.me()). No person means no access,
  * whatever the token says: a banned or unlinked account can still carry a
  * valid token until it expires (P1-T06a), so nothing here trusts the claims.
+ * The check here only guards the shell: every page under (app) calls
+ * requireMe() itself, because a layout does not stop the page below it
+ * from rendering (P1-T08 security L-1).
  *
  * The request-time part sits behind Suspense (Cache Components); nothing
  * here uses "use cache", so no cookie is ever read inside a cache scope.
@@ -30,12 +30,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
 }
 
 async function SignedInShell({ children }: { children: ReactNode }) {
-  // Request time only: the session check reads the clock (token expiry), so
-  // it must never run in a prerender or a runtime prefetch (Cache Components).
-  await io();
-  let me: Me | null;
+  // requireMe() runs at request time only (io()) and redirects: /login with
+  // no session, /no-access with no person. Its redirect is rethrown below.
+  let me: Me;
   try {
-    me = await getMe();
+    me = await requireMe();
   } catch (error) {
     if (!(error instanceof MeUnavailableError)) throw error;
     // The database could not say who this is: say so, never guess a role.
@@ -48,8 +47,6 @@ async function SignedInShell({ children }: { children: ReactNode }) {
       </main>
     );
   }
-  if (me === null) redirect(NO_ACCESS_PATH);
-
   const entries = navForRole(me.role, {
     department: me.department?.code ?? null,
   });

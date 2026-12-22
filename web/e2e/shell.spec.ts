@@ -8,7 +8,14 @@ import {
 } from "@playwright/test";
 import { roleLabel } from "../src/lib/enums";
 import { type AppRole, flattenNav, navForRole } from "../src/lib/nav";
-import { isLocalDatabase, localSql } from "./helpers/local-db";
+import { initialsOf } from "../src/components/layout/shell-types";
+import { expectNoAxeViolations } from "./helpers/axe";
+import {
+  isLocalDatabase,
+  isLocalSupabaseUrl,
+  localSql,
+  requireLocalSupabaseUrl,
+} from "./helpers/local-db";
 
 // The app shell (P1-T08), against local Supabase in CI.
 //
@@ -18,7 +25,8 @@ import { isLocalDatabase, localSql } from "./helpers/local-db";
 // the person (a verified Google identity with the account's own address,
 // which the linking trigger accepts) and checks the shell for that role.
 //
-// Settings (names only, as in f1-sign-in.spec.ts): NEXT_PUBLIC_SUPABASE_URL,
+// Settings (names only, as in f1-sign-in.spec.ts): NEXT_PUBLIC_SUPABASE_URL
+// (local Supabase only: anything else fails this file before any test runs),
 // NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on,
 // E2E_TEST_PASSWORD, E2E_DATABASE_URL (local only), E2E_PSQL (optional).
 // E2E_SHELL_SCREENSHOTS=<folder> also saves desktop and mobile screenshots.
@@ -38,8 +46,11 @@ const DATABASE_URL = process.env.E2E_DATABASE_URL ?? "";
 const SCREENSHOTS = process.env.E2E_SHELL_SCREENSHOTS ?? "";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+// Test accounts are signed up at this URL: never anything but local Supabase.
+requireLocalSupabaseUrl(SUPABASE_URL);
+
 const ready =
-  SUPABASE_URL !== "" &&
+  isLocalSupabaseUrl(SUPABASE_URL) &&
   PUBLISHABLE_KEY !== "" &&
   TEST_PASSWORD.length >= 12 &&
   TEST_SIGN_IN_ON &&
@@ -198,10 +209,8 @@ function hasSelectPolicy(table: string): boolean {
   );
 }
 
-async function screenshot(page: Page, name: string) {
-  if (SCREENSHOTS === "") return;
-  mkdirSync(SCREENSHOTS, { recursive: true });
-  // Let open and close transitions (the More sheet slides up) finish first.
+/** Waits for open and close transitions to finish (the More sheet slides up). */
+async function settle(page: Page) {
   await page.waitForFunction(
     () =>
       document.querySelector("[data-starting-style], [data-ending-style]") ===
@@ -214,6 +223,12 @@ async function screenshot(page: Page, name: string) {
             animation.effect?.getTiming().iterations === Infinity,
         ),
   );
+}
+
+async function screenshot(page: Page, name: string) {
+  if (SCREENSHOTS === "") return;
+  mkdirSync(SCREENSHOTS, { recursive: true });
+  await settle(page);
   await page.screenshot({ path: join(SCREENSHOTS, `${name}.png`) });
 }
 
@@ -273,12 +288,55 @@ test.describe("the app shell", () => {
     });
   }
 
+  test.describe("accessibility", () => {
+    // axe goes in as an inline script: keep it working once P5-T01 adds a CSP.
+    test.use({ bypassCSP: true });
+
+    test("/ passes axe (WCAG 2.0 to 2.2, A and AA) at desktop and 375 px, by day and by night", async ({
+      page,
+      request,
+    }) => {
+      test.setTimeout(90_000);
+      const who = PEOPLE.founder;
+      try {
+        await openShellAs(page, request, who);
+        for (const viewport of [
+          { width: 1280, height: 720 },
+          { width: 375, height: 812 },
+        ]) {
+          await page.setViewportSize(viewport);
+          for (const scheme of ["light", "dark"] as const) {
+            // Nothing is saved on this device, so the theme follows the system.
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.goto("/");
+            await expect(
+              page.getByRole("heading", { level: 1, name: "Home" }),
+            ).toBeVisible();
+            const night = expect(page.locator("html"));
+            if (scheme === "dark") await night.toHaveClass(/(^|\s)dark(\s|$)/);
+            else await night.not.toHaveClass(/(^|\s)dark(\s|$)/);
+            await settle(page);
+            await expectNoAxeViolations(
+              page,
+              `/ at ${viewport.width} px by ${scheme === "dark" ? "night" : "day"}`,
+            );
+          }
+        }
+      } finally {
+        unlink(who);
+      }
+    });
+  });
+
   test("the account menu signs out", async ({ page, request }) => {
     const who = PEOPLE.finance;
     try {
       await openShellAs(page, request, who);
       await page
-        .getByRole("button", { name: `Account menu for ${who.name}` })
+        .getByRole("button", {
+          name: `${initialsOf(who.name)}, account menu for ${who.name}`,
+          exact: true,
+        })
         .click();
       await page.getByRole("menuitem", { name: "Sign out" }).click();
       await expect(page).toHaveURL((url) => url.pathname === "/login");

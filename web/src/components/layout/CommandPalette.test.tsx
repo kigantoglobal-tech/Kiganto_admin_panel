@@ -143,13 +143,12 @@ describe("CommandPalette", () => {
     );
   });
 
-  it.each([
-    [{ status: "error" } as const, "Search did not work this time."],
-    [{ status: "no_access" } as const, "Your account has no access to records"],
-  ])("says so plainly when the search answers %j", async (answer, text) => {
-    searchRecords.mockResolvedValue(answer);
+  it("says so plainly when the search does not work", async () => {
+    searchRecords.mockResolvedValue({ status: "error" });
     const { input } = renderPalette();
     await typeAndWait(input, "mock");
-    expect(screen.getByRole("status")).toHaveTextContent(text);
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Search did not work this time.",
+    );
   });
 });

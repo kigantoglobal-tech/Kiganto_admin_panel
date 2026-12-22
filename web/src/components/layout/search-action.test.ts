@@ -5,13 +5,23 @@ import { meFor } from "./testing";
 
 const getMe = vi.fn();
 const rpc = vi.fn();
+const getClaims = vi.fn();
 
 vi.mock("@/lib/auth/me", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/lib/auth/me")>()),
   getMe: () => getMe(),
 }));
 vi.mock("@/lib/supabase/server", () => ({
-  createClient: async () => ({ rpc }),
+  createClient: async () => ({ rpc, auth: { getClaims } }),
+}));
+vi.mock("@/lib/supabase/env", () => ({
+  getSupabaseEnv: () => ({ configured: true }),
+}));
+vi.mock("next/cache", () => ({ io: async () => {} }));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`NEXT_REDIRECT ${path}`);
+  },
 }));
 
 const row = {
@@ -26,12 +36,23 @@ const row = {
 beforeEach(() => {
   getMe.mockReset();
   rpc.mockReset();
+  getClaims.mockReset();
+  getClaims.mockResolvedValue({ data: { claims: { sub: "u1" } }, error: null });
 });
 
 describe("searchRecords (Server Function)", () => {
-  it("checks the session itself: no person, no database call", async () => {
+  it("checks the session itself, first: no person goes to /no-access, no database call", async () => {
     getMe.mockResolvedValue(null);
-    expect(await searchRecords("Mock")).toEqual({ status: "no_access" });
+    await expect(searchRecords("Mock")).rejects.toThrow(
+      "NEXT_REDIRECT /no-access",
+    );
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("sends a caller with no session to /login, whatever the query", async () => {
+    getMe.mockResolvedValue(null);
+    getClaims.mockResolvedValue({ data: null, error: null });
+    await expect(searchRecords("")).rejects.toThrow("NEXT_REDIRECT /login");
     expect(rpc).not.toHaveBeenCalled();
   });
 
@@ -46,8 +67,8 @@ describe("searchRecords (Server Function)", () => {
   it.each([[""], [" a "], ["x".repeat(101)], [null], [42], [{ q: "Mock" }]])(
     "asks nothing for a query outside 2 to 100 characters (%j)",
     async (query) => {
+      getMe.mockResolvedValue(meFor("account_manager"));
       expect(await searchRecords(query)).toEqual({ status: "ok", results: [] });
-      expect(getMe).not.toHaveBeenCalled();
       expect(rpc).not.toHaveBeenCalled();
     },
   );

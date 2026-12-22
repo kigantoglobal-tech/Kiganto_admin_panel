@@ -55,7 +55,7 @@ describe("AppShell", () => {
     expect(within(header).getByText("Account Manager")).toBeInTheDocument();
     expect(
       within(header).getByRole("button", {
-        name: "Account menu for Harish Test",
+        name: "HT, account menu for Harish Test",
       }),
     ).toBeInTheDocument();
     expect(
@@ -76,6 +76,29 @@ describe("AppShell", () => {
     expect(
       await screen.findByRole("dialog", { name: "Search" }),
     ).toBeInTheDocument();
+  });
+
+  it("names each control starting with the text it shows (WCAG 2.5.3)", () => {
+    renderShell();
+    const brand = screen.getByRole("link", { name: "Company OS home" });
+    expect(brand).not.toHaveAttribute("aria-label");
+    expect(brand).toHaveTextContent(/^KCompany OS home$/);
+
+    // The mobile home link shows only "K", and its name starts with it.
+    const home = screen.getByRole("link", { name: "K, Kiganto OS home" });
+    expect(home).not.toHaveAttribute("aria-label");
+    expect(home).toHaveTextContent(/^K, Kiganto OS home$/);
+
+    const account = screen.getByRole("button", {
+      name: "HT, account menu for Harish Test",
+    });
+    expect(account).toHaveTextContent("HT");
+
+    // Named by its own text; the shortcut hint is hidden from screen readers.
+    const search = screen.getByRole("button", { name: "Search" });
+    expect(search).not.toHaveAttribute("aria-label");
+    expect(search).toHaveAttribute("aria-keyshortcuts", "Control+K Meta+K");
+    expect(search.querySelector("kbd")).toHaveAttribute("aria-hidden", "true");
   });
 
   it("takes only the plain shortcut", () => {

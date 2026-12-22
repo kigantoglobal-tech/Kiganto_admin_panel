@@ -133,8 +133,10 @@ function useIsMac(): boolean {
 /** "⌘K" on Apple devices, "Ctrl K" elsewhere. */
 export function ShortcutHint({ className }: { className?: string }) {
   const isMac = useIsMac();
+  // A visual hint only: the control that shows it carries aria-keyshortcuts.
   return (
     <kbd
+      aria-hidden="true"
       className={cn(
         "bg-muted text-muted-foreground rounded border px-1.5 py-0.5 font-sans text-[11px] font-medium",
         className,
@@ -257,9 +259,6 @@ export function CommandPalette({
   else if (answered?.status === "error")
     message =
       "Search did not work this time. Pages are still listed. Try again in a moment.";
-  else if (answered?.status === "no_access")
-    message =
-      "Your account has no access to records, so only pages are listed.";
   else if (options.length === 0) message = `Nothing found for “${needle}”.`;
   else
     message = `${results.length} ${results.length === 1 ? "record" : "records"} found.`;

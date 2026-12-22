@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
-import { isLocalDatabase } from "./local-db";
+import {
+  isLocalDatabase,
+  isLocalSupabaseUrl,
+  requireLocalSupabaseUrl,
+} from "./local-db";
 
 // Moved from f1-sign-in.spec.ts with the guard (P1-T08), unchanged.
 test.describe("the local database guard", () => {
@@ -50,5 +54,59 @@ test.describe("the local database guard", () => {
         false,
       );
     }
+  });
+});
+
+// P1-T08 security L-3: the Auth URL the specs sign test accounts up at.
+test.describe("the local Supabase URL guard", () => {
+  test("accepts plain http on 127.0.0.1 or localhost, any port", () => {
+    for (const url of [
+      "http://127.0.0.1:54321",
+      "http://127.0.0.1:54321/",
+      "http://localhost:54321",
+      "http://127.0.0.1",
+    ]) {
+      expect(isLocalSupabaseUrl(url), url).toBe(true);
+      expect(() => requireLocalSupabaseUrl(url), url).not.toThrow();
+    }
+  });
+
+  test("refuses other hosts, schemes, user info, paths, queries and fragments", () => {
+    for (const url of [
+      "https://abcdefghijklmnop.supabase.co",
+      "http://abcdefghijklmnop.supabase.co",
+      "https://127.0.0.1:54321",
+      "http://127.0.0.1.remote.example:54321",
+      "http://localhost.remote.example:54321",
+      "http://remote.example#@127.0.0.1:54321",
+      "http://remote.example?@127.0.0.1:54321",
+      "http://user@127.0.0.1:54321",
+      "http://127.0.0.1:54321@remote.example",
+      "http://remote.example\\@127.0.0.1:54321",
+      "http://127.0.0.1:54321/auth/v1",
+      "http://127.0.0.1:54321?x=1",
+      "http://127.0.0.1:54321#x",
+      "http://127.0.0.1,remote.example:54321",
+      "http://127.0.0.1%2eremote.example:54321",
+      "http://127.0.0.1 .remote.example:54321",
+      "http://127.0.0.1:54321\n",
+      " http://127.0.0.1:54321",
+      "HTTP://127.0.0.1:54321",
+      "http://[::1]:54321",
+      "http://0.0.0.0:54321",
+      "http://127.0.0.2:54321",
+      "//127.0.0.1:54321",
+      "127.0.0.1:54321",
+      "",
+    ]) {
+      expect(isLocalSupabaseUrl(url), JSON.stringify(url)).toBe(false);
+    }
+  });
+
+  test("fails a spec for a set URL that is not local, and lets an unset one skip", () => {
+    expect(() =>
+      requireLocalSupabaseUrl("https://abcdefghijklmnop.supabase.co"),
+    ).toThrow("NEXT_PUBLIC_SUPABASE_URL must be the local Supabase");
+    expect(() => requireLocalSupabaseUrl("")).not.toThrow();
   });
 });

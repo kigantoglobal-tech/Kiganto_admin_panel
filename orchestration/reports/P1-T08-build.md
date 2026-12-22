@@ -621,3 +621,543 @@ The four changed files have LF line endings.
    - docs/09 §1 was approved for this edit only: three values and the measurement sentence.
    - The test and the StatusChip comment are inside `web/src/components/{layout,data}/**`.
    - No new dependency.
+
+## Round 2: QA D1, security L-1 and L-3
+
+Round 1b was committed as `61b365b`. The QA and security reports are committed as `871ef43` and `431971f`. This round fixes the QA defect D1 (WCAG 2.5.3) and the security Lows L-1 and L-3. L-2 (search speed) goes to P1-T04p, as decided. No commit.
+
+**Merge first.** As asked, `git merge p1-foundation` ran before any change. It made the merge commit `48d652a` ("Merge branch 'p1-foundation' into p1-t08", parents `431971f` and `d22dbcb`). It brought in P1-T05b: `supabase/migrations/20261222173754_05b_hardening.sql`, `supabase/tests/triggers/audit_hardening.test.sql`, its three reports, BUILD_PLAN.md and LOG.md. There were no conflicts. That merge commit is the only commit I made, and only because the requested command makes one.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `web/src/components/layout/Sidebar.tsx` | D1. The brand link has no `aria-label` now. It is named by its own text, "Company OS home": the "K" tile stays `aria-hidden`, and the word "home" is `sr-only`. When the sidebar is folded, the words are `sidebar-collapsed:sr-only` instead of hidden, so the folded link keeps the same name. |
+| `web/src/components/layout/UserMenu.tsx` | D1. The account button's name now starts with the initials it shows: `"HT, account menu for Harish Test"` (was `"Account menu for Harish Test"`). |
+| `web/src/components/layout/TopBar.tsx` | D1. The search button has no `aria-label` now. It is named by its "Search" text, which stays for screen readers (`sr-only`) at mobile widths, where only the icon shows. `aria-keyshortcuts="Control+K Meta+K"` is unchanged. The mobile "K" home link is also named by its content now, "K, Kiganto OS home" (see "A fourth control" below). |
+| `web/src/components/layout/CommandPalette.tsx` | D1. The `ShortcutHint` `<kbd>` is `aria-hidden`: the control that shows it carries `aria-keyshortcuts`. L-1: the "no access to records" message is removed, because the search can no longer answer that (see below). |
+| `web/src/lib/auth/require-me.ts` (new, in `web/src/lib/auth/` as asked) | L-1. `requireMe()`, described below. |
+| `web/src/lib/auth/require-me.test.ts` (new) | L-1. The unit tests and the source scan. |
+| `web/src/app/(app)/layout.tsx` | L-1. The layout uses `requireMe()` too, so both share one rule. A `MeUnavailableError` still shows the "could not load your account" `ErrorState`; anything else, the redirect included, is rethrown. |
+| `web/src/app/(app)/page.tsx`, `page.test.tsx` | L-1. The home page is `async` and calls `await requireMe()` first. The test mocks it and adds a case: when it redirects, the page renders nothing. |
+| `web/src/components/layout/search-action.ts`, `search-results.ts` | L-1. `searchRecords` calls `requireMe()` first, before it even reads the query. The `{ status: "no_access" }` answer is gone from `SearchResponse`, because no caller without a person gets an answer now. |
+| `web/src/components/layout/search-action.test.ts`, `CommandPalette.test.tsx`, `app-layout.test.tsx`, `AppShell.test.tsx` | The tests follow: the redirects are expected (`/no-access` with a session, `/login` without), the `no_access` palette case is removed, and AppShell has a new test for the three D1 names. |
+| `web/e2e/helpers/local-db.ts`, `local-db.spec.ts` | L-3. `isLocalSupabaseUrl()` and `requireLocalSupabaseUrl()`, with their tests. |
+| `web/e2e/shell.spec.ts`, `web/e2e/f1-sign-in.spec.ts` | L-3. Both call `requireLocalSupabaseUrl(SUPABASE_URL)` at load time, and their ready conditions use `isLocalSupabaseUrl`. `shell.spec.ts` also has the new axe test, and its account-menu locator uses the new name. |
+| `web/e2e/helpers/axe.ts`, `axe.spec.ts` (new, in `web/e2e/helpers/` as approved) | The axe helper and its self-check. |
+| `web/package.json`, `web/pnpm-lock.yaml` | `axe-core` 4.14.1 as a devDependency (Option A). |
+
+### The new dependency: axe-core 4.14.1 (G-18)
+
+**Why.**
+- The coordinator asked for an axe check in `shell.spec.ts`.
+- `@axe-core/playwright` is not installed. `axe-core` 4.14.1 was already in the lockfile and in `node_modules/.pnpm`, as a dependency of `eslint-plugin-jsx-a11y`, but it was not a direct dependency, so the e2e code could not rely on it.
+- Option A was approved: add it at that exact version, offline.
+- Nothing new was downloaded or resolved. The helper injects `node_modules/axe-core/axe.min.js` with `page.addScriptTag`.
+
+```
+$ pnpm add -D axe-core@4.14.1 --offline
+
+devDependencies:
++ axe-core 4.14.1
+
+✓ Lockfile passes supply-chain policies
+· Lockfile is up to date, resolution step is skipped
+
+Packages awaiting approval:
+  @tanstack/react-table  skills
+
+Run "pnpm approve" to review the packages awaiting approval.
+Done in 17.6s using pnpm v12.30.1
+exit=0
+```
+
+```
+$ pnpm install --frozen-lockfile --offline
+
+✓ Lockfile passes supply-chain policies
+· Lockfile is up to date, resolution step is skipped
+
+Packages awaiting approval:
+  @tanstack/react-table  skills
+
+Run "pnpm approve" to review the packages awaiting approval.
+Done in 153ms using pnpm v12.30.1
+exit=0
+```
+
+"Packages awaiting approval" is the same notice as in round 1. Nothing was approved, as decided.
+
+The whole diff of the two files. Only the importer entry changed in the lockfile; there is no new `packages:` or `snapshots:` entry.
+
+```
+diff --git a/web/package.json b/web/package.json
+@@ -41,6 +41,7 @@
+     "@types/react": "^19",
+     "@types/react-dom": "^19",
+     "@vitejs/plugin-react": "^6.3.1",
++    "axe-core": "4.14.1",
+     "eslint": "^10",
+     "eslint-config-next": "16.5.3",
+     "eslint-config-prettier": "^10.2.0",
+diff --git a/web/pnpm-lock.yaml b/web/pnpm-lock.yaml
+@@ -258,6 +258,9 @@ importers:
+       '@vitejs/plugin-react':
+         specifier: ^6.3.1
+         version: 6.3.1(vite@8.4.5(@types/node@26.6.12)(jiti@2.7.0))
++      axe-core:
++        specifier: 4.14.1
++        version: 4.14.1
+       eslint:
+         specifier: ^10
+         version: 10.17.0(jiti@2.7.0)
+```
+
+`git diff --stat` for the two files: `web/package.json | 1 +`, `web/pnpm-lock.yaml | 3 +++`.
+
+### Fix 1: QA D1 (WCAG 2.5.3, Label in Name)
+
+**What axe accepts.** Before changing the markup, I ran axe 4.14.1, with the six WCAG tags, on candidate markups in a scratch Playwright page. The finding that shaped the fix:
+
+- **An `aria-label` does not hide the text inside the element from this rule.** A link with `aria-label="Kiganto OS home"` and `aria-hidden` "K" and "Company OS" spans still fails `label-content-name-mismatch`. axe compares the label with the text drawn on screen, `aria-hidden` or not.
+- These pass:
+  - a name taken from the content, with the decoration `aria-hidden`;
+  - an `aria-label` that contains the visible text;
+  - an icon-only button with an `aria-label`.
+
+So each control is either named by its content or has a name that starts with what it shows:
+
+| Control | Shows | Name before | Name now | How |
+|---|---|---|---|---|
+| Sidebar brand link | "K" tile, "Company OS" | "Kiganto OS home" (`aria-label`) | "Company OS home" | From its content. "K" is `aria-hidden` and " home" is `sr-only`. |
+| Account menu button | "HT" | "Account menu for Harish Test" | "HT, account menu for Harish Test" | `aria-label` that starts with the initials. |
+| Top-bar search button | "Search", "Ctrl K" | "Search" (`aria-label`) | "Search" | From its content. The hint `<kbd>` is `aria-hidden`; `aria-keyshortcuts` carries the shortcut. At mobile widths the word is `sr-only`, not `hidden`, so the icon-only button keeps the name. |
+| Mobile top-bar home link (below `md`) | "K" | "Kiganto OS home" (`aria-label`) | "K, Kiganto OS home" | From its content: a visible "K", then `sr-only` ", Kiganto OS home". |
+
+**A fourth control: the mobile "K" home link.** QA named three controls, and I first left this link as it was. The first e2e run below showed that axe, at 375 px, could not decide `label-content-name-mismatch` on it: "incomplete", "Unable to determine if the visible text is part of the accessible name". It shows a single "K" and was named "Kiganto OS home", which does not contain "K" as a word. Voice control matches words, so this carries the same risk as D1.
+
+A scratch probe of five candidate markups, run with axe 4.14.1 and the six tags:
+
+| Markup | Violations | Incomplete |
+|---|---|---|
+| `aria-label="Kiganto OS home"`, "K" `aria-hidden` (before) | none | `label-content-name-mismatch` |
+| `aria-label="K, Kiganto OS home"`, "K" `aria-hidden` | none | `label-content-name-mismatch` |
+| `aria-label="K home"`, "K" `aria-hidden` | none | `label-content-name-mismatch` |
+| "K" `aria-hidden` and `sr-only` "Kiganto OS home" | none | none |
+| visible "K" and `sr-only` ", Kiganto OS home" (chosen) | none | none |
+
+The last markup is the only one that passes axe and also gives a name that starts with the visible "K" as a word. It matches the account button's "HT, account menu for …". Nothing looks different: the `sr-only` text is absolutely positioned.
+
+**The unit test.** `AppShell.test.tsx` has a new test, "names each control starting with the text it shows (WCAG 2.5.3)". It checks:
+- the brand link is named "Company OS home", has no `aria-label`, and its text is "KCompany OS home";
+- the mobile home link is named "K, Kiganto OS home", has no `aria-label`, and its text is "K, Kiganto OS home";
+- the account button is "HT, account menu for Harish Test" and shows "HT";
+- the search button is named "Search", has no `aria-label`, keeps `aria-keyshortcuts="Control+K Meta+K"`, and its `<kbd>` is `aria-hidden`.
+
+A first draft had the space inside the `sr-only` span (`Company OS<span class="sr-only"> home</span>`). The test failed: Testing Library computed "Company OShome". The space now sits before the span.
+
+**The axe helper** (`web/e2e/helpers/axe.ts`):
+- injects `axe.min.js` from `node_modules` (`require.resolve("axe-core/axe.min.js")`) with `page.addScriptTag`;
+- runs `axe.run(document, { runOnly: { type: "tag", values: ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22a", "wcag22aa"] } })`;
+- `expectNoAxeViolations(page, where)` fails on **any** violation, listing rule, impact, help and the elements;
+- axe's "incomplete" results (what it cannot decide alone) do not fail. They are added to the test as an "axe incomplete" annotation and log line, with each element's selector and axe's reason, so they can be listed below;
+- the script goes in as an inline `<script>`. Once P5-T01 adds a CSP, tests that run axe need `test.use({ bypassCSP: true })`, which the shell's axe test already sets.
+
+**The self-check** (`web/e2e/helpers/axe.spec.ts`), so the check cannot pass by checking nothing:
+- A page with four known violations must give at least `html-has-lang` and `image-alt` (WCAG 2.0 A), `color-contrast` (2.0 AA) and `label-content-name-mismatch` (2.1 A, the D1 rule, with the old brand markup). `expectNoAxeViolations` must reject on that page.
+- A clean page must give no violation.
+
+**The shell's axe test** (`shell.spec.ts`, "accessibility" group):
+- signs Asha (founder) in, as the other shell tests do, and opens `/`;
+- for 1280 × 720 and 375 × 812, by day and by night: sets `colorScheme` with `page.emulateMedia`, reloads, and checks that the `dark` class on `<html>` matches;
+- waits for transitions to finish (the screenshot helper's wait, now `settle(page)`), then runs `expectNoAxeViolations`;
+- unlinks Asha in `finally`, as every shell test does.
+
+### Fix 2: security L-1, `requireMe()`
+
+**Why.** The `(app)` layout's check does not stop the page under it from rendering. Next renders layouts and pages in parallel, and a page can still reach the RSC payload while the layout redirects. The Next docs say so in `node_modules/next/dist/docs/app/guides/authentication.md`, "Layouts and auth checks". So each page, Server Function and data loader has to check for itself.
+
+**`web/src/lib/auth/require-me.ts`:**
+
+```ts
+export const NO_ACCESS_PATH = "/no-access";
+
+export async function requireMe(options: { next?: string } = {}): Promise<Me> {
+  await io();
+  const me = await getMe();
+  if (me !== null) return me;
+  redirect(
+    (await hasSession()) ? NO_ACCESS_PATH : loginPath({ next: options.next }),
+  );
+}
+```
+
+- It returns the person from `getMe()`, which is React-cached, so the layout and the page share one `public.me()` call.
+- **No session** goes to `/login`: no claims, a claims error, claims with no `sub`, or Supabase not configured. A safe `next` is kept through `loginPath`, which already drops unsafe ones.
+- **A session but no person** (not linked, or exited) goes to `/no-access`.
+- A `MeUnavailableError` (the database could not answer) is not caught. The layout shows its `ErrorState`, a page goes to `error.tsx`, and `searchRecords` answers `{ status: "error" }` with no detail.
+- `await io()` marks the call as request-time under `cacheComponents`. It must never run inside `"use cache"`.
+
+**Where it is called now:**
+- the `(app)` layout;
+- `app/(app)/page.tsx`;
+- `searchRecords`, the only Server Function. It runs first there, even before the query is parsed, so a caller with no person gets a redirect and never an answer.
+
+`app/no-access/page.tsx` and `app/(auth)/**` are outside `(app)` and stay as they are.
+
+**Every later page, Server Function and data loader under `(app)` must call `await requireMe()` first.** The scan below fails the unit tests when one does not.
+
+**The tests** (`require-me.test.ts`):
+- the person is returned;
+- a session with no person goes to `/no-access`;
+- no claims, a claims error, or claims without a subject each go to `/login`;
+- a safe deep link is kept (`/login?next=%2Fbrands%3Ftab%3Dwork`) and an unsafe one (`//evil.example`) dropped;
+- not configured goes to `/login` without asking Supabase;
+- `MeUnavailableError` passes through.
+
+**The scan** walks `web/src`:
+- every `page.tsx` or `page.ts` under `app/(app)`;
+- every file that starts with `"use server"`, outside `app/(auth)`.
+
+Each must import from `@/lib/auth/require-me` and contain `await requireMe(`. A first test checks that the scan finds `app/(app)/page.tsx` and `components/layout/search-action.ts`, so it cannot pass on an empty list.
+
+**A negative check.** I added a page without the call, `src/app/(app)/zz-probe/page.tsx`, and a `"use server"` file without it, `src/components/zz-probe-action.ts`. I ran the test, then deleted both; `git status` shows neither.
+
+```
+     × all call requireMe() 9ms
+⎯⎯⎯⎯⎯⎯⎯ Failed Tests 1 ⎯⎯⎯⎯⎯⎯⎯
++   "app/(app)/zz-probe/page.tsx",
++   "components/zz-probe-action.ts",
+      Tests  1 failed | 9 passed (10)
+exit=1
+```
+
+**What the user sees.** Nothing changes for a person with access. In the palette, a session that loses its person in the middle (exited, say) now gets a redirect to `/no-access` instead of the "no access to records" line. Next follows a redirect thrown by a Server Function.
+
+### Fix 3: security L-3, the Supabase URL guard
+
+**`isLocalSupabaseUrl(url)`** in `web/e2e/helpers/local-db.ts` is as strict as `isLocalDatabase`. It is true only when all of these hold:
+- the scheme is exactly `http://` (lower case);
+- the host is `127.0.0.1` or `localhost`, on any port;
+- there is no user info, no path other than `/`, no query string and no fragment;
+- none of `?`, `#`, `@`, `,`, `%`, a backslash or whitespace appears anywhere. URL parsers disagree on these.
+
+**`requireLocalSupabaseUrl(url)`** throws when the URL is set and not local. An unset URL is fine: the tests that need it skip, as before.
+
+**Both specs** call it at the top level, so a remote URL fails the file before any test runs:
+- `shell.spec.ts`;
+- `f1-sign-in.spec.ts`.
+
+Their ready and skip conditions also use `isLocalSupabaseUrl`, so they cannot run against anything else either.
+
+**The tests** (`local-db.spec.ts`, "the local Supabase URL guard"):
+- accepted: `http://127.0.0.1:54321`, the same with `/`, `http://localhost:54321`, `http://127.0.0.1`;
+- refused: 25 URLs, among them:
+  - the hosted `https://….supabase.co` and `http://….supabase.co`;
+  - `https://127.0.0.1:54321`;
+  - `127.0.0.1.remote.example` and `localhost.remote.example`;
+  - `#@` and `?@` tricks, `user@`, `:54321@remote.example` and backslash `@`;
+  - a path, a query, a fragment, a comma, `%2e`, a space or a newline;
+  - a leading space, `HTTP://`, `[::1]`, `0.0.0.0` and `127.0.0.2`;
+  - a scheme-relative URL, no scheme, and the empty string;
+- `requireLocalSupabaseUrl` throws for the hosted URL and not for an unset one.
+
+**Proof that a remote URL stops both specs at load time.** `--list` loads the specs but runs no test and starts no server. Nothing was contacted: `remote.example` is a reserved name.
+
+```
+$ NEXT_PUBLIC_SUPABASE_URL=https://remote.example pnpm exec playwright test e2e/shell.spec.ts e2e/f1-sign-in.spec.ts --list
+Error: NEXT_PUBLIC_SUPABASE_URL must be the local Supabase (http://127.0.0.1 or http://localhost, any port, nothing else) for the e2e tests.
+   at helpers\local-db.ts:90
+    at requireLocalSupabaseUrl (…\web\e2e\helpers\local-db.ts:90:11)
+    at Object.<anonymous> (…\web\e2e\f1-sign-in.spec.ts:37:1)
+Error: NEXT_PUBLIC_SUPABASE_URL must be the local Supabase (http://127.0.0.1 or http://localhost, any port, nothing else) for the e2e tests.
+   at helpers\local-db.ts:90
+```
+
+(The output repeats the code frame for each file. The second error comes from `shell.spec.ts:50`; the run ends with exit=1.)
+
+### Checks (round 2)
+
+All commands ran in `web/` of this worktree, against its own `node_modules` and `.next`, unless noted. The outputs below are from the **final tree**, run again after the last code change (the mobile home link) and after the e2e.
+
+For these checks the shell had no `NEXT_PUBLIC_*`, `KIGANTO_*`, `E2E_*` or `CI` variables (`env | grep -c` printed `0`). Each command ran in turn after `rm -rf .next`. `.next` was deleted again at the end.
+
+```
+$ pnpm lint
+$ eslint
+lint exit=0
+$ pnpm format:check
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+format:check exit=0
+$ pnpm typecheck
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+typecheck exit=0
+```
+
+Unit tests: 34 files and 525 tests, up from 33 and 512 in round 1b.
+
+| Change | Tests |
+|---|---|
+| `require-me.test.ts`, new | +10: 8 unit cases and 2 scan cases |
+| `page.test.tsx` | +1 |
+| `app-layout.test.tsx` | +1 |
+| `search-action.test.ts` | +1 |
+| `AppShell.test.tsx` | +1 |
+| `CommandPalette.test.tsx` | -1: the `no_access` case is gone |
+
+```
+$ pnpm test
+ Test Files  34 passed (34)
+      Tests  525 passed (525)
+   Duration  57.85s (environment 57%, setup 26%, import 12%, tests 4%, transform 1%)
+test exit=0
+```
+
+Build without env:
+
+```
+$ pnpm build
+▲ Next.js 16.5.3 (Turbopack)
+✓ Running next.config.ts took 95ms
+- Cache Components enabled
+- Partial Prefetching enabled
+  Creating an optimized production build ...
+✓ Compiled successfully in 14.0s
+  Running TypeScript ...
+  Finished TypeScript in 13.0s ...
+  Collecting page data using 3 workers ...
+✓ Generating static pages using 3 workers (9/9) in 794ms
+  Finalizing page optimization ...
+Route (app)
+┌ ◐ /
+├ ○ /_not-found
+├ ƒ /auth/callback
+├ ƒ /auth/signout
+├ ◐ /login
+├ ○ /login/test
+└ ◐ /no-access
+ƒ Proxy (Middleware)
+build exit=0
+```
+
+`/` is still Partial Prerender. Since `requireMe()` calls `await io()` itself, the home page's own call is request-time, inside the layout's Suspense boundary.
+
+The helper specs (the axe self-check and the guard tests) ran once before the database run, with no Supabase settings. They ran again inside both full e2e runs below.
+
+```
+$ pnpm exec playwright test e2e/helpers
+  ✓  1 [chromium] › e2e\helpers\axe.spec.ts:37:3 › the axe check › passes a page with none (3.7s)
+  ✓  2 [chromium] › e2e\helpers\axe.spec.ts:7:3 › the axe check › finds known violations and fails on them (3.7s)
+  ✓  3 [chromium] › e2e\helpers\local-db.spec.ts:12:3 › the local database guard › accepts a plain local URL (2ms)
+  ✓  4 [chromium] › e2e\helpers\local-db.spec.ts:19:3 › the local database guard › refuses any query string or fragment (3ms)
+  ✓  5 [chromium] › e2e\helpers\local-db.spec.ts:32:3 › the local database guard › refuses other hosts, schemes and connection strings (4ms)
+  ✓  6 [chromium] › e2e\helpers\local-db.spec.ts:50:3 › the local database guard › refuses when PGHOST, PGHOSTADDR or PGSERVICE is set (5ms)
+  ✓  7 [chromium] › e2e\helpers\local-db.spec.ts:62:3 › the local Supabase URL guard › accepts plain http on 127.0.0.1 or localhost, any port (5ms)
+  ✓  9 [chromium] › e2e\helpers\local-db.spec.ts:106:3 › the local Supabase URL guard › fails a spec for a set URL that is not local, and lets an unset one skip (4ms)
+  ✓  8 [chromium] › e2e\helpers\local-db.spec.ts:74:3 › the local Supabase URL guard › refuses other hosts, schemes, user info, paths, queries and fragments (17ms)
+  9 passed (17.7s)
+exit=0
+```
+
+Spec check, from the repository root. `git status --porcelain -uall` was the same before and after the run.
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+exit=0
+```
+
+Every changed and new file has LF line endings (`file` reports no CRLF).
+
+### e2e, CI-like, under the database lock
+
+**Lock.**
+- The first try printed `HELD` (P1-T06r builder). A background loop retried every 30 s and got the lock at 20:13:34Z.
+- Every stack and database command below went through `dblock.sh run <token>`.
+
+**Stack.** From this worktree, `stack-up.sh` ran `supabase stop`, `supabase start -x studio,imgproxy`, `supabase db reset` (all migrations and seeds, P1-T05b's included), then the auth health check. Keys stayed in variables, as in round 1, and were never printed.
+
+```
+stop exit=0
+{"project_id_filter":"kiganto-os","backup":true,"message":"Stopped supabase local development setup."}
+start exit=0
+reset exit=0
+Finished supabase db reset on branch p1-t08.
+auth health 200
+```
+
+**Environment.**
+- The CI-like environment comes from `e2e-env.sh`, as in round 1: `CI=1`, `KIGANTO_TEST_SIGN_IN=on`, a fresh random `E2E_TEST_PASSWORD`, `E2E_PSQL` through `docker exec`, and the URL and publishable key from `supabase status` loaded with `python -I` (no `jq` on this machine).
+- `NEXT_PUBLIC_SUPABASE_URL` is `http://127.0.0.1:54321`, which the new guard accepts.
+- `E2E_SHELL_SCREENSHOTS` was not set, so the round 1 screenshots in `orchestration/reports/P1-T08/` are unchanged. Nothing visible moved this round.
+- With `CI=1`, Playwright builds the app and runs `pnpm start`.
+
+**Runs, failures included (G-19).**
+
+| Run | Database | What ran | Result |
+|---|---|---|---|
+| 1 | Fresh reset | `pnpm e2e` (all specs) | 43 passed, 2 skipped, exit 0. axe: no violations. Incomplete: 15 sidebar nodes at 1280 px (both themes) and the mobile "K" link at 375 px (both themes). That led to the fourth D1 fix. |
+| 2 | Same as run 1 | `pnpm e2e e2e/helpers/axe.spec.ts e2e/shell.spec.ts -g axe`, after the helper started naming each element and axe's reason | 3 passed, exit 0. Same incomplete items, now with selectors and reasons. |
+| 3 (final) | **Reset again**, after the mobile link fix | `pnpm e2e` (all specs) | **43 passed, 2 skipped, exit 0.** axe: no violations. The 375 px incomplete item is gone. |
+
+Run 3, the final run:
+
+```
+$ supabase db reset
+reset exit=0
+Finished supabase db reset on branch p1-t08.
+$ pnpm e2e
+  ✓   1 [chromium] › e2e\f1-sign-in.spec.ts:89:3 › the sign-in hook refuses › an unknown person on an allowed domain (146ms)
+  ✓   2 [chromium] › e2e\f1-sign-in.spec.ts:83:3 › the sign-in hook refuses › a wrong domain, with the hook's refusal (137ms)
+  ✓   3 [chromium] › e2e\f1-sign-in.spec.ts:99:3 › the sign-in hook refuses › an unknown person on the company domain (95ms)
+  ✓   4 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test@sub.kigantoglobal.test (110ms)
+  ✓   5 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test@kigantoglobal.test.example.com (108ms)
+  ✓   6 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test@evilkigantoglobal.test (110ms)
+  ✓   8 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test@kigantoglobal.test. (10ms)
+  ✓   7 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test+e2e@kigantoglobal.test (101ms)
+  -  10 [chromium] › e2e\f1-sign-in.spec.ts:154:3 › the test sign-in › is a 404 page where it is switched off
+  ✓   9 [chromium] › e2e\f1-sign-in.spec.ts:128:1 › a refused Google sign-in shows the not-allowed message (2.1s)
+  ✓  12 [chromium] › e2e\f1-sign-in.spec.ts:184:5 › the test sign-in › where it is switched on › refuses an address that is not on the test domain (401ms)
+  ✓  11 [chromium] › e2e\f1-sign-in.spec.ts:167:5 › the test sign-in › where it is switched on › signs a test account in and goes to the deep link (1.5s)
+  ✓  13 [chromium] › e2e\f1-sign-in.spec.ts:203:5 › the test sign-in › where it is switched on › gives one plain answer for a wrong password (489ms)
+  ✓  14 [chromium] › e2e\f1-sign-in.spec.ts:264:3 › an exited person › loses access within one minute (2.0s)
+  ✓  16 [chromium] › e2e\helpers\axe.spec.ts:7:3 › the axe check › finds known violations and fails on them (501ms)
+  ✓  17 [chromium] › e2e\helpers\axe.spec.ts:37:3 › the axe check › passes a page with none (284ms)
+  ✓  18 [chromium] › e2e\helpers\local-db.spec.ts:12:3 › the local database guard › accepts a plain local URL (1ms)
+  ✓  19 [chromium] › e2e\helpers\local-db.spec.ts:19:3 › the local database guard › refuses any query string or fragment (2ms)
+  ✓  20 [chromium] › e2e\helpers\local-db.spec.ts:32:3 › the local database guard › refuses other hosts, schemes and connection strings (3ms)
+  ✓  21 [chromium] › e2e\helpers\local-db.spec.ts:50:3 › the local database guard › refuses when PGHOST, PGHOSTADDR or PGSERVICE is set (3ms)
+  ✓  22 [chromium] › e2e\helpers\local-db.spec.ts:62:3 › the local Supabase URL guard › accepts plain http on 127.0.0.1 or localhost, any port (3ms)
+  ✓  23 [chromium] › e2e\helpers\local-db.spec.ts:74:3 › the local Supabase URL guard › refuses other hosts, schemes, user info, paths, queries and fragments (10ms)
+  ✓  24 [chromium] › e2e\helpers\local-db.spec.ts:106:3 › the local Supabase URL guard › fails a spec for a set URL that is not local, and lets an unset one skip (4ms)
+  ✓  15 [chromium] › e2e\f1-sign-in.spec.ts:373:3 › a person whose exit_on has passed › loses access after the last working day and gets it back when exit_on moves (3.2s)
+  ✓  26 [chromium] › e2e\smoke.spec.ts:21:1 › a signed-out visit to / lands on the sign-in page (455ms)
+  ✓  27 [chromium] › e2e\smoke.spec.ts:41:1 › /login is reachable signed out (278ms)
+  ✓  28 [chromium] › e2e\smoke.spec.ts:47:1 › a signed-out deep link keeps its path for after sign-in (402ms)
+  ✓  29 [chromium] › e2e\smoke.spec.ts:58:1 › the auth callback without a code shows a plain error (314ms)
+[WebServer] [auth] callback: code exchange failed (pkce_code_verifier_not_found).
+  ✓  30 [chromium] › e2e\smoke.spec.ts:79:1 › the auth callback with a bad code shows a plain error (256ms)
+  ✓  31 [chromium] › e2e\smoke.spec.ts:137:1 › the sign-out form works from a page of the app (459ms)
+  ✓  32 [chromium] › e2e\smoke.spec.ts:176:3 › sign-out refuses a form posted from another site (334ms)
+  ✓  33 [chromium] › e2e\smoke.spec.ts:176:3 › sign-out refuses a form posted from another port on the same host (262ms)
+  ✓  34 [chromium] › e2e\smoke.spec.ts:204:1 › sign-out refuses a POST without Origin or Sec-Fetch-Site (149ms)
+  ✓  25 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a founder sees only their modules (4.8s)
+  ✓  35 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a account_manager sees only their modules (2.8s)
+  ✓  36 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a team_lead sees only their modules (2.7s)
+  ✓  37 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a finance sees only their modules (2.9s)
+  ✓  38 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a portal_admin sees only their modules (3.3s)
+axe incomplete, for a person to check: / at 1280 px by day: color-contrast (15: a[href$="studio"] > .sidebar-collapsed\:sr-only.truncate | … | #_R_1uabtb_ | … | a[href$="audit"] > .sidebar-collapsed\:sr-only.truncate; why: Element's background color could not be determined because it's partially obscured by another element)
+axe incomplete, for a person to check: / at 1280 px by night: color-contrast (the same 15 nodes and reason)
+  ✓  39 [chromium] › e2e\shell.spec.ts:295:5 › the app shell › accessibility › / passes axe (WCAG 2.0 to 2.2, A and AA) at desktop and 375 px, by day and by night (5.6s)
+  ✓  40 [chromium] › e2e\shell.spec.ts:331:3 › the app shell › the account menu signs out (3.0s)
+  ✓  41 [chromium] › e2e\shell.spec.ts:349:5 › the app shell › the command palette › opens with Ctrl+K and lists only the person's pages (2.5s)
+  ✓  42 [chromium] › e2e\shell.spec.ts:395:7 › the app shell › the command palette › finds the brands record "Mock Motors" within the Account Manager's scope (3.3s)
+  -  43 [chromium] › e2e\shell.spec.ts:395:7 › the app shell › the command palette › finds the tasks record "KG-1017" within the Account Manager's scope
+  ✓  44 [chromium] › e2e\shell.spec.ts:395:7 › the app shell › the command palette › finds the people record "Nikhil Test" within the Account Manager's scope (4.7s)
+  ✓  45 [chromium] › e2e\shell.spec.ts:421:5 › the app shell › the command palette › does not find a brand outside the person's scope (4.5s)
+  2 skipped
+  43 passed (1.2m)
+exit=0
+```
+
+I shortened the two long axe lines here (`…`). The full lists of 15 selectors, in order:
+- `a[href$="studio"]`, `tech`, `kpis`, `people`, `hiring`, `decisions`;
+- `#_R_1uabtb_`, a sidebar group heading (its id comes from `useId`);
+- `settings`, `alert-rules`, `role-profiles`, `people-roles`, `integrations`, `sync-runs`, `imports`, `audit`.
+
+Each is the label `span.sidebar-collapsed:sr-only.truncate`, except `#_R_1uabtb_`. The full lines are in the run 2 and run 3 logs (note 7).
+
+**Totals.** Round 1 had 37 passed and 2 skipped. Now 43 passed:
+- +2 for the axe self-check;
+- +3 for the Supabase URL guard;
+- +1 for the shell's axe test.
+
+The two skips are the same as round 1:
+- F1's "404 where switched off" (the switch is on in this run);
+- "KG-1017", which waits for P1-T04's task policies.
+
+The `pkce_code_verifier_not_found` line is the smoke test's deliberate bad code, as in round 1.
+
+**axe on `/`: the result.**
+- **No violations** in any of the four combinations: 1280 × 720 and 375 × 812, by day and by night. QA D1 is fixed.
+- **Incomplete** (axe could not decide; not a failure), final run: `color-contrast` on 15 nodes at 1280 px, in both themes. axe's reason: "background color could not be determined because it's partially obscured by another element".
+  - They are the founder's lower sidebar items, from "Studio" down, and one group label.
+  - At 720 px high they sit below the visible part of the sidebar's scrolling list, under the footer with the collapse toggle. The round 1 screenshot `founder-desktop.png` shows the list running past the footer.
+  - They have the same classes as the sidebar items above them, which axe measured with no finding.
+  - Their colours, sidebar text on the sidebar surface in both themes, are among the 57 pairings `theme-contrast.test.ts` checks.
+  - None at 375 px, where the sidebar is not shown.
+
+**Cleanup after the final run**, through `docker exec … psql` under the lock:
+
+```
+linked people: 0
+e2e08 identities: 0
+shell test accounts: 0
+sign_in audit rows: 0
+exit=0
+```
+
+The queries:
+- `public.people` with `auth_user_id is not null`;
+- `auth.identities` with `provider_id like 'e2e08-%'`;
+- `auth.users` with the five shell addresses;
+- `public.audit_log` with `action = 'sign_in'`.
+
+**pgTAP on the same database after the e2e** (`supabase test db`, through the lock):
+
+```
+/Users/ADMIN/Downloads/admin_panel-p1-t08/supabase/tests/triggers/audit_hardening.test.sql .. ok
+# Failed test 61: "founder finds the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))"
+# Failed test 62: "bh finds the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))"
+# Failed test 65: "hos finds the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))"
+# Failed test 68: "am finds the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))"
+# Looks like you failed 4 tests of 102
+/Users/ADMIN/Downloads/admin_panel-p1-t08/supabase/tests/search/search_rpc.test.sql       (Wstat: 0 Tests: 102 Failed: 4)
+  Failed tests:  61-62, 65, 68
+Files=19, Tests=3396, 22 wallclock secs ( 0.65 usr  0.16 sys +  0.43 cusr  0.62 csys =  1.86 CPU)
+Result: FAIL
+exit=1
+```
+
+- P1-T05b's new `audit_hardening` test passes.
+- The only failures are the same four KG-1017 cases as in round 1. They wait for P1-T04's task policies (round 1 decision 1).
+- The merged `_stamp_actor` trigger did not affect the shell fixtures. They write as the database owner through psql, with no signed-in caller, and the cleanup above is complete.
+
+**Restore and release.** `stack-restore.sh` ran from `C:\Users\ADMIN\Downloads\admin_panel-p1` (then at `6b87b13 LOG: P1-T06r built`): stop, start, `db reset`, then auth health. Then the lock was released.
+
+```
+6b87b13 LOG: P1-T06r built
+stop exit=0
+start exit=0
+reset exit=0
+Finished supabase db reset on branch p1-foundation.
+auth health 200
+released
+release exit=0
+```
+
+### Notes and decisions (round 2)
+
+1. **Every later page under `(app)` must call `await requireMe()` first.** This applies to every page, Server Function and data loader, before anything else, as `app/(app)/page.tsx` and `searchRecords` do now. The layout's check does not protect a page.
+   - `require-me.test.ts` fails for any `page.tsx` under `app/(app)`, and any `"use server"` file outside `app/(auth)`, that does not import and call it.
+   - **The scan does not see data loaders** that are neither pages nor `"use server"` files. A plain server module such as a future `lib/data/brands.ts` is not covered, because it cannot be told apart from helpers like `me.ts`. There are none yet. The task that adds the first loader should call `requireMe()` in it and add its folder to the scan.
+2. **The palette's "no access to records" line is gone.** `searchRecords` now redirects instead of answering `no_access`, so that answer and its message were dead code. A person who loses access while the palette is open is sent to `/no-access`.
+3. **The fourth D1 control** (the mobile "K" home link) was not in QA's list. I changed it because the first e2e run showed axe could not decide on it (above). Say if you would rather keep QA's three only.
+4. **The axe incomplete items on the lower sidebar items** are explained above. I made no change for them. QA may want to look at the sidebar at 1280 × 720: the list scrolls under the footer.
+5. **The merge.** `git merge p1-foundation` made `48d652a`, the only commit this round, as the command requires. `p1-foundation` has moved since then: `admin_panel-p1` is at `6b87b13`, with P1-T06r. That is not merged into `p1-t08`.
+6. **Write paths.**
+   - `web/src/lib/auth/` (`require-me.ts` and its test) and `web/e2e/helpers/` (`axe.ts`, `axe.spec.ts`) are where the coordinator asked for them.
+   - `web/package.json` and `web/pnpm-lock.yaml` changed as Option A allows.
+   - `f1-sign-in.spec.ts` was named in the brief.
+   - Everything else is in round 1's write paths.
+   - Scratch probes stayed in the scratchpad. The two temporary files for the scan's negative check were deleted.
+7. **No secrets.** No key was printed or written.
+   - The e2e, cleanup, pgTAP and restore logs contain no key-like string: a case-insensitive grep for `secret`, `sb_secret`, `service_role` and `eyJ` found 0 lines in each.
+   - No `.env*` file was read.
+   - Nothing remote was contacted: the guard proof uses `remote.example` with `--list`, which makes no request.
+   - The logs are in `C:/Users/ADMIN/AppData/Local/Temp/claude/s/665062145251/scratchpad/p1t08c/`: `e2e-r2.log`, `e2e-r2-axe.log`, `e2e-r2-final.log`, `cleanup-r2.log`, `testdb-r2.log`, `restore-r2.log` and `final-*.log`.
+8. **No commit.** All round 2 changes are uncommitted on `p1-t08`: 19 modified files and 4 new ones.

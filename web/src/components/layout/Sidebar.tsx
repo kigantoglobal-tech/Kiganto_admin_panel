@@ -15,12 +15,15 @@ import {
 
 const notCollapsedOnServer = () => false;
 
-/** The product mark: "K" and "Company OS" (prototype header). */
+/**
+ * The product mark: "K" and "Company OS" (prototype header). The link is
+ * named by its own text, "Company OS home", so the name starts with what is
+ * shown (WCAG 2.5.3); folded, the words stay for screen readers only.
+ */
 export function Brand({ className }: { className?: string }) {
   return (
     <Link
       href="/"
-      aria-label="Kiganto OS home"
       className={cn("flex min-w-0 items-center gap-2.5 rounded-md", className)}
     >
       <span
@@ -29,11 +32,8 @@ export function Brand({ className }: { className?: string }) {
       >
         K
       </span>
-      <span
-        aria-hidden="true"
-        className="sidebar-collapsed:hidden truncate text-sm font-semibold"
-      >
-        Company OS
+      <span className="sidebar-collapsed:sr-only truncate text-sm font-semibold">
+        Company OS <span className="sr-only">home</span>
       </span>
     </Link>
   );

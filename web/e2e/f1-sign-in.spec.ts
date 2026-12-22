@@ -1,12 +1,19 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { AUTH_HOOK_REFUSAL } from "../src/lib/supabase/routes";
-import { isLocalDatabase, localSql } from "./helpers/local-db";
+import {
+  isLocalDatabase,
+  isLocalSupabaseUrl,
+  localSql,
+  requireLocalSupabaseUrl,
+} from "./helpers/local-db";
 
 // F1 sign-in (P1-T06), against local Supabase in CI.
 //
 // Settings (names only; values come from the CI job, never from this file):
-//   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  as for the app
+//   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  as for the app; the URL
+//                             must be the local Supabase (http on 127.0.0.1 or localhost), or the
+//                             file fails before any test runs (helpers/local-db.ts, P1-T08 L-3)
 //   KIGANTO_TEST_SIGN_IN=on   switches /login/test on (build and runtime)
 //   E2E_TEST_PASSWORD         password for the fictional test accounts (CI makes one per run)
 //   E2E_DATABASE_URL          local database only (from `supabase status`), for the exit tests'
@@ -26,7 +33,10 @@ const TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "";
 const TEST_SIGN_IN_ON = process.env.KIGANTO_TEST_SIGN_IN === "on";
 const DATABASE_URL = process.env.E2E_DATABASE_URL ?? "";
 
-const haveSupabase = SUPABASE_URL !== "" && PUBLISHABLE_KEY !== "";
+// Test accounts are signed up at this URL: never anything but local Supabase.
+requireLocalSupabaseUrl(SUPABASE_URL);
+
+const haveSupabase = isLocalSupabaseUrl(SUPABASE_URL) && PUBLISHABLE_KEY !== "";
 const haveAccounts = haveSupabase && TEST_PASSWORD.length >= 12;
 
 function authHeaders(accessToken?: string) {

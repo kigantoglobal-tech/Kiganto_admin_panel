@@ -1,7 +1,8 @@
 "use server";
 
 import { z } from "zod";
-import { getMe, MeUnavailableError } from "@/lib/auth/me";
+import { MeUnavailableError } from "@/lib/auth/me";
+import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import {
   searchHref,
@@ -15,23 +16,24 @@ const PER_KIND = 5;
 
 /**
  * The command palette search (docs/09 §3). A Server Function can be called by
- * anyone who can send a POST, so it checks the session itself: no person
- * behind the session (getMe() null: signed out, not linked or exited) gets
- * no_access and no database call. The search runs as the signed-in person
- * (SECURITY INVOKER), so RLS decides every row; nothing here widens or
- * narrows it. No cookies are read inside "use cache" (nothing is cached).
+ * anyone who can send a POST, so it checks the session itself, first:
+ * requireMe() redirects a caller with no session to /login and one with no
+ * person (not linked or exited) to /no-access, before any database call.
+ * The search runs as the signed-in person (SECURITY INVOKER), so RLS decides
+ * every row; nothing here widens or narrows it. No cookies are read inside
+ * "use cache" (nothing is cached).
  */
 export async function searchRecords(query: unknown): Promise<SearchResponse> {
-  const parsed = searchQuerySchema.safeParse(query);
-  if (!parsed.success) return { status: "ok", results: [] };
-
   try {
-    const me = await getMe();
-    if (me === null) return { status: "no_access" };
+    await requireMe();
   } catch (error) {
+    // The redirect is rethrown; only "the database could not say" is answered.
     if (error instanceof MeUnavailableError) return { status: "error" };
     throw error;
   }
+
+  const parsed = searchQuerySchema.safeParse(query);
+  if (!parsed.success) return { status: "ok", results: [] };
 
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("search_records", {

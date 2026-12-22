@@ -20,8 +20,9 @@ export function UserMenu({ person }: { person: ShellPerson }) {
     <>
       <form ref={signOutForm} action={SIGNOUT_PATH} method="post" hidden />
       <Menu.Root>
+        {/* The name starts with the initials shown on the button (WCAG 2.5.3). */}
         <Menu.Trigger
-          aria-label={`Account menu for ${person.name}`}
+          aria-label={`${person.initials}, account menu for ${person.name}`}
           className="bg-selected text-link hover:ring-border data-popup-open:ring-ring flex size-9 items-center justify-center rounded-full text-xs font-semibold ring-2 ring-transparent transition-shadow"
         >
           <span aria-hidden="true">{person.initials}</span>

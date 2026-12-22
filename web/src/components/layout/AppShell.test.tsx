@@ -1,0 +1,90 @@
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { navForRole } from "@/lib/nav";
+import { AppShell, isPaletteShortcut } from "./AppShell";
+import { stubMatchMedia } from "./testing";
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/",
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock("./search-action", () => ({
+  searchRecords: async () => ({ status: "ok", results: [] }),
+}));
+
+const person = {
+  name: "Harish Test",
+  roleLabel: "Account Manager",
+  initials: "HT",
+  email: "harish.test@kigantoglobal.test",
+};
+
+beforeAll(() => {
+  stubMatchMedia(false);
+});
+afterEach(cleanup);
+
+function renderShell() {
+  render(
+    <AppShell entries={navForRole("account_manager")} person={person}>
+      <h1>Page</h1>
+    </AppShell>,
+  );
+}
+
+describe("AppShell", () => {
+  it("frames the page with the sidebar, the top bar and the bottom bar", () => {
+    renderShell();
+    expect(screen.getByRole("main")).toContainElement(
+      screen.getByRole("heading", { level: 1, name: "Page" }),
+    );
+    expect(
+      screen.getByRole("navigation", { name: "Main" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("navigation", { name: "Quick links" }),
+    ).toBeInTheDocument();
+    const header = screen.getByRole("banner");
+    expect(within(header).getByText("Harish Test")).toBeInTheDocument();
+    expect(within(header).getByText("Account Manager")).toBeInTheDocument();
+    expect(
+      within(header).getByRole("button", {
+        name: "Account menu for Harish Test",
+      }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Skip to content" }),
+    ).toHaveAttribute("href", "#main");
+  });
+
+  it("opens the palette with Ctrl+K or ⌘K and with the Search button", async () => {
+    renderShell();
+    expect(screen.queryByRole("dialog")).toBeNull();
+    fireEvent.keyDown(window, { key: "k", ctrlKey: true });
+    expect(
+      await screen.findByRole("dialog", { name: "Search" }),
+    ).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "K", metaKey: true });
+    await vi.waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    fireEvent.click(screen.getByRole("button", { name: "Search" }));
+    expect(
+      await screen.findByRole("dialog", { name: "Search" }),
+    ).toBeInTheDocument();
+  });
+
+  it("takes only the plain shortcut", () => {
+    const key = (init: KeyboardEventInit) =>
+      isPaletteShortcut(new KeyboardEvent("keydown", init));
+    expect(key({ key: "k", ctrlKey: true })).toBe(true);
+    expect(key({ key: "k", metaKey: true })).toBe(true);
+    expect(key({ key: "k" })).toBe(false);
+    expect(key({ key: "k", ctrlKey: true, shiftKey: true })).toBe(false);
+    expect(key({ key: "j", ctrlKey: true })).toBe(false);
+  });
+});

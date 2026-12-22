@@ -1,0 +1,113 @@
+import { cleanup, render, screen } from "@testing-library/react";
+import type { ReactElement, ReactNode } from "react";
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vitest";
+import { AppShell } from "@/components/layout/AppShell";
+import { meFor, stubMatchMedia } from "@/components/layout/testing";
+import { MeUnavailableError } from "@/lib/auth/me";
+import { APP_ROLES, navForRole } from "@/lib/nav";
+import AppLayout from "@/app/(app)/layout";
+
+const getMe = vi.fn();
+vi.mock("@/lib/auth/me", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/auth/me")>()),
+  getMe: () => getMe(),
+}));
+vi.mock("next/navigation", () => ({
+  redirect: (path: string) => {
+    throw new Error(`NEXT_REDIRECT ${path}`);
+  },
+  usePathname: () => "/",
+  useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }),
+}));
+vi.mock("@/components/layout/search-action", () => ({
+  searchRecords: vi.fn(),
+}));
+
+/** The layout is <Suspense><SignedInShell/></Suspense>: run the inner server component. */
+async function signedInShell(): Promise<ReactElement> {
+  const suspense = AppLayout({ children: <p>Page</p> }) as ReactElement<{
+    children: ReactElement<{ children: ReactNode }>;
+  }>;
+  const inner = suspense.props.children;
+  const component = inner.type as (props: {
+    children: ReactNode;
+  }) => Promise<ReactElement>;
+  return component(inner.props);
+}
+
+beforeAll(() => {
+  stubMatchMedia(false);
+});
+beforeEach(() => {
+  getMe.mockReset();
+});
+afterEach(cleanup);
+
+describe("(app) layout", () => {
+  it("sends a session without a person to /no-access, whatever the token says", async () => {
+    getMe.mockResolvedValue(null);
+    await expect(signedInShell()).rejects.toThrow("NEXT_REDIRECT /no-access");
+  });
+
+  it("shows the error state, not a guessed role, when the person cannot be read", async () => {
+    getMe.mockImplementation(async () => {
+      throw new MeUnavailableError("public.me() failed (XX000).");
+    });
+    render(await signedInShell());
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Kiganto OS could not load your account",
+    );
+    expect(screen.queryByRole("navigation")).toBeNull();
+  });
+
+  it("lets other errors through to the error boundary", async () => {
+    getMe.mockImplementation(async () => {
+      throw new TypeError("boom");
+    });
+    await expect(signedInShell()).rejects.toThrow("boom");
+  });
+
+  it.each(APP_ROLES)(
+    "builds the %s shell from people.role only",
+    async (role) => {
+      getMe.mockResolvedValue(meFor(role));
+      const shell = (await signedInShell()) as ReactElement<{
+        entries: unknown;
+        person: unknown;
+      }>;
+      expect(shell.type).toBe(AppShell);
+      expect(shell.props.entries).toEqual(navForRole(role));
+      // Only display fields reach the browser: no ids, grants or employment data.
+      expect(Object.keys(shell.props.person as object).sort()).toEqual([
+        "email",
+        "initials",
+        "name",
+        "roleLabel",
+      ]);
+    },
+  );
+
+  it("passes the home department, so a team lead gets their department's page", async () => {
+    getMe.mockResolvedValue(meFor("team_lead", "social_media"));
+    const shell = (await signedInShell()) as ReactElement<{ entries: unknown }>;
+    expect(shell.props.entries).toEqual(
+      navForRole("team_lead", { department: "social_media" }),
+    );
+  });
+
+  it("renders the shell with the person's name and role", async () => {
+    getMe.mockResolvedValue(meFor("account_manager"));
+    render(await signedInShell());
+    expect(screen.getByRole("banner")).toHaveTextContent("Asha Test");
+    expect(screen.getByRole("banner")).toHaveTextContent("Account Manager");
+    expect(screen.getByRole("main")).toHaveTextContent("Page");
+  });
+});

@@ -2,7 +2,10 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Night theme: the theme script in app/layout.tsx puts .dark on <html> before the first paint. */
 @custom-variant dark (&:is(.dark *));
+/* The sidebar folded to 56 px (components/layout/Sidebar.tsx), also set before the first paint. */
+@custom-variant sidebar-collapsed (&:where([data-sidebar="collapsed"] *));
 
 @theme inline {
   --color-background: var(--background);
@@ -39,6 +42,16 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  /* docs/09 §1 tokens that have no shadcn name. */
+  --color-surface-2: var(--s2);
+  --color-tertiary: var(--ter);
+  --color-link: var(--acc2);
+  --color-selected: var(--accs);
+  --color-status-ok: var(--ok);
+  --color-status-attention: var(--orn);
+  --color-status-critical: var(--red);
+  --color-status-info: var(--blu);
+  --color-status-neutral: var(--sub);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -48,78 +61,92 @@
   --radius-4xl: calc(var(--radius) * 2.6);
 }
 
+/*
+ * docs/09 §1 theme tokens (day here, night in .dark), then the shadcn names
+ * mapped onto them. One accent, cobalt (TODO(Q-22): brand assets). Status
+ * colours are for status only.
+ */
 :root {
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+  color-scheme: light;
+  --bg: #f4f5f8;
+  --s1: #ffffff;
+  --s2: #f7f8fa;
+  --s3: #eef0f4;
+  --hl: #e3e6ec;
+  --hl2: #d2d7e0;
+  --ink: #111522;
+  --ink2: #343b4c;
+  --sub: #5b6375;
+  --ter: #68707f;
+  --acc: #2451f5;
+  --acc2: #1a3fd1;
+  --accs: #eaf0ff;
+  --ok: #137a36;
+  --red: #d92d3a;
+  --orn: #a8530a;
+  --yel: #8a6700;
+  --blu: #0a6fae;
+
+  --background: var(--bg);
+  --foreground: var(--ink);
+  --card: var(--s1);
+  --card-foreground: var(--ink);
+  --popover: var(--s1);
+  --popover-foreground: var(--ink);
+  --primary: var(--acc);
+  --primary-foreground: #ffffff;
+  --secondary: var(--s3);
+  --secondary-foreground: var(--ink);
+  --muted: var(--s2);
+  --muted-foreground: var(--sub);
+  --accent: var(--s3);
+  --accent-foreground: var(--ink);
+  --destructive: var(--red);
+  --border: var(--hl);
+  --input: var(--hl2);
+  --ring: var(--acc);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar: var(--s1);
+  --sidebar-foreground: var(--ink2);
+  --sidebar-primary: var(--acc);
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: var(--accs);
+  --sidebar-accent-foreground: var(--acc2);
+  --sidebar-border: var(--hl);
+  --sidebar-ring: var(--acc);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
+  color-scheme: dark;
+  --bg: #0a0b0f;
+  --s1: #111318;
+  --s2: #161920;
+  --s3: #1c1f28;
+  --hl: #252a35;
+  --hl2: #343a49;
+  --ink: #f3f5fa;
+  --ink2: #c9cfdc;
+  --sub: #8f96a6;
+  --ter: #80889a;
+  --acc: #3d61f5;
+  --acc2: #8ea8ff;
+  --accs: #172040;
+  --ok: #2fb457;
+  --red: #f06060;
+  --orn: #f2994a;
+  --yel: #f2c94c;
+  --blu: #4eb4fc;
+  --sidebar: var(--bg);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
   body {
     @apply bg-background text-foreground;
@@ -127,4 +154,28 @@
   html {
     @apply font-sans;
   }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+/*
+ * One visible focus ring everywhere (WCAG 2.2 AA 2.4.7 and 1.4.11): a solid
+ * 2 px cobalt outline, 3:1 or more against the canvas and cards in both
+ * themes (contrast measured in the P1-T08 build report). Unlayered on
+ * purpose, so it also wins over the softer 50% ring of the shadcn defaults
+ * and their outline-none. Elements focused only by script (tabindex -1, such
+ * as <main> after "Skip to content") draw none.
+ */
+:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+[tabindex="-1"]:focus-visible {
+  outline: none;
 }

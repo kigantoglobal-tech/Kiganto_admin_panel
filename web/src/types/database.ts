@@ -4656,6 +4656,11 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "person_id": string,"sessions_ended": number
             }[]
+                           },
+"search_records":
+{ Args: { "p_limit"?: number,"p_query": string }; Returns: {
+              "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
+            }[]
                            }
           }
           Enums: {

@@ -2,7 +2,7 @@
 -- audit_log insert-only (docs/07 §7, docs/04 §3).
 -- Fictional rows only, inside a rolled-back transaction. Sign-in is simulated with request.jwt.claims.
 begin;
-select plan(68);
+select plan(90);
 
 update public.people set auth_user_id = id where id::text like 'a0000000-0000-4000-8000-0000000000%';
 create function pg_temp.sign_in(p uuid) returns void language sql as $$
@@ -14,6 +14,7 @@ $$;
 create function pg_temp.last_audit() returns public.audit_log language sql as $$
   select * from public.audit_log order by id desc limit 1;
 $$;
+select pg_temp.set('test.first_id', (select coalesce(max(id), 0)::text from public.audit_log));
 
 -- ---- coverage, exclusions and drift -------------------------------------------------------------------------
 -- The one exclusion list: audit_log and the tables written only by sync jobs or cron (see 05_audit).
@@ -60,8 +61,8 @@ select is(
 -- Secret-like columns masked on top of pii (architect decision, P1-T05).
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  array['integration_connections.secret_ref', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
-  'the secret-like column list is exactly push_subscriptions.p256dh, auth and integration_connections.secret_ref');
+  array['integration_connections.secret_ref', 'joiner_setups.draft', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
+  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref and joiner_setups.draft');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s
         where not exists (select 1 from pg_attribute a
@@ -145,6 +146,20 @@ insert into public.integration_connections (id, provider, account_ref, secret_re
 values ('e1000000-0000-4000-8000-000000000003', 'resend', 'test-sender', 'test_vault_secret_name');
 select is((pg_temp.last_audit()).after ->> 'secret_ref', '[masked]', 'integration_connections: secret_ref masked');
 select is((pg_temp.last_audit()).after ->> 'account_ref', 'test-sender', 'integration_connections: account_ref kept');
+-- joiner_setups.draft (round 2, security review M1): the autosaved private step never reaches the log.
+insert into public.joiner_setups (id, work_email, full_name, draft)
+values ('e1000000-0000-4000-8000-000000000004', 'test.joiner@example.test', 'Test Joiner',
+        '{"personal_email": "joiner.private@example.test", "personal_phone": "+91-00000-33333", "date_of_birth": "1999-09-09"}');
+select is((pg_temp.last_audit()).after -> 'draft', '"[masked]"'::jsonb, 'joiner_setups: draft masked on insert');
+select is((pg_temp.last_audit()).after ->> 'full_name', 'Test Joiner', 'joiner_setups: other columns kept');
+update public.joiner_setups set draft = draft || '{"emergency_contact": "Test contact +91-00000-44444"}'
+where id = 'e1000000-0000-4000-8000-000000000004';
+select is((pg_temp.last_audit()).before ->> 'draft', '[masked]', 'joiner_setups: draft masked in before');
+select is((pg_temp.last_audit()).after ->> 'draft', '[masked, changed]', 'joiner_setups: a changed draft says [masked, changed]');
+select is((select count(*)::int from public.audit_log
+           where table_name = 'joiner_setups'
+             and (coalesce(before::text, '') || coalesce(after::text, '')) ~ '(joiner\.private|00000-33333|00000-44444|1999-09-09)'),
+  0, 'joiner_setups: no private draft value in any audit row');
 
 update public.settings set value = '{"start": "09:30", "end": "18:00"}' where key = 'working_hours';
 select is((pg_temp.last_audit()).table_name, 'settings', 'settings: audited');
@@ -201,7 +216,58 @@ select throws_ok($$ update public.audit_log set action = 'x' where false $$, '42
 set local role service_role;
 select throws_ok($$ update public.audit_log set action = 'x' $$, '42501', null, 'service_role: update refused');
 select throws_ok($$ delete from public.audit_log $$, '42501', null, 'service_role: delete refused');
-select lives_ok($$ insert into public.audit_log (action, table_name) values ('export', 'brands') $$, 'service_role: insert allowed (edge functions log events)');
+reset role;
+
+-- ---- direct inserts may only record events (round 2, security review L2) --------------------------------------
+-- The trigger path is: current_user = owner of audit.log_row_change() and pg_trigger_depth() > 1.
+select is(
+  array(select t.tgname || ':' || t.tgtype || ':' || t.tgenabled::text || ':' || p.proname
+        from pg_trigger t join pg_proc p on p.oid = t.tgfoid
+        where t.tgrelid = 'public.audit_log'::regclass and not t.tgisinternal order by 1),
+  array['audit_log_append_only:58:O:refuse_change', 'audit_log_direct_insert_guard:7:O:check_insert'],
+  'audit_log has the append-only statement trigger and the before-insert row guard, both enabled');
+set local role service_role;
+select lives_ok($$ insert into public.audit_log (action, table_name) values ('export', 'brands') $$,
+  'service_role: an export event may be inserted (edge functions log events)');
+select lives_ok($$ insert into public.audit_log (action) values ('sign_in') $$, 'service_role: a sign_in event may be inserted');
+select lives_ok($$ insert into public.audit_log (action, table_name, record_id)
+                   values ('impersonate_view', 'people', 'a0000000-0000-4000-8000-000000000008') $$,
+  'service_role: an impersonate_view event may be inserted');
+select throws_ok($$ insert into public.audit_log (action, table_name, record_id, before, after)
+                    values ('update', 'brands', 'b0000000-0000-4000-8000-000000000001', '{"name": "a"}', '{"name": "b"}') $$,
+  '42501', 'audit_log: a direct insert may only record sign_in, export or impersonate_view, not update',
+  'service_role: forging an update row is refused');
+select throws_ok($$ insert into public.audit_log (action, table_name) values ('delete', 'brands') $$, '42501', null,
+  'service_role: forging a delete row is refused');
+select throws_ok($$ insert into public.audit_log (action, table_name) values ('insert', 'brands') $$, '42501', null,
+  'service_role: forging an insert row is refused');
+select throws_ok($$ insert into public.audit_log (action, table_name) values ('truncate', 'brands') $$, '42501', null,
+  'service_role: forging a truncate row is refused');
+select throws_ok($$ insert into public.audit_log (action, table_name) values ('forged', 'brands') $$, '42501', null,
+  'service_role: an action outside the spec list is refused');
+select throws_ok($$ insert into public.audit_log (table_name) values ('brands') $$, '42501', null,
+  'service_role: an insert without an action is refused');
+reset role;
+select throws_ok($$ insert into public.audit_log (action, table_name) values ('update', 'brands') $$, '42501', null,
+  'postgres (the trigger owner) typing an insert by hand: refused, it is not inside a trigger');
+create function pg_temp.forge_direct() returns void language sql security definer as $$
+  insert into public.audit_log (action, table_name) values ('delete', 'brands');
+$$;
+set local role service_role;
+select throws_ok($$ select pg_temp.forge_direct() $$, '42501', null,
+  'a definer function owned by the trigger owner, called directly: refused (no trigger depth)');
+reset role;
+create temp table guard_probe (n int);
+grant insert on guard_probe to service_role;
+create function pg_temp.forge_from_trigger() returns trigger language plpgsql as $$
+begin
+  insert into public.audit_log (action, table_name) values ('update', 'brands');
+  return null;
+end $$;
+create trigger guard_probe_forge after insert on guard_probe for each row execute function pg_temp.forge_from_trigger();
+set local role service_role;
+select throws_ok($$ insert into guard_probe values (1) $$, '42501', null,
+  'service_role inside a trigger of its own: refused (depth alone is not enough, the role must be the owner)');
 reset role;
 
 set local role authenticated;
@@ -216,6 +282,28 @@ select throws_ok($$ delete from public.audit_log $$, '42501', null, 'anon: delet
 reset role;
 
 select ok((select count(*) from public.audit_log) > 0, 'audit rows are still there');
+select is(array(select distinct action from public.audit_log where id > current_setting('test.first_id')::bigint order by 1),
+  array['delete', 'export', 'impersonate_view', 'insert', 'sign_in', 'truncate', 'update'],
+  'with the guard on, the triggers still wrote insert, update, delete and truncate rows, and only the three events went in directly');
+
+-- ---- fixed search_path on every audit function (round 2, QA D-1 and D-2) -------------------------------------
+select is(array(select p.proname::text from pg_proc p
+                where p.pronamespace = 'audit'::regnamespace
+                  and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')
+                order by 1),
+  '{}'::text[], 'every function in the audit schema has a fixed search_path');
+select is(array(select p.proname::text from pg_proc p
+                where p.pronamespace = 'audit'::regnamespace and p.prosecdef
+                  and not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%pg_temp')
+                order by 1),
+  '{}'::text[], 'every security definer function in the audit schema ends its search_path with pg_temp');
+select is(array(select p.proname::text from pg_proc p where p.pronamespace = 'audit'::regnamespace and p.prosecdef order by 1),
+  array['log_row_change', 'log_truncate'], 'only the two audit trigger functions are security definer');
+select is(array(select p.proname::text from pg_proc p
+                where p.pronamespace = 'audit'::regnamespace
+                  and not ('search_path=public, pg_temp' = any (coalesce(p.proconfig, '{}')))
+                order by 1),
+  '{}'::text[], 'every audit function, the constant lists included, uses search_path = public, pg_temp');
 
 select * from finish();
 rollback;

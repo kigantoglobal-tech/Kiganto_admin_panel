@@ -267,3 +267,204 @@ None in this task.
   - hourly `ad_campaigns` syncs write a row whenever a synced value changes (no-op upserts write nothing).
   - If this grows, the architect can exclude columns or skip engine-only updates.
 - **Migration order:** `05_audit` runs after `01_helpers` but does not depend on it. It uses `auth.uid()` and `people` directly.
+
+---
+
+# Round 2
+
+Inputs:
+- QA FAIL on two Low defects:
+  - D-1: `audit.log_row_change` and `audit.log_truncate` are definer functions without `pg_temp` last;
+  - D-2: `audit.excluded_tables()` and `audit.secret_columns()` have no fixed `search_path`.
+- Security review P1-T05:
+  - M1: `joiner_setups.draft` holds the joiner's private fields;
+  - L2: `service_role` could forge update or delete history;
+  - L3: qualify the catalog tables.
+
+The migration was edited in place: it exists only on this branch and has only been applied locally (coordinator's instruction). Started at HEAD `32dddf2`. The commits made since (`c03d00e`, `720423d`) touch no file of mine.
+
+## Changed files (round 2)
+
+| File | Change |
+|---|---|
+| `supabase/migrations/20261222133534_05_audit.sql` | edited in place: see below |
+| `supabase/tests/triggers/audit.test.sql` | 68 → 90 tests |
+| `web/src/types/database.ts` | regenerated, byte-identical (audit is not exposed) |
+
+## What was done
+
+- **D-1 and D-2:**
+  - Every function in schema `audit` has `set search_path = public, pg_temp`. That covers:
+    - the two security definer trigger functions;
+    - the constant lists `excluded_tables()` and `secret_columns()`;
+    - the new `check_insert()` and `request_ip()`.
+  - The catalog references in `pii_columns`, `trigger_args`, `attach` and `attach_all` are now `pg_catalog.`-qualified (security L3).
+- **M1:**
+  - `audit.secret_columns()` now also returns `('joiner_setups', 'draft')`, with the reason in the migration comment.
+  - `attach_all()` passes `draft` to the `joiner_setups` trigger.
+  - The whole `draft` value is masked: `"[masked]"`, or `"[masked, changed]"` when an update changes it.
+- **Security L2, the direct-insert guard:** new `audit.check_insert()` and trigger `audit_log_direct_insert_guard` (BEFORE INSERT, FOR EACH ROW) on `public.audit_log`.
+  - An insert is on the trigger path when both hold:
+    - `current_user` is the owner of `audit.log_row_change()` (found by name in `pg_proc`);
+    - `pg_trigger_depth() > 1`.
+  - Every other insert may only record `sign_in`, `export` or `impersonate_view`. These are the event values in the spec comment on `audit_log.action` ("insert, update, delete, sign_in, export, impersonate_view"). Anything else, including a null action, fails with 42501 and the message `audit_log: a direct insert may only record sign_in, export or impersonate_view, not <action>`.
+- **Why this detection:**
+  - The audit triggers are security definer, so their insert runs as the owner. `service_role` can never become the owner.
+  - The depth condition also refuses two cases that the owner check alone would let through:
+    - the owner typing an insert by hand;
+    - a definer function called directly.
+  - Neither value can be chosen by the caller.
+  - I rejected a transaction-local setting set by the triggers: `set_config()` is open to any role that can run SQL, so `service_role` could set it and forge rows.
+- **Why the guard is not security definer:**
+  - `current_user` must stay the inserting role.
+  - So the guard reads only `pg_catalog` and calls nothing in schema `audit`, because `service_role` has no usage on it.
+  - My first draft called a helper there (`audit.event_actions()`). That would have made every `service_role` event insert fail on schema permission, so the three actions are written out in the guard instead.
+- **Small refactor:**
+  - The best-effort ip lookup moved into `audit.request_ip()`, shared by both trigger functions.
+  - Truncate rows now carry `ip` as well (they had none). No other behaviour changed.
+- **Updated limit (replaces the round 1 line about `service_role`):**
+  - `service_role` holders can still insert `sign_in`, `export` and `impersonate_view` rows with any `actor_id`. Edge functions are trusted (G-05).
+  - They can no longer write `insert`, `update`, `delete` or `truncate` history.
+  - The owner or a superuser can still disable the triggers (round 1 limit, unchanged).
+
+New assertions in `audit.test.sql`:
+
+| Area | Tests |
+|---|---|
+| Secret list pin | now lists four entries |
+| `joiner_setups` masking | insert, before, changed, other columns kept, no private value anywhere: 5 tests |
+| Guard trigger shape | `audit_log_append_only:58:O`, `audit_log_direct_insert_guard:7:O` |
+| `service_role` events | `export`, `sign_in` and `impersonate_view` allowed |
+| `service_role` forgeries refused | `update` (exact message), `delete`, `insert`, `truncate`, `forged`, null action |
+| Same-owner paths refused | `postgres` by hand; a definer function owned by `postgres` called directly; `service_role` inside its own trigger (depth > 1 but not the owner) |
+| Trigger path still works | the rows written in the test have actions delete, export, impersonate_view, insert, sign_in, truncate and update |
+| `search_path` pins on schema `audit` | every function has one; every definer one ends with `pg_temp`; only `log_row_change` and `log_truncate` are definer; all are exactly `public, pg_temp` |
+
+## Commands run and real output
+
+Function settings after `supabase db reset` (schema audit):
+
+```
+audit.attach definer=false search_path=public, pg_temp
+audit.attach_all definer=false search_path=public, pg_temp
+audit.check_insert definer=false search_path=public, pg_temp
+audit.excluded_tables definer=false search_path=public, pg_temp
+audit.log_row_change definer=true search_path=public, pg_temp
+audit.log_truncate definer=true search_path=public, pg_temp
+audit.mask definer=false search_path=public, pg_temp
+audit.pii_columns definer=false search_path=public, pg_temp
+audit.refuse_change definer=false search_path=public, pg_temp
+audit.request_ip definer=false search_path=public, pg_temp
+audit.secret_columns definer=false search_path=public, pg_temp
+audit.trigger_args definer=false search_path=public, pg_temp
+```
+
+`audit.test.sql` (psql, rolled back; all 90 ok, new and changed lines shown):
+
+```
+1..90
+ok 9 - the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref and joiner_setups.draft
+ok 44 - joiner_setups: draft masked on insert
+ok 45 - joiner_setups: other columns kept
+ok 46 - joiner_setups: draft masked in before
+ok 47 - joiner_setups: a changed draft says [masked, changed]
+ok 48 - joiner_setups: no private draft value in any audit row
+ok 68 - audit_log has the append-only statement trigger and the before-insert row guard, both enabled
+ok 69 - service_role: an export event may be inserted (edge functions log events)
+ok 70 - service_role: a sign_in event may be inserted
+ok 71 - service_role: an impersonate_view event may be inserted
+ok 72 - service_role: forging an update row is refused
+ok 73 - service_role: forging a delete row is refused
+ok 74 - service_role: forging an insert row is refused
+ok 75 - service_role: forging a truncate row is refused
+ok 76 - service_role: an action outside the spec list is refused
+ok 77 - service_role: an insert without an action is refused
+ok 78 - postgres (the trigger owner) typing an insert by hand: refused, it is not inside a trigger
+ok 79 - a definer function owned by the trigger owner, called directly: refused (no trigger depth)
+ok 80 - service_role inside a trigger of its own: refused (depth alone is not enough, the role must be the owner)
+ok 85 - audit rows are still there
+ok 86 - with the guard on, the triggers still wrote insert, update, delete and truncate rows, and only the three events went in directly
+ok 87 - every function in the audit schema has a fixed search_path
+ok 88 - every security definer function in the audit schema ends its search_path with pg_temp
+ok 89 - only the two audit trigger functions are security definer
+ok 90 - every audit function, the constant lists included, uses search_path = public, pg_temp
+```
+
+Each refusal comes from the guard, not from some other permission error (probe with `exception when others`, rolled back):
+
+```
+owner by hand:  42501 audit_log: a direct insert may only record sign_in, export or impersonate_view, not update
+sr null action: 42501 audit_log: a direct insert may only record sign_in, export or impersonate_view, not null
+sr definer fn:  42501 audit_log: a direct insert may only record sign_in, export or impersonate_view, not delete
+sr own trigger: 42501 audit_log: a direct insert may only record sign_in, export or impersonate_view, not update
+sr export:      allowed
+after an audited update, last row: update tasks
+```
+
+`supabase db reset` (clean, 3 migrations and both seeds; output in P1-T02-build.md, Round 2), then `supabase test db`:
+
+```
+supabase/tests/helpers/00_search_path.test.sql .... ok
+supabase/tests/helpers/01_identity.test.sql ....... ok
+supabase/tests/helpers/02_working_time.test.sql ... ok
+supabase/tests/helpers/qa_p1t02_probes.test.sql ... ok
+supabase/tests/rls/00_rls_guard.test.sql .......... ok
+supabase/tests/schema/00_spec_columns.test.sql .... ok
+supabase/tests/seed/seed_shape.test.sql ........... ok
+supabase/tests/triggers/audit.test.sql ............ ok
+supabase/tests/triggers/qa_p1t05_probes.test.sql ..
+# Failed test 3: "masked columns per table match spec/schema.json pii flags plus the secret-like list"
+#         have: {..., "integration_connections:id,secret_ref","joiner_setups:id,draft","leave_requests:id,reason", ...}
+#         want: {..., "integration_connections:id,secret_ref","leave_requests:id,reason", ...}
+# Failed test 11: "only postgres and service_role may insert into audit_log; authenticated and anon may not"
+#         have: {"anon=refused 42501","authenticated=refused 42501","postgres=refused 42501","service_role=refused 42501"}
+#         want: {"anon=refused 42501","authenticated=refused 42501",postgres=allowed,service_role=allowed}
+# Looks like you failed 2 tests of 27
+Files=9, Tests=2758, 15 wallclock secs
+Result: FAIL
+```
+
+**The two failures are the round 2 changes working as asked, not regressions.**
+- QA test 3 pins the masked-column list from before M1, so it lacks `joiner_setups:id,draft`.
+- QA test 11 inserts action `'forged'` and expects `postgres` and `service_role` to be allowed. Item 4 of round 2 refuses exactly that.
+
+`supabase/tests/triggers/qa_p1t05_probes.test.sql` is QA's file and outside the P1-T05 write paths (`*_05_audit.sql`, `supabase/tests/triggers/audit.test.sql`), so per G-01 I did not edit it. The fix it needs is two expectation lines. Here they are, run from a scratch copy against this database, with the committed file untouched:
+
+```
+$ diff supabase/tests/triggers/qa_p1t05_probes.test.sql <scratch copy>
+33c33
+<         'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'leave_requests:id,reason',
+---
+>         'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'joiner_setups:id,draft', 'leave_requests:id,reason',
+110c110
+<       'insert into public.audit_log (action, table_name) values (''forged'', ''brands'')'] loop
+---
+>       'insert into public.audit_log (action, table_name) values (''export'', ''brands'')'] loop
+(scratch copy run: 27 ok of 1..27)
+ok 3 - masked columns per table match spec/schema.json pii flags plus the secret-like list
+ok 11 - only postgres and service_role may insert into audit_log; authenticated and anon may not
+```
+
+With those two lines applied, the suite is 2758 of 2758, and the matrix keeps its intent: who may insert. The forged-action case is covered by `audit.test.sql` ok 72 to 80.
+
+Spec check and types:
+
+```
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+spec check exit 0
+gen types exit 0; database.ts unchanged by round 2
+```
+
+## Acceptance criteria (round 2)
+
+- [x] An update writes before and after (ok 22 to 24; tasks probe above).
+- [x] `pii` columns and secret-like columns are masked, with `joiner_setups.draft` added (ok 9, 17, 18, 25 to 48).
+- [x] An update or delete on `audit_log` fails for everyone (ok 59 to 67 and 81 to 84).
+- [x] New: a direct insert can only record `sign_in`, `export` or `impersonate_view` (ok 68 to 80).
+- [x] The sync- and cron-only tables are not audited; they are listed in one place and pinned (ok 1 to 5, 54).
+- [x] Every audit function has a fixed `search_path`, and the definer ones end with `pg_temp` (ok 87 to 90).
+- [ ] The full suite is green: **2756 of 2758**, until QA's two expectation lines above are updated (outside my write paths).
+
+## Anything outside the write paths that is needed
+
+`supabase/tests/triggers/qa_p1t05_probes.test.sql`, lines 33 and 110, as shown above. This is for QA or the coordinator to apply. I did not touch it.

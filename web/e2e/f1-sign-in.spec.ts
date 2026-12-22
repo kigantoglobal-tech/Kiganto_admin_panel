@@ -240,6 +240,14 @@ function isLocalDatabase(url: string, env: Env = process.env): boolean {
     return false;
   }
   if (url.includes("?") || url.includes("#")) return false;
+  // libpq splits user info at the first "@" and accepts comma host lists and
+  // percent-encoding, while URL splits at the last "@"; refuse anything where
+  // the two could read different hosts (P1-T06 security round 2, R2-L1).
+  if (url.includes(",") || url.includes("%")) return false;
+  if (url.indexOf("@") !== url.lastIndexOf("@")) return false;
+  if (!url.startsWith("postgresql://") && !url.startsWith("postgres://")) {
+    return false;
+  }
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -333,6 +341,10 @@ test.describe("the local database guard of this file", () => {
       "postgresql://postgres@db.remote.example:5432/postgres",
       "postgresql://postgres@127.0.0.1.remote.example/postgres",
       "postgresql://postgres@127.0.0.1,db.remote.example/postgres",
+      "postgresql://postgres:postgres@db.remote.example:5432,x@127.0.0.1:5432/postgres",
+      "postgresql://user@evil@127.0.0.1:5432/postgres",
+      "POSTGRESQL://postgres@127.0.0.1:5432/postgres",
+      "postgresql://postgres@127.0.0.1:5432/postgres%3Fhost%3Ddb.remote.example",
       "postgresql://postgres@[::1]:5432/postgres",
       "http://127.0.0.1:54322/postgres",
       "host=127.0.0.1 dbname=postgres",

@@ -18,9 +18,12 @@
 --   departments.lead_person_id            set or changed               Founder or Business Head
 --   business_units.head_person_id         set or changed               Founder or Business Head
 --   services.department_id, unit_id       changed (03_rls_catalogue)   Founder or Business Head
---   people.role                           given a role in the list in private.guard_people
---   people.department_id / unit_id        changed for a Team Lead / a unit head
+--   people.role                           changed unless both the old and the new role are employee,
+--                                         sales_exec or talent (given on insert: one of those three)
+--   people.department_id / unit_id        changed for a Team Lead / a unit head (old or new role)
 --   people.manager_id                     my own, or naming me as the manager
+--   people.work_email                     changed on a linked person (auth_user_id set) or on a person
+--                                         whose role is not employee, sales_exec or talent
 -- They complement private.department_ids and private.unit_ids (02_rls_helpers), which count a lead or a
 -- head only for the role that holds the post.
 
@@ -49,11 +52,17 @@ comment on function private.guard_top_only_columns() is
   'Early column guard (P1-T04b takes it over): the columns named as trigger arguments change only by is_top().';
 
 -- people (docs/04 §7: HR creates people, but cannot by itself grant reach that belongs to others):
---   role        HR may give only employee, sales_exec and talent. Every other role carries money, brand
---               or lead reach, a unit or department post, personal data (hr) or the portal's settings
---               (portal_admin), and needs the Founder or the Business Head.
+--   role        HR may give only employee, sales_exec and talent, and may change a role only when the
+--               old role is one of those three too (round 3, security L-R2-1: no demoting a post
+--               holder). Every other role carries money, brand or lead reach, a unit or department post,
+--               personal data (hr) or the portal's settings (portal_admin), and needs the Founder or
+--               the Business Head.
 --   department  moving a Team Lead (home department reach) or a unit head (home unit reach) needs them
---   / unit      too.
+--   / unit      too, judged on the old and the new role.
+--   work_email  sign-in links a person to a Google account by work_email (P1-T06). HR may change it only
+--               on a person not yet linked (auth_user_id null) whose role is employee, sales_exec or
+--               talent (round 3, QA F01). Otherwise nobody changes it through the API until the P1-T04b
+--               RPC.
 --   manager_id  nobody sets their own manager, or makes themselves someone's manager (line reach,
 --               in_line_of), unless is_top().
 create or replace function private.guard_people() returns trigger
@@ -70,9 +79,17 @@ begin
     raise exception using errcode = '42501',
       message = format('people.role %s: needs the Founder or the Business Head (docs/04 §7)', new.role);
   end if;
+  if tg_op = 'UPDATE' and new.role is distinct from old.role
+     and old.role not in ('employee', 'sales_exec', 'talent') then
+    raise exception using errcode = '42501',
+      message = format('people.role %s to %s: taking a post-holding role away needs the Founder or the Business Head (docs/04 §7)',
+                       old.role, new.role);
+  end if;
   if tg_op = 'UPDATE'
-     and ((new.role = 'team_lead' and new.department_id is distinct from old.department_id)
-          or (new.role in ('digital_marketing_head', 'operations_head') and new.unit_id is distinct from old.unit_id)) then
+     and (('team_lead' in (new.role, old.role) and new.department_id is distinct from old.department_id)
+          or ((new.role in ('digital_marketing_head', 'operations_head')
+               or old.role in ('digital_marketing_head', 'operations_head'))
+              and new.unit_id is distinct from old.unit_id)) then
     raise exception using errcode = '42501',
       message = 'people: moving a Team Lead or a unit head needs the Founder or the Business Head (docs/04 §7)';
   end if;
@@ -82,10 +99,15 @@ begin
     raise exception using errcode = '42501',
       message = 'people.manager_id: nobody sets their own manager or makes themselves a manager (docs/04 §7)';
   end if;
+  if tg_op = 'UPDATE' and new.work_email is distinct from old.work_email
+     and (old.auth_user_id is not null or old.role not in ('employee', 'sales_exec', 'talent')) then
+    raise exception using errcode = '42501',
+      message = 'people.work_email: only on a person not yet linked, with role employee, sales_exec or talent (sign-in links by work_email)';
+  end if;
   return new;
 end $$;
 comment on function private.guard_people() is
-  'Early column guard on people (P1-T04b takes it over): roles with reach, moves of post holders, own line.';
+  'Early column guard on people (P1-T04b takes it over): roles with reach, moves of post holders, own line, work_email.';
 
 revoke all on function private.guard_top_only_columns(), private.guard_people() from public, anon, authenticated;
 
@@ -93,7 +115,7 @@ create trigger guard_lead_person_id before insert or update of lead_person_id on
   for each row execute function private.guard_top_only_columns('lead_person_id');
 create trigger guard_head_person_id before insert or update of head_person_id on public.business_units
   for each row execute function private.guard_top_only_columns('head_person_id');
-create trigger guard_people before insert or update of role, department_id, unit_id, manager_id on public.people
+create trigger guard_people before insert or update of role, department_id, unit_id, manager_id, work_email on public.people
   for each row execute function private.guard_people();
 
 -- ---- business_units: everyone reads; Founder, Business Head and Portal Admin write ----------------
@@ -175,12 +197,13 @@ create policy access_grants_update on public.access_grants for update to authent
 
 -- ---- delegations: both people, their managers, HR, Founder, Business Head --------------------------
 -- Read: both people, their line, HR, Founder, Business Head (spec rls note).
--- Write (round 2, security H2): the Founder and the Business Head; otherwise the delegating person or
--- someone above them in the line (in_line_of), never HR or the Portal Admin, and never naming
--- themselves as the delegate. A delegation covering approvals passes on the delegator's led
--- department or headed unit (02_rls_helpers, private.department_ids and unit_ids), so it must come
--- from that person's own line. The spec also lists hr as a filler and docs/02 F17 says "a person or
--- HR sets delegations": HR is refused here for now (P1-T03 build report, round 2, open decision).
+-- Write (round 3, security M-R2-1): the Founder and the Business Head; otherwise only the delegating
+-- person (from_person_id = me), never HR or the Portal Admin, and never naming themselves as the
+-- delegate. A delegation covering approvals passes on the delegator's led department or headed unit
+-- (02_rls_helpers, private.department_ids and unit_ids). Round 2 also let the delegator's line write
+-- it (in_line_of), but HR writes manager_id, so HR could put a colleague above a Team Lead and have
+-- that colleague hand the post's reach on. The spec's "someone above them in the line" and docs/02
+-- F17's "or HR" return with managed delegation in P1-T17 (LOG.md, P1-T03 round 2 decisions).
 create policy delegations_select on public.delegations for select to authenticated
   using (
     (select public.in_line_of(from_person_id))
@@ -190,17 +213,17 @@ create policy delegations_insert on public.delegations for insert to authenticat
   with check (
     (select public.is_top())
     or ((select public.my_role()) not in ('hr', 'portal_admin')
-        and (select public.in_line_of(from_person_id))
+        and from_person_id = (select public.current_person_id())
         and to_person_id <> (select public.current_person_id())));
 create policy delegations_update on public.delegations for update to authenticated
   using (
     (select public.is_top())
     or ((select public.my_role()) not in ('hr', 'portal_admin')
-        and (select public.in_line_of(from_person_id))))
+        and from_person_id = (select public.current_person_id())))
   with check (
     (select public.is_top())
     or ((select public.my_role()) not in ('hr', 'portal_admin')
-        and (select public.in_line_of(from_person_id))
+        and from_person_id = (select public.current_person_id())
         and to_person_id <> (select public.current_person_id())));
 
 -- ---- allowed_email_domains: Portal Admin and Founder ----------------------------------------------

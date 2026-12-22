@@ -4640,6 +4640,9 @@ isOneToOne: false
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
+"me":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
 "my_department_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
                            },
@@ -4648,6 +4651,11 @@ isOneToOne: false
                            },
 "my_unit_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"revoke_exited_sessions":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "person_id": string,"sessions_ended": number
+            }[]
                            }
           }
           Enums: {

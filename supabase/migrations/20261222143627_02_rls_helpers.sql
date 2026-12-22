@@ -160,11 +160,17 @@ $$;
 --   headed unit     business_units.head_person_id = me, and I am the Digital Marketing Head or the
 --                   Operations Head;
 --   delegated       an active delegation to me, from a person who holds that reach (a Team Lead who
---                   leads the department, or a unit head who heads the unit; not exited), whose covers
+--                   leads the department, or a unit head who heads the unit, and who still has access by
+--                   auth_hooks.person_has_access: not exited, exit_on not passed in IST), whose covers
 --                   includes 'approvals'. A delegation for remarks or alerts only passes on no reach.
 --                   The delegator's granted reach (access_grants) is never passed on.
 -- Who may write those columns and delegations: the guards in 03_rls_org (lead and head: Founder or
 -- Business Head only) and the delegations policies.
+
+-- auth_hooks.person_has_access comes from 13_auth_hook (P1-T06), which runs after this migration. A
+-- language sql body is checked at creation, so the check is off for these two functions only; the
+-- names are resolved when they first run, after every migration (all P1-T03 tests call them).
+set check_function_bodies = off;
 
 -- Departments I reach: home (only when p_include_home), granted (access_grants, not expired), led and
 -- delegated (see above).
@@ -182,7 +188,7 @@ create or replace function private.department_ids(p_include_home boolean) return
     union
     select d.id from public.departments d
     join public.people lead on lead.id = d.lead_person_id
-                           and lead.role = 'team_lead' and lead.employment_status <> 'exited'
+                           and lead.role = 'team_lead' and auth_hooks.person_has_access(lead.id)
     join public.delegations dl on dl.from_person_id = lead.id
     join me on dl.to_person_id = me.id
     where private.today() between dl.starts_on and dl.ends_on
@@ -207,7 +213,7 @@ create or replace function private.unit_ids(p_include_home boolean) returns uuid
     select u.id from public.business_units u
     join public.people head on head.id = u.head_person_id
                            and head.role in ('digital_marketing_head', 'operations_head')
-                           and head.employment_status <> 'exited'
+                           and auth_hooks.person_has_access(head.id)
     join public.delegations dl on dl.from_person_id = head.id
     join me on dl.to_person_id = me.id
     where private.today() between dl.starts_on and dl.ends_on
@@ -215,6 +221,8 @@ create or replace function private.unit_ids(p_include_home boolean) returns uuid
   )
   select coalesce(array_agg(ids.id order by ids.id) filter (where ids.id is not null), '{}'::uuid[]) from ids;
 $$;
+
+reset check_function_bodies;
 
 -- =====================================================================================================
 -- D. Helpers (docs/04 §4)

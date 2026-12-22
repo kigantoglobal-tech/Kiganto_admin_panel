@@ -4,7 +4,7 @@
 --   onboarding_items
 -- Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(59);
+select plan(60);
 
 -- ---- sign-in -----------------------------------------------------------------------------------------
 -- The seeded people have auth_user_id null. Inside this transaction each one is linked to a fictional
@@ -266,7 +266,10 @@ select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update publi
   '1 then 0', 'H1: ... and not even the opportunity row');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set owner_id = 'a0000000-0000-4000-8000-000000000014' where code = 'OPP-0006' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.opportunities_public where contact_email is not null'),
-  '1 then 0', 'H1: Sales Ops names the Portal Admin owner of OPP-0006: no row and no contact (owner counts for a Sales executive only)');
+  '1 then 0', 'H1: Sales Ops names the Portal Admin owner of OPP-0006: no lead contact (owner counts for a Sales executive only)');
+select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set owner_id = 'a0000000-0000-4000-8000-000000000014' where code = 'OPP-0006' $q$,
+                        'a0000000-0000-4000-8000-000000000014', 'select 1 from public.opportunities'),
+  '1 then 0', 'H1 (round 3, QA D5): ... and not the opportunity row itself');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.proposals set prepared_by = 'a0000000-0000-4000-8000-000000000014' where id = '76300000-0000-4000-8000-000000000001' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.proposals_public'),
   '1 then 0', 'H1: Sales Ops names the Portal Admin preparer of P1: no proposal row (preparer counts for a Team Lead, AM or Sales executive only)');

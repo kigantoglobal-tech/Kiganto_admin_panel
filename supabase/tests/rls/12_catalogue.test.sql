@@ -4,7 +4,7 @@
 -- Fictional rows only, inside a rolled-back transaction. The seed has no contracts, SOWs or
 -- monthly deliverables: they are added here.
 begin;
-select plan(53);
+select plan(54);
 
 -- ---- sign-in -----------------------------------------------------------------------------------------
 -- The seeded people have auth_user_id null. Inside this transaction each one is linked to a fictional
@@ -280,6 +280,45 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', 'select 1 from 
   'control: with approvals covered, Talent sees the Team Lead''s two social media brands for the dates covered');
 update public.delegations set ends_on = work.local_date(now()) - 1, starts_on = work.local_date(now()) - 2
 where id = '75900000-0000-4000-8000-000000000001';
+
+-- ---- M-R2-1 (round 3): only the delegator (or the top) writes a delegation ------------------------------
+-- chain(steps): each step is 'person|sql', run in order as that person, each keeping its effect for the
+-- next; the answer is every step's row count or SQLSTATE, joined by spaces; then everything is undone.
+create function pg_temp.chain(steps text[]) returns text language plpgsql as $$
+declare
+  s text;
+  n bigint;
+  res text := '';
+begin
+  begin
+    foreach s in array steps loop
+      perform set_config('request.jwt.claims',
+        json_build_object('sub', split_part(s, '|', 1), 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      begin
+        execute substr(s, position('|' in s) + 1);
+        get diagnostics n = row_count;
+        res := res || n::text || ' ';
+      exception when others then
+        res := res || sqlstate || ' ';
+      end;
+      execute 'reset role';
+      perform set_config('request.jwt.claims', '', true);
+    end loop;
+    raise exception using errcode = 'XT005', message = rtrim(res);
+  exception when sqlstate 'XT005' then
+    res := sqlerrm;
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return res;
+end $$;
+select is(pg_temp.chain(array[
+    'a0000000-0000-4000-8000-000000000011|update public.people set manager_id = ''a0000000-0000-4000-8000-000000000012'' where id = ''a0000000-0000-4000-8000-000000000009''',
+    'a0000000-0000-4000-8000-000000000012|insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (''a0000000-0000-4000-8000-000000000009'', ''a0000000-0000-4000-8000-000000000011'', work.local_date(now()), work.local_date(now()) + 1, ''{approvals}'')',
+    'a0000000-0000-4000-8000-000000000011|select 1 from public.brands']),
+  '1 42501 0',
+  'M-R2-1 (QA C15): HR puts the Team Lead under Talent; Talent''s delegation of the Team Lead''s approvals to HR is refused; HR reads 0 brands (round 2: 1 1 2)');
 
 -- ---- M1: a SOW's brand, opportunity and contract must agree ----------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.sows (brand_id, opportunity_id, version)

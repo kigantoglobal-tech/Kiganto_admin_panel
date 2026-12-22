@@ -1208,3 +1208,304 @@ ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notificatio
   - who may set `account_manager_id`, `owner_id` and `prepared_by`;
   - taking over the guard triggers listed in `03_rls_org`;
   - a Founder or Business Head path to create people with roles beyond employee, sales_exec and talent.
+
+---
+
+# Round 3: security M-R2-1 and L-R2-1, QA D5 and F01, merge of P1-T06
+
+## Base and merge
+
+- **Starting point:** `f0d342b` (QA report round 2), on top of `c673239` (security report round 2) and `2ac2f58`
+  (round 2 build).
+- **Merge:** as the coordinator asked, I merged `p1-foundation` (`b1df851`, which contains P1-T06) into `p1-t03` with
+  `git merge --no-ff`. This created merge commit `630b25a`. It had no conflicts, and my uncommitted edits stayed out of
+  it.
+- **Migration order** on disk and in the reset log: 00, 01, 05, then the P1-T03 migrations 02, 03 and 04
+  (`2026122214xxxx`), then `20261222150000_13_auth_hook.sql`.
+- **Commits:** none apart from that merge. As in round 2, the P1-T03 migrations are edited in place because they are
+  not yet merged to main.
+
+## Changed files (round 3, uncommitted)
+
+```
+ .../migrations/20261222143627_02_rls_helpers.sql   |  14 ++-
+ supabase/migrations/20261222143629_03_rls_org.sql  |  61 +++++++----
+ supabase/tests/rls/10_org.test.sql                 | 114 +++++++++++++++++++--
+ supabase/tests/rls/12_catalogue.test.sql           |  41 +++++++-
+ supabase/tests/rls/13_sales.test.sql               |   7 +-
+ web/src/types/database.ts                          |   8 ++
+ 6 files changed, 211 insertions(+), 34 deletions(-)
+```
+
+The build report is also changed: this section is appended to it.
+
+## What changed
+
+1. **M-R2-1: only the delegator, or the top, writes a delegation.**
+   - `delegations_insert` WITH CHECK, and `delegations_update` USING and WITH CHECK, are now:
+     `is_top() or (my_role() not in ('hr','portal_admin') and from_person_id = current_person_id())`.
+   - WITH CHECK also keeps `to_person_id <> current_person_id()`.
+   - The `in_line_of(from_person_id)` path is gone, so writing `manager_id` no longer opens a way to write
+     delegations.
+   - HR and the Portal Admin stay refused, per the round 2 decision in LOG.md (P1-T17).
+   - The policy comment points to P1-T17 for managed delegation.
+2. **L-R2-1: guard_people checks the old role as well.**
+   - A role change by anyone other than the top is refused (42501) unless **both** the old and the new role are
+     employee, sales_exec or talent.
+   - The move rule (Team Lead department, DMH or OH unit) now tests the old role as well as the new one.
+3. **QA D5: the owner row binding is now pinned.**
+   - The test after 13_sales test 269 runs the same steer, with Sales Ops naming the Portal Admin owner of OPP-0006.
+     It then reads `select 1 from public.opportunities` as the Portal Admin and expects `1 then 0`.
+   - I renamed test 269 to "no lead contact", which is all it checks.
+4. **QA F01: work_email.**
+   - `guard_people` now also fires on `work_email`.
+   - A signed-in caller who is not the top may change it only on a person whose `auth_user_id` is null and whose role
+     is employee, sales_exec or talent. Since the people policies are HR-only, in practice that caller is HR.
+   - Otherwise the change is refused (42501) until the P1-T04b RPC.
+   - The P1-T04b list in `03_rls_org` names it.
+5. **P1-T06: the delegator's access check.**
+   - `private.department_ids` and `private.unit_ids` now call `auth_hooks.person_has_access(lead.id)` and
+     `auth_hooks.person_has_access(head.id)` in place of `employment_status <> 'exited'`. No TODO is left.
+   - Because 13_auth_hook runs after 02_rls_helpers, the two functions are created between
+     `set check_function_bodies = off;` and `reset check_function_bodies;`. A `language sql` body is otherwise checked
+     at creation, and `auth_hooks` does not exist yet at that point.
+   - The function is resolved when the helpers first run, after every migration. A full reset passed, and every
+     P1-T03 test calls these helpers.
+   - The helpers are security definer, owned by postgres, so they may call `auth_hooks`.
+6. **Types.**
+   - `supabase gen types typescript --local`, run against the merged database, adds the 8 lines for P1-T06's public
+     functions `me` and `revoke_exited_sessions`.
+   - The round 3 changes themselves alter no function signature.
+
+## Tests
+
+**Suite totals:** 3239 assertions in 17 files, all passing. The total breaks down as:
+- 3053 from round 2;
+- 172 from P1-T06's `auth_hook.test.sql`;
+- 14 new in round 3.
+
+**New tests (14):**
+
+| File | Before → after | New tests |
+|---|---|---|
+| `10_org` | 86 → 98 | 12 |
+| `12_catalogue` | 53 → 54 | 1 |
+| `13_sales` | 59 → 60 | 1 |
+
+- **M-R2-1, 10_org.** A `pg_temp.chain(steps)` helper runs `person|sql` steps in order, keeps each step's effect for
+  the next, reports each step's rows or SQLSTATE, and then undoes everything. It drives three tests:
+  - **QA C15 replay:** HR sets the Team Lead's `manager_id` to Talent; Talent delegates the Team Lead's approvals to
+    HR; HR reads social media department reach. Result: `1 42501 0`.
+  - **Security A4b:** the same route, with HR setting the manager to the Sales executive and the delegation going to
+    the Portal Admin. Result: `1 42501 0`.
+  - **Control:** the Team Lead's own delegation of approvals to the Portal Admin gives `0 1 1` (reach before, insert,
+    reach after).
+- **M-R2-1, 12_catalogue.** QA C15 on brands, where the contract fixtures give department reach to brands. Result:
+  `1 42501 0`. Round 2 code gave `1 1 2`.
+- **L-R2-1, 10_org.** HR is refused (42501) when it:
+  - demotes the Team Lead;
+  - demotes and moves the Team Lead in one statement;
+  - demotes the DMH.
+
+  Control: HR changing Talent to Employee is allowed.
+- **F01, 10_org.** These use two joiners who are not yet linked, inserted as postgres: an Employee and a Finance
+  person.
+  - HR corrects the unlinked Employee's work email: allowed.
+  - HR changes a linked Employee's work email: refused.
+  - HR changes the unlinked Finance joiner's work email: refused.
+  - HR changes the Head of Sales' work email, QA's F01 case: refused.
+- **P1-T06 merge, 10_org.** A delegation from a Team Lead whose `exit_on` has passed passes on nothing.
+- **D5, 13_sales.** The row-level check described in item 3 above.
+
+**Expectations changed by M-R2-1 and L-R2-1 (10_org):**
+- The DMH, who is above the Team Lead in the line, loses delegation writes from the Team Lead:
+  - insert (A18): `dmh 42501`;
+  - update: `dmh 0`;
+  - H3c: `dmh 42501`;
+  - re-pointing a delegation to yourself: `dmh 0`.
+- The round 2 test "HR taking a role away (AM to Employee): allowed" is now refused.
+
+**First round 3 run (before the merge).** 10_org failed for two reasons, both in my tests:
+- **The control read brands.** 10_org has no contract lines, so department reach gives no brands. The control now
+  reads department reach, and the brand case moved to 12_catalogue.
+- **Wrong plan count.** I had added 3 to the plan too many.
+
+After both fixes, the suite passed before the merge: 3066 assertions in 16 files, at 17:02Z. It passed again after the
+merge, as shown below.
+
+### Final run, after the merge
+
+The run started at 17:06Z under lock "P1-T03 builder round 3": `supabase db reset` from this worktree, then
+`supabase test db`.
+
+```
+supabase/tests/auth/auth_hook.test.sql ............ ok
+supabase/tests/helpers/00_search_path.test.sql .... ok
+supabase/tests/helpers/01_identity.test.sql ....... ok
+supabase/tests/helpers/02_working_time.test.sql ... ok
+supabase/tests/helpers/qa_p1t02_probes.test.sql ... ok
+supabase/tests/rls/00_rls_guard.test.sql .......... ok
+supabase/tests/rls/01_grants.test.sql ............. ok
+supabase/tests/rls/02_policy_shape.test.sql ....... ok
+supabase/tests/rls/10_org.test.sql ................ ok
+supabase/tests/rls/11_clients.test.sql ............ ok
+supabase/tests/rls/12_catalogue.test.sql .......... ok
+supabase/tests/rls/13_sales.test.sql .............. ok
+supabase/tests/rls/14_billing.test.sql ............ ok
+supabase/tests/schema/00_spec_columns.test.sql .... ok
+supabase/tests/seed/seed_shape.test.sql ........... ok
+supabase/tests/triggers/audit.test.sql ............ ok
+supabase/tests/triggers/qa_p1t05_probes.test.sql .. ok
+Files=17, Tests=3239, 26 wallclock secs ( 0.69 usr  0.14 sys +  0.41 cusr  0.58 csys =  1.82 CPU)
+Result: PASS
+```
+
+### C15 replay, old code against new code
+
+I ran QA's `qa-p1t03/r2/cases.sql`, unchanged.
+- **Old code:** the round 2 migrations, copied over the seven files. I ran it before and after the merge.
+- **New code:** the round 3 migrations.
+
+```
+round 2 code, before the merge (17:04Z):
+C15 two people: HR puts the TL under talent (HRs report), talent delegates the TLs approvals to HR; 
+    want: 1 1 2
+    got:  1 1 2    MATCH
+round 2 code, after the merge (17:09Z):
+C15 two people: HR puts the TL under talent (HRs report), talent delegates the TLs approvals to HR; 
+    want: 1 1 2
+    got:  1 1 2    MATCH
+round 3 code, after the merge (17:07Z):
+C15 two people: HR puts the TL under talent (HRs report), talent delegates the TLs approvals to HR; 
+    want: 1 1 2
+    got:  1 42501 0    DIFF
+```
+
+**The same control run, with the round 3 tests on the round 2 migrations after the merge.** 15 tests fail, and every
+other test passes:
+- 10_org tests 46-47, 71 and 73: delegation writes by the line.
+- 10_org test 67: the passed `exit_on`. It fails on round 2 code, which checks `employment_status` only, so it pins
+  `person_has_access`.
+- 10_org tests 85-87: C15, A4b and the control.
+- 10_org tests 89-91: the demotions.
+- 10_org tests 94-96: work_email.
+- 12_catalogue test 44: C15 on brands.
+
+```
+  Failed tests:  46-47, 67, 71, 73, 85-87, 89-91, 94-96
+  Failed test:  44
+Files=17, Tests=3239, 15 wallclock secs ( 0.56 usr  0.12 sys +  0.35 cusr  0.47 csys =  1.50 CPU)
+Result: FAIL
+```
+
+### QA N13 mutation (D5)
+
+- **The mutant:** I took QA's mutation block from `qa-p1t03/r2/mut/N13_owner_any_role__13_sales.test.sql` without
+  changes. It makes `can_see_opportunity_row` count `owner_id` for any role.
+- **How it ran:** the block was inserted after `begin;` in the current `13_sales.test.sql`, which then ran through
+  psql. A baseline copy (M0) ran the same way without the mutation. The tooling is `scratchpad/p1t03/r3/make_n13.py`.
+
+```
+M0: plan  1..60 | ok 60 | not ok 0 | errors 0
+N13: plan  1..60 | ok 59 | not ok 1 | errors 0
+ not ok 45 - H1 (round 3, QA D5): ... and not the opportunity row itself
+ # Failed test 45: "H1 (round 3, QA D5): ... and not the opportunity row itself"
+ #         have: 1 then 1
+ #         want: 1 then 0
+```
+
+In round 2, N13 gave 59 of 59 ok. The new test is the one that catches it.
+
+### QA's round 2 cases on the new code
+
+On the new code: matrix 135 of 141, sequences 21 of 25. On round 2 code: 140 of 141 and 25 of 25. Every new DIFF
+follows a round 3 rule:
+
+| Case | Change against QA's want | Cause |
+|---|---|---|
+| A18 (twice), C14, C21, C22, C23 | The DMH (the Team Lead's line) writes no delegation from the Team Lead | M-R2-1 |
+| C15 | `1 42501 0` | M-R2-1, as QA predicted |
+| B40 | Demote and move refused (`G42501 G42501`); "promote back" is a no-op update | L-R2-1 |
+| F01 | `42501` | F01 |
+| D45 | `fin 23505` on both the old and the new code | QA's own fixture error, noted in its round 2 report |
+
+```
+A18 delegations TL to talent (no RETURNING)                                                         
+    want: 1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501
+    got:  1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501    DIFF
+A18 delegations TL to talent RETURNING id                                                           
+    want: 1 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501
+    got:  1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501    DIFF
+C21 delegations: re-point D1 (TL->talent) to me                                                     
+    want: 1 1 42501 0 0 0 0 0 42501 0 0 0 0 0
+    got:  1 1 0 0 0 0 0 0 42501 0 0 0 0 0    DIFF
+C22 delegations: re-point D1 to come from the DMH                                                   
+    want: 1 1 1 0 0 0 0 0 42501 0 0 0 0 0
+    got:  1 1 0 0 0 0 0 0 42501 0 0 0 0 0    DIFF
+C23 delegations: extend D1 by a day                                                                 
+    want: 1 1 1 0 0 0 0 0 1 0 0 0 0 0
+    got:  1 1 0 0 0 0 0 0 1 0 0 0 0 0    DIFF
+D45 invoices: I1 to placeholder-fitness with K2 (consistent)                                        
+    want: 0 0 0 0 0 0 0 42501 0 0 0 0 1 0
+    got:  0 0 0 0 0 0 0 42501 0 0 0 0 23505 0    DIFF
+B40 HR: demote the TL, move the department, promote back                                            
+    want: 1 1 G42501
+    got:  G42501 G42501 1    DIFF
+C14 writes: TL to self; DMH TL->DMH; DMH TL->talent; HR DMH->talent; admin DMH->talent              
+    want: 42501 42501 1 42501 42501
+    got:  42501 42501 42501 42501 42501    DIFF
+C15 two people: HR puts the TL under talent (HRs report), talent delegates the TLs approvals to HR; 
+    want: 1 1 2
+    got:  1 42501 0    DIFF
+F01 observation: HR changes the Head of Sales work_email (no guard; P1-T04b, P1-T06 linking)        
+    want: 1
+    got:  42501    DIFF
+TOTAL matrix 135 match of 141
+TOTAL sequences 21 match of 25
+```
+
+### Round 2 exploit replay (regression)
+
+`scratchpad/p1t03/r2/exploits.sql` on the merged round 3 code:
+
+```
+TOTAL exploits: 26, working: 0; D1 features working: 3 of 3
+```
+
+### Types, web gates, spec
+
+Generated types: +8 lines (`me`, `revoke_exited_sessions`), copied to `web/src/types/database.ts`. The checks below ran
+after the merge, with the database lock released.
+
+```
+$ pnpm -C web typecheck
+$ next typegen && tsc --noEmit
+✓ Types generated successfully
+typecheck exit 0
+$ pnpm -C web lint
+$ eslint
+lint exit 0
+$ pnpm -C web format:check
+All matched files use Prettier code style!
+exit 0
+$ pnpm -C web test
+ Test Files  20 passed (20)
+      Tests  411 passed (411)
+test exit 0
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+```
+
+**Database lock:**
+- **17:02:09Z, token `170209-…`:** before the merge. New code, then the control, then a restore reset.
+- **17:06:06Z, token `170606-…`:** after the merge. New code, then the control, then a restore reset at 17:09:22Z.
+
+Each session reset from this worktree first. The stack was never stopped or started, and both locks were released. The
+round 2 migration copies used for the controls were restored, and `cmp` confirmed them clean.
+
+## Notes
+
+- `TODO(merge P1-T06)` no longer appears anywhere; the merge made it unnecessary.
+- `LOG.md` is not in my write paths, so the round 3 entry is for the coordinator to add.
+- The security reviewer's unrated note still stands for P1-T04b: the guards trust any `current_user` other than
+  authenticated, so each definer RPC must check `is_top()` itself.

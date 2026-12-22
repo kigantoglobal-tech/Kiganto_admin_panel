@@ -3,7 +3,7 @@
 --   allowed_email_domains, holidays, sectors, studio_categories
 -- Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(86);
+select plan(98);
 
 -- ---- sign-in -----------------------------------------------------------------------------------------
 -- The seeded people have auth_user_id null. Inside this transaction each one is linked to a fictional
@@ -216,11 +216,11 @@ select is(pg_temp.matrix($q$ update public.access_grants set reason = 'T03' $q$)
 select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on)
                              values ('a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000012',
                                      current_date, current_date + 1) returning id $q$),
-  'founder 1 | bh 1 | dmh 1 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 1 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
-  'delegations insert (from the Team Lead): the Team Lead, their line, Founder, Business Head; not HR (round 2, H2)');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 1 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
+  'delegations insert (from the Team Lead): the Team Lead, Founder, Business Head; not their line, not HR (round 3, M-R2-1)');
 select is(pg_temp.matrix($q$ update public.delegations set ends_on = ends_on + 1 where id = '7e000000-0000-4000-8000-000000000004' $q$),
-  'founder 1 | bh 1 | dmh 1 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'delegations update: not the person it is delegated to, not HR (round 2, H2)');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'delegations update: the delegator, Founder, Business Head; not the delegate, the line or HR (round 3, M-R2-1)');
 select is(pg_temp.matrix($q$ insert into public.allowed_email_domains (domain) values ('t03.example.test') returning id $q$),
   'founder 1 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 1',
   'allowed_email_domains insert: Portal Admin and Founder');
@@ -301,6 +301,10 @@ update public.people set employment_status = 'exited' where id = 'a0000000-0000-
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', pg_temp.dept('social_media')), '0',
   'H2: a delegation from an exited Team Lead passes on nothing');
 update public.people set employment_status = 'active' where id = 'a0000000-0000-4000-8000-000000000009';
+update public.people set exit_on = work.local_date(now()) - 1 where id = 'a0000000-0000-4000-8000-000000000009';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000012', pg_temp.dept('social_media')), '0',
+  'H2 (round 3): a delegation from a Team Lead whose exit_on has passed passes on nothing (auth_hooks.person_has_access)');
+update public.people set exit_on = null where id = 'a0000000-0000-4000-8000-000000000009';
 update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000014' where code = 'seo';
 insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
   ('7e000000-0000-4000-8000-000000000022', 'a0000000-0000-4000-8000-000000000014', 'a0000000-0000-4000-8000-000000000013',
@@ -324,8 +328,8 @@ select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_
 select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
                              values ('a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000014',
                                      current_date - 1, current_date + 30, '{approvals}') returning id $q$),
-  'founder 1 | bh 1 | dmh 1 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 1 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
-  'H2 (security H3c): the Team Lead (or their line) may delegate to the Portal Admin; the Portal Admin may not write it');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 1 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
+  'H2 (security H3c): the Team Lead may delegate to the Portal Admin; the Portal Admin and the line may not write it');
 select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on)
                              values (public.current_person_id(), 'a0000000-0000-4000-8000-000000000010',
                                      current_date, current_date + 1) returning id $q$),
@@ -333,7 +337,7 @@ select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_
   'H2: your own delegation to the Employee: everyone but HR and the Portal Admin (and the Employee, who would name themselves)');
 select is(pg_temp.matrix($q$ update public.delegations set to_person_id = public.current_person_id()
                              where id = '7e000000-0000-4000-8000-000000000004' $q$),
-  'founder 1 | bh 1 | dmh 42501 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'H2: re-pointing a delegation to yourself: Founder and Business Head only');
 
 -- ---- M2: the people guard (HR writes people; roles with reach need the Founder or Business Head) --------
@@ -381,8 +385,100 @@ select is(pg_temp.matrix($q$ update public.people set department_id = (select id
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
   'M2: HR moving the Employee to another department: allowed');
 select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000008' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'M2 (round 3, security L-R2-1): HR taking a post-holding role away (AM to Employee): refused');
+
+-- =====================================================================================================
+-- Round 3 (security M-R2-1 and L-R2-1, QA F01)
+-- =====================================================================================================
+-- chain(steps): each step is 'person|sql'. The steps run in order, each signed in as its person, and
+-- each keeps its effect for the next. The answer is the row count or SQLSTATE of every step, joined by
+-- spaces; then everything is undone.
+create function pg_temp.chain(steps text[]) returns text language plpgsql as $$
+declare
+  s text;
+  n bigint;
+  res text := '';
+begin
+  begin
+    foreach s in array steps loop
+      perform set_config('request.jwt.claims',
+        json_build_object('sub', split_part(s, '|', 1), 'role', 'authenticated')::text, true);
+      execute 'set local role authenticated';
+      begin
+        execute substr(s, position('|' in s) + 1);
+        get diagnostics n = row_count;
+        res := res || n::text || ' ';
+      exception when others then
+        res := res || sqlstate || ' ';
+      end;
+      execute 'reset role';
+      perform set_config('request.jwt.claims', '', true);
+    end loop;
+    raise exception using errcode = 'XT005', message = rtrim(res);
+  exception when sqlstate 'XT005' then
+    res := sqlerrm;
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return res;
+end $$;
+
+-- ---- M-R2-1: only the delegator (or the top) writes a delegation -----------------------------------
+select is(pg_temp.chain(array[
+    'a0000000-0000-4000-8000-000000000011|update public.people set manager_id = ''a0000000-0000-4000-8000-000000000012'' where id = ''a0000000-0000-4000-8000-000000000009''',
+    'a0000000-0000-4000-8000-000000000012|insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (''a0000000-0000-4000-8000-000000000009'', ''a0000000-0000-4000-8000-000000000011'', work.local_date(now()), work.local_date(now()) + 1, ''{approvals}'')',
+    'a0000000-0000-4000-8000-000000000011|select 1 from public.departments d where d.code = ''social_media'' and d.id = any (public.my_department_ids())']),
+  '1 42501 0',
+  'M-R2-1 (QA C15): HR puts the Team Lead under Talent; Talent''s delegation of the Team Lead''s approvals to HR is refused; HR reaches no department (brands: 12_catalogue)');
+select is(pg_temp.chain(array[
+    'a0000000-0000-4000-8000-000000000011|update public.people set manager_id = ''a0000000-0000-4000-8000-000000000006'' where id = ''a0000000-0000-4000-8000-000000000009''',
+    'a0000000-0000-4000-8000-000000000006|insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (''a0000000-0000-4000-8000-000000000009'', ''a0000000-0000-4000-8000-000000000014'', work.local_date(now()), work.local_date(now()) + 1, ''{approvals}'')',
+    'a0000000-0000-4000-8000-000000000014|select 1 from public.departments d where d.code = ''social_media'' and d.id = any (public.my_department_ids())']),
+  '1 42501 0',
+  'M-R2-1 (security A4b): HR puts the Team Lead under the Sales executive; its delegation to the Portal Admin is refused; the Portal Admin reaches no department');
+select is(pg_temp.chain(array[
+    'a0000000-0000-4000-8000-000000000014|select 1 from public.departments d where d.code = ''social_media'' and d.id = any (public.my_department_ids())',
+    'a0000000-0000-4000-8000-000000000009|insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (''a0000000-0000-4000-8000-000000000009'', ''a0000000-0000-4000-8000-000000000014'', work.local_date(now()), work.local_date(now()) + 1, ''{approvals}'')',
+    'a0000000-0000-4000-8000-000000000014|select 1 from public.departments d where d.code = ''social_media'' and d.id = any (public.my_department_ids())']),
+  '0 1 1',
+  'control: the Team Lead''s own delegation of approvals to the Portal Admin still passes on social media');
+
+-- ---- L-R2-1: HR changes a role only between employee, sales_exec and talent --------------------------
+select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000009' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'L-R2-1: HR demoting the Team Lead to Employee: refused');
+select is(pg_temp.matrix($q$ update public.people set role = 'employee', department_id = (select id from public.departments where code = 'seo')
+                             where id = 'a0000000-0000-4000-8000-000000000009' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'L-R2-1: HR demoting and moving the Team Lead in one statement: refused');
+select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000003' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'L-R2-1: HR demoting the Digital Marketing Head: refused');
+select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000012' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
-  'M2: HR taking a role away (AM to Employee) removes reach and stays allowed');
+  'control: HR changing Talent to Employee (both in HR''s set): allowed');
+
+-- ---- QA F01: work_email, which sign-in uses to link a person, changes only before linking ----------------
+-- J1: a joiner not yet linked (Employee). J2: a Finance joiner not yet linked.
+insert into public.people (id, work_email, full_name, role, unit_id)
+select '7e000000-0000-4000-8000-000000000031', 'r3.joiner@kigantoglobal.test', 'R3 Joiner', 'employee', id
+from public.business_units where code = 'shared';
+insert into public.people (id, work_email, full_name, role, unit_id)
+select '7e000000-0000-4000-8000-000000000032', 'r3.finance@kigantoglobal.test', 'R3 Finance', 'finance', id
+from public.business_units where code = 'shared';
+select is(pg_temp.matrix($q$ update public.people set work_email = 'r3.joiner2@kigantoglobal.test' where id = '7e000000-0000-4000-8000-000000000031' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
+  'F01: HR corrects the work email of an Employee not yet linked: allowed');
+select is(pg_temp.matrix($q$ update public.people set work_email = 'r3.other@kigantoglobal.test' where id = 'a0000000-0000-4000-8000-000000000010' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'F01: HR changing the work email of a linked Employee: refused');
+select is(pg_temp.matrix($q$ update public.people set work_email = 'r3.other@kigantoglobal.test' where id = '7e000000-0000-4000-8000-000000000032' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'F01: HR changing the work email of a Finance joiner not yet linked: refused (role outside HR''s set)');
+select is(pg_temp.matrix($q$ update public.people set work_email = 'r3.other@kigantoglobal.test' where id = 'a0000000-0000-4000-8000-000000000005' $q$),
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'F01 (QA): HR changing the Head of Sales'' work email: refused');
 
 -- ---- an exited person sees nothing (docs/04 §8 item 7) ------------------------------------------------
 update public.people set employment_status = 'exited' where id = 'a0000000-0000-4000-8000-000000000010';

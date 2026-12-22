@@ -192,15 +192,18 @@
     // "external_url": "",
     // A list of *exact* URLs that auth providers are permitted to redirect to post authentication.
     // Kiganto OS (P1-T06): the sign-in button sends /auth/callback?next=<path> so deep links survive
-    // sign-in. Entries are globs: "?" matches one character (here the literal "?") and "**" matches
-    // the rest of the query, so these stay on this site's callback path. The exact entries cover a
-    // callback with no query. Staging's list is set in the dashboard by P1-T23, with the same shape and
-    // never a broad "https://*.vercel.app/**".
+    // sign-in. Entries are globs (gobwas/glob, matched against the whole URL): an unescaped "?" would
+    // match ANY one character, so "/auth/callbacks" and "/auth/callbackX/..." would pass (QA D-3,
+    // security L-1). "\?" is a literal "?" (the backslash is doubled here because this is a JSON
+    // string), and "**" then matches the rest of the query. The exact entries cover a callback with no
+    // query. Staging's list is set in the dashboard by P1-T23, with the same shape and never a broad
+    // "https://*.vercel.app/**". Note: Supabase Auth also accepts any URL whose host name is site_url's,
+    // whatever the path: it compares the host name only (P1-T23 note in BUILD_PLAN).
     "additional_redirect_urls": [
       "http://127.0.0.1:3000/auth/callback",
-      "http://127.0.0.1:3000/auth/callback?**",
+      "http://127.0.0.1:3000/auth/callback\\?**",
       "http://localhost:3000/auth/callback",
-      "http://localhost:3000/auth/callback?**"
+      "http://localhost:3000/auth/callback\\?**"
     ],
     // How long tokens are valid for, in seconds. Defaults to 3600 (1 hour), maximum 604,800 (1 week).
     "jwt_expiry": 3600,

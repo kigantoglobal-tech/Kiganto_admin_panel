@@ -9,9 +9,11 @@ import { AUTH_HOOK_REFUSAL } from "../src/lib/supabase/routes";
 //   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  as for the app
 //   KIGANTO_TEST_SIGN_IN=on   switches /login/test on (build and runtime)
 //   E2E_TEST_PASSWORD         password for the fictional test accounts (CI makes one per run)
-//   E2E_DATABASE_URL          local database only (from `supabase status`), for the exit test's
-//                             fixture: it stands in for Google (adds a verified Google identity)
-//                             and for HR (marks the person exited). Refused unless the host is local.
+//   E2E_DATABASE_URL          local database only (from `supabase status`), for the exit tests'
+//                             fixtures: it stands in for Google (adds a verified Google identity)
+//                             and for HR (marks the exit, moves exit_on). Refused unless it is a
+//                             plain URL on 127.0.0.1 or localhost with no query string, and none of
+//                             PGHOST, PGHOSTADDR or PGSERVICE is set (isLocalDatabase below).
 //   E2E_PSQL                  optional: the psql command as a JSON array, for machines without a
 //                             psql client, e.g. ["docker","exec","-i","<db container>","psql"] (the
 //                             URL is then as seen from inside the container). Default: ["psql"].
@@ -208,17 +210,47 @@ test.describe("the test sign-in", () => {
 // ---------------------------------------------------------------------------
 // Exit: access ends within a minute (docs/02 F1, F24)
 // ---------------------------------------------------------------------------
-const EXIT_PERSON = "a0000000-0000-4000-8000-0000000000e1";
+// Fixture people of this file only. No pgTAP file uses these ids (checked
+// with grep over supabase/tests), and every test removes its rows at the end,
+// so `supabase test db` still passes on the same database after e2e.
+const EXIT_PERSON = "e2e06000-0000-4000-8000-000000000001";
 const EXIT_EMAIL = "e2e.exit@kigantoglobal.test";
+const LAST_DAY_PERSON = "e2e06000-0000-4000-8000-000000000002";
+const LAST_DAY_EMAIL = "e2e.lastday@kigantoglobal.test";
+const PAST_EXIT_PERSON = "e2e06000-0000-4000-8000-000000000003";
+const PAST_EXIT_EMAIL = "e2e.pastexit@kigantoglobal.test";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-function isLocalDatabase(url: string): boolean {
+type Env = Readonly<Record<string, string | undefined>>;
+
+/**
+ * True only for a plain URL of a database on this machine: scheme postgres
+ * or postgresql, host 127.0.0.1 or localhost, no query string and no
+ * fragment (libpq reads host, hostaddr and service from the query, which
+ * could point anywhere), and none of PGHOST, PGHOSTADDR or PGSERVICE set
+ * (psql would use them too). A guard against mistakes: the value comes from
+ * CI or a developer.
+ */
+function isLocalDatabase(url: string, env: Env = process.env): boolean {
+  if (
+    env.PGHOST !== undefined ||
+    env.PGHOSTADDR !== undefined ||
+    env.PGSERVICE !== undefined
+  ) {
+    return false;
+  }
+  if (url.includes("?") || url.includes("#")) return false;
+  let parsed: URL;
   try {
-    const host = new URL(url).hostname;
-    return host === "127.0.0.1" || host === "localhost";
+    parsed = new URL(url);
   } catch {
     return false;
   }
+  if (parsed.protocol !== "postgresql:" && parsed.protocol !== "postgres:") {
+    return false;
+  }
+  if (parsed.search !== "" || parsed.hash !== "") return false;
+  return parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
 }
 
 function psqlCommand(): string[] {
@@ -238,7 +270,9 @@ function psqlCommand(): string[] {
 /** Runs SQL on the LOCAL database as its owner. Values go in as psql variables, never spliced. */
 function localSql(sql: string, vars: Record<string, string> = {}): string {
   if (!isLocalDatabase(DATABASE_URL)) {
-    throw new Error("E2E_DATABASE_URL must point at the local database.");
+    throw new Error(
+      "E2E_DATABASE_URL must be a plain local database URL, with no PGHOST, PGHOSTADDR or PGSERVICE set.",
+    );
   }
   const args = [DATABASE_URL, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1"];
   for (const [name, value] of Object.entries(vars))
@@ -250,22 +284,92 @@ function localSql(sql: string, vars: Record<string, string> = {}): string {
   }).trim();
 }
 
+/** Removes a fixture person and their test account (local database only). */
+function removeFixture(person: string, email: string) {
+  localSql(
+    `delete from public.people where id = :'person';
+     delete from auth.users where lower(email) = :'email';`,
+    { person, email },
+  );
+}
+
+/** Stands in for a first Google sign-in: a verified Google identity row, which the linking trigger turns into people.auth_user_id. */
+function addGoogleIdentity(userId: string, email: string) {
+  localSql(
+    `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+     values ('e2e-' || :'user', :'user'::uuid,
+             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e-' || :'user',
+                                'email', :'email', 'email_verified', true),
+             'google', now(), now(), now());`,
+    { user: userId, email },
+  );
+}
+
+test.describe("the local database guard of this file", () => {
+  const local = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
+
+  test("accepts a plain local URL", () => {
+    expect(isLocalDatabase(local, {})).toBe(true);
+    expect(
+      isLocalDatabase("postgres://postgres@localhost:5432/postgres", {}),
+    ).toBe(true);
+  });
+
+  test("refuses any query string or fragment", () => {
+    for (const url of [
+      `${local}?host=db.remote.example`,
+      `${local}?hostaddr=203.0.113.9`,
+      `${local}?service=elsewhere`,
+      `${local}?sslmode=require`,
+      `${local}?`,
+      `${local}#x`,
+    ]) {
+      expect(isLocalDatabase(url, {}), url).toBe(false);
+    }
+  });
+
+  test("refuses other hosts, schemes and connection strings", () => {
+    for (const url of [
+      "postgresql://postgres@db.remote.example:5432/postgres",
+      "postgresql://postgres@127.0.0.1.remote.example/postgres",
+      "postgresql://postgres@127.0.0.1,db.remote.example/postgres",
+      "postgresql://postgres@[::1]:5432/postgres",
+      "http://127.0.0.1:54322/postgres",
+      "host=127.0.0.1 dbname=postgres",
+      "",
+    ]) {
+      expect(isLocalDatabase(url, {}), url).toBe(false);
+    }
+  });
+
+  test("refuses when PGHOST, PGHOSTADDR or PGSERVICE is set", () => {
+    for (const name of ["PGHOST", "PGHOSTADDR", "PGSERVICE"]) {
+      expect(isLocalDatabase(local, { [name]: "127.0.0.1" }), name).toBe(false);
+      expect(isLocalDatabase(local, { [name]: "" }), `${name} empty`).toBe(
+        false,
+      );
+    }
+  });
+});
+
 test.describe("an exited person", () => {
   test.skip(
     !haveAccounts || !isLocalDatabase(DATABASE_URL),
     "needs Supabase, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
   );
 
+  test.afterEach(() => removeFixture(EXIT_PERSON, EXIT_EMAIL));
+
   test("loses access within one minute", async ({ request }) => {
     test.setTimeout(120_000);
 
     // Fixture: a fictional person of our own, active and unlinked, and no old account.
     localSql(
-      `insert into public.people (id, work_email, full_name, role, unit_id, employment_status)
+      `delete from auth.users where lower(email) = :'email';
+       insert into public.people (id, work_email, full_name, role, unit_id, employment_status)
        select :'person', :'email', 'E2E Exit Fixture', 'employee', u.id, 'active'
        from public.business_units u where u.code = 'management'
-       on conflict (id) do update set employment_status = 'active', exit_on = null, auth_user_id = null;
-       delete from auth.users where lower(email) = :'email';`,
+       on conflict (id) do update set employment_status = 'active', exit_on = null, auth_user_id = null;`,
       { person: EXIT_PERSON, email: EXIT_EMAIL },
     );
 
@@ -280,27 +384,26 @@ test.describe("an exited person", () => {
     );
     expect(userId).toMatch(UUID);
 
-    // The test sign-in never links. Stand in for a first Google sign-in: a verified
-    // Google identity row, which the linking trigger turns into people.auth_user_id.
-    localSql(
-      `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-       values ('e2e-' || :'user', :'user'::uuid,
-               jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e-' || :'user',
-                                  'email', :'email', 'email_verified', true),
-               'google', now(), now(), now());`,
-      { user: userId, email: EXIT_EMAIL },
-    );
+    // Signed in before the link is made: a sign-in of a linked person writes
+    // an audit_log sign_in row with the person as actor, and audit_log is
+    // append-only with a foreign key to people, so such a fixture could never
+    // be removed. The token works the same once the link exists.
+    const grant = await passwordGrant(request, EXIT_EMAIL);
+    expect(grant.status()).toBe(200);
+    const { access_token: accessToken, refresh_token: refreshToken } =
+      (await grant.json()) as { access_token: string; refresh_token: string };
+
+    // The test sign-in never links. Stand in for a first Google sign-in with
+    // the account's OWN address (the one case where the linking trigger
+    // accepts a test account that has a password).
+    addGoogleIdentity(userId, EXIT_EMAIL);
     expect(
       localSql(`select auth_user_id from public.people where id = :'person';`, {
         person: EXIT_PERSON,
       }),
     ).toBe(userId);
 
-    // Signed in: me() answers with the person.
-    const grant = await passwordGrant(request, EXIT_EMAIL);
-    expect(grant.status()).toBe(200);
-    const { access_token: accessToken, refresh_token: refreshToken } =
-      (await grant.json()) as { access_token: string; refresh_token: string };
+    // me() answers with the person.
     const me = () =>
       request.post(`${SUPABASE_URL}/rest/v1/rpc/me`, {
         headers: authHeaders(accessToken),
@@ -316,7 +419,7 @@ test.describe("an exited person", () => {
     // HR marks the exit.
     const exitedAt = Date.now();
     localSql(
-      `update public.people set employment_status = 'exited', exit_on = current_date where id = :'person';`,
+      `update public.people set employment_status = 'exited', exit_on = work.local_date(now()) where id = :'person';`,
       { person: EXIT_PERSON },
     );
 
@@ -352,5 +455,154 @@ test.describe("an exited person", () => {
     expect(
       (await passwordGrant(request, EXIT_EMAIL)).status(),
     ).toBeGreaterThanOrEqual(400);
+  });
+});
+
+test.describe("a person whose exit_on has passed", () => {
+  test.skip(
+    !haveAccounts || !isLocalDatabase(DATABASE_URL),
+    "needs Supabase, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
+  );
+
+  test.afterEach(() => {
+    removeFixture(LAST_DAY_PERSON, LAST_DAY_EMAIL);
+    removeFixture(PAST_EXIT_PERSON, PAST_EXIT_EMAIL);
+  });
+
+  test("loses access after the last working day and gets it back when exit_on moves", async ({
+    request,
+  }) => {
+    test.setTimeout(120_000);
+
+    // Fixture: two people on notice who are not marked exited. One's last
+    // working day (exit_on) is today in IST, the other's was yesterday.
+    localSql(
+      `delete from auth.users where lower(email) in (:'email', :'past_email');
+       insert into public.people (id, work_email, full_name, role, unit_id, employment_status, exit_on)
+       select v.id::uuid, v.email, v.name, 'employee', u.id, 'notice', work.local_date(now()) + v.off
+       from (values (:'person', :'email', 'E2E Last Day Fixture', 0),
+                    (:'past', :'past_email', 'E2E Past Exit Fixture', -1)) v(id, email, name, off)
+       cross join public.business_units u where u.code = 'management'
+       on conflict (id) do update
+         set employment_status = 'notice', exit_on = excluded.exit_on, auth_user_id = null;`,
+      {
+        person: LAST_DAY_PERSON,
+        email: LAST_DAY_EMAIL,
+        past: PAST_EXIT_PERSON,
+        past_email: PAST_EXIT_EMAIL,
+      },
+    );
+
+    // Whose exit_on has passed cannot get an account: the hook's one refusal.
+    const refused = await signUp(request, PAST_EXIT_EMAIL, TEST_PASSWORD);
+    expect(refused.status()).toBe(403);
+    expect(await refused.text()).toContain(AUTH_HOOK_REFUSAL);
+
+    // On the last working day itself: account, link, sign-in, me().
+    expect(
+      (await signUp(request, LAST_DAY_EMAIL, TEST_PASSWORD)).status(),
+    ).toBe(200);
+    const userId = localSql(
+      `select id from auth.users where lower(email) = :'email';`,
+      { email: LAST_DAY_EMAIL },
+    );
+    expect(userId).toMatch(UUID);
+    const signIn = async () => {
+      const grant = await passwordGrant(request, LAST_DAY_EMAIL);
+      expect(grant.status()).toBe(200);
+      return (await grant.json()) as {
+        access_token: string;
+        refresh_token: string;
+      };
+    };
+    const meFor = async (accessToken: string) =>
+      (
+        await (
+          await request.post(`${SUPABASE_URL}/rest/v1/rpc/me`, {
+            headers: authHeaders(accessToken),
+            data: {},
+            failOnStatusCode: false,
+          })
+        ).text()
+      ).trim();
+    // Signed in before the link is made, as in the exit test above, so the
+    // fixture leaves no audit_log row that names it and can be removed.
+    const first = await signIn();
+    addGoogleIdentity(userId, LAST_DAY_EMAIL);
+    expect(
+      (
+        JSON.parse(await meFor(first.access_token)) as {
+          person?: { id?: string };
+        }
+      ).person?.id,
+    ).toBe(LAST_DAY_PERSON);
+
+    // The IST midnight after the last working day. Nothing is written when
+    // it passes, so stand in for it by moving exit_on to yesterday with the
+    // exit trigger held off inside one transaction (no other session ever
+    // sees it off). HR has not marked the exit.
+    localSql(
+      `begin;
+       alter table public.people disable trigger kiganto_end_sessions_on_exit;
+       update public.people set exit_on = work.local_date(now()) - 1 where id = :'person';
+       alter table public.people enable trigger kiganto_end_sessions_on_exit;
+       commit;`,
+      { person: LAST_DAY_PERSON },
+    );
+
+    // At once, with no job run yet: the same token reaches no person.
+    expect(await meFor(first.access_token)).toBe("null");
+
+    // The sweep (the P1-T12 cron job) ends the session and the refresh token,
+    // without a ban.
+    expect(
+      localSql(
+        `select count(*) from public.revoke_exited_sessions() where person_id = :'person';`,
+        { person: LAST_DAY_PERSON },
+      ),
+    ).toBe("1");
+    expect(
+      (
+        await request.get(`${SUPABASE_URL}/auth/v1/user`, {
+          headers: authHeaders(first.access_token),
+          failOnStatusCode: false,
+        })
+      ).status(),
+    ).toBeGreaterThanOrEqual(401);
+    const refreshed = await request.post(
+      `${SUPABASE_URL}/auth/v1/token?grant_type=refresh_token`,
+      {
+        headers: authHeaders(),
+        data: { refresh_token: first.refresh_token },
+        failOnStatusCode: false,
+      },
+    );
+    expect(refreshed.status()).toBeGreaterThanOrEqual(400);
+    expect(refreshed.status()).toBeLessThan(500);
+    expect(
+      localSql(
+        `select banned_until is null from auth.users where id = :'user';`,
+        { user: userId },
+      ),
+    ).toBe("t");
+
+    // A new sign-in still gets a session, but it reaches no person.
+    const second = await signIn();
+    expect(await meFor(second.access_token)).toBe("null");
+
+    // HR moves exit_on forward: access comes back by itself, nothing to unban.
+    // Checked with the session that is still open (a new sign-in would leave
+    // an audit_log sign_in row naming the fixture).
+    localSql(
+      `update public.people set exit_on = work.local_date(now()) + 7 where id = :'person';`,
+      { person: LAST_DAY_PERSON },
+    );
+    expect(
+      (
+        JSON.parse(await meFor(second.access_token)) as {
+          person?: { id?: string };
+        }
+      ).person?.id,
+    ).toBe(LAST_DAY_PERSON);
   });
 });

@@ -10,6 +10,8 @@ export const HOME_PATH = "/";
 export const LOGIN_PATH = "/login";
 export const CALLBACK_PATH = "/auth/callback";
 export const SIGNOUT_PATH = "/auth/signout";
+/** The staging-only test sign-in page, app/(auth)/login/test. */
+export const TEST_SIGN_IN_PATH = "/login/test";
 
 /**
  * Error codes /login understands. Text from the URL is never shown as is.
@@ -61,6 +63,17 @@ export function isAuthPath(pathname: string): boolean {
     pathname.startsWith(`${LOGIN_PATH}/`) ||
     pathname === "/auth" ||
     pathname.startsWith("/auth/")
+  );
+}
+
+/**
+ * The test sign-in page and anything below it. Where the test sign-in is off,
+ * the proxy answers these with a 404 before the page starts streaming.
+ */
+export function isTestSignInPath(pathname: string): boolean {
+  return (
+    pathname === TEST_SIGN_IN_PATH ||
+    pathname.startsWith(`${TEST_SIGN_IN_PATH}/`)
   );
 }
 

@@ -3,6 +3,7 @@ import {
   callbackUrl,
   decideRoute,
   isPublicPath,
+  isTestSignInPath,
   loginPath,
   parseLoginError,
   safeNextPath,
@@ -51,6 +52,30 @@ describe("isPublicPath", () => {
     "/manifest.webmanifestX",
   ])("needs a session for %s", (pathname) => {
     expect(isPublicPath(pathname)).toBe(false);
+  });
+});
+
+describe("isTestSignInPath", () => {
+  it.each(["/login/test", "/login/test/", "/login/test/anything"])(
+    "is true for %s",
+    (pathname) => {
+      expect(isTestSignInPath(pathname)).toBe(true);
+    },
+  );
+
+  // Next.js routes match the path as sent: /login/%74est and /LOGIN/TEST are
+  // not the test sign-in page (they are a 404 and a sign-in redirect).
+  it.each([
+    "/login",
+    "/login/",
+    "/login/tests",
+    "/login/testx",
+    "/login/%74est",
+    "/LOGIN/TEST",
+    "/auth/login/test",
+    "/brands/login/test",
+  ])("is false for %s", (pathname) => {
+    expect(isTestSignInPath(pathname)).toBe(false);
   });
 });
 

@@ -14,13 +14,18 @@ export const metadata: Metadata = {
  * /login/test: the staging-only test sign-in for e2e (see gate.ts). Where it
  * is off, this is a 404 page with no form.
  *
- * Checked twice here and once more in the Server Action:
+ * Checked in four places:
+ *  - for each request, in the proxy (lib/supabase/proxy.ts): where the
+ *    setting is off at run time, the answer is a plain 404 before the page
+ *    starts. The page cannot do this itself: with Next.js Cache Components a
+ *    request-time check in the page runs after the shell, and a 200 status,
+ *    have been sent;
  *  - when the page is prerendered at build time: a build made without the
  *    setting holds only the 404 page, with a real 404 status;
  *  - for each request (TestSignIn below): a build moved to an environment
- *    where the setting is off shows the 404 page and no form. The status is
- *    200 then, because the page shell has already been sent (Next.js Cache
- *    Components); nothing about the test sign-in is in that shell.
+ *    where the setting is off shows the 404 page and no form, should the
+ *    proxy ever be bypassed;
+ *  - in the Server Action.
  */
 export default function TestSignInPage() {
   if (!testSignInEnabled()) notFound();

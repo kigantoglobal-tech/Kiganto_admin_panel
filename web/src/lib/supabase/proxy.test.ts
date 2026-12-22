@@ -100,6 +100,57 @@ describe("updateSession when the settings are missing", () => {
   });
 });
 
+describe("updateSession and the test sign-in (/login/test)", () => {
+  // The page checks the setting too, but with Cache Components its
+  // request-time check runs after the shell, and a 200, have been sent. The
+  // proxy answers first.
+  it.each([
+    ["unset", undefined, undefined],
+    ["off", "off", undefined],
+    ["on in Vercel production", "on", "production"],
+  ])(
+    "is a 404 before the page starts when the setting is %s",
+    async (_label, setting, vercelEnv) => {
+      vi.stubEnv("KIGANTO_TEST_SIGN_IN", setting);
+      vi.stubEnv("VERCEL_ENV", vercelEnv);
+      const updateSession = await loadUpdateSession();
+      for (const path of [
+        "/login/test",
+        "/login/test?next=%2Finbox",
+        "/login/test/anything",
+      ]) {
+        const response = await updateSession(request(path));
+        expect(response.status).toBe(404);
+        expect(response.headers.get("x-middleware-next")).toBeNull();
+        expect(response.headers.get("x-middleware-rewrite")).toBeNull();
+        expect(response.headers.get("cache-control")).toBe("private, no-store");
+        expect(await response.text()).not.toMatch(/test sign-in|password/i);
+      }
+      const post = await updateSession(request("/login/test", "POST"));
+      expect(post.status).toBe(404);
+    },
+  );
+
+  it("lets /login/test through where it is on", async () => {
+    vi.stubEnv("KIGANTO_TEST_SIGN_IN", "on");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    const updateSession = await loadUpdateSession();
+    const response = await updateSession(request("/login/test"));
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it.each(["/login", "/login/tests", "/auth/callback?code=abc"])(
+    "leaves %s alone where it is off",
+    async (path) => {
+      vi.stubEnv("KIGANTO_TEST_SIGN_IN", undefined);
+      const updateSession = await loadUpdateSession();
+      const response = await updateSession(request(path));
+      expect(response.headers.get("x-middleware-next")).toBe("1");
+    },
+  );
+});
+
 describe("updateSession cookie flags", () => {
   // A session cookie that holds JSON but no session, encoded the way
   // @supabase/ssr writes it: getClaims clears it without calling Supabase,

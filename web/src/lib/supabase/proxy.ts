@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
 import { authCookieOptions, isHttpsRequest } from "./cookies";
 import { describeMissingEnv, getSupabaseEnv } from "./env";
 import { NO_STORE } from "./redirect";
-import { decideRoute, isAuthPath } from "./routes";
+import { testSignInEnabled } from "@/app/(auth)/login/test/gate";
+import { decideRoute, isAuthPath, isTestSignInPath } from "./routes";
 
 let warnedNotConfigured = false;
 
@@ -17,6 +18,11 @@ let warnedNotConfigured = false;
  * and sign-out handlers write the auth cookies themselves, so a refused
  * sign-out (403) changes no cookie and nothing here can remove the PKCE
  * verifier on the way back from Google.
+ *
+ * Where the staging-only test sign-in is off at run time, /login/test is a
+ * 404 from here. The page checks too, but with Cache Components its
+ * request-time check runs after the shell is sent, so the status would stay
+ * 200 (node_modules/next/dist/docs/.../loading.md, "Status codes").
  *
  * This is a convenience redirect: pages still read as the person and RLS
  * decides what they see (CLAUDE.md G-04).
@@ -33,6 +39,16 @@ export async function updateSession(
     console.warn(
       `[auth] ${describeMissingEnv(env.missing)} Until then every visitor is treated as signed out.`,
     );
+  }
+  if (isTestSignInPath(request.nextUrl.pathname) && !testSignInEnabled()) {
+    return new NextResponse("404: This page could not be found.", {
+      status: 404,
+      headers: {
+        "Cache-Control": NO_STORE,
+        "Content-Type": "text/plain; charset=utf-8",
+        "X-Robots-Tag": "noindex",
+      },
+    });
   }
   if (isAuthPath(request.nextUrl.pathname)) return response;
 

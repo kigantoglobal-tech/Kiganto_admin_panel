@@ -512,3 +512,815 @@ None. The domain list comes from Q-01 (`kigantoglobal.com` in `reference.sql`). 
   - Ran no further database command.
   - Fixed the migration text.
 - **Needed now.** P1-T03 should run `supabase db reset` from its own worktree before trusting the database. Its lock is still in place.
+
+---
+
+# Round 2
+
+Builder: backend-engineer. Date: 2026-12-22. Inputs: `orchestration/reports/P1-T06-qa.md` (FAIL: D-1 to D-4) and `orchestration/reports/P1-T06-security.md` (FAIL: H-1 = D-1, M-1, L-1 = D-3, L-3, L-4). I committed nothing except the merge the coordinator asked for (below).
+
+## Summary
+
+| Item | Status | Where |
+|---|---|---|
+| D-1 / H-1 (High): a passed `exit_on` ends access | **Fixed.** One predicate is used everywhere. Tested at yesterday, today and tomorrow (IST) × `notice` and `active`. Mutation-checked and shown live. | Migration 13, pgTAP section 7, e2e, live A |
+| D-2 (Low): `/login/test` gives 200 at run time | **Fix ready, NOT applied.** It needs `web/src/lib/supabase/proxy.ts`, which is outside my write paths (G-01). A page-only fix cannot work (shown below). The patch, tests and runtime proof are below. | Appendix A |
+| D-3 / L-1 (Low): `?` was a one-character wildcard | **Fixed** with `\\?`. Live: `?code=x` passes; `callbacks` and `callbackX` are refused. | `config.jsonc`, live B |
+| D-4 (Low): e2e fixture id clash | **Fixed.** New ids `e2e06000-...`, and the fixtures are removed after each test. `supabase test db` after e2e, without a reset: 2935 of 2935 pass. | e2e spec |
+| M-1 (Medium): automatic linking by email | **Fixed.** Linking now refuses an account that has a password, another identity, another Google subject, or is already linked. Exempt: the account's own `kigantoglobal.test` address while the test sign-in is on. A BEFORE UPDATE guard on `auth.users` was added. The reviewer's route is replayed in pgTAP and live. | Migration 13, pgTAP section 8, live C |
+| L-4: password accounts outside the test domain | **Fixed** with a BEFORE INSERT guard on `auth.users`. Live: it stops both the admin API create and the GoTrue sign-up; the auth log shows the guard's message. | Migration 13, pgTAP 8e, live D |
+| L-3: e2e psql guard | **Fixed.** It refuses query strings, fragments, other schemes and hosts, and a set `PGHOST`, `PGHOSTADDR` or `PGSERVICE` (even when empty). 4 Playwright unit tests. | e2e spec |
+| Sweep decision (coordinator) | **Kept.** A passed `exit_on` ends sessions and refresh tokens but is **not** banned. Moving `exit_on` forward restores access by itself. Only `employment_status = 'exited'` bans. | Decisions |
+
+## Git
+
+- I ran `git merge p1-foundation -m "Merge p1-foundation into p1-t06 (P1-T06 round 2)"`, which made merge commit `06f06f1` (with the session attribution lines). This is the one commit I made, at the coordinator's request. It brought in `06538cc` (QA's updated `qa_p1t05_probes`).
+- HEAD is now `af0531a`, the coordinator's security report commit on top of the merge.
+- The round 2 changes are uncommitted (`git diff --stat`):
+
+```
+ supabase/config.jsonc                              |  15 +-
+ .../migrations/20261222150000_13_auth_hook.sql     | 338 ++++++++++++++++-----
+ supabase/tests/auth/auth_hook.test.sql             | 315 ++++++++++++++++++-
+ web/e2e/f1-sign-in.spec.ts                         | 306 +++++++++++++++++--
+ 4 files changed, 872 insertions(+), 102 deletions(-)
+```
+
+- After the live runs I changed one comment line in `config.jsonc`: the site_url note now claims only "whatever the path". The parsed redirect list is unchanged (see the JSONC parse check below).
+
+## Changed files (round 2)
+
+| File | Change |
+|---|---|
+| `supabase/migrations/20261222150000_13_auth_hook.sql` | Edited in place: it is not merged to foundation (coordinator's ruling). Details below the table. |
+| `supabase/tests/auth/auth_hook.test.sql` | `plan(111)` becomes `plan(172)`: additions to section 1, a new section 7 (passed `exit_on`) and a new section 8 (M-1, L-4). |
+| `supabase/config.jsonc` | `\\?` in the two query entries, and the comment. |
+| `web/e2e/f1-sign-in.spec.ts` | New fixture ids and fixture removal; the L-3 guard and its tests; a new test, "a person whose exit_on has passed"; the exit test now uses the IST date. |
+
+Migration 13 in detail:
+
+- **New functions:**
+  - `auth_hooks.person_has_access(uuid)`: the one access rule.
+  - `public.current_person_id()`, re-created with `create or replace`: same signature, `search_path = public, pg_temp`, same grants.
+  - `auth_hooks.is_test_address(text)` and `auth_hooks.is_password_account(jsonb, text)`.
+  - `auth_hooks.end_sessions(uuid, boolean)`.
+- **New guards on `auth.users`:**
+  - `auth_hooks.guard_new_user()`, with trigger `kiganto_guard_new_user` (BEFORE INSERT);
+  - `auth_hooks.guard_user_update()`, with trigger `kiganto_guard_user_update` (BEFORE UPDATE OF `email`, `email_change`, `encrypted_password`, `raw_app_meta_data`).
+- **Changed:**
+  - the hook, `link_person_from_identity()` and `record_sign_in()`;
+  - `end_sessions_on_exit()` and its trigger, which now also fires on `exit_on`;
+  - `public.revoke_exited_sessions()`;
+  - the `me()` comments and the file header.
+
+## D-1: one access rule
+
+```sql
+-- auth_hooks.person_has_access(p_person_id uuid) returns boolean
+-- language sql stable security definer set search_path = pg_catalog, pg_temp
+select coalesce((
+  select p.employment_status <> 'exited'
+     and (p.exit_on is null or p.exit_on >= work.local_date(pg_catalog.now()))
+  from public.people p
+  where p.id = p_person_id), false);
+```
+
+- **Today's date** comes from `work.local_date()`, P1-T02's helper. It uses the company time zone from `settings.timezone` (default Asia/Kolkata).
+- **Where the rule is used:**
+  - `public.current_person_id()`, and so also `me()`, `my_role()` and every RLS helper built on it;
+  - the hook, the linking trigger and the sign-in record;
+  - the exit trigger and the sweep.
+
+  The migration holds no other copy of the rule.
+- **`public.current_person_id()`** is re-created in migration 13. It keeps:
+  - the same signature, `security definer` and `stable`;
+  - `search_path = public, pg_temp`;
+  - `revoke all ... from public, anon` and `grant execute ... to authenticated, service_role`.
+
+  P1-T02's tests on it still pass. `01_helpers` is not edited.
+- **Exit trigger `kiganto_end_sessions_on_exit`:** it now runs `after update of employment_status, exit_on`. If the person has no access after the update, it ends their sessions and refresh tokens. It bans only when the status is `exited`.
+- **Sweep `public.revoke_exited_sessions()`:**
+  - It takes everyone without access who still has a session or a refresh token, plus anyone exited who is not banned.
+  - It ends their sessions and bans only the exited.
+
+Catalog after `db reset` (owner, definer, config, ACL):
+
+```
+function | owner | definer | config | acl
+current_person_id() | postgres | t | search_path=public, pg_temp | {postgres=X/postgres,authenticated=X/postgres,service_role=X/postgres}
+auth_hooks.refusal() | postgres | f | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.test_domain() | postgres | f | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.test_sign_in_enabled() | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.is_test_address(text) | postgres | f | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.is_password_account(jsonb,text) | postgres | f | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.person_has_access(uuid) | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.link_person_from_identity() | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.guard_new_user() | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.guard_user_update() | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.record_sign_in() | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.end_sessions(uuid,boolean) | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.end_sessions_on_exit() | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres}
+auth_hooks.before_user_created(jsonb) | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres,supabase_auth_admin=X/postgres}
+me() | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres,authenticated=X/postgres}
+revoke_exited_sessions() | postgres | t | search_path=pg_catalog, pg_temp | {postgres=X/postgres,service_role=X/postgres}
+(16 rows)
+table | tgname | before | tgenabled
+people | kiganto_end_sessions_on_exit | f | O
+auth.users | kiganto_guard_new_user | t | O
+auth.users | kiganto_guard_user_update | t | O
+auth.identities | kiganto_link_person | f | O
+auth.sessions | kiganto_record_sign_in | f | O
+(5 rows)
+```
+
+- **Why the guards are `security definer`:** they read `public.people` (for the linked-account rule) and `settings` (through `test_sign_in_enabled()`). `supabase_auth_admin` cannot read either.
+- **Hardening:** every name in the guards is schema-qualified. EXECUTE is revoked from PUBLIC, anon, authenticated and service_role (see the ACLs above).
+- **Test:** a pgTAP `is_empty` checks that no `auth_hooks` function except the hook is executable by anon, authenticated, service_role or supabase_auth_admin.
+
+## M-1 and L-4: the rules
+
+**Linking trigger** (`link_person_from_identity`, AFTER INSERT OR UPDATE on `auth.identities`).
+- It links only a verified Google identity on an allowed domain, and only to a person who has access and is unlinked (or whose link is dangling).
+- It now returns without linking when the auth user:
+  1. is already linked to a person;
+  2. has another Google identity with a different subject (`provider_id`);
+  3. has a password, or any identity other than this Google identity.
+- Exemption to rule 3: the identity's address is the account's own address on `kigantoglobal.test`, and the test sign-in is on.
+  - `is_test_address()` requires exactly `@kigantoglobal.test` and an `app.environment` of local or staging.
+  - This keeps the e2e fixture working.
+
+**`kiganto_guard_user_update`** (BEFORE UPDATE OF `email`, `email_change`, `encrypted_password`, `raw_app_meta_data` on `auth.users`). It raises errcode 42501 and refuses:
+1. an email change of an account linked to a person. An email change means a new `email`, or a new pending `email_change`.
+2. an email change of a password account, before or after the change.
+   - This is stricter than "moving off `kigantoglobal.test`".
+   - It also refuses a `.test` account taking a colleague's `.test` address, which is the reviewer's route.
+3. turning an account into a password account (a password set, or the `email` provider added) when its address is not a test address.
+
+**`kiganto_guard_new_user`** (BEFORE INSERT on `auth.users`). It raises errcode 42501.
+- **It refuses a password account** unless the address is a test address and the test sign-in is on. A password account is one with provider `email`, with `email` in `providers`, or with a password.
+- **Admin-created and invited accounts:** GoTrue's admin API stores `{"provider": "email", "providers": ["email"]}` for every account it creates with an email (seen live, D3 below). So the guard also stops admin-created and invited accounts on any real domain.
+- **Not affected:** Google sign-ups (provider `google`, no password).
+
+## Commands run and real output
+
+### Database lock
+
+**Lock 1.**
+- `dblock.sh take "P1-T06 builder round 2"` gave `TOKEN=155257-978618317`, and `dblock.sh check` gave `OK`.
+- Released at 16:01:09Z: `released`, then `status` gave `free`.
+
+**Lock 2** (for the run that shows which layer refuses).
+- P1-T03 held it: `status` gave `P1-T03 builder round 2 token=160113-3931697 since 16:01:13Z`.
+- A 30-second retry loop took it: `TOKEN=161141-733213271 at 16:11:41Z`.
+- Before running anything I checked `dblock.sh status` (`P1-T06 builder round 2 token=161141-733213271 since 16:11:41Z`) and `dblock.sh check` (`OK`).
+- Released at 16:16:22Z.
+
+**In both sessions:**
+- every database and stack command ran as `dblock.sh run <token> ...`;
+- the session began with `supabase db reset` from this worktree;
+- it ended with the restore from `admin_panel-p1` (below).
+
+### supabase db reset (this worktree)
+
+```
+Applying migration 20261222125112_00_core_schema.sql...
+Applying migration 20261222133231_01_helpers.sql...
+Applying migration 20261222133534_05_audit.sql...
+Applying migration 20261222150000_13_auth_hook.sql...
+Seeding data from supabase/seed/reference.sql...
+Seeding data from supabase/seed.sql...
+Restarting containers...
+Finished supabase db reset on branch p1-t06.
+```
+
+### supabase test db (full suite, after the reset)
+
+```
+supabase/tests/auth/auth_hook.test.sql ............ ok
+supabase/tests/helpers/00_search_path.test.sql .... ok
+supabase/tests/helpers/01_identity.test.sql ....... ok
+supabase/tests/helpers/02_working_time.test.sql ... ok
+supabase/tests/helpers/qa_p1t02_probes.test.sql ... ok
+supabase/tests/rls/00_rls_guard.test.sql .......... ok
+supabase/tests/schema/00_spec_columns.test.sql .... ok
+supabase/tests/seed/seed_shape.test.sql ........... ok
+supabase/tests/triggers/audit.test.sql ............ ok
+supabase/tests/triggers/qa_p1t05_probes.test.sql .. ok
+Files=10, Tests=2935,  5 wallclock secs ( 0.40 usr  0.06 sys +  0.22 cusr  0.33 csys =  1.01 CPU)
+Result: PASS
+```
+
+The paths are shortened from `/Users/ADMIN/Downloads/admin_panel-p1-t06/...`. There are 0 failures. This includes P1-T02's tests of `current_person_id` and QA's updated `qa_p1t05_probes`.
+
+### New pgTAP tests (`auth_hook.test.sql`, 111 to 172)
+
+**Section 1 additions.**
+- The triggers on `auth.users` are exactly `kiganto_guard_new_user` and `kiganto_guard_user_update`.
+- `person_has_access` and both guards are definer.
+- `current_person_id()` is definer and stable, has `search_path=public, pg_temp`, and is executable by authenticated but not by anon.
+- No `auth_hooks` function except the hook is executable by anon, authenticated, service_role or supabase_auth_admin.
+
+**Section 7, passed `exit_on` (tests 117 to 143).**
+- **Setup:** the company time zone is Asia/Kolkata. Six people: `exit_on` yesterday, today or tomorrow (IST) × status `notice` or `active`.
+- **Checked for each person:**
+  - `person_has_access`;
+  - the hook, for Google and for the email provider: `{}` or the one refusal;
+  - linking;
+  - `current_person_id()`, `me()` and `my_role()` (P1-T02), called as that person;
+  - the `sign_in` audit record.
+- **Sweep (128 to 131):** it ends the sessions and refresh tokens of exactly the two "yesterday" people. It bans nobody. A second sweep returns 0 rows.
+- **`exit_on` moved forward (132 to 135):** `current_person_id()` and `me()` come back, the hook accepts, and the next sign-in is recorded.
+- **HR sets `exit_on` to a passed day (136 to 140):** sessions and refresh tokens are deleted in the same transaction, and the person is not banned. Setting the status to `exited` then bans.
+- **`exit_on` = today** keeps the session.
+- **Time zone (142, 143):** the same `exit_on` keeps access where the company date is earlier (UTC-12). It loses access where the company date is already later (UTC+14).
+
+**Section 8, M-1 and L-4 (tests 144 to 172).**
+- **8a, the reviewer's route.** A `.test` password account cannot:
+  - change its email to a colleague's address;
+  - ask for that change (a pending `email_change`, as `PUT /auth/v1/user` does);
+  - move to a staff address.
+
+  A Google identity for the colleague added to it does not link the colleague, nor another staff person. After that, not even its own address links, because the account has other Google subjects.
+- **8b.** None of these links: an account with a password; an account with another identity; a second Google subject on the same account. Control: an account made by that Google sign-in (no password, one identity) does link.
+- **8c.** The account's own `.test` address does not link when `app.environment = production`. It does link where the test sign-in is on.
+- **8d, the update guard.**
+  - A linked account cannot change its email or ask for a change. An unlinked Google account can.
+  - An account on a real domain cannot get a password or the email provider. A `.test` account can set a password.
+  - A password rehash, and updates to `last_sign_in_at` or `banned_until`, still work.
+- **8e, the insert guard.**
+  - Refused: the email provider on `fixture-corp.test`, `example.com` or `sub.kigantoglobal.test`; a password on a real domain, whatever the provider; `email` in `providers`; the email provider on `.test` in production.
+  - Allowed: the email provider on `.test` where the test sign-in is on; Google on a real domain.
+
+### Mutation check
+
+Each rule was replaced on the live database, `auth_hook.test.sql` was run, and the original was restored.
+
+The script is `scratchpad/p1t06r2/mut.py`. For each mutation it:
+1. applies one `create or replace` with a single text change;
+2. runs `supabase test db supabase/tests/auth/auth_hook.test.sql`;
+3. re-applies the original statement from the migration;
+4. compares `md5(pg_get_functiondef)` or `md5(pg_get_triggerdef)` with the value before.
+
+```
+baseline: PASS  failed=0
+```
+
+| Mutation | Result | Failed | Failing tests | Restored identical |
+|---|---|---|---|---|
+| P1 access rule ignores exit_on | FAIL | 16 | 118, 119, 120, 121, 123, 124 ... | True |
+| P2 access rule off by one (exit_on today loses access) | FAIL | 12 | 118, 119, 120, 121, 122, 123 ... | True |
+| P3 access rule uses the server date, not IST | FAIL | 1 | 143 | True |
+| C1 current_person_id checks status only | FAIL | 5 | 123, 124, 125, 126, 139 | True |
+| H1 hook checks status only | FAIL | 2 | 119, 120 | True |
+| L1 linking checks status only | FAIL | 1 | 121 | True |
+| R1 sign-in record checks status only | FAIL | 2 | 127, 135 | True |
+| S1 sweep takes exited people only | FAIL | 2 | 128, 129 | True |
+| S2 sweep bans a passed exit_on too | FAIL | 1 | 130 | True |
+| T1 exit trigger ignores exit_on changes | FAIL | 2 | 136, 137 | True |
+| T2 exit trigger bans a passed exit_on | FAIL | 1 | 138 | True |
+| M1a linking: no password rule | FAIL | 1 | 150 | True |
+| M1b linking: no other-identity rule | FAIL | 2 | 151, 154 | True |
+| M1c linking: no other-Google-subject rule | FAIL | 2 | 149, 153 | True |
+| M1d linking: exemption without the own-address check | FAIL | 2 | 147, 150 | True |
+| M1e test address ignores the test sign-in switch | FAIL | 2 | 155, 172 | True |
+| U1 update guard: no linked-account rule | FAIL | 2 | 157, 158 | True |
+| U2 update guard: no password-account rule | FAIL | 22 | 144, 145, 146 ... | True |
+| U3 update guard: no new-password-account rule | FAIL | 2 | 160, 161 | True |
+| U4 update guard ignores a pending email change | FAIL | 2 | 145, 158 | True |
+| I1 insert guard off | FAIL | 6 | 165, 166, 167, 168, 169, 172 | True |
+| I2 password account ignores the providers list | FAIL | 2 | 161, 169 | True |
+| I3 password account ignores a password | FAIL | 2 | 160, 168 | True |
+
+```
+after all restores: PASS
+every mutation failed tests and every definition was restored: True
+```
+
+M1b also fails test 154: without the rule, the "other identity" account links Pat first, so the control cannot.
+
+### Stack restart from this worktree (hook and redirect list live)
+
+`supabase stop` and `supabase start -x studio,imgproxy` both exited 0. Auth container settings (no keys):
+
+```
+GOTRUE_HOOK_BEFORE_USER_CREATED_ENABLED=true
+GOTRUE_URI_ALLOW_LIST=http://127.0.0.1:3000/auth/callback,http://127.0.0.1:3000/auth/callback\?**,http://localhost:3000/auth/callback,http://localhost:3000/auth/callback\?**
+GOTRUE_HOOK_BEFORE_USER_CREATED_URI=pg-functions://postgres/auth_hooks/before_user_created
+GOTRUE_PASSWORD_MIN_LENGTH=12
+GOTRUE_EXTERNAL_GOOGLE_ENABLED=false
+GOTRUE_SITE_URL=http://127.0.0.1:3000
+GOTRUE_SECURITY_MANUAL_LINKING_ENABLED=false
+auth health 200
+```
+
+### Live probes
+
+Script: `scratchpad/p1t06r2/live2.mjs`. Local stack and fictional addresses only. No key, token or password is printed.
+
+**Which run each section comes from:**
+- **Run 1** (clean database) stopped at section C, on a bug in my script: an empty `exit_on` offset was cast to int. Sections A and B below are from run 1.
+- **Run 2** (same database, not reset) ran everything. Sections C to E below are from run 2.
+- **Run 2's final cleanup failed.** Its `delete from public.people` of the E fixture hit `audit_log_actor_id_fkey`: the fixture's sign-ins had written `audit_log` rows with it as actor, and `audit_log` is append-only. The `db reset` before e2e removed the leftover probe rows. I changed the e2e for the same reason (see D-4).
+
+**A. D-1, live** (status `notice`, never marked exited):
+
+```
+IST today: 2026-12-22
+A1 sign-up, exit_on = today-3: 403 the hook's refusal; accounts made: 0
+A2 exit_on = today: sign-up 200; linked=true; rpc/me person=true; sessions=2 refresh_tokens=2 banned=f
+A3 the IST midnight passes (exit_on now yesterday, trigger held off, no job yet): rpc/me null; GET /user 200; sessions=2 refresh_tokens=2 banned=f
+A4 sweep (259 ms): rows=lastday:2
+   after: GET /user 403 session_not_found; refresh 400 refresh_token_not_found; sessions=0 refresh_tokens=0 banned=f
+A5 new sign-in: 200; rpc/me null; sign_in audit rows=1
+A6 sweep again: 1 row (the new session ended)
+A7 HR moves exit_on forward: sign-in 200; rpc/me person=true; sign_in audit rows=2
+A8 HR sets exit_on to yesterday (trigger on): update 291 ms; rpc/me null; GET /user 403; sessions=0 refresh_tokens=0 banned=f; all done 529 ms after the update started
+```
+
+**B. D-3, the redirect allow-list.** Each target is sent through `GET /auth/v1/verify?type=magiclink&token=bogus&redirect_to=...`. A refused target goes to site_url.
+
+```
+  ACCEPTED  http://localhost:3000/auth/callback  ->  303 http://localhost:3000/auth/callback
+  ACCEPTED  http://localhost:3000/auth/callback?code=x  ->  303 http://localhost:3000/auth/callback?code=x
+  ACCEPTED  http://localhost:3000/auth/callback?next=%2Fbrands%3Fthread%3D1  ->  303 http://localhost:3000/auth/callback?next=%2Fbrands%3Fthread%3D1
+  ACCEPTED  http://127.0.0.1:3000/auth/callback?code=x  ->  303 http://127.0.0.1:3000/auth/callback?code=x
+  refused   http://localhost:3000/auth/callbacks  ->  303 http://127.0.0.1:3000
+  refused   http://localhost:3000/auth/callbackX  ->  303 http://127.0.0.1:3000
+  refused   http://localhost:3000/auth/callbackX/evil  ->  303 http://127.0.0.1:3000
+  refused   http://localhost:3000/auth/callbackX/../../steal  ->  303 http://127.0.0.1:3000
+  refused   http://localhost:3000/auth/callback/x  ->  303 http://127.0.0.1:3000
+  refused   http://localhost:3000/auth/callback.evil  ->  303 http://127.0.0.1:3000
+  refused   http://localhost:3001/auth/callback?x=1  ->  303 http://127.0.0.1:3000
+  refused   https://localhost:3000/auth/callback?x=1  ->  303 http://127.0.0.1:3000
+  refused   http://evil.example/auth/callback?x=1  ->  303 http://127.0.0.1:3000
+  refused   http://localhost:3000.evil.example/auth/callback?x  ->  303 http://127.0.0.1:3000
+  ACCEPTED  http://127.0.0.1:3000/auth/callbacks  ->  303 http://127.0.0.1:3000/auth/callbacks
+```
+
+The last line comes from the site_url host rule, not from the globs. 127.0.0.1 is site_url's host, so any path passes there; the same path on `localhost` is refused. This is the P1-T23 note the coordinator logged.
+
+**C. M-1, the reviewer's route, live:**
+
+```
+C1 test account made: 200
+C2 PUT /auth/v1/user email -> probe.victim@kigantoglobal.test: 500 unexpected_failure "Error sending email change email"
+C2 PUT /auth/v1/user email -> probe.other@site.example: 500 unexpected_failure "Error sending email change email"
+   db after: email=probe.acct@kigantoglobal.test email_change=(none)
+C3 Google identity for the colleague added to the test account (GoTrue LinkAccount stand-in): colleague linked=false; test account's own person linked=false
+   rpc/me with the test account's token: null
+```
+
+**D. L-4:**
+
+```
+D1 admin API create, kigantoglobal.com: 500 unexpected_failure "Database error creating new user"; accounts: 0
+D2 admin API invite, kigantoglobal.com: 403 unknown the hook's refusal; accounts: 0
+D3 admin API create, kigantoglobal.test: 200
+   admin API delete: 200
+D4 admin API create, kigantoglobal.com, no password, app_metadata says google: 500 unexpected_failure "Database error creating new user"; stored app_metadata=none
+D5 hook accepting everything (mutant), sign-up kigantoglobal.com: 500 unexpected_failure "Database error saving new user"; accounts: 0
+   sign-up site.example: 500 unexpected_failure "Database error saving new user"; accounts: 0
+   hook restored byte-identical: true
+```
+
+The hook stops the invite first, because the address is not in `people`.
+
+**E. Normal Supabase Auth writes as `supabase_auth_admin` still work:**
+
+```
+E1 sign-up 200; linked=true
+E2 sign-in 200; GET /user 200; me person=true; sign_in audit rows=1
+E3 refresh 200; me with the new token person=true
+E4 sign-out 204; refresh after sign-out 400 refresh_token_not_found
+E5 PUT /user (user metadata only) 200
+E6 admin ban 200; sign-in while banned 400 user_banned
+E7 admin unban 200; sign-in 200
+E8 exit (HR marks exited): 195 ms; GET /user 403; sign-in 400 user_banned; sessions=0 refresh_tokens=0 banned=t
+E9 admin delete 200
+```
+
+**Which layer refuses** (lock 2, `scratchpad/p1t06r2/live3.mjs`).
+- GoTrue answers C2, D1, D4 and D5 with generic messages.
+- So I re-ran them on a fresh `db reset` and restart, and read the auth container log (`docker logs --since 5m supabase_auth_kiganto-os`). Only the database error text is printed.
+
+```
+C0 sign-up of the test account: HTTP 200  ""
+C1 PUT /auth/v1/user email -> a colleague's .test address: HTTP 500 unexpected_failure "Error sending email change email"
+C2 PUT /auth/v1/user email -> probe.other@site.example: HTTP 500 unexpected_failure "Error sending email change email"
+   db: email=probe.acct@kigantoglobal.test email_change=(none)
+C3 control: PUT /auth/v1/user with user metadata only: HTTP 200  ""
+D1 admin API create, probe.admin@kigantoglobal.com with a password: HTTP 500 unexpected_failure "Database error creating new user"
+   accounts: 0
+D2 admin API create, probe.admin2@kigantoglobal.com, no password: HTTP 500 unexpected_failure "Database error creating new user"
+   accounts: 0
+D3 control: admin API create, probe.admin@kigantoglobal.test: HTTP 200  ""
+   stored app_metadata of the control: {"provider": "email", "providers": ["email"]}
+D4 hook made to accept everything; sign-up probe.signup@kigantoglobal.com: HTTP 500 unexpected_failure "Database error saving new user"
+   accounts: 0
+D5 same, sign-up probe.signup2@kigantoglobal.test (control): HTTP 200  ""
+   accounts: 1
+   hook restored byte-identical: true
+cleanup: probe accounts left=0; probe people left=0
+```
+
+The auth log shows the five refusals. The script's own log reader missed them, because GoTrue logs to stderr; I read the log again with `2>&1`.
+
+```
+/user | Database error updating user for email change: ERROR: Kiganto OS: the email address of a password account cannot be changed. (SQLSTATE 42501)
+/user | Database error updating user for email change: ERROR: Kiganto OS: the email address of a password account cannot be changed. (SQLSTATE 42501)
+/admin/users | failed to close prepared statement: ERROR: current transaction is aborted, commands ignored until end of transaction block (SQLSTATE 25P02): ERROR: Kiganto OS: a password account is allowed only for a test address where the test sign-in is on. (SQLSTATE 42501)
+/admin/users | failed to close prepared statement: ERROR: current transaction is aborted, commands ignored until end of transaction block (SQLSTATE 25P02): ERROR: Kiganto OS: a password account is allowed only for a test address where the test sign-in is on. (SQLSTATE 42501)
+/signup | failed to close prepared statement: ERROR: current transaction is aborted, commands ignored until end of transaction block (SQLSTATE 25P02): ERROR: Kiganto OS: a password account is allowed only for a test address where the test sign-in is on. (SQLSTATE 42501)
+```
+
+So the update guard stops email changes through `PUT /auth/v1/user`, and the insert guard stops both the admin create path and the GoTrue sign-up path.
+
+### e2e
+
+CI mode: `CI=1`, then `pnpm e2e` in `web/`, which runs `next build` then `next start`. It ran after a fresh `db reset`.
+
+```
+Running 28 tests using 2 workers
+  ...
+  -  10 [chromium] › e2e\f1-sign-in.spec.ts:143:3 › the test sign-in › is a 404 page where it is switched off
+  ...
+  ✓  14 [chromium] › e2e\f1-sign-in.spec.ts:311:3 › the local database guard of this file › accepts a plain local URL (2ms)
+  ✓  15 [chromium] › e2e\f1-sign-in.spec.ts:318:3 › the local database guard of this file › refuses any query string or fragment (2ms)
+  ✓  16 [chromium] › e2e\f1-sign-in.spec.ts:331:3 › the local database guard of this file › refuses other hosts, schemes and connection strings (3ms)
+  ✓  17 [chromium] › e2e\f1-sign-in.spec.ts:345:3 › the local database guard of this file › refuses when PGHOST, PGHOSTADDR or PGSERVICE is set (3ms)
+  ✓  18 [chromium] › e2e\f1-sign-in.spec.ts:363:3 › an exited person › loses access within one minute (2.0s)
+  ✓  19 [chromium] › e2e\f1-sign-in.spec.ts:472:3 › a person whose exit_on has passed › loses access after the last working day and gets it back when exit_on moves (3.3s)
+  ...
+  1 skipped
+  27 passed (22.5s)
+```
+
+The skipped test is the switched-off 404 test, because CI runs with the switch on (as in round 1).
+
+### D-4: `supabase test db` after e2e, with NO reset
+
+```
+e2e fixture people left=0; e2e fixture accounts left=0; test accounts made by e2e=1; people total=14; linked people=0
+...
+supabase/tests/helpers/01_identity.test.sql ....... ok
+...
+Files=10, Tests=2935,  5 wallclock secs ( 0.37 usr  0.05 sys +  0.24 cusr  0.30 csys =  0.96 CPU)
+Result: PASS
+```
+
+- **New fixture ids:** `e2e06000-0000-4000-8000-000000000001` to `...003`. `grep -rn e2e06000` finds none in any worktree's `supabase/tests`.
+- **Fixture removal.** Each fixture test removes its people and auth rows in `afterEach`, with `delete from public.people where id = ...; delete from auth.users where lower(email) = ...`. This runs only through the local psql that the L-3 guard protects.
+  - **G-17 note:** this is a `delete from public.people` of fixture rows on the local database, as the coordinator asked for D-4. My live probes did the same for their own fixture rows.
+- **Why the e2e signs in before linking.** `audit_log` is append-only and has a foreign key `actor_id -> people`. A fixture person who signed in while linked can therefore never be deleted. So:
+  - the e2e signs in **before** adding the Google identity that links the person;
+  - it checks the "exit_on moved forward" case with the session that is still open.
+
+  As a result, no `sign_in` row names a fixture. The `audit_log` rows that have the fixture as `record_id` (the HR updates and the delete) stay; that column has no foreign key.
+- **The one remaining account** (`test accounts made by e2e=1`) is the round 1 test sign-in account `asha.test@kigantoglobal.test`. No pgTAP file uses it.
+
+### Stack restore (after each lock session)
+
+From `C:\Users\ADMIN\Downloads\admin_panel-p1` (HEAD `c64db77`) I ran `supabase stop`, `supabase start`, then `supabase db reset`:
+
+```
+Applying migration 20261222125112_00_core_schema.sql...
+Applying migration 20261222133231_01_helpers.sql...
+Applying migration 20261222133534_05_audit.sql...
+Finished supabase db reset on branch p1-foundation.
+auth health 200
+released
+```
+
+### Web gates
+
+Run in `web/` of this worktree, with its own `node_modules` from `pnpm install --offline --frozen-lockfile`.
+
+```
+pnpm lint: exit 0
+pnpm format:check: exit 0      (All matched files use Prettier code style!)
+pnpm typecheck: exit 0
+pnpm test: exit 0              (Test Files  20 passed (20); Tests  393 passed (393))
+pnpm build: exit 0             (✓ Compiled successfully; └ ○ /login/test)
+```
+
+### Spec check and config parse
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+$ git status --short
+ M supabase/config.jsonc
+ M supabase/migrations/20261222150000_13_auth_hook.sql
+ M supabase/tests/auth/auth_hook.test.sql
+ M web/e2e/f1-sign-in.spec.ts
+$ python -I jsonc_check.py supabase/config.jsonc   (after the comment edit)
+redirects: ['http://127.0.0.1:3000/auth/callback', 'http://127.0.0.1:3000/auth/callback\\?**', 'http://localhost:3000/auth/callback', 'http://localhost:3000/auth/callback\\?**']
+```
+
+## D-2: why the fix is in the proxy, and the patch (needs approval)
+
+The Next.js docs bundled with the app (`web/node_modules/next/dist/docs/app/api-reference/file-conventions/loading.md`, "Status codes") say:
+
+> With Cache Components, an interrupt can preserve its status when it runs during prerendering, before the response begins. A request-time check inside the page runs after the shell is sent, even when the shell is empty and the route sets `instant = false`, so the status remains `200`.
+
+> For a `404`, you can check the slug in Proxy, then rewrite it to a not-found route or return a `404` response.
+
+I tested this in a scratch copy of `web/` (`scratchpad/p1t06r2/d2/web`).
+- It has its own `pnpm install --offline` and holds the worktree's files plus the change. The worktree's `web/` is untouched.
+- `d2run.mjs` starts `next start` with the given setting and fetches the paths.
+
+**1. The suggested page-only fix does not work.** The test page had `export const instant = false`, no Suspense, `await connection()`, then the check and `notFound()`. It was built with the switch on:
+
+```
+[A page-only, built on] runtime KIGANTO_TEST_SIGN_IN=unset
+  GET /login/test -> 200; form in body: false; ...
+[A page-only, built on] runtime KIGANTO_TEST_SIGN_IN=on
+  GET /login/test -> 200; form in body: true; ...
+```
+
+**2. A proxy rewrite to an unmatched path does not work here either.** The proxy runs again for the rewritten path and sends the signed-out visitor to `/login?next=%2F_kiganto%2Fnot-found` (307).
+
+**3. The proxy answering 404 directly works.** The patched app was built with the switch on, then run with the switch unset, in Vercel production, and on. It was then built with the switch off:
+
+```
+[patched, built on] runtime KIGANTO_TEST_SIGN_IN=unset
+  GET /login/test -> 404; form in body: false; plain 404 body: true; cache-control: private, no-store
+  GET /login/test/x -> 404; form in body: false; plain 404 body: true; cache-control: private, no-store
+  GET /login/test?next=%2Finbox -> 404; form in body: false; plain 404 body: true; cache-control: private, no-store
+  GET /login -> 200; form in body: false; ...
+[patched, built on] runtime KIGANTO_TEST_SIGN_IN=prod      (on, with VERCEL_ENV=production)
+  GET /login/test -> 404; form in body: false; plain 404 body: true; cache-control: private, no-store
+[patched, built on] runtime KIGANTO_TEST_SIGN_IN=on
+  GET /login/test -> 200; form in body: true; ...
+build with switch off: exit 0   (└ ○ /login/test)
+[patched, built off] runtime KIGANTO_TEST_SIGN_IN=unset
+  GET /login/test -> 404; form in body: false; plain 404 body: true; cache-control: private, no-store
+[patched, built off] runtime KIGANTO_TEST_SIGN_IN=on
+  GET /login/test -> 404; form in body: false; ...   (the build-time gate, kept)
+```
+
+Also seen: `/login/%74est` gives 404 and `/LOGIN/TEST` gives 307 to `/login`. Next.js routes neither to the page, so the proxy needs no decoding.
+
+**4. Tests and gates in the scratch copy.**
+- Two existing unit tests read `spec/schema.json` and `supabase/migrations`, so I copied those in.
+- `pnpm lint`, `format:check` and `typecheck` exit 0.
+- `pnpm test`: `Test Files 20 passed (20); Tests 411 passed (411)`, which is 393 plus 18 new.
+- Mutations of the patch:
+  - proxy check removed: 3 tests fail;
+  - check inverted: 4 fail;
+  - `isTestSignInPath` matching the exact path only: 5 fail;
+  - restored: 147 of 147 pass in the two files.
+
+**Files.**
+- **Outside my write paths:** `web/src/lib/supabase/proxy.ts` and `web/src/lib/supabase/proxy.test.ts`. The coordinator listed `proxy.ts` as not mine.
+- **Inside my write paths:** `routes.ts`, `routes.test.ts`, and the comment in `(auth)/login/test/page.tsx`. They only make sense with the proxy change, so I have applied **none** of the patch.
+- `git apply --check` of the patch on this worktree passes.
+- The patch is in Appendix A. It is also at `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\p1t06r2\D-2-proxy-404.patch`.
+- The e2e "is a 404 page where it is switched off" stays skipped in CI, where the switch is on. The proxy unit tests cover the run-time case.
+
+## Decisions and known limits (for the coordinator)
+
+1. **Sweep decision (kept, as instructed).** This covers a passed `exit_on` with a status other than `exited`.
+   - Sessions and refresh tokens are ended by the sweep, or at once by the exit trigger when HR sets `exit_on` to a passed day.
+   - There is **no ban**. Moving `exit_on` forward restores access with nothing to undo (A7, pgTAP 132 to 135).
+   - Only `employment_status = 'exited'` bans.
+2. **Known gap: an existing account can still get a session after `exit_on` passes.** The before-user-created hook runs only when an account is created. So a linked person whose `exit_on` has passed still gets a session from a new sign-in (A5: 200).
+   - **That session reaches nothing:** `current_person_id()` and `me()` are null at once (A3, A5), no `sign_in` audit row is written, and the next sweep ends it (A6).
+   - **Between the IST midnight and the next sweep,** that person's existing tokens are valid at the Auth level but resolve to no person. The sweep frequency is set by P1-T12's cron.
+   - **Refusing the token itself** needs a Custom Access Token hook: a second auth hook that runs on every token issue and refresh. That is a coordinator or architect decision, and I did not add it.
+3. **The update guard is stricter than asked.** It refuses any email change of a password account, not only a move off `kigantoglobal.test`, so the `.test` replay fails too. It also stops an account on a real domain from becoming a password account.
+4. **The insert guard refuses admin-created and invited accounts on real domains,** because GoTrue stores provider `email` for them (see D3's stored `app_metadata`). A future task that provisions staff through the admin API or by invites must change the guard.
+5. **A Google Workspace rename fails closed.** If it makes GoTrue update a linked user's email, rule 1 refuses the update, and that person's sign-in errors until HR or IT fix the record. This is for a later task.
+6. **Smaller changes:** the exit trigger now also fires on changes to `exit_on`, and `me()` resolves the person only through `current_person_id()`.
+7. **`current_person_id()` keeps `search_path = public, pg_temp`** (its P1-T02 contract) instead of this migration's `pg_catalog, pg_temp` rule. Every name in it is qualified, and the file header notes the exception.
+
+## Anything outside the write paths that is needed
+
+- **D-2:** `web/src/lib/supabase/proxy.ts` and `web/src/lib/supabase/proxy.test.ts` (Appendix A). Not applied: please approve or route.
+- Nothing else. I did not edit LOG.md or BUILD_PLAN.md.
+
+## Scratch files (not in the repository)
+
+All are under `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\p1t06r2\`:
+- mutations: `mut.py`, `mut1.out`;
+- live probes: `live2.mjs`, `live1-aborted.out`, `live2.out`, `live3.mjs`, `live3.out`, `authlog.raw`;
+- runs: `e2e1.log`, `test1.log`, `test2-after-e2e.log`, `catalog.out`;
+- D-2: `d2run.mjs`, `d2-*.out`, `D-2-proxy-404.patch`.
+
+A scan of the probe, mutation, e2e and test outputs for key patterns (`postgres:postgres`, `sb_secret`, `eyJ`) found none.
+
+## Appendix A: D-2 patch (not applied)
+
+<details>
+<summary>D-2-proxy-404.patch</summary>
+
+```diff
+diff --git a/web/src/lib/supabase/proxy.ts b/web/src/lib/supabase/proxy.ts
+index 1a1d3ef..a3ba416 100644
+--- a/web/src/lib/supabase/proxy.ts
++++ b/web/src/lib/supabase/proxy.ts
+@@ -3,7 +3,8 @@ import { NextResponse, type NextRequest } from "next/server";
+ import { authCookieOptions, isHttpsRequest } from "./cookies";
+ import { describeMissingEnv, getSupabaseEnv } from "./env";
+ import { NO_STORE } from "./redirect";
+-import { decideRoute, isAuthPath } from "./routes";
++import { testSignInEnabled } from "@/app/(auth)/login/test/gate";
++import { decideRoute, isAuthPath, isTestSignInPath } from "./routes";
+ 
+ let warnedNotConfigured = false;
+ 
+@@ -18,6 +19,11 @@ let warnedNotConfigured = false;
+  * sign-out (403) changes no cookie and nothing here can remove the PKCE
+  * verifier on the way back from Google.
+  *
++ * Where the staging-only test sign-in is off at run time, /login/test is a
++ * 404 from here. The page checks too, but with Cache Components its
++ * request-time check runs after the shell is sent, so the status would stay
++ * 200 (node_modules/next/dist/docs/.../loading.md, "Status codes").
++ *
+  * This is a convenience redirect: pages still read as the person and RLS
+  * decides what they see (CLAUDE.md G-04).
+  */
+@@ -34,6 +40,16 @@ export async function updateSession(
+       `[auth] ${describeMissingEnv(env.missing)} Until then every visitor is treated as signed out.`,
+     );
+   }
++  if (isTestSignInPath(request.nextUrl.pathname) && !testSignInEnabled()) {
++    return new NextResponse("404: This page could not be found.", {
++      status: 404,
++      headers: {
++        "Cache-Control": NO_STORE,
++        "Content-Type": "text/plain; charset=utf-8",
++        "X-Robots-Tag": "noindex",
++      },
++    });
++  }
+   if (isAuthPath(request.nextUrl.pathname)) return response;
+ 
+   if (env.configured) {
+diff --git a/web/src/lib/supabase/proxy.test.ts b/web/src/lib/supabase/proxy.test.ts
+index cd51843..f331b27 100644
+--- a/web/src/lib/supabase/proxy.test.ts
++++ b/web/src/lib/supabase/proxy.test.ts
+@@ -100,6 +100,57 @@ describe("updateSession when the settings are missing", () => {
+   });
+ });
+ 
++describe("updateSession and the test sign-in (/login/test)", () => {
++  // The page checks the setting too, but with Cache Components its
++  // request-time check runs after the shell, and a 200, have been sent. The
++  // proxy answers first.
++  it.each([
++    ["unset", undefined, undefined],
++    ["off", "off", undefined],
++    ["on in Vercel production", "on", "production"],
++  ])(
++    "is a 404 before the page starts when the setting is %s",
++    async (_label, setting, vercelEnv) => {
++      vi.stubEnv("KIGANTO_TEST_SIGN_IN", setting);
++      vi.stubEnv("VERCEL_ENV", vercelEnv);
++      const updateSession = await loadUpdateSession();
++      for (const path of [
++        "/login/test",
++        "/login/test?next=%2Finbox",
++        "/login/test/anything",
++      ]) {
++        const response = await updateSession(request(path));
++        expect(response.status).toBe(404);
++        expect(response.headers.get("x-middleware-next")).toBeNull();
++        expect(response.headers.get("x-middleware-rewrite")).toBeNull();
++        expect(response.headers.get("cache-control")).toBe("private, no-store");
++        expect(await response.text()).not.toMatch(/test sign-in|password/i);
++      }
++      const post = await updateSession(request("/login/test", "POST"));
++      expect(post.status).toBe(404);
++    },
++  );
++
++  it("lets /login/test through where it is on", async () => {
++    vi.stubEnv("KIGANTO_TEST_SIGN_IN", "on");
++    vi.stubEnv("VERCEL_ENV", "preview");
++    const updateSession = await loadUpdateSession();
++    const response = await updateSession(request("/login/test"));
++    expect(response.status).toBe(200);
++    expect(response.headers.get("x-middleware-next")).toBe("1");
++  });
++
++  it.each(["/login", "/login/tests", "/auth/callback?code=abc"])(
++    "leaves %s alone where it is off",
++    async (path) => {
++      vi.stubEnv("KIGANTO_TEST_SIGN_IN", undefined);
++      const updateSession = await loadUpdateSession();
++      const response = await updateSession(request(path));
++      expect(response.headers.get("x-middleware-next")).toBe("1");
++    },
++  );
++});
++
+ describe("updateSession cookie flags", () => {
+   // A session cookie that holds JSON but no session, encoded the way
+   // @supabase/ssr writes it: getClaims clears it without calling Supabase,
+diff --git a/web/src/lib/supabase/routes.ts b/web/src/lib/supabase/routes.ts
+index db8438b..1836571 100644
+--- a/web/src/lib/supabase/routes.ts
++++ b/web/src/lib/supabase/routes.ts
+@@ -10,6 +10,8 @@ export const HOME_PATH = "/";
+ export const LOGIN_PATH = "/login";
+ export const CALLBACK_PATH = "/auth/callback";
+ export const SIGNOUT_PATH = "/auth/signout";
++/** The staging-only test sign-in page, app/(auth)/login/test. */
++export const TEST_SIGN_IN_PATH = "/login/test";
+ 
+ /**
+  * Error codes /login understands. Text from the URL is never shown as is.
+@@ -64,6 +66,17 @@ export function isAuthPath(pathname: string): boolean {
+   );
+ }
+ 
++/**
++ * The test sign-in page and anything below it. Where the test sign-in is off,
++ * the proxy answers these with a 404 before the page starts streaming.
++ */
++export function isTestSignInPath(pathname: string): boolean {
++  return (
++    pathname === TEST_SIGN_IN_PATH ||
++    pathname.startsWith(`${TEST_SIGN_IN_PATH}/`)
++  );
++}
++
+ /** Paths anyone may open without a session. Everything else needs one. */
+ export function isPublicPath(pathname: string): boolean {
+   return (
+diff --git a/web/src/lib/supabase/routes.test.ts b/web/src/lib/supabase/routes.test.ts
+index 8e3f2b9..28b89cf 100644
+--- a/web/src/lib/supabase/routes.test.ts
++++ b/web/src/lib/supabase/routes.test.ts
+@@ -3,6 +3,7 @@ import {
+   callbackUrl,
+   decideRoute,
+   isPublicPath,
++  isTestSignInPath,
+   loginPath,
+   parseLoginError,
+   safeNextPath,
+@@ -54,6 +55,30 @@ describe("isPublicPath", () => {
+   });
+ });
+ 
++describe("isTestSignInPath", () => {
++  it.each(["/login/test", "/login/test/", "/login/test/anything"])(
++    "is true for %s",
++    (pathname) => {
++      expect(isTestSignInPath(pathname)).toBe(true);
++    },
++  );
++
++  // Next.js routes match the path as sent: /login/%74est and /LOGIN/TEST are
++  // not the test sign-in page (they are a 404 and a sign-in redirect).
++  it.each([
++    "/login",
++    "/login/",
++    "/login/tests",
++    "/login/testx",
++    "/login/%74est",
++    "/LOGIN/TEST",
++    "/auth/login/test",
++    "/brands/login/test",
++  ])("is false for %s", (pathname) => {
++    expect(isTestSignInPath(pathname)).toBe(false);
++  });
++});
++
+ describe("safeNextPath", () => {
+   it.each([
+     [
+diff --git a/web/src/app/(auth)/login/test/page.tsx b/web/src/app/(auth)/login/test/page.tsx
+index bd182f1..3d0dfe7 100644
+--- a/web/src/app/(auth)/login/test/page.tsx
++++ b/web/src/app/(auth)/login/test/page.tsx
+@@ -14,13 +14,18 @@ export const metadata: Metadata = {
+  * /login/test: the staging-only test sign-in for e2e (see gate.ts). Where it
+  * is off, this is a 404 page with no form.
+  *
+- * Checked twice here and once more in the Server Action:
++ * Checked in four places:
++ *  - for each request, in the proxy (lib/supabase/proxy.ts): where the
++ *    setting is off at run time, the answer is a plain 404 before the page
++ *    starts. The page cannot do this itself: with Next.js Cache Components a
++ *    request-time check in the page runs after the shell, and a 200 status,
++ *    have been sent;
+  *  - when the page is prerendered at build time: a build made without the
+  *    setting holds only the 404 page, with a real 404 status;
+  *  - for each request (TestSignIn below): a build moved to an environment
+- *    where the setting is off shows the 404 page and no form. The status is
+- *    200 then, because the page shell has already been sent (Next.js Cache
+- *    Components); nothing about the test sign-in is in that shell.
++ *    where the setting is off shows the 404 page and no form, should the
++ *    proxy ever be bypassed;
++ *  - in the Server Action.
+  */
+ export default function TestSignInPage() {
+   if (!testSignInEnabled()) notFound();
+```
+
+</details>

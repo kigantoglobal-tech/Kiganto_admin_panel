@@ -228,3 +228,167 @@ None.
    - service_role keeps MAINTAIN and DELETE in public, and UPDATE on sequences;
    - authenticated keeps USAGE on `ad_metrics_daily_id_seq`. Nothing outside the sync jobs needs it, but nextval cannot reset the sequence.
 5. **Extra tightening in `check_insert()`:** the owner's trigger path now refuses any action other than insert, update, delete and truncate. It cannot break current code: the audit triggers write only those, and `record_sign_in` goes through the event branch. If you want this row's scope only, drop that condition.
+
+---
+
+# P1-T05b build report, round 1b
+
+The coordinator's decisions on round 1 (committed as `c4021a0`):
+- items 1, 2, 4 and 5 accepted as built, and no global default-privilege revoke;
+- stamping inside definer functions accepted;
+- the trigger-path tightening kept;
+- **new:** for signed-in callers, `created_at` and `updated_at` must be trustworthy too.
+
+Round 1b does only that last part. The round 1 sections above are unchanged, except that their test numbers refer to the round 1 file (58 assertions). The file now has 55 assertions, numbered as below.
+
+## Changed files (round 1b)
+
+| File | What |
+|---|---|
+| `supabase/migrations/20261222173754_05b_hardening.sql` | Edited in place, since it is not merged yet (as P1-T03 did). Only the header line for item 3 and section 3 changed. Same trigger (`_stamp_actor`), same function names. Nothing renamed. |
+| `supabase/tests/triggers/audit_hardening.test.sql` | Section 3 rewritten with the times added. Plan 58 → 55. |
+| `orchestration/reports/P1-T05b-build.md` | This section. |
+| `web/src/types/database.ts` | Unchanged: a fresh generation is byte-identical. |
+
+## What was done (round 1b)
+
+All four columns are handled in the same `_stamp_actor` trigger, which still fires first among the BEFORE ROW triggers, for the same callers as round 1. That means `current_user` authenticated, or the session's role setting authenticated, which covers definer RPCs a signed-in person calls. postgres and service_role keep the values they supply.
+
+| | created_by | created_at | updated_by | updated_at |
+|---|---|---|---|---|
+| INSERT | `current_person_id()` | `now()` | `current_person_id()` | `now()` |
+| UPDATE, something else changed | old value | old value | `current_person_id()` | `now()` |
+| UPDATE, nothing else changed | old value | old value | old value | old value |
+
+- **No-op rule:** the same rule as round 1's `updated_by`. All four columns are first set back to their old values, then `to_jsonb(new) <> to_jsonb(old)` decides; this is the audit trigger's own test. So a no-op update, or an update that only forges these columns, changes nothing and writes no audit row.
+- **Which time:** `now()` is the transaction start time, the same value the column defaults use.
+- **Coverage:**
+  - `audit.stamp_columns()` now returns those of `created_at, created_by, updated_at, updated_by` that a table has, in name order. Those are the trigger arguments, and the function sets only the columns named.
+  - `audit.attach_stamp_all()` attaches to every public table with any of the four. Today that is the same 99 tables, and each has all four; the other 14 tables have none of them.
+  - `audit.attach_all()` still calls `attach_stamp_all()`, so a later migration ending with `select audit.attach_all();` stays covered.
+- The migration's comment now records that definer RPCs do not set these columns themselves, per your decision 2.
+
+## Check of the seed and existing tests (signed-in writes that set created_at or updated_at on purpose)
+
+```
+grep -n -i "created_at\|updated_at" supabase/tests (minus the generated schema test), supabase/seed.sql,
+supabase/seed/reference.sql, web/e2e, web/src (minus types), supabase/functions
+```
+
+**None found.** The hits are all of these kinds:
+- inserts into `auth.users`, `auth.identities`, `auth.sessions` and `auth.refresh_tokens`, made as postgres in `supabase/tests/auth/auth_hook.test.sql` (lines 46, 60, 69, 80, 81, 577, 587, 705) and in the e2e fixture (`web/e2e/f1-sign-in.spec.ts:307`). Those tables have no stamp trigger, and postgres is never stamped.
+- the column-grant pin in `supabase/tests/rls/01_grants.test.sql:121-122`;
+- `health_updated_at` in `seed.sql:100`, a different column, loaded by postgres.
+
+The seed runs as postgres, so it is never stamped anyway.
+
+I also did a read-only check of P1-T04's worktree (`admin_panel-p1-t04`, `a0347f5`), for the combined run at the second merge. Its tests set no `created_at` or `updated_at` as a signed-in user. They do set **`created_by`**, which round 1's stamp already affects, so this is not new in round 1b:
+- `supabase/tests/rls/23_platform.test.sql:234`, "imports insert in HR's name: only HR", inserts `created_by = HR` as each of the 14 users. It expects 42501 from everyone but HR, because `imports_insert` checks `created_by = current_person_id()`.
+- With the stamp, `created_by` becomes the caller before RLS checks the row. So Portal Admin, AM, TL and Sales Ops will get `1` instead of `42501`, and the row is stored in their own name, not HR's.
+- The expectation becomes the same as the own-name insert on line 231: `42501 42501 42501 42501 42501 42501 1 1 1 42501 1 42501 42501 1`. That is the intended outcome, since nobody can file an import in someone else's name any more.
+- It is the only P1-T04 policy that reads any of the four columns (`imports_select/insert/update`, `03_rls_platform.sql:50-57`).
+- One line for whoever does the combined run; I did not touch that branch.
+
+## Commands run and real output (round 1b)
+
+Lock token `180847-73307529`, held 18:08:47Z to 18:11:36Z. Every database command went through `dblock.sh run`. Both resets ran from this worktree. Raw files are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\p1t05b\r1b_*`.
+
+### Control: the new test file against round 1 code
+
+The migration file was set to `git show c4021a0:` (the script printed `control migration = round 1 (c4021a0): identical`), then reset (18:08:53Z to 18:10:13Z, ending `Finished supabase db reset on branch p1-t05b.`), then:
+
+```
+supabase test db supabase/tests/triggers/audit_hardening.test.sql
+# Failed test 25: "every such table has _stamp_actor with all its stamped columns as arguments (created_at, created_by, updated_at, updated_by)"
+#         have: {access_grants,access_requests,...,work_sheet_rows,work_sheets}      (all 99: round 1 passes only created_by, updated_by)
+#         want: {}
+# Failed test 30: "authenticated insert: authors are the caller and times are now, whatever was sent"
+#         have: am forged / am forged
+#         want: am now / am now
+# Failed test 31: "authenticated update: created_by and created_at never change; updated_by is the caller and updated_at now"
+#         have: hr forged / am forged
+#         want: hr past-c / am now
+# Failed test 32: "the audit row's after image holds the stamped values"
+#         have: hr forged / am forged
+#         want: hr past-c / am now
+# Failed test 33: "a no-op or forge-only update keeps all four (updated_by and updated_at move only on a real change)"
+#         have: hr forged / founder forged
+#         want: hr past-c / hr past-u
+# Failed test 34: "a no-op or forge-only update by authenticated writes no audit row"
+#         have: 585
+#         want: 584
+# Failed test 35: "authenticated upsert: creation columns kept, updated_by the caller, updated_at now"
+#         have: hr forged / founder forged
+#         want: hr past-c / founder now
+# Failed test 36: "a definer function called by authenticated: the caller and now, not the values the function wrote"
+#         have: hr forged / am forged
+#         want: hr past-c / am now
+# Failed test 40: "people insert by HR: HR and now, not the forged Founder and 2001"
+#         have: hr forged / hr forged
+#         want: hr now / hr now
+  Failed tests:  25, 30-36, 40
+Files=1, Tests=55
+Result: FAIL
+```
+
+How to read the values: `hr`, `am` and `founder` are the seeded HR, Account Manager and Founder. `past-c` and `past-u` are the 2030 times postgres wrote, `forged` is the 2001 time a caller sent, and `now` is the transaction time.
+
+The remaining assertions passed on round 1 code as well, as they should:
+- section 3's structure and order pins (24, 26–28);
+- postgres and service_role keep supplied values (29, 37, 38, 39);
+- every other section (1–23, 41–55).
+
+### After: round 1b migration restored and reset (18:10:20Z to 18:11:07Z)
+
+```
+Applying migration 20261222173754_05b_hardening.sql...
+Finished supabase db reset on branch p1-t05b.
+
+supabase test db
+.../auth/auth_hook.test.sql ............ ok
+.../helpers/00_search_path.test.sql .... ok
+.../helpers/01_identity.test.sql ....... ok
+.../helpers/02_working_time.test.sql ... ok
+.../helpers/qa_p1t02_probes.test.sql ... ok
+.../rls/00_rls_guard.test.sql .......... ok
+.../rls/01_grants.test.sql ............. ok
+.../rls/02_policy_shape.test.sql ....... ok
+.../rls/10_org.test.sql ................ ok
+.../rls/11_clients.test.sql ............ ok
+.../rls/12_catalogue.test.sql .......... ok
+.../rls/13_sales.test.sql .............. ok
+.../rls/14_billing.test.sql ............ ok
+.../schema/00_spec_columns.test.sql .... ok
+.../seed/seed_shape.test.sql ........... ok
+.../triggers/audit.test.sql ............ ok
+.../triggers/audit_hardening.test.sql .. ok
+.../triggers/qa_p1t05_probes.test.sql .. ok
+Files=18, Tests=3294, 15 wallclock secs
+Result: PASS
+
+supabase test db supabase/tests/triggers/audit_hardening.test.sql
+All tests successful.
+Files=1, Tests=55
+Result: PASS
+
+supabase gen types typescript --local  ->  types IDENTICAL (web/src/types/database.ts not rewritten)
+python spec/spec.py  ->  ok: 113 tables, 1560 columns, ... 2476 schema tests; git status shows only the migration and the test file
+```
+
+That is 3239 existing assertions plus 55 new ones, all passing. No web file changed, so web lint, typecheck, unit tests and e2e were not run, for the same reasons as in round 1.
+
+## Acceptance (round 1b)
+
+| Coordinator's rule | Evidence |
+|---|---|
+| Insert: `created_at = now()`, and `updated_at = now()` where it exists | Test 30 (`am now / am now`); test 40 (people, `hr now / hr now`). |
+| Update: `created_at` kept; `updated_at = now()` only when something else changed, with the same no-op rule as `updated_by` | Tests 31, 35, 36 (`hr past-c / … now`); tests 33 and 34 (no-op and forge-only: all four unchanged, no audit row). |
+| postgres and service_role keep the values they supply | Tests 29, 37, 38, 39. |
+| Same `_stamp_actor` trigger, still first; in `audit.attach_all()` | Tests 25 to 28; `attach_all()` calls `attach_stamp_all()`. |
+| Tests with a control (fail before, pass after) | Control above: 25, 30–36 and 40 fail on `c4021a0`; all 55 pass after. |
+| Seed and existing tests checked for signed-in writes of these columns | None found (above), plus the P1-T04 `created_by` note. |
+| Rename nothing | Trigger, functions and test file keep their names. |
+
+## TODO(Q-xx) defaults used
+
+None.

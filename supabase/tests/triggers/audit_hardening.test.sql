@@ -2,7 +2,8 @@
 -- One section per item of the task:
 --   1. service_role has no TRIGGER, REFERENCES or TRUNCATE in public (now and on tables created later);
 --   2. audit_log event rows carry no before or after image (42501), and the triggers still log everything;
---   3. created_by and updated_by are stamped from current_person_id() for authenticated callers;
+--   3. created_by and updated_by (current_person_id()), created_at and updated_at (now()) are stamped for
+--      authenticated callers;
 --   4. authenticated has no UPDATE (setval) on sequences in public (now and later);
 --   5. no auth_hooks function is executable by PUBLIC (pinned list);
 --   6. supabase_admin's default privileges cannot be changed by the migration role (01_grants guards).
@@ -10,7 +11,7 @@
 -- Sign-in is simulated with request.jwt.claims. Objects added by the migration are looked up through the
 -- catalog (not cast with ::regprocedure), so this file runs, and fails, against the code before it.
 begin;
-select plan(58);
+select plan(55);
 
 update public.people set auth_user_id = id where id::text like 'a0000000-0000-4000-8000-0000000000%';
 create function pg_temp.sign_in(p uuid) returns void language sql as $$
@@ -154,21 +155,24 @@ select is(
   'the audit triggers still log insert, update, delete and truncate (postgres, service_role, authenticated)');
 
 -- =====================================================================================================
--- 3. created_by and updated_by stamped for authenticated callers
+-- 3. created_by, created_at, updated_by, updated_at stamped for authenticated callers
 -- =====================================================================================================
--- Structure: every public table with either column has _stamp_actor, BEFORE INSERT OR UPDATE FOR EACH
--- ROW (tgtype 23 = row 1 + before 2 + insert 4 + update 16), enabled, calling audit.stamp_actor with the
--- table's actor columns in name order. A table added later fails here until audit.attach_all() runs.
+-- Structure: every public table with any of the four columns has _stamp_actor, BEFORE INSERT OR UPDATE
+-- FOR EACH ROW (tgtype 23 = row 1 + before 2 + insert 4 + update 16), enabled, calling audit.stamp_actor
+-- with the table's stamped columns in name order. A table added later fails here until audit.attach_all()
+-- runs.
 create temp view t05b_actor_tables as
   select c.oid, c.relname::text as t,
          (select string_agg(a.attname::text || '\000', '' order by a.attname) from pg_attribute a
           where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
-            and a.attname in ('created_by', 'updated_by')) as args
+            and a.attname in ('created_at', 'created_by', 'updated_at', 'updated_by')) as args
   from pg_class c
   where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
     and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
-                  and a.attname in ('created_by', 'updated_by'));
-select is((select count(*)::int from t05b_actor_tables), 99, '99 public tables have created_by or updated_by');
+                  and a.attname in ('created_at', 'created_by', 'updated_at', 'updated_by'));
+select is((select count(*)::int || ' tables, ' || count(*) filter (where args = 'created_at\000created_by\000updated_at\000updated_by\000') || ' with all four'
+           from t05b_actor_tables),
+  '99 tables, 99 with all four', '99 public tables have the stamped columns, each all four of them');
 select is(
   array(select x.t from t05b_actor_tables x
         where not exists (select 1 from pg_trigger tg join pg_proc p on p.oid = tg.tgfoid
@@ -176,7 +180,7 @@ select is(
                             and tg.tgenabled = 'O' and p.pronamespace = 'audit'::regnamespace
                             and p.proname = 'stamp_actor' and encode(tg.tgargs, 'escape') = x.args)
         order by 1),
-  '{}'::text[], 'every table with created_by or updated_by has the _stamp_actor trigger with its actor columns');
+  '{}'::text[], 'every such table has _stamp_actor with all its stamped columns as arguments (created_at, created_by, updated_at, updated_by)');
 select is(
   array(select tg.tgrelid::regclass::text from pg_trigger tg
         where tg.tgname = '_stamp_actor' and tg.tgrelid not in (select oid from t05b_actor_tables) order by 1),
@@ -197,86 +201,123 @@ select is_empty(
             or has_function_privilege('service_role', p.oid, 'EXECUTE')) $$,
   'audit.stamp_actor: security invoker (current_user is the caller), search_path = public, pg_temp, no API grant');
 
--- Behaviour. HR's row, created as postgres with HR as creator (supplied values are kept for postgres).
-insert into public.holidays (day, name, created_by, updated_by) values ('2031-04-01', 'T05b row', pg_temp.hr(), pg_temp.hr());
-select is((pg_temp.holiday('2031-04-01')).created_by, pg_temp.hr(), 'postgres: a supplied created_by is kept');
+-- Behaviour, on holidays (a temporary policy lets any signed-in person write; RLS is not under test).
+-- The four values print as "<created_by> <created_at> / <updated_by> <updated_at>", with people as hr, am,
+-- founder and times as past-c, past-u (set by postgres below), forged (sent by a caller) or now (the
+-- transaction time, which is what the column defaults and the stamp use).
+create function pg_temp.t_created() returns timestamptz language sql immutable as $$ select '2030-01-01 00:00:00+00'::timestamptz $$;
+create function pg_temp.t_updated() returns timestamptz language sql immutable as $$ select '2030-01-02 00:00:00+00'::timestamptz $$;
+create function pg_temp.t_forged() returns timestamptz language sql immutable as $$ select '2001-01-01 00:00:00+00'::timestamptz $$;
+create function pg_temp.plabel(p uuid) returns text language sql as $$
+  select case p when pg_temp.hr() then 'hr' when pg_temp.am() then 'am' when pg_temp.founder() then 'founder'
+                else coalesce(p::text, 'null') end;
+$$;
+create function pg_temp.tlabel(t timestamptz) returns text language sql as $$
+  select case t when pg_temp.t_created() then 'past-c' when pg_temp.t_updated() then 'past-u'
+                when pg_temp.t_forged() then 'forged' when now() then 'now' else coalesce(t::text, 'null') end;
+$$;
+create function pg_temp.stamps(d date) returns text language sql as $$
+  select pg_temp.plabel(h.created_by) || ' ' || pg_temp.tlabel(h.created_at) || ' / ' || pg_temp.plabel(h.updated_by) || ' ' || pg_temp.tlabel(h.updated_at)
+  from public.holidays h where h.day = d;
+$$;
+create function pg_temp.stamps(j jsonb) returns text language sql as $$
+  select pg_temp.plabel((j ->> 'created_by')::uuid) || ' ' || pg_temp.tlabel((j ->> 'created_at')::timestamptz) || ' / '
+      || pg_temp.plabel((j ->> 'updated_by')::uuid) || ' ' || pg_temp.tlabel((j ->> 'updated_at')::timestamptz);
+$$;
 
--- The Account Manager inserts with created_by and updated_by forged as the Founder.
+-- Rows made by postgres with past times and HR as author: supplied values are kept for postgres.
+insert into public.holidays (day, name, created_by, created_at, updated_by, updated_at) values
+  ('2031-04-01', 'T05b row', pg_temp.hr(), pg_temp.t_created(), pg_temp.hr(), pg_temp.t_updated()),
+  ('2031-04-04', 'T05b quiet row', pg_temp.hr(), pg_temp.t_created(), pg_temp.hr(), pg_temp.t_updated()),
+  ('2031-04-05', 'T05b postgres row', pg_temp.hr(), pg_temp.t_created(), pg_temp.hr(), pg_temp.t_updated());
+select is(pg_temp.stamps('2031-04-01'::date), 'hr past-c / hr past-u', 'postgres insert: supplied authors and times are kept');
+
+-- The Account Manager inserts with all four forged (the Founder, 2001).
 select pg_temp.sign_in(pg_temp.am());
 set local role authenticated;
-insert into public.holidays (day, name, created_by, updated_by) values ('2031-04-02', 'T05b AM row', pg_temp.founder(), pg_temp.founder());
+insert into public.holidays (day, name, created_by, created_at, updated_by, updated_at)
+  values ('2031-04-02', 'T05b AM row', pg_temp.founder(), pg_temp.t_forged(), pg_temp.founder(), pg_temp.t_forged());
 reset role;
-select is((pg_temp.holiday('2031-04-02')).created_by, pg_temp.am(), 'authenticated insert: a forged created_by is replaced by the caller');
-select is((pg_temp.holiday('2031-04-02')).updated_by, pg_temp.am(), 'authenticated insert: a forged updated_by is replaced by the caller');
+select is(pg_temp.stamps('2031-04-02'::date), 'am now / am now',
+  'authenticated insert: authors are the caller and times are now, whatever was sent');
 
--- The Account Manager updates HR's row and tries to rewrite both columns.
+-- The Account Manager renames HR's row and tries to rewrite all four.
 set local role authenticated;
-update public.holidays set name = 'T05b row, renamed', created_by = pg_temp.founder(), updated_by = pg_temp.founder()
+update public.holidays set name = 'T05b row, renamed', created_by = pg_temp.founder(), created_at = pg_temp.t_forged(),
+                           updated_by = pg_temp.founder(), updated_at = pg_temp.t_forged()
   where day = '2031-04-01';
 reset role;
-select is((pg_temp.holiday('2031-04-01')).created_by, pg_temp.hr(), 'authenticated update: created_by never changes');
-select is((pg_temp.holiday('2031-04-01')).updated_by, pg_temp.am(), 'authenticated update: updated_by is the caller');
-select is(((pg_temp.last_audit()).after ->> 'created_by') || ' ' || ((pg_temp.last_audit()).after ->> 'updated_by'),
-  pg_temp.hr()::text || ' ' || pg_temp.am()::text, 'the audit row''s after image holds the stamped values');
+select is(pg_temp.stamps('2031-04-01'::date), 'hr past-c / am now',
+  'authenticated update: created_by and created_at never change; updated_by is the caller and updated_at now');
+select is(pg_temp.stamps((pg_temp.last_audit()).after), 'hr past-c / am now', 'the audit row''s after image holds the stamped values');
 
--- The Founder runs a no-op update and an update that only forges updated_by: nothing changes, no audit row.
+-- The Founder runs a no-op update and an update that only forges the four columns: nothing changes.
 select pg_temp.sign_in(pg_temp.founder());
 select pg_temp.set('test.mark', (select max(id)::text from public.audit_log));
 set local role authenticated;
-update public.holidays set name = name where day = '2031-04-01';
-update public.holidays set updated_by = pg_temp.founder(), created_by = pg_temp.founder() where day = '2031-04-01';
+update public.holidays set name = name where day = '2031-04-04';
+update public.holidays set created_by = pg_temp.founder(), created_at = pg_temp.t_forged(),
+                           updated_by = pg_temp.founder(), updated_at = pg_temp.t_forged()
+  where day = '2031-04-04';
 reset role;
-select is((pg_temp.holiday('2031-04-01')).updated_by, pg_temp.am(), 'a no-op or forge-only update keeps updated_by');
-select is((pg_temp.holiday('2031-04-01')).created_by, pg_temp.hr(), 'a forge-only update keeps created_by');
+select is(pg_temp.stamps('2031-04-04'::date), 'hr past-c / hr past-u',
+  'a no-op or forge-only update keeps all four (updated_by and updated_at move only on a real change)');
 select is((select max(id)::text from public.audit_log), current_setting('test.mark'),
   'a no-op or forge-only update by authenticated writes no audit row');
 
--- Upsert: the conflict update keeps created_by and stamps the Founder.
+-- Upsert by the Founder: the conflict update keeps the creation columns and stamps the change columns.
 set local role authenticated;
-insert into public.holidays (day, name, created_by, updated_by) values ('2031-04-01', 'T05b upsert', pg_temp.am(), pg_temp.am())
-  on conflict (day) do update set name = excluded.name, created_by = excluded.created_by, updated_by = excluded.updated_by;
+insert into public.holidays (day, name, created_by, created_at, updated_by, updated_at)
+  values ('2031-04-01', 'T05b upsert', pg_temp.am(), pg_temp.t_forged(), pg_temp.am(), pg_temp.t_forged())
+  on conflict (day) do update set name = excluded.name, created_by = excluded.created_by, created_at = excluded.created_at,
+                                  updated_by = excluded.updated_by, updated_at = excluded.updated_at;
 reset role;
-select is((pg_temp.holiday('2031-04-01')).created_by::text || ' ' || (pg_temp.holiday('2031-04-01')).updated_by::text,
-  pg_temp.hr()::text || ' ' || pg_temp.founder()::text, 'authenticated upsert: created_by kept, updated_by is the caller');
+select is(pg_temp.stamps('2031-04-01'::date), 'hr past-c / founder now',
+  'authenticated upsert: creation columns kept, updated_by the caller, updated_at now');
 
 -- A security definer function (owned by postgres) called by a signed-in person records that person.
 create function pg_temp.t05b_definer_rename(d date, n text) returns void language sql security definer as $$
-  update public.holidays set name = n, updated_by = 'a0000000-0000-4000-8000-000000000011' where day = d;
+  update public.holidays set name = n, updated_by = 'a0000000-0000-4000-8000-000000000011',
+                             updated_at = '2001-01-01 00:00:00+00', created_at = '2001-01-01 00:00:00+00'
+  where day = d;
 $$;
 select pg_temp.sign_in(pg_temp.am());
 set local role authenticated;
-select pg_temp.t05b_definer_rename('2031-04-01', 'T05b via definer');
+select pg_temp.t05b_definer_rename('2031-04-04', 'T05b via definer');
 reset role;
-select is((pg_temp.holiday('2031-04-01')).updated_by, pg_temp.am(),
-  'a definer function called by authenticated: updated_by is the caller, not the value the function wrote');
+select is(pg_temp.stamps('2031-04-04'::date), 'hr past-c / am now',
+  'a definer function called by authenticated: the caller and now, not the values the function wrote');
 
 -- service_role and postgres keep what they supply, on insert and on update.
 set local role service_role;
-insert into public.holidays (day, name, created_by, updated_by) values ('2031-04-03', 'T05b service row', pg_temp.hr(), pg_temp.founder());
-update public.holidays set created_by = pg_temp.am(), updated_by = pg_temp.am() where day = '2031-04-01';
+insert into public.holidays (day, name, created_by, created_at, updated_by, updated_at)
+  values ('2031-04-03', 'T05b service row', pg_temp.hr(), pg_temp.t_created(), pg_temp.founder(), pg_temp.t_updated());
+update public.holidays set created_by = pg_temp.am(), created_at = pg_temp.t_forged(), updated_by = pg_temp.am(),
+                           updated_at = pg_temp.t_forged()
+  where day = '2031-04-01';
 reset role;
-select is((pg_temp.holiday('2031-04-03')).created_by::text || ' ' || (pg_temp.holiday('2031-04-03')).updated_by::text,
-  pg_temp.hr()::text || ' ' || pg_temp.founder()::text, 'service_role insert: supplied created_by and updated_by are kept');
-select is((pg_temp.holiday('2031-04-01')).created_by::text || ' ' || (pg_temp.holiday('2031-04-01')).updated_by::text,
-  pg_temp.am()::text || ' ' || pg_temp.am()::text, 'service_role update: supplied created_by and updated_by are kept');
+select is(pg_temp.stamps('2031-04-03'::date), 'hr past-c / founder past-u', 'service_role insert: supplied authors and times are kept');
+select is(pg_temp.stamps('2031-04-01'::date), 'am forged / am forged', 'service_role update: supplied authors and times are kept');
 -- postgres with a person's claims set but no role switch (seed, cron, e2e fixture): nothing stamped.
 select pg_temp.sign_in(pg_temp.founder());
-update public.holidays set name = 'T05b by postgres', created_by = pg_temp.hr() where day = '2031-04-01';
-select is((pg_temp.holiday('2031-04-01')).created_by::text || ' ' || (pg_temp.holiday('2031-04-01')).updated_by::text,
-  pg_temp.hr()::text || ' ' || pg_temp.am()::text, 'postgres update: created_by as supplied, updated_by untouched');
+update public.holidays set name = 'T05b by postgres', created_by = pg_temp.founder(), updated_at = pg_temp.t_forged()
+  where day = '2031-04-05';
+select is(pg_temp.stamps('2031-04-05'::date), 'founder past-c / hr forged',
+  'postgres update: values as supplied, the rest untouched');
 select pg_temp.set('request.jwt.claims', '');
 
--- people: HR inserts a person (column grants) with a forged creator.
+-- people: HR inserts a person (column grants) with a forged author and forged times.
 create policy t05b_people on public.people for all to authenticated using (true) with check (true);
 select pg_temp.sign_in(pg_temp.hr());
 set local role authenticated;
-insert into public.people (id, work_email, full_name, role, unit_id, employment_status, created_by, updated_by)
+insert into public.people (id, work_email, full_name, role, unit_id, employment_status, created_by, created_at, updated_by, updated_at)
   values ('c5b00000-0000-4000-8000-000000000001', 't05b.person@kigantoglobal.test', 'T05b Person', 'employee',
           (select unit_id from public.people where id = 'a0000000-0000-4000-8000-000000000011'), 'active',
-          pg_temp.founder(), pg_temp.founder());
+          pg_temp.founder(), pg_temp.t_forged(), pg_temp.founder(), pg_temp.t_forged());
 reset role;
-select is((select created_by::text || ' ' || updated_by::text from public.people where id = 'c5b00000-0000-4000-8000-000000000001'),
-  pg_temp.hr()::text || ' ' || pg_temp.hr()::text, 'people insert by HR: created_by and updated_by are HR, not the forged Founder');
+select is((select pg_temp.plabel(created_by) || ' ' || pg_temp.tlabel(created_at) || ' / ' || pg_temp.plabel(updated_by) || ' ' || pg_temp.tlabel(updated_at)
+           from public.people where id = 'c5b00000-0000-4000-8000-000000000001'),
+  'hr now / hr now', 'people insert by HR: HR and now, not the forged Founder and 2001');
 select pg_temp.set('request.jwt.claims', '');
 
 -- =====================================================================================================

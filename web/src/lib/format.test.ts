@@ -77,8 +77,32 @@ describe("formatRupeesCompact", () => {
     expect(formatRupeesCompact(-12_500_000)).toBe("-₹1.25L");
   });
 
+  it("moves to lakh when rupees round up to 1 lakh", () => {
+    expect(formatRupeesCompact(9_999_900)).toBe("₹99,999"); // ₹99,999.00
+    expect(formatRupeesCompact(9_999_949)).toBe("₹99,999"); // ₹99,999.49
+    expect(formatRupeesCompact(9_999_950)).toBe("₹1L"); // ₹99,999.50
+    expect(formatRupeesCompact(9_999_999)).toBe("₹1L"); // ₹99,999.99
+    expect(formatRupeesCompact(-9_999_949)).toBe("-₹99,999");
+    expect(formatRupeesCompact(-9_999_950)).toBe("-₹1L");
+  });
+
   it("moves to crore when lakhs round up to 100", () => {
+    expect(formatRupeesCompact(999_949_999)).toBe("₹99.99L"); // ₹99,99,499.99
+    expect(formatRupeesCompact(999_950_000)).toBe("₹1Cr"); // ₹99,99,500
     expect(formatRupeesCompact(999_999_900)).toBe("₹1Cr"); // ₹99,99,999
+    expect(formatRupeesCompact(1_000_000_000)).toBe("₹1Cr"); // ₹1,00,00,000
+    expect(formatRupeesCompact(-999_950_000)).toBe("-₹1Cr");
+  });
+
+  it("never shows a whole-rupee amount of 1 lakh or more, or 100L or more", () => {
+    for (let paise = 9_990_000; paise <= 10_010_000; paise += 1) {
+      expect(formatRupeesCompact(paise), String(paise)).not.toBe("₹1,00,000");
+    }
+    for (let paise = 999_900_000; paise <= 1_000_100_000; paise += 97) {
+      expect(formatRupeesCompact(paise), String(paise)).not.toMatch(
+        /^₹100(\.\d+)?L$/,
+      );
+    }
   });
 });
 
@@ -278,20 +302,41 @@ describe("formatRelative", () => {
   const HOUR = 60 * MIN;
   const DAY = 24 * HOUR;
 
-  it("says how long ago", () => {
+  it("says how long ago in full words", () => {
     expect(formatRelative(at(-30_000), { now })).toBe("just now");
-    expect(formatRelative(at(-MIN), { now })).toBe("1 min ago");
-    expect(formatRelative(at(-59 * MIN), { now })).toBe("59 min ago");
-    expect(formatRelative(at(-3 * HOUR - 59 * MIN), { now })).toBe("3 h ago");
+    expect(formatRelative(at(-MIN), { now })).toBe("1 minute ago");
+    expect(formatRelative(at(-2 * MIN), { now })).toBe("2 minutes ago");
+    expect(formatRelative(at(-59 * MIN), { now })).toBe("59 minutes ago");
+    expect(formatRelative(at(-HOUR), { now })).toBe("1 hour ago");
+    expect(formatRelative(at(-3 * HOUR - 59 * MIN), { now })).toBe(
+      "3 hours ago",
+    );
+    expect(formatRelative(at(-DAY + 1), { now })).toBe("23 hours ago");
     expect(formatRelative(at(-DAY), { now })).toBe("1 day ago");
     expect(formatRelative(at(-6 * DAY), { now })).toBe("6 days ago");
   });
 
-  it("says how long until", () => {
+  it("says how long until in full words", () => {
     expect(formatRelative(at(30_000), { now })).toBe("in under a minute");
-    expect(formatRelative(at(5 * MIN), { now })).toBe("in 5 min");
-    expect(formatRelative(at(2 * HOUR), { now })).toBe("in 2 h");
+    expect(formatRelative(at(MIN), { now })).toBe("in 1 minute");
+    expect(formatRelative(at(5 * MIN), { now })).toBe("in 5 minutes");
+    expect(formatRelative(at(HOUR), { now })).toBe("in 1 hour");
+    expect(formatRelative(at(2 * HOUR), { now })).toBe("in 2 hours");
+    expect(formatRelative(at(DAY), { now })).toBe("in 1 day");
     expect(formatRelative(at(2 * DAY + HOUR), { now })).toBe("in 2 days");
+  });
+
+  it("never uses the short forms min or h, and agrees singular and plural", () => {
+    const amount =
+      "(?:1 (?:minute|hour|day)|(?:[2-9]|[1-5]\\d) (?:minutes|hours|days))";
+    for (let ms = MIN; ms < 7 * DAY; ms += 7 * MIN + 13_000) {
+      expect(formatRelative(at(-ms), { now }), String(ms)).toMatch(
+        new RegExp(`^${amount} ago$`),
+      );
+      expect(formatRelative(at(ms), { now }), String(ms)).toMatch(
+        new RegExp(`^in ${amount}$`),
+      );
+    }
   });
 
   it("shows the date from a week away", () => {
@@ -302,6 +347,6 @@ describe("formatRelative", () => {
   });
 
   it("accepts ISO strings", () => {
-    expect(formatRelative("2027-01-10T03:00:00Z", { now })).toBe("3 h ago");
+    expect(formatRelative("2027-01-10T03:00:00Z", { now })).toBe("3 hours ago");
   });
 });

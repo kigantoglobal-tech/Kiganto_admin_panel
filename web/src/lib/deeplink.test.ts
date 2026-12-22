@@ -132,6 +132,18 @@ describe("parseDeepLink", () => {
     expect(parseDeepLink({})).toEqual({ overlay: null, tab: null });
   });
 
+  it("never throws: a malformed href opens nothing", () => {
+    for (const bad of [
+      "//[",
+      "https://",
+      "http://[::1",
+      `//exa mple.com/?thread=${THREAD}`,
+      `http://exa mple.com/?thread=${THREAD}`,
+    ]) {
+      expect(parseDeepLink(bad), bad).toEqual({ overlay: null, tab: null });
+    }
+  });
+
   it("rejects ids that are not UUIDs", () => {
     for (const bad of [
       "",

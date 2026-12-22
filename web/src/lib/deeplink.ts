@@ -58,9 +58,15 @@ const BASE = "http://kiganto.invalid";
 function toParams(input: SearchInput): URLSearchParams {
   if (input instanceof URLSearchParams) return input;
   if (typeof input === "string") {
-    return input.startsWith("/") || /^https?:\/\//i.test(input)
-      ? new URL(input, BASE).searchParams
-      : new URLSearchParams(input);
+    if (!input.startsWith("/") && !/^https?:\/\//i.test(input)) {
+      return new URLSearchParams(input);
+    }
+    try {
+      return new URL(input, BASE).searchParams;
+    } catch {
+      // A malformed href ("https://", "//[", a space in the host) has nothing to open.
+      return new URLSearchParams();
+    }
   }
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(input)) {
@@ -82,7 +88,8 @@ function uuidOrNull(value: string | null): string | null {
 }
 
 /**
- * Reads `thread`, `msg`, `alert` and `tab`. Rules:
+ * Reads `thread`, `msg`, `alert` and `tab`. Never throws. Rules:
+ * - an href that is not a valid URL opens nothing;
  * - an id that is not a UUID, or a parameter given twice, is ignored;
  * - a link with both `thread` and `alert` is ambiguous and opens nothing;
  * - a bad `msg` drops only the message, the thread still opens;

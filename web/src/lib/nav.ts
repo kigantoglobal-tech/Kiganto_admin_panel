@@ -46,7 +46,10 @@ export type DeliveryDepartment =
   | "ai"
   | "tech";
 
-/** Names of lucide-react icons; the layout maps them to components. */
+/**
+ * Names of lucide-react icons; the layout maps them to components. None may be
+ * marked deprecated in the installed package (nav.test.ts checks).
+ */
 export type NavIcon =
   | "ArrowLeftRight"
   | "BellRing"
@@ -67,7 +70,7 @@ export type NavIcon =
   | "Megaphone"
   | "NotebookPen"
   | "Plug"
-  | "ReceiptIndianRupee"
+  | "Receipt"
   | "RefreshCw"
   | "Scale"
   | "ScrollText"
@@ -174,7 +177,7 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
     id: "billing",
     label: "Billing",
     href: "/billing",
-    icon: "ReceiptIndianRupee",
+    icon: "Receipt",
     roles: [...TOP, "sales_head", "account_manager", "finance"],
   },
   {

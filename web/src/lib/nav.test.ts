@@ -1,4 +1,5 @@
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import * as lucide from "lucide-react";
@@ -51,6 +52,54 @@ const ROUTES = new Set([
 
 /** Words allowed to keep capitals inside a sentence-case label. */
 const PROPER_WORDS = new Set(["KPIs", "SEO", "AI", "Tech"]);
+
+/**
+ * Icon names declared in the installed lucide-react typings, and those marked
+ * `@deprecated` there. The package has no runtime deprecation flag; its typings
+ * carry the JSDoc tag on each `declare const <Name>: LucideIcon;`.
+ */
+function lucideTypings(): { declared: Set<string>; deprecated: Set<string> } {
+  let dir = dirname(createRequire(import.meta.url).resolve("lucide-react"));
+  const isRoot = (path: string) =>
+    existsSync(join(path, "package.json")) &&
+    JSON.parse(readFileSync(join(path, "package.json"), "utf8")).name ===
+      "lucide-react";
+  while (!isRoot(dir)) {
+    if (dirname(dir) === dir) throw new Error("lucide-react root not found");
+    dir = dirname(dir);
+  }
+  const pkg = JSON.parse(readFileSync(join(dir, "package.json"), "utf8")) as {
+    typings?: string;
+    types?: string;
+  };
+  const dts = readFileSync(join(dir, pkg.typings ?? pkg.types ?? ""), "utf8");
+  const declared = new Set<string>();
+  const deprecated = new Set<string>();
+  const icon =
+    /\/\*\*((?:(?!\*\/)[\s\S])*)\*\/\s*declare const (\w+): LucideIcon;/g;
+  for (const [, doc, name] of dts.matchAll(icon)) {
+    declared.add(name);
+    if (doc.includes("@deprecated")) deprecated.add(name);
+  }
+  return { declared, deprecated };
+}
+
+/** Every label and icon in any role's sidebar, for any department. */
+const ALL_ENTRIES: NavEntry[] = APP_ROLES.flatMap((role) =>
+  [
+    null,
+    "social_media",
+    "performance_ads",
+    "seo",
+    "influencer",
+    "studio",
+    "ai",
+    "tech",
+  ].flatMap((department) => {
+    const entries = navForRole(role, { department });
+    return [...entries, ...flattenNav(entries)];
+  }),
+);
 
 const hrefs = (role: AppRole, department?: string) =>
   flattenNav(navForRole(role, { department })).map((link) => link.href);
@@ -108,12 +157,21 @@ describe("navForRole", () => {
     },
   );
 
+  it("uses lucide icons that the installed package does not mark deprecated", () => {
+    const { declared, deprecated } = lucideTypings();
+    // The typings were found and parsed (lucide-react 1.94.0 declares 2,199 icons).
+    expect(declared.size).toBeGreaterThan(1000);
+    // The marker is read (1.94.0 marks 19, e.g. ReceiptIndianRupee). If an upgrade
+    // marks none, this line can go; the check below still runs.
+    expect(deprecated.size).toBeGreaterThan(0);
+    for (const { icon } of ALL_ENTRIES) {
+      expect(declared.has(icon), icon).toBe(true);
+      expect(deprecated.has(icon), `${icon} is deprecated`).toBe(false);
+    }
+  });
+
   it("uses sentence-case labels without emoji and real lucide icons", () => {
-    const all: NavEntry[] = APP_ROLES.flatMap((role) => {
-      const entries = navForRole(role, { department: "studio" });
-      return [...entries, ...flattenNav(entries)];
-    });
-    for (const { label, icon } of all) {
+    for (const { label, icon } of ALL_ENTRIES) {
       const [first, ...rest] = label.split(" ");
       expect(first[0], label).toBe(first[0].toUpperCase());
       for (const word of rest) {

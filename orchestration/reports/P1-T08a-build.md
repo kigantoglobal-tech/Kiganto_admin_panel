@@ -214,3 +214,170 @@ Nothing is needed outside the write paths. LOG.md was not written; it is not in 
 
 - `pnpm install` reports "Packages awaiting approval: @tanstack/react-table skills" (pnpm 12 build-script approval). This does not affect lint, typecheck or tests. Someone should run `pnpm approve` or decide.
 - Vitest prints a hint that jsdom is created once per test file (4 times). These helpers would run fine in the `node` environment, but the shared `vitest.config.mts` is outside this task's paths, so I left it.
+
+---
+
+# P1-T08a build report, round 2
+
+Builder: frontend-engineer. Date: 2026-12-22. Input: `orchestration/reports/P1-T08a-qa.md` (round 1 FAIL, Defect 1) and the coordinator's round 2 list. Round 1 is commit `16aba06`. I checked that the six files were unchanged between `16aba06` and `HEAD` (`1f46697`) before editing. Not committed.
+
+## Changed files
+
+The same six files, all inside the task's write paths (`git diff --stat HEAD`):
+
+```
+ web/src/lib/deeplink.test.ts | 12 ++++++++
+ web/src/lib/deeplink.ts      | 15 +++++++---
+ web/src/lib/format.test.ts   | 61 +++++++++++++++++++++++++++++++++-----
+ web/src/lib/format.ts        | 31 +++++++++++---------
+ web/src/lib/nav.test.ts      | 70 ++++++++++++++++++++++++++++++++++++++++----
+ web/src/lib/nav.ts           |  9 ++++--
+ 6 files changed, 163 insertions(+), 35 deletions(-)
+```
+
+Other agents have untracked or modified files in this worktree. I did not touch them:
+
+- `web/.env.example` and `web/e2e/smoke.spec.ts` (modified);
+- `web/src/app/(auth)/`, `web/src/app/auth/`, `web/src/lib/supabase/` and `web/src/proxy.ts`;
+- `supabase/tests/rls/` and `supabase/tests/seed/`.
+
+No dependency was added.
+
+## What was done (short)
+
+1. **Defect 1: `parseDeepLink` threw on malformed hrefs.**
+   - `toParams` now wraps `new URL(input, BASE)` in `try/catch`. A failure returns empty params, so the result is `{ overlay: null, tab: null }`.
+   - The JSDoc now says "Never throws" and "an href that is not a valid URL opens nothing".
+   - New test "never throws: a malformed href opens nothing" covers the five QA inputs: `//[`, `https://`, `http://[::1`, `//exa mple.com/?thread=<uuid>` and `http://exa mple.com/?thread=<uuid>`.
+2. **Compact money at the unit boundaries.**
+   - `formatRupeesCompact` now chooses the unit after rounding:
+     - whole-rupee form only if the amount, rounded to whole rupees, is below ₹1 lakh;
+     - crore once the amount, rounded to hundredths of a lakh, reaches 100 lakh.
+   - Results: ₹99,999.49 → "₹99,999", ₹99,999.50 → "₹1L", ₹99,99,499.99 → "₹99.99L", ₹99,99,500 → "₹1Cr", and the same for negatives.
+   - New tests: "moves to lakh when rupees round up to 1 lakh", the extended "moves to crore when lakhs round up to 100", and a sweep.
+     - The sweep covers every paisa from ₹99,900 to ₹1,00,100, and the crore boundary in steps of 97 paise.
+     - It asserts that "₹1,00,000" and "₹100L" never appear.
+3. **Deprecated icon.**
+   - Billing now uses `Receipt`. It means the same (invoices and billing), and it is not deprecated in lucide-react 1.94.0.
+   - The package has no runtime deprecation flag. It marks deprecation only as `@deprecated` JSDoc on `declare const <Name>: LucideIcon;` in `dist/lucide-react.d.ts`: 19 of 2,199 icons, including `ReceiptIndianRupee` and `BadgeIndianRupee`.
+   - New test "uses lucide icons that the installed package does not mark deprecated":
+     - it finds the installed package through `createRequire(...).resolve("lucide-react")` and reads the typings named in its `package.json`;
+     - it fails if any nav icon is undeclared or `@deprecated`;
+     - it also asserts that the parse found more than 1,000 icons and at least one deprecated mark, so the check is known to work on this version.
+   - The labels and icons test now covers every role × every delivery department and "no department" (`ALL_ENTRIES`).
+4. **Relative time in full words (architect decision, G-14).**
+   - The output is now "1 minute ago", "2 minutes ago", "1 hour ago", "3 hours ago", "1 day ago", "in 1 minute", "in 1 hour" and "in 2 days", with singular and plural. "just now" and "in under a minute" are unchanged.
+   - The tests were updated, and a sweep checks every step of 7 min 13 s up to 7 days in both directions. In each, the wording must be exactly "N unit(s) ago" or "in N unit(s)", with no "min" or "h".
+
+## Commands run and real output
+
+```
+$ pnpm -C web exec prettier --write src/lib/format.ts src/lib/format.test.ts src/lib/deeplink.ts src/lib/deeplink.test.ts src/lib/nav.ts src/lib/nav.test.ts
+src/lib/format.ts 212ms (unchanged)
+src/lib/format.test.ts 74ms
+src/lib/deeplink.ts 27ms (unchanged)
+src/lib/deeplink.test.ts 26ms (unchanged)
+src/lib/nav.ts 33ms (unchanged)
+src/lib/nav.test.ts 33ms
+
+$ pnpm -C web lint
+$ eslint
+lint exit: 0
+
+$ pnpm -C web format:check
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+format:check exit: 0
+
+$ pnpm -C web typecheck
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+typecheck exit: 0
+
+$ pnpm -C web test
+$ vitest run
+ RUN  v5.1.2 C:/Users/ADMIN/Downloads/admin_panel-p1/web
+ Test Files  14 passed (14)
+      Tests  232 passed (232)
+   Start at  18:55:14
+   Duration  22.80s (environment 60%, setup 26%, import 8%, tests 4%, transform 2%)
+test exit: 0
+```
+
+The full run now has 14 files because the other agent's untracked test files under `web/` are included. To count this task's tests alone:
+
+```
+$ pnpm exec vitest run src/lib/format.test.ts src/lib/deeplink.test.ts src/lib/nav.test.ts src/app/page.test.tsx --reporter=verbose
+ ✓ src/lib/format.test.ts > formatRupeesCompact > moves to lakh when rupees round up to 1 lakh
+ ✓ src/lib/format.test.ts > formatRupeesCompact > moves to crore when lakhs round up to 100
+ ✓ src/lib/format.test.ts > formatRupeesCompact > never shows a whole-rupee amount of 1 lakh or more, or 100L or more
+ ✓ src/lib/format.test.ts > formatRelative > says how long ago in full words
+ ✓ src/lib/format.test.ts > formatRelative > says how long until in full words
+ ✓ src/lib/format.test.ts > formatRelative > never uses the short forms min or h, and agrees singular and plural
+ ✓ src/lib/nav.test.ts > navForRole > uses lucide icons that the installed package does not mark deprecated
+ ✓ src/lib/deeplink.test.ts > parseDeepLink > never throws: a malformed href opens nothing
+ (… 80 more ✓, none failed)
+ Test Files  4 passed (4)
+      Tests  88 passed (88)
+```
+
+This task's tests: format 28 (was 25), deeplink 18 (was 17), nav 41 (was 40), so 87, plus the 1 existing home page test.
+
+The QA inputs and the new boundaries, run directly in Node against the source:
+
+```
+"//[" -> {"overlay":null,"tab":null}
+"https://" -> {"overlay":null,"tab":null}
+"http://[::1" -> {"overlay":null,"tab":null}
+"//exa mple.com/?thread=8f2c6a1e-3b4d-4c5e-9f60-7a8b9c0d1e2f" -> {"overlay":null,"tab":null}
+"http://exa mple.com/?thread=8f2c6a1e-3b4d-4c5e-9f60-7a8b9c0d1e2f" -> {"overlay":null,"tab":null}
+"?thread=8f2c6a1e-3b4d-4c5e-9f60-7a8b9c0d1e2f" -> {"overlay":{"kind":"thread","id":"8f2c6a1e-3b4d-4c5e-9f60-7a8b9c0d1e2f","messageId":null},"tab":null}
+compact 9999949 -> ₹99,999
+compact 9999950 -> ₹1L
+compact 9999999 -> ₹1L
+compact 10000000 -> ₹1L
+compact 999949999 -> ₹99.99L
+compact 999950000 -> ₹1Cr
+compact 1000000000 -> ₹1Cr
+relative -60000 -> 1 minute ago
+relative -120000 -> 2 minutes ago
+relative -3600000 -> 1 hour ago
+relative -10800000 -> 3 hours ago
+relative -86400000 -> 1 day ago
+relative -172800000 -> 2 days ago
+relative 60000 -> in 1 minute
+relative 3600000 -> in 1 hour
+relative 172800000 -> in 2 days
+billing icon -> Receipt
+```
+
+**Mutation checks.** For each fix, I undid it on purpose, ran the tests, then restored the file from a backup; `diff` against the backups is identical.
+
+| Mutation | Result |
+|---|---|
+| R2-M1. No `try/catch` around `new URL` | "never throws: a malformed href opens nothing" fails with `TypeError: Invalid URL` |
+| R2-M2. Unit chosen before rounding (the round 1 code) | the lakh boundary test and the sweep fail |
+| R2-M3. `ReceiptIndianRupee` back on Billing | `AssertionError: ReceiptIndianRupee is deprecated: expected true to be false` |
+| R2-M4. "min" and "h" abbreviations | 3 relative-time tests fail |
+| R2-M5. No plural "s" | 4 relative-time tests fail |
+
+Not run, as in round 1: `supabase test db`, the spec check and e2e. There is no database, spec or UI change, and Docker and Supabase are not to be run.
+
+## Acceptance criteria: each one with evidence
+
+| Criterion | Evidence |
+|---|---|
+| Deep links round-trip and reject bad input | Round 1 tests pass, and the parser no longer throws: the five QA inputs give `{ overlay: null, tab: null }` (test, the Node run above, and mutation R2-M1) |
+| Paise round-trip without floats; Indian grouping; IST across UTC midnight; missing never 0; every role has a nav list | Unchanged from round 1, and still green: 88 of 88 in these files, 232 of 232 in the full run |
+
+## TODO(Q-xx) defaults used
+
+None. `TODO(P1-T08)` in `nav.ts` stays: switch to the generated role type.
+
+## Anything outside the write paths that is needed
+
+Nothing.
+
+Environment note: while I was working, `web/node_modules` in this worktree was briefly rewritten by another process. Around 18:51 its package links pointed into a scratchpad folder (`…/scratchpad/iso/web/node_modules/.pnpm`), and `lucide-react`'s typings were briefly missing. By 18:53 it had been reinstalled with links back to the worktree's own `.pnpm`. All the checks above ran after that and pass. I did not change `node_modules` myself in round 2.

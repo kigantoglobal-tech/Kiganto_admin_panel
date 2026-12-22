@@ -97,7 +97,8 @@ export function formatRupees(
 /**
  * Short form for KPI tiles (docs/09 §1): ₹1.25L for lakhs, ₹2.5Cr for crores,
  * at most two decimals, rounded half up. Below 1 lakh it is the whole-rupee form
- * (₹45,000).
+ * (₹45,000). The unit is chosen after rounding, so ₹99,999.50 shows as ₹1L and
+ * ₹99,99,500 as ₹1Cr.
  */
 export function formatRupeesCompact(
   value: Paise | null | undefined,
@@ -106,12 +107,14 @@ export function formatRupeesCompact(
   if (value === null || value === undefined) return options.missing ?? MISSING;
   const amount = toBigPaise(value);
   const abs = amount < ZERO ? -amount : amount;
-  if (abs < LAKH_PAISE) return formatRupees(amount, { paise: "never" });
+  if (divRound(abs, HUNDRED) * HUNDRED < LAKH_PAISE) {
+    return formatRupees(amount, { paise: "never" });
+  }
 
-  // Hundredths of a lakh, moving up to crore when the amount (or its rounding) reaches 100 lakh.
+  // Hundredths of a lakh; crore once that rounds to 100 lakh or more.
   let hundredths = divRound(abs, LAKH_PAISE / HUNDRED);
   let unit = "L";
-  if (abs >= CRORE_PAISE || hundredths >= HUNDRED * HUNDRED) {
+  if (hundredths >= HUNDRED * HUNDRED) {
     hundredths = divRound(abs, CRORE_PAISE / HUNDRED);
     unit = "Cr";
   }
@@ -359,9 +362,9 @@ export function istDateKey(value: Instant): string {
 }
 
 /**
- * Time from `now`: "just now", "5 min ago", "3 h ago", "2 days ago", "in 2 days".
- * Counts whole elapsed units (rounded down). From 7 days away it shows the date
- * instead ("Wed 24 Dec").
+ * Time from `now` in plain words (G-14): "just now", "1 minute ago", "3 hours ago",
+ * "2 days ago", "in 1 hour", "in 2 days". Counts whole elapsed units (rounded
+ * down). From 7 days away it shows the date instead ("Wed 24 Dec").
  */
 export function formatRelative(
   value: Instant | null | undefined,
@@ -376,12 +379,12 @@ export function formatRelative(
   if (abs < MINUTE) return future ? "in under a minute" : "just now";
   if (abs >= 7 * DAY) return formatDate(value, { now });
 
-  let amount: string;
-  if (abs < HOUR) amount = `${Math.floor(abs / MINUTE)} min`;
-  else if (abs < DAY) amount = `${Math.floor(abs / HOUR)} h`;
-  else {
-    const days = Math.floor(abs / DAY);
-    amount = `${days} ${days === 1 ? "day" : "days"}`;
-  }
+  const [count, unit] =
+    abs < HOUR
+      ? [Math.floor(abs / MINUTE), "minute"]
+      : abs < DAY
+        ? [Math.floor(abs / HOUR), "hour"]
+        : [Math.floor(abs / DAY), "day"];
+  const amount = `${count} ${unit}${count === 1 ? "" : "s"}`;
   return future ? `in ${amount}` : `${amount} ago`;
 }

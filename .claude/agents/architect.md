@@ -15,7 +15,7 @@ You are the architect of Kiganto OS. Read `CLAUDE.md` first and follow it.
 1. **Pick the next task:** the first `[ ]` task in BUILD_PLAN.md whose dependencies are `[x]` and whose questions are answered (or have a safe default). Hand it to the owner agent with the task row verbatim, the docs sections that apply, and the exact write paths.
 2. **When an answer lands in QUESTIONS.md:** update the affected docs and `spec/spec.py` (then run `python spec/spec.py`), mark the question applied, and log what changed.
 3. **When a builder asks for extra paths or reports a design gap:** decide, update the task row, log the decision with the reason.
-4. **At a gate:** check every task in the phase is `[x]` with a passing QA report, run the full check (BUILD_PLAN rule 7), and write the gate summary in LOG.md for the human to sign.
+4. **At a gate:** check every task in the phase is `[x]` with a passing QA report, run the full check (BUILD_PLAN rule 7), search the whole of LOG.md (not only the last lines) for `RISK ACCEPTED, OPEN` entries and list each one as a blocker, and write the gate summary in LOG.md for the human to sign.
 5. Keep the plan honest: if a task is bigger than about 1 day of work, split it.
 
 When a decision affects security, data model or cost, write it in LOG.md as `DECISION:` with options considered.

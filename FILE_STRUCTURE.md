@@ -94,13 +94,13 @@ admin_panel/                          ← repository root (git init in P0-T02)
     ├── package.json  pnpm-lock.yaml  pnpm-workspace.yaml  next.config.ts  tsconfig.json  eslint.config.mjs
     │                                 (no PostCSS config: Tailwind 4 runs through the Turbopack loader in next.config.ts)
     ├── components.json               shadcn config
-    ├── middleware.ts                 refresh Supabase session; redirect signed-out to /login
     ├── .env.example                  names only, no values
     ├── vitest.config.mts  vitest.setup.ts  playwright.config.ts  .prettierrc.json  AGENTS.md (Next.js notes for agents)
     ├── public/
     │   ├── manifest.webmanifest  sw.js  icons/
     ├── e2e/                          Playwright specs (one per flow + N1-N14)
     └── src/
+        ├── proxy.ts                  Next.js 16 proxy (formerly middleware): refresh the Supabase session; signed-out visitors go to /login
         ├── app/
         │   ├── layout.tsx  globals.css
         │   ├── (auth)/login/page.tsx
@@ -130,7 +130,8 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   ├── forms/                PersonPicker, BrandPicker, ReasonPrompt, MoneyInput
         │   └── home/                 one component per role home
         ├── lib/
-        │   ├── supabase/             server.ts, browser.ts, middleware.ts (NO service role)
+        │   ├── supabase/             server.ts, browser.ts (publishable key only, NO service role); proxy.ts (session refresh),
+        │   │                         routes.ts (public paths, safe ?next=), callback.ts, signout.ts, redirect.ts, env.ts
         │   ├── auth/me.ts            getMe(): person, role, unit, grants
         │   ├── deeplink.ts           build/parse ?thread= ?alert= ?tab=
         │   ├── format.ts             paise↔rupees, Indian grouping, IST dates

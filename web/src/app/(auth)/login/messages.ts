@@ -1,0 +1,37 @@
+import { describeMissingEnv } from "@/lib/supabase/env";
+import type { LoginErrorCode } from "@/lib/supabase/routes";
+
+/** Fixed text for each ?error= code on /login (docs/09: plain words, sentence case). */
+export function loginErrorMessage(
+  code: Exclude<LoginErrorCode, "not_configured"> | "unknown",
+): string {
+  switch (code) {
+    case "missing_code":
+      return "Sign-in did not finish because the link back from Google was incomplete. Try again.";
+    case "exchange_failed":
+      return "Sign-in did not finish. The sign-in link may have expired. Try again.";
+    case "provider":
+      return "Google did not complete the sign-in. Use your company Google account, then try again.";
+    case "unknown":
+      return "Sign-in did not work. Try again.";
+  }
+}
+
+/** Shown when the Supabase settings are missing: details for developers, a short note in production. */
+export function notConfiguredMessage(missing: readonly string[]): string {
+  if (process.env.NODE_ENV === "production") {
+    return "Sign-in is not set up on this server yet. Contact IT.";
+  }
+  return describeMissingEnv(missing);
+}
+
+export const GOOGLE_OFF_MESSAGE =
+  "Google sign-in is not switched on here yet. Ask IT to finish the Google sign-in setup.";
+
+export const AUTH_UNREACHABLE_MESSAGE =
+  "Could not reach the sign-in service. Check your connection and try again.";
+
+/** The provider's own error, shown as it is. */
+export function signInStartFailedMessage(detail: string): string {
+  return `Google sign-in could not start: ${detail}`;
+}

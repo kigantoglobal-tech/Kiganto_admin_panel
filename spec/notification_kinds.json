@@ -1,0 +1,254 @@
+[
+ {
+  "kind": "remark_assigned",
+  "priority": "high",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A remark was assigned to you"
+ },
+ {
+  "kind": "remark_escalation",
+  "priority": "critical",
+  "push": true,
+  "email": "now",
+  "whatsapp": true,
+  "can_mute": false,
+  "text": "An escalation was raised to you or your report"
+ },
+ {
+  "kind": "remark_reply",
+  "priority": "normal",
+  "push": true,
+  "email": "digest",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Someone replied on a thread you are in"
+ },
+ {
+  "kind": "remark_mention",
+  "priority": "high",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "You were @mentioned"
+ },
+ {
+  "kind": "remark_done_check",
+  "priority": "high",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "The owner marked your remark done; please check"
+ },
+ {
+  "kind": "remark_resolved",
+  "priority": "low",
+  "push": false,
+  "email": "none",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Your remark was resolved"
+ },
+ {
+  "kind": "remark_reopened",
+  "priority": "high",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A remark you own was reopened"
+ },
+ {
+  "kind": "remark_overdue",
+  "priority": "high",
+  "push": true,
+  "email": "now",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A remark is past its reply-by time"
+ },
+ {
+  "kind": "alert_raised",
+  "priority": "by_severity",
+  "push": true,
+  "email": "by_severity",
+  "whatsapp": true,
+  "can_mute": false,
+  "text": "A rule raised an alert you own"
+ },
+ {
+  "kind": "alert_escalated",
+  "priority": "high",
+  "push": true,
+  "email": "now",
+  "whatsapp": true,
+  "can_mute": false,
+  "text": "An alert was escalated to you"
+ },
+ {
+  "kind": "task_assigned",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "A task was assigned to you"
+ },
+ {
+  "kind": "task_due_soon",
+  "priority": "normal",
+  "push": true,
+  "email": "none",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "A task is due in 24 hours"
+ },
+ {
+  "kind": "task_submitted",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Work is waiting for your review"
+ },
+ {
+  "kind": "task_returned",
+  "priority": "high",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "Your work came back with changes"
+ },
+ {
+  "kind": "task_approved",
+  "priority": "low",
+  "push": false,
+  "email": "none",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Your work was approved"
+ },
+ {
+  "kind": "access_requested",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Someone asked for access"
+ },
+ {
+  "kind": "access_decided",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Your access request was decided"
+ },
+ {
+  "kind": "meeting_invite",
+  "priority": "normal",
+  "push": true,
+  "email": "none",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "You were added to a meeting"
+ },
+ {
+  "kind": "meeting_conflict",
+  "priority": "high",
+  "push": true,
+  "email": "now",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "You are double-booked"
+ },
+ {
+  "kind": "call_claim_needed",
+  "priority": "high",
+  "push": true,
+  "email": "now",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A call has no owner"
+ },
+ {
+  "kind": "daily_update_reminder",
+  "priority": "low",
+  "push": true,
+  "email": "none",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Your daily update is due"
+ },
+ {
+  "kind": "decision_needed",
+  "priority": "high",
+  "push": true,
+  "email": "now",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A decision is waiting for you"
+ },
+ {
+  "kind": "welcome",
+  "priority": "normal",
+  "push": false,
+  "email": "now",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "Welcome email: sign-in link and first steps"
+ },
+ {
+  "kind": "new_joiner",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Someone joins your team; set their first tasks"
+ },
+ {
+  "kind": "role_changed",
+  "priority": "high",
+  "push": true,
+  "email": "now",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "Your role or department changed; new steps are waiting"
+ },
+ {
+  "kind": "setup_request",
+  "priority": "high",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "HR asked you to approve access or a role for a new joiner"
+ },
+ {
+  "kind": "sheet_ready",
+  "priority": "normal",
+  "push": true,
+  "email": "none",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Your Google Sheet is ready, or HR added a column to it"
+ },
+ {
+  "kind": "digest",
+  "priority": "low",
+  "push": false,
+  "email": "now",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "Morning digest of open items"
+ }
+]

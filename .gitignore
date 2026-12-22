@@ -1,0 +1,31 @@
+# Secrets are never committed (CLAUDE.md G-06). Only .env.example files, which hold names and no values.
+.env*
+!.env.example
+
+# Claude Code personal settings
+.claude/settings.local.json
+
+# Dependencies and build output
+node_modules/
+.next/
+out/
+dist/
+coverage/
+*.tsbuildinfo
+
+# Playwright
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+
+# Supabase CLI local state
+supabase/.temp/
+supabase/.branches/
+
+# Logs, caches and OS files
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+Thumbs.db

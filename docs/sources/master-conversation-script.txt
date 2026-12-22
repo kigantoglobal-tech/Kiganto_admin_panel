@@ -1,0 +1,70 @@
+[Title] Admin Panel Discussion – Master Conversation Script
+Cleaned English version | Latest admin panel recording
+Editorial note: This script is reconstructed from the supplied Hindi speech-to-text transcript and timed subtitle file. The transcript contains recognition errors, incomplete phrases, and unclear names or technical terms. Wording has been cleaned for readability while retaining supported requirements. Speaker labels are inferred from conversational turns; the source does not provide reliable speaker diarization. A short section is largely unintelligible in the transcript and has not been invented or filled in.
+[Heading1] Department reporting and ownership
+Main Speaker: The reporting structure should cover Kiganto Agency, Kiganto Studio, Kiganto AI, and Kiganto Tech. Agency should include performance marketing and social media. Studio should include editing, designing, and relevant social media work. AI and Tech should each have their own teams and reporting owners. Each department should track its work through the relevant senior department or senior management. Founders and Business Heads should be able to add inputs and remarks.
+Main Speaker: The structure should distinguish business ownership, talent or people management, department heads, and operations responsibilities.
+[Heading1] Service catalogue, scope of work and brand records
+Main Speaker: When I open the Agency vertical, I should see all service areas and which services are available. For every brand, the platform should show the services purchased and the agreed scope of work for each service.
+Main Speaker: The scope of work should define the deliverables and responsibilities. If a brand has purchased a particular service, its agreed deliverables should be recorded. The next stage may involve content creation through Studio.
+Main Speaker: Every brand record should contain links to its relevant files and folders. Google Drive or another shared-drive link should be stored so an authorised person can open the material directly.
+[Heading1] Alerts, escalations and remarks
+Main Speaker: Alerts are critical. If something goes wrong or a task is delayed, the platform should trigger an alert. Relevant alerts should reach founders, Business Heads, and senior management according to notification rules.
+Main Speaker: If a task is overdue, it should appear in the task manager and on the dashboard. The dashboard should show whose task is delayed and how long it has been pending.
+Main Speaker: The platform should support remarks and feedback at brand level. Users should be able to see who added a remark, what was written, and who is responsible for responding. Important remarks and escalations should trigger notifications to the relevant people.
+Main Speaker: The system should preserve the history of remarks and actions so there is a clear record of what was raised and how it was handled.
+[Heading1] Company overview and sales pipeline
+Main Speaker: The company dashboard should provide a daily view across Kiganto Agency, AI, Studio, and Tech. It should show brands, alerts, and sales calls scheduled for today and tomorrow.
+Main Speaker: The sales pipeline should show C1 and C2 calls, whether each call is scheduled or completed, and the remarks recorded after each call. After C1 and C2, the process should include a growth-plan discussion.
+Main Speaker: The growth plan must be recorded and uploaded to the relevant lead or brand record. Management should be able to see what was prepared, what was discussed, what actions were proposed, and who prepared or presented the plan.
+Main Speaker: For example, if there are 103 leads and seven brands have reached growth-plan discussions, management should be able to see the growth plans and next steps for those seven brands.
+Main Speaker: After the growth-plan stage, the pipeline should move to proposal, then pro forma invoice, and the subsequent closing and onboarding stages. The sales team should be able to track the full journey and see each lead's current stage.
+[Heading1] Proposal follow-ups, payment and invoicing alerts
+Main Speaker: The platform should prevent proposals from being forgotten. If a proposal has been sent but no follow-up has happened, the system should remind the responsible person and show how long the proposal has been pending.
+Main Speaker: The workflow should continue from proposal to payment and invoicing. If a brand's invoice for a particular month has not been sent, the system should alert the responsible person. For example, an unsent December invoice should be flagged.
+Main Speaker: The Head of Sales should oversee the complete sales and client-onboarding process, including stages, owners, dates, follow-ups, and outcomes.
+[Heading1] Performance marketing dashboard and daily reporting
+Main Speaker: Within the Agency vertical, I want a daily reporting sheet or dashboard for performance marketing. Meta Ads dashboards for each brand should feed into our central platform, so I can review the information in one place instead of opening each brand's account separately.
+Main Speaker: The platform should allow the relevant account or dashboard link to be connected for each brand. Once connected, the system should fetch available information and create a virtual dashboard in our admin panel.
+Main Speaker: The same approach should apply to Google Ads. Its information should also be available through the relevant integration and presented in the central reporting environment.
+Main Speaker: Reporting should work from micro to macro: inspect individual brand and campaign details, then move up to an overall view across all brands.
+[Heading1] Creative performance and production insights
+Main Speaker: I want to know how many creatives are running in each brand's dashboard and which creatives are performing best.
+Main Speaker: The dashboard should identify top-performing creative assets, whether videos, reels, static posts, or other formats. Where platform data is available, creative performance should be connected to the relevant asset so the creation and design teams can understand what is working.
+Main Speaker: This information should help assess creative-team output and guide what kind of content should be produced next.
+[Heading1] Competitor analysis and brand recommendations
+Main Speaker: For a selected brand and category, I want to understand what its competitors are doing and how they are performing. The competitor view should be available from the brand dashboard.
+Main Speaker: If a brand is not performing well, I should be able to open a competitor section and review leading players in that category, including their advertising and marketing activity.
+Main Speaker: The purpose is to identify what the brand may be doing incorrectly and what can be improved, so recommendations can be made early.
+Main Speaker: The brand overview should make it clear which channels need attention, including Instagram, Facebook, WhatsApp, LinkedIn, and other relevant platforms. Platform data should be separated and labelled clearly.
+Main Speaker: The visual presentation should be brand-specific. If I select Instagram for one brand, I should see Instagram-related information for that brand, not a confusing mixture of platforms or brands.
+[Heading1] Budget allocation and channel planning
+Main Speaker: The system should help plan how a client's advertising budget is distributed across platforms. For example, for a ₹1 lakh budget, the team should be able to review the competitor approach and propose how much may be allocated to Google Ads and other channels.
+Main Speaker: A ₹50,000 budget is also mentioned as an example. The allocation should be visible, explained, and adjustable based on the brand and the analysis; these examples are not fixed rules.
+[Heading1] Influencer database and creator discovery
+Main Speaker: We are building data across 28 sectors for an influencer database. When a brand needs an influencer, we should be able to search by sector or category and identify relevant creators.
+Main Speaker: For example, if a company is organising an athletic event and needs influencers, the team should be able to find suitable creators in the database and connect with them directly.
+[Heading1] Studio production progress and category tracking
+Main Speaker: The Studio section should show work in progress and completed work. Production should be tracked by the categories already defined for Studio. The discussion refers to 28 Studio categories, with information to be added and updated as work progresses.
+Main Speaker: The platform should show who is responsible for entering and updating this data. Senior management should have broad visibility, while the Operations Head should have access across relevant operational areas.
+[Heading1] Roles, permissions and employee access
+Main Speaker: Access should be role-based. Senior management should have broad access. The Operations Head should have department-wise access, and an Account Manager should access the brands and information assigned to them.
+Main Speaker: Employees should be able to request access to the brand or project they work on. The admin panel should allow the request to be reviewed and approved. Employees should only see brands, tasks, and information relevant to their assigned work.
+Main Speaker: The employee dashboard should show assigned brands, alerts, tasks, and items waiting for review, without giving unrestricted access to every part of the business.
+[Heading1] Task ownership, reviews and daily updates
+Main Speaker: Every task should have a clear status, such as assigned, in progress, completed, or waiting for review. The platform should show who assigned the task, who owns it, and its history.
+Main Speaker: Users should be able to add remarks and updates. The system should preserve who added each remark and when, creating a reliable record of instructions, approvals, feedback, and decisions.
+Main Speaker: Employees should enter daily updates before the end of the working day, recording what they worked on, what they completed, and what remains pending. These updates should be visible to the relevant manager.
+Main Speaker: Where a meeting link is required, the task or meeting record should support a Google Meet URL. Employees should be able to see their own meeting pipeline and the meetings scheduled for the day.
+[Heading1] Meeting calendar and conflict alerts
+Main Speaker: Sales department heads and senior management should have visibility into relevant meeting calendars. Senior management needs to see whether meetings overlap, especially when the same people are required for C1, C2, or growth-plan discussions.
+Main Speaker: If two meetings are scheduled at the same time and create a conflict, the system should generate an alert so the teams can coordinate.
+[Heading1] Management dashboard, reviews and hiring needs
+Main Speaker: The management dashboard should show daily production activity, including photography, raw content, and other work in progress. Management should be able to understand who is doing what and where work is delayed.
+Main Speaker: The platform should support reviews and management decisions. It should help identify high-performing employees and departments using a transparent basis such as tasks assigned, tasks completed, and completion or performance percentages.
+Main Speaker: Department-level performance should be visible so management can identify gaps and where additional hiring may be required.
+Main Speaker: Each employee should have an individual dashboard showing assigned work, output, progress, and responsibilities. Management should be able to review this against the requirements of the role.
+[Heading1] Role mapping, brand history and access records
+Main Speaker: The system needs clear mapping of roles, responsibilities, and access permissions. It should be possible to understand who has access to what and what each person is expected to do.
+Main Speaker: The brand record should preserve its history. When a new employee is assigned to a brand, they should be able to see relevant background, work already completed, and previous reports. The discussion gives an example of reviewing work carried out over a three-month period.
+Main Speaker: Relevant files and reporting links, including Google Ads or brand-drive folders, should be accessible from the brand record according to user permissions.

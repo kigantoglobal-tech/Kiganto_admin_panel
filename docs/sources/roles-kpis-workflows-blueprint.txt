@@ -1,0 +1,1483 @@
+
+KIGANTO
+Company OS
+Roles, KPIs, Task Management, Client Lifecycleand Founder Reporting Blueprint
+Purpose
+A practical blueprint for one company-wide platform where every person knows what they own, every department records its work consistently, and management can see verified progress, client status, risks and decisions from one source of truth.
+	|
+Prepared for: Kiganto Company Management
+Version: 1.0  |  Date: 19 December 2026
+Status: Initial operating blueprint. Targets and reporting lines must be validated against the final SOPs and job descriptions.
+1. Executive summary
+This document defines the first operating blueprint for Kiganto’s internal company portal. The portal should not be a collection of disconnected spreadsheets. It should be one application and one central database with role-specific dashboards, department-level permissions, consistent task updates and management reporting.
+Core operating principle
+Every task, project, client interaction, deliverable, approval and blocker should be recorded once in the system. The same record should then appear in the correct employee, Team Lead, Operations Head, Business Head and Founder views according to permissions.
+	|
+What the system must achieve
+Employees see their own assigned work, the relevant department workspace, deadlines, meetings and required updates.
+Each Team Lead is the actual head of their department and owns its delivery, quality, people coordination, task review and reporting.
+The Operations Head, where appointed, sees delivery status across operational departments and resolves cross-team dependencies.
+The Business Head and Founder can see company-wide progress, risks, client status, pending decisions and department summaries.
+HR receives authorized employee, attendance, onboarding and performance information without automatically receiving confidential client or commercial access.
+Account Management records the complete client journey from C1 and C2 calls through proposal, onboarding and ongoing account management.
+Design principles
+Principle
+	|How it should work
+	|
+One source of truth
+	|Use one central database. Do not create one spreadsheet or database per employee.
+	|
+Role-based visibility
+	|Access is granted by role, department, reporting relationship and project assignment.
+	|
+Evidence-based reporting
+	|KPIs must come from tasks, approved deliverables, CRM records, campaign data and documented reviews.
+	|
+Useful updates, not surveillance
+	|Measure outcomes, quality, deadlines and communication. Do not make online status or screen activity a performance KPI.
+	|
+Exception-first management
+	|Show overdue items, blockers, client risks and decisions required before routine activity.
+	|
+2. Kiganto organization structure and accountability
+The structure below reflects the organization shown in the supplied screenshot and the clarification that the Team Lead is the actual head of each department. There is no additional Department Head layer between the Team Lead and employees.
+Business unit / function
+	|Departments / teams
+	|Department owner
+	|
+Kiganto Agency
+	|Social Media; Performance Ads; SEO; Influencers
+	|Team Lead of each subdepartment
+	|
+Kiganto Studio
+	|Studio production and related creative delivery
+	|Studio Team Lead
+	|
+Kiganto AI
+	|AI projects, automation, AI solutions and deployments
+	|AI Team Lead
+	|
+Kiganto Tech
+	|Software / technical delivery and engineering
+	|Tech Team Lead
+	|
+Company management
+	|Founder; Business Head; HR
+	|Company-wide leadership and people governance
+	|
+Agency business-unit oversight
+	|Digital Marketing Head covering Social Media, Performance Ads, SEO and Influencers
+	|Coordinates the Agency unit; each Team Lead remains the head of their own department
+	|
+Shared commercial / people functions
+	|Sales; Sales Operations; Account Management; Talent Management
+	|Relevant function owner / manager
+	|
+Cross-functional delivery oversight
+	|Operations coordination across delivery units, if this role is appointed
+	|Operations Head
+	|
+Important reporting-line note
+The screenshot confirms the four business units and the four Agency subdepartments. The exact reporting lines for Sales, Account Management, Talent Management and Operations Head should be finalized in the organization master. Do not assume that these roles report to a particular person until management confirms it.
+	|
+Role hierarchy and authority
+Role
+	|Primary scope
+	|Core authority
+	|
+Founder
+	|Entire company
+	|Full company-wide visibility and system-owner authority; assign or reassign tasks across the company; add remarks; manage priorities and deadlines; review approvals and strategic decisions.
+	|
+Business Head
+	|All business units and shared functions as authorized
+	|Monitor company delivery; coordinate leaders; assign or escalate cross-functional work.
+	|
+Digital Marketing Head
+	|Kiganto Agency: Social Media, Performance Ads, SEO and Influencers
+	|Oversee Agency-level outcomes and coordination; individual Team Leads own department execution.
+	|
+Operations Head
+	|Operational delivery units
+	|Coordinate work across Team Leads; resolve dependencies; monitor update and delivery discipline.
+	|
+Team Lead / Department Head
+	|One complete department
+	|Own department tasks, projects, deliverables, reviews, team updates and department KPIs.
+	|
+Employee
+	|Own work and authorized department workspace
+	|Update assigned tasks, submit work, record blockers and maintain required work notes.
+	|
+HR
+	|Employee and HR records
+	|Manage employee lifecycle and authorized performance processes; access is limited by HR data classification.
+	|
+3. KPI framework and measurement rules
+Kiganto should use a small set of role-specific KPIs and a consistent method for calculating them. The values below define what should be measured; numerical targets should be set after reviewing the current baseline, client commitments and SOPs. Do not invent targets before the data is reliable.
+Common KPI
+	|Formula / definition
+	|Why it matters
+	|
+On-time delivery rate
+	|Items completed by the committed due date ÷ items due in the period × 100.
+	|Shows delivery reliability.
+	|
+Task completion rate
+	|Tasks due in the period that are closed by period-end ÷ all tasks due in the period × 100.
+	|Shows work closure, not just status changes.
+	|
+First-pass approval rate
+	|Deliverables accepted without rework ÷ deliverables reviewed × 100.
+	|Measures quality and brief clarity.
+	|
+Update compliance
+	|Required updates submitted by the agreed cut-off ÷ updates due × 100.
+	|Keeps management reporting current.
+	|
+Blocker resolution time
+	|Median time from blocker creation to resolution.
+	|Identifies friction and escalation delays.
+	|
+Client response SLA
+	|Client queries answered within agreed SLA ÷ queries due × 100.
+	|Measures client communication reliability.
+	|
+Milestone completion
+	|Approved milestones completed ÷ milestones due in the period × 100.
+	|Shows project progress against commitments.
+	|
+KPI governance rules
+Every KPI must have an owner, formula, data source, reporting frequency, target, reviewer and effective date.
+Use a denominator that is fair: measure tasks due in the period, not every task ever assigned.
+A task marked Completed by an employee is not approved until the designated reviewer accepts it.
+Record scope changes, client delays and approved deadline changes so employees are not penalized for factors outside their control.
+Separate activity metrics from outcome metrics. Calls made or posts created show activity; qualified opportunities, accepted deliverables and campaign outcomes show results.
+Review KPI definitions monthly during rollout and quarterly once stable. Keep an audit trail when formulas or targets change.
+4. Role functions and KPI catalogue
+The role scorecards below are the initial catalogue for the portal. The Team Lead scorecard combines department ownership and people leadership because the Team Lead is the department head.
+4.1 Founder
+Function: Set direction, assign priorities, review company health and intervene when a decision, escalation or cross-functional action is required.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Company project health
+	|Count and percentage of active projects marked Green / Amber / Red, based on delivery, client and blocker signals.
+	|Project status and milestone records; department Team Leads update.
+	|Weekly
+	|
+On-time milestone rate
+	|Milestones approved by due date ÷ milestones due × 100.
+	|Project and deliverable records.
+	|Weekly / monthly
+	|
+Client health and risk
+	|Active clients by health status; open escalations; overdue client commitments.
+	|Account Manager updates and issue records.
+	|Weekly
+	|
+Commercial pipeline
+	|Qualified opportunities by stage and estimated value; proposals pending; wins and losses.
+	|Sales / Account Management CRM records.
+	|Weekly
+	|
+Quality / acceptance trend
+	|Accepted deliverables ÷ deliverables reviewed × 100, by business unit.
+	|Review and approval records.
+	|Monthly
+	|
+Management decisions closed
+	|Decisions completed by due date ÷ decisions due × 100.
+	|Decision and action register.
+	|Weekly
+	|
+Reporting completeness
+	|Departments submitting all required updates on time ÷ departments due × 100.
+	|Department update register.
+	|Daily / weekly
+	|
+Founder functions in the portal: view company-wide dashboards; open any project or department; assign tasks to authorized users; add private or shared remarks; set priority and deadline; request updates; review approvals; view task history; and see decisions awaiting attention.
+4.2 Business Head
+Function: Coordinate business units and shared functions, ensure delivery commitments are visible, and turn company priorities into accountable actions.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Business-unit delivery
+	|On-time approved milestones across business units ÷ milestones due × 100.
+	|Project milestones.
+	|Weekly
+	|
+Department update compliance
+	|Departments submitting complete weekly summaries ÷ departments due × 100.
+	|Department summaries.
+	|Weekly
+	|
+Cross-team dependency closure
+	|Dependencies resolved by agreed date ÷ dependencies due × 100.
+	|Dependency / blocker register.
+	|Weekly
+	|
+Escalation closure
+	|Management escalations closed within agreed SLA ÷ escalations due × 100.
+	|Escalation records.
+	|Weekly
+	|
+Client delivery health
+	|Active client projects by health status and overdue commitments.
+	|Account Manager and project data.
+	|Weekly
+	|
+Decision follow-through
+	|Assigned management actions completed by due date ÷ actions due × 100.
+	|Management action register.
+	|Weekly
+	|
+4.2A Digital Marketing Head — Kiganto Agency
+Function: Provide business-unit oversight across Social Media, Performance Ads, SEO and Influencers. The Digital Marketing Head coordinates agency-level client outcomes, integrated campaigns, reporting and cross-department dependencies. The Team Lead remains the accountable head of each individual department.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Agency delivery health
+	|Active Agency client projects by Green / Amber / Red status and overdue commitments.
+	|Agency project and client records.
+	|Weekly
+	|
+Agency milestone delivery
+	|Approved Agency milestones delivered by due date ÷ Agency milestones due × 100.
+	|Social, Ads, SEO and Influencer project milestones.
+	|Weekly
+	|
+Integrated campaign handoffs
+	|Cross-department handoffs accepted by agreed date ÷ handoffs due × 100.
+	|Campaign and dependency records.
+	|Weekly
+	|
+Client reporting completion
+	|Agency client reports issued by agreed date ÷ reports due × 100.
+	|Account and reporting register.
+	|Monthly
+	|
+Agency quality trend
+	|First-pass approval rate across Agency deliverables, shown by subdepartment.
+	|Approval records.
+	|Monthly
+	|
+Client issue resolution
+	|Agency client issues resolved within agreed SLA ÷ issues due × 100.
+	|Client issue / escalation log.
+	|Weekly
+	|
+Service performance visibility
+	|Client outcomes reported against each service-specific goal; do not combine unlike metrics into one unsupported score.
+	|Platform insights, SEO reports and client records.
+	|Monthly
+	|
+4.3 Operations Head (if this position is appointed)
+Function: Maintain the operating rhythm across delivery departments. The Operations Head coordinates Team Leads but does not replace their ownership of their own departments.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Delivery visibility
+	|Percentage of active delivery projects with current owner, status, next milestone and due date.
+	|Project records.
+	|Weekly
+	|
+Cross-department handoffs
+	|Handoffs accepted by receiving team within agreed SLA ÷ handoffs due × 100.
+	|Task dependency / handoff records.
+	|Weekly
+	|
+Blocker ageing
+	|Number of open blockers by age band and severity.
+	|Blocker register.
+	|Daily
+	|
+Overdue work trend
+	|Tasks past due by department and reason; trend vs previous period.
+	|Task records.
+	|Daily / weekly
+	|
+Update discipline
+	|Team Leads submitting complete department summaries on time ÷ Team Leads due × 100.
+	|Department update records.
+	|Weekly
+	|
+Process improvement closure
+	|Approved operational improvements completed by target date.
+	|Improvement register.
+	|Monthly
+	|
+4.4 HR
+Function: Maintain employee records and people processes, support onboarding and leave administration, coordinate reviews and maintain confidentiality of HR information.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Employee record completeness
+	|Active employees with all required verified fields ÷ active employees × 100.
+	|Employee master.
+	|Monthly
+	|
+Onboarding checklist completion
+	|Required onboarding items completed by due date ÷ items due × 100.
+	|Employee onboarding records.
+	|Per joining / monthly
+	|
+Leave processing SLA
+	|Leave requests processed within policy SLA ÷ requests due × 100.
+	|Leave register.
+	|Monthly
+	|
+Appraisal completion
+	|Reviews completed by due date ÷ reviews scheduled × 100.
+	|Performance review module.
+	|Quarterly / cycle
+	|
+Employee query resolution
+	|Employee requests resolved within agreed SLA ÷ requests due × 100.
+	|HR request register.
+	|Monthly
+	|
+Training / policy acknowledgement
+	|Required acknowledgements completed ÷ acknowledgements assigned × 100.
+	|Training and policy records.
+	|Monthly
+	|
+4.5 Sales Head / Sales Function
+Function: Manage lead intake, qualification, follow-up and conversion into signed clients. Sales owns the commercial pipeline; Account Management may lead discovery and client communication depending on the agreed operating model.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Qualified leads
+	|Number of leads meeting the agreed qualification criteria.
+	|Lead / opportunity records.
+	|Weekly
+	|
+First-response SLA
+	|New leads contacted within target time ÷ new leads due × 100.
+	|Lead activity timestamps.
+	|Daily / weekly
+	|
+C1 to C2 progression
+	|Opportunities progressing to C2 ÷ opportunities with completed C1 × 100.
+	|Call and opportunity stages.
+	|Monthly
+	|
+C2 to proposal rate
+	|Proposals sent ÷ opportunities with completed C2 × 100.
+	|Opportunity stage history.
+	|Monthly
+	|
+Proposal win rate
+	|Signed / Won opportunities ÷ proposals sent for the same cohort × 100.
+	|Proposal and contract records.
+	|Monthly / quarterly
+	|
+Revenue booked
+	|Value of signed agreements recorded in the period.
+	|Approved commercial records.
+	|Monthly
+	|
+CRM completeness
+	|Open opportunities with next step, owner, value band and next follow-up date ÷ open opportunities × 100.
+	|Opportunity records.
+	|Weekly
+	|
+4.5A Sales Operations / CRM Coordinator (if this role exists)
+Function: Maintain lead and opportunity data quality, route enquiries to the correct owner, maintain follow-up queues and support reliable sales reporting. This role supports the Sales Head and Account Managers; it does not replace ownership of client relationships.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Lead assignment accuracy
+	|Leads assigned to the correct owner / service within the agreed routing SLA ÷ leads due × 100.
+	|Lead assignment history.
+	|Weekly
+	|
+CRM completeness
+	|Open leads with required contact, source, owner, stage and next action fields ÷ open leads × 100.
+	|CRM records.
+	|Weekly
+	|
+Duplicate lead rate
+	|Duplicate lead records identified ÷ new lead records created × 100.
+	|CRM duplicate checks.
+	|Monthly
+	|
+Follow-up queue accuracy
+	|Due follow-ups visible with owner and due date ÷ follow-ups due × 100.
+	|Follow-up scheduler.
+	|Daily / weekly
+	|
+Sales reporting timeliness
+	|Required pipeline reports produced by cut-off ÷ reports due × 100.
+	|Sales reporting register.
+	|Weekly
+	|
+4.6 Account Manager
+Function: Own the structured client relationship workflow: schedule and conduct C1/C2 calls, document requirements, coordinate proposal inputs, drive follow-up, ensure a complete handover into onboarding and maintain ongoing client communication.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Call logging compliance
+	|C1/C2/client calls with notes and next actions entered by end of business day ÷ calls held × 100.
+	|Call log and meeting records.
+	|Weekly
+	|
+C1 discovery completeness
+	|Completed C1 calls with all required discovery fields ÷ C1 calls held × 100.
+	|C1 call form.
+	|Weekly
+	|
+C1 to C2 progression
+	|Opportunities with C2 scheduled/completed ÷ completed C1 opportunities × 100.
+	|Opportunity stage history.
+	|Monthly
+	|
+Proposal coordination SLA
+	|Proposal briefs sent to internal owners within agreed SLA ÷ proposal requests due × 100.
+	|Proposal workflow.
+	|Weekly
+	|
+Proposal follow-up discipline
+	|Open proposals with a logged next follow-up date and latest outcome ÷ open proposals × 100.
+	|Proposal records.
+	|Weekly
+	|
+Onboarding completeness
+	|Required onboarding checklist items completed ÷ required items × 100.
+	|Client onboarding checklist.
+	|Per new client
+	|
+Client query response SLA
+	|Client queries answered within agreed SLA ÷ queries due × 100.
+	|Client communication log.
+	|Monthly
+	|
+Client review completion
+	|Scheduled account reviews completed and documented ÷ reviews due × 100.
+	|Client review records.
+	|Monthly / quarterly
+	|
+Account Manager performance is not only the number of calls
+Measure whether calls are useful and documented, whether requirements are clear, whether the correct internal team receives the brief, whether proposals are followed up, and whether onboarding is complete. Call count can be a supporting activity metric, not the main success measure.
+	|
+4.7 Talent Management
+Function: Manage internal talent requirements or recruitment assignments, candidate pipelines, interview coordination and joining handoffs. Confirm whether this role manages external recruitment, internal staffing or both.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Requisition intake completeness
+	|Open hiring requests with role, skills, urgency, owner and approval recorded ÷ open requests × 100.
+	|Hiring request records.
+	|Weekly
+	|
+Time to shortlist
+	|Calendar days from approved requisition to first qualified shortlist.
+	|Recruitment pipeline.
+	|Per requisition
+	|
+Shortlist quality
+	|Shortlisted candidates accepted for interview by hiring manager ÷ candidates submitted × 100.
+	|Candidate stage history.
+	|Monthly
+	|
+Interview coordination
+	|Interviews scheduled and confirmed by agreed date ÷ interviews requested × 100.
+	|Interview calendar.
+	|Weekly
+	|
+Offer acceptance
+	|Offers accepted ÷ offers issued × 100.
+	|Offer records.
+	|Monthly
+	|
+Joining completion
+	|Candidates who join ÷ candidates who accepted offers × 100.
+	|Joining and onboarding records.
+	|Monthly
+	|
+4.8 Team Lead / Department Head — common scorecard
+This common scorecard applies to each Team Lead in Social Media, Performance Ads, SEO, Influencers, Studio, AI and Tech. Each Team Lead is accountable for department results and employee work review.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Department milestone delivery
+	|Approved milestones delivered by due date ÷ milestones due × 100.
+	|Department projects and milestones.
+	|Weekly
+	|
+Department task closure
+	|Tasks approved/closed by due date ÷ tasks due × 100.
+	|Department task board.
+	|Weekly
+	|
+First-pass quality
+	|Deliverables accepted without rework ÷ deliverables reviewed × 100.
+	|Review / approval records.
+	|Monthly
+	|
+Department update completeness
+	|Required project/client/team updates completed by cut-off ÷ updates due × 100.
+	|Daily and weekly updates.
+	|Daily / weekly
+	|
+Blocker ownership
+	|Blockers with owner, impact, next action and review date ÷ open blockers × 100.
+	|Blocker register.
+	|Daily
+	|
+Review turnaround
+	|Submissions reviewed within agreed review SLA ÷ submissions due for review × 100.
+	|Deliverable review records.
+	|Weekly
+	|
+Client / stakeholder feedback
+	|Documented feedback trend and open issues for the department.
+	|Client and internal feedback.
+	|Monthly
+	|
+4.9 Social Media Team Lead and employees
+Department function: Plan, coordinate and deliver social media calendars and content for assigned clients or brands; maintain publishing accuracy and report meaningful platform outcomes.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Content calendar adherence
+	|Approved posts published on planned date ÷ approved posts due × 100.
+	|Content calendar and publishing status.
+	|Weekly
+	|
+Content delivery
+	|Approved content assets delivered by deadline ÷ assets due × 100.
+	|Task and deliverable records.
+	|Weekly
+	|
+First-pass creative approval
+	|Content accepted without revision ÷ content reviewed × 100.
+	|Approval history.
+	|Monthly
+	|
+Platform performance
+	|Reach, engagement rate, saves, shares and clicks compared with campaign/account baseline.
+	|Platform insights / reporting import.
+	|Monthly
+	|
+Account reporting
+	|Client reports submitted by agreed deadline ÷ reports due × 100.
+	|Client report register.
+	|Monthly
+	|
+Publishing accuracy
+	|Posts published without incorrect copy, asset, tag or schedule ÷ posts published × 100.
+	|Publishing QA checklist.
+	|Monthly
+	|
+4.10 Performance Ads Team Lead and employees
+Department function: Plan, launch, monitor and optimize paid campaigns against the agreed objective and approved budget.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Campaign launch adherence
+	|Campaigns launched by approved launch date ÷ campaigns scheduled × 100.
+	|Campaign launch checklist.
+	|Weekly
+	|
+Budget pacing
+	|Actual spend compared with approved budget and planned pacing; report variance with reason.
+	|Ad platform spend and budget plan.
+	|Weekly
+	|
+CPL
+	|Advertising spend ÷ qualified leads generated.
+	|Ad platform and CRM conversion records.
+	|Weekly / monthly
+	|
+CPA
+	|Advertising spend ÷ defined acquisitions/conversions.
+	|Ad platform and conversion tracking.
+	|Weekly / monthly
+	|
+ROAS
+	|Attributed revenue ÷ advertising spend, where reliable revenue attribution exists.
+	|Ad platform and revenue source.
+	|Monthly
+	|
+Tracking health
+	|Priority campaigns with verified events, pixels and conversion tracking ÷ campaigns checked × 100.
+	|Tracking QA checklist.
+	|Weekly
+	|
+Optimization evidence
+	|Documented optimization actions with reason and result.
+	|Campaign change log.
+	|Weekly
+	|
+4.11 SEO Team Lead and employees
+Department function: Improve organic visibility, technical health, relevant traffic and organic outcomes for assigned client websites.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Technical issue closure
+	|Priority technical SEO issues resolved ÷ priority issues agreed for the period × 100.
+	|SEO audit and issue tracker.
+	|Monthly
+	|
+Organic clicks / sessions
+	|Organic clicks or sessions compared with agreed baseline and seasonality.
+	|Google Search Console / Analytics.
+	|Monthly
+	|
+Organic conversions
+	|Tracked leads or conversions from organic search.
+	|Analytics and CRM.
+	|Monthly
+	|
+Keyword visibility
+	|Tracked target keywords meeting agreed position / visibility criteria.
+	|Rank tracking report.
+	|Monthly
+	|
+Content delivery
+	|SEO content briefs / pages delivered by deadline ÷ items due × 100.
+	|Content task board.
+	|Weekly
+	|
+SEO reporting
+	|Client SEO reports delivered on time with actions and interpretation.
+	|SEO report register.
+	|Monthly
+	|
+4.12 Influencer Team Lead and employees
+Department function: Plan and execute creator / influencer collaborations, from creator discovery and outreach to approvals, live content and campaign reporting.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Creator shortlist acceptance
+	|Creators accepted by client / campaign owner ÷ creators submitted × 100.
+	|Creator pipeline.
+	|Per campaign
+	|
+Outreach response rate
+	|Creators who respond ÷ creators contacted × 100.
+	|Outreach log.
+	|Weekly
+	|
+Deliverable on-time rate
+	|Creator deliverables received by agreed deadline ÷ deliverables due × 100.
+	|Campaign deliverable tracker.
+	|Per campaign
+	|
+Content compliance
+	|Published content meeting brief, disclosure and approval requirements ÷ content reviewed × 100.
+	|Content approval checklist.
+	|Per campaign
+	|
+Campaign outcome
+	|Reach, engagement, clicks, leads or sales against agreed campaign objective.
+	|Platform / campaign reports.
+	|Per campaign
+	|
+Rights and usage completeness
+	|Assets with documented usage rights and expiry details ÷ assets requiring rights × 100.
+	|Creator agreement and asset records.
+	|Per campaign
+	|
+4.13 Kiganto Studio Team Lead and employees
+Provisional function: Coordinate studio production, such as product photography, video shoots, creative production and final asset handover. Confirm the exact service scope from the Studio SOP.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Shoot / production schedule adherence
+	|Shoots completed on approved schedule ÷ shoots scheduled × 100.
+	|Production calendar.
+	|Weekly
+	|
+Production brief readiness
+	|Shoots with approved brief, shot list, product and resource details before shoot date ÷ shoots due × 100.
+	|Production brief checklist.
+	|Per shoot
+	|
+Asset delivery turnaround
+	|Elapsed time from shoot completion to approved final asset delivery.
+	|Shoot and deliverable timestamps.
+	|Per shoot
+	|
+First-pass asset approval
+	|Assets approved without rework ÷ assets reviewed × 100.
+	|Asset review records.
+	|Monthly
+	|
+Re-shoot / rework rate
+	|Shoots or assets requiring rework due to internal production error ÷ shoots / assets completed × 100.
+	|QA and issue records.
+	|Monthly
+	|
+File handover completeness
+	|Projects with correctly named, organized and shared final files ÷ projects due × 100.
+	|File checklist and Drive links.
+	|Per project
+	|
+4.14 Kiganto AI Team Lead and employees
+Department function: Deliver AI products, assistants, automations, RAG solutions, integrations and related implementation work with measurable acceptance criteria.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Milestone acceptance
+	|AI project milestones accepted by reviewer / client ÷ milestones due × 100.
+	|Project milestone and acceptance records.
+	|Weekly
+	|
+Feature acceptance rate
+	|Features passing agreed acceptance tests ÷ features submitted for review × 100.
+	|Test / acceptance records.
+	|Per release
+	|
+Evaluation quality
+	|Results against defined task-specific evaluation set (accuracy, groundedness, task success or other agreed metric).
+	|Evaluation runs and test datasets.
+	|Per release / monthly
+	|
+Critical defect trend
+	|Open and newly reported critical / high defects by age and severity.
+	|Bug tracker.
+	|Weekly
+	|
+Deployment reliability
+	|Successful production deployments and incidents attributable to change.
+	|Deployment and incident logs.
+	|Monthly
+	|
+Documentation completeness
+	|Projects with architecture, runbook, configuration and handover notes completed ÷ projects due × 100.
+	|Documentation checklist.
+	|Per milestone
+	|
+4.15 Kiganto Tech Team Lead and employees
+Department function: Deliver software and technical systems, integrations, infrastructure and support work with controlled releases and reliable documentation.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Sprint / milestone completion
+	|Accepted planned work items completed ÷ planned work items due × 100.
+	|Sprint / project tracker.
+	|Per sprint
+	|
+Defect resolution SLA
+	|Priority defects resolved within agreed SLA ÷ priority defects due × 100.
+	|Issue tracker.
+	|Weekly
+	|
+Release success
+	|Releases completed without rollback / critical incident ÷ releases × 100.
+	|Deployment records.
+	|Monthly
+	|
+Production incidents
+	|Incidents by severity, cause and time to restore service.
+	|Incident log / monitoring.
+	|Monthly
+	|
+Change failure rate
+	|Deployments causing rollback or production incident ÷ total deployments × 100.
+	|Deployment log.
+	|Monthly
+	|
+Technical documentation
+	|Completed work with updated technical documentation and handover ÷ work items requiring documentation × 100.
+	|Repository / documentation checklist.
+	|Per release
+	|
+4.16 General employee scorecard
+Use these common measures across all departments, with department-specific KPIs added on top. A complex AI integration and a small design correction must not carry the same weight simply because both are one task.
+KPI
+	|Definition / formula
+	|Evidence and update source
+	|Review
+	|
+Assigned work closure
+	|Tasks approved / closed by due date ÷ tasks assigned and due × 100.
+	|Task records.
+	|Weekly / monthly
+	|
+Delivery timeliness
+	|Assigned deliverables submitted by approved due date ÷ deliverables due × 100.
+	|Task and deliverable timestamps.
+	|Monthly
+	|
+Work quality
+	|Reviewer assessment using documented acceptance criteria and revision history.
+	|Review records.
+	|Monthly
+	|
+Update completeness
+	|Required task / daily updates completed by cut-off ÷ updates due × 100.
+	|Daily updates and task notes.
+	|Weekly
+	|
+Ownership and handoff
+	|Tasks handed over with required notes, links and next action ÷ handoffs due × 100.
+	|Task handoff checklist.
+	|Monthly
+	|
+5. Task management and update workflow
+The task manager is the operating backbone of the portal. It should make ownership and progress clear without requiring employees or managers to maintain separate spreadsheets.
+5.1 Required task fields
+Field
+	|Required meaning
+	|
+Task ID
+	|Unique system-generated UUID / readable reference.
+	|
+Task title and description
+	|Clear action, expected outcome and acceptance criteria.
+	|
+Business unit / department
+	|Where the work belongs.
+	|
+Project / client
+	|Related project and client, where applicable.
+	|
+Assigned by / assigned to
+	|Who created or delegated the task and who owns completion.
+	|
+Reviewer / approver
+	|Who checks the deliverable and can accept or return it.
+	|
+Priority and due date
+	|Urgency and agreed deadline.
+	|
+Status
+	|Current workflow state; changes are timestamped.
+	|
+Deliverable link / attachment
+	|Evidence of completed work; link to Drive or approved storage.
+	|
+Progress note / blocker
+	|What changed, what is pending and what support is needed.
+	|
+Timestamps
+	|Created, acknowledged, started, submitted, reviewed, approved and closed.
+	|
+Change history
+	|Previous value, new value, user and timestamp for key edits.
+	|
+5.2 Recommended task statuses
+Status
+	|Meaning / next action
+	|
+Draft
+	|Task is being prepared; not yet visible as active work.
+	|
+Assigned
+	|Owner and due date are set; employee needs to acknowledge.
+	|
+Acknowledged
+	|Employee has seen and accepted the assignment.
+	|
+In Progress
+	|Work has started; employee records meaningful progress.
+	|
+Blocked
+	|Work cannot proceed; blocker, impact, owner and required decision are recorded.
+	|
+Submitted
+	|Employee has submitted work and evidence for review.
+	|
+Under Review
+	|Reviewer is evaluating against acceptance criteria.
+	|
+Changes Requested
+	|Reviewer has returned it with specific changes.
+	|
+Approved
+	|Reviewer accepted the deliverable.
+	|
+Closed
+	|Task is administratively complete; timestamps and outcome are retained.
+	|
+Cancelled
+	|Task was cancelled with reason and authorisation.
+	|
+5.3 Who can assign and review tasks
+Role
+	|Task authority
+	|
+Founder
+	|Can assign tasks across the company, set priorities, add remarks and request updates.
+	|
+Business Head
+	|Can assign or coordinate cross-business work according to delegated authority.
+	|
+Operations Head
+	|Can coordinate operational tasks and cross-department dependencies.
+	|
+Team Lead / Department Head
+	|Can assign tasks within their department, designate reviewers and approve department deliverables.
+	|
+Employee
+	|Can update assigned tasks, submit deliverables, raise blockers and request clarification.
+	|
+5.4 Daily employee update
+The daily update should take a few minutes and should be linked to tasks and projects wherever possible. The system should not require employees to rewrite information already recorded in a task.
+Update field
+	|What the employee enters
+	|
+Completed today
+	|Task(s) completed, outcome and deliverable link.
+	|
+In progress
+	|Task(s) being worked on and next milestone.
+	|
+Pending
+	|What remains and the next planned action.
+	|
+Blocker / decision required
+	|Issue, impact, person or team needed and required-by date; select “No blocker” if none.
+	|
+Tomorrow / next step
+	|Next intended action or scheduled client / internal activity.
+	|
+5.5 How updates roll up to the Founder
+Update origin
+	|Validation / routing
+	|Management visibility
+	|
+Employee task update
+	|Saved against the task; reviewer / Team Lead validates submission and approval.
+	|Employee view → Department Team Lead → relevant business-unit / Operations view → Business Head → Founder.
+	|
+Account Manager C1 / C2 call
+	|Call notes and next action saved to opportunity; relevant Team Lead receives scope questions / proposal brief.
+	|Account Management / Sales pipeline → Business Head and Founder; relevant department sees only its required scope.
+	|
+Team Lead department summary
+	|Team Lead confirms milestones, deliverables, client issues, blockers and next priorities.
+	|Department dashboard → Digital Marketing Head or Operations Head where relevant → Business Head → Founder.
+	|
+Client onboarding update
+	|Account Manager checks onboarding checklist with delivery owner before Active Delivery.
+	|Client / project dashboard → Account Management and delivery Team Lead → Business Head / Founder.
+	|
+Approval or blocker
+	|Reviewer records decision; blocker has owner, impact, next action and due date.
+	|Task / project dashboard → department owner → escalated management view when threshold is reached.
+	|
+Single-record rule
+The update is stored once. Each authorized dashboard reads the same underlying record. The Founder sees the company roll-up without employees maintaining extra Founder, manager or department spreadsheets.
+	|
+Reporting rule
+A missing update must be shown as “Update not submitted” or “Last updated on [date]”. It must not be interpreted as proof that the employee did no work. Management dashboards should show data freshness separately from work status.
+	|
+6. Account Management and client lifecycle
+The client pipeline must show the exact stage of every opportunity and the next action. The example below assumes C1 means the first discovery call and C2 means a second clarification / solution-alignment call. If Kiganto uses different internal meanings for C1 and C2, rename the stages but retain the required records.
+Stage
+	|Owner and actions
+	|Required system update / exit criteria
+	|
+1. Lead received / assigned
+	|Sales or the designated owner creates the lead and assigns an Account Manager.
+	|Client / lead name, source, contact, service interest, owner, date received, next action and qualification status.
+	|
+2. Initial contact
+	|Account Manager contacts the prospect, confirms interest and schedules C1.
+	|Contact attempt, outcome, meeting date, attendees and next step.
+	|
+3. C1 — discovery call
+	|Account Manager leads discovery. Invite the relevant Team Lead when specialist input is needed.
+	|Business goals, needs, pain points, requested services, current setup, target audience, budget range if shared, timeline, decision-maker, success criteria and agreed next step.
+	|
+4. C2 — clarification / solution call
+	|Account Manager validates the requirement and brings in relevant department Team Lead(s).
+	|Confirmed scope, deliverables, platforms / systems, dependencies, timeline, assumptions, exclusions, success metrics, objections and proposal due date.
+	|
+5. Internal proposal brief
+	|Account Manager creates a structured brief. Relevant Team Lead estimates work, deliverables, dependencies and implementation approach.
+	|Brief completeness, solution owner, effort / cost inputs, delivery assumptions, risks and internal approval.
+	|
+6. Proposal prepared and reviewed
+	|Commercial owner prepares proposal; authorised approver reviews pricing, scope and terms.
+	|Proposal version, scope, pricing, payment terms, validity, delivery timeline, owner and approval status.
+	|
+7. Proposal sent
+	|Account Manager shares proposal and records the send date.
+	|Proposal file / link, version, recipient, date sent, expected decision date and next follow-up.
+	|
+8. Negotiation / revision
+	|Account Manager records questions and requested changes; Team Lead validates scope impact.
+	|Objections, requested changes, revised version, commercial approvals, next action and follow-up date.
+	|
+9. Won / contract accepted
+	|Sales / authorised owner records the win. Account Manager becomes or remains the client relationship owner.
+	|Signed agreement / SOW, approved scope, commercial terms, start date, billing / payment conditions and internal handover.
+	|
+10. Client onboarding
+	|Account Manager coordinates the onboarding checklist and kickoff with delivery Team Lead(s).
+	|Contacts, stakeholder map, goals, assets, access, brand guidelines, deliverables, timeline, reporting cadence, communication channel and kickoff notes.
+	|
+11. Active delivery
+	|Account Manager coordinates client communication; Team Lead owns delivery tasks and approvals.
+	|Project status, meetings, decisions, deliverables, client feedback, blockers, change requests and next review.
+	|
+12. Review / renewal / expansion
+	|Account Manager conducts periodic review and identifies renewal or additional requirements.
+	|Performance against agreed goals, satisfaction, risks, renewal date, expansion opportunity and action plan.
+	|
+13. Lost / nurture
+	|Owner closes the opportunity or sets a future follow-up.
+	|Loss reason, competitor / decision context if known, date, lessons and nurture date.
+	|
+6.1 C1 discovery call — required form
+Field
+	|Required capture
+	|
+Call details
+	|C1 date/time, participants, company, Account Manager and call link / notes.
+	|
+Business context
+	|What the client does, target market, current channels / tools and current situation.
+	|
+Needs and goals
+	|Problem to solve, desired business outcome, services requested and urgency.
+	|
+Constraints
+	|Budget range if disclosed, timeline, approvals, existing contracts or technical constraints.
+	|
+Decision process
+	|Decision-maker, stakeholders, procurement or approval steps.
+	|
+Next action
+	|C2 date, information needed, internal specialist to invite and action owner.
+	|
+6.2 C2 clarification / solution call — required form
+Field
+	|Required capture
+	|
+Requirement confirmation
+	|What is in scope and what is out of scope; confirm priorities.
+	|
+Solution alignment
+	|Relevant Kiganto unit(s), recommended service / solution and delivery approach.
+	|
+Deliverables
+	|Expected outputs, quantities / cadence where known, acceptance criteria and client dependencies.
+	|
+Timing
+	|Proposed start date, milestones, review points and external dependencies.
+	|
+Commercial alignment
+	|Budget fit, pricing assumptions, payment terms to be included in proposal.
+	|
+Decision path
+	|Open questions, approvers, proposal recipient, expected decision date and next follow-up.
+	|
+6.3 Client onboarding checklist after a win
+Signed agreement / proposal / statement of work stored and linked to the client record.
+Commercial details, billing contact, payment terms and required advance payment status recorded.
+Client primary contact, decision-maker and day-to-day stakeholders recorded.
+Business goals, success metrics, target audience and agreed scope confirmed.
+Brand assets, product information, account access and technical credentials requested securely where required.
+Delivery Team Lead and internal project owner assigned; tasks and milestones created.
+Project timeline, deliverables, dependencies and review / approval process agreed.
+Client communication channel, meeting cadence and reporting cadence agreed.
+Kickoff meeting scheduled; notes, decisions and action owners recorded.
+Onboarding checklist reviewed and marked complete by the Account Manager and delivery owner.
+Handover control
+A client should not move to “Active Delivery” until the signed scope, internal owner, client contacts, first milestones and communication cadence are recorded. If an item is not applicable, record “Not applicable” with a reason rather than leaving it blank.
+	|
+7. Department-specific updates that feed management reporting
+Each department should submit a short daily update and a structured weekly summary. The update should be linked to project, client and task records so the same information is not entered several times.
+Department
+	|Daily / task-level update
+	|Weekly management summary
+	|
+Social Media
+	|Content created / scheduled / published; client/account; post link; approval status; issue or blocker.
+	|Calendar planned vs published; content approvals; notable reach / engagement; client risks; next-week plan.
+	|
+Performance Ads
+	|Campaign name; platform; spend snapshot where available; change made; issue; next optimization.
+	|Spend vs budget; CPL / CPA / ROAS where applicable; conversion tracking health; test results; actions.
+	|
+SEO
+	|Website/client; technical issues fixed; content / page delivered; keyword or analytics observation; blocker.
+	|Organic clicks / sessions / conversions; technical issue closure; content progress; keyword visibility; next actions.
+	|
+Influencers
+	|Creator contacted / confirmed; deliverable due; content received / approved / posted; rights status.
+	|Creator pipeline; response rate; deliverables on time; campaign results; pending content / payments / rights.
+	|
+Studio
+	|Shoot / production; brief status; shot list; production completed; asset link; retouch / edit status.
+	|Shoots planned vs completed; assets pending; turnaround; approval / rework; next production schedule.
+	|
+AI
+	|Project / feature; milestone; test or evaluation result; deployment; bug; dependency.
+	|Milestones accepted; feature quality; evaluation trend; critical defects; deployments; decisions needed.
+	|
+Tech
+	|Ticket / sprint item; code or system change; test result; release; incident; documentation link.
+	|Work items completed; release status; defects; incidents; system risks; next sprint / milestone.
+	|
+Sales
+	|Lead contacted; call / meeting; stage movement; outcome; next follow-up; opportunity value if known.
+	|Qualified pipeline; C1/C2 movement; proposals; wins/losses; forecast changes; stale opportunities.
+	|
+Account Management
+	|Client call / meeting; notes; decision; action owner; due date; client sentiment / risk.
+	|Client health; proposals and onboarding; open client actions; deliverables at risk; renewal / expansion.
+	|
+Talent Management
+	|Requisition / candidate stage; interview; feedback; next action; joining dependency.
+	|Open roles; time-to-shortlist; interviews; offers; acceptance; joining and onboarding handoffs.
+	|
+HR
+	|Joiners / leavers; attendance or leave exceptions; employee requests; onboarding / review actions.
+	|Headcount changes; onboarding; leave summary; review completion; training; HR risks (access restricted).
+	|
+8. Dashboard views and data visibility
+The system should be one web application with dashboards determined by the logged-in person’s role, department and assignment. Employees should not need separate spreadsheets or separate cloud accounts beyond their approved company login.
+User role
+	|What the dashboard shows
+	|
+Founder
+	|All business units; company project health; task and milestone status; client pipeline; client onboarding; overdue items; blockers; approvals; management decisions; department summaries; audit trail.
+	|
+Business Head
+	|All authorized business-unit and shared-function dashboards; department delivery; cross-team dependencies; client and commercial health; escalations.
+	|
+Digital Marketing Head
+	|All Kiganto Agency subdepartments: Social Media, Performance Ads, SEO and Influencers; agency-level clients, campaigns, delivery and reporting.
+	|
+Operations Head
+	|Operational departments; project and task status; handoffs; blockers; overdue deliverables; department update compliance.
+	|
+Team Lead / Department Head
+	|All department employees; department tasks and projects; deliverable reviews; KPIs; calendar; client work assigned to department; blockers and weekly summary.
+	|
+Account Manager
+	|Assigned clients and prospects; C1/C2 calls; proposals; onboarding; active client projects; client calendar; follow-ups; escalations.
+	|
+Sales
+	|Assigned leads and opportunities; contact history; C1/C2 stage; proposals; next follow-up; win/loss status.
+	|
+Sales Operations
+	|Lead routing, CRM quality, follow-up queues and authorized pipeline reporting.
+	|
+HR
+	|Employee master; onboarding; leave / attendance; HR requests; authorized review information; confidential fields restricted.
+	|
+Talent Management
+	|Approved requisitions; candidate pipeline; interviews; offers; joining and onboarding status.
+	|
+Employee
+	|Own tasks; assigned projects; department information permitted by policy; personal calendar; daily updates; submitted work; feedback and approvals.
+	|
+Data visibility rules
+Founder and Business Head: company-wide visibility subject to sensitive HR field restrictions where appropriate.
+Digital Marketing Head: all four Kiganto Agency subdepartments and their agency-level reporting; Team Leads still own their own department execution.
+Operations Head: operational delivery information across the business units included in their remit.
+Team Lead: all records in their department, including tasks, projects, deliverables and department KPIs.
+Employee: own assigned work and permitted records from their department; no automatic access to other departments’ detailed data.
+Account Manager: assigned client records and related project / task information necessary to serve those clients.
+HR: employee-related data and authorized performance information; salary and personal data must be separately protected.
+Shared records: cross-department projects must explicitly list project members and access scope; do not expose the entire department database by default.
+9. Calendar, meetings, notifications and remarks
+9.1 Calendar model
+Use one company calendar system with participant-level access and department filters. Sales and Social Media meetings can share the same scheduling layer so that people are not double-booked. The calendar should also support client calls, internal reviews, shoots, campaign milestones, interviews and project kickoffs.
+Calendar event type
+	|Required fields / controls
+	|
+Client call (C1 / C2)
+	|Client, opportunity, Account Manager, participants, meeting link, agenda, outcome and next action.
+	|
+Internal project meeting
+	|Project, organizer, attendees, agenda, decisions and action items.
+	|
+Shoot / production
+	|Studio resources, location, product, call time, shot list, owner and asset due date.
+	|
+Interview
+	|Candidate, requisition, interviewer, time, meeting link and feedback due date.
+	|
+Review / approval
+	|Deliverable, reviewer, due time, decision and change request if any.
+	|
+9.2 Notifications
+New task assigned, reassigned or deadline changed.
+Task approaching due date or becoming overdue.
+Employee submits work; reviewer action is required.
+Task is returned for changes or approved.
+Blocker raised, escalated or unresolved past the agreed review time.
+C1/C2 call scheduled; call notes not submitted; follow-up date due.
+Proposal sent, follow-up due, proposal accepted or opportunity lost.
+Client onboarding checklist incomplete or kickoff approaching.
+Department weekly update due or missing.
+Management decision waiting for the Founder or Business Head.
+9.3 Founder remarks and task assignment
+The Founder should be able to create a task from any employee or project page, select an owner, department, project, priority, due date and reviewer, and add a remark. The remark should be labelled as a task instruction, feedback, decision or general note. Employees should acknowledge the task and provide progress updates in the same record. Changes must be timestamped and attributable to the person who made them.
+10. Core data structure and system records
+The database should be centralized. Use UUID primary keys and foreign keys for relationships. Do not connect records by employee name because names can change or be duplicated.
+Data group
+	|Core tables
+	|Main purpose
+	|
+Organization
+	|business_units; departments; teams; employees; roles; role_assignments
+	|Defines company structure, roles, team ownership and employee identity.
+	|
+Client / commercial
+	|clients; leads; opportunities; calls; proposals; contracts; onboarding_checklists
+	|Tracks client relationship from lead through active delivery.
+	|
+Projects / delivery
+	|projects; project_members; milestones; tasks; task_updates; deliverables; comments; blockers; approvals
+	|Tracks work ownership, progress, evidence, reviews and blockers.
+	|
+Performance
+	|kpi_definitions; kpi_targets; kpi_measurements; performance_reviews
+	|Defines KPI formulas, targets, actuals and review history.
+	|
+Calendar / people
+	|meetings; meeting_participants; leave_requests; attendance_records; hiring_requisitions; candidates; interviews
+	|Supports meetings, HR and Talent Management workflows.
+	|
+Governance
+	|notifications; audit_logs; decisions; access_scopes; integration_sync_logs
+	|Supports notifications, accountability, permissions and integration monitoring.
+	|
+Minimum fields for key records
+Record
+	|Key fields
+	|
+Employee
+	|employee_id; auth_user_id; work_email; full_name; business_unit_id; department_id; designation; reporting_manager_id; employment_status.
+	|
+Department
+	|department_id; business_unit_id; department_name; department_lead_id; status.
+	|
+Project
+	|project_id; client_id; business_unit_id; department_id; project_owner_id; status; start_date; target_end_date; health; next_milestone.
+	|
+Task
+	|task_id; project_id; department_id; assigned_by; assigned_to; reviewer_id; title; acceptance_criteria; priority; status; due_at.
+	|
+Client call
+	|call_id; opportunity_id; client_id; call_type; scheduled_at; held_at; participants; notes; decisions; next_action; next_follow_up_at.
+	|
+Proposal
+	|proposal_id; opportunity_id; version; value; currency; scope_link; sent_at; status; decision_due_at; approver_id.
+	|
+KPI measurement
+	|measurement_id; kpi_id; subject_type; subject_id; period_start; period_end; numerator; denominator; actual_value; target_value; source_record_ids; reviewer_id.
+	|
+11. Founder dashboard and company briefing
+The Founder dashboard should answer “What is happening, what has changed, what is at risk, and what needs my decision?” It should not be a dense page of disconnected scores.
+Dashboard section
+	|Information shown
+	|Primary source
+	|
+Company overview
+	|Business unit status; active projects; milestones due; client count / health; major changes this week.
+	|Projects, clients and weekly summaries.
+	|
+Department snapshots
+	|Social Media, Performance Ads, SEO, Influencers, Studio, AI and Tech: current work, completed work, next milestones and risks.
+	|Department project and update records.
+	|
+Client pipeline
+	|Lead → C1 → C2 → Proposal → Won → Onboarding → Active; stage ageing and next follow-up.
+	|CRM / Account Management records.
+	|
+Task attention list
+	|Overdue tasks, items under review, tasks returned for changes and blocked work.
+	|Task and approval records.
+	|
+Client attention list
+	|Client escalations, missing inputs, upcoming reviews, proposal decisions and onboarding gaps.
+	|Client, call and onboarding records.
+	|
+People / HR summary
+	|Joiners, leavers, onboarding status, review completion and permitted workforce summaries.
+	|HR records; restricted fields hidden.
+	|
+Decisions required
+	|Decision, context, options, owner, required-by date and impact if delayed.
+	|Decision register.
+	|
+Data freshness
+	|Last update by department and records that are missing or stale.
+	|Update timestamps and reporting register.
+	|
+Suggested AI-generated daily briefing format
+Founder daily briefing
+1) Company snapshot. 2) Department updates: what was completed and what is next. 3) Client and proposal movement. 4) Overdue deliverables and blockers. 5) Decisions required from Founder / Business Head. 6) Upcoming meetings and deadlines. 7) Departments with missing or stale updates.
+	|
+AI summaries must be generated from recorded data and include links to the source tasks, projects or calls. If information is missing, the summary must say “not updated” rather than inventing progress.
+12. Reporting cadence and required updates
+Cadence
+	|Who updates
+	|What is updated
+	|Who reviews
+	|
+As work changes
+	|Employee / task owner
+	|Task status, progress note, deliverable, blocker, next step.
+	|Team Lead / reviewer
+	|
+After every client call
+	|Account Manager / call owner
+	|Call notes, decisions, client needs, next action and follow-up date.
+	|Account Management lead / relevant Team Lead
+	|
+After every review
+	|Reviewer / Team Lead
+	|Approved / changes requested, feedback, acceptance evidence.
+	|Department owner
+	|
+Daily
+	|Each department Team Lead
+	|Priority work, completed milestones, blockers, urgent client risks and next-day priorities.
+	|Operations Head / Business Head
+	|
+Weekly
+	|Team Leads and shared function owners
+	|Department scorecard, project health, deliverables, client updates, risks and decisions required.
+	|Business Head / Founder
+	|
+Monthly
+	|Business Head, HR, Team Leads, function owners
+	|KPI actuals vs targets, delivery trends, client health, lessons and improvement actions.
+	|Founder / management
+	|
+Quarterly
+	|Management and HR
+	|Role scorecards, target calibration, review outcomes and process improvements.
+	|Founder / Business Head
+	|
+13. Implementation sequence
+Phase
+	|Build / configure
+	|Exit criteria
+	|
+1. Organization master
+	|Confirm business units, departments, Team Leads, employees, shared functions and reporting lines.
+	|Approved org chart and employee master.
+	|
+2. Identity and permissions
+	|Google company-email login, user mapping, role scopes and database access policies.
+	|Test users can see only authorized records; unauthorized API access is denied.
+	|
+3. Core work records
+	|Clients, projects, tasks, task updates, deliverables, comments, blockers and approvals.
+	|A real task can be assigned, updated, reviewed, approved and audited.
+	|
+4. Client lifecycle
+	|Lead stages, C1/C2 call forms, proposal workflow and onboarding checklist.
+	|An opportunity can move from lead to active client with a complete history.
+	|
+5. Department dashboards
+	|Team Lead and employee views for each unit and function.
+	|Each Team Lead sees their department; employees see authorized work.
+	|
+6. Management dashboards
+	|Operations Head, Business Head, HR and Founder dashboards.
+	|Company overview rolls up from verified underlying records.
+	|
+7. KPI calculations
+	|KPI definitions, targets, measurement jobs and review views.
+	|Each KPI can be traced to its source records and formula.
+	|
+8. Calendar and notifications
+	|Meeting scheduling, conflict checks, reminders and escalations.
+	|Invited participants see their meetings and receive appropriate alerts.
+	|
+9. Reporting and AI summaries
+	|Daily department summaries and Founder briefing with source links.
+	|Summary accurately cites records and flags missing data.
+	|
+10. Pilot and rollout
+	|Pilot with one department, fix workflow / permission issues, then roll out by unit.
+	|User acceptance, security tests, backup test and management sign-off.
+	|
+14. Items to confirm before targets and automation are finalized
+Final reporting lines for Sales, Account Management, Talent Management and the Operations Head.
+Whether C1 means first discovery call and C2 means second clarification / solution call; the document uses these provisional meanings.
+Exact services and deliverables owned by Kiganto Studio.
+Whether Talent Management covers recruitment, internal allocation, or both.
+Which client and project data each Account Manager can see, especially where multiple units serve the same client.
+Which KPIs are already measured and which require new tracking or integrations.
+Targets, review SLAs, working days, due-date rules and escalation thresholds for each department.
+Whether Operations Head is a separate role and exactly which business units it oversees.
+Approval limits for pricing, proposal changes, discounts, scope changes and project closure.
+15. KPI definition template
+Use this template for every KPI before it is activated in the system:
+Field
+	|Definition to complete
+	|
+KPI ID / name
+	|Unique ID and plain-language KPI name.
+	|
+Applicable role / department
+	|Which employee, Team Lead or function is measured.
+	|
+Purpose
+	|What result or behaviour the KPI is intended to measure.
+	|
+Formula
+	|Exact numerator, denominator, filters and exclusions.
+	|
+Data source
+	|Task, project, CRM, platform API, approval, review or manual verified entry.
+	|
+Target / baseline
+	|Current baseline and approved target; include effective date.
+	|
+Frequency
+	|Daily, weekly, monthly, per project, per campaign or quarterly.
+	|
+Owner / reviewer
+	|Who records the data and who validates it.
+	|
+Exceptions
+	|Client delay, scope change, force majeure or other approved exclusions.
+	|
+Action on variance
+	|What happens when the result is below target and who owns the action.
+	|
+Closing recommendation
+Build the operating records before the scorecards
+Start by implementing the organization master, client / project records, task workflow, call log, daily updates and review / approval process. Once these records are being updated consistently, calculate KPIs from them. This is how Kiganto will give the Founder a reliable view of the company rather than a dashboard full of manually entered numbers.
+	|
+Document status: Initial blueprint for review. Department-specific targets, role names and final reporting lines are subject to management confirmation and the relevant SOPs.

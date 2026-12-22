@@ -1,0 +1,504 @@
+# Questions for the Founder
+
+Answer under **Answer:** for each question. A short line is enough. Where a question has a default, the build uses it until you answer. Code that relies on a default is marked `TODO(Q-xx)`, so it can be found and changed later.
+
+**Priority**
+
+- 🔴 **Needed before the build starts.** Q-01, Q-04 and Q-06 open gate G-0 (BUILD_PLAN P0); Q-02 is needed before P1-T06 (Google sign-in). The other four can follow in the first weeks: Q-03 by week 2 (email, P1-T12), Q-23 and Q-24 by week 4 because their approvals take weeks, and Q-05 before go-live.
+- 🟠 **Needed during the phase listed.**
+- 🟢 **Can wait.**
+
+## Summary
+
+| ID | Topic | Priority | Blocks |
+|---|---|---|---|
+| Q-01 | Sign-in email domain(s) | 🔴 G-0 | P1-T06 consent screen and sign-in |
+| Q-02 | Google Workspace admin | 🔴 before P1-T06 | docs/10 step 8, P1-T06, Q-20 |
+| Q-03 | Notification sender address and email service | 🔴 by week 2 | P1-T12 |
+| Q-04 | Who owns the GitHub, Supabase, Vercel and Google Cloud accounts | 🔴 G-0 | P0-T02, P0-T06 |
+| Q-05 | Panel web address | 🔴 before go-live | P5-T06 |
+| Q-06 | Who signs off phase gates and production deploys | 🔴 G-0 | every gate |
+| Q-07 | Kiganto CRM: API, and where leads live | 🟠 P2 | P2-T09 |
+| Q-08 | Finance Invoice: source of invoices and payments | 🟠 P2 | P2-T06 |
+| Q-09 | HRMS overlap: leave and attendance | 🟠 P4 | P4-T06 |
+| Q-10 | Client daily report: 7:30 AM or PM, and contents | 🟠 P3 | P3-T09 |
+| Q-11 | Daily update cut-off time | 🟠 P1 | P1-T13, P1-T15 |
+| Q-12 | Working days, office hours, who skips daily updates | 🟠 P1 | P1-T02 |
+| Q-13 | Client issue response times | 🟠 P2 | P2-T07 |
+| Q-14 | Internal brands list | 🟠 P2 | P2-T01 |
+| Q-15 | Billing minimums and who approves exceptions | 🟠 P2 | P2-T02 |
+| Q-16 | The 28 influencer sectors | 🟠 P3 | P3-T07 |
+| Q-17 | The 28 Studio categories | 🟠 P3 | P3-T08 |
+| Q-18 | KPI weights, targets, which KPIs are live at launch | 🟠 P4 | P4-T04 |
+| Q-19 | Who covers approvals when a Team Lead is away | 🟠 P1 | P1-T17 |
+| Q-20 | Google Calendar connection method | 🟠 P2 | P2-T08 |
+| Q-21 | QC checklist and editing SOP documents | 🟠 P3 | P3-T05 |
+| Q-22 | Brand assets: logo, colours, font | 🟠 P1 | P1-T08 |
+| Q-23 | Google Ads manager account and API access | 🔴 by week 4 (slow to approve) | P3-T03 |
+| Q-24 | Meta Business Manager and system user | 🔴 by week 4 (slow to set up) | P3-T02 |
+| Q-25 | Should the panel ever pause campaigns? | 🟢 P6 | — |
+| Q-26 | Meta attribution setting | 🟠 P3 | P3-T02 |
+| Q-27 | WhatsApp number and uses | 🟠 P3 | P1-T12, P3-T09 |
+| Q-28 | People costs and brand profitability | 🟢 P4 | P4-T09 |
+| Q-29 | Point-in-time recovery add-on | 🟠 P5 | P5-T03 |
+| Q-30 | Data retention and privacy contact | 🟠 P5 | P5-T01 |
+| Q-31 | Running-cost budget | 🟠 by week 4 (first paid item: Vercel) | P1-T23, P5-T06 |
+| Q-32 | Retire the earlier Laravel plan? | ✅ answered 22 Dec 2026 | — |
+| Q-33 | Names of the five process steps | 🟠 P1 | P1-T14 templates |
+| Q-34 | SOW owner and deadline | 🟠 P2 | P2-T02 |
+| Q-35 | Operations Head's units and departments | 🟠 P1 | P1-T03 |
+| Q-36 | Departments for growth and retention and for strategy and analytics | 🟠 P1 | seed |
+| Q-37 | Employee list for import | 🟠 P1 | P1-T18, P5-T05 |
+| Q-38 | Client, contract and lead lists for import | 🟠 P2 | P5-T05 |
+| Q-39 | Who has the Finance role | 🟠 P2 | P2-T06 |
+| Q-40 | Staff notification defaults | 🟢 P1 | P1-T12 |
+| Q-41 | New joiners: Google account, setup lists, tools, employee code | 🟠 P1 | P1-T20, P1-T21 |
+| Q-42 | People's Google Sheets: drive, service account, daily update, roles, columns | 🟠 P1 | P1-T22 |
+
+---
+
+## 🔴 Before the build starts
+
+### Q-01 Sign-in email domain(s)
+
+**Question:** Which Google Workspace domains may sign in? The website and public email use `kiganto.com`, but staff accounts may be on `kigantoglobal.com`. Is it one of them or both? Is Biganto EdTech staff on a separate domain that also needs access?
+
+**Why:** Only these domains get past the sign-in hook. Everyone else is refused before an account is created.
+
+**Default:** `kigantoglobal.com` only.
+
+**Answer:**
+
+### Q-02 Google Workspace admin
+
+**Question:** Who is the Google Workspace super admin? They need to:
+
+- create the OAuth client for sign-in;
+- approve calendar access (Q-20);
+- add DNS records for the email sender (Q-03).
+
+**Answer:**
+
+### Q-03 Notification sender address and email service
+
+**Question:** Which address should panel emails come from (for example `notifications@kiganto.com` or `os@kigantoglobal.com`), and which service should send them?
+
+- **A. Resend** (recommended): simple, needs 3 DNS records on the domain.
+- **B. Gmail API** from a Workspace group address: no new vendor, but Workspace sending limits apply.
+
+**Why:** Escalations, unread-remark emails and the 09:00 digest go out from this address.
+
+**Default:** A, from `notifications@<sign-in domain>`.
+
+**Answer:**
+
+### Q-04 Account owners
+
+**Question:** Who owns (creates, and is billed for) each of these? The owner should be a company account, not a personal one.
+
+- GitHub organisation and repository
+- Supabase organisation (staging and production)
+- Vercel team
+- Google Cloud project
+- Sentry
+
+**Default:** all created under one shared IT admin account, with the Founder added as a second owner.
+
+**Answer:**
+
+### Q-05 Panel web address
+
+**Question:** At what address should the panel live (for example `os.kiganto.com` or `panel.kigantoglobal.com`)? Who can add DNS records?
+
+**Default:** `os.kiganto.com`.
+
+**Answer:**
+
+### Q-06 Who signs off gates and production deploys
+
+**Question:** Who approves:
+
+- each phase gate (G-0 to G-5);
+- each production deploy (a GitHub approval)?
+
+Name one person and a backup.
+
+**Default:** the Founder, with the Business Head as backup.
+
+**Answer:**
+
+### Q-23 Google Ads manager account and API access
+
+**Question:**
+
+1. What is Kiganto's Google Ads manager account (MCC) id?
+2. Are all client Google Ads accounts linked under it?
+3. Who is the Google user with MCC access that the panel will connect as?
+
+**Why:** API access now belongs to the Google Cloud project (the developer token model ended on 9 Sep 2026):
+
+- **Explorer** allows 2,880 operations a day, which is not enough for hourly syncs of many accounts.
+- **Basic** allows 15,000 a day and needs an application that includes brand verification. It can take time, so apply early.
+
+**Default:** apply for Basic as soon as the Google Cloud project exists.
+
+**Answer:**
+
+### Q-24 Meta Business Manager and system user
+
+**Question:**
+
+1. What is Kiganto's Meta Business Manager id?
+2. Do clients share their ad accounts, Pages and Instagram accounts through **partner access** to this Business Manager?
+3. Who can create a **system user** for the panel?
+
+**Default:** one system user named "Kiganto OS", with read-only ads permissions.
+
+**Answer:**
+
+### Q-32 Retire the earlier Laravel plan?
+
+**Question:** `Downloads\admin_panel_html\platform` holds an earlier build plan on Laravel 13, MySQL and Redis (waiting at gate G-0). This package uses **Supabase and Next.js**, as you asked. Should the Laravel plan be retired?
+
+**Why:** Two plans for the same panel would split the work. The useful parts of the Laravel plan are already carried over:
+
+- its integration facts;
+- the builder-plus-independent-tester orchestration;
+- its hard rules.
+
+**Default:** retire it, and keep the folder as a reference only.
+
+**Answer:** Retired (Founder, 22 Dec 2026). The Laravel plan is not built. The folder stays as a read-only reference with a `RETIRED.md` notice; this Supabase and Next.js package is the only build plan.
+
+---
+
+## 🟠 During the build
+
+### Q-07 Kiganto CRM
+
+**Question:**
+
+1. Does Kiganto CRM have an API (REST, webhooks) the panel can read?
+2. Where should leads and the sales pipeline live?
+   - **A.** In the panel (recommended if the CRM cannot hold C1, C2, growth plan, SOW and onboarding). The CRM keeps contact records and the panel links to them.
+   - **B.** In the CRM, with the panel reading stages from it.
+
+**Default:** A. Leads are entered or imported into the panel and linked by `crm_lead_id`.
+
+**Answer:**
+
+### Q-08 Finance Invoice
+
+**Question:** Should invoices and payments come from Finance Invoice (inside Kiganto CRM)?
+
+- **A.** Yes (recommended), synced every 15 minutes. Needs an API or a scheduled export.
+- **B.** No, they are entered in the panel.
+
+**Default:** B until an API exists, then A.
+
+**Answer:**
+
+### Q-09 HRMS overlap
+
+**Question:** HRMS is under development. Until it is ready, should the panel handle leave requests, HR queries and the joiner checklist? (It never handles leave balances, payroll, salary, bank or ID data.) When HRMS is ready, do these move there?
+
+**Default:** yes, light versions in the panel, behind a switch so HRMS can take over.
+
+**Answer:**
+
+### Q-10 Client daily report
+
+**Question:**
+
+1. Is the daily client report sent at **7:30 AM** (yesterday's results) or **7:30 PM** (today's results)?
+2. What must it contain: spend, results, CPL or ROAS by platform, top creatives, anything else?
+3. Email, WhatsApp or both?
+
+**Default:** 7:30 AM, yesterday's results, by email, plus WhatsApp to contacts who opted in.
+
+**Answer:**
+
+### Q-11 Daily update cut-off
+
+**Question:** By what time must the daily update be submitted?
+
+**Default:** 19:00 IST, with a reminder at 18:00.
+
+**Answer:**
+
+### Q-12 Working days, office hours, exemptions
+
+**Question:**
+
+1. Which days are working days (Mon to Fri, or Mon to Sat)?
+2. What are the office hours used for SLAs?
+3. Who is exempt from daily updates (Founder, Business Head, others)?
+4. Please share the 2027 holiday list.
+
+**Default:** Mon to Sat, 09:30 to 18:30; the Founder and Business Head exempt.
+
+**Answer:**
+
+### Q-13 Client issue response times
+
+**Question:** How soon must a client query be answered, by severity?
+
+**Default:**
+
+| Severity | Respond within |
+|---|---|
+| Critical | 2 working hours |
+| High | 4 working hours |
+| Medium | 1 working day |
+| Low | 2 working days |
+
+**Answer:**
+
+### Q-14 Internal brands
+
+**Question:** Which brands are internal: Kiganto Agency, Kiganto AI Studio, Biganto EdTech, others? They get full tracking (tasks, content, ads, KPIs) but are left out of revenue, invoices, renewals and client counts. Is that right?
+
+**Default:** those three, treated as described.
+
+**Answer:**
+
+### Q-15 Billing minimums
+
+**Question:** Confirm the minimums: **₹35,000 a month per service category** and **₹1,00,000 per deed**. Who can approve a deal below them: the Business Head, the Founder, or either?
+
+**Default:** as stated; either the Business Head or the Founder approves.
+
+**Answer:**
+
+### Q-16 The 28 influencer sectors
+
+**Question:** Please list the 28 sectors used for brands and the creator database (for example fashion, beauty, fitness and sports, food, tech, finance, travel, parenting, education...).
+
+**Default:** a draft list is seeded for review in P3.
+
+**Answer:**
+
+### Q-17 The 28 Studio categories
+
+**Question:** Please list the 28 Studio production categories (for example product photography, model shoots, reels, UGC, ad films, animation...).
+
+**Default:** a draft list is seeded for review in P3.
+
+**Answer:**
+
+### Q-18 KPI weights, targets, launch set
+
+**Question:** The catalogue has 117 KPIs (see `docs/06-role-data-sheets-and-kpis.generated.md`). All start as **tracking only**.
+
+1. Which ones count toward scorecards at launch?
+2. What weight does each have in its role?
+3. What is the target for each?
+
+**Default:** all tracked; none scored until you set targets in P4 after one month of baseline data.
+
+**Answer:**
+
+### Q-19 Cover when a Team Lead is away
+
+**Question:** When a Team Lead is on leave and has not set a delegate, who approves their access requests and reviews, and answers remarks assigned to them?
+
+**Default:** their manager (Operations Head or Digital Marketing Head), then the Business Head.
+
+**Answer:**
+
+### Q-20 Google Calendar connection
+
+**Question:** How should the panel create meetings with Meet links and check for clashes?
+
+- **A. Domain-wide delegation** (recommended): one service account, set up once by the Workspace admin.
+- **B. Each person connects their calendar once.**
+
+**Default:** A.
+
+**Answer:**
+
+### Q-21 QC checklist and editing SOP
+
+**Question:** Please share the current Kiganto QC checklist and editing SOP, as documents or lists. They become the checklists that must pass before any creative is scheduled.
+
+**Default:** a generic 10-point checklist until shared.
+
+**Answer:**
+
+### Q-22 Brand assets
+
+**Question:** Please share the logo files (SVG), brand colours (hex) and fonts for the panel.
+
+**Default:** a neutral palette with a blue accent and the Inter font.
+
+**Answer:**
+
+### Q-26 Meta attribution
+
+**Question:** Meta stopped returning the 7-day-view and 28-day-view windows on 12 Jan 2026. Should all reports use **7-day click, 1-day view**?
+
+**Default:** yes.
+
+**Answer:**
+
+### Q-27 WhatsApp
+
+**Question:**
+
+1. Which phone number should be the WhatsApp Business sender?
+2. Is the WhatsApp Business Account already set up?
+3. Should WhatsApp be used for:
+   - critical alerts to staff (opt-in);
+   - daily reports to clients (opt-in per contact)?
+
+**Default:** both uses; email only until the number and templates are approved.
+
+**Answer:**
+
+### Q-29 Backups
+
+**Question:** Supabase Pro includes daily backups. Do you also want point-in-time recovery (restore to any minute, a paid add-on)?
+
+**Default:** daily backups plus a weekly export; decide on point-in-time recovery before go-live.
+
+**Answer:**
+
+### Q-30 Data retention and privacy contact
+
+**Question:**
+
+1. Who handles privacy questions and data requests under India's DPDP Act (name and email)?
+2. Are these retention periods OK?
+   - notifications: 12 months;
+   - audit log: 7 years;
+   - intraday ad spend: 90 days;
+   - candidates not hired: 12 months.
+
+**Default:** the Founder; the periods above. Please confirm with your legal adviser.
+
+**Answer:**
+
+### Q-31 Running-cost budget
+
+**Question:** Do you approve the monthly running costs in `docs/07 §11`: roughly Supabase Pro US$25, plus Vercel Pro seats, plus email, plus WhatsApp per message, plus optional Sentry? Prices change, so please check the vendor pages.
+
+**Answer:**
+
+### Q-33 The five process steps
+
+**Question:** The company profile describes a five-step process from research and strategy to execution and reporting. What are the exact names of the five steps? They become the project templates for every service.
+
+**Default:** Research → Strategy → Planning → Execution → Reporting.
+
+**Answer:**
+
+### Q-34 SOW owner and deadline
+
+**Question:** Confirm the SOW process:
+
+- the Account Manager writes the SOW with the Team Leads;
+- the client signs it within **3 days** of the final payment;
+- onboarding cannot start before it is signed.
+
+Who chases if it is late: the Head of Sales?
+
+**Default:** as stated, and the Head of Sales chases.
+
+**Answer:**
+
+### Q-35 Operations Head's remit
+
+**Question:** Which units and departments does the Operations Head oversee: all four units, or only Studio, AI Studio and Tech (with the Digital Marketing Head covering the Agency)?
+
+**Default:** Studio, AI Studio and Tech, plus cross-department handoffs everywhere.
+
+**Answer:**
+
+### Q-36 Departments for two Agency services
+
+**Question:** Which department delivers **growth and retention** (email, WhatsApp, CRM journeys) and **strategy and analytics**? Is it Performance Ads, or a separate team?
+
+**Default:** Performance Ads for both.
+
+**Answer:**
+
+### Q-37 Employee list
+
+**Question:** HR should fill `templates/import/people.csv` (work email, name, role, unit, department, manager, joining date). Who will do it, and by when?
+
+**Answer:**
+
+### Q-38 Client, contract and lead lists
+
+**Question:** Who will fill `brands.csv`, `contracts.csv`, `contract_services.csv`, `brand_contacts.csv` and `opportunities.csv` from the current sheets? `kiganto_leads_template.csv` in Downloads can be mapped into `opportunities.csv`.
+
+**Answer:**
+
+### Q-39 Finance role
+
+**Question:** Who handles invoices and payments, and should get the Finance role?
+
+**Default:** the Business Head acts as Finance until named.
+
+**Answer:**
+
+### Q-40 Staff notification defaults
+
+**Question:** Are these defaults OK?
+
+- quiet hours 21:00 to 08:00;
+- email only if a notification is still unread after 30 minutes;
+- digest at 09:00;
+- critical items (escalations, overdue, decisions waiting) cannot be muted.
+
+**Default:** yes.
+
+**Answer:**
+
+### Q-41 New joiners: Google account and setup lists
+
+**Question:**
+
+1. Who creates the Google Workspace account for a new joiner, and how many days before joining? The panel only lets in an email that already exists in Google. It does not create Google accounts.
+2. Are the default get-started steps and joiner checklists per role right? They are in `supabase/seed/reference.sql` (`role_profiles`) and can be changed later in Admin, Role profiles.
+3. Which tools should the New joiner panel offer, and who gives access to each? The draft list: Google Workspace, laptop, Kiganto CRM, Drive folders, Meta Business Manager, Google Ads, Canva, Adobe, Figma, GitHub.
+4. What is the employee code format (for example KG-0001)?
+5. Should the panel check that the Google account exists before Create? This needs read-only Google Admin directory access.
+
+**Default:** IT creates the Google account 2 working days before joining; the lists as seeded; employee code `KG-####`; no Google directory check (HR confirms by hand).
+
+**Answer:**
+
+### Q-42 People's Google Sheets
+
+**Question:**
+
+1. Which shared drive and folder should the sheets go in? Who will add the panel's service account to it as Content manager? That needs a Google Workspace admin (Q-02).
+2. Should a filled sheet row for a working day count as that day's daily update, so people do not fill both?
+3. Which roles get a sheet by default? The draft: everyone who fills a daily update; none for the Founder, Business Head and Portal Admin.
+4. Are the column lists per department right? They are in `spec/spec.py` (`SHEET_DEPT`) and can be changed later in Admin.
+5. Who should make the sheet by default: HR on Create, or the joiner at first sign-in?
+
+**Default:** a shared drive "People sheets"; yes, a good row counts as the daily update; roles as drafted; columns as seeded; HR makes it on Create.
+
+**Answer:**
+
+---
+
+## 🟢 Later
+
+### Q-25 Automatic campaign actions
+
+**Question:** Should the panel ever pause a campaign or change a budget by itself, for example on a daily cap breach? It would sit behind a confirmation step and need write permission on the ad accounts.
+
+**Default:** no. Alerts only, with a direct link to Ads Manager.
+
+**Answer:**
+
+### Q-28 People costs and brand profitability
+
+**Question:** Do you want profitability per brand (fees minus the cost of time spent)? It needs a monthly cost per person, visible only to the Founder, Business Head and Finance, and hours logged in daily updates.
+
+**Default:** not at launch; revisit after P4.
+
+**Answer:**

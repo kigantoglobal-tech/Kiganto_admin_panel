@@ -1,0 +1,167 @@
+# Roles, reach and row level security
+
+The access rules are enforced in Postgres with row level security (RLS) on every table. The UI hiding a button is a convenience, never the control. Every rule below has a pgTAP test in `supabase/tests/rls/` (BUILD_PLAN P1-T08).
+
+## 1. Account types
+
+| Role (`app_role`) | Who | Reach by default |
+|---|---|---|
+| `founder` | Founder | Everything except `people_private` content (sees `documents_complete` only) |
+| `business_head` | Business Head | Everything except `people_private` |
+| `digital_marketing_head` | Head of the Agency unit | Agency unit: its departments, brands with an Agency service, Agency people |
+| `operations_head` | Operations Head | Units and departments granted in `access_grants` (the Script's department-wise access) |
+| `sales_head` | Head of Sales | All opportunities, all brands (commercial view), sales, sales ops and account management people |
+| `sales_exec` | Sales executive | Own opportunities and calls |
+| `sales_ops` | Sales Operations / CRM coordinator | All opportunities (no contract fees), lead routing |
+| `account_manager` | Account Manager | Own brands (`brands.account_manager_id`) and assigned opportunities |
+| `team_lead` | Head of a department | Own department's people, tasks, projects; brands with a service of their department |
+| `employee` | Everyone else | Own work; brands, projects and tasks they are a member of |
+| `hr` | HR | All people records incl. `people_private`; leave, HR requests, joiner checklists; submitted-or-missing status of updates; performance reviews |
+| `talent` | Talent Management | Requisitions, candidates, interviews |
+| `finance` | Finance / accounts | Contracts, invoices, payments, `people_costs` |
+| `portal_admin` | IT | Settings, integrations, imports, sync runs, audit log; **no** business records beyond names |
+
+A person has one role. Extra reach comes from `access_grants` (unit, department, brand or project), `brand_members` and `project_members`.
+
+## 2. Home page per role
+
+| Role | Home shows |
+|---|---|
+| Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): health, overdue, alerts by severity, pipeline, revenue booked, decisions waiting. Below: needs attention, KPI scorecards by unit |
+| Digital Marketing Head | Agency departments side by side, Agency brands by health, ad spend against cap today, reports due |
+| Operations Head | Delivery board across granted units: overdue, blockers by age, handoffs waiting, weekly summaries status |
+| Head of Sales | Pipeline by stage with days in stage, calls this week without owner, proposals waiting, SOWs not signed, invoices not sent |
+| Sales executive, Sales Ops | My leads and follow-ups today; routing queue (Sales Ops) |
+| Account Manager | My brands with health, this month's deliverables, client issues, reports due, renewals |
+| Team Lead | My team's work: overdue, reviews waiting, blockers, today's updates (submitted or missing), capacity |
+| Employee | My tasks today and this week, remarks assigned to me, my daily update, my meetings |
+| HR | People changes, joiners, leave waiting, HR requests, appraisal progress |
+| Talent | Requisitions and pipeline |
+| Finance | Invoices to send, unpaid, payments received |
+| Portal Admin | Integration health, sync runs, imports, users without a role |
+
+## 3. Module access matrix
+
+R = read, W = write, O = own records only, S = scoped (own brands, own department, granted units), — = none. Column fees, contact details and `pii` columns have their own column-level rules in §6.
+
+| Module | Founder | BH | DMH | Ops | Sales head | Sales | Sales ops | AM | TL | Emp | HR | Talent | Finance | Admin |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Home dashboards | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
+| Brands | RW | RW | S | S | RW | — | R | S W | S | S | — | — | R | — |
+| Sales pipeline | R | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
+| Contracts and fees | R | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
+| SOW | R | R | S | S | R | — | — | S W | S W | S | — | — | R | — |
+| Invoices and payments | R | R | — | — | R | — | — | S W | — | — | — | — | RW | — |
+| Tasks and projects | R | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
+| Content, ads, SEO, influencer, studio | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
+| Daily updates | R | R | S | S | S | O W | O W | O W | S | O W | submitted or missing | O W | O W | — |
+| Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
+| People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
+| People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
+| People costs | R | R | — | — | — | — | — | — | — | — | — | — | RW | — |
+| KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R | O | O | — |
+| Performance reviews | R | R | S | — | S | O | O | O | S W | O | RW | O | O | — |
+| Leave, HR requests | R | R | — | — | — | O | O | O | S decide | O | RW | O | O | — |
+| Hiring | R | RW | — | — | — | — | — | — | S W | — | R | RW | — | — |
+| Decisions | RW | RW | raise | raise | raise | — | — | raise | raise | — | — | — | — | — |
+| Remarks | on what they can see, plus threads they are in | | | | | | | | | | | | | |
+| Alerts | R all | R all | S | S | S | O | O | O | S | O | S | S | S | integration only |
+| Settings, alert thresholds | RW | RW | — | — | — | — | — | — | — | — | — | — | — | RW (no business thresholds) |
+| Integrations, imports, sync runs | R | R | — | — | — | — | — | — | — | — | import people | — | import billing | RW |
+| Audit log | R | — | — | — | — | — | — | — | — | — | — | — | — | R |
+
+## 4. How RLS is written
+
+### Helper functions
+
+All are `security definer` with `search_path = public` and `stable`. They live in `supabase/migrations/*_rls_helpers.sql`.
+
+| Function | Returns |
+|---|---|
+| `current_person_id()` | The signed-in person's id, or null when exited |
+| `my_role()` | Their `app_role` |
+| `is_top()` | Founder or Business Head |
+| `in_line_of(person_id)` | True if I am that person or above them in the `manager_id` chain (recursive, depth 6) |
+| `my_unit_ids()`, `my_department_ids()` | Home plus granted, plus led (`departments.lead_person_id`), plus delegated |
+| `can_see_brand(brand_id)` | top, or sales_head, or AM of the brand, or member, or the brand has a contract service whose department is mine, or DMH and the brand has an Agency service, or granted |
+| `can_see_project(project_id)`, `can_see_task(task_id)`, `can_see_opportunity(id)` | Same pattern |
+| `can_see_record(record_type, record_id)` | Dispatcher used by threads, alerts, notifications, attachments |
+| `delegated_to_me(person_id, what)` | Active delegation from that person to me covering `what` |
+
+### Policy pattern
+
+Each table gets `select`, `insert`, `update` policies. There is **no `delete` policy anywhere**: cancelling is an update, and only `service_role` (migrations, jobs) can delete.
+
+```sql
+-- example: tasks
+create policy tasks_select on public.tasks for select to authenticated
+  using ( public.can_see_task(id) );
+create policy tasks_insert on public.tasks for insert to authenticated
+  with check ( public.can_assign_in(department_id, brand_id) or assignee_id = public.current_person_id() );
+create policy tasks_update on public.tasks for update to authenticated
+  using ( public.can_see_task(id) )
+  with check ( public.task_update_allowed(id) );  -- assignee: status/progress fields only; TL/AM: all
+```
+
+Column-level limits (for example an assignee may change `status` and `deliverable_url` but not `due_at`) are enforced in a `before update` trigger that compares OLD and NEW against the caller's role. The trigger raises `insufficient_privilege` with a readable message that the UI shows.
+
+### Realtime
+
+- **Postgres Changes** respect RLS for `authenticated` subscribers, so a person only receives rows they can select.
+- The UI subscribes to:
+  - `notifications` filtered by `recipient_id`;
+  - `thread_messages` filtered by `thread_id` for open remark windows and docked mini windows;
+  - `alerts` changes for badges.
+- **Typing indicators and presence** use **private Broadcast channels**, authorised by RLS policies on `realtime.messages`:
+
+```sql
+create policy thread_channel_read on realtime.messages for select to authenticated
+  using ( realtime.topic() like 'thread:%'
+          and public.can_read_thread( (split_part(realtime.topic(), ':', 2))::uuid ) );
+```
+
+Channels are created with `config: { private: true }`. Public channels are not used anywhere.
+
+## 5. Things that are never allowed
+
+- A "switch user" or impersonation control in production. In **staging only**, Portal Admin can use "view as": read-only (all writes are blocked by the `app.view_as` session flag), audited, and shown with a red banner.
+- Reading `people_private` from any role but HR (Founder sees `documents_complete` through a view).
+- Exposing the `service_role` key to the browser, or using it in Next.js server code that acts on a user's behalf. Server code uses the user's session.
+- Storing passwords, OTPs, card, bank, PAN or Aadhaar numbers anywhere.
+- An RLS policy using `user_metadata` from the JWT. Users can edit it. Role comes from `people.role`.
+
+## 6. Column visibility
+
+| Data | Visible to |
+|---|---|
+| Contract and proposal fees (`monthly_fee`, `value`) | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
+| Client contact email and phone | Brand members except `observer` role, AM, Head of Sales |
+| Creator contact fields | Influencer department, DMH |
+| `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |
+| Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`) |
+| Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
+| `people_costs` | Founder, BH, Finance |
+
+These are implemented as **views with `security_invoker = true`**, plus column grants. The base table is not selectable by roles that may only see the view.
+
+## 7. New people and role changes
+
+Access is never granted by hand for a role's normal reach. Adding a person with a role (F27) gives them exactly the rows that role, unit and department allow, because every policy reads `people.role`, `unit_id`, `department_id` and `manager_id` live. Changing those columns changes access at once. Only reach beyond the role (the Operations Head's units, an employee added to a brand) needs `access_grants` or `brand_members`. The role profile's joiner checklist reminds the right person to add them.
+
+HR can create people and joiner sheets, but cannot by itself grant reach that belongs to others. In the New joiner panel such reach becomes `setup_requests`, approved by: the Business Head (department lead, units to oversee), the Founder (unit head), the Head of Sales (brands to a new Account Manager), the brand's Account Manager or the department's Team Lead (brands and projects to join), and Sales Operations (lead routing). Approval runs a `security definer` function that applies exactly that one change and audits it.
+
+**Google Sheets (F28).** `work_sheets`, `work_sheet_columns` and `work_sheet_rows` are read by the person, their line managers, HR, the Founder and the Business Head; Portal Admin reads only the status fields of `work_sheets` (view `work_sheet_status`). HR writes `work_sheets` and `work_sheet_columns`. Only the `sync-sheets` function writes `work_sheet_rows`. The same people get the same access in Google itself: the person edits; their manager and HR view. When a manager changes, `sheets-make` moves the reader permission at the next run.
+
+## 8. RLS test matrix (minimum)
+
+For each of the 14 roles, seed one person and assert that the role:
+
+1. sees exactly the brands, tasks and opportunities expected from the seed (counts);
+2. cannot select `people_private` (except HR);
+3. cannot update a task outside its scope;
+4. cannot delete from any table;
+5. receives Realtime rows only for records it can see;
+6. cannot mention a person on a thread that person cannot see;
+7. as an exited person, sees nothing.
+
+The seed is `supabase/seed.sql` (fictional people and brands only).

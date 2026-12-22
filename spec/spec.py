@@ -1,0 +1,2383 @@
+# Kiganto OS: single source of truth for the data model, the data sheets each
+# account type fills, the KPIs and the alert rules.
+#
+#   Edit this file, then run from the repository root:   python spec/spec.py
+#
+# It regenerates (never edit these by hand):
+#   spec/schema.json, spec/kpis.json, spec/alert_rules.json, spec/notification_kinds.json
+#   docs/03a-alert-rules.generated.md
+#   docs/05-data-model.generated.md
+#   docs/06-role-data-sheets-and-kpis.generated.md
+#   templates/import/*.csv and templates/import/README.md
+#
+# It also checks the spec: every foreign key points at a real table, every KPI and
+# alert input names a real column, every column has someone who fills it, and every
+# role named exists. A failed check stops the run with a message.
+
+import csv, json, os, re, sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# --------------------------------------------------------------------------------------
+# Roles. "code" is the short form used below in "@by"; "app_role" is the database enum.
+# --------------------------------------------------------------------------------------
+ROLES = [
+    # code,       app_role,                 display name
+    ("founder",   "founder",                "Founder"),
+    ("bh",        "business_head",          "Business Head"),
+    ("dmh",       "digital_marketing_head", "Digital Marketing Head (Agency)"),
+    ("ops",       "operations_head",        "Operations Head"),
+    ("sales_head","sales_head",             "Head of Sales"),
+    ("sales",     "sales_exec",             "Sales executive"),
+    ("sales_ops", "sales_ops",              "Sales Operations / CRM coordinator"),
+    ("am",        "account_manager",        "Account Manager"),
+    ("tl",        "team_lead",              "Team Lead (department head)"),
+    ("emp",       "employee",               "Employee"),
+    ("hr",        "hr",                     "HR"),
+    ("talent",    "talent",                 "Talent Management"),
+    ("finance",   "finance",                "Finance / accounts"),
+    ("admin",     "portal_admin",           "Portal Admin (IT)"),
+]
+ROLE_CODES = {r[0] for r in ROLES}
+ROLE_NAME = {r[0]: r[2] for r in ROLES}
+SYSTEM_FILLERS = {"sys": "System (computed or set automatically)"}
+INTEGRATIONS = {
+    "integ.meta": "Meta Marketing API / Graph API sync",
+    "integ.google_ads": "Google Ads API sync",
+    "integ.ga4": "Google Analytics 4 Data API sync",
+    "integ.gsc": "Google Search Console API sync",
+    "integ.calendar": "Google Calendar sync",
+    "integ.youtube": "YouTube Data / Analytics API sync",
+    "integ.linkedin": "LinkedIn Community Management API sync",
+    "integ.crm": "Kiganto CRM / Finance Invoice sync",
+    "integ.adlibrary": "Meta Ad Library and Google Ads Transparency Center",
+}
+
+# --------------------------------------------------------------------------------------
+# Enums
+# --------------------------------------------------------------------------------------
+ENUMS = {}
+def E(name, values, note=""):
+    ENUMS[name] = {"values": values.split(), "note": note}
+
+E("app_role", " ".join(r[1] for r in ROLES), "One role per person; extra reach comes from access_grants.")
+E("employment_status", "onboarding active on_leave notice exited")
+E("employment_type", "full_time part_time intern contract consultant")
+E("brand_kind", "client internal", "internal = Kiganto's own brands (Kiganto Agency, Kiganto AI Studio, Biganto EdTech): counted in workload, never in revenue.")
+E("brand_status", "onboarding active paused notice churned")
+E("health", "green amber red")
+E("member_role", "account_manager team_lead executor reviewer observer")
+E("link_kind", "meta_ads_manager google_ads meta_business_suite instagram facebook youtube_studio linkedin google_analytics search_console drive_folder website crm brand_guidelines other")
+E("pricing_model", "retainer project performance hybrid", "From the company profile: monthly retainer, one-time project, performance-based.")
+E("contract_status", "draft active paused ended cancelled")
+E("sow_status", "draft sent signed superseded")
+E("opp_stage", "lead contacted c1 c2 growth_plan proposal negotiation pro_forma payment sow onboarding active review lost nurture",
+  "negotiation is optional (blueprint stage 8). sow sits between payment and onboarding.")
+E("lead_source", "website referral meta_ads google_ads outbound event partner crm import other")
+E("qualification", "unqualified qualified disqualified")
+E("call_kind", "sales_call c1 c2 growth_plan negotiation account_review")
+E("call_status", "scheduled completed no_show cancelled rescheduled")
+E("proposal_status", "drafting in_review approved sent revised accepted rejected expired")
+E("contact_channel", "call email whatsapp meeting other")
+E("checklist_status", "pending done not_applicable")
+E("invoice_kind", "pro_forma tax_invoice credit_note")
+E("invoice_status", "draft not_sent sent partially_paid paid void", "Overdue is derived: status in (sent, partially_paid) and due_on < today.")
+E("invoice_source", "panel finance_invoice")
+E("payment_method", "bank_transfer upi card cheque cash other")
+E("project_kind", "retainer_delivery campaign website app saas ecommerce chatbot ai_agent automation ai_creative consulting shoot_series seo internal product")
+E("project_status", "proposal_drafting awaiting_approval proposal_sent planning build uat live active on_hold done cancelled")
+E("milestone_status", "planned in_progress submitted accepted changes_requested missed cancelled")
+E("task_status", "draft assigned acknowledged in_progress blocked submitted under_review changes_requested approved closed cancelled",
+  "From the blueprint, section 5.2.")
+E("priority", "low normal high urgent")
+E("effort", "xs s m l xl", "Weights 1, 2, 3, 5, 8 so a large AI integration and a small design fix do not count the same.")
+E("task_source", "manual remark alert decision template recurring improvement import")
+E("review_decision", "approved changes_requested rejected")
+E("blocker_status", "open resolved cancelled")
+E("handoff_status", "requested accepted declined done")
+E("meeting_kind", "client_call internal shoot interview review other")
+E("rsvp", "needs_action accepted declined tentative")
+E("ad_platform", "meta google")
+E("connection_status", "connected request_sent token_expired access_removed payment_issue disconnected")
+E("ad_objective", "sales leads traffic awareness app_installs engagement")
+E("creative_format", "video reel static carousel collection text")
+E("social_platform", "instagram facebook youtube linkedin x whatsapp")
+E("content_format", "post reel story carousel short video blog page newsletter")
+E("content_status", "idea brief in_production internal_review changes_requested client_review approved scheduled published cancelled")
+E("severity", "critical high medium low")
+E("seo_issue_status", "open in_progress fixed wont_fix")
+E("creator_status", "shortlisted submitted accepted rejected contracted content_due content_received approved live paid cancelled")
+E("studio_type", "shoot photo video raw_content edit design animation ugc ai_creative")
+E("studio_stage", "brief scheduled shoot_generate edit internal_review client_review changes delivered cancelled")
+E("report_kind", "daily weekly monthly quarterly")
+E("decision_status", "open decided deferred cancelled")
+E("kpi_unit", "pct count inr days hours ratio score")
+E("period_type", "day week month quarter cycle")
+E("perf_review_status", "draft submitted acknowledged")
+E("requisition_status", "draft approved open on_hold filled cancelled")
+E("candidate_stage", "sourced screened shortlisted submitted interview offer accepted joined rejected withdrawn")
+E("leave_status", "pending approved declined cancelled")
+E("request_status", "open in_progress resolved cancelled")
+E("thread_type", "instruction question feedback decision escalation note",
+  "note has no reply-by date and no owner; every other type has a responsible person.")
+E("thread_status", "open answered done_check resolved reopened cancelled",
+  "Overdue is derived: due_at < now() and status in (open, reopened).")
+E("message_kind", "message system")
+E("participant_role", "raiser assignee mentioned watcher")
+E("notif_priority", "low normal high critical")
+E("alert_state", "open acknowledged snoozed resolved auto_resolved")
+E("access_status", "pending approved declined expired revoked")
+E("scope_type", "unit department brand project")
+E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend")
+E("run_status", "running ok partial failed")
+E("import_status", "validating ready applied failed cancelled")
+E("issue_status", "open responded resolved cancelled")
+E("joiner_setup_status", "draft created cancelled")
+E("setup_request_kind", "department_lead unit_head scope_grant brand_account_manager brand_member project_member",
+  "Reach beyond the role asked for in the New joiner panel; each goes to its approver.")
+E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody.")
+E("work_sheet_status", "pending created linked sync_error archived")
+E("sheet_column_type", "text number money date yes_no list")
+
+# --------------------------------------------------------------------------------------
+# Tables. Each column line:   name: type [flags] @by -- description
+#   type   uuid text citext int bigint numeric numeric(p,s) date timestamptz boolean jsonb
+#          text[] uuid[] money (= bigint paise) enum:<name>
+#   flags  pk req uniq imp pii gen idx fk:<table> def:<sql default>
+#          imp  = the column appears in the CSV import template for this sheet
+#          pii  = restricted personal data; only the roles in the table's rls note read it
+#          gen  = generated or computed by the system; never typed by a person
+#   @by    who fills it: role codes (founder bh dmh ops sales_head sales sales_ops am tl emp
+#          hr talent finance admin), sys, or integ.<source>. Several: am/sales_head
+# Every table also gets id, created_at, created_by, updated_at, updated_by unless bare=True.
+# --------------------------------------------------------------------------------------
+TABLES = []
+def T(name, module, purpose, cols, nk=None, when="", rls="", bare=False):
+    TABLES.append({"name": name, "module": module, "purpose": purpose, "nk": nk,
+                   "when": when, "rls": rls, "bare": bare, "raw": cols})
+
+# ---------------- Organisation ----------------
+T("business_units", "Organisation", "The four teams plus shared functions and management.", """
+code: text req uniq imp @admin -- agency, studio, ai_studio, tech, shared, management
+name: text req imp @admin -- Kiganto Agency, Kiganto Studio, Kiganto AI Studio, Kiganto Tech, Shared functions, Management
+tagline: text imp @admin -- e.g. Discover. Market. Grow.
+head_person_id: uuid fk:people imp @founder/bh -- Business-unit head where one exists (Digital Marketing Head for Agency)
+active: boolean def:true @admin -- Hidden from pickers when false
+sort: int def:0 @admin -- Display order
+""", nk="code", when="Once at setup", rls="Everyone signed in reads. Founder, Business Head and Portal Admin write.")
+
+T("departments", "Organisation", "Departments inside each unit. The Team Lead is the head of the department.", """
+unit_id: uuid req fk:business_units imp @admin -- Owning unit
+code: text req uniq imp @admin -- social_media, performance_ads, seo, influencer, studio, ai, tech, sales, sales_ops, account_management, hr, talent, finance, management
+name: text req imp @admin -- Display name
+lead_person_id: uuid fk:people imp @founder/bh/hr -- The Team Lead who owns the department
+daily_update_fields: jsonb @tl -- Department fields added to the daily update form (blueprint section 7): [{code, label, type, required}]
+active: boolean def:true @admin -- Hidden when false
+""", nk="code", when="Once at setup; when a Team Lead changes", rls="Everyone reads. Founder, Business Head, HR and Portal Admin write.")
+
+T("people", "Organisation", "Employee master. One row per person; sign-in is matched to work_email.", """
+auth_user_id: uuid uniq @sys -- Supabase auth.users id, linked at first sign-in
+work_email: citext req uniq imp @hr -- Company Google Workspace address; the sign-in key
+full_name: text req imp @hr -- Legal or preferred full name
+display_name: text imp @hr -- Short name shown in the panel (e.g. Dev S.)
+role: enum:app_role req imp @hr/admin -- Decides the default dashboard and reach
+unit_id: uuid req fk:business_units imp @hr -- Home unit
+department_id: uuid fk:departments imp @hr -- Home department
+manager_id: uuid fk:people imp @hr -- Reporting manager (escalations go here)
+designation: text imp @hr -- Job title
+employee_code: text uniq imp @hr -- Company employee id (format in Q-41)
+probation_ends_on: date imp @hr -- End of probation (first review reminder)
+employment_status: enum:employment_status req def:'onboarding' imp @hr -- Exited removes access the same day
+employment_type: enum:employment_type def:'full_time' imp @hr -- Full time, intern, contract
+joined_on: date imp @hr -- Joining date
+exit_on: date imp @hr -- Last working day
+work_phone: text imp @hr -- Office number for WhatsApp alerts (opt-in)
+location: text imp @hr -- Office or city
+daily_update_required: boolean def:true imp @hr -- False for Founder and others exempt from daily updates
+capacity_points_per_week: int def:20 imp @tl/hr -- Effort points a person can carry; used for load and hiring gaps
+working_days: int[] def:'{1,2,3,4,5,6}' imp @hr -- ISO weekdays this person works (Mon=1)
+avatar_url: text @emp -- From Google profile
+first_sign_in_at: timestamptz @sys -- First successful sign-in (joiner_not_signed_in alert)
+welcome_sent_at: timestamptz @sys -- Welcome email sent
+setup_completed_at: timestamptz @sys -- All required get-started steps done
+role_changed_at: timestamptz @sys -- Last role or department change (re-runs setup)
+""", nk="work_email", when="When someone joins, moves or leaves", rls="Everyone reads name, role, unit, department, manager. HR, Founder and Business Head write. Nobody else sees exit reasons.")
+
+T("people_private", "Organisation", "Restricted HR fields. Kept apart so a mistake in another table cannot expose them. No salary, bank or ID numbers are stored: those stay in payroll / HRMS.", """
+person_id: uuid pk fk:people @hr -- One row per person
+personal_email: citext pii imp @hr -- Personal address
+personal_phone: text pii imp @hr -- Personal number
+date_of_birth: date pii imp @hr -- For HR only
+emergency_contact: text pii imp @hr -- Name and number
+documents_complete: boolean def:false imp @hr -- Joining documents received (checked, not stored here)
+documents_due_on: date @sys -- joined_on + 2 days; drives the joining-documents alert
+""", bare=True, when="At joining; when details change", rls="HR only. Founder reads documents_complete only.")
+
+T("people_costs", "Organisation", "Monthly cost per person for brand profitability. Optional; Phase 4.", """
+person_id: uuid req fk:people imp @finance -- Person
+monthly_cost: money req pii imp @finance -- Fully loaded monthly cost in paise
+effective_from: date req imp @finance -- Start of this cost
+""", when="Monthly or on change", rls="Founder, Business Head and Finance only.")
+
+T("access_grants", "Organisation", "Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.", """
+person_id: uuid req fk:people @admin/tl/sys -- Who gets access
+scope_type: enum:scope_type req @admin/tl/sys -- unit, department, brand or project
+scope_id: uuid req @admin/tl/sys -- Id of the unit, department, brand or project
+reason: text @admin/tl -- Why
+expires_at: timestamptz @admin/tl -- Optional end
+granted_by: uuid fk:people @sys -- Approver
+""", when="On an approved access request or a remit change", rls="Person reads own. Founder, Business Head, Portal Admin read all. Writes through approved access requests only.")
+
+T("delegations", "Organisation", "Cover while someone is away: approvals, remark replies and alerts route to the delegate.", """
+from_person_id: uuid req fk:people imp @tl/hr/founder/bh -- Person away
+to_person_id: uuid req fk:people imp @tl/hr/founder/bh -- Delegate
+starts_on: date req imp @tl/hr -- First day
+ends_on: date req imp @tl/hr -- Last day
+covers: text[] def:'{approvals,remarks,alerts}' imp @tl/hr -- What moves to the delegate
+""", when="Before leave", rls="Both people, their managers, HR, Founder, Business Head.")
+
+T("allowed_email_domains", "Organisation", "Google Workspace domains allowed to sign in.", """
+domain: text req uniq imp @admin -- e.g. kigantoglobal.com
+""", nk="domain", when="Once", rls="Portal Admin and Founder.")
+
+T("holidays", "Organisation", "Company holidays; due dates and SLAs skip them.", """
+day: date req uniq imp @hr -- Holiday date
+name: text req imp @hr -- Holiday name
+""", nk="day", when="Yearly", rls="Everyone reads. HR writes.")
+
+T("sectors", "Organisation", "The 28 sectors used by brands and the creator database (list to be confirmed).", """
+code: text req uniq imp @admin -- e.g. fitness_sports
+name: text req imp @admin -- e.g. Fitness and sports
+""", nk="code", when="Once", rls="Everyone reads.")
+
+T("studio_categories", "Organisation", "The 28 Studio production categories (list to be confirmed).", """
+code: text req uniq imp @tl -- e.g. product_photography
+name: text req imp @tl -- Display name
+""", nk="code", when="Once", rls="Everyone reads. Studio Team Lead writes.")
+
+# ---------------- Clients ----------------
+T("brands", "Clients", "Every client brand and Kiganto's own internal brands.", """
+slug: text req uniq imp @am/sales_head -- URL key, e.g. urban-threads
+name: text req imp @am/sales_head -- Brand name
+legal_name: text imp @am/finance -- For invoices
+kind: enum:brand_kind req def:'client' imp @sales_head/bh -- client or internal
+status: enum:brand_status req def:'onboarding' imp @am/sales_head -- Lifecycle state
+health: enum:health def:'green' imp @am -- Account Manager's call, reviewed weekly
+health_reason: text imp @am -- Required when amber or red
+health_updated_at: timestamptz @sys -- Freshness of the health call
+sector_id: uuid fk:sectors imp @am -- One of the 28 sectors
+industry: text imp @am -- Free text category, e.g. Skincare D2C
+city: text imp @am -- Main city
+website: text imp @am -- Website address
+gstin: text imp @am/finance -- GST number (not secret)
+account_manager_id: uuid req fk:people imp @sales_head/bh -- Relationship owner
+client_since: date imp @am -- First contract start
+drive_folder_url: text imp @am -- Google Drive folder for this brand
+review_cadence_months: int def:3 imp @am -- How often a formal account review is due
+next_review_on: date @sys -- Computed from the last review meeting
+opportunity_id: uuid fk:opportunities @sys -- The deal it came from
+crm_account_id: text @integ.crm -- Id in Kiganto CRM when linked
+notes: text imp @am -- Background a new team member should read first
+""", nk="slug", when="At win; health weekly", rls="Founder, Business Head, Head of Sales: all. Digital Marketing Head and Operations Head: brands their units serve. Account Manager: own brands. Team Lead: brands with a service of their department. Employee: brands they are a member of.")
+
+T("brand_contacts", "Clients", "People at the client.", """
+brand_id: uuid req fk:brands imp @am -- Brand
+name: text req imp @am -- Contact name
+designation: text imp @am -- Role at the client
+email: citext pii imp @am -- Email
+phone: text pii imp @am -- Phone / WhatsApp
+is_primary: boolean def:false imp @am -- Day-to-day contact
+is_decision_maker: boolean def:false imp @am -- Signs off scope and spend
+is_billing: boolean def:false imp @am -- Receives invoices
+is_approver: boolean def:false imp @am -- Approves creatives
+receives_daily_report: boolean def:false imp @am -- Gets the 7:30 report
+whatsapp_opt_in: boolean def:false imp @am -- Agreed to WhatsApp messages (record when)
+whatsapp_opt_in_at: timestamptz @am -- When consent was given
+""", when="At onboarding; when people change", rls="Same as the brand. Phone and email hidden from employees who are only observers.")
+
+T("brand_members", "Clients", "Who works on which brand, with history kept (to_date set, never deleted).", """
+brand_id: uuid req fk:brands imp @am/tl -- Brand
+person_id: uuid req fk:people imp @am/tl -- Team member
+role_on_brand: enum:member_role req imp @am/tl -- account_manager, team_lead, executor, reviewer, observer
+department_id: uuid fk:departments imp @am/tl -- Which department they serve it for
+from_date: date req def:current_date imp @am/tl -- Start
+to_date: date imp @am/tl -- End (keeps history)
+""", when="When staffing changes", rls="Same as the brand.")
+
+T("brand_links", "Clients", "Quick-access links on the brand page (Ads Manager, Drive, analytics). Never passwords.", """
+brand_id: uuid req fk:brands imp @am/tl -- Brand
+kind: enum:link_kind req imp @am/tl -- Which platform
+label: text imp @am/tl -- Button text
+url: text req imp @am/tl -- https address only
+""", when="At onboarding", rls="Same as the brand.")
+
+T("client_issues", "Clients", "Client queries and complaints, for response and resolution SLAs.", """
+brand_id: uuid req fk:brands imp @am -- Brand
+raised_on: timestamptz req imp @am -- When the client raised it
+channel: enum:contact_channel imp @am -- How it came in
+summary: text req imp @am -- What the client asked or complained about
+severity: enum:severity def:'medium' imp @am -- Drives the SLA
+owner_id: uuid fk:people imp @am -- Who answers
+department_id: uuid fk:departments imp @am -- Department responsible
+due_at: timestamptz @sys -- raised_on + SLA for the severity (settings)
+responded_at: timestamptz @am/tl -- First answer to the client
+resolved_at: timestamptz @am/tl -- Closed
+status: enum:issue_status def:'open' @am/tl -- open, responded, resolved
+""", when="As clients raise things", rls="Same as the brand.")
+
+# ---------------- Catalogue and contracts ----------------
+T("services", "Catalogue", "What Kiganto sells, per unit (from the company profile).", """
+unit_id: uuid req fk:business_units imp @admin/bh -- Unit that sells it
+department_id: uuid fk:departments imp @admin/bh -- Department that delivers it
+code: text req uniq imp @admin/bh -- e.g. performance_marketing
+name: text req imp @admin/bh -- e.g. Performance marketing
+description: text imp @admin/bh -- One line
+deliverable_unit: text imp @admin/bh -- posts, reels, creatives, campaigns, pages, keywords, creators, shoots, milestones, hours
+min_monthly_fee: money imp @bh -- Floor per category (billing rule; default 35,000 rupees)
+active: boolean def:true @admin -- Sold today
+""", nk="code", when="When the catalogue changes", rls="Everyone reads.")
+
+T("contracts", "Catalogue", "The commercial agreement: retainer, project, performance or hybrid.", """
+brand_id: uuid req fk:brands imp @sales_head/am -- Brand
+opportunity_id: uuid fk:opportunities @sys -- Deal it came from
+number: text uniq imp @sales_head/finance -- Contract or deed number
+pricing_model: enum:pricing_model req imp @sales_head -- retainer, project, performance, hybrid
+status: enum:contract_status req def:'draft' imp @sales_head -- Lifecycle
+start_on: date req imp @sales_head -- Start
+end_on: date imp @sales_head -- End (null = rolling)
+term_months: int imp @sales_head -- Committed months
+monthly_fee: money imp @sales_head -- Retainer per month (paise)
+one_time_fee: money imp @sales_head -- Project fee (paise)
+performance_terms: jsonb imp @sales_head -- e.g. {"basis":"ad_spend_pct","rate":10,"cap_paise":...}
+gst_rate: numeric(5,2) def:18 imp @finance -- GST percent
+payment_terms_days: int def:7 imp @finance -- Days to pay after invoice
+renewal_on: date @sys -- end_on, or start_on + term_months
+signed_on: date imp @sales_head -- Deed signed
+signed_deed_url: text imp @sales_head -- Link to the signed deed
+approved_by: uuid fk:people @founder/bh -- Commercial approver
+below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum
+""", when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
+
+T("contract_services", "Catalogue", "Services inside a contract, with fee per service.", """
+contract_id: uuid req fk:contracts imp @sales_head -- Contract
+service_id: uuid req fk:services imp @sales_head -- Service
+monthly_fee: money imp @sales_head -- Monthly fee for this service (paise)
+one_time_fee: money imp @sales_head -- One-time fee (paise)
+start_on: date imp @sales_head -- Start
+end_on: date imp @sales_head -- End
+""", when="At closing", rls="Same as contracts; delivery teams see service names without fees.")
+
+T("sows", "Catalogue", "Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.", """
+brand_id: uuid fk:brands @sys -- Set when the brand exists
+opportunity_id: uuid fk:opportunities imp @am -- Deal
+contract_id: uuid fk:contracts imp @am -- Contract it details
+version: int req def:1 @sys -- New version supersedes the old
+status: enum:sow_status req def:'draft' imp @am -- draft, sent, signed, superseded
+written_by: uuid fk:people @sys -- Account Manager
+sent_on: date imp @am -- Sent to client
+signed_on: date imp @am -- Client signed
+signed_file_url: text imp @am -- Signed SOW file
+client_signatory: text imp @am -- Who signed at the client
+reporting_cadence: text imp @am -- e.g. daily 7:30 report, monthly review
+""", when="Within 3 days of payment", rls="Same as the brand; Team Leads of the services in it.")
+
+T("sow_items", "Catalogue", "One line of deliverables per service per month.", """
+sow_id: uuid req fk:sows imp @am/tl -- SOW
+service_id: uuid req fk:services imp @am/tl -- Service
+deliverable: text req imp @am/tl -- What is delivered
+quantity_per_month: numeric imp @am/tl -- e.g. 12
+unit: text imp @am/tl -- e.g. static creatives
+owner_department_id: uuid fk:departments imp @am/tl -- Department that delivers
+owner_person_id: uuid fk:people imp @tl -- Named owner
+timeline: text imp @am/tl -- e.g. by the 25th each month
+exclusions: text imp @am/tl -- What is not included
+acceptance_criteria: text imp @am/tl -- How the client accepts it
+goal_metric: text imp @am/tl -- Service goal, e.g. ROAS 2.5x or 40 qualified leads a month
+""", when="With the SOW", rls="Same as sows.")
+
+T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.", """
+brand_id: uuid req fk:brands @sys -- Brand
+sow_item_id: uuid req fk:sow_items @sys -- SOW line
+month: date req @sys -- First day of the month
+planned_qty: numeric @sys -- From the SOW line
+delivered_qty: numeric @sys/tl -- Counted from content, studio and task records; Team Lead corrects
+note: text @tl -- Why it is behind
+""", when="Created on the 1st; updated as work is delivered", rls="Same as the brand.")
+
+# ---------------- Sales ----------------
+T("opportunities", "Sales", "Every lead from first contact to active client, lost or nurture.", """
+code: text req uniq @sys -- OPP-0001
+company_name: text req imp @sales/sales_ops -- Prospect name
+contact_name: text imp @sales/sales_ops -- Main contact
+contact_email: citext pii imp @sales/sales_ops -- Email
+contact_phone: text pii imp @sales/sales_ops -- Phone
+source: enum:lead_source req imp @sales/sales_ops -- Where it came from
+source_detail: text imp @sales/sales_ops -- Campaign, referrer or event
+sector_id: uuid fk:sectors imp @sales -- Sector
+city: text imp @sales -- City
+services_interested: text[] imp @sales/am -- Service codes
+owner_id: uuid fk:people imp @sales_ops/sales_head -- Lead owner (sales)
+owner_assigned_at: timestamptz @sys -- For routing SLA
+account_manager_id: uuid fk:people imp @sales_head -- Account Manager (from C1 onwards)
+stage: enum:opp_stage req def:'lead' @sales/am/sales_head -- Current stage (changes logged)
+stage_entered_at: timestamptz @sys -- For days in stage
+qualification: enum:qualification def:'unqualified' imp @sales -- Qualified per agreed criteria
+expected_monthly_value: money imp @sales/am -- Expected monthly fee (paise)
+expected_term_months: int imp @sales/am -- Expected term
+next_action: text @sales/am -- Next step
+next_action_due_on: date @sales/am -- When
+follow_up_on: date @sales/am -- Next follow-up date
+first_contacted_at: timestamptz @sales -- First response (SLA)
+duplicate_of: uuid fk:opportunities @sales_ops -- Marked as duplicate
+won_at: timestamptz @sys -- Reached payment
+lost_at_stage: enum:opp_stage @sys -- Stage when lost
+lost_reason: text @sales/am -- Why
+competitor_context: text @sales/am -- Who won instead, if known
+nurture_until: date @sales/am -- Follow-up date for nurture
+brand_id: uuid fk:brands @sys -- Set at onboarding
+crm_lead_id: text @integ.crm -- Id in Kiganto CRM
+""", nk="code", when="As the deal moves", rls="Founder, Business Head, Head of Sales, Sales Operations: all. Sales executive: own. Account Manager: assigned. Team Leads: only the scope questions and briefs sent to them.")
+
+T("opportunity_stage_history", "Sales", "Every stage change, for conversion and days-in-stage KPIs.", """
+opportunity_id: uuid req fk:opportunities @sys -- Deal
+from_stage: enum:opp_stage @sys -- Before
+to_stage: enum:opp_stage req @sys -- After
+changed_by: uuid fk:people @sys -- Who
+changed_at: timestamptz req def:now() @sys -- When
+note: text @sales/am -- Exit criteria recorded
+""", when="Automatic on every stage change", rls="Same as opportunities.")
+
+T("calls", "Sales", "Sales call, C1, C2, growth-plan presentation and account reviews.", """
+opportunity_id: uuid fk:opportunities imp @sales/am -- Deal (or brand for reviews)
+brand_id: uuid fk:brands imp @am -- Brand, for account reviews
+kind: enum:call_kind req imp @sales/am -- sales_call, c1, c2, growth_plan, negotiation, account_review
+meeting_id: uuid fk:meetings @sys -- Calendar event with the Meet link
+scheduled_at: timestamptz req imp @sales/am -- Planned start
+held_at: timestamptz @sales/am -- Actual start
+owner_id: uuid fk:people @sales/am -- Who takes the call (null = unclaimed)
+status: enum:call_status req def:'scheduled' @sales/am -- scheduled, completed, no_show, cancelled, rescheduled
+notes: jsonb @sales/am -- Form fields for the kind (C1 and C2 forms in the blueprint 6.1, 6.2)
+notes_complete: boolean gen @sys -- All required fields of the form filled
+notes_submitted_at: timestamptz @sys -- For call logging compliance
+decisions: text @sales/am -- What was agreed
+next_action: text @sales/am -- Next step
+next_follow_up_at: timestamptz @sales/am -- Next follow-up
+""", when="Before and after every call", rls="Same as the opportunity or brand.")
+
+T("growth_plans", "Sales", "The plan presented after C2: who prepared it, who presented it, what it proposes.", """
+opportunity_id: uuid req fk:opportunities imp @am/sales -- Deal
+version: int def:1 @sys -- Revisions
+prepared_by: uuid fk:people imp @am/tl -- Author
+presented_by: uuid fk:people imp @am/sales -- Presenter
+presented_on: date imp @am -- Date presented
+summary: text imp @am -- What was discussed
+proposed_actions: text imp @am -- Actions proposed
+file_url: text imp @am -- Plan file (Drive)
+status: text def:'draft' @am -- draft, presented, accepted, revised
+""", when="After C2", rls="Same as the opportunity. Founder and Business Head can list every plan.")
+
+T("proposals", "Sales", "Proposal versions with approval and follow-up.", """
+opportunity_id: uuid req fk:opportunities imp @am/sales -- Deal
+version: int req def:1 @sys -- Version
+status: enum:proposal_status req def:'drafting' @am/sales/bh -- Lifecycle
+brief_sent_at: timestamptz @am -- Internal proposal brief sent to Team Leads (SLA)
+prepared_by: uuid fk:people imp @am/sales -- Commercial owner
+approver_id: uuid fk:people @sys -- Who must approve pricing and scope
+approved_at: timestamptz @founder/bh/sales_head -- Approval
+value: money imp @am/sales -- Total value (paise)
+monthly_value: money imp @am/sales -- Monthly part (paise)
+term_months: int imp @am/sales -- Term
+file_url: text imp @am/sales -- Proposal file
+sent_at: timestamptz @am/sales -- Sent to the client
+valid_until: date imp @am/sales -- Validity
+decision_due_on: date imp @am/sales -- Expected decision
+follow_up_due_on: date @sys/am -- sent_at + 3 days, then moved by each follow-up
+last_follow_up_at: timestamptz @sys -- From proposal_follow_ups
+""", when="From growth plan to acceptance", rls="Same as the opportunity.")
+
+T("proposal_follow_ups", "Sales", "Each chase of a sent proposal.", """
+proposal_id: uuid req fk:proposals @am/sales -- Proposal
+at: timestamptz req def:now() @am/sales -- When
+channel: enum:contact_channel req @am/sales -- How
+outcome: text req @am/sales -- What the client said
+next_follow_up_on: date @am/sales -- Next chase
+""", when="Every follow-up", rls="Same as the opportunity.")
+
+T("onboarding_items", "Sales", "Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.", """
+brand_id: uuid req fk:brands @sys -- Brand
+item_code: text req @sys -- signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review
+label: text req @sys -- Checklist text
+owner_id: uuid fk:people @am -- Who does it
+due_on: date @am -- Due
+status: enum:checklist_status req def:'pending' @am/tl -- pending, done, not_applicable
+na_reason: text @am -- Required for not_applicable
+done_by: uuid fk:people @sys -- Who ticked it
+done_at: timestamptz @sys -- When
+""", when="During onboarding", rls="Same as the brand.")
+
+# ---------------- Billing ----------------
+T("invoices", "Billing", "Pro forma and monthly invoices. If Finance Invoice (in Kiganto CRM) issues them, this is a synced copy.", """
+brand_id: uuid req fk:brands imp @finance/am -- Brand
+contract_id: uuid fk:contracts imp @finance/am -- Contract
+kind: enum:invoice_kind req imp @finance/am -- pro_forma, tax_invoice, credit_note
+number: text uniq imp @finance/integ.crm -- Invoice number
+period_month: date imp @finance/am -- Month billed (first day)
+issued_on: date imp @finance/integ.crm -- Issue date
+due_on: date imp @finance/integ.crm -- Due date
+amount: money req imp @finance/integ.crm -- Before GST (paise)
+gst: money imp @finance/integ.crm -- GST (paise)
+total: money imp @finance/integ.crm -- With GST (paise)
+status: enum:invoice_status req def:'not_sent' @am/finance/integ.crm -- not_sent, sent, paid...
+sent_on: date @am/finance/integ.crm -- Sent to the client (alert if not by the 5th)
+sent_by: uuid fk:people @sys -- Who marked it sent
+paid_on: date @finance/integ.crm -- Fully paid
+pdf_url: text @finance/integ.crm -- PDF
+source: enum:invoice_source def:'panel' @sys -- panel or finance_invoice
+external_id: text @integ.crm -- Id in Finance Invoice
+""", when="Monthly; at pro forma", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
+
+T("payments", "Billing", "Money received against an invoice. References only; never bank or card numbers.", """
+invoice_id: uuid req fk:invoices imp @finance/integ.crm -- Invoice
+amount: money req imp @finance/integ.crm -- Paise
+received_on: date req imp @finance/integ.crm -- Date
+method: enum:payment_method imp @finance -- How
+reference: text imp @finance -- UTR or receipt number
+""", when="When money arrives", rls="Same as invoices.")
+
+# ---------------- Work ----------------
+T("projects", "Work", "Any piece of delivery larger than a task: a retainer, campaign, website, AI agent or shoot series.", """
+code: text req uniq @sys -- PRJ-0001
+brand_id: uuid fk:brands imp @tl/am -- Brand (null for internal work)
+unit_id: uuid req fk:business_units imp @tl -- Unit
+department_id: uuid fk:departments imp @tl -- Department
+name: text req imp @tl -- Project name
+kind: enum:project_kind req imp @tl -- What it is
+owner_id: uuid req fk:people imp @tl -- Project owner
+status: enum:project_status req def:'planning' @tl -- Lifecycle
+health: enum:health def:'green' @tl -- Owner's call
+health_reason: text @tl -- Required when amber or red
+start_on: date imp @tl -- Start
+target_end_on: date imp @tl -- Target end
+next_milestone_id: uuid fk:milestones @sys -- Earliest open milestone
+value: money imp @tl/sales_head -- Project value (paise)
+approver_id: uuid fk:people @tl -- Internal approver of the proposal (AI and Tech)
+waiting_since: timestamptz @sys -- Entered awaiting_approval
+docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
+description: text imp @tl -- Scope summary
+""", nk="code", when="When work is planned", rls="Brand visibility rules plus project_members; internal projects: unit and department.")
+
+T("project_members", "Work", "People on a cross-department project.", """
+project_id: uuid req fk:projects @tl -- Project
+person_id: uuid req fk:people @tl -- Member
+role: text @tl -- What they do
+""", when="When staffing changes", rls="Same as the project.")
+
+T("milestones", "Work", "Dated, accepted checkpoints of a project.", """
+project_id: uuid req fk:projects imp @tl -- Project
+name: text req imp @tl -- Milestone
+due_on: date req imp @tl -- Due
+status: enum:milestone_status req def:'planned' @tl/emp -- Lifecycle
+acceptance_criteria: text imp @tl -- How it is accepted
+accepted_by: uuid fk:people @tl/am -- Reviewer or client proxy
+accepted_at: timestamptz @sys -- When accepted
+""", when="At planning; on acceptance", rls="Same as the project.")
+
+T("tasks", "Work", "The operating backbone (blueprint section 5). Every change is logged in task_events.", """
+key: text req uniq @sys -- KG-1042
+title: text req imp @tl/am/founder/bh/emp -- Clear action
+description: text imp @tl/am -- Expected outcome
+acceptance_criteria: text imp @tl -- How it will be checked
+brand_id: uuid fk:brands imp @tl/am -- Brand
+project_id: uuid fk:projects imp @tl -- Project
+milestone_id: uuid fk:milestones @tl -- Milestone
+unit_id: uuid fk:business_units @sys -- From department
+department_id: uuid req fk:departments imp @tl -- Where the work belongs
+assigned_by: uuid req fk:people @sys -- Creator or delegator
+assignee_id: uuid req fk:people imp @tl/am/founder/bh -- Owner of completion
+reviewer_id: uuid fk:people imp @tl -- Who accepts or returns it
+priority: enum:priority req def:'normal' imp @tl -- Urgency
+effort: enum:effort req def:'s' imp @tl -- Weight for KPIs and load
+status: enum:task_status req def:'assigned' @emp/tl -- Workflow state
+due_at: timestamptz req imp @tl -- Agreed deadline
+acknowledged_at: timestamptz @sys -- Owner accepted
+started_at: timestamptz @sys -- Work started
+submitted_at: timestamptz @sys -- Submitted for review
+reviewed_at: timestamptz @sys -- First review decision
+approved_at: timestamptz @sys -- Approved
+closed_at: timestamptz @sys -- Closed
+first_pass: boolean gen @sys -- Approved without changes requested
+deliverable_url: text @emp -- Evidence link
+blocked_reason: text @emp -- Required when blocked
+blocked_needed_from: uuid fk:people @emp -- Who can unblock
+cancelled_reason: text @tl -- Required when cancelled
+source: enum:task_source def:'manual' @sys -- Where it came from
+source_ref: uuid @sys -- Thread, alert, decision or template id
+meet_url: text imp @tl/emp -- Google Meet link when a call is part of it
+template_id: uuid fk:task_templates @sys -- Template used
+""", nk="key", when="As work changes", rls="Assignee, reviewer, assigner; department Team Lead; managers up the line; Founder and Business Head; brand members see brand tasks.")
+
+T("task_events", "Work", "Task history: previous value, new value, who and when.", """
+task_id: uuid req fk:tasks @sys -- Task
+actor_id: uuid fk:people @sys -- Who
+kind: text req @sys -- status, assignee, due_at, priority, reviewer, comment_link
+from_value: text @sys -- Before
+to_value: text @sys -- After
+at: timestamptz req def:now() @sys -- When
+note: text @emp/tl -- Reason when required (blocked, changes requested, cancelled)
+""", when="Automatic", rls="Same as the task.")
+
+T("task_templates", "Work", "Reusable checklists and recurring work (monthly SEO report, onboarding, campaign launch).", """
+name: text req imp @tl -- Template name
+department_id: uuid fk:departments imp @tl -- Department
+service_id: uuid fk:services imp @tl -- Service
+items: jsonb req imp @tl -- [{title, effort, offset_days, reviewer_role}]
+recurrence: text imp @tl -- RRULE, e.g. FREQ=MONTHLY;BYMONTHDAY=25
+active: boolean def:true @tl -- On or off
+""", when="When a routine changes", rls="Department reads; Team Lead writes.")
+
+T("blockers", "Work", "Blocker register: owner, impact, next action, review date.", """
+task_id: uuid fk:tasks @emp/tl -- Task (optional)
+project_id: uuid fk:projects @tl -- Project (optional)
+brand_id: uuid fk:brands @emp/tl -- Brand
+raised_by: uuid fk:people @sys -- Who raised it
+owner_id: uuid fk:people @tl -- Who resolves it
+impact: text @emp/tl -- What it stops
+needed_from_id: uuid fk:people @emp -- Person or team needed
+required_by: date @emp/tl -- Needed by
+next_action: text @tl -- Next step
+review_on: date @tl -- Next review
+severity: enum:severity def:'medium' @tl -- Severity
+status: enum:blocker_status def:'open' @tl -- open, resolved
+resolved_at: timestamptz @sys -- When
+""", when="When work stops", rls="Same as the task or project.")
+
+T("handoffs", "Work", "Cross-department handoffs (e.g. Ads asks Studio for creatives).", """
+from_department_id: uuid req fk:departments @tl/emp -- Asking department
+to_department_id: uuid req fk:departments @tl/emp -- Receiving department
+task_id: uuid fk:tasks @sys -- Task created for the receiver
+brand_id: uuid fk:brands @tl/emp -- Brand
+requested_by: uuid fk:people @sys -- Who asked
+due_on: date req @tl/emp -- Agreed date
+status: enum:handoff_status def:'requested' @tl -- requested, accepted, declined, done
+accepted_by: uuid fk:people @tl -- Receiving Team Lead
+accepted_at: timestamptz @sys -- When accepted
+notes_complete: boolean def:false @emp -- Handed over with notes, links and next action
+""", when="When work crosses departments", rls="Both departments, their managers, Operations Head, Founder, Business Head.")
+
+T("reviews", "Work", "Every review decision on a task, content item, studio item, milestone or creator post. Feeds first-pass quality.", """
+record_type: text req @sys -- task, content_item, studio_item, milestone, campaign_creator, ad_creative
+record_id: uuid req @sys -- Id
+round: int req def:1 @sys -- 1 = first review
+reviewer_id: uuid req fk:people @tl/am -- Reviewer
+decision: enum:review_decision req @tl/am -- approved, changes_requested, rejected
+score: int @tl -- Optional 1-5 quality score
+note: text @tl/am -- Required for changes_requested
+decided_at: timestamptz req def:now() @sys -- When
+submitted_at: timestamptz @sys -- When it was submitted (turnaround)
+""", when="Every review", rls="Same as the reviewed record.")
+
+T("daily_updates", "Work", "Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as no work.", """
+person_id: uuid req fk:people @emp -- Author
+work_date: date req @emp -- The day (IST)
+completed: text @emp -- Completed today, with links
+in_progress: text @emp -- In progress and next milestone
+pending: text @emp -- What remains
+blocker: text @emp -- Issue, impact, who is needed, by when
+no_blocker: boolean def:false @emp -- Ticked when there is none
+next_step: text @emp -- Tomorrow
+dept_fields: jsonb @emp -- Department fields (blueprint section 7)
+submitted_at: timestamptz @sys -- When submitted
+is_late: boolean gen @sys -- After the cut-off (settings: 19:00)
+""", when="Daily before the cut-off", rls="Author, their Team Lead and managers up the line, Founder, Business Head. HR sees only submitted or missing.")
+
+T("daily_update_items", "Work", "Optional links from a daily update to tasks and brands, with hours (feeds brand effort and profitability).", """
+daily_update_id: uuid req fk:daily_updates @emp -- Update
+task_id: uuid fk:tasks @emp -- Task
+brand_id: uuid fk:brands @emp -- Brand
+hours: numeric(4,2) @emp -- Hours on it (optional)
+""", when="Daily", rls="Same as the daily update.")
+
+T("department_summaries", "Work", "Team Lead's weekly summary (blueprint 5.5, 12).", """
+department_id: uuid req fk:departments @tl -- Department
+week_start: date req @tl -- Monday
+submitted_by: uuid fk:people @sys -- Team Lead
+milestones: text @tl -- Milestones done and due
+deliverables: text @tl -- Delivered and pending
+client_issues: text @tl -- Client risks
+blockers: text @tl -- Open blockers
+next_priorities: text @tl -- Next week
+decisions_needed: text @tl -- For Business Head or Founder
+submitted_at: timestamptz @sys -- When
+is_late: boolean gen @sys -- After Monday 11:00 (settings)
+""", when="Weekly", rls="Department, Operations Head, Digital Marketing Head (Agency), Business Head, Founder.")
+
+T("meetings", "Work", "Every meeting with time, people and a Meet link; synced with Google Calendar.", """
+kind: enum:meeting_kind req @sys/am/tl -- client_call, internal, shoot, interview, review
+title: text req @am/tl/emp -- Title
+starts_at: timestamptz req @am/tl/emp -- Start
+ends_at: timestamptz req @am/tl/emp -- End
+organizer_id: uuid fk:people @sys -- Organiser
+brand_id: uuid fk:brands @am/tl -- Brand
+opportunity_id: uuid fk:opportunities @am -- Deal
+project_id: uuid fk:projects @tl -- Project
+location: text @tl -- Room or shoot location
+meet_url: text @sys/integ.calendar -- Google Meet link
+gcal_event_id: text @integ.calendar -- Calendar event id
+agenda: text @am/tl -- Agenda
+outcome: text @am/tl -- Outcome
+status: text def:'scheduled' @am/tl -- scheduled, done, cancelled
+""", when="When booked", rls="Participants; organiser; Head of Sales for client calls; managers of participants; Founder, Business Head.")
+
+T("meeting_participants", "Work", "Who is in a meeting (for conflicts).", """
+meeting_id: uuid req fk:meetings @sys -- Meeting
+person_id: uuid fk:people @am/tl/integ.calendar -- Internal person
+external_email: citext pii @am/integ.calendar -- Client or candidate
+response: enum:rsvp def:'needs_action' @integ.calendar -- RSVP
+required: boolean def:true @am/tl -- Required attendee
+""", when="When booked", rls="Same as the meeting.")
+
+# ---------------- Agency: performance ads ----------------
+T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
+brand_id: uuid req fk:brands imp @tl/admin -- Brand
+platform: enum:ad_platform req imp @tl/admin -- meta or google
+external_id: text req imp @tl/admin -- act_... or customer id without dashes
+name: text @integ.meta/integ.google_ads -- Account name
+currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
+connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
+objective: enum:ad_objective imp @tl -- Main objective
+daily_cap: money imp @tl/dmh -- Daily spend cap (paise); alerts at 85% and 100%
+monthly_budget: money imp @tl/dmh -- Approved monthly budget (paise)
+roas_floor: numeric(6,2) imp @tl -- Alert when ROAS is under it (default 2.0)
+cpl_target: money imp @tl -- Target cost per lead (paise)
+cpa_target: money imp @tl -- Target cost per acquisition (paise)
+owner_id: uuid fk:people imp @tl -- Ads executive on it
+last_synced_at: timestamptz @sys -- Freshness
+last_error: text @sys -- Last sync error
+""", when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
+
+T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """
+ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
+external_id: text req @integ.meta/integ.google_ads -- Campaign id
+name: text @integ.meta/integ.google_ads -- Name
+status: text @integ.meta/integ.google_ads -- Platform status
+objective: text @integ.meta/integ.google_ads -- Platform objective
+daily_budget: money @integ.meta/integ.google_ads -- Paise
+planned_launch_on: date @tl/emp -- From the launch plan (launch adherence)
+launched_on: date @integ.meta/integ.google_ads -- First delivery day
+priority: boolean def:false @tl -- Priority campaign for tracking checks
+""", when="Hourly sync; launch plan by hand", rls="Same as the ad account.")
+
+T("ad_metrics_daily", "Performance ads", "Daily metrics per account and campaign. Ratios are always sum over sum.", """
+id: bigint pk def:generated @sys -- Sequence
+ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
+campaign_id: uuid fk:ad_campaigns @integ.meta/integ.google_ads -- Campaign (null = account total)
+date: date req @integ.meta/integ.google_ads -- Day in the account time zone
+spend: money def:0 @integ.meta/integ.google_ads -- Paise
+impressions: bigint def:0 @integ.meta/integ.google_ads -- Impressions
+clicks: bigint def:0 @integ.meta/integ.google_ads -- Clicks
+results: numeric def:0 @integ.meta/integ.google_ads -- Objective results
+leads: numeric def:0 @integ.meta/integ.google_ads -- Platform leads
+qualified_leads: numeric @integ.crm -- Leads marked qualified in the client's CRM, when available
+purchases: numeric def:0 @integ.meta/integ.google_ads -- Purchases
+revenue: money def:0 @integ.meta/integ.google_ads -- Attributed revenue (paise)
+frequency: numeric(6,2) @integ.meta -- Meta frequency
+synced_at: timestamptz @sys -- When pulled
+""", bare=True, when="Hourly for today, daily backfill of 7 days", rls="Same as the ad account.")
+
+T("ad_spend_intraday", "Performance ads", "Today's spend snapshots for cap alerts.", """
+ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
+captured_at: timestamptz req @sys -- Snapshot time
+spend_today: money req @integ.meta/integ.google_ads -- Spend so far today (paise)
+""", bare=True, when="Hourly", rls="Same as the ad account.")
+
+T("ad_creatives", "Performance ads", "Running ads with format and results, linked to the Studio asset that made them.", """
+ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
+external_ad_id: text req @integ.meta/integ.google_ads -- Ad id
+name: text @integ.meta/integ.google_ads -- Ad name
+format: enum:creative_format @integ.meta/integ.google_ads -- Format
+thumbnail_url: text @integ.meta -- Preview
+studio_item_id: uuid fk:studio_items @emp/tl -- Studio asset that produced it
+status: text @integ.meta/integ.google_ads -- active, paused
+spend_28d: money @sys -- Last 28 days (paise)
+results_28d: numeric @sys -- Last 28 days
+ctr_28d: numeric(6,3) @sys -- Last 28 days
+frequency_7d: numeric(6,2) @sys -- Last 7 days
+ctr_change_pct: numeric(6,2) @sys -- This week vs last
+fatigued: boolean gen @sys -- frequency_7d > 3.5 and ctr_change_pct < -30 (settings)
+""", when="Daily", rls="Same as the ad account; Studio sees creatives of brands it serves.")
+
+T("ad_change_log", "Performance ads", "Optimisation evidence: what was changed, why, and what happened.", """
+ad_account_id: uuid req fk:ad_accounts @emp/tl -- Account
+campaign_id: uuid fk:ad_campaigns @emp/tl -- Campaign
+changed_by: uuid fk:people @sys -- Who
+change: text req @emp/tl -- What changed
+reason: text req @emp/tl -- Why
+result: text @emp/tl -- Result after 3-7 days
+at: timestamptz req def:now() @sys -- When
+""", when="Every optimisation", rls="Same as the ad account.")
+
+T("tracking_checks", "Performance ads", "Weekly tracking QA for priority campaigns.", """
+ad_account_id: uuid req fk:ad_accounts @emp/tl -- Account
+checked_on: date req @emp/tl -- Date
+checked_by: uuid fk:people @sys -- Who
+pixel_ok: boolean @emp/tl -- Pixel or tag firing
+capi_ok: boolean @emp/tl -- Conversions API / enhanced conversions working
+events_ok: boolean @emp/tl -- Priority events verified
+notes: text @emp/tl -- What was fixed
+""", when="Weekly", rls="Same as the ad account.")
+
+# ---------------- Agency: social ----------------
+T("social_accounts", "Social media", "Each brand's social profiles.", """
+brand_id: uuid req fk:brands imp @tl/admin -- Brand
+platform: enum:social_platform req imp @tl/admin -- Platform
+handle: text req imp @tl/admin -- @handle or channel
+external_id: text @integ.meta/integ.youtube/integ.linkedin -- Platform id
+connection_status: enum:connection_status def:'request_sent' @sys -- Link health
+posts_per_month_target: int imp @tl -- Planned posts a month (from SOW)
+owner_id: uuid fk:people imp @tl -- Social executive
+last_synced_at: timestamptz @sys -- Freshness
+""", when="At onboarding", rls="Brand visibility; Social Media department.")
+
+T("social_metrics_daily", "Social media", "Daily profile metrics; baselines are trailing 90-day medians.", """
+social_account_id: uuid req fk:social_accounts @integ.meta/integ.youtube/integ.linkedin -- Account
+date: date req @integ.meta/integ.youtube/integ.linkedin -- Day
+followers: bigint @integ.meta/integ.youtube/integ.linkedin -- Followers
+reach: bigint @integ.meta/integ.youtube/integ.linkedin -- Accounts reached
+impressions: bigint @integ.meta/integ.youtube/integ.linkedin -- Impressions or views
+engagements: bigint @integ.meta/integ.youtube/integ.linkedin -- Likes, comments, shares, saves
+saves: bigint @integ.meta -- Saves
+shares: bigint @integ.meta/integ.linkedin -- Shares
+link_clicks: bigint @integ.meta/integ.linkedin -- Clicks
+""", bare=True, when="Daily 02:00", rls="Same as the social account.")
+
+T("content_items", "Social media", "Content calendar: every post, reel, story, blog page; QC before publishing.", """
+brand_id: uuid req fk:brands imp @emp/tl -- Brand
+social_account_id: uuid fk:social_accounts imp @emp/tl -- Where it goes
+format: enum:content_format req imp @emp/tl -- Format
+title: text req imp @emp/tl -- Working title
+caption: text imp @emp -- Copy
+planned_publish_at: timestamptz req imp @emp/tl -- Planned date and time
+status: enum:content_status req def:'idea' @emp/tl/am -- Lifecycle
+owner_id: uuid req fk:people imp @tl -- Social executive
+designer_id: uuid fk:people imp @tl -- Designer or editor
+studio_item_id: uuid fk:studio_items @emp -- Studio asset used
+qc_checklist: jsonb @emp/tl -- Kiganto QC checklist answers
+qc_passed_by: uuid fk:people @tl -- QC reviewer
+qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling)
+client_approved_at: timestamptz @am -- Client approval
+published_at: timestamptz @integ.meta/emp -- Actually published
+published_url: text @integ.meta/emp -- Live link
+publish_correct: boolean def:true @tl -- False if wrong copy, asset, tag or time went out
+reach: bigint @integ.meta -- Post reach
+engagements: bigint @integ.meta -- Post engagements
+""", when="Planning weekly; status daily", rls="Brand visibility; Social Media department; Studio for linked items.")
+
+T("qc_templates", "Social media", "The Kiganto QC checklist and editing SOP as checklists.", """
+name: text req imp @tl -- Checklist name
+applies_to: text req imp @tl -- content_item, ad_creative, studio_item
+items: jsonb req imp @tl -- [{code, question, required}]
+active: boolean def:true @tl -- In use
+""", when="When the SOP changes", rls="Everyone reads; Team Leads write.")
+
+# ---------------- Agency: SEO ----------------
+T("seo_sites", "SEO", "Client websites tracked by SEO.", """
+brand_id: uuid req fk:brands imp @tl -- Brand
+domain: text req imp @tl -- example.com
+gsc_property: text imp @tl/admin -- Search Console property
+ga4_property_id: text imp @tl/admin -- GA4 property id
+owner_id: uuid fk:people imp @tl -- SEO executive
+connection_status: enum:connection_status def:'request_sent' @sys -- Link health
+""", when="At onboarding", rls="Brand visibility; SEO department.")
+
+T("seo_metrics_daily", "SEO", "Organic clicks, impressions, position, sessions and conversions.", """
+site_id: uuid req fk:seo_sites @integ.gsc/integ.ga4 -- Site
+date: date req @integ.gsc/integ.ga4 -- Day
+clicks: bigint @integ.gsc -- Organic clicks
+impressions: bigint @integ.gsc -- Impressions
+avg_position: numeric(6,2) @integ.gsc -- Average position
+organic_sessions: bigint @integ.ga4 -- Organic sessions
+organic_conversions: numeric @integ.ga4 -- Organic key events
+""", bare=True, when="Daily 02:00 (Search Console lags about 2 days)", rls="Same as the site.")
+
+T("seo_keywords", "SEO", "Target keywords and positions.", """
+site_id: uuid req fk:seo_sites imp @emp/tl -- Site
+keyword: text req imp @emp/tl -- Keyword
+target_position: int req def:10 imp @tl -- Visible when at or above this
+current_position: numeric(6,2) @integ.gsc/emp -- Latest position
+url: text imp @emp -- Target page
+priority: boolean def:false imp @tl -- Priority keyword
+last_checked_on: date @sys -- Freshness
+""", when="Monthly list; positions daily", rls="Same as the site.")
+
+T("seo_issues", "SEO", "Technical issues agreed and fixed.", """
+site_id: uuid req fk:seo_sites @emp/tl -- Site
+title: text req @emp/tl -- Issue
+severity: enum:severity def:'medium' @tl -- Severity
+priority: boolean def:false @tl -- Agreed priority for the month
+agreed_for_month: date @tl -- Month it was agreed (first day)
+status: enum:seo_issue_status def:'open' @emp/tl -- Lifecycle
+owner_id: uuid fk:people @tl -- Who fixes it
+found_on: date @emp -- Found
+fixed_on: date @emp -- Fixed
+""", when="Audit monthly; fixes as done", rls="Same as the site.")
+
+# ---------------- Agency: influencer ----------------
+T("creators", "Influencers", "Creator database across 28 sectors.", """
+name: text req imp @emp/tl -- Creator name
+handle: text req imp @emp/tl -- @handle
+platform: enum:social_platform req imp @emp/tl -- Main platform
+profile_url: text imp @emp/tl -- Profile link
+sector_id: uuid req fk:sectors imp @emp/tl -- One of the 28 sectors
+categories: text[] imp @emp/tl -- Niche tags
+city: text imp @emp/tl -- City
+followers: bigint imp @emp/tl -- Followers
+avg_views: bigint imp @emp/tl -- Average views
+engagement_rate: numeric(5,2) imp @emp/tl -- Percent
+rate_card: jsonb imp @emp/tl -- {"reel": paise, "story": paise}
+contact_email: citext pii imp @emp/tl -- Contact
+contact_phone: text pii imp @emp/tl -- Contact
+manager_name: text imp @emp/tl -- Agent or manager
+internal_score: numeric(3,1) @tl -- 1-5 after each campaign
+status: text def:'active' @tl -- active, do_not_use
+last_outreach_at: timestamptz @sys -- Latest outreach
+""", when="Continuously", rls="Influencer department, Digital Marketing Head, Founder, Business Head. Contact fields: Influencer department only.")
+
+T("creator_outreach", "Influencers", "Outreach log for the response-rate KPI.", """
+creator_id: uuid req fk:creators @emp -- Creator
+brand_id: uuid fk:brands @emp -- Brand
+campaign_id: uuid fk:influencer_campaigns @emp -- Campaign
+by_id: uuid fk:people @sys -- Who contacted
+at: timestamptz req def:now() @sys -- When
+channel: enum:contact_channel @emp -- How
+responded: boolean def:false @emp -- Replied
+responded_at: timestamptz @emp -- When
+outcome: text @emp -- Result
+""", when="Every outreach", rls="Influencer department.")
+
+T("influencer_campaigns", "Influencers", "A brand's creator campaign.", """
+brand_id: uuid req fk:brands @tl -- Brand
+name: text req @tl -- Campaign
+objective: text @tl -- Reach, sales, leads, event
+budget: money @tl -- Paise
+start_on: date @tl -- Start
+end_on: date @tl -- End
+owner_id: uuid fk:people @tl -- Owner
+status: text def:'planning' @tl -- planning, live, done
+""", when="Per campaign", rls="Brand visibility; Influencer department.")
+
+T("campaign_creators", "Influencers", "Creators in a campaign, from shortlist to paid, with rights.", """
+campaign_id: uuid req fk:influencer_campaigns @emp/tl -- Campaign
+creator_id: uuid req fk:creators @emp/tl -- Creator
+status: enum:creator_status req def:'shortlisted' @emp/tl/am -- Pipeline
+fee: money @tl -- Agreed fee (paise)
+deliverables: text @emp/tl -- What they post
+due_on: date @emp/tl -- Content due
+received_on: date @emp -- Content received
+live_url: text @emp -- Live post
+disclosure_ok: boolean @tl -- Ad disclosure present
+approved: boolean @tl -- Approved against brief
+usage_rights_until: date @emp/tl -- Rights expiry
+rights_doc_url: text @emp/tl -- Signed agreement
+reach: bigint @emp/integ.meta -- Reach
+engagements: bigint @emp/integ.meta -- Engagements
+clicks: bigint @emp -- Clicks
+leads: numeric @emp -- Leads or sales
+""", when="Per campaign", rls="Same as the campaign.")
+
+# ---------------- Studio ----------------
+T("studio_items", "Studio", "Every production item: shoot, photo, video, edit, design, UGC, AI creative.", """
+brand_id: uuid req fk:brands imp @tl/emp -- Brand
+category_id: uuid fk:studio_categories imp @tl -- One of the Studio categories
+type: enum:studio_type req imp @tl -- What it is
+title: text req imp @tl/emp -- Item
+stage: enum:studio_stage req def:'brief' @emp/tl -- Production stage
+owner_id: uuid req fk:people imp @tl -- Owner
+sow_item_id: uuid fk:sow_items @tl -- SOW line it delivers
+brief_ready: boolean def:false @emp/tl -- Brief, shot list, product and resources ready
+brief_ready_at: timestamptz @sys -- When
+shot_list_url: text @emp -- Shot list
+shoot_date: date imp @tl -- Shoot date
+location: text @tl -- Location
+due_on: date req imp @tl -- Delivery due
+delivered_on: date @emp -- Delivered
+asset_url: text @emp -- Final files (Drive)
+handover_ok: boolean @tl -- Files named, organised and shared
+rework: boolean def:false @tl -- Needed rework from internal error
+rework_reason: text @tl -- Why
+updated_by_name: text gen @sys -- Last person who updated (shown on the board)
+""", when="Daily as production moves", rls="Brand visibility; Studio department; Operations Head.")
+
+# ---------------- AI and Tech ----------------
+T("defects", "AI and Tech", "Bugs and defects with severity and age.", """
+project_id: uuid req fk:projects @emp/tl -- Project
+title: text req @emp/tl -- Defect
+severity: enum:severity req @tl -- Severity
+status: text def:'open' @emp/tl -- open, fixed, closed
+owner_id: uuid fk:people @tl -- Fixer
+reported_on: date req @emp/tl/am -- Reported
+due_on: date @sys -- reported_on + SLA by severity
+resolved_on: date @emp -- Fixed
+""", when="As found", rls="Same as the project.")
+
+T("releases", "AI and Tech", "Deployments, for release success and change failure rate.", """
+project_id: uuid req fk:projects @emp/tl -- Project
+version: text req @emp/tl -- Version
+released_at: timestamptz req @emp/tl -- When
+rolled_back: boolean def:false @tl -- Rolled back
+caused_incident: boolean def:false @tl -- Caused a production incident
+notes: text @emp -- What shipped
+""", when="Every release", rls="Same as the project.")
+
+T("incidents", "AI and Tech", "Production incidents with time to restore.", """
+project_id: uuid req fk:projects @emp/tl -- Project
+severity: enum:severity req @tl -- Severity
+started_at: timestamptz req @emp/tl -- Started
+restored_at: timestamptz @emp/tl -- Restored
+cause: text @tl -- Root cause
+release_id: uuid fk:releases @tl -- Release that caused it
+""", when="When it happens", rls="Same as the project.")
+
+T("evaluations", "AI and Tech", "AI evaluation runs against a defined test set.", """
+project_id: uuid req fk:projects @emp/tl -- Project
+release_id: uuid fk:releases @emp -- Release
+metric: text req @tl -- accuracy, groundedness, task_success...
+value: numeric req @emp -- Result
+target: numeric @tl -- Target
+run_at: timestamptz req def:now() @emp -- When
+""", when="Per release", rls="Same as the project.")
+
+# ---------------- Insight and planning ----------------
+T("competitors", "Insight", "A brand's competitors.", """
+brand_id: uuid req fk:brands imp @am/tl -- Brand
+name: text req imp @am/tl -- Competitor
+website: text imp @am/tl -- Website
+meta_page_id: text imp @am/tl -- For Meta Ad Library
+google_advertiser_id: text imp @am/tl -- For Google Ads Transparency Center
+notes: text imp @am/tl -- Notes
+""", when="At onboarding; quarterly", rls="Brand visibility.")
+
+T("competitor_snapshots", "Insight", "Weekly snapshot of what each competitor runs.", """
+competitor_id: uuid req fk:competitors @integ.adlibrary/emp -- Competitor
+captured_on: date req @sys -- Date
+active_ads_meta: int @integ.adlibrary/emp -- Active Meta ads
+active_ads_google: int @integ.adlibrary/emp -- Active Google ads
+main_formats: text[] @emp -- Formats seen
+channels: text[] @emp -- Channels used
+posts_per_week: numeric @emp -- Organic cadence
+differentiators: text @emp/tl -- What they do differently
+""", when="Weekly (Monday 06:00) or on demand", rls="Brand visibility.")
+
+T("recommendations", "Insight", "Recommendations to the brand, tracked to done.", """
+brand_id: uuid req fk:brands @am/tl -- Brand
+text: text req @am/tl -- Recommendation
+source: text @am/tl -- competitor, performance, client, other
+status: text def:'open' @am/tl -- open, accepted, done, rejected
+""", when="As found", rls="Brand visibility.")
+
+T("budget_plans", "Insight", "Channel split of a client's ad budget, each share with a reason.", """
+brand_id: uuid req fk:brands @am/tl -- Brand
+month: date req @am/tl -- Month (first day)
+total: money req @am/tl -- Paise
+splits: jsonb req @am/tl -- [{channel, share_pct, amount_paise, reason}] summing to 100
+status: text def:'draft' @am/tl/dmh -- draft, approved
+approved_by: uuid fk:people @dmh/am -- Approver
+""", when="Monthly or on budget change", rls="Brand visibility.")
+
+T("client_reports", "Insight", "Every report due to a client and when it was sent.", """
+brand_id: uuid req fk:brands @sys -- Brand
+kind: enum:report_kind req @sys -- daily, weekly, monthly
+service_code: text @sys -- ads, social, seo or all
+period_start: date req @sys -- From
+period_end: date req @sys -- To
+due_at: timestamptz req @sys -- Due (daily: 07:30 IST, to confirm)
+sent_at: timestamptz @sys/am -- Sent
+channel: text @sys -- email, whatsapp
+file_url: text @sys -- Report file
+summary: text @am/tl -- Interpretation and actions (monthly)
+""", when="Daily job; monthly by the Account Manager", rls="Brand visibility.")
+
+# ---------------- Management ----------------
+T("decisions", "Management", "Decision register: what is waiting for the Founder or Business Head.", """
+title: text req @tl/bh/ops/dmh/am -- Decision needed
+context: text @tl/bh/ops/dmh/am -- Background
+options: text @tl/bh/ops/dmh/am -- Options considered
+recommendation: text @tl/bh/ops/dmh -- Recommended option
+owner_id: uuid fk:people @sys -- Who raised it
+decider_id: uuid req fk:people @tl/bh -- Founder or Business Head
+required_by: date req @tl/bh/ops/dmh/am -- Needed by
+impact_if_delayed: text @tl/bh/ops/dmh/am -- Impact
+brand_id: uuid fk:brands @am -- Brand, if any
+status: enum:decision_status def:'open' @founder/bh -- Lifecycle
+decision: text @founder/bh -- What was decided
+decided_at: timestamptz @sys -- When
+""", when="As needed", rls="Founder, Business Head, the raiser and the people named.")
+
+T("kpi_definitions", "Management", "KPI catalogue (generated from spec/kpis.json; changes are audited).", """
+code: text pk @sys -- e.g. AM-01
+name: text req @sys -- Name
+role: enum:app_role @sys -- Role measured
+department_code: text @sys -- Department, when specific
+formula: text req @sys -- Plain-language formula
+unit: enum:kpi_unit req @sys -- pct, count, inr, days
+direction: text req @sys -- up or down is better
+cadence: enum:period_type req @sys -- Review cadence
+weight: numeric(5,2) @founder/bh -- Weight in the role scorecard (to confirm)
+active: boolean def:false @founder/bh -- Activated after target and baseline are set
+""", bare=True, when="Monthly review in rollout, then quarterly", rls="Everyone reads definitions. Founder and Business Head activate and weigh.")
+
+T("kpi_targets", "Management", "Targets per person, department, unit, role or company.", """
+kpi_code: text req fk:kpi_definitions imp @founder/bh/tl -- KPI
+scope_type: text req imp @founder/bh/tl -- person, department, unit, role, company
+scope_id: uuid imp @founder/bh/tl -- Id, or null for company
+period_type: enum:period_type req imp @founder/bh/tl -- Period
+target_value: numeric req imp @founder/bh/tl -- Target
+baseline_value: numeric imp @founder/bh/tl -- Baseline
+effective_from: date req imp @founder/bh/tl -- From
+""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all.")
+
+T("kpi_measurements", "Management", "Computed KPI values with the source record ids, so every number can be traced.", """
+kpi_code: text req fk:kpi_definitions @sys -- KPI
+subject_type: text req @sys -- person, department, unit, company
+subject_id: uuid @sys -- Id
+period_start: date req @sys -- From
+period_end: date req @sys -- To
+numerator: numeric @sys -- Numerator
+denominator: numeric @sys -- Denominator
+actual_value: numeric @sys -- Value
+target_value: numeric @sys -- Target in force
+source_record_ids: uuid[] @sys -- Records counted
+data_complete: boolean @sys -- False when inputs were missing or stale
+computed_at: timestamptz req def:now() @sys -- When
+""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets.")
+
+T("performance_reviews", "Management", "Review cycles built on the KPI snapshot.", """
+person_id: uuid req fk:people @hr -- Employee
+cycle: text req @hr -- e.g. 2027-Q1
+reviewer_id: uuid req fk:people @hr -- Manager
+due_on: date req @hr -- Due
+kpi_snapshot: jsonb @sys -- KPI values at the time
+score: numeric(3,1) @tl -- Overall
+strengths: text @tl -- Strengths
+improvements: text @tl -- Improvements
+status: enum:perf_review_status def:'draft' @tl/emp -- draft, submitted, acknowledged
+completed_at: timestamptz @sys -- When submitted
+""", when="Per cycle", rls="Employee (after submit), reviewer, managers up the line, HR, Founder, Business Head.")
+
+# ---------------- People processes (light; HRMS later) ----------------
+T("requisitions", "Hiring", "Hiring requests, including those raised from capacity gaps.", """
+department_id: uuid req fk:departments imp @tl/talent -- Department
+role_title: text req imp @tl/talent -- Role
+skills: text imp @tl -- Skills
+urgency: enum:priority def:'normal' imp @tl -- Urgency
+reason: text imp @tl -- e.g. load 140% of capacity for 4 weeks
+requested_by: uuid fk:people @sys -- Requester
+approved_by: uuid fk:people @founder/bh -- Approver
+approved_at: timestamptz @sys -- When approved
+status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle
+first_shortlist_on: date @sys -- Time to shortlist
+""", when="When a role is needed", rls="Talent, HR, the department's Team Lead, Founder, Business Head.")
+
+T("candidates", "Hiring", "Candidate pipeline.", """
+requisition_id: uuid req fk:requisitions @talent -- Requisition
+name: text req @talent -- Candidate
+email: citext pii @talent -- Email
+source: text @talent -- Source
+stage: enum:candidate_stage def:'sourced' @talent/tl -- Stage
+stage_at: timestamptz @sys -- Stage date
+owner_id: uuid fk:people @talent -- Recruiter
+offer_issued_on: date @talent/hr -- Offer issued
+offer_accepted: boolean @talent/hr -- Offer accepted
+joining_on: date @talent/hr -- Joining date
+joined: boolean @hr -- Joined
+""", when="As candidates move", rls="Talent, HR, hiring Team Lead, Founder, Business Head.")
+
+T("leave_requests", "People", "Leave requests and decisions (until HRMS takes over).", """
+person_id: uuid req fk:people @emp -- Employee
+from_date: date req @emp -- From
+to_date: date req @emp -- To
+kind: text req @emp -- casual, sick, earned, unpaid
+reason: text pii @emp -- Reason
+status: enum:leave_status def:'pending' @tl/hr -- Decision
+decided_by: uuid fk:people @sys -- Who decided
+decided_at: timestamptz @sys -- When (SLA)
+""", when="As requested", rls="Employee, manager, HR. Others see only who is away.")
+
+T("hr_requests", "People", "Employee queries to HR, for the HR query SLA.", """
+person_id: uuid req fk:people @emp -- Employee
+summary: text req pii @emp -- Request
+status: enum:request_status def:'open' @hr -- Lifecycle
+due_at: timestamptz @sys -- SLA
+resolved_at: timestamptz @hr -- Resolved
+""", when="As raised", rls="Employee and HR.")
+
+T("employee_onboarding_items", "People", "New joiner checklist (laptop, access, documents, induction).", """
+person_id: uuid req fk:people @hr -- New joiner
+item: text req @hr -- Checklist item
+category: text def:'hr' @sys -- hr, it, manager or role (from the role profile)
+owner_id: uuid fk:people @hr -- Who does it
+due_on: date @hr -- Due
+done_at: timestamptz @hr/admin -- Done
+""", when="At joining", rls="HR, the joiner, their manager, Portal Admin for access items.")
+
+T("policy_acknowledgements", "People", "Policies and trainings each person must acknowledge.", """
+person_id: uuid req fk:people @hr -- Employee
+policy: text req @hr -- Policy or training
+assigned_on: date req @hr -- Assigned
+acknowledged_at: timestamptz @emp -- Acknowledged
+""", when="On assignment", rls="Employee and HR.")
+
+T("role_profiles", "People", "What happens automatically when someone is added with this role: defaults, KPIs, joiner checklist and get-started steps. Edited in Admin, Role profiles.", """
+role: enum:app_role pk @sys -- Role
+home_page: text req @admin -- Home layout for the role
+daily_update_required: boolean def:true @founder/bh/hr -- Default for new people in this role
+capacity_points_per_week: int def:20 @founder/bh/hr -- Default capacity
+default_kpi_codes: text[] @founder/bh -- KPIs on this role's scorecard (department scorecards are added by department)
+get_started_steps: jsonb req @founder/bh/hr -- [{code, label, link_path, required, due_working_days}] shown to the person at first sign-in
+joiner_items: jsonb req @hr -- [{item, category, owner, due_working_days}] for HR, IT and the manager
+""", bare=True, when="Rarely; seeded from spec", rls="Everyone reads. Founder, Business Head and HR write.")
+
+T("joiner_setups", "People", "The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27.", """
+work_email: citext req @hr -- Company Google address of the new joiner
+full_name: text req @hr -- Name
+role: enum:app_role @hr -- Planned role
+department_id: uuid fk:departments @hr -- Planned department
+manager_id: uuid fk:people @hr -- Planned manager
+joining_on: date @hr -- Joining date
+status: enum:joiner_setup_status req def:'draft' @hr/sys -- draft, created, cancelled
+step: int def:1 @sys -- Step HR was last on; the panel reopens there
+draft: jsonb @hr -- Every panel field while a draft. Private fields move to people_private on Create and are removed from here
+checks: jsonb @sys -- Live checks: domain allowed, email not used, Google account found, manager set, department set, joining date set
+tools: text[] @hr -- Tools and access needed (codes from settings.joiner_tools; never passwords)
+policies: text[] @hr -- Policies to acknowledge
+intro_meeting_at: timestamptz @hr -- Intro meeting on day one (creates a meeting with a Meet link)
+buddy_id: uuid fk:people @hr -- First-week buddy (optional)
+welcome_note: text @hr -- Short note shown on the person's first sign-in
+sheet_setup_by: enum:sheet_setup_by def:'hr' @hr -- Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none
+sheet_template_id: uuid fk:sheet_templates @hr -- Template for their sheet's columns (picked from role and department)
+sheet_link: text @hr -- An existing Google Sheet to link instead of making a new one
+sheet_columns: jsonb @hr -- Optional template columns turned off and columns HR added; applied on Create
+person_id: uuid fk:people @sys -- Set on Create
+created_person_at: timestamptz @sys -- When Create was clicked
+cancelled_reason: text @hr -- Why it was cancelled
+""", when="When someone is hired", rls="HR, Founder, Business Head. The planned manager reads it after Create.")
+
+T("setup_requests", "People", "Reach beyond the role that HR asks for in the setup panel (department lead, unit head, units to oversee, brands, projects). Each goes to the person allowed to approve it; approval applies it.", """
+joiner_setup_id: uuid fk:joiner_setups @sys -- Setup it came from (null when it comes from a role change)
+person_id: uuid req fk:people @sys -- The new joiner
+kind: enum:setup_request_kind req @hr -- What is asked
+scope_id: uuid req @hr -- Department, unit, brand or project id
+role_on_brand: enum:member_role @hr -- For brand_member
+handover_from_id: uuid fk:people @hr -- Current owner when brands move to a new Account Manager
+note: text @hr -- Context for the approver
+approver_id: uuid req fk:people @sys -- Who decides (docs/04 §7)
+status: enum:access_status req def:'pending' @bh/founder/sales_head/tl/am -- Decision
+decided_at: timestamptz @sys -- When
+decision_note: text @bh/founder/sales_head/tl/am -- Note, required when declined
+""", when="On Create in the setup panel; on role change", rls="HR, the approver, the new joiner's manager, Founder, Business Head.")
+
+T("sheet_templates", "People", "Column templates for the per-person Google Sheet, one per role and department (docs/09 §8, F28). Each person's sheet is built from the template that matches them.", """
+role: enum:app_role req @founder/bh/hr -- Role it applies to
+department_id: uuid fk:departments @founder/bh/hr -- Department it applies to (null = every department of the role)
+name: text req @founder/bh/hr -- e.g. Employee · Performance ads
+row_grain: text req def:'working_day' @founder/bh/hr -- One row per working_day (default), task or post
+default_setup_by: enum:sheet_setup_by req def:'hr' @founder/bh/hr -- Who makes the sheet by default for this role
+active: boolean req def:true @founder/bh/hr -- Offered in the New joiner panel
+""", when="Rarely; seeded from spec", rls="Everyone reads. Founder, Business Head and HR write.")
+
+T("sheet_template_columns", "People", "The columns of a sheet template, in order. Required columns feed the daily update and KPIs and cannot be turned off for a person.", """
+template_id: uuid req fk:sheet_templates @founder/bh/hr -- Template
+col_key: text req @founder/bh/hr -- Stable key, e.g. spend
+label: text req @founder/bh/hr -- Header text in the sheet, e.g. Spend
+col_type: enum:sheet_column_type req @founder/bh/hr -- text, number, money (rupees in the sheet, paise in the database), date, yes_no, list
+required: boolean req def:false @founder/bh/hr -- Must be filled on every row
+options: text[] @founder/bh/hr -- Choices for list columns; the Brand or project list comes from the person's brands and projects
+maps_to: text @founder/bh/hr -- Where the value goes after a read, e.g. daily_updates.completed (null = kept on the row only)
+col_order: int req @founder/bh/hr -- Column order (A = 1)
+""", when="Rarely; seeded from spec", rls="Everyone reads. Founder, Business Head and HR write.")
+
+T("work_sheets", "People", "One Google Sheet per person for their daily work, in the company shared drive. Made by HR on Create or by the person at first sign-in, then read every 15 minutes (F28). The database stays the source of truth: rows are copied in, checked, then used.", """
+person_id: uuid req fk:people @sys -- Whose sheet
+template_id: uuid fk:sheet_templates @hr -- Template it was built from
+setup_by: enum:sheet_setup_by req @hr -- hr, joiner or none
+status: enum:work_sheet_status req def:'pending' @sys -- pending, created, linked, sync_error, archived
+google_file_id: text @sys -- Drive file id (never a password or token)
+url: text @sys -- Link behind Open in Google Sheets
+linked_existing: boolean req def:false @hr -- HR linked a sheet the person already had
+made_by: uuid fk:people @sys -- HR or the person
+made_at: timestamptz @sys -- When the sheet was made or linked
+header_locked: boolean req def:true @sys -- Header row is a protected range
+last_synced_at: timestamptz @sys -- Last good read
+last_sync_error: text @sys -- Last failure, shown to Portal Admin
+rows_synced: int req def:0 @sys -- Rows read so far
+rows_invalid: int req def:0 @sys -- Rows that failed checks at the last read
+""", when="On Create in the joiner panel, at first sign-in, or when HR adds a sheet later", rls="The person, their manager, HR, Founder, Business Head. Portal Admin reads the status fields.")
+
+T("work_sheet_columns", "People", "The columns of one person's sheet: the template columns they keep plus any HR adds. A new column here is added to the Google Sheet at the next read; turning one off archives it and never deletes data.", """
+work_sheet_id: uuid req fk:work_sheets @sys -- Sheet
+col_key: text req @hr -- Stable key
+label: text req @hr -- Header text
+col_type: enum:sheet_column_type req @hr -- Type
+required: boolean req def:false @hr -- Must be filled
+options: text[] @hr -- Choices for list columns
+maps_to: text @hr -- Where the value goes after a read
+source: text req def:'template' @sys -- template or custom (added by HR)
+col_order: int req @sys -- Column order
+added_by: uuid fk:people @sys -- Who added a custom column
+archived_at: timestamptz @hr -- Turned off; old rows keep the value
+""", when="When a sheet is made; when HR adds or turns off a column", rls="As work_sheets. HR writes.")
+
+T("work_sheet_rows", "People", "Each row read from a person's sheet. A hidden row id column keeps later edits in the sheet matched to the same row here.", """
+work_sheet_id: uuid req fk:work_sheets @sys -- Sheet
+person_id: uuid req fk:people @sys -- Whose row
+row_key: text req @sys -- Hidden id written into the sheet on first read
+sheet_row: int @sys -- Row number in the sheet at the last read
+row_date: date @sys -- Value of the Date column
+brand_id: uuid fk:brands @sys -- From the Brand or project column when it names a brand
+cells: jsonb req @sys -- {column key: value} as read; money converted to paise
+status: text req def:'ok' @sys -- ok or invalid
+errors: jsonb @sys -- [{column key, message}] shown as red cells to the person and HR
+daily_update_id: uuid fk:daily_updates @sys -- The daily update this row filled, if any (Q-42)
+read_at: timestamptz req @sys -- When it was read
+""", when="Every read", rls="As work_sheets. Only the sync job writes.")
+
+T("person_setup_steps", "People", "A person's get-started checklist, created from their role profile when they are added or change role. Some steps tick themselves (first daily update, push turned on).", """
+person_id: uuid req fk:people @sys -- Person
+step_code: text req @sys -- e.g. profile, notifications, first_update
+label: text req @sys -- What to do
+link_path: text req @sys -- Where the step opens in the panel
+required: boolean def:true @sys -- Counts toward setup complete
+due_on: date @sys -- From the role profile, in working days from first sign-in
+done_at: timestamptz @emp/sys -- Done (by the person or ticked automatically)
+skipped_reason: text @emp -- Reason when an optional step is skipped
+""", when="Created on add or role change; ticked as done", rls="The person, their managers up the line, HR.")
+
+# ---------------- Collaboration: remarks, notifications, alerts ----------------
+T("threads", "Collaboration", "A remark thread on any record, page element or page. Slack-style; never deleted.", """
+record_type: text req @sys -- brand, task, opportunity, invoice, ad_account, content_item, studio_item, project, meeting, person, kpi, alert, page
+record_id: uuid @sys -- Record id; for kpi the scorecard owner (person, department or unit); null for a whole page
+page_key: text req @sys -- Page the thread opens on, e.g. brand:urban-threads, ads, sales
+anchor: text @sys -- Element on the page, e.g. row:<id>, kpi:roas, invoice:2026-12; Go to scrolls to it and outlines it
+record_label: text req @sys -- What people see, e.g. Urban Threads, KG-1091
+brand_id: uuid fk:brands @sys -- For visibility rules
+department_id: uuid fk:departments @sys -- For visibility rules
+type: enum:thread_type req def:'note' @founder/bh/dmh/ops/sales_head/tl/am/hr/emp -- Instruction, question, feedback, decision, escalation, note
+assignee_id: uuid fk:people @founder/bh/dmh/ops/sales_head/tl/am/hr -- Responsible person (default: record owner)
+due_at: timestamptz @founder/bh/dmh/ops/sales_head/tl/am/hr -- Reply by (default: end of next working day)
+priority: enum:priority def:'normal' @founder/bh/dmh/ops/sales_head/tl/am/hr -- Normal or high
+status: enum:thread_status req def:'open' @sys -- Lifecycle
+resolved_by: uuid fk:people @sys -- Who resolved
+resolved_at: timestamptz @sys -- When
+last_message_at: timestamptz @sys -- Sorting
+message_count: int def:0 @sys -- Badge count
+escalated_at: timestamptz @sys -- When the manager was pulled in
+""", when="Any time", rls="Raiser, assignee, mentioned people and watchers, plus anyone who can see the record. Restricted records (person, HR) never widen visibility.")
+
+T("thread_messages", "Collaboration", "Messages in a thread. Edits keep the original; removal leaves a marker.", """
+thread_id: uuid req fk:threads @sys -- Thread
+author_id: uuid req fk:people @sys -- Author
+body: text req @founder/bh/dmh/ops/sales_head/tl/am/hr/emp/sales/sales_ops/talent/finance -- Text (plain text with @mentions and links)
+mentions: uuid[] @sys -- Mentioned people
+attachments: jsonb @emp -- [{name, url}] links or storage paths
+kind: enum:message_kind def:'message' @sys -- message or system (status changes)
+system_event: text @sys -- assigned, done_check, resolved, reopened, escalated
+edited_at: timestamptz @sys -- Last edit
+original_body: text @sys -- Body before the first edit
+removed_at: timestamptz @sys -- Soft removal
+""", when="Any time", rls="Same as the thread.")
+
+T("thread_participants", "Collaboration", "Who is in a thread and what they have read.", """
+thread_id: uuid req fk:threads @sys -- Thread
+person_id: uuid req fk:people @sys -- Person
+role: enum:participant_role req @sys -- raiser, assignee, mentioned, watcher
+last_read_at: timestamptz @sys -- Unread counts
+muted: boolean def:false @emp -- Mute non-critical updates
+""", bare=True, when="Automatic", rls="Same as the thread.")
+
+T("message_reactions", "Collaboration", "Quick reactions: acknowledged, thumbs up, looking.", """
+message_id: uuid req fk:thread_messages @emp -- Message
+person_id: uuid req fk:people @sys -- Who
+emoji: text req @emp -- One of: ack, thumbs_up, eyes
+""", bare=True, when="Any time", rls="Same as the thread.")
+
+T("notifications", "Collaboration", "One row per person per event. The in-app inbox, bell and toasts read this; email, push and WhatsApp are sent from it.", """
+recipient_id: uuid req fk:people @sys -- Who gets it
+kind: text req @sys -- See spec/notification_kinds.json
+reason: text req @sys -- Why you got it: assigned, mentioned, reply, owner, watching, escalated, review, access, digest
+title: text req @sys -- One line
+body: text @sys -- Short preview
+link_path: text req @sys -- Page path, e.g. /brands/urban-threads
+link_query: text @sys -- e.g. thread=<id> or alert=<id>; opens the thread or alert in place
+record_type: text @sys -- Record
+record_id: uuid @sys -- Record id
+thread_id: uuid fk:threads @sys -- Thread, if any
+alert_id: uuid fk:alerts @sys -- Alert, if any
+actor_id: uuid fk:people @sys -- Who caused it
+priority: enum:notif_priority def:'normal' @sys -- Drives channels
+group_key: text @sys -- Collapses repeats (e.g. 5 replies on one thread)
+seen_at: timestamptz @sys -- Shown in the bell
+read_at: timestamptz @sys -- Opened
+done_at: timestamptz @emp -- Marked done in the inbox
+snoozed_until: timestamptz @emp -- Snoozed
+push_sent_at: timestamptz @sys -- Web push sent
+email_sent_at: timestamptz @sys -- Email sent
+whatsapp_sent_at: timestamptz @sys -- WhatsApp sent
+""", when="Automatic", rls="Recipient only.")
+
+T("notification_preferences", "Collaboration", "Per person and kind: which channels. Critical items cannot be switched off.", """
+person_id: uuid req fk:people @emp -- Person
+kind: text req @emp -- Notification kind
+in_app: boolean def:true @emp -- Always on
+push: boolean def:true @emp -- Web push
+email: boolean @emp -- Email (default from the kind)
+whatsapp: boolean def:false @emp -- WhatsApp (opt-in)
+""", bare=True, when="When a person changes settings", rls="Owner only.")
+
+T("person_settings", "Collaboration", "Quiet hours, digest time and other personal settings.", """
+person_id: uuid pk fk:people @emp -- Person
+quiet_start: time def:'21:00' @emp -- Quiet hours start (IST)
+quiet_end: time def:'08:00' @emp -- Quiet hours end
+digest_time: time def:'09:00' @emp -- Morning digest
+email_unread_delay_min: int def:30 @emp -- Email only if still unread after this
+theme: text def:'system' @emp -- light, dark, system
+""", bare=True, when="Any time", rls="Owner only.")
+
+T("push_subscriptions", "Collaboration", "Browser push endpoints (PWA).", """
+person_id: uuid req fk:people @sys -- Person
+endpoint: text req uniq @sys -- Push endpoint
+p256dh: text req @sys -- Key
+auth: text req @sys -- Key
+user_agent: text @sys -- Device
+""", when="When a person enables push", rls="Owner only.")
+
+T("alert_rules", "Collaboration", "Alert rule settings (seeded from spec/alert_rules.json). Thresholds are editable.", """
+code: text pk @sys -- e.g. task_overdue
+name: text req @sys -- Name
+enabled: boolean def:true @founder/bh -- On or off
+severity: enum:severity req @founder/bh -- Default severity
+params: jsonb @founder/bh -- Thresholds, e.g. {"days": 3}
+escalation: jsonb @founder/bh -- [{"after_hours": 72, "to": "team_lead"}]
+manual_resolve: boolean def:false @founder/bh -- Needs a person to resolve (cannot clear itself)
+schedule: text req @sys -- every_15_min, hourly, daily_0800, on_change...
+""", bare=True, when="When thresholds change", rls="Everyone reads. Founder and Business Head write.")
+
+T("alerts", "Collaboration", "One row per alert episode. Raised by rules, never by people; clears itself when the cause is gone.", """
+rule_code: text req fk:alert_rules @sys -- Rule
+dedupe_key: text req @sys -- rule + record (+ period); one open episode per key
+record_type: text req @sys -- Record
+record_id: uuid @sys -- Record id
+brand_id: uuid fk:brands @sys -- For visibility
+department_id: uuid fk:departments @sys -- For visibility
+owner_id: uuid req fk:people @sys -- First responsible person
+severity: enum:severity req @sys -- Current severity
+title: text req @sys -- e.g. Urban Threads
+detail: text req @sys -- e.g. Over daily cap: 1.09L spent of 1L
+link_path: text req @sys -- Where it opens
+link_query: text @sys -- Opens the record panel
+state: enum:alert_state req def:'open' @sys/emp -- Lifecycle
+first_seen_at: timestamptz req def:now() @sys -- Raised
+last_seen_at: timestamptz req def:now() @sys -- Still true at
+acknowledged_by: uuid fk:people @emp -- I'm on it
+acknowledged_at: timestamptz @sys -- When
+ack_note: text @emp -- What they are doing
+snoozed_until: timestamptz @emp -- Snooze (high and critical: max 24 hours)
+escalation_level: int def:0 @sys -- 0 owner, 1 manager, 2 head, 3 Business Head and Founder
+escalated_at: timestamptz @sys -- Last escalation
+resolved_at: timestamptz @sys -- Cleared
+resolved_by: uuid fk:people @sys -- Null when auto-resolved
+resolution_note: text @emp -- How it was fixed
+task_id: uuid fk:tasks @sys -- Task created from it
+""", when="Rule engine every 15 minutes; hourly for ads", rls="Owner, people up the owner's line, anyone who can see the record, Founder, Business Head.")
+
+T("alert_events", "Collaboration", "History of each alert.", """
+alert_id: uuid req fk:alerts @sys -- Alert
+kind: text req @sys -- raised, escalated, acknowledged, snoozed, resolved, auto_resolved, reopened
+actor_id: uuid fk:people @sys -- Who
+at: timestamptz req def:now() @sys -- When
+note: text @sys -- Note
+""", when="Automatic", rls="Same as the alert.")
+
+T("access_requests", "Collaboration", "Employee asks for a brand or project; the Team Lead decides.", """
+person_id: uuid req fk:people @emp -- Requester
+scope_type: enum:scope_type req @emp -- brand or project
+scope_id: uuid req @emp -- Which
+reason: text req @emp -- Why
+status: enum:access_status def:'pending' @tl/founder/bh -- Decision
+decider_id: uuid fk:people @sys -- Who decided
+decided_at: timestamptz @sys -- When
+decision_note: text @tl -- Note
+""", when="As requested", rls="Requester, their Team Lead and delegates, Founder, Business Head, Portal Admin.")
+
+# ---------------- Platform ----------------
+T("attachments", "Platform", "Files uploaded to Supabase Storage (growth plans, SOWs, proposals). Drive links stay as URLs.", """
+record_type: text req @sys -- Record
+record_id: uuid req @sys -- Record id
+storage_path: text req @sys -- Private bucket path
+name: text req @emp -- File name
+mime: text @sys -- Type
+size_bytes: bigint @sys -- Size (max 25 MB)
+""", when="On upload", rls="Same as the record.")
+
+T("integration_connections", "Platform", "Company-level connections. Secrets live in Supabase Vault; only the reference is here.", """
+provider: enum:provider req @admin -- Which system
+account_ref: text @admin -- Business Manager id, MCC id, sender address
+status: enum:connection_status def:'request_sent' @sys -- Health
+scopes: text[] @admin -- Granted scopes
+secret_ref: text @admin -- Vault secret name (never the secret)
+connected_by: uuid fk:people @sys -- Who
+last_ok_at: timestamptz @sys -- Last success
+last_error: text @sys -- Last error
+""", when="Once per provider", rls="Portal Admin, Founder.")
+
+T("sync_runs", "Platform", "Every sync job run.", """
+provider: enum:provider req @sys -- Source
+job: text req @sys -- Job name
+started_at: timestamptz req def:now() @sys -- Start
+finished_at: timestamptz @sys -- End
+status: enum:run_status req def:'running' @sys -- Result
+rows_in: int @sys -- Read
+rows_upserted: int @sys -- Written
+error: text @sys -- Error
+""", when="Automatic", rls="Portal Admin, Founder, Business Head.")
+
+T("imports", "Platform", "CSV imports from the templates in templates/import.", """
+sheet: text req @admin/hr/am/tl/sales_ops -- Template name (table)
+file_name: text req @sys -- Uploaded file
+status: enum:import_status def:'validating' @sys -- Lifecycle
+rows_total: int @sys -- Rows
+rows_ok: int @sys -- Valid rows
+rows_error: int @sys -- Rows with errors
+errors: jsonb @sys -- [{row, column, message}]
+applied_at: timestamptz @sys -- Applied
+""", when="When migrating sheets", rls="Uploader, Portal Admin, Founder.")
+
+T("settings", "Platform", "Company settings: thresholds, cut-offs, billing rules, report time.", """
+key: text pk @sys -- e.g. daily_update_cutoff
+value: jsonb req @founder/bh/admin -- Value
+description: text @sys -- What it does
+""", bare=True, when="Rarely", rls="Everyone reads. Founder, Business Head and Portal Admin write (audited).")
+
+T("saved_views", "Platform", "Saved filters per page (my brands, red alerts, this week's calls).", """
+person_id: uuid req fk:people @emp -- Owner
+page_key: text req @emp -- Page
+name: text req @emp -- View name
+filters: jsonb req @emp -- Filter state
+shared: boolean def:false @tl -- Shared with the department
+""", when="Any time", rls="Owner; department when shared.")
+
+T("audit_log", "Platform", "Every change: who, what, before and after. Append-only.", """
+id: bigint pk def:generated @sys -- Sequence
+at: timestamptz req def:now() @sys -- When
+actor_id: uuid fk:people @sys -- Who
+actor_role: enum:app_role @sys -- Role at the time
+action: text req @sys -- insert, update, delete, sign_in, export, impersonate_view
+table_name: text @sys -- Table
+record_id: uuid @sys -- Record
+before: jsonb @sys -- Before (restricted fields masked)
+after: jsonb @sys -- After (restricted fields masked)
+ip: inet @sys -- Address
+""", bare=True, when="Automatic (triggers)", rls="Founder and Portal Admin. Nobody can update or delete.")
+
+# --------------------------------------------------------------------------------------
+# Composite keys. "pk" = primary key for tables without an id; "where" = partial unique index.
+# --------------------------------------------------------------------------------------
+UNIQUES = {
+    "thread_participants": [("pk", "thread_id person_id")],
+    "message_reactions": [("pk", "message_id person_id emoji")],
+    "notification_preferences": [("pk", "person_id kind")],
+    "ad_metrics_daily": [("unique", "ad_account_id date campaign_id")],
+    "ad_spend_intraday": [("pk", "ad_account_id captured_at")],
+    "social_metrics_daily": [("pk", "social_account_id date")],
+    "seo_metrics_daily": [("pk", "site_id date")],
+    "daily_updates": [("unique", "person_id work_date")],
+    "department_summaries": [("unique", "department_id week_start")],
+    "monthly_deliverables": [("unique", "sow_item_id month")],
+    "kpi_measurements": [("unique", "kpi_code subject_type subject_id period_start period_end")],
+    "kpi_targets": [("unique", "kpi_code scope_type scope_id period_type effective_from")],
+    "alerts": [("where state in ('open','acknowledged','snoozed')", "dedupe_key")],
+    "onboarding_items": [("unique", "brand_id item_code")],
+    "invoices": [("where kind = 'tax_invoice' and status <> 'void'", "brand_id contract_id period_month")],
+    "budget_plans": [("unique", "brand_id month")],
+    "client_reports": [("unique", "brand_id kind service_code period_start")],
+    "sows": [("unique", "opportunity_id version")],
+    "proposals": [("unique", "opportunity_id version")],
+    "growth_plans": [("unique", "opportunity_id version")],
+    "people_costs": [("unique", "person_id effective_from")],
+    "seo_keywords": [("unique", "site_id keyword")],
+    "creators": [("unique", "platform handle")],
+    "ad_accounts": [("unique", "platform external_id")],
+    "ad_campaigns": [("unique", "ad_account_id external_id")],
+    "ad_creatives": [("unique", "ad_account_id external_ad_id")],
+    "social_accounts": [("unique", "platform handle")],
+    "brand_members": [("where to_date is null", "brand_id person_id department_id")],
+    "contract_services": [("unique", "contract_id service_id")],
+    "meeting_participants": [("unique", "meeting_id person_id external_email")],
+    "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],
+    "saved_views": [("unique", "person_id page_key name")],
+    "person_setup_steps": [("unique", "person_id step_code")],
+    "joiner_setups": [("where status = 'draft'", "work_email")],
+    "setup_requests": [("where status = 'pending'", "person_id kind scope_id")],
+    "sheet_template_columns": [("unique", "template_id col_key")],
+    "work_sheets": [("where status <> 'archived'", "person_id")],
+    "work_sheet_columns": [("unique", "work_sheet_id col_key")],
+    "work_sheet_rows": [("unique", "work_sheet_id row_key")],
+}
+
+# --------------------------------------------------------------------------------------
+# KPIs. inputs = the columns the formula reads (checked against the schema).
+# --------------------------------------------------------------------------------------
+KPIS = []
+def K(code, role, name, formula, inputs, cadence, unit="pct", direction="up", dept=None, note=""):
+    KPIS.append({"code": code, "role": role, "department": dept, "name": name, "formula": formula,
+                 "inputs": inputs.split(), "cadence": cadence, "unit": unit, "direction": direction, "note": note})
+
+# Founder (blueprint 4.1)
+K("FND-01","founder","Company project health","Active projects by health (green / amber / red), count and percent.","projects.health projects.status","week","count")
+K("FND-02","founder","On-time milestone rate","Milestones accepted on or before due_on / milestones due in the period x 100.","milestones.due_on milestones.status milestones.accepted_at","week")
+K("FND-03","founder","Client health and risk","Active client brands by health; open escalation threads on brands; client issues past due.","brands.health brands.kind brands.status threads.type threads.status client_issues.due_at client_issues.resolved_at","week","count")
+K("FND-04","founder","Commercial pipeline","Open opportunities by stage with expected monthly value; proposals sent and pending; wins and losses in the period.","opportunities.stage opportunities.expected_monthly_value proposals.status opportunities.won_at opportunities.lost_at_stage","week","inr")
+K("FND-05","founder","Quality / acceptance trend","First-round reviews approved / first-round reviews x 100, by unit.","reviews.round reviews.decision reviews.record_type","month")
+K("FND-06","founder","Management decisions closed","Decisions decided on or before required_by / decisions due in the period x 100.","decisions.required_by decisions.decided_at decisions.status","week")
+K("FND-07","founder","Reporting completeness","Departments whose weekly summary was on time / departments due x 100.","department_summaries.week_start department_summaries.is_late","week")
+# Business Head (4.2)
+K("BH-01","business_head","Business-unit delivery","On-time accepted milestones across units / milestones due x 100, per unit.","milestones.due_on milestones.accepted_at projects.unit_id","week")
+K("BH-02","business_head","Department update compliance","Complete weekly summaries on time / departments due x 100.","department_summaries.submitted_at department_summaries.is_late","week")
+K("BH-03","business_head","Cross-team dependency closure","Handoffs accepted by due_on / handoffs due x 100.","handoffs.due_on handoffs.accepted_at handoffs.status","week")
+K("BH-04","business_head","Escalation closure","Escalation threads resolved within the escalation SLA / escalations due x 100.","threads.type threads.created_at threads.resolved_at","week")
+K("BH-05","business_head","Client delivery health","Active brands by health with their overdue tasks.","brands.health tasks.due_at tasks.status tasks.brand_id","week","count")
+K("BH-06","business_head","Decision follow-through","Tasks created from decisions closed by due_at / such tasks due x 100.","tasks.source tasks.due_at tasks.closed_at","week")
+# Digital Marketing Head (4.2A)
+K("DMH-01","digital_marketing_head","Agency delivery health","Agency client brands by health and overdue commitments.","brands.health contract_services.service_id services.unit_id tasks.due_at","week","count")
+K("DMH-02","digital_marketing_head","Agency milestone delivery","Agency milestones accepted on time / due x 100.","milestones.due_on milestones.accepted_at projects.unit_id","week")
+K("DMH-03","digital_marketing_head","Integrated campaign handoffs","Handoffs between Agency departments accepted by due_on / due x 100.","handoffs.from_department_id handoffs.to_department_id handoffs.accepted_at handoffs.due_on","week")
+K("DMH-04","digital_marketing_head","Client reporting completion","Agency client reports sent by due_at / reports due x 100.","client_reports.due_at client_reports.sent_at client_reports.service_code","month")
+K("DMH-05","digital_marketing_head","Agency quality trend","First-pass approval across Agency departments, by department.","reviews.round reviews.decision tasks.department_id","month")
+K("DMH-06","digital_marketing_head","Client issue resolution","Agency client issues resolved by due_at / due x 100.","client_issues.due_at client_issues.resolved_at client_issues.department_id","week")
+K("DMH-07","digital_marketing_head","Service performance visibility","Active Agency SOW lines with a goal_metric and a monthly report showing the outcome / active lines x 100. Unlike metrics are never combined.","sow_items.goal_metric client_reports.summary","month")
+# Operations Head (4.3)
+K("OPS-01","operations_head","Delivery visibility","Active projects with owner, status, next milestone and target end / active projects x 100.","projects.owner_id projects.status projects.next_milestone_id projects.target_end_on","week")
+K("OPS-02","operations_head","Cross-department handoffs","Handoffs accepted within SLA / handoffs due x 100.","handoffs.accepted_at handoffs.due_on","week")
+K("OPS-03","operations_head","Blocker ageing","Open blockers by age band (0-2, 3-7, 8+ days) and severity.","blockers.status blockers.created_at blockers.severity","day","count","down")
+K("OPS-04","operations_head","Overdue work trend","Tasks past due by department and reason, vs previous period.","tasks.due_at tasks.status tasks.department_id tasks.blocked_reason","week","count","down")
+K("OPS-05","operations_head","Update discipline","Team Leads with weekly summaries on time / Team Leads due x 100.","department_summaries.is_late department_summaries.submitted_by","week")
+K("OPS-06","operations_head","Process improvement closure","Improvement tasks closed by due_at / due x 100.","tasks.source tasks.closed_at tasks.due_at","month")
+# HR (4.4)
+K("HR-01","hr","Employee record completeness","Active people with all required fields / active people x 100.","people.employment_status people.manager_id people.department_id people.designation people.joined_on","month")
+K("HR-02","hr","Onboarding checklist completion","Joiner checklist items done by due_on / items due x 100.","employee_onboarding_items.due_on employee_onboarding_items.done_at","month")
+K("HR-03","hr","Leave processing SLA","Leave requests decided within the SLA / requests due x 100.","leave_requests.created_at leave_requests.decided_at","month")
+K("HR-04","hr","Appraisal completion","Reviews completed by due_on / reviews scheduled x 100.","performance_reviews.due_on performance_reviews.completed_at","cycle")
+K("HR-05","hr","Employee query resolution","HR requests resolved by due_at / due x 100.","hr_requests.due_at hr_requests.resolved_at","month")
+K("HR-06","hr","Policy acknowledgement","Acknowledged / assigned x 100.","policy_acknowledgements.assigned_on policy_acknowledgements.acknowledged_at","month")
+# Sales (4.5)
+K("SAL-01","sales_head","Qualified leads","Opportunities qualified in the period.","opportunities.qualification opportunities.created_at","week","count")
+K("SAL-02","sales_head","First-response SLA","New leads with first_contacted_at within the SLA (settings, 4 working hours) / new leads x 100.","opportunities.created_at opportunities.first_contacted_at","week")
+K("SAL-03","sales_head","C1 to C2 progression","Opportunities with a completed C2 / opportunities with a completed C1 x 100 (same cohort).","calls.kind calls.status calls.opportunity_id","month")
+K("SAL-04","sales_head","C2 to proposal rate","Proposals sent / opportunities with a completed C2 x 100.","proposals.sent_at calls.kind calls.status","month")
+K("SAL-05","sales_head","Proposal win rate","Opportunities reaching payment / proposals sent, same cohort x 100.","opportunities.won_at proposals.sent_at","month")
+K("SAL-06","sales_head","Revenue booked","Sum of signed contract value in the period (monthly fee x term + one-time fee).","contracts.signed_on contracts.monthly_fee contracts.term_months contracts.one_time_fee","month","inr")
+K("SAL-07","sales_head","CRM completeness","Open opportunities with owner, next_action, expected value and follow_up_on / open x 100.","opportunities.owner_id opportunities.next_action opportunities.expected_monthly_value opportunities.follow_up_on","week")
+K("SAL-08","sales_exec","Own pipeline movement","Own opportunities that moved stage in the week / own open opportunities x 100.","opportunity_stage_history.changed_at opportunities.owner_id","week")
+# Sales Operations (4.5A)
+K("SOP-01","sales_ops","Lead assignment accuracy","Leads assigned within the routing SLA (settings, 2 working hours) and not reassigned for wrong owner / leads due x 100.","opportunities.created_at opportunities.owner_assigned_at","week")
+K("SOP-02","sales_ops","CRM completeness","Open leads with contact, source, owner, stage and next action / open leads x 100.","opportunities.contact_email opportunities.source opportunities.owner_id opportunities.next_action","week")
+K("SOP-03","sales_ops","Duplicate lead rate","Leads marked duplicate / new leads x 100.","opportunities.duplicate_of opportunities.created_at","month","pct","down")
+K("SOP-04","sales_ops","Follow-up queue accuracy","Due follow-ups with an owner and date / follow-ups due x 100.","opportunities.follow_up_on opportunities.owner_id","week")
+K("SOP-05","sales_ops","Sales reporting timeliness","Sales Operations weekly summary on time / weeks x 100.","department_summaries.is_late","week")
+# Account Manager (4.6) + v1 additions
+K("AM-01","account_manager","Call logging compliance","Calls with notes submitted by end of the call day / calls held x 100.","calls.held_at calls.notes_submitted_at","week")
+K("AM-02","account_manager","C1 discovery completeness","Completed C1 calls with every required form field / C1 calls held x 100.","calls.kind calls.notes_complete","week")
+K("AM-03","account_manager","C1 to C2 progression","Own opportunities with C2 scheduled or completed / own completed C1 x 100.","calls.kind calls.status opportunities.account_manager_id","month")
+K("AM-04","account_manager","Proposal coordination SLA","Proposal briefs sent to Team Leads within 2 working days of C2 / briefs due x 100.","proposals.brief_sent_at calls.held_at","week")
+K("AM-05","account_manager","Proposal follow-up discipline","Open proposals with a future follow_up_due_on and a logged latest outcome / open proposals x 100.","proposals.follow_up_due_on proposals.last_follow_up_at proposals.status","week")
+K("AM-06","account_manager","Onboarding completeness","Onboarding items done or not applicable (with reason) / required items x 100.","onboarding_items.status onboarding_items.na_reason","cycle")
+K("AM-07","account_manager","Client query response SLA","Client issues responded by due_at / due x 100.","client_issues.responded_at client_issues.due_at","month")
+K("AM-08","account_manager","Client review completion","Account reviews held by next_review_on / reviews due x 100.","brands.next_review_on calls.kind calls.held_at","month")
+K("AM-09","account_manager","Invoices sent on time","Monthly invoices sent by the 5th / invoices due x 100.","invoices.period_month invoices.sent_on invoices.kind","month")
+K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of payment / SOWs due x 100.","sows.signed_on opportunities.won_at","month")
+# Talent (4.7)
+K("TAL-01","talent","Requisition intake completeness","Open requisitions with role, skills, urgency, owner and approval / open x 100.","requisitions.role_title requisitions.skills requisitions.urgency requisitions.approved_by","week")
+K("TAL-02","talent","Time to shortlist","Days from approval to first shortlist (median).","requisitions.approved_at requisitions.first_shortlist_on","cycle","days","down")
+K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage","month")
+K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","meetings.kind meetings.starts_at","week")
+K("TAL-05","talent","Offer acceptance","Offers accepted / offers issued x 100.","candidates.offer_issued_on candidates.offer_accepted","month")
+K("TAL-06","talent","Joining completion","Joined / accepted offers x 100.","candidates.offer_accepted candidates.joined","month")
+# Team Lead common (4.8)
+K("TL-01","team_lead","Department milestone delivery","Department milestones accepted on time / due x 100.","milestones.due_on milestones.accepted_at projects.department_id","week")
+K("TL-02","team_lead","Department task closure","Department tasks approved or closed by due_at / due x 100, effort-weighted.","tasks.department_id tasks.due_at tasks.approved_at tasks.closed_at tasks.effort","week")
+K("TL-03","team_lead","First-pass quality","First-round reviews approved / first-round reviews x 100.","reviews.round reviews.decision","month")
+K("TL-04","team_lead","Department update completeness","Team daily updates on time / updates due (working days of people with daily_update_required) x 100.","daily_updates.work_date daily_updates.is_late people.daily_update_required people.working_days holidays.day","week")
+K("TL-05","team_lead","Blocker ownership","Open blockers with owner, impact, next action and review date / open blockers x 100.","blockers.owner_id blockers.impact blockers.next_action blockers.review_on","day")
+K("TL-06","team_lead","Review turnaround","Submissions reviewed within the review SLA (settings, 1 working day) / submissions due x 100.","reviews.submitted_at reviews.decided_at","week")
+K("TL-07","team_lead","Client and stakeholder feedback","Feedback threads and client issues for the department, open and closed (trend; not scored).","threads.type threads.department_id client_issues.department_id","month","count")
+# Social (4.9)
+K("SOC-01","team_lead","Content calendar adherence","Approved items published on the planned date / approved items due x 100.","content_items.planned_publish_at content_items.published_at content_items.status","week","pct","up","social_media")
+K("SOC-02","team_lead","Content delivery","Items approved by their deadline (planned_publish_at minus 1 day) / items due x 100.","content_items.status content_items.planned_publish_at","week","pct","up","social_media")
+K("SOC-03","team_lead","First-pass creative approval","First-round content reviews approved / first-round reviews x 100.","reviews.record_type reviews.round reviews.decision","month","pct","up","social_media")
+K("SOC-04","team_lead","Platform performance","Reach, engagement rate, saves, shares and clicks vs the brand's trailing 90-day baseline, per platform (never combined).","social_metrics_daily.reach social_metrics_daily.engagements social_metrics_daily.saves social_metrics_daily.shares social_metrics_daily.link_clicks","month","ratio","up","social_media")
+K("SOC-05","team_lead","Account reporting","Social client reports sent on time / due x 100.","client_reports.sent_at client_reports.due_at","month","pct","up","social_media")
+K("SOC-06","team_lead","Publishing accuracy","Published items without a wrong copy, asset, tag or time / published x 100.","content_items.publish_correct content_items.published_at","month","pct","up","social_media")
+# Performance ads (4.10)
+K("ADS-01","team_lead","Campaign launch adherence","Campaigns launched by planned_launch_on / campaigns scheduled x 100.","ad_campaigns.planned_launch_on ad_campaigns.launched_on","week","pct","up","performance_ads")
+K("ADS-02","team_lead","Budget pacing","Month-to-date spend / (monthly_budget x days elapsed / days in month). Shown with reason when outside 80-110%.","ad_metrics_daily.spend ad_accounts.monthly_budget","week","ratio","up","performance_ads")
+K("ADS-03","team_lead","CPL","Spend / qualified leads (platform leads when the client CRM is not connected; marked as such).","ad_metrics_daily.spend ad_metrics_daily.qualified_leads ad_metrics_daily.leads","week","inr","down","performance_ads")
+K("ADS-04","team_lead","CPA","Spend / purchases or defined results.","ad_metrics_daily.spend ad_metrics_daily.purchases ad_metrics_daily.results","week","inr","down","performance_ads")
+K("ADS-05","team_lead","ROAS","Sum of attributed revenue / sum of spend, for sales-objective accounts with reliable revenue.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.objective","month","ratio","up","performance_ads")
+K("ADS-06","team_lead","Tracking health","Priority campaigns whose latest check has pixel, CAPI and events ok / priority campaigns checked x 100.","tracking_checks.pixel_ok tracking_checks.capi_ok tracking_checks.events_ok ad_campaigns.priority","week","pct","up","performance_ads")
+K("ADS-07","team_lead","Optimisation evidence","Change-log entries with reason and result per active account per week.","ad_change_log.reason ad_change_log.result ad_change_log.at","week","count","up","performance_ads")
+# SEO (4.11)
+K("SEO-01","team_lead","Technical issue closure","Priority issues agreed for the month and fixed / agreed x 100.","seo_issues.priority seo_issues.agreed_for_month seo_issues.status seo_issues.fixed_on","month","pct","up","seo")
+K("SEO-02","team_lead","Organic clicks / sessions","Organic clicks and sessions vs baseline (same month last year where available, else trailing 3 months).","seo_metrics_daily.clicks seo_metrics_daily.organic_sessions","month","ratio","up","seo")
+K("SEO-03","team_lead","Organic conversions","Organic key events in the period.","seo_metrics_daily.organic_conversions","month","count","up","seo")
+K("SEO-04","team_lead","Keyword visibility","Tracked keywords at or above target_position / tracked keywords x 100.","seo_keywords.current_position seo_keywords.target_position","month","pct","up","seo")
+K("SEO-05","team_lead","SEO content delivery","SEO department content tasks closed by due_at / due x 100.","tasks.department_id tasks.due_at tasks.closed_at","week","pct","up","seo")
+K("SEO-06","team_lead","SEO reporting","SEO client reports sent on time with summary / due x 100.","client_reports.service_code client_reports.sent_at client_reports.summary","month","pct","up","seo")
+# Influencer (4.12)
+K("INF-01","team_lead","Creator shortlist acceptance","Creators accepted by the client / creators submitted x 100.","campaign_creators.status","cycle","pct","up","influencer")
+K("INF-02","team_lead","Outreach response rate","Creators who responded / creators contacted x 100.","creator_outreach.responded","week","pct","up","influencer")
+K("INF-03","team_lead","Deliverable on-time rate","Content received by due_on / due x 100.","campaign_creators.due_on campaign_creators.received_on","cycle","pct","up","influencer")
+K("INF-04","team_lead","Content compliance","Live content with disclosure and approval / content reviewed x 100.","campaign_creators.disclosure_ok campaign_creators.approved","cycle","pct","up","influencer")
+K("INF-05","team_lead","Campaign outcome","Reach, engagements, clicks and leads vs the campaign objective.","campaign_creators.reach campaign_creators.engagements campaign_creators.clicks campaign_creators.leads influencer_campaigns.objective","cycle","count","up","influencer")
+K("INF-06","team_lead","Rights and usage completeness","Assets with usage_rights_until and rights_doc_url / assets needing rights x 100.","campaign_creators.usage_rights_until campaign_creators.rights_doc_url","cycle","pct","up","influencer")
+# Studio (4.13)
+K("STU-01","team_lead","Shoot schedule adherence","Shoots delivered past the shoot stage on shoot_date / shoots scheduled x 100.","studio_items.type studio_items.shoot_date studio_items.stage","week","pct","up","studio")
+K("STU-02","team_lead","Production brief readiness","Shoots with brief_ready_at before shoot_date / shoots due x 100.","studio_items.brief_ready_at studio_items.shoot_date","cycle","pct","up","studio")
+K("STU-03","team_lead","Asset delivery turnaround","Median days from shoot_date to delivered_on.","studio_items.shoot_date studio_items.delivered_on","cycle","days","down","studio")
+K("STU-04","team_lead","First-pass asset approval","First-round studio reviews approved / first-round reviews x 100.","reviews.record_type reviews.round reviews.decision","month","pct","up","studio")
+K("STU-05","team_lead","Re-shoot / rework rate","Items with rework from internal error / items delivered x 100.","studio_items.rework studio_items.delivered_on","month","pct","down","studio")
+K("STU-06","team_lead","File handover completeness","Delivered items with handover_ok and asset_url / delivered x 100.","studio_items.handover_ok studio_items.asset_url","cycle","pct","up","studio")
+# AI (4.14)
+K("AI-01","team_lead","Milestone acceptance","AI milestones accepted / due x 100.","milestones.status milestones.due_on projects.department_id","week","pct","up","ai")
+K("AI-02","team_lead","Feature acceptance rate","AI department tasks approved first time / submitted for review x 100.","tasks.first_pass tasks.department_id","cycle","pct","up","ai")
+K("AI-03","team_lead","Evaluation quality","Latest evaluation value vs target per metric.","evaluations.metric evaluations.value evaluations.target","month","ratio","up","ai")
+K("AI-04","team_lead","Critical defect trend","Open critical and high defects by age.","defects.severity defects.status defects.reported_on","week","count","down","ai")
+K("AI-05","team_lead","Deployment reliability","Releases without rollback or incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","up","ai")
+K("AI-06","team_lead","Documentation completeness","Projects with docs_complete at milestone / projects due x 100.","projects.docs_complete","cycle","pct","up","ai")
+# Tech (4.15)
+K("TEC-01","team_lead","Sprint / milestone completion","Accepted planned work items / planned items due x 100.","milestones.status tasks.status tasks.department_id","cycle","pct","up","tech")
+K("TEC-02","team_lead","Defect resolution SLA","Priority defects resolved by due_on / due x 100.","defects.due_on defects.resolved_on defects.severity","week","pct","up","tech")
+K("TEC-03","team_lead","Release success","Releases without rollback or critical incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","up","tech")
+K("TEC-04","team_lead","Production incidents","Incidents by severity with median time to restore.","incidents.severity incidents.started_at incidents.restored_at","month","count","down","tech")
+K("TEC-05","team_lead","Change failure rate","Releases causing rollback or incident / releases x 100.","releases.rolled_back releases.caused_incident","month","pct","down","tech")
+K("TEC-06","team_lead","Technical documentation","Projects with docs_complete / projects requiring docs x 100.","projects.docs_complete","cycle","pct","up","tech")
+# Every employee (4.16) + remark responsiveness
+K("EMP-01","employee","Assigned work closure","Own tasks approved or closed by due_at / own tasks due x 100, effort-weighted.","tasks.assignee_id tasks.due_at tasks.closed_at tasks.approved_at tasks.effort","week")
+K("EMP-02","employee","Delivery timeliness","Own tasks submitted by due_at / due x 100.","tasks.submitted_at tasks.due_at","month")
+K("EMP-03","employee","Work quality","First-pass rate on own reviewed work, plus average reviewer score where given.","tasks.first_pass reviews.score","month")
+K("EMP-04","employee","Update completeness","Daily updates submitted by the cut-off / working days due x 100.","daily_updates.work_date daily_updates.is_late people.working_days holidays.day","week")
+K("EMP-05","employee","Ownership and handoff","Handoffs and closed tasks with notes, links and next action / due x 100.","handoffs.notes_complete tasks.deliverable_url","month")
+K("EMP-06","employee","Remark response","Remarks assigned to the person answered or done before due_at / remarks assigned x 100.","threads.assignee_id threads.due_at threads.status thread_messages.created_at","week")
+
+# --------------------------------------------------------------------------------------
+# Alert rules. inputs are checked against the schema.
+# --------------------------------------------------------------------------------------
+ALERTS = []
+def A(code, module, name, condition, first_to, escalation, severity, schedule, clears, inputs, params=None):
+    ALERTS.append({"code": code, "module": module, "name": name, "condition": condition, "first_to": first_to,
+                   "escalation": escalation, "severity": severity, "schedule": schedule, "clears_when": clears,
+                   "inputs": inputs.split(), "params": params or {}})
+
+A("task_overdue","Work","Task overdue","due_at passed and status not in approved, closed, cancelled.","Assignee","Team Lead after 3 days; Business Head and Founder after 7.","medium; high after 3 days","Every 15 min","Task approved, closed or cancelled, or due date moved (audited).","tasks.due_at tasks.status tasks.assignee_id",{"tl_after_days":3,"top_after_days":7})
+A("task_blocked","Work","Task blocked too long","status = blocked for more than 3 days.","Assignee and Team Lead","Business Head","high","Every 15 min","Status leaves blocked.","tasks.status task_events.at",{"days":3})
+A("task_review_waiting","Work","Review waiting","Submitted and not reviewed within the review SLA.","Reviewer","Team Lead after 2 working days.","medium","Every 15 min","A review decision is recorded.","tasks.submitted_at tasks.reviewed_at tasks.reviewer_id",{"working_days":1})
+A("daily_update_missing","Work","Daily update missing","No daily update by the cut-off on a working day for someone who must submit.","Person (reminder 18:00)","Team Lead next morning 09:30.","low","18:00 reminder, 19:00 mark","Update submitted.","daily_updates.work_date people.daily_update_required people.working_days holidays.day",{"remind":"18:00","cutoff":"19:00"})
+A("weekly_summary_missing","Work","Weekly summary missing","Team Lead has not submitted the weekly department summary by Monday 11:00.","Team Lead","Operations Head or Digital Marketing Head, then Business Head.","medium","Monday 11:00","Summary submitted.","department_summaries.week_start department_summaries.submitted_at",{"due":"Mon 11:00"})
+A("blocker_unowned","Work","Blocker without owner or review date","Open blocker missing owner, next action or review date for 24 hours.","Team Lead","Operations Head","medium","Hourly","Fields filled or blocker resolved.","blockers.owner_id blockers.next_action blockers.review_on blockers.status",{"hours":24})
+A("handoff_not_accepted","Work","Handoff not accepted","Handoff requested and not accepted within 1 working day, or past due_on.","Receiving Team Lead","Operations Head","medium","Hourly","Accepted, declined or done.","handoffs.status handoffs.due_on handoffs.created_at",{"working_days":1})
+A("remark_overdue","Collaboration","Remark not answered","Thread with an assignee past due_at with status open or reopened.","Assignee","Their manager after 24 hours; the raiser sees it as overdue.","medium; high for escalation type","Every 15 min","Assignee replies, marks done, or the raiser resolves.","threads.due_at threads.status threads.assignee_id",{"manager_after_hours":24})
+A("decision_overdue","Management","Decision overdue","Open decision past required_by.","Decider","Founder (if the decider is the Business Head).","high","Daily 09:00","Decided, deferred with a new date, or cancelled.","decisions.required_by decisions.status decisions.decider_id")
+A("call_unclaimed","Sales","Call with no owner","C1, C2 or growth-plan call within 24 hours with no owner.","Head of Sales","Business Head after 4 hours.","high","Hourly","Someone claims it.","calls.scheduled_at calls.owner_id calls.kind",{"hours":24})
+A("call_notes_missing","Sales","Call notes missing","Call held and notes not complete by the end of that day.","Call owner","Head of Sales next morning.","medium","20:00 daily","notes_complete true.","calls.held_at calls.notes_complete calls.owner_id")
+A("deal_stuck","Sales","Deal stuck in a stage","More than 7 days in the same stage (stages lead to sow).","Lead owner or Account Manager","Head of Sales","medium","Daily 09:00","Stage changes.","opportunities.stage opportunities.stage_entered_at",{"days":7})
+A("growth_plan_missing","Sales","Growth plan not recorded","In growth_plan stage for 3 days without a growth plan record.","Account Manager","Head of Sales","medium","Daily 09:00","Growth plan recorded.","opportunities.stage growth_plans.opportunity_id",{"days":3})
+A("proposal_followup_due","Sales","Proposal not followed up","Proposal sent and follow_up_due_on passed with no follow-up logged.","Proposal owner (daily)","Head of Sales after 7 days.","medium","Daily 09:00","A follow-up is logged or the proposal is decided.","proposals.sent_at proposals.follow_up_due_on proposals.last_follow_up_at",{"head_after_days":7})
+A("proposal_approval_waiting","Sales","Proposal waiting for approval","Proposal or AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","proposals.status proposals.approved_at projects.waiting_since projects.approver_id",{"days":3})
+A("below_billing_rule","Sales","Below billing rule","Deal under the per-category monthly minimum or the per-deed minimum.","Lead owner","Business Head","medium","On save","Values raised or an approval is recorded.","contracts.below_billing_rule proposals.monthly_value proposals.value")
+A("sow_not_signed","Sales","SOW not signed","Payment received and SOW not written or not signed within 3 days.","Account Manager","Head of Sales","medium; high after 3 days","Daily 09:00","SOW marked signed.","sows.status sows.signed_on opportunities.won_at",{"days":3})
+A("onboarding_incomplete","Sales","Onboarding incomplete","Onboarding open more than 7 days, or kickoff within 2 days with items pending.","Account Manager","Head of Sales and the delivery Team Lead.","medium","Daily 09:00","All items done or not applicable.","onboarding_items.status onboarding_items.due_on",{"days":7})
+A("invoice_not_sent","Billing","Invoice not sent","This month's invoice not sent by the 5th for an active client.","Account Manager","Head of Sales, Business Head","high","5th 10:00, then daily","Marked sent or synced as sent.","invoices.period_month invoices.sent_on brands.status brands.kind",{"day":5})
+A("invoice_unpaid","Billing","Invoice unpaid","Sent invoice past due_on and not paid.","Account Manager","Business Head after 7 days; Founder after 30.","high","Daily 10:00","Paid or voided.","invoices.due_on invoices.status invoices.paid_on")
+A("renewal_due","Billing","Renewal due","Contract renewal within 30 days and no account review held in the last 60 days.","Account Manager","Head of Sales","medium","Daily 09:00","Review held or contract renewed.","contracts.renewal_on calls.kind calls.held_at",{"days":30})
+A("client_issue_sla","Clients","Client issue past SLA","Client issue not responded by due_at.","Issue owner","Account Manager, then Digital Marketing Head or Operations Head.","high","Every 15 min","Responded.","client_issues.due_at client_issues.responded_at")
+A("brand_health_red","Clients","Brand turned red","Brand health set to red, or amber for 14 days.","Account Manager","Business Head and Founder","high","On change; daily","Health back to green or amber within 14 days.","brands.health brands.health_updated_at")
+A("ad_spend_cap","Performance ads","Ad spend near or over cap","Today's spend at 85% (medium) or 100% (high) of daily_cap.","Ads owner","Digital Marketing Head at 100%.","medium; high at 100%","Hourly","Next day, or cap raised.","ad_spend_intraday.spend_today ad_accounts.daily_cap",{"warn_pct":85,"over_pct":100})
+A("roas_below_floor","Performance ads","ROAS below floor","Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees.","Ads owner","Digital Marketing Head after 2 days in a row.","medium","Daily 08:00","ROAS back above the floor.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.roas_floor ad_accounts.objective",{"min_spend_rupees":2000})
+A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend outside 80-110% of pace after day 5.","Ads owner","Digital Marketing Head","medium","Daily 08:00","Back inside the band.","ad_metrics_daily.spend ad_accounts.monthly_budget",{"low_pct":80,"high_pct":110})
+A("ad_account_disconnected","Performance ads","Ad account disconnected","connection_status is token_expired, access_removed, payment_issue or disconnected.","Ads owner and Portal Admin","Digital Marketing Head","high","On sync","Status back to connected.","ad_accounts.connection_status")
+A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Studio Team Lead (replacement brief).","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
+A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
+A("posts_behind_plan","Social media","Posts behind plan","Published to date below planned to date for the month by 2 or more.","Social owner","Social Team Lead, then Digital Marketing Head.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at social_accounts.posts_per_month_target",{"gap":2})
+A("qc_skipped","Social media","Published without QC","A content item reached scheduled or published without qc_passed_at.","Social Team Lead","Digital Marketing Head","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status")
+A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
+A("studio_item_late","Studio","Studio item late","Past due_on and not delivered.","Studio owner","Studio Team Lead after 1 day; Operations Head after 3.","medium","Daily 09:00","Delivered or date moved.","studio_items.due_on studio_items.delivered_on studio_items.stage")
+A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager and Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty",{"pct":20})
+A("meeting_conflict","Work","Meeting conflict","A person is a required participant in two overlapping meetings.","The person and both organisers","Head of Sales for client calls.","high","On create or change","One meeting moves or the person declines.","meetings.starts_at meetings.ends_at meeting_participants.person_id meeting_participants.required")
+A("access_request_pending","Collaboration","Access request waiting","Access request pending more than 24 hours.","Team Lead (or delegate)","Business Head","low","Hourly","Decided.","access_requests.status access_requests.created_at",{"hours":24})
+A("joining_documents_due","People","Joining documents due","New joiner's documents not complete 48 hours after joining.","HR","Business Head","medium","Daily 10:00","documents_complete true.","people_private.documents_complete people_private.documents_due_on")
+A("joiner_not_signed_in","People","New joiner has not signed in","2 working days after joined_on, an onboarding or active person has never signed in (often a missing Google account).","HR","The person's manager","medium","Daily 10:00","The person signs in.","people.joined_on people.first_sign_in_at people.employment_status",{"working_days":2})
+A("setup_incomplete","People","Get-started steps not done","Required get-started steps still open 3 working days after first sign-in or role change.","The person","Their manager after 2 more working days.","low","Daily 10:00","Every required step done.","person_setup_steps.required person_setup_steps.done_at people.first_sign_in_at people.role_changed_at",{"working_days":3})
+A("setup_request_pending","People","Setup approval waiting","A setup request from the New joiner panel pending more than 1 working day.","Approver","Business Head","medium","Hourly","Approved or declined.","setup_requests.status setup_requests.created_at setup_requests.approver_id",{"working_days":1})
+A("joiner_setup_stale","People","Joiner sheet still a draft","A joiner sheet is still a draft 2 working days before its joining date.","HR","Business Head","medium","Daily 10:00","Created or cancelled.","joiner_setups.status joiner_setups.joining_on",{"working_days":2})
+A("work_sheet_not_made","People","Google Sheet not made yet","The person was asked to make their Google Sheet and has not, 1 working day after first sign-in.","The person","HR","low","Daily 10:00","Sheet made, or HR sets it to none.","work_sheets.status work_sheets.setup_by people.first_sign_in_at",{"working_days":1})
+A("work_sheet_sync_failed","People","Google Sheet cannot be read","Reading a person's Google Sheet failed 3 times in a row (moved, unshared or header row changed).","Portal Admin","HR","medium","Every 15 min","Next good read.","work_sheets.status work_sheets.last_sync_error work_sheets.last_synced_at",{"runs":3})
+A("work_sheet_rows_invalid","People","Rows in a Google Sheet could not be read","At the last read, rows failed checks: a required cell is empty or a value has the wrong type.","The person","Their manager after 1 working day","low","Every 15 min","All rows pass.","work_sheets.rows_invalid work_sheet_rows.status work_sheet_rows.errors",{"working_days":1})
+A("capacity_overload","People","Person overloaded","Open effort points above 120% of capacity for 2 weeks.","Team Lead","Operations Head; feeds hiring requests.","low","Monday 09:00","Back under 120%.","tasks.effort tasks.status people.capacity_points_per_week",{"pct":120})
+
+# --------------------------------------------------------------------------------------
+# Notification kinds and default channels. in_app is always on.
+# --------------------------------------------------------------------------------------
+NOTIFS = [
+    # kind,                 priority,  push, email,     whatsapp, can_mute, text
+    ("remark_assigned",     "high",    1, "if_unread", 0, 0, "A remark was assigned to you"),
+    ("remark_escalation",   "critical",1, "now",       1, 0, "An escalation was raised to you or your report"),
+    ("remark_reply",        "normal",  1, "digest",    0, 1, "Someone replied on a thread you are in"),
+    ("remark_mention",      "high",    1, "if_unread", 0, 0, "You were @mentioned"),
+    ("remark_done_check",   "high",    1, "if_unread", 0, 0, "The owner marked your remark done; please check"),
+    ("remark_resolved",     "low",     0, "none",      0, 1, "Your remark was resolved"),
+    ("remark_reopened",     "high",    1, "if_unread", 0, 0, "A remark you own was reopened"),
+    ("remark_overdue",      "high",    1, "now",       0, 0, "A remark is past its reply-by time"),
+    ("alert_raised",        "by_severity",1,"by_severity",1, 0, "A rule raised an alert you own"),
+    ("alert_escalated",     "high",    1, "now",       1, 0, "An alert was escalated to you"),
+    ("task_assigned",       "normal",  1, "if_unread", 0, 1, "A task was assigned to you"),
+    ("task_due_soon",       "normal",  1, "none",      0, 1, "A task is due in 24 hours"),
+    ("task_submitted",      "normal",  1, "if_unread", 0, 1, "Work is waiting for your review"),
+    ("task_returned",       "high",    1, "if_unread", 0, 0, "Your work came back with changes"),
+    ("task_approved",       "low",     0, "none",      0, 1, "Your work was approved"),
+    ("access_requested",    "normal",  1, "if_unread", 0, 1, "Someone asked for access"),
+    ("access_decided",      "normal",  1, "if_unread", 0, 1, "Your access request was decided"),
+    ("meeting_invite",      "normal",  1, "none",      0, 1, "You were added to a meeting"),
+    ("meeting_conflict",    "high",    1, "now",       0, 0, "You are double-booked"),
+    ("call_claim_needed",   "high",    1, "now",       0, 0, "A call has no owner"),
+    ("daily_update_reminder","low",    1, "none",      0, 1, "Your daily update is due"),
+    ("decision_needed",     "high",    1, "now",       0, 0, "A decision is waiting for you"),
+    ("welcome",             "normal",  0, "now",       0, 0, "Welcome email: sign-in link and first steps"),
+    ("new_joiner",          "normal",  1, "if_unread", 0, 1, "Someone joins your team; set their first tasks"),
+    ("role_changed",        "high",    1, "now",       0, 0, "Your role or department changed; new steps are waiting"),
+    ("setup_request",       "high",    1, "if_unread", 0, 0, "HR asked you to approve access or a role for a new joiner"),
+    ("sheet_ready",         "normal",  1, "none",      0, 1, "Your Google Sheet is ready, or HR added a column to it"),
+    ("digest",              "low",     0, "now",       0, 1, "Morning digest of open items"),
+]
+
+# --------------------------------------------------------------------------------------
+# Parsing and checks
+# --------------------------------------------------------------------------------------
+LINE = re.compile(r"^(?P<name>[a-z0-9_]+):\s*(?P<type>\S+)(?P<flags>[^@]*)@(?P<by>\S+)\s*--\s*(?P<desc>.*)$")
+SQL_TYPES = {"uuid","text","citext","int","bigint","numeric","date","timestamptz","boolean","jsonb","text[]","uuid[]","int[]","time","inet"}
+problems = []
+
+def parse():
+    for t in TABLES:
+        cols = []
+        if not t["bare"]:
+            cols.append(dict(name="id", type="uuid", sql="uuid", flags=["pk"], fk=None, default="gen_random_uuid()", by=["sys"], desc="Primary key", imp=False, pii=False))
+        for raw in [l.strip() for l in t["raw"].strip().splitlines() if l.strip()]:
+            m = LINE.match(raw)
+            if not m:
+                problems.append(f"{t['name']}: cannot parse line: {raw}")
+                continue
+            typ = m["type"]; flags = m["flags"].split(); by = m["by"].split("/")
+            fk = next((f[3:] for f in flags if f.startswith("fk:")), None)
+            default = next((f[4:] for f in flags if f.startswith("def:")), None)
+            if typ == "money": sql = "bigint"
+            elif typ.startswith("enum:"): sql = typ[5:]
+            else: sql = typ
+            base = re.sub(r"\(.*\)", "", sql)
+            if not (base in SQL_TYPES or base in ENUMS):
+                problems.append(f"{t['name']}.{m['name']}: unknown type {typ}")
+            if typ.startswith("enum:") and typ[5:] not in ENUMS:
+                problems.append(f"{t['name']}.{m['name']}: unknown enum {typ[5:]}")
+            for b in by:
+                if not (b in ROLE_CODES or b in SYSTEM_FILLERS or b in INTEGRATIONS):
+                    problems.append(f"{t['name']}.{m['name']}: unknown filler {b}")
+            cols.append(dict(name=m["name"], type=typ, sql=sql, flags=[f for f in flags if not f.startswith(("fk:","def:"))],
+                             fk=fk, default=default, by=by, desc=m["desc"].strip(), imp="imp" in flags, pii="pii" in flags))
+        if not t["bare"]:
+            cols += [dict(name="created_at", type="timestamptz", sql="timestamptz", flags=["req"], fk=None, default="now()", by=["sys"], desc="Created", imp=False, pii=False),
+                     dict(name="created_by", type="uuid", sql="uuid", flags=[], fk="people", default="current_person_id()", by=["sys"], desc="Creator", imp=False, pii=False),
+                     dict(name="updated_at", type="timestamptz", sql="timestamptz", flags=["req"], fk=None, default="now()", by=["sys"], desc="Last change", imp=False, pii=False),
+                     dict(name="updated_by", type="uuid", sql="uuid", flags=[], fk="people", default="current_person_id()", by=["sys"], desc="Last changed by", imp=False, pii=False)]
+        names = [c["name"] for c in cols]
+        dup = {n for n in names if names.count(n) > 1}
+        if dup: problems.append(f"{t['name']}: duplicate columns {dup}")
+        t["columns"] = cols
+    tnames = {t["name"] for t in TABLES}
+    for t in TABLES:
+        for c in t["columns"]:
+            if c["fk"] and c["fk"] not in tnames:
+                problems.append(f"{t['name']}.{c['name']}: fk to unknown table {c['fk']}")
+    colset = {f"{t['name']}.{c['name']}" for t in TABLES for c in t["columns"]}
+    for tn, keys in UNIQUES.items():
+        if tn not in tnames: problems.append(f"UNIQUES: unknown table {tn}"); continue
+        for kind, cols in keys:
+            for c in cols.split():
+                if f"{tn}.{c}" not in colset: problems.append(f"UNIQUES {tn}: unknown column {c}")
+    for t in TABLES:
+        t["keys"] = [{"kind": k, "columns": c.split()} for k, c in UNIQUES.get(t["name"], [])]
+        if t["bare"] and not any(c["name"] in ("id",) or "pk" in c["flags"] for c in t["columns"]) and not any(k == "pk" for k, _ in UNIQUES.get(t["name"], [])):
+            problems.append(f"{t['name']}: bare table without a primary key")
+    for k in KPIS:
+        for i in k["inputs"]:
+            if i not in colset: problems.append(f"KPI {k['code']}: unknown input {i}")
+        if k["role"] not in {r[1] for r in ROLES}: problems.append(f"KPI {k['code']}: unknown role {k['role']}")
+    for a in ALERTS:
+        for i in a["inputs"]:
+            if i not in colset: problems.append(f"Alert {a['code']}: unknown input {i}")
+    codes = [k["code"] for k in KPIS]
+    if len(codes) != len(set(codes)): problems.append("duplicate KPI codes")
+
+def money_csv(name):
+    return name[:-0] + "_inr" if True else name
+
+def csv_header(t):
+    tmap = {x["name"]: x for x in TABLES}
+    out = []
+    for c in t["columns"]:
+        if not c["imp"]: continue
+        n = c["name"]
+        if c["fk"] and not n.endswith("_id"):
+            out.append(n)
+        elif c["fk"]:
+            target = tmap[c["fk"]]; nk = target["nk"] or "id"
+            base = n[:-3] if n.endswith("_id") else n
+            out.append(f"{base}_{nk}")
+        elif c["type"] == "money":
+            out.append(f"{n}_inr")
+        else:
+            out.append(n)
+    return out
+
+# --------------------------------------------------------------------------------------
+# Writers
+# --------------------------------------------------------------------------------------
+GEN_NOTE = "<!-- Generated by spec/spec.py. Do not edit by hand: edit spec/spec.py and run `python spec/spec.py`. -->\n\n"
+
+def filler_name(b):
+    return ROLE_NAME.get(b) or SYSTEM_FILLERS.get(b) or INTEGRATIONS.get(b) or b
+
+def write_json():
+    schema = {"enums": ENUMS, "roles": [{"code": r[0], "app_role": r[1], "name": r[2]} for r in ROLES],
+              "tables": [{k: v for k, v in t.items() if k != "raw"} for t in TABLES]}
+    for path, data in [("spec/schema.json", schema), ("spec/kpis.json", KPIS), ("spec/alert_rules.json", ALERTS),
+                       ("spec/notification_kinds.json", [dict(kind=n[0], priority=n[1], push=bool(n[2]), email=n[3], whatsapp=bool(n[4]), can_mute=bool(n[5]), text=n[6]) for n in NOTIFS])]:
+        with open(os.path.join(ROOT, path), "w", encoding="utf8", newline="\n") as f:
+            json.dump(data, f, indent=1, ensure_ascii=False)
+
+def esc(s):
+    return str(s).replace("|", "\\|")
+
+def write_data_model():
+    L = [GEN_NOTE, "# Data model (Supabase Postgres)\n\n",
+         f"{len(TABLES)} tables, {len(ENUMS)} enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.\n\n",
+         "**Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.\n\n",
+         "**Who fills it** names the role that types the value, `System` for values the database or jobs set, or the integration that syncs it. `imp` marks columns in the CSV import template, `pii` marks restricted personal data.\n\n",
+         "## Enums\n\n| Enum | Values | Note |\n|---|---|---|\n"]
+    for n, e in ENUMS.items():
+        L.append(f"| `{n}` | {', '.join(e['values'])} | {esc(e['note'])} |\n")
+    mods = []
+    for t in TABLES:
+        if t["module"] not in mods: mods.append(t["module"])
+    L.append("\n## Tables by module\n\n")
+    for m in mods:
+        L.append(f"- **{m}:** " + ", ".join(f"[`{t['name']}`](#{t['name'].replace('_','-')})" for t in TABLES if t["module"] == m) + "\n")
+    for m in mods:
+        L.append(f"\n## {m}\n")
+        for t in TABLES:
+            if t["module"] != m: continue
+            L.append(f"\n### {t['name']}\n\n{t['purpose']}\n\n")
+            L.append(f"- **Updated:** {t['when'] or 'n/a'}\n- **Who can see it (RLS):** {t['rls'] or 'Same as the parent record.'}\n")
+            for k in t.get("keys", []):
+                label = "Primary key" if k["kind"] == "pk" else ("Unique" if k["kind"] == "unique" else f"Unique {k['kind']}")
+                L.append(f"- **{label}:** ({', '.join(k['columns'])})\n")
+            if any(c['imp'] for c in t['columns']):
+                L.append(f"- **Import template:** `templates/import/{t['name']}.csv`\n")
+            L.append("\n| Column | Type | Rules | Who fills it | Meaning |\n|---|---|---|---|---|\n")
+            for c in t["columns"]:
+                if c["name"] in ("created_at","created_by","updated_at","updated_by") or (c["name"]=="id" and not t["bare"]):
+                    continue
+                rules = []
+                for f in c["flags"]:
+                    rules.append({"pk":"primary key","req":"required","uniq":"unique","imp":"imp","pii":"pii","gen":"computed","idx":"indexed"}.get(f, f))
+                if c["fk"]: rules.append(f"→ `{c['fk']}`")
+                if c["default"]: rules.append(f"default `{c['default']}`")
+                typ = "money (paise)" if c["type"] == "money" else c["type"].replace("enum:", "enum ")
+                L.append(f"| `{c['name']}` | {esc(typ)} | {esc(', '.join(rules))} | {esc(', '.join(filler_name(b) for b in c['by']))} | {esc(c['desc'])} |\n")
+    with open(os.path.join(ROOT, "docs/05-data-model.generated.md"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+
+def write_sheets_and_kpis():
+    roles_order = [r[0] for r in ROLES]
+    L = [GEN_NOTE, "# Data sheets by account type, and the KPIs they feed\n\n",
+         "Kiganto OS is one database, not one spreadsheet per person. Each account type owns a few **sheets** (tables). A sheet here means the columns that person types in a form in the panel. The same columns are in the CSV template for bulk loading, so existing Google Sheets can be moved in once.\n\n",
+         "Everything else is filled by the system or synced from Meta, Google and the other integrations. KPIs are calculated nightly from these columns and nothing else. If a column is empty the KPI shows **data incomplete**, never zero.\n\n",
+         "**How to read a sheet:** columns in **bold** are required. *(template)* means the column is in the CSV import template. The KPI list for each account type shows its formula and every column it reads, with who fills each one. That way it is clear which sheet has to be kept up to date for the number to be right.\n\n",
+         "## Contents\n\n"]
+    for code, app, name in ROLES:
+        L.append(f"- [{name}](#{re.sub(r'[^a-z0-9 -]','',name.lower()).replace(' ','-')})\n")
+    L.append("- [What the system and integrations fill](#what-the-system-and-integrations-fill)\n- [KPI input check](#kpi-input-check)\n")
+    colmap = {f"{t['name']}.{c['name']}": (t, c) for t in TABLES for c in t["columns"]}
+    for code, app, name in ROLES:
+        L.append(f"\n## {name}\n\n")
+        owned = []
+        for t in TABLES:
+            cols = [c for c in t["columns"] if code in c["by"]]
+            if cols: owned.append((t, cols))
+        if owned:
+            L.append("### Sheets this account fills\n\n| Sheet | When | Columns this account fills |\n|---|---|---|\n")
+            for t, cols in owned:
+                cs = ", ".join((f"**{c['name']}**" if "req" in c["flags"] else c["name"]) + (" *(template)*" if c["imp"] else "") for c in cols)
+                L.append(f"| [`{t['name']}`](05-data-model.generated.md#{t['name'].replace('_','-')}) | {esc(t['when'])} | {esc(cs)} |\n")
+        else:
+            L.append("This account does not type data into sheets; it reads dashboards, decides and raises remarks.\n")
+        ks = [k for k in KPIS if k["role"] == app]
+        if ks:
+            L.append("\n### KPIs measured for this account\n\n| Code | KPI | Formula | Reads (who fills it) | Review |\n|---|---|---|---|---|\n")
+            for k in ks:
+                reads = "; ".join(f"`{i}` ({', '.join(filler_name(b) for b in colmap[i][1]['by'])})" for i in k["inputs"])
+                dept = f" ({k['department']})" if k["department"] else ""
+                L.append(f"| {k['code']} | {esc(k['name'])}{dept} | {esc(k['formula'])} | {esc(reads)} | {k['cadence']} |\n")
+    L.append("\n## What the system and integrations fill\n\n| Source | Tables and columns |\n|---|---|\n")
+    for src in list(SYSTEM_FILLERS) + list(INTEGRATIONS):
+        items = []
+        for t in TABLES:
+            cols = [c["name"] for c in t["columns"] if src in c["by"] and c["name"] not in ("id","created_at","created_by","updated_at","updated_by")]
+            if cols: items.append(f"`{t['name']}`: {', '.join(cols)}")
+        if items: L.append(f"| {filler_name(src)} | {esc('; '.join(items))} |\n")
+    L.append("\n## KPI input check\n\nEvery KPI input above was checked by `spec/spec.py` against the schema when this file was generated: ")
+    L.append(f"{len(KPIS)} KPIs, {sum(len(k['inputs']) for k in KPIS)} inputs, 0 unknown columns. ")
+    L.append(f"Every column has at least one named filler, so no KPI depends on a column nobody fills.\n")
+    with open(os.path.join(ROOT, "docs/06-role-data-sheets-and-kpis.generated.md"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+
+def write_alerts_doc():
+    L = [GEN_NOTE, "# Alert rules\n\n",
+         f"{len(ALERTS)} rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.\n\n",
+         "| Code | Alert | Raised when | First to | Escalates to | Severity | Runs | Clears when |\n|---|---|---|---|---|---|---|---|\n"]
+    for a in ALERTS:
+        L.append(f"| `{a['code']}` | {esc(a['name'])} | {esc(a['condition'])} | {esc(a['first_to'])} | {esc(a['escalation'])} | {esc(a['severity'])} | {esc(a['schedule'])} | {esc(a['clears_when'])} |\n")
+    L.append("\n## Notification kinds and default channels\n\nIn-app (bell, inbox, toast) is always on. `if_unread` sends email only if the item is still unread after the person's delay (default 30 minutes, inside working hours). `digest` waits for the 09:00 digest. Items that cannot be muted are marked.\n\n| Kind | Priority | Push | Email | WhatsApp | Can mute | Meaning |\n|---|---|---|---|---|---|---|\n")
+    for n in NOTIFS:
+        L.append(f"| `{n[0]}` | {n[1]} | {'yes' if n[2] else 'no'} | {n[3]} | {'critical only, opt-in' if n[4] else 'no'} | {'yes' if n[5] else 'no'} | {n[6]} |\n")
+    with open(os.path.join(ROOT, "docs/03a-alert-rules.generated.md"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+
+def write_templates():
+    d = os.path.join(ROOT, "templates/import"); os.makedirs(d, exist_ok=True)
+    for fn in os.listdir(d):
+        if fn.endswith(".csv"): os.remove(os.path.join(d, fn))
+    rows = []
+    order = ["business_units","departments","allowed_email_domains","holidays","sectors","studio_categories","people","people_private","people_costs","delegations",
+             "services","brands","brand_contacts","brand_members","brand_links","contracts","contract_services","sows","sow_items",
+             "opportunities","calls","growth_plans","proposals","invoices","payments","projects","milestones","tasks","task_templates",
+             "ad_accounts","social_accounts","seo_sites","seo_keywords","creators","studio_items","competitors","kpi_targets","requisitions","qc_templates"]
+    tmap = {t["name"]: t for t in TABLES}
+    for t in TABLES:
+        h = csv_header(t)
+        if not h: continue
+        with open(os.path.join(d, f"{t['name']}.csv"), "w", encoding="utf8", newline="") as f:
+            csv.writer(f).writerow(h)
+        fillers = sorted({b for c in t["columns"] if c["imp"] for b in c["by"] if b in ROLE_CODES})
+        rows.append((order.index(t["name"]) if t["name"] in order else 99, t, h, fillers))
+    rows.sort(key=lambda r: r[0])
+    L = ["# CSV import templates\n\nGenerated by `spec/spec.py`. One file per sheet, header row only. Load them in the order below (later sheets refer to earlier ones) from **Admin, Imports** in the panel. Each file is validated row by row before anything is written; nothing is applied until every row passes.\n\n",
+         "**Formats.** Dates `YYYY-MM-DD`. Times `YYYY-MM-DD HH:MM` in IST. Money columns end in `_inr` and take rupees (`35000` or `35000.50`); the importer stores paise. Yes/no columns take `true` or `false`. Lists (e.g. `services_interested`) are separated by `;`. Columns ending in `_email`, `_slug`, `_code` or `_key` refer to another sheet by that value (a person by work email, a brand by slug, a service by code).\n\n",
+         "**Never put passwords, tokens, bank account, card, PAN or Aadhaar numbers in any sheet.** The importer rejects columns it does not know.\n\n| Order | File | Filled by | Columns |\n|---|---|---|---|\n"]
+    for i, (o, t, h, fillers) in enumerate(rows, 1):
+        L.append(f"| {i} | `{t['name']}.csv` | {', '.join(ROLE_NAME[b] for b in fillers) or 'Portal Admin'} | {', '.join(h)} |\n")
+    with open(os.path.join(d, "README.md"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+    return len(rows)
+
+def sql_lit(s):
+    return "'" + str(s).replace("'", "''") + "'"
+
+def write_sql():
+    """Reference schema: enums, tables, keys, foreign keys, comments. No RLS policies, triggers
+    or functions beyond current_person_id(): those are hand-written migrations (BUILD_PLAN.md)."""
+    L = ["-- Generated by spec/spec.py. Do not edit by hand.\n",
+         "-- Reference schema for supabase/migrations/*_core_schema.sql. The db-engineer copies it into the\n",
+         "-- first migration, then adds RLS, triggers and functions in later migrations.\n\n",
+         "create extension if not exists citext with schema extensions;\n\n",
+         "-- The person row of the signed-in user. plpgsql so it can be created before the table exists.\n",
+         "create or replace function public.current_person_id() returns uuid\n  language plpgsql stable security definer set search_path = public as $$\n",
+         "begin\n  return (select p.id from public.people p where p.auth_user_id = auth.uid() and p.employment_status <> 'exited');\nend $$;\n\n"]
+    for n, e in ENUMS.items():
+        L.append(f"create type public.{n} as enum ({', '.join(sql_lit(v) for v in e['values'])});\n")
+    L.append("\n")
+    fks = []
+    for t in TABLES:
+        defs = []
+        for c in t["columns"]:
+            sqlt = c["sql"]
+            if sqlt in ENUMS: sqlt = f"public.{sqlt}"
+            parts = [c["name"], sqlt]
+            if c["default"] == "generated":
+                parts.append("generated always as identity")
+            elif c["default"] is not None:
+                parts.append(f"default {c['default']}")
+            if "pk" in c["flags"]: parts.append("primary key")
+            elif "req" in c["flags"]: parts.append("not null")
+            if "uniq" in c["flags"] and "pk" not in c["flags"]: parts.append("unique")
+            defs.append("  " + " ".join(parts))
+            if c["fk"]:
+                target = next(x for x in TABLES if x["name"] == c["fk"])
+                tpk = next((x["name"] for x in target["columns"] if "pk" in x["flags"]), "id")
+                fks.append(f"alter table public.{t['name']} add foreign key ({c['name']}) references public.{c['fk']}({tpk});\n")
+        for k in t.get("keys", []):
+            if k["kind"] == "pk": defs.append(f"  primary key ({', '.join(k['columns'])})")
+            elif k["kind"] == "unique": defs.append(f"  unique nulls not distinct ({', '.join(k['columns'])})")
+        L.append(f"create table public.{t['name']} (\n" + ",\n".join(defs) + "\n);\n")
+        L.append(f"alter table public.{t['name']} enable row level security;\n")
+        L.append(f"comment on table public.{t['name']} is {sql_lit(t['purpose'])};\n")
+        for c in t["columns"]:
+            note = f"{c['desc']} [filled by: {', '.join(c['by'])}]" + (" [restricted personal data]" if c["pii"] else "") + (" [computed]" if "gen" in c["flags"] else "")
+            L.append(f"comment on column public.{t['name']}.{c['name']} is {sql_lit(note)};\n")
+        for k in t.get("keys", []):
+            if k["kind"].startswith("where"):
+                L.append(f"create unique index on public.{t['name']} ({', '.join(k['columns'])}) {k['kind']};\n")
+        L.append("\n")
+    L.append("-- Foreign keys (added after all tables so order does not matter)\n")
+    L += fks
+    L.append("\n-- Indexes on every foreign key column\n")
+    for t in TABLES:
+        for c in t["columns"]:
+            if c["fk"] and "pk" not in c["flags"] and c["name"] not in ("created_by", "updated_by"):
+                L.append(f"create index on public.{t['name']} ({c['name']});\n")
+    with open(os.path.join(ROOT, "spec/schema.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+
+# --------------------------------------------------------------------------------------
+# Reference data (seeded in every environment). From docs/00-company-profile.md.
+# --------------------------------------------------------------------------------------
+UNITS = [  # code, name, tagline, sort
+    ("agency", "Kiganto Agency", "Discover. Market. Grow.", 1),
+    ("studio", "Kiganto Studio", "Imagine. Create. Inspire.", 2),
+    ("ai_studio", "Kiganto AI Studio", "Generate. Automate. Innovate.", 3),
+    ("tech", "Kiganto Tech", "Design. Develop. Scale.", 4),
+    ("shared", "Shared functions", None, 5),
+    ("management", "Management", None, 6),
+]
+DEPARTMENTS = [  # unit, code, name
+    ("agency", "social_media", "Social media"), ("agency", "performance_ads", "Performance ads"),
+    ("agency", "seo", "SEO and AI search"), ("agency", "influencer", "Influencer and PR"),
+    ("studio", "studio", "Studio"), ("ai_studio", "ai", "AI Studio"), ("tech", "tech", "Tech"),
+    ("shared", "sales", "Sales"), ("shared", "sales_ops", "Sales operations"),
+    ("shared", "account_management", "Account management"), ("shared", "hr", "HR"),
+    ("shared", "talent", "Talent management"), ("shared", "finance", "Finance"),
+    ("management", "management", "Management"),
+]
+SERVICES = [  # unit, department, code, name, deliverable unit
+    ("agency", "performance_ads", "performance_marketing", "Performance marketing", "campaigns"),
+    ("agency", "seo", "seo_ai_search", "SEO and AI search", "keywords"),
+    ("agency", "social_media", "social_media", "Social media management", "posts"),
+    ("agency", "influencer", "influencer_pr", "Influencer marketing and PR", "creators"),
+    ("agency", "performance_ads", "growth_retention", "Growth and retention", "journeys"),
+    ("agency", "performance_ads", "strategy_analytics", "Strategy and analytics", "reports"),
+    ("studio", "studio", "content_creation", "Content creation", "pieces"),
+    ("studio", "studio", "video_production", "Video production", "videos"),
+    ("studio", "studio", "creative_design", "Creative design", "creatives"),
+    ("studio", "studio", "photography", "Photography", "photos"),
+    ("studio", "studio", "editing_animation", "Editing and animation", "edits"),
+    ("studio", "studio", "creator_production", "Creator (UGC) production", "videos"),
+    ("tech", "tech", "web_development", "Web development", "milestones"),
+    ("tech", "tech", "app_development", "App development", "milestones"),
+    ("tech", "tech", "saas_software", "SaaS and software", "milestones"),
+    ("tech", "tech", "ecommerce", "E-commerce", "milestones"),
+    ("tech", "tech", "integrations_infra", "Integrations and infrastructure", "milestones"),
+    ("ai_studio", "ai", "ai_creative", "AI creative production", "creatives"),
+    ("ai_studio", "ai", "ai_websites", "AI websites", "milestones"),
+    ("ai_studio", "ai", "chatbots", "Chatbots", "milestones"),
+    ("ai_studio", "ai", "ai_agents", "AI agents", "milestones"),
+    ("ai_studio", "ai", "workflow_automation", "Workflow automation", "milestones"),
+    ("ai_studio", "ai", "ai_consulting", "AI consulting", "hours"),
+]
+SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders until QUESTIONS.md is answered.
+    "timezone": ("Asia/Kolkata", "Display time zone"),
+    "daily_update_cutoff": ("19:00", "Daily update cut-off (Q-11)"),
+    "daily_update_reminder": ("18:00", "Reminder time"),
+    "weekly_summary_due": ({"weekday": 1, "time": "11:00"}, "Weekly summary due (Monday 11:00)"),
+    "client_daily_report_time": ("07:30", "Client daily report time, AM or PM to confirm (Q-10)"),
+    "billing_rules": ({"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}, "Billing minimums (Q-15)"),
+    "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 9, "low": 18}, "Client issue response SLA in working hours (Q-13)"),
+    "review_sla_working_days": (1, "Review turnaround SLA"),
+    "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
+    "lead_first_response_sla_working_hours": (4, "First response SLA"),
+    "working_hours": ({"start": "09:30", "end": "18:30"}, "Office hours used for working-hour SLAs (Q-12)"),
+    "remark_default_reply_by": ({"instruction": "next_working_day_end", "question": "next_working_day_end", "feedback": "2_working_days", "decision": "2_working_days", "escalation": "4_working_hours"}, "Default reply-by per remark type"),
+    "remark_auto_resolve_working_days": (3, "Done-check auto-resolves after this"),
+    "notification_email_delay_min": (30, "Email only if unread after this many minutes"),
+    "digest_time": ("09:00", "Morning digest"),
+    "quiet_hours": ({"start": "21:00", "end": "08:00"}, "Default quiet hours"),
+    "meta_attribution": ({"click_days": 7, "view_days": 1}, "Meta attribution setting (Q-26)"),
+    "internal_brands_in_revenue": (False, "Internal brands excluded from revenue (Q-14)"),
+    "joiner_tools": ([
+        {"code": "google_workspace", "label": "Google Workspace account", "owner": "portal_admin"},
+        {"code": "laptop", "label": "Laptop", "owner": "portal_admin"},
+        {"code": "kiganto_crm", "label": "Kiganto CRM login", "owner": "portal_admin"},
+        {"code": "drive_folders", "label": "Shared Drive folders", "owner": "manager"},
+        {"code": "meta_business", "label": "Meta Business Manager access", "owner": "team_lead"},
+        {"code": "google_ads", "label": "Google Ads manager account access", "owner": "team_lead"},
+        {"code": "canva", "label": "Canva team seat", "owner": "team_lead"},
+        {"code": "adobe", "label": "Adobe Creative Cloud seat", "owner": "team_lead"},
+        {"code": "figma", "label": "Figma seat", "owner": "team_lead"},
+        {"code": "github", "label": "GitHub organisation", "owner": "team_lead"}],
+        "Tools offered in the New joiner panel; each becomes a joiner checklist item for its owner (Q-41)"),
+    "sheet_sync_minutes": (15, "How often each person's Google Sheet is read (F28)"),
+    "people_sheets_folder": ("Shared drive / People sheets", "Where new Google Sheets are made; set by Portal Admin (Q-42)"),
+    "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",
+                     "studio": "department_lead", "ai": "department_lead", "tech": "department_lead", "sales": "sales_head",
+                     "people": "hr", "performance": "hr", "hiring": "talent", "tasks": "ops", "updates": "ops", "calendar": "ops",
+                     "brands": "bh", "reviews": "founder"},
+                    "Who a page remark goes to unless the writer picks someone else (03 §2)"),
+}
+
+# Role profiles: what the system sets up when a person is added with a role (Q-41 confirms the lists).
+COMMON_STEPS = [
+    ("profile", "Check your profile, working days and manager", "/settings/profile", True, 1),
+    ("notifications", "Turn on notifications on your phone and laptop", "/settings", True, 1),
+    ("policies", "Read and acknowledge company policies", "/people/me?tab=policies", True, 3),
+    ("calendar", "Connect your Google Calendar (only if asked)", "/settings/calendar", False, 3),
+    ("tour", "Take the 2-minute tour of your home page", "/?tour=1", False, 1),
+]
+FIRST_UPDATE = ("first_update", "Write your first daily update", "/updates", True, 1)
+ROLE_STEPS = {
+    "founder": [("targets", "Set KPI weights and targets", "/kpis?tab=targets", False, 10), ("thresholds", "Review alert thresholds and billing rules", "/admin/alert-rules", False, 10)],
+    "business_head": [("targets", "Set KPI weights and targets", "/kpis?tab=targets", True, 10), ("thresholds", "Review alert thresholds and billing rules", "/admin/alert-rules", True, 10)],
+    "digital_marketing_head": [("agency_leads", "Confirm the Agency department leads", "/people?unit=agency", True, 2), ("agency_targets", "Review Agency KPI targets", "/kpis?view=unit", True, 5)],
+    "operations_head": [("remit", "Confirm the units and departments you oversee", "/settings/access", True, 2), ("handoffs", "Review handoffs and blockers waiting", "/tasks?view=blockers", True, 2)],
+    "sales_head": [("pipeline", "Review the pipeline and calls without an owner", "/sales", True, 1)],
+    "sales_exec": [("leads", "Open your lead queue", "/sales?view=mine", True, 1)],
+    "sales_ops": [("routing", "Check the lead routing queue", "/sales?view=routing", True, 1)],
+    "account_manager": [("brands", "Review the brands handed to you and their history", "/brands?view=mine", True, 2), ("reports", "Check client reports due this week", "/reports", True, 2)],
+    "team_lead": [("team", "Confirm your team and department", "/people?view=my-team", True, 1), ("dept_targets", "Review your department's KPI targets", "/kpis?view=department", True, 5), ("templates", "Set up your department's recurring tasks", "/tasks?tab=templates", False, 10)],
+    "employee": [("tasks", "Open your tasks for this week", "/tasks", True, 1)],
+    "hr": [("joiners", "Check joiners and their checklists", "/people?tab=joiners", True, 1)],
+    "talent": [("requisitions", "Review open requisitions", "/hiring", True, 1)],
+    "finance": [("billing", "Check invoices to send this month", "/billing", True, 1)],
+    "portal_admin": [("integrations", "Check integration health", "/admin/integrations", True, 1)],
+}
+COMMON_JOINER = [
+    ("Google Workspace account created", "it", "portal_admin", 0),
+    ("Laptop and tools ready", "it", "portal_admin", 0),
+    ("Joining documents received", "hr", "hr", 2),
+    ("Policies assigned", "hr", "hr", 1),
+    ("Intro meeting with the team", "manager", "manager", 1),
+    ("First week's tasks assigned", "manager", "manager", 1),
+]
+ROLE_JOINER = {
+    "team_lead": [("Set as department lead", "role", "business_head", 1)],
+    "operations_head": [("Grant the units and departments to oversee", "role", "business_head", 1)],
+    "digital_marketing_head": [("Set as head of the Agency unit", "role", "founder", 1)],
+    "account_manager": [("Assign brands with a handover note", "role", "sales_head", 3)],
+    "sales_exec": [("Add to lead routing", "role", "sales_ops", 1)],
+    "employee": [("Add to brands or projects", "role", "manager", 3)],
+}
+NO_DAILY_UPDATE = {"founder", "business_head"}
+HEAD_ROLES = {"founder", "business_head", "digital_marketing_head", "operations_head", "sales_head"}
+
+# Google Sheet templates (F28, Q-42 confirms the columns). (key, label, type, required, maps_to)
+SHEET_BASE = [("date", "Date", "date", True, "daily_updates.work_date"), ("brand", "Brand or project", "list", True, "daily_update_items.brand_id"),
+              ("work", "What I did", "text", True, "daily_updates.completed"), ("hours", "Hours", "number", False, "daily_update_items.hours"),
+              ("blockers", "Blockers", "text", False, "daily_updates.blocker")]
+SHEET_DEPT = {
+    "social_media": [("platform", "Platform", "list", True, None), ("created", "Posts created", "number", True, "daily_updates.dept_fields"), ("scheduled", "Posts scheduled", "number", True, "daily_updates.dept_fields"), ("published", "Posts published", "number", True, "daily_updates.dept_fields"), ("reels", "Reels", "number", False, None), ("stories", "Stories", "number", False, None)],
+    "performance_ads": [("platform", "Platform", "list", True, None), ("campaign", "Campaign", "text", True, None), ("spend", "Spend", "money", True, "daily_updates.dept_fields"), ("results", "Results", "number", True, "daily_updates.dept_fields"), ("cpr", "Cost per result", "money", False, None), ("changes", "Changes made", "text", False, None)],
+    "seo": [("pages", "Pages optimised", "number", True, "daily_updates.dept_fields"), ("keywords", "Keywords tracked", "number", False, None), ("links", "Backlinks built", "number", True, "daily_updates.dept_fields"), ("fixes", "Technical fixes", "number", False, None)],
+    "influencer": [("contacted", "Creators contacted", "number", True, "daily_updates.dept_fields"), ("confirmed", "Creators confirmed", "number", True, "daily_updates.dept_fields"), ("briefs", "Briefs sent", "number", False, None), ("live", "Posts live", "number", True, "daily_updates.dept_fields")],
+    "studio": [("pkg", "Package", "list", True, None), ("stage", "Shoot, edit or design", "list", True, None), ("assets", "Assets delivered", "number", True, "daily_updates.dept_fields"), ("revisions", "Revisions", "number", False, None)],
+    "ai": [("feature", "Feature or model", "text", True, None), ("tickets", "Tickets closed", "number", True, "daily_updates.dept_fields"), ("demos", "Demos", "number", False, None), ("bugs", "Bugs open", "number", False, None)],
+    "tech": [("tickets", "Tickets closed", "number", True, "daily_updates.dept_fields"), ("prs", "Pull requests merged", "number", True, None), ("bugs", "Bugs fixed", "number", False, None), ("deploys", "Deploys", "number", False, None)],
+    "account_management": [("calls", "Client calls", "number", True, "daily_updates.dept_fields"), ("reports", "Reports sent", "number", True, "daily_updates.dept_fields"), ("invoices", "Invoices followed up", "number", False, None), ("mood", "Client mood", "list", True, None), ("escalations", "Escalations", "number", False, None)],
+    "sales": [("contacted", "Leads contacted", "number", True, "daily_updates.dept_fields"), ("calls", "Calls held", "number", True, "daily_updates.dept_fields"), ("proposals", "Proposals sent", "number", True, "daily_updates.dept_fields"), ("won", "Deals won", "number", True, None), ("pipeline", "Pipeline added", "money", False, None)],
+    "sales_ops": [("routed", "Leads routed", "number", True, "daily_updates.dept_fields"), ("fixes", "CRM fixes", "number", True, None), ("dupes", "Duplicates merged", "number", False, None)],
+    "hr": [("joiners", "Joiners handled", "number", True, None), ("leave", "Leave requests handled", "number", True, None), ("reviews", "Reviews done", "number", False, None)],
+    "talent": [("screened", "Candidates screened", "number", True, None), ("interviews", "Interviews held", "number", True, None), ("offers", "Offers made", "number", False, None)],
+}
+SHEET_TL = [("reviews", "Reviews done", "number", True, None), ("team_blockers", "Team blockers", "text", False, None)]
+SHEET_LISTS = {"platform": ["Meta", "Google", "Instagram", "YouTube", "LinkedIn"], "mood": ["Happy", "Neutral", "At risk"],
+               "stage": ["Shoot", "Edit", "Design"], "pkg": ["Monthly content", "Product shoot", "Brand film"]}
+SHEET_ROLE_DEPT = [("employee", d) for d in ("social_media", "performance_ads", "seo", "influencer", "studio", "ai", "tech")] + \
+                  [("team_lead", d) for d in ("social_media", "performance_ads", "seo", "influencer", "studio", "ai", "tech")] + \
+                  [("account_manager", "account_management"), ("sales_exec", "sales"), ("sales_ops", "sales_ops"), ("hr", "hr"), ("talent", "talent")]
+
+def sheet_template_rows():
+    out = []
+    for role, dept in SHEET_ROLE_DEPT:
+        cols = SHEET_BASE + SHEET_DEPT[dept] + (SHEET_TL if role == "team_lead" else [])
+        name = ROLE_NAME[[r[0] for r in ROLES if r[1] == role][0]].split(" (")[0] + " · " + [d[2] for d in DEPARTMENTS if d[1] == dept][0]
+        out.append(dict(role=role, dept=dept, name=name, cols=[dict(key=k, label=l, type=t, required=q, maps_to=m, options=SHEET_LISTS.get(k), order=i + 1) for i, (k, l, t, q, m) in enumerate(cols)]))
+    return out
+
+def role_profile_rows():
+    rows = []
+    for code, app, name in ROLES:
+        steps = [dict(code=c, label=l, link_path=lp, required=r, due_working_days=d) for c, l, lp, r, d in COMMON_STEPS]
+        if app not in NO_DAILY_UPDATE:
+            c, l, lp, r, d = FIRST_UPDATE; steps.append(dict(code=c, label=l, link_path=lp, required=r, due_working_days=d))
+        steps += [dict(code=c, label=l, link_path=lp, required=r, due_working_days=d) for c, l, lp, r, d in ROLE_STEPS.get(app, [])]
+        joiner = [dict(item=i, category=c, owner=o, due_working_days=d) for i, c, o, d in COMMON_JOINER + ROLE_JOINER.get(app, [])]
+        kpis = [k["code"] for k in KPIS if k["role"] == app and not k["department"]]
+        rows.append(dict(role=app, home_page=f"home/{app}", daily_update_required=app not in NO_DAILY_UPDATE,
+                         capacity=10 if app in HEAD_ROLES else 20, kpis=kpis, steps=steps, joiner=joiner))
+    return rows
+
+def write_reference_sql():
+    d = os.path.join(ROOT, "supabase", "seed"); os.makedirs(d, exist_ok=True)
+    q = sql_lit
+    L = ["-- Generated by spec/spec.py. Reference data for every environment. Idempotent.\n\n"]
+    for code, name, tag, sort in UNITS:
+        L.append(f"insert into public.business_units (code, name, tagline, sort) values ({q(code)}, {q(name)}, {q(tag) if tag else 'null'}, {sort}) on conflict (code) do update set name = excluded.name, tagline = excluded.tagline, sort = excluded.sort;\n")
+    L.append("\n")
+    for unit, code, name in DEPARTMENTS:
+        L.append(f"insert into public.departments (unit_id, code, name) select id, {q(code)}, {q(name)} from public.business_units where code = {q(unit)} on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id;\n")
+    L.append("\n")
+    for unit, dept, code, name, du in SERVICES:
+        L.append(f"insert into public.services (unit_id, department_id, code, name, deliverable_unit, min_monthly_fee) select u.id, d.id, {q(code)}, {q(name)}, {q(du)}, 3500000 from public.business_units u, public.departments d where u.code = {q(unit)} and d.code = {q(dept)} on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id, department_id = excluded.department_id, deliverable_unit = excluded.deliverable_unit;\n")
+    L.append("\n")
+    for k, (v, desc) in SETTINGS.items():
+        L.append(f"insert into public.settings (key, value, description) values ({q(k)}, {q(json.dumps(v))}::jsonb, {q(desc)}) on conflict (key) do nothing;\n")
+    L.append("\n")
+    for k in KPIS:
+        L.append(f"insert into public.kpi_definitions (code, name, role, department_code, formula, unit, direction, cadence, active) values ({q(k['code'])}, {q(k['name'])}, {q(k['role'])}, {q(k['department']) if k['department'] else 'null'}, {q(k['formula'])}, {q(k['unit'])}, {q(k['direction'])}, {q(k['cadence'])}, false) on conflict (code) do update set name = excluded.name, formula = excluded.formula, unit = excluded.unit, direction = excluded.direction, cadence = excluded.cadence;\n")
+    L.append("\n")
+    sevmap = {"critical": "critical", "high": "high", "medium": "medium", "low": "low"}
+    for a in ALERTS:
+        sev = a["severity"].split(";")[0].strip()
+        sev = sevmap.get(sev, "medium")
+        L.append(f"insert into public.alert_rules (code, name, severity, params, schedule) values ({q(a['code'])}, {q(a['name'])}, {q(sev)}, {q(json.dumps(a['params']))}::jsonb, {q(a['schedule'])}) on conflict (code) do update set name = excluded.name, schedule = excluded.schedule;\n")
+    L.append("\n")
+    for r in role_profile_rows():
+        arr = "array[" + ", ".join(q(c) for c in r["kpis"]) + "]::text[]" if r["kpis"] else "'{}'::text[]"
+        L.append(f"insert into public.role_profiles (role, home_page, daily_update_required, capacity_points_per_week, default_kpi_codes, get_started_steps, joiner_items) values ({q(r['role'])}, {q(r['home_page'])}, {str(r['daily_update_required']).lower()}, {r['capacity']}, {arr}, {q(json.dumps(r['steps']))}::jsonb, {q(json.dumps(r['joiner']))}::jsonb) on conflict (role) do update set home_page = excluded.home_page, default_kpi_codes = excluded.default_kpi_codes, get_started_steps = excluded.get_started_steps, joiner_items = excluded.joiner_items;\n")
+    L.append("\n")
+    for t in sheet_template_rows():
+        L.append(f"insert into public.sheet_templates (role, department_id, name) select {q(t['role'])}, id, {q(t['name'])} from public.departments where code = {q(t['dept'])} and not exists (select 1 from public.sheet_templates s where s.role = {q(t['role'])} and s.department_id = departments.id);\n")
+        for c in t["cols"]:
+            opts = ("array[" + ", ".join(q(o) for o in c["options"]) + "]::text[]") if c["options"] else "null"
+            L.append(f"insert into public.sheet_template_columns (template_id, col_key, label, col_type, required, options, maps_to, col_order) select s.id, {q(c['key'])}, {q(c['label'])}, {q(c['type'])}, {str(c['required']).lower()}, {opts}, {q(c['maps_to']) if c['maps_to'] else 'null'}, {c['order']} from public.sheet_templates s join public.departments d on d.id = s.department_id where s.role = {q(t['role'])} and d.code = {q(t['dept'])} on conflict (template_id, col_key) do nothing;\n")
+    with open(os.path.join(d, "reference.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write("".join(L))
+
+def write_pgtap():
+    d = os.path.join(ROOT, "supabase", "tests", "schema"); os.makedirs(d, exist_ok=True)
+    tests = []
+    for t in TABLES:
+        tests.append(f"select has_table('public', {sql_lit(t['name'])}, 'table {t['name']} exists');")
+        tests.append(f"select is((select relrowsecurity from pg_class where oid = 'public.{t['name']}'::regclass), true, 'RLS on {t['name']}');")
+        for c in t["columns"]:
+            tests.append(f"select has_column('public', {sql_lit(t['name'])}, {sql_lit(c['name'])}, '{t['name']}.{c['name']} exists');")
+            if "req" in c["flags"] or "pk" in c["flags"]:
+                tests.append(f"select col_not_null('public', {sql_lit(t['name'])}, {sql_lit(c['name'])}, '{t['name']}.{c['name']} not null');")
+    body = "-- Generated by spec/spec.py. Fails when migrations drift from the spec.\nbegin;\nselect plan(%d);\n%s\nselect * from finish();\nrollback;\n" % (len(tests), "\n".join(tests))
+    with open(os.path.join(d, "00_spec_columns.test.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write(body)
+    return len(tests)
+
+if __name__ == "__main__":
+    parse()
+    # every column must have a filler
+    for t in TABLES:
+        for c in t["columns"]:
+            if not c["by"]: problems.append(f"{t['name']}.{c['name']}: nobody fills it")
+    if problems:
+        print("SPEC CHECK FAILED:"); [print(" -", p) for p in problems]; sys.exit(1)
+    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); nt = write_pgtap(); n = write_templates()
+    ncols = sum(len(t["columns"]) for t in TABLES)
+    print(f"ok: {len(TABLES)} tables, {ncols} columns, {len(ENUMS)} enums, {len(KPIS)} KPIs, {len(ALERTS)} alert rules, {len(NOTIFS)} notification kinds, {n} import templates, {nt} schema tests")

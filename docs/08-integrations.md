@@ -1,0 +1,136 @@
+# Integrations
+
+## Rules for every integration
+
+1. **Company-level access only.** Meta and Google client accounts are reached through Kiganto's Business Manager (partner access) and Google Ads manager account (MCC). **We never ask a client for a password and never store one.**
+2. **Tokens live in Supabase Vault.** `integration_connections.secret_ref` holds the Vault secret name. Edge functions read secrets at run time.
+3. **Read first.** Phases 1 to 5 only read from ad platforms. Writing (pausing a campaign, changing a budget) is a phase 6 option behind a feature flag and a confirmation step (Q-25).
+4. **Every run is logged** in `sync_runs`. Every sync is idempotent (upsert on the natural key), and failures retry with backoff.
+5. **Freshness is visible.** Each synced value shows "as of", and `integration_stale` fires when a source is late.
+6. **Tests never call live APIs.** Every connector has recorded fixtures (`supabase/functions/_shared/fixtures/`) and a mock mode.
+
+## Summary
+
+| Provider | Auth | Reads | Writes | Frequency | Tables | Phase |
+|---|---|---|---|---|---|---|
+| Google Workspace sign-in | OAuth (Supabase Auth Google provider) | profile, email | — | on sign-in | `people` | 1 |
+| Google Calendar and Meet | OAuth per user (calendar scope), or domain-wide delegation (Q-20) | events, free/busy | create events with Meet link | 15 min plus push channel | `meetings`, `meeting_participants` | 2 |
+| Kiganto CRM and Finance Invoice | API key or OAuth (Q-07, Q-08) | leads, invoices, payments | lead stage (optional) | 15 min | `opportunities`, `invoices`, `payments` | 2 |
+| Meta Marketing API | Business Manager **system user** token, partner access to client ad accounts | ad accounts, campaigns, ads, insights | — (phase 6: pause) | hourly; 7-day backfill nightly | `ad_accounts`, `ad_campaigns`, `ad_creatives`, `ad_metrics_daily`, `ad_spend_intraday` | 3 |
+| Google Ads API | OAuth refresh token of a Kiganto user with MCC access; `login-customer-id` = MCC id | customers, campaigns, metrics | — (phase 6: pause) | hourly; 7-day backfill nightly | same as Meta | 3 |
+| Instagram and Facebook Pages (Graph API) | system user with page access | profile insights, media insights | — | daily | `social_accounts`, `social_metrics_daily`, `content_items` | 3 |
+| GA4 Data API | service account added as Viewer to each property | sessions, key events (organic) | — | daily | `seo_metrics_daily` | 3 |
+| Search Console API | service account added as user to each property | clicks, impressions, position, queries | — | daily (lags about 2 days) | `seo_metrics_daily`, `seo_keywords` | 3 |
+| YouTube Data and Analytics API | OAuth of the channel owner or manager | views, subscribers | — | daily | `social_metrics_daily` | 3 |
+| LinkedIn Community Management API | OAuth, app approval needed | page followers, post stats | — | daily | `social_metrics_daily` | 3 (if approved) |
+| WhatsApp Cloud API | System user token, WhatsApp Business Account, approved templates | delivery status webhooks | template messages | on event | `notifications`, `client_reports` | 3 |
+| Email (Resend or Gmail API) | API key, or a Workspace service account sending as the sender | bounces (webhook) | emails | on event | `notifications` | 1 |
+| Web Push | VAPID keys | — | push messages | on event | `push_subscriptions` | 1 |
+| Google Drive | links only (phase 1); optional Picker later | — | — | — | `brand_links`, `*_url` columns | 1 |
+| Google Sheets and Drive (people sheets) | Service account, a member of the shared drive "People sheets" (no domain-wide delegation needed) | changed rows of each person's sheet | make the sheet, header row, protection, validation, sharing; add columns | 15 min; on Create | `work_sheets`, `work_sheet_columns`, `work_sheet_rows` | 1 |
+| Meta Ad Library, Google Ads Transparency Center | see note | see note | — | weekly | `competitor_snapshots` | 3 |
+
+## Notes per provider
+
+### Meta Marketing API
+
+- **Access:**
+  - create a **system user** in Kiganto's Business Manager and give it the ad accounts that clients shared through **partner access**;
+  - generate a long-lived system user token with `ads_read` (plus `ads_management` only if phase 6 write is approved), `business_management`, `pages_read_engagement` and `instagram_basic`, and store it in Vault.
+- **Insights:**
+  - level `account` and `campaign`, `time_increment=1`;
+  - fields: spend, impressions, clicks, actions, action_values, purchase_roas, frequency;
+  - pull today hourly, plus a nightly 7-day backfill because conversions are attributed late.
+- **Attribution:**
+  - since **12 January 2026** Meta no longer returns the 7-day-view and 28-day-view windows;
+  - the panel uses **7-day click, 1-day view** for every account, and the report says so (Q-26).
+- **Rate limits:** Meta uses business-use-case limits per ad account. The connector reads the `x-business-use-case-usage` header and backs off when usage passes 75%.
+- **Connection status:** errors code 190 (expired token), 200 or 10 (permission removed), and account `disable_reason` or a payment issue are mapped to `ad_accounts.connection_status`. These raise `ad_account_disconnected`.
+
+### Google Ads API
+
+- **Access:**
+  - the developer token model ended on **9 September 2026**, and API access now belongs to the **Google Cloud project**, with access levels **Explorer** (2,880 operations a day), **Basic** (15,000 a day, needs an application including brand verification) and **Standard** (unlimited);
+  - for about 30 client accounts with hourly syncs, Explorer is too small. Apply for Basic (Q-23);
+  - sources: [access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), [developer update, Feb 2026](https://developers.google.com/ads/blog/posts/2026/02/an-update-on-google-ads-api-developer), [Explorer access](https://developers.google.com/ads/blog/posts/2025/10/explorer-access-is-now-available-for).
+- **Auth:**
+  - an OAuth refresh token of a Kiganto Google user who has access to the **MCC**;
+  - every request sends `login-customer-id` = MCC id;
+  - client accounts are linked under the MCC (the client accepts the link request).
+- **Queries:**
+  - GAQL `SELECT campaign.id, campaign.name, campaign.status, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING TODAY`;
+  - micros ÷ 10,000 = paise.
+- **Budget:** the operation count per sync is roughly accounts × queries. Batch with `SearchStream`, one query per account per hour.
+
+### Google Calendar and Meet
+
+- **Creating a meeting:** `events.insert` with `conferenceData.createRequest` (type `hangoutsMeet`) and `conferenceDataVersion=1`. The returned `hangoutLink` goes into `meetings.meet_url`.
+- **Conflicts:**
+  - `freebusy.query` for the required participants before saving;
+  - a sync of their events every 15 minutes, plus `events.watch` push channels if domain-wide delegation is approved.
+- **Option (Q-20):**
+  - **domain-wide delegation** (one service account acting for each user; simplest, needs a Workspace admin); or
+  - **per-user OAuth consent** (each person connects their calendar once).
+
+### Google Sheets: one sheet per person (F28)
+
+- **Where:** a shared drive owned by the company, folder `settings.people_sheets_folder` (Q-42). Sheets in a shared drive stay with the company when someone leaves.
+- **Access:** one Google Cloud service account, added to that shared drive as Content manager. It needs the Sheets API and Drive API scopes `spreadsheets` and `drive.file`. Its key is in Vault and is never in `web/`.
+- **Make:** `files.copy` of a blank template into the folder, then `spreadsheets.batchUpdate` to write the header, add a protected range on row 1 (editors: the service account only), data validation per column, and a hidden column `_row_id`. Then `permissions.create`: writer for the person, reader for their manager and HR. Notification emails from Drive are turned off; our own welcome email carries the link.
+- **Read:** `spreadsheets.values.get` on the used range every 15 minutes, compared against `work_sheet_rows` by `_row_id`. New rows get an id written back in one `values.batchUpdate`. Quota: about 2 read calls per sheet per run; 200 people is well inside the default 300 reads per minute per project.
+- **Never:** the system never deletes a row, a column or a sheet. A header row that was changed by hand is put back at the next run and logged.
+- **Failures:** a sheet that cannot be opened (moved out of the drive, unshared) sets `work_sheets.status = 'sync_error'` and, after 3 runs, fires `work_sheet_sync_failed` to Portal Admin.
+- **Tests:** recorded fixtures for make, read and write-back; `LIVE_CALLS=1` only in staging.
+
+### Kiganto CRM and Finance Invoice
+
+- The API is unknown today (Q-07, Q-08). The panel needs:
+  - **read invoices and payments by client**, with number, dates, amounts, GST, status and PDF link;
+  - **read leads** (if the CRM stays the lead system);
+  - a stable client id to map to `brands.crm_account_id`.
+- **If there is no API yet:** a scheduled CSV export to a Drive folder, imported nightly, as a stopgap; or the panel becomes the invoice record (option B in F20).
+
+### WhatsApp Cloud API
+
+- **Setup:** a WhatsApp Business Account, a phone number registered on the Cloud API, and **utility** templates approved for:
+  - `critical_alert` (staff);
+  - `daily_report` (clients);
+  - `remark_escalation` (staff).
+- **Who receives messages:** only numbers with recorded opt-in (`brand_contacts.whatsapp_opt_in`, and staff opt-in in settings).
+- **Webhook** for delivery status updates `notifications.whatsapp_sent_at` and failures.
+- **Pricing** is per message by category and country. Check Meta's current rate card for India.
+
+### Email
+
+- **Option A (Resend):**
+  - verify the sending domain (SPF, DKIM, DMARC);
+  - from address per Q-03, e.g. `notifications@kiganto.com`.
+- **Option B (Gmail API):**
+  - a Workspace service account with domain-wide delegation sends as a group address;
+  - the Workspace sending limits apply.
+- **Content:** every email has the title, record, a short preview and a button to the deep link. No sensitive figures (fees, personal data) in email bodies; they say "Open in Kiganto OS".
+
+### Competitor ads
+
+- The **Meta Ad Library API** returns ads about social issues, elections or politics, and ads delivered in the EU. It does **not** return ordinary commercial ads shown only in India.
+- The **Google Ads Transparency Center** has no official API.
+- **So weekly competitor snapshots:**
+  1. the job prepares a row per competitor with direct links to their Ad Library and Transparency Center pages;
+  2. a team member fills the counts and formats.
+- The rule "do not scrape sites against their terms" applies (CLAUDE.md G-12). Revisit if Meta extends the API.
+
+## Connector contract (every edge function `sync-*`)
+
+```ts
+// supabase/functions/_shared/connector.ts
+export interface Connector<Row> {
+  provider: Provider;                       // enum provider
+  job: string;                              // e.g. 'meta.insights.hourly'
+  listTargets(db): Promise<Target[]>;       // e.g. connected ad_accounts
+  fetch(target, window, secrets): AsyncIterable<RawRecord>;  // paginated, rate-limit aware
+  map(raw): Row;                            // pure; unit-tested against fixtures
+  upsert(db, rows: Row[]): Promise<number>; // on natural key, in batches of 500
+}
+// runner: opens sync_runs row → for each target: fetch→map→upsert, catches per target,
+// updates connection_status on auth errors → closes sync_runs with counts → triggers dependent alerts
+```

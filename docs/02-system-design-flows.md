@@ -1,0 +1,425 @@
+# System design: flows (v2)
+
+This replaces v1 ([Claude Doc, rev 17](https://claude.ai/artifact/S5GdACjnUKQfDkR4pfQTBS)). It keeps every v1 flow and the SOW stage, and applies the corrections in [`01-review-and-benchmark.md`](01-review-and-benchmark.md). Table and column names are the ones in [`05-data-model.generated.md`](05-data-model.generated.md). Alert codes are in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md).
+
+## Three rules (unchanged from v1)
+
+1. **One source of truth.** Work, clients, deals and KPIs live in one database. Nobody keeps a private spreadsheet that a KPI depends on.
+2. **Missing is shown as missing.** "Update not submitted" and "data incomplete" are never shown as zero or "no work".
+3. **Every number can be traced.** Each KPI value stores the ids of the records it counted.
+
+## Flow index
+
+| # | Flow | Main roles | Phase |
+|---|---|---|---|
+| F1 | Sign-in, access and home page | everyone | 1 |
+| F2 | Lead intake and routing | Sales Ops, Sales | 2 |
+| F3 | Sales pipeline: 14 stages, lead to active | Sales, Account Manager, Head of Sales | 2 |
+| F4 | Pricing approval and billing rules | Head of Sales, Business Head | 2 |
+| F5 | Client onboarding | Account Manager, Team Leads | 2 |
+| F6 | SOW and monthly deliverables | Account Manager, Team Leads | 2 |
+| F7 | Brand page and account management | Account Manager | 2 |
+| F8 | Tasks, reviews and recurring work | everyone | 1 |
+| F9 | Cross-department handoffs | Team Leads | 1 |
+| F10 | Daily updates and weekly summaries | everyone, Team Leads | 1 |
+| F11 | Content calendar and QC | Social, Studio | 3 |
+| F12 | Performance ads | Ads team, Digital Marketing Head | 3 |
+| F13 | SEO, influencer and Studio production | those departments | 3 |
+| F14 | Client issues | Account Manager, Team Leads | 2 |
+| F15 | Client reporting | Account Manager, system | 3 |
+| F16 | Meetings and calendar | everyone | 2 |
+| F17 | Access requests and delegation | employees, Team Leads | 1 |
+| F18 | Remarks, alerts and notifications | everyone | 1 |
+| F19 | KPIs, targets and performance reviews | Founder, Business Head, HR, Team Leads | 4 |
+| F20 | Billing: invoices, payments, renewals | Account Manager, Finance | 2 |
+| F21 | People: joiners, leave, HR requests, hiring | HR, Talent, Team Leads | 4 |
+| F22 | Decisions register | Founder, Business Head | 1 |
+| F23 | Competitors and budget planning | Account Manager, Ads | 3 |
+| F24 | Handover when someone leaves or a brand changes hands | Team Leads, HR | 4 |
+| F25 | Bringing existing sheets in (imports) | Portal Admin, HR, Account Managers | 1 |
+| F26 | AI and Tech delivery | AI and Tech teams | 4 |
+| F27 | Adding a person: everything set up from email and role | HR, system | 1 |
+| F28 | Each person's Google Sheet for daily work | HR, every person, system | 1 |
+
+Each flow below lists: the trigger, the steps, the records written, the alerts, and the KPIs it feeds.
+
+---
+
+### F1. Sign-in, access and home page
+
+- **Trigger:** a person opens the panel.
+- **Steps:**
+  1. "Sign in with Google". Only domains in `allowed_email_domains` are accepted, enforced by the Supabase **Before User Created** auth hook, which rejects other domains before an account is made.
+  2. The hook also rejects anyone not in `people` with `employment_status` other than `exited`. HR adds the person first.
+  3. On first sign-in `people.auth_user_id` is linked.
+  4. The home page depends on `people.role` (see 04 §2).
+  5. When HR sets someone to `exited`, `current_person_id()` returns null at once, so every RLS policy denies them. Their sessions are revoked by an edge function.
+- **Records:** `people.auth_user_id`, `audit_log (sign_in)`.
+- **Alerts:** none.
+- **Correction vs v1:** removed "switch user". Portal Admin gets read-only, audited "view as" in staging only.
+
+### F2. Lead intake and routing
+
+- **Trigger:** a new lead from the website form, a Meta lead form, Kiganto CRM, an import, or by hand.
+- **Steps:**
+  1. Create `opportunities` (stage `lead`). Duplicates are detected by email, phone and company name, and Sales Ops marks `duplicate_of`.
+  2. Sales Ops assigns `owner_id` within 2 working hours (`owner_assigned_at`).
+  3. The owner records first contact (`first_contacted_at`) within 4 working hours.
+  4. Qualify, or mark disqualified with a reason.
+- **Alerts:** `deal_stuck`.
+- **KPIs:** SOP-01, SOP-02, SOP-03, SAL-01, SAL-02.
+- **Integration:** if Kiganto CRM stays the lead system (Q-07), `crm_lead_id` links the two and the panel reads stage changes from it.
+
+### F3. Sales pipeline (14 stages)
+
+`lead → contacted → c1 → c2 → growth_plan → proposal → negotiation (optional) → pro_forma → payment → sow → onboarding → active`, with `lost` and `nurture` as exits and `review` for account reviews.
+
+| Stage | Exit criteria recorded | Who | Gate |
+|---|---|---|---|
+| contacted | First contact logged | Sales | — |
+| c1 | C1 call held, discovery form complete (`calls.notes_complete`) | Sales or AM | Call must have an owner (`call_unclaimed`) |
+| c2 | C2 call held, form complete | AM | — |
+| growth_plan | `growth_plans` row presented | AM, with Team Leads | `growth_plan_missing` after 3 days |
+| proposal | `proposals` approved internally, then sent | AM, Head of Sales | Below the billing rule needs approval (F4) |
+| negotiation | Changes logged as a new proposal version | AM | Optional |
+| pro_forma | Pro forma invoice issued (`invoices.kind = pro_forma`) | AM, Finance | — |
+| payment | Final invoice paid, sales deed signed (`contracts.signed_on`) | Finance, Head of Sales | `won_at` set |
+| sow | SOW written with Team Leads and signed by the client | AM | **Cannot move to onboarding until `sows.status = signed`**. `sow_not_signed` after 3 days |
+| onboarding | Checklist done (F5) | AM | — |
+| active | Brand live, SOW lines become monthly deliverables (F6) | system | — |
+
+- Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
+- **Lost** needs `lost_reason`, and the stage it was lost at is kept.
+- **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `proposal_approval_waiting`, `sow_not_signed`.
+- **KPIs:** SAL-03 to SAL-08, AM-01 to AM-05, AM-10.
+
+### F4. Pricing approval and billing rules
+
+- **Rule:** at least ₹35,000 a month per service category and ₹1,00,000 per deed. The values sit in `settings.billing_rules` and are to be confirmed in Q-15.
+- Saving a proposal or contract below either minimum sets `contracts.below_billing_rule` and needs approval from the Business Head or Founder (`approved_by`). The `below_billing_rule` alert goes to the lead owner until it is approved or changed.
+- **Pricing models:**
+  - retainer (`monthly_fee`);
+  - project (`one_time_fee`, with milestones);
+  - performance (`performance_terms`, e.g. a percentage of ad spend with a cap);
+  - hybrid.
+- Internal brands (`kind = internal`) have no contract.
+
+### F5. Client onboarding
+
+- **Trigger:** the SOW is signed.
+- **Steps:**
+  1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW.
+  2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review.
+  3. **Platform access.** Ask the client to grant **partner access** in Meta Business Manager and **manager-account access** in Google Ads (Kiganto's MCC). `ad_accounts.connection_status` goes from `request_sent` to `connected` when the sync can read the account. **Never ask for or store a client password.**
+  4. Add `brand_links` (Drive folder, Ads Manager, analytics) and `brand_contacts` (who receives the daily report and who approves creatives).
+  5. Kickoff meeting (F16) with a Meet link.
+- **Alerts:** `onboarding_incomplete`, `ad_account_disconnected`.
+- **KPIs:** AM-06.
+
+### F6. SOW and monthly deliverables
+
+- A SOW has one `sow_items` line per deliverable per service, holding: quantity per month, owning department and person, timeline, exclusions, acceptance criteria, and the goal metric.
+- On the 1st of each month a job creates a `monthly_deliverables` row per active SOW line, with `planned_qty`.
+- `delivered_qty` is counted automatically from linked work:
+  - content items published;
+  - studio items delivered;
+  - tasks closed with that `sow_item_id`.
+
+  The Team Lead can correct it with a note.
+- A change to the scope makes a new SOW version (`superseded`), never an edit to a signed one.
+- **Alerts:** `deliverables_behind` (after the 15th, more than 20% below the pro-rated plan).
+- **Brand page:** a "This month" strip shows planned against delivered for every line.
+
+### F7. Brand page and account management
+
+- **What the page holds:**
+  - header: health, AM, services, contract and renewal date, thread badge;
+  - tabs: Overview, Work, Content, Ads, SEO, Influencers, Studio, Reports, Billing, Files and links, History.
+- **Health:**
+  - the AM sets it weekly, and amber or red needs a reason;
+  - `brand_health_red` alerts the Business Head and Founder;
+  - a stale health call (over 8 days) shows a grey "not reviewed" tag.
+- **Account reviews:**
+  - one every `review_cadence_months` (default 3), held as a call with `kind = account_review`;
+  - `renewal_due` fires 30 days before renewal if no review was held in the last 60 days.
+- **History tab:** every remark, decision, stage change, SOW version, member change and alert on the brand, newest first. This is the handover record the Script asked for (the 3-month history example).
+
+### F8. Tasks, reviews and recurring work
+
+- **Statuses** (from the blueprint): `draft → assigned → acknowledged → in_progress → (blocked) → submitted → under_review → (changes_requested → in_progress) → approved → closed`, and `cancelled`.
+- **Required fields:**
+  - every task needs a title, department, assignee, priority, effort and due date;
+  - `blocked` needs a reason and the person who can unblock it;
+  - `cancelled` needs a reason.
+- **Review:** each decision writes `reviews`. Round 1 approved means first pass. `changes_requested` needs a note.
+- **Who can assign:**
+  - Team Leads, the AM on their brands, the Founder, Business Head and Operations Head;
+  - employees can only create tasks for themselves or a handoff (F9).
+- **Recurring work:** `task_templates` with an RRULE. A daily job creates the next tasks 7 days ahead, for example the monthly SEO report on the 25th or the weekly tracking check on Monday.
+- **Alerts:** `task_overdue`, `task_blocked`, `task_review_waiting`, `capacity_overload`.
+- **KPIs:** TL-01 to TL-06, EMP-01 to EMP-05, and the department scorecards.
+
+### F9. Cross-department handoffs
+
+- **Trigger:** one department needs another (Ads needs creatives from Studio; Social needs a landing page from Tech).
+- **Steps:**
+  1. Request with brand, due date and brief.
+  2. The receiving Team Lead accepts (a task is created for their person) or declines with a reason.
+  3. Done is recorded with notes, links and the next action.
+- **Alerts:** `handoff_not_accepted`.
+- **KPIs:** BH-03, DMH-03, OPS-02, EMP-05.
+
+### F10. Daily updates and weekly summaries
+
+- **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
+  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00.
+  - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
+  - Holidays and the person's non-working days are skipped.
+- **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
+- **Visibility:**
+  - the author, their Team Lead and managers up the line, the Founder and the Business Head;
+  - HR sees only submitted or missing, never the content.
+- **Alerts:** `daily_update_missing`, `weekly_summary_missing`.
+- **KPIs:** TL-04, EMP-04, FND-07, BH-02, OPS-05.
+
+### F11. Content calendar and QC
+
+- **Statuses:** `idea → brief → in_production → internal_review → (changes_requested) → client_review → approved → scheduled → published`.
+- **QC gate:**
+  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21);
+  - `qc_passed_at` is required before `scheduled`, enforced by a database trigger, not only in the UI;
+  - publishing without it raises `qc_skipped`.
+- Client approval is recorded by the AM (`client_approved_at`).
+- After publishing, `published_url` is filled and Meta and YouTube metrics are attached by the sync.
+- **Alerts:** `posts_behind_plan`, `qc_skipped`.
+- **KPIs:** SOC-01 to SOC-06.
+
+### F12. Performance ads
+
+- **Connect:** partner or manager access only (F5). One `ad_accounts` row per platform account, with daily cap, monthly budget, ROAS floor and CPL or CPA targets.
+- **Sync:**
+  - hourly: today's spend and metrics;
+  - nightly: a 7-day backfill, because conversions arrive late.
+- **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
+- **Change log:** every optimisation is recorded with what, why and the result after 3 to 7 days.
+- **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns.
+- **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9).
+- **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `integration_stale`.
+- **KPIs:** ADS-01 to ADS-07.
+- **API notes:**
+  - since 12 Jan 2026 Meta no longer returns the 7-day-view and 28-day-view attribution windows, so the panel uses 7-day click and 1-day view (Q-26);
+  - Google Ads uses the MCC as `login-customer-id` (08).
+
+### F13. SEO, influencer and Studio production
+
+- **SEO:**
+  - Search Console and GA4 sync daily (Search Console lags about 2 days);
+  - a keyword list with target positions;
+  - technical issues agreed for the month and closed.
+  - KPIs SEO-01 to SEO-06.
+- **Influencer:**
+  - a creator database across the 28 sectors (Q-16), with an outreach log;
+  - each campaign goes `shortlisted → submitted → accepted → contracted → content_due → content_received → approved → live → paid`;
+  - disclosure and usage-rights expiry are tracked.
+  - KPIs INF-01 to INF-06.
+- **Studio:**
+  - each item is tagged with one of the 28 Studio categories (Q-17);
+  - stages run `brief → scheduled → shoot_generate → edit → internal_review → client_review → changes → delivered`;
+  - the brief must be ready before the shoot date;
+  - handover means files named, organised and shared;
+  - the board shows who updated an item last.
+  - KPIs STU-01 to STU-06.
+- **Alert:** `studio_item_late`.
+
+### F14. Client issues
+
+- **Trigger:** a client raises a query or complaint (call, email, WhatsApp, meeting).
+- The AM logs it with a severity. `due_at` comes from the SLA for that severity (`settings.client_issue_sla`, default critical 2 h, high 4 h, medium 1 working day, low 2 working days; Q-13).
+- It is responded to, then resolved.
+- **Alerts:** `client_issue_sla`.
+- **KPIs:** AM-07, DMH-06, TL-07.
+
+### F15. Client reporting
+
+- **Daily report at 7:30** (AM or PM, Q-10), for brands whose contacts have `receives_daily_report`:
+  - yesterday's spend, results, CPL or ROAS by platform, and top creatives;
+  - sent by email, or by WhatsApp template to opted-in contacts.
+  - A missing send after 15 minutes raises `client_report_not_sent`.
+- **Monthly report:**
+  - the system drafts it (metrics, against goals in the SOW, against last month);
+  - the AM writes the interpretation and actions in `summary`;
+  - it is sent by the 5th.
+- Every report is a `client_reports` row with `sent_at`.
+- **KPIs:** DMH-04, SOC-05, SEO-06.
+
+### F16. Meetings and calendar
+
+- Every meeting has a time, participants and a **Google Meet link**, created through the Calendar API on the organiser's calendar.
+- Client calls link to the opportunity or brand.
+- **Conflicts:** when a required participant has two overlapping meetings (including from Google Calendar sync), `meeting_conflict` alerts the person and both organisers before the meeting is saved. It can be saved anyway with a reason.
+- **The Calendar page shows:** my meetings, my team's meetings (Team Leads), client calls this week (Head of Sales), shoots (Studio), and interviews (Talent).
+
+### F17. Access requests and delegation
+
+- **No access?** A page or record a person cannot see shows "You don't have access to Urban Threads · Request access". It never shows a blank page or a 404 that leaks nothing useful.
+- **The request** goes to the department Team Lead (or their delegate), who approves with an optional expiry. That writes `access_grants`.
+- **The Operations Head** gets unit or department grants from the Founder or Business Head (the Script's "department-wise access").
+- **Delegation:** before leave, a person or HR sets `delegations`. Approvals, remark assignments and alert ownership route to the delegate for the dates covered. The delegate sees "On behalf of Ravi" chips.
+- **Alerts:** `access_request_pending`.
+
+### F18. Remarks, alerts and notifications
+
+Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-notifications.md).
+
+### F19. KPIs, targets and performance reviews
+
+1. The KPI catalogue (`spec/kpis.json`, 117 KPIs) is seeded into `kpi_definitions`, all inactive.
+2. The Founder or Business Head sets a weight, target and baseline (`kpi_targets`), then activates the KPI. **No target, no score.** The KPI shows as "tracking only".
+3. **Nightly compute (01:00 IST):**
+   - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
+   - `data_complete` is false when an input was missing or stale.
+4. **Click any KPI value** to open the KPI detail panel showing the formula, the records counted (links), who fills each input, and the trend.
+5. **Performance reviews** take a `kpi_snapshot` at cycle start. The manager adds a score and comments. The employee sees it after it is submitted and acknowledges it.
+6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
+
+### F20. Billing: invoices, payments, renewals
+
+- **Source of truth (Q-08):**
+  - Option A (recommended): **Finance Invoice** issues invoices and records payments, and the panel syncs them every 15 minutes (`invoices.source = finance_invoice`).
+  - Option B: invoices are entered in the panel.
+- **Monthly:** an invoice for every active client contract must be sent by the 5th, or `invoice_not_sent` fires.
+- **Overdue:** if not paid after `due_on`, `invoice_unpaid` fires and escalates to the Business Head at 7 days and the Founder at 30.
+- **Renewal:** 30 days before `renewal_on`, `renewal_due` fires if no recent review.
+- Internal brands are excluded.
+
+### F21. People: joiners, leave, HR requests, hiring
+
+- **Joiner:**
+  1. HR adds `people` and `people_private`; everything else is set up automatically (F27);
+  2. the `employee_onboarding_items` checklist is created from the role profile: Google account, laptop, documents, intro, first tasks, role items;
+  3. documents are due within 48 hours (`joining_documents_due`).
+- **Leave:** request, then the manager decides; the request leaves "who is away" on the team calendar. The panel stores no balances: those stay in HRMS (Q-09).
+- **HR requests** are queries with an SLA.
+- **Policies** are assigned and acknowledged.
+- **Hiring:**
+  1. a Team Lead raises a requisition; `capacity_overload` for 2 weeks pre-fills one;
+  2. the Founder or Business Head approves;
+  3. Talent runs the candidate pipeline and interviews (F16);
+  4. the offer, then joining.
+- **KPIs:** HR-01 to HR-06, TAL-01 to TAL-06.
+
+### F22. Decisions register
+
+- Anyone with a Team Lead role or above can raise a decision for the Founder or Business Head. It holds context, options, a recommendation, a required-by date, and the impact if delayed.
+- A **Decision** thread can be promoted to a decision.
+- Decided items can create follow-up tasks (`source = decision`).
+- **Alerts:** `decision_overdue`.
+- **KPIs:** FND-06, BH-06.
+
+### F23. Competitors and budget planning
+
+- **Competitors:**
+  - each brand has competitors with their Meta page id and Google advertiser id;
+  - a weekly snapshot (Monday 06:00) records the active ads count from the Meta Ad Library API and Google Ads Transparency Center, plus formats and cadence noted by the team;
+  - recommendations are tracked to done.
+- **Budget plans:** monthly channel splits that add up to 100%, each share with a reason, and approval.
+
+### F24. Handover
+
+- **When someone leaves or a brand changes hands:**
+  - their open tasks, threads they own, alerts and brand memberships are listed on one **Handover** page;
+  - the Team Lead reassigns each in bulk;
+  - `brand_members.to_date` is set, never deleted.
+- The new person reads the brand's **History** tab (F7) and its `notes`.
+- **Exit:** set `employment_status = exited` with `exit_on`. Access ends that day (F1).
+
+### F25. Bringing existing sheets in
+
+- **Admin, Imports:** upload a CSV built from `templates/import/<table>.csv`.
+- **Validation:** every row is validated (types, enums, references by email, slug or code, money in rupees) and every error is shown with its row and column. Nothing is written until every row passes. It is then applied in one transaction and recorded in `imports`.
+- **Load order:** the order in `templates/import/README.md`.
+
+### F26. AI and Tech delivery
+
+- **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
+- **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
+- **Tracking:**
+  - defects by severity with an SLA;
+  - releases (rolled back, or caused an incident);
+  - incidents with time to restore;
+  - AI evaluations against targets;
+  - `docs_complete` at each milestone.
+- **KPIs:** AI-01 to AI-06, TEC-01 to TEC-06.
+
+---
+
+### F27. Adding a person: everything is set up from the email and role
+
+- **Trigger:** HR opens **People, + New joiner**. A side panel opens with the **joiner sheet** (docs/09 §8): person, private details, job and role, work setup, Google Sheet, daily work and KPIs, first week, then review. It saves as a draft, and **Create** starts everything below. Existing staff can be loaded in bulk with `people.csv`, which runs the same setup. The person's Google Workspace account must exist (Q-41).
+- **Reach beyond the role** that HR asks for (department lead, brands to take over, units to oversee, brands to join) becomes `setup_requests`. Each goes to the person allowed to approve it, and approval applies it at once.
+- **What the system does by itself** (a trigger on `people` runs `setup.apply_role(person)`):
+
+| # | What | How |
+|---|---|---|
+| 1 | Sign-in allowed | The email is now on the allowlist, so Google sign-in works on the joining date |
+| 2 | Access | Comes from the role and department through RLS. Nothing is copied or granted by hand. A Team Lead sees their department, an Account Manager their brands, an employee their own work |
+| 3 | Their "sheets" | The forms for their role appear on their pages: daily update (with their department's extra fields), tasks, and the role's own sheets as listed in `docs/06`. **Plus one Google Sheet for their daily work** when HR chose it in the panel, with columns for their role and department (F28). The database stays the source of truth: the sheet is read into it |
+| 4 | Home page and menu | Set by role (`role_profiles.home_page`) |
+| 5 | Defaults | Daily update on or off, capacity, notification preferences, quiet hours |
+| 6 | KPIs | Their role's scorecard is attached (`role_profiles.default_kpi_codes`, plus department scorecards for Team Leads), with role-level targets. It shows "tracking only" until targets exist |
+| 7 | Joiner checklist | Created for HR, IT and the manager from `role_profiles.joiner_items`, each with an owner and a due date (Google account, laptop, documents, intro meeting, first tasks, plus role items such as "Set as department lead" for a Team Lead) |
+| 8 | Get-started steps | Created for the person from `role_profiles.get_started_steps` and shown as a checklist on first sign-in. Each step links to the exact page. Some tick themselves: the first daily update, push turned on, policies acknowledged |
+| 9 | Messages | A welcome email with the sign-in link; the manager gets "X joins on <date>, set their first tasks"; HR sees the checklist |
+| 10 | Reminders and alerts | Daily update reminders start on the joining date, on their working days only. `joiner_not_signed_in` fires if they have not signed in 2 working days after joining. `setup_incomplete` fires if required steps are still open after 3 working days |
+
+- **Role or department change:** the same function runs again.
+  - Access moves at once.
+  - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager.
+  - The new role's steps are added, and the person gets `role_changed`.
+  - KPI history stays with the old role up to the change date.
+- **Leaving:** F24 and F1. Status `exited` ends access that day.
+- **Editing what happens:** Founder, Business Head or HR edit the steps and checklists in **Admin, Role profiles**, with no code change. The defaults come from `spec/spec.py`.
+- **Alerts:** `joiner_setup_stale`, `setup_request_pending`, `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due`.
+- **KPIs:** HR-01, HR-02.
+
+### F28. Each person's Google Sheet for daily work
+
+- **Trigger:** step ⑤ of the New joiner panel (docs/09 §8), or HR adds a sheet later from the person's progress view. HR picks who makes it:
+  - **HR, now:** the sheet is made on Create and the link goes in the welcome email;
+  - **the joiner:** a "Create my Google Sheet" get-started step waits for their first sign-in, and one click makes it;
+  - **none:** they use the panel forms only (default for the Founder, Business Head and Portal Admin).
+- **Columns.** From `sheet_templates` for the role and department: Date, Brand or project, What I did, Hours, Blockers, then the department's own (for example Spend and Results for Performance ads, Posts published for Social media, Client mood for Account Managers). Team Leads add Reviews done and Team blockers. HR can turn optional columns off and add custom ones. The chosen set is saved in `work_sheet_columns`.
+- **Making it.** Edge function `sheets-make` copies a blank sheet into the shared drive folder (`settings.people_sheets_folder`), names it "<name> · Daily work", writes the header row, protects it, adds data validation (dates, numbers, list choices, the person's brands and projects) and a hidden row id column, then shares it: the person edits; their manager and HR view. If HR linked an existing sheet, the missing columns are added at the right end instead.
+- **Reading it.** `sync-sheets` runs every `settings.sheet_sync_minutes` (15). It reads changed rows, gives each new row an id, checks every cell against its column type and `required`, and upserts `work_sheet_rows`. Good rows for a working day fill that day's `daily_updates` and `daily_update_items` through `maps_to` (Q-42). Bad cells are saved in `errors` and show red to the person and to HR.
+- **Changing it.** HR adds or turns off a column in the panel; the next run adds it to the sheet (never removes a column or its data) and sends `sheet_ready` to the person.
+- **Leaving.** On exit (F24) the sheet is set to view-only and kept in the shared drive; `work_sheets.status` becomes `archived`.
+- **Records:** `work_sheets`, `work_sheet_columns`, `work_sheet_rows`, `daily_updates`, `daily_update_items`, `sync_runs`.
+- **Alerts:** `work_sheet_not_made`, `work_sheet_sync_failed`, `work_sheet_rows_invalid`, `daily_update_missing`.
+- **KPIs:** the person's role KPIs that read `daily_updates.dept_fields` (for example spend and results for Performance ads).
+
+---
+
+## Scheduled jobs
+
+All times IST. The jobs run as pg_cron in Postgres; the ones that call outside APIs go through an edge function using `pg_net`.
+
+| Job | When | What |
+|---|---|---|
+| `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
+| `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |
+| `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
+| `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
+| `digest` (edge) | 09:00 | Morning digest email |
+| `sync-meta`, `sync-google-ads` (edge) | hourly :00; nightly 7-day backfill 03:00 | Ad accounts, campaigns, metrics, intraday spend |
+| `sync-social`, `sync-seo` (edge) | 02:00 | Instagram, Facebook, YouTube, LinkedIn, GSC, GA4 |
+| `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
+| `sync-sheets` (edge) | every 15 min | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28) |
+| `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
+| `daily-client-report` (edge) | 07:30 | Client daily reports |
+| `kpi.compute_all()` | 01:00 | KPI measurements |
+| `deliverables.open_month()` | 1st, 00:30 | Monthly deliverables |
+| `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
+| `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
+| `competitors.snapshot` (edge) | Monday 06:00 | Ad Library and Transparency Center counts |
+| `threads.auto_resolve()` | hourly | Done-check older than 3 working days |
+| `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions, retention |

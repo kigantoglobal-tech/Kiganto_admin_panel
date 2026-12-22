@@ -1,0 +1,822 @@
+[
+ {
+  "code": "task_overdue",
+  "module": "Work",
+  "name": "Task overdue",
+  "condition": "due_at passed and status not in approved, closed, cancelled.",
+  "first_to": "Assignee",
+  "escalation": "Team Lead after 3 days; Business Head and Founder after 7.",
+  "severity": "medium; high after 3 days",
+  "schedule": "Every 15 min",
+  "clears_when": "Task approved, closed or cancelled, or due date moved (audited).",
+  "inputs": [
+   "tasks.due_at",
+   "tasks.status",
+   "tasks.assignee_id"
+  ],
+  "params": {
+   "tl_after_days": 3,
+   "top_after_days": 7
+  }
+ },
+ {
+  "code": "task_blocked",
+  "module": "Work",
+  "name": "Task blocked too long",
+  "condition": "status = blocked for more than 3 days.",
+  "first_to": "Assignee and Team Lead",
+  "escalation": "Business Head",
+  "severity": "high",
+  "schedule": "Every 15 min",
+  "clears_when": "Status leaves blocked.",
+  "inputs": [
+   "tasks.status",
+   "task_events.at"
+  ],
+  "params": {
+   "days": 3
+  }
+ },
+ {
+  "code": "task_review_waiting",
+  "module": "Work",
+  "name": "Review waiting",
+  "condition": "Submitted and not reviewed within the review SLA.",
+  "first_to": "Reviewer",
+  "escalation": "Team Lead after 2 working days.",
+  "severity": "medium",
+  "schedule": "Every 15 min",
+  "clears_when": "A review decision is recorded.",
+  "inputs": [
+   "tasks.submitted_at",
+   "tasks.reviewed_at",
+   "tasks.reviewer_id"
+  ],
+  "params": {
+   "working_days": 1
+  }
+ },
+ {
+  "code": "daily_update_missing",
+  "module": "Work",
+  "name": "Daily update missing",
+  "condition": "No daily update by the cut-off on a working day for someone who must submit.",
+  "first_to": "Person (reminder 18:00)",
+  "escalation": "Team Lead next morning 09:30.",
+  "severity": "low",
+  "schedule": "18:00 reminder, 19:00 mark",
+  "clears_when": "Update submitted.",
+  "inputs": [
+   "daily_updates.work_date",
+   "people.daily_update_required",
+   "people.working_days",
+   "holidays.day"
+  ],
+  "params": {
+   "remind": "18:00",
+   "cutoff": "19:00"
+  }
+ },
+ {
+  "code": "weekly_summary_missing",
+  "module": "Work",
+  "name": "Weekly summary missing",
+  "condition": "Team Lead has not submitted the weekly department summary by Monday 11:00.",
+  "first_to": "Team Lead",
+  "escalation": "Operations Head or Digital Marketing Head, then Business Head.",
+  "severity": "medium",
+  "schedule": "Monday 11:00",
+  "clears_when": "Summary submitted.",
+  "inputs": [
+   "department_summaries.week_start",
+   "department_summaries.submitted_at"
+  ],
+  "params": {
+   "due": "Mon 11:00"
+  }
+ },
+ {
+  "code": "blocker_unowned",
+  "module": "Work",
+  "name": "Blocker without owner or review date",
+  "condition": "Open blocker missing owner, next action or review date for 24 hours.",
+  "first_to": "Team Lead",
+  "escalation": "Operations Head",
+  "severity": "medium",
+  "schedule": "Hourly",
+  "clears_when": "Fields filled or blocker resolved.",
+  "inputs": [
+   "blockers.owner_id",
+   "blockers.next_action",
+   "blockers.review_on",
+   "blockers.status"
+  ],
+  "params": {
+   "hours": 24
+  }
+ },
+ {
+  "code": "handoff_not_accepted",
+  "module": "Work",
+  "name": "Handoff not accepted",
+  "condition": "Handoff requested and not accepted within 1 working day, or past due_on.",
+  "first_to": "Receiving Team Lead",
+  "escalation": "Operations Head",
+  "severity": "medium",
+  "schedule": "Hourly",
+  "clears_when": "Accepted, declined or done.",
+  "inputs": [
+   "handoffs.status",
+   "handoffs.due_on",
+   "handoffs.created_at"
+  ],
+  "params": {
+   "working_days": 1
+  }
+ },
+ {
+  "code": "remark_overdue",
+  "module": "Collaboration",
+  "name": "Remark not answered",
+  "condition": "Thread with an assignee past due_at with status open or reopened.",
+  "first_to": "Assignee",
+  "escalation": "Their manager after 24 hours; the raiser sees it as overdue.",
+  "severity": "medium; high for escalation type",
+  "schedule": "Every 15 min",
+  "clears_when": "Assignee replies, marks done, or the raiser resolves.",
+  "inputs": [
+   "threads.due_at",
+   "threads.status",
+   "threads.assignee_id"
+  ],
+  "params": {
+   "manager_after_hours": 24
+  }
+ },
+ {
+  "code": "decision_overdue",
+  "module": "Management",
+  "name": "Decision overdue",
+  "condition": "Open decision past required_by.",
+  "first_to": "Decider",
+  "escalation": "Founder (if the decider is the Business Head).",
+  "severity": "high",
+  "schedule": "Daily 09:00",
+  "clears_when": "Decided, deferred with a new date, or cancelled.",
+  "inputs": [
+   "decisions.required_by",
+   "decisions.status",
+   "decisions.decider_id"
+  ],
+  "params": {}
+ },
+ {
+  "code": "call_unclaimed",
+  "module": "Sales",
+  "name": "Call with no owner",
+  "condition": "C1, C2 or growth-plan call within 24 hours with no owner.",
+  "first_to": "Head of Sales",
+  "escalation": "Business Head after 4 hours.",
+  "severity": "high",
+  "schedule": "Hourly",
+  "clears_when": "Someone claims it.",
+  "inputs": [
+   "calls.scheduled_at",
+   "calls.owner_id",
+   "calls.kind"
+  ],
+  "params": {
+   "hours": 24
+  }
+ },
+ {
+  "code": "call_notes_missing",
+  "module": "Sales",
+  "name": "Call notes missing",
+  "condition": "Call held and notes not complete by the end of that day.",
+  "first_to": "Call owner",
+  "escalation": "Head of Sales next morning.",
+  "severity": "medium",
+  "schedule": "20:00 daily",
+  "clears_when": "notes_complete true.",
+  "inputs": [
+   "calls.held_at",
+   "calls.notes_complete",
+   "calls.owner_id"
+  ],
+  "params": {}
+ },
+ {
+  "code": "deal_stuck",
+  "module": "Sales",
+  "name": "Deal stuck in a stage",
+  "condition": "More than 7 days in the same stage (stages lead to sow).",
+  "first_to": "Lead owner or Account Manager",
+  "escalation": "Head of Sales",
+  "severity": "medium",
+  "schedule": "Daily 09:00",
+  "clears_when": "Stage changes.",
+  "inputs": [
+   "opportunities.stage",
+   "opportunities.stage_entered_at"
+  ],
+  "params": {
+   "days": 7
+  }
+ },
+ {
+  "code": "growth_plan_missing",
+  "module": "Sales",
+  "name": "Growth plan not recorded",
+  "condition": "In growth_plan stage for 3 days without a growth plan record.",
+  "first_to": "Account Manager",
+  "escalation": "Head of Sales",
+  "severity": "medium",
+  "schedule": "Daily 09:00",
+  "clears_when": "Growth plan recorded.",
+  "inputs": [
+   "opportunities.stage",
+   "growth_plans.opportunity_id"
+  ],
+  "params": {
+   "days": 3
+  }
+ },
+ {
+  "code": "proposal_followup_due",
+  "module": "Sales",
+  "name": "Proposal not followed up",
+  "condition": "Proposal sent and follow_up_due_on passed with no follow-up logged.",
+  "first_to": "Proposal owner (daily)",
+  "escalation": "Head of Sales after 7 days.",
+  "severity": "medium",
+  "schedule": "Daily 09:00",
+  "clears_when": "A follow-up is logged or the proposal is decided.",
+  "inputs": [
+   "proposals.sent_at",
+   "proposals.follow_up_due_on",
+   "proposals.last_follow_up_at"
+  ],
+  "params": {
+   "head_after_days": 7
+  }
+ },
+ {
+  "code": "proposal_approval_waiting",
+  "module": "Sales",
+  "name": "Proposal waiting for approval",
+  "condition": "Proposal or AI/Tech project waiting more than 3 days for internal approval.",
+  "first_to": "Approver",
+  "escalation": "Business Head",
+  "severity": "medium",
+  "schedule": "Daily 09:00",
+  "clears_when": "Approved or returned.",
+  "inputs": [
+   "proposals.status",
+   "proposals.approved_at",
+   "projects.waiting_since",
+   "projects.approver_id"
+  ],
+  "params": {
+   "days": 3
+  }
+ },
+ {
+  "code": "below_billing_rule",
+  "module": "Sales",
+  "name": "Below billing rule",
+  "condition": "Deal under the per-category monthly minimum or the per-deed minimum.",
+  "first_to": "Lead owner",
+  "escalation": "Business Head",
+  "severity": "medium",
+  "schedule": "On save",
+  "clears_when": "Values raised or an approval is recorded.",
+  "inputs": [
+   "contracts.below_billing_rule",
+   "proposals.monthly_value",
+   "proposals.value"
+  ],
+  "params": {}
+ },
+ {
+  "code": "sow_not_signed",
+  "module": "Sales",
+  "name": "SOW not signed",
+  "condition": "Payment received and SOW not written or not signed within 3 days.",
+  "first_to": "Account Manager",
+  "escalation": "Head of Sales",
+  "severity": "medium; high after 3 days",
+  "schedule": "Daily 09:00",
+  "clears_when": "SOW marked signed.",
+  "inputs": [
+   "sows.status",
+   "sows.signed_on",
+   "opportunities.won_at"
+  ],
+  "params": {
+   "days": 3
+  }
+ },
+ {
+  "code": "onboarding_incomplete",
+  "module": "Sales",
+  "name": "Onboarding incomplete",
+  "condition": "Onboarding open more than 7 days, or kickoff within 2 days with items pending.",
+  "first_to": "Account Manager",
+  "escalation": "Head of Sales and the delivery Team Lead.",
+  "severity": "medium",
+  "schedule": "Daily 09:00",
+  "clears_when": "All items done or not applicable.",
+  "inputs": [
+   "onboarding_items.status",
+   "onboarding_items.due_on"
+  ],
+  "params": {
+   "days": 7
+  }
+ },
+ {
+  "code": "invoice_not_sent",
+  "module": "Billing",
+  "name": "Invoice not sent",
+  "condition": "This month's invoice not sent by the 5th for an active client.",
+  "first_to": "Account Manager",
+  "escalation": "Head of Sales, Business Head",
+  "severity": "high",
+  "schedule": "5th 10:00, then daily",
+  "clears_when": "Marked sent or synced as sent.",
+  "inputs": [
+   "invoices.period_month",
+   "invoices.sent_on",
+   "brands.status",
+   "brands.kind"
+  ],
+  "params": {
+   "day": 5
+  }
+ },
+ {
+  "code": "invoice_unpaid",
+  "module": "Billing",
+  "name": "Invoice unpaid",
+  "condition": "Sent invoice past due_on and not paid.",
+  "first_to": "Account Manager",
+  "escalation": "Business Head after 7 days; Founder after 30.",
+  "severity": "high",
+  "schedule": "Daily 10:00",
+  "clears_when": "Paid or voided.",
+  "inputs": [
+   "invoices.due_on",
+   "invoices.status",
+   "invoices.paid_on"
+  ],
+  "params": {}
+ },
+ {
+  "code": "renewal_due",
+  "module": "Billing",
+  "name": "Renewal due",
+  "condition": "Contract renewal within 30 days and no account review held in the last 60 days.",
+  "first_to": "Account Manager",
+  "escalation": "Head of Sales",
+  "severity": "medium",
+  "schedule": "Daily 09:00",
+  "clears_when": "Review held or contract renewed.",
+  "inputs": [
+   "contracts.renewal_on",
+   "calls.kind",
+   "calls.held_at"
+  ],
+  "params": {
+   "days": 30
+  }
+ },
+ {
+  "code": "client_issue_sla",
+  "module": "Clients",
+  "name": "Client issue past SLA",
+  "condition": "Client issue not responded by due_at.",
+  "first_to": "Issue owner",
+  "escalation": "Account Manager, then Digital Marketing Head or Operations Head.",
+  "severity": "high",
+  "schedule": "Every 15 min",
+  "clears_when": "Responded.",
+  "inputs": [
+   "client_issues.due_at",
+   "client_issues.responded_at"
+  ],
+  "params": {}
+ },
+ {
+  "code": "brand_health_red",
+  "module": "Clients",
+  "name": "Brand turned red",
+  "condition": "Brand health set to red, or amber for 14 days.",
+  "first_to": "Account Manager",
+  "escalation": "Business Head and Founder",
+  "severity": "high",
+  "schedule": "On change; daily",
+  "clears_when": "Health back to green or amber within 14 days.",
+  "inputs": [
+   "brands.health",
+   "brands.health_updated_at"
+  ],
+  "params": {}
+ },
+ {
+  "code": "ad_spend_cap",
+  "module": "Performance ads",
+  "name": "Ad spend near or over cap",
+  "condition": "Today's spend at 85% (medium) or 100% (high) of daily_cap.",
+  "first_to": "Ads owner",
+  "escalation": "Digital Marketing Head at 100%.",
+  "severity": "medium; high at 100%",
+  "schedule": "Hourly",
+  "clears_when": "Next day, or cap raised.",
+  "inputs": [
+   "ad_spend_intraday.spend_today",
+   "ad_accounts.daily_cap"
+  ],
+  "params": {
+   "warn_pct": 85,
+   "over_pct": 100
+  }
+ },
+ {
+  "code": "roas_below_floor",
+  "module": "Performance ads",
+  "name": "ROAS below floor",
+  "condition": "Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees.",
+  "first_to": "Ads owner",
+  "escalation": "Digital Marketing Head after 2 days in a row.",
+  "severity": "medium",
+  "schedule": "Daily 08:00",
+  "clears_when": "ROAS back above the floor.",
+  "inputs": [
+   "ad_metrics_daily.revenue",
+   "ad_metrics_daily.spend",
+   "ad_accounts.roas_floor",
+   "ad_accounts.objective"
+  ],
+  "params": {
+   "min_spend_rupees": 2000
+  }
+ },
+ {
+  "code": "budget_pacing_off",
+  "module": "Performance ads",
+  "name": "Budget pacing off",
+  "condition": "Month-to-date spend outside 80-110% of pace after day 5.",
+  "first_to": "Ads owner",
+  "escalation": "Digital Marketing Head",
+  "severity": "medium",
+  "schedule": "Daily 08:00",
+  "clears_when": "Back inside the band.",
+  "inputs": [
+   "ad_metrics_daily.spend",
+   "ad_accounts.monthly_budget"
+  ],
+  "params": {
+   "low_pct": 80,
+   "high_pct": 110
+  }
+ },
+ {
+  "code": "ad_account_disconnected",
+  "module": "Performance ads",
+  "name": "Ad account disconnected",
+  "condition": "connection_status is token_expired, access_removed, payment_issue or disconnected.",
+  "first_to": "Ads owner and Portal Admin",
+  "escalation": "Digital Marketing Head",
+  "severity": "high",
+  "schedule": "On sync",
+  "clears_when": "Status back to connected.",
+  "inputs": [
+   "ad_accounts.connection_status"
+  ],
+  "params": {}
+ },
+ {
+  "code": "creative_fatigue",
+  "module": "Performance ads",
+  "name": "Creative fatigued",
+  "condition": "Frequency above 3.5 in 7 days and CTR down more than 30% week on week.",
+  "first_to": "Ads owner",
+  "escalation": "Studio Team Lead (replacement brief).",
+  "severity": "low",
+  "schedule": "Daily 08:00",
+  "clears_when": "Ad paused or replaced.",
+  "inputs": [
+   "ad_creatives.fatigued",
+   "ad_creatives.status"
+  ],
+  "params": {}
+ },
+ {
+  "code": "integration_stale",
+  "module": "Platform",
+  "name": "Data out of date",
+  "condition": "Hourly sources older than 3 hours, daily sources older than 30 hours.",
+  "first_to": "Portal Admin",
+  "escalation": "Digital Marketing Head for ads data.",
+  "severity": "high",
+  "schedule": "Every 15 min",
+  "clears_when": "A successful sync.",
+  "inputs": [
+   "sync_runs.finished_at",
+   "sync_runs.status",
+   "ad_accounts.last_synced_at"
+  ],
+  "params": {}
+ },
+ {
+  "code": "posts_behind_plan",
+  "module": "Social media",
+  "name": "Posts behind plan",
+  "condition": "Published to date below planned to date for the month by 2 or more.",
+  "first_to": "Social owner",
+  "escalation": "Social Team Lead, then Digital Marketing Head.",
+  "severity": "medium",
+  "schedule": "Daily 10:00",
+  "clears_when": "Back on plan.",
+  "inputs": [
+   "content_items.status",
+   "content_items.planned_publish_at",
+   "social_accounts.posts_per_month_target"
+  ],
+  "params": {
+   "gap": 2
+  }
+ },
+ {
+  "code": "qc_skipped",
+  "module": "Social media",
+  "name": "Published without QC",
+  "condition": "A content item reached scheduled or published without qc_passed_at.",
+  "first_to": "Social Team Lead",
+  "escalation": "Digital Marketing Head",
+  "severity": "high",
+  "schedule": "On change",
+  "clears_when": "QC recorded after the fact with a reason.",
+  "inputs": [
+   "content_items.qc_passed_at",
+   "content_items.status"
+  ],
+  "params": {}
+ },
+ {
+  "code": "client_report_not_sent",
+  "module": "Insight",
+  "name": "Client report not sent",
+  "condition": "Daily report not sent 15 minutes after due_at, or monthly report past due.",
+  "first_to": "Account Manager",
+  "escalation": "Digital Marketing Head",
+  "severity": "high",
+  "schedule": "Every 15 min",
+  "clears_when": "Sent.",
+  "inputs": [
+   "client_reports.due_at",
+   "client_reports.sent_at"
+  ],
+  "params": {}
+ },
+ {
+  "code": "studio_item_late",
+  "module": "Studio",
+  "name": "Studio item late",
+  "condition": "Past due_on and not delivered.",
+  "first_to": "Studio owner",
+  "escalation": "Studio Team Lead after 1 day; Operations Head after 3.",
+  "severity": "medium",
+  "schedule": "Daily 09:00",
+  "clears_when": "Delivered or date moved.",
+  "inputs": [
+   "studio_items.due_on",
+   "studio_items.delivered_on",
+   "studio_items.stage"
+  ],
+  "params": {}
+ },
+ {
+  "code": "deliverables_behind",
+  "module": "Catalogue",
+  "name": "SOW deliverables behind",
+  "condition": "delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.",
+  "first_to": "Owning Team Lead",
+  "escalation": "Account Manager and Operations Head.",
+  "severity": "medium",
+  "schedule": "Daily 10:00",
+  "clears_when": "Back within 20%.",
+  "inputs": [
+   "monthly_deliverables.planned_qty",
+   "monthly_deliverables.delivered_qty"
+  ],
+  "params": {
+   "pct": 20
+  }
+ },
+ {
+  "code": "meeting_conflict",
+  "module": "Work",
+  "name": "Meeting conflict",
+  "condition": "A person is a required participant in two overlapping meetings.",
+  "first_to": "The person and both organisers",
+  "escalation": "Head of Sales for client calls.",
+  "severity": "high",
+  "schedule": "On create or change",
+  "clears_when": "One meeting moves or the person declines.",
+  "inputs": [
+   "meetings.starts_at",
+   "meetings.ends_at",
+   "meeting_participants.person_id",
+   "meeting_participants.required"
+  ],
+  "params": {}
+ },
+ {
+  "code": "access_request_pending",
+  "module": "Collaboration",
+  "name": "Access request waiting",
+  "condition": "Access request pending more than 24 hours.",
+  "first_to": "Team Lead (or delegate)",
+  "escalation": "Business Head",
+  "severity": "low",
+  "schedule": "Hourly",
+  "clears_when": "Decided.",
+  "inputs": [
+   "access_requests.status",
+   "access_requests.created_at"
+  ],
+  "params": {
+   "hours": 24
+  }
+ },
+ {
+  "code": "joining_documents_due",
+  "module": "People",
+  "name": "Joining documents due",
+  "condition": "New joiner's documents not complete 48 hours after joining.",
+  "first_to": "HR",
+  "escalation": "Business Head",
+  "severity": "medium",
+  "schedule": "Daily 10:00",
+  "clears_when": "documents_complete true.",
+  "inputs": [
+   "people_private.documents_complete",
+   "people_private.documents_due_on"
+  ],
+  "params": {}
+ },
+ {
+  "code": "joiner_not_signed_in",
+  "module": "People",
+  "name": "New joiner has not signed in",
+  "condition": "2 working days after joined_on, an onboarding or active person has never signed in (often a missing Google account).",
+  "first_to": "HR",
+  "escalation": "The person's manager",
+  "severity": "medium",
+  "schedule": "Daily 10:00",
+  "clears_when": "The person signs in.",
+  "inputs": [
+   "people.joined_on",
+   "people.first_sign_in_at",
+   "people.employment_status"
+  ],
+  "params": {
+   "working_days": 2
+  }
+ },
+ {
+  "code": "setup_incomplete",
+  "module": "People",
+  "name": "Get-started steps not done",
+  "condition": "Required get-started steps still open 3 working days after first sign-in or role change.",
+  "first_to": "The person",
+  "escalation": "Their manager after 2 more working days.",
+  "severity": "low",
+  "schedule": "Daily 10:00",
+  "clears_when": "Every required step done.",
+  "inputs": [
+   "person_setup_steps.required",
+   "person_setup_steps.done_at",
+   "people.first_sign_in_at",
+   "people.role_changed_at"
+  ],
+  "params": {
+   "working_days": 3
+  }
+ },
+ {
+  "code": "setup_request_pending",
+  "module": "People",
+  "name": "Setup approval waiting",
+  "condition": "A setup request from the New joiner panel pending more than 1 working day.",
+  "first_to": "Approver",
+  "escalation": "Business Head",
+  "severity": "medium",
+  "schedule": "Hourly",
+  "clears_when": "Approved or declined.",
+  "inputs": [
+   "setup_requests.status",
+   "setup_requests.created_at",
+   "setup_requests.approver_id"
+  ],
+  "params": {
+   "working_days": 1
+  }
+ },
+ {
+  "code": "joiner_setup_stale",
+  "module": "People",
+  "name": "Joiner sheet still a draft",
+  "condition": "A joiner sheet is still a draft 2 working days before its joining date.",
+  "first_to": "HR",
+  "escalation": "Business Head",
+  "severity": "medium",
+  "schedule": "Daily 10:00",
+  "clears_when": "Created or cancelled.",
+  "inputs": [
+   "joiner_setups.status",
+   "joiner_setups.joining_on"
+  ],
+  "params": {
+   "working_days": 2
+  }
+ },
+ {
+  "code": "work_sheet_not_made",
+  "module": "People",
+  "name": "Google Sheet not made yet",
+  "condition": "The person was asked to make their Google Sheet and has not, 1 working day after first sign-in.",
+  "first_to": "The person",
+  "escalation": "HR",
+  "severity": "low",
+  "schedule": "Daily 10:00",
+  "clears_when": "Sheet made, or HR sets it to none.",
+  "inputs": [
+   "work_sheets.status",
+   "work_sheets.setup_by",
+   "people.first_sign_in_at"
+  ],
+  "params": {
+   "working_days": 1
+  }
+ },
+ {
+  "code": "work_sheet_sync_failed",
+  "module": "People",
+  "name": "Google Sheet cannot be read",
+  "condition": "Reading a person's Google Sheet failed 3 times in a row (moved, unshared or header row changed).",
+  "first_to": "Portal Admin",
+  "escalation": "HR",
+  "severity": "medium",
+  "schedule": "Every 15 min",
+  "clears_when": "Next good read.",
+  "inputs": [
+   "work_sheets.status",
+   "work_sheets.last_sync_error",
+   "work_sheets.last_synced_at"
+  ],
+  "params": {
+   "runs": 3
+  }
+ },
+ {
+  "code": "work_sheet_rows_invalid",
+  "module": "People",
+  "name": "Rows in a Google Sheet could not be read",
+  "condition": "At the last read, rows failed checks: a required cell is empty or a value has the wrong type.",
+  "first_to": "The person",
+  "escalation": "Their manager after 1 working day",
+  "severity": "low",
+  "schedule": "Every 15 min",
+  "clears_when": "All rows pass.",
+  "inputs": [
+   "work_sheets.rows_invalid",
+   "work_sheet_rows.status",
+   "work_sheet_rows.errors"
+  ],
+  "params": {
+   "working_days": 1
+  }
+ },
+ {
+  "code": "capacity_overload",
+  "module": "People",
+  "name": "Person overloaded",
+  "condition": "Open effort points above 120% of capacity for 2 weeks.",
+  "first_to": "Team Lead",
+  "escalation": "Operations Head; feeds hiring requests.",
+  "severity": "low",
+  "schedule": "Monday 09:00",
+  "clears_when": "Back under 120%.",
+  "inputs": [
+   "tasks.effort",
+   "tasks.status",
+   "people.capacity_points_per_week"
+  ],
+  "params": {
+   "pct": 120
+  }
+ }
+]

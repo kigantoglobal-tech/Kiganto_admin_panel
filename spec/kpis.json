@@ -1,0 +1,1841 @@
+[
+ {
+  "code": "FND-01",
+  "role": "founder",
+  "department": null,
+  "name": "Company project health",
+  "formula": "Active projects by health (green / amber / red), count and percent.",
+  "inputs": [
+   "projects.health",
+   "projects.status"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "FND-02",
+  "role": "founder",
+  "department": null,
+  "name": "On-time milestone rate",
+  "formula": "Milestones accepted on or before due_on / milestones due in the period x 100.",
+  "inputs": [
+   "milestones.due_on",
+   "milestones.status",
+   "milestones.accepted_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "FND-03",
+  "role": "founder",
+  "department": null,
+  "name": "Client health and risk",
+  "formula": "Active client brands by health; open escalation threads on brands; client issues past due.",
+  "inputs": [
+   "brands.health",
+   "brands.kind",
+   "brands.status",
+   "threads.type",
+   "threads.status",
+   "client_issues.due_at",
+   "client_issues.resolved_at"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "FND-04",
+  "role": "founder",
+  "department": null,
+  "name": "Commercial pipeline",
+  "formula": "Open opportunities by stage with expected monthly value; proposals sent and pending; wins and losses in the period.",
+  "inputs": [
+   "opportunities.stage",
+   "opportunities.expected_monthly_value",
+   "proposals.status",
+   "opportunities.won_at",
+   "opportunities.lost_at_stage"
+  ],
+  "cadence": "week",
+  "unit": "inr",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "FND-05",
+  "role": "founder",
+  "department": null,
+  "name": "Quality / acceptance trend",
+  "formula": "First-round reviews approved / first-round reviews x 100, by unit.",
+  "inputs": [
+   "reviews.round",
+   "reviews.decision",
+   "reviews.record_type"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "FND-06",
+  "role": "founder",
+  "department": null,
+  "name": "Management decisions closed",
+  "formula": "Decisions decided on or before required_by / decisions due in the period x 100.",
+  "inputs": [
+   "decisions.required_by",
+   "decisions.decided_at",
+   "decisions.status"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "FND-07",
+  "role": "founder",
+  "department": null,
+  "name": "Reporting completeness",
+  "formula": "Departments whose weekly summary was on time / departments due x 100.",
+  "inputs": [
+   "department_summaries.week_start",
+   "department_summaries.is_late"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "BH-01",
+  "role": "business_head",
+  "department": null,
+  "name": "Business-unit delivery",
+  "formula": "On-time accepted milestones across units / milestones due x 100, per unit.",
+  "inputs": [
+   "milestones.due_on",
+   "milestones.accepted_at",
+   "projects.unit_id"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "BH-02",
+  "role": "business_head",
+  "department": null,
+  "name": "Department update compliance",
+  "formula": "Complete weekly summaries on time / departments due x 100.",
+  "inputs": [
+   "department_summaries.submitted_at",
+   "department_summaries.is_late"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "BH-03",
+  "role": "business_head",
+  "department": null,
+  "name": "Cross-team dependency closure",
+  "formula": "Handoffs accepted by due_on / handoffs due x 100.",
+  "inputs": [
+   "handoffs.due_on",
+   "handoffs.accepted_at",
+   "handoffs.status"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "BH-04",
+  "role": "business_head",
+  "department": null,
+  "name": "Escalation closure",
+  "formula": "Escalation threads resolved within the escalation SLA / escalations due x 100.",
+  "inputs": [
+   "threads.type",
+   "threads.created_at",
+   "threads.resolved_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "BH-05",
+  "role": "business_head",
+  "department": null,
+  "name": "Client delivery health",
+  "formula": "Active brands by health with their overdue tasks.",
+  "inputs": [
+   "brands.health",
+   "tasks.due_at",
+   "tasks.status",
+   "tasks.brand_id"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "BH-06",
+  "role": "business_head",
+  "department": null,
+  "name": "Decision follow-through",
+  "formula": "Tasks created from decisions closed by due_at / such tasks due x 100.",
+  "inputs": [
+   "tasks.source",
+   "tasks.due_at",
+   "tasks.closed_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "DMH-01",
+  "role": "digital_marketing_head",
+  "department": null,
+  "name": "Agency delivery health",
+  "formula": "Agency client brands by health and overdue commitments.",
+  "inputs": [
+   "brands.health",
+   "contract_services.service_id",
+   "services.unit_id",
+   "tasks.due_at"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "DMH-02",
+  "role": "digital_marketing_head",
+  "department": null,
+  "name": "Agency milestone delivery",
+  "formula": "Agency milestones accepted on time / due x 100.",
+  "inputs": [
+   "milestones.due_on",
+   "milestones.accepted_at",
+   "projects.unit_id"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "DMH-03",
+  "role": "digital_marketing_head",
+  "department": null,
+  "name": "Integrated campaign handoffs",
+  "formula": "Handoffs between Agency departments accepted by due_on / due x 100.",
+  "inputs": [
+   "handoffs.from_department_id",
+   "handoffs.to_department_id",
+   "handoffs.accepted_at",
+   "handoffs.due_on"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "DMH-04",
+  "role": "digital_marketing_head",
+  "department": null,
+  "name": "Client reporting completion",
+  "formula": "Agency client reports sent by due_at / reports due x 100.",
+  "inputs": [
+   "client_reports.due_at",
+   "client_reports.sent_at",
+   "client_reports.service_code"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "DMH-05",
+  "role": "digital_marketing_head",
+  "department": null,
+  "name": "Agency quality trend",
+  "formula": "First-pass approval across Agency departments, by department.",
+  "inputs": [
+   "reviews.round",
+   "reviews.decision",
+   "tasks.department_id"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "DMH-06",
+  "role": "digital_marketing_head",
+  "department": null,
+  "name": "Client issue resolution",
+  "formula": "Agency client issues resolved by due_at / due x 100.",
+  "inputs": [
+   "client_issues.due_at",
+   "client_issues.resolved_at",
+   "client_issues.department_id"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "DMH-07",
+  "role": "digital_marketing_head",
+  "department": null,
+  "name": "Service performance visibility",
+  "formula": "Active Agency SOW lines with a goal_metric and a monthly report showing the outcome / active lines x 100. Unlike metrics are never combined.",
+  "inputs": [
+   "sow_items.goal_metric",
+   "client_reports.summary"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "OPS-01",
+  "role": "operations_head",
+  "department": null,
+  "name": "Delivery visibility",
+  "formula": "Active projects with owner, status, next milestone and target end / active projects x 100.",
+  "inputs": [
+   "projects.owner_id",
+   "projects.status",
+   "projects.next_milestone_id",
+   "projects.target_end_on"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "OPS-02",
+  "role": "operations_head",
+  "department": null,
+  "name": "Cross-department handoffs",
+  "formula": "Handoffs accepted within SLA / handoffs due x 100.",
+  "inputs": [
+   "handoffs.accepted_at",
+   "handoffs.due_on"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "OPS-03",
+  "role": "operations_head",
+  "department": null,
+  "name": "Blocker ageing",
+  "formula": "Open blockers by age band (0-2, 3-7, 8+ days) and severity.",
+  "inputs": [
+   "blockers.status",
+   "blockers.created_at",
+   "blockers.severity"
+  ],
+  "cadence": "day",
+  "unit": "count",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "OPS-04",
+  "role": "operations_head",
+  "department": null,
+  "name": "Overdue work trend",
+  "formula": "Tasks past due by department and reason, vs previous period.",
+  "inputs": [
+   "tasks.due_at",
+   "tasks.status",
+   "tasks.department_id",
+   "tasks.blocked_reason"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "OPS-05",
+  "role": "operations_head",
+  "department": null,
+  "name": "Update discipline",
+  "formula": "Team Leads with weekly summaries on time / Team Leads due x 100.",
+  "inputs": [
+   "department_summaries.is_late",
+   "department_summaries.submitted_by"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "OPS-06",
+  "role": "operations_head",
+  "department": null,
+  "name": "Process improvement closure",
+  "formula": "Improvement tasks closed by due_at / due x 100.",
+  "inputs": [
+   "tasks.source",
+   "tasks.closed_at",
+   "tasks.due_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "HR-01",
+  "role": "hr",
+  "department": null,
+  "name": "Employee record completeness",
+  "formula": "Active people with all required fields / active people x 100.",
+  "inputs": [
+   "people.employment_status",
+   "people.manager_id",
+   "people.department_id",
+   "people.designation",
+   "people.joined_on"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "HR-02",
+  "role": "hr",
+  "department": null,
+  "name": "Onboarding checklist completion",
+  "formula": "Joiner checklist items done by due_on / items due x 100.",
+  "inputs": [
+   "employee_onboarding_items.due_on",
+   "employee_onboarding_items.done_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "HR-03",
+  "role": "hr",
+  "department": null,
+  "name": "Leave processing SLA",
+  "formula": "Leave requests decided within the SLA / requests due x 100.",
+  "inputs": [
+   "leave_requests.created_at",
+   "leave_requests.decided_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "HR-04",
+  "role": "hr",
+  "department": null,
+  "name": "Appraisal completion",
+  "formula": "Reviews completed by due_on / reviews scheduled x 100.",
+  "inputs": [
+   "performance_reviews.due_on",
+   "performance_reviews.completed_at"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "HR-05",
+  "role": "hr",
+  "department": null,
+  "name": "Employee query resolution",
+  "formula": "HR requests resolved by due_at / due x 100.",
+  "inputs": [
+   "hr_requests.due_at",
+   "hr_requests.resolved_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "HR-06",
+  "role": "hr",
+  "department": null,
+  "name": "Policy acknowledgement",
+  "formula": "Acknowledged / assigned x 100.",
+  "inputs": [
+   "policy_acknowledgements.assigned_on",
+   "policy_acknowledgements.acknowledged_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SAL-01",
+  "role": "sales_head",
+  "department": null,
+  "name": "Qualified leads",
+  "formula": "Opportunities qualified in the period.",
+  "inputs": [
+   "opportunities.qualification",
+   "opportunities.created_at"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SAL-02",
+  "role": "sales_head",
+  "department": null,
+  "name": "First-response SLA",
+  "formula": "New leads with first_contacted_at within the SLA (settings, 4 working hours) / new leads x 100.",
+  "inputs": [
+   "opportunities.created_at",
+   "opportunities.first_contacted_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SAL-03",
+  "role": "sales_head",
+  "department": null,
+  "name": "C1 to C2 progression",
+  "formula": "Opportunities with a completed C2 / opportunities with a completed C1 x 100 (same cohort).",
+  "inputs": [
+   "calls.kind",
+   "calls.status",
+   "calls.opportunity_id"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SAL-04",
+  "role": "sales_head",
+  "department": null,
+  "name": "C2 to proposal rate",
+  "formula": "Proposals sent / opportunities with a completed C2 x 100.",
+  "inputs": [
+   "proposals.sent_at",
+   "calls.kind",
+   "calls.status"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SAL-05",
+  "role": "sales_head",
+  "department": null,
+  "name": "Proposal win rate",
+  "formula": "Opportunities reaching payment / proposals sent, same cohort x 100.",
+  "inputs": [
+   "opportunities.won_at",
+   "proposals.sent_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SAL-06",
+  "role": "sales_head",
+  "department": null,
+  "name": "Revenue booked",
+  "formula": "Sum of signed contract value in the period (monthly fee x term + one-time fee).",
+  "inputs": [
+   "contracts.signed_on",
+   "contracts.monthly_fee",
+   "contracts.term_months",
+   "contracts.one_time_fee"
+  ],
+  "cadence": "month",
+  "unit": "inr",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SAL-07",
+  "role": "sales_head",
+  "department": null,
+  "name": "CRM completeness",
+  "formula": "Open opportunities with owner, next_action, expected value and follow_up_on / open x 100.",
+  "inputs": [
+   "opportunities.owner_id",
+   "opportunities.next_action",
+   "opportunities.expected_monthly_value",
+   "opportunities.follow_up_on"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SAL-08",
+  "role": "sales_exec",
+  "department": null,
+  "name": "Own pipeline movement",
+  "formula": "Own opportunities that moved stage in the week / own open opportunities x 100.",
+  "inputs": [
+   "opportunity_stage_history.changed_at",
+   "opportunities.owner_id"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOP-01",
+  "role": "sales_ops",
+  "department": null,
+  "name": "Lead assignment accuracy",
+  "formula": "Leads assigned within the routing SLA (settings, 2 working hours) and not reassigned for wrong owner / leads due x 100.",
+  "inputs": [
+   "opportunities.created_at",
+   "opportunities.owner_assigned_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOP-02",
+  "role": "sales_ops",
+  "department": null,
+  "name": "CRM completeness",
+  "formula": "Open leads with contact, source, owner, stage and next action / open leads x 100.",
+  "inputs": [
+   "opportunities.contact_email",
+   "opportunities.source",
+   "opportunities.owner_id",
+   "opportunities.next_action"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOP-03",
+  "role": "sales_ops",
+  "department": null,
+  "name": "Duplicate lead rate",
+  "formula": "Leads marked duplicate / new leads x 100.",
+  "inputs": [
+   "opportunities.duplicate_of",
+   "opportunities.created_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "SOP-04",
+  "role": "sales_ops",
+  "department": null,
+  "name": "Follow-up queue accuracy",
+  "formula": "Due follow-ups with an owner and date / follow-ups due x 100.",
+  "inputs": [
+   "opportunities.follow_up_on",
+   "opportunities.owner_id"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOP-05",
+  "role": "sales_ops",
+  "department": null,
+  "name": "Sales reporting timeliness",
+  "formula": "Sales Operations weekly summary on time / weeks x 100.",
+  "inputs": [
+   "department_summaries.is_late"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-01",
+  "role": "account_manager",
+  "department": null,
+  "name": "Call logging compliance",
+  "formula": "Calls with notes submitted by end of the call day / calls held x 100.",
+  "inputs": [
+   "calls.held_at",
+   "calls.notes_submitted_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-02",
+  "role": "account_manager",
+  "department": null,
+  "name": "C1 discovery completeness",
+  "formula": "Completed C1 calls with every required form field / C1 calls held x 100.",
+  "inputs": [
+   "calls.kind",
+   "calls.notes_complete"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-03",
+  "role": "account_manager",
+  "department": null,
+  "name": "C1 to C2 progression",
+  "formula": "Own opportunities with C2 scheduled or completed / own completed C1 x 100.",
+  "inputs": [
+   "calls.kind",
+   "calls.status",
+   "opportunities.account_manager_id"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-04",
+  "role": "account_manager",
+  "department": null,
+  "name": "Proposal coordination SLA",
+  "formula": "Proposal briefs sent to Team Leads within 2 working days of C2 / briefs due x 100.",
+  "inputs": [
+   "proposals.brief_sent_at",
+   "calls.held_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-05",
+  "role": "account_manager",
+  "department": null,
+  "name": "Proposal follow-up discipline",
+  "formula": "Open proposals with a future follow_up_due_on and a logged latest outcome / open proposals x 100.",
+  "inputs": [
+   "proposals.follow_up_due_on",
+   "proposals.last_follow_up_at",
+   "proposals.status"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-06",
+  "role": "account_manager",
+  "department": null,
+  "name": "Onboarding completeness",
+  "formula": "Onboarding items done or not applicable (with reason) / required items x 100.",
+  "inputs": [
+   "onboarding_items.status",
+   "onboarding_items.na_reason"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-07",
+  "role": "account_manager",
+  "department": null,
+  "name": "Client query response SLA",
+  "formula": "Client issues responded by due_at / due x 100.",
+  "inputs": [
+   "client_issues.responded_at",
+   "client_issues.due_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-08",
+  "role": "account_manager",
+  "department": null,
+  "name": "Client review completion",
+  "formula": "Account reviews held by next_review_on / reviews due x 100.",
+  "inputs": [
+   "brands.next_review_on",
+   "calls.kind",
+   "calls.held_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-09",
+  "role": "account_manager",
+  "department": null,
+  "name": "Invoices sent on time",
+  "formula": "Monthly invoices sent by the 5th / invoices due x 100.",
+  "inputs": [
+   "invoices.period_month",
+   "invoices.sent_on",
+   "invoices.kind"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AM-10",
+  "role": "account_manager",
+  "department": null,
+  "name": "SOW signed on time",
+  "formula": "SOWs signed within 3 days of payment / SOWs due x 100.",
+  "inputs": [
+   "sows.signed_on",
+   "opportunities.won_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TAL-01",
+  "role": "talent",
+  "department": null,
+  "name": "Requisition intake completeness",
+  "formula": "Open requisitions with role, skills, urgency, owner and approval / open x 100.",
+  "inputs": [
+   "requisitions.role_title",
+   "requisitions.skills",
+   "requisitions.urgency",
+   "requisitions.approved_by"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TAL-02",
+  "role": "talent",
+  "department": null,
+  "name": "Time to shortlist",
+  "formula": "Days from approval to first shortlist (median).",
+  "inputs": [
+   "requisitions.approved_at",
+   "requisitions.first_shortlist_on"
+  ],
+  "cadence": "cycle",
+  "unit": "days",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "TAL-03",
+  "role": "talent",
+  "department": null,
+  "name": "Shortlist quality",
+  "formula": "Candidates accepted for interview / candidates submitted x 100.",
+  "inputs": [
+   "candidates.stage"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TAL-04",
+  "role": "talent",
+  "department": null,
+  "name": "Interview coordination",
+  "formula": "Interviews scheduled by the agreed date / requested x 100.",
+  "inputs": [
+   "meetings.kind",
+   "meetings.starts_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TAL-05",
+  "role": "talent",
+  "department": null,
+  "name": "Offer acceptance",
+  "formula": "Offers accepted / offers issued x 100.",
+  "inputs": [
+   "candidates.offer_issued_on",
+   "candidates.offer_accepted"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TAL-06",
+  "role": "talent",
+  "department": null,
+  "name": "Joining completion",
+  "formula": "Joined / accepted offers x 100.",
+  "inputs": [
+   "candidates.offer_accepted",
+   "candidates.joined"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TL-01",
+  "role": "team_lead",
+  "department": null,
+  "name": "Department milestone delivery",
+  "formula": "Department milestones accepted on time / due x 100.",
+  "inputs": [
+   "milestones.due_on",
+   "milestones.accepted_at",
+   "projects.department_id"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TL-02",
+  "role": "team_lead",
+  "department": null,
+  "name": "Department task closure",
+  "formula": "Department tasks approved or closed by due_at / due x 100, effort-weighted.",
+  "inputs": [
+   "tasks.department_id",
+   "tasks.due_at",
+   "tasks.approved_at",
+   "tasks.closed_at",
+   "tasks.effort"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TL-03",
+  "role": "team_lead",
+  "department": null,
+  "name": "First-pass quality",
+  "formula": "First-round reviews approved / first-round reviews x 100.",
+  "inputs": [
+   "reviews.round",
+   "reviews.decision"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TL-04",
+  "role": "team_lead",
+  "department": null,
+  "name": "Department update completeness",
+  "formula": "Team daily updates on time / updates due (working days of people with daily_update_required) x 100.",
+  "inputs": [
+   "daily_updates.work_date",
+   "daily_updates.is_late",
+   "people.daily_update_required",
+   "people.working_days",
+   "holidays.day"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TL-05",
+  "role": "team_lead",
+  "department": null,
+  "name": "Blocker ownership",
+  "formula": "Open blockers with owner, impact, next action and review date / open blockers x 100.",
+  "inputs": [
+   "blockers.owner_id",
+   "blockers.impact",
+   "blockers.next_action",
+   "blockers.review_on"
+  ],
+  "cadence": "day",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TL-06",
+  "role": "team_lead",
+  "department": null,
+  "name": "Review turnaround",
+  "formula": "Submissions reviewed within the review SLA (settings, 1 working day) / submissions due x 100.",
+  "inputs": [
+   "reviews.submitted_at",
+   "reviews.decided_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TL-07",
+  "role": "team_lead",
+  "department": null,
+  "name": "Client and stakeholder feedback",
+  "formula": "Feedback threads and client issues for the department, open and closed (trend; not scored).",
+  "inputs": [
+   "threads.type",
+   "threads.department_id",
+   "client_issues.department_id"
+  ],
+  "cadence": "month",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOC-01",
+  "role": "team_lead",
+  "department": "social_media",
+  "name": "Content calendar adherence",
+  "formula": "Approved items published on the planned date / approved items due x 100.",
+  "inputs": [
+   "content_items.planned_publish_at",
+   "content_items.published_at",
+   "content_items.status"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOC-02",
+  "role": "team_lead",
+  "department": "social_media",
+  "name": "Content delivery",
+  "formula": "Items approved by their deadline (planned_publish_at minus 1 day) / items due x 100.",
+  "inputs": [
+   "content_items.status",
+   "content_items.planned_publish_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOC-03",
+  "role": "team_lead",
+  "department": "social_media",
+  "name": "First-pass creative approval",
+  "formula": "First-round content reviews approved / first-round reviews x 100.",
+  "inputs": [
+   "reviews.record_type",
+   "reviews.round",
+   "reviews.decision"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOC-04",
+  "role": "team_lead",
+  "department": "social_media",
+  "name": "Platform performance",
+  "formula": "Reach, engagement rate, saves, shares and clicks vs the brand's trailing 90-day baseline, per platform (never combined).",
+  "inputs": [
+   "social_metrics_daily.reach",
+   "social_metrics_daily.engagements",
+   "social_metrics_daily.saves",
+   "social_metrics_daily.shares",
+   "social_metrics_daily.link_clicks"
+  ],
+  "cadence": "month",
+  "unit": "ratio",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOC-05",
+  "role": "team_lead",
+  "department": "social_media",
+  "name": "Account reporting",
+  "formula": "Social client reports sent on time / due x 100.",
+  "inputs": [
+   "client_reports.sent_at",
+   "client_reports.due_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SOC-06",
+  "role": "team_lead",
+  "department": "social_media",
+  "name": "Publishing accuracy",
+  "formula": "Published items without a wrong copy, asset, tag or time / published x 100.",
+  "inputs": [
+   "content_items.publish_correct",
+   "content_items.published_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "ADS-01",
+  "role": "team_lead",
+  "department": "performance_ads",
+  "name": "Campaign launch adherence",
+  "formula": "Campaigns launched by planned_launch_on / campaigns scheduled x 100.",
+  "inputs": [
+   "ad_campaigns.planned_launch_on",
+   "ad_campaigns.launched_on"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "ADS-02",
+  "role": "team_lead",
+  "department": "performance_ads",
+  "name": "Budget pacing",
+  "formula": "Month-to-date spend / (monthly_budget x days elapsed / days in month). Shown with reason when outside 80-110%.",
+  "inputs": [
+   "ad_metrics_daily.spend",
+   "ad_accounts.monthly_budget"
+  ],
+  "cadence": "week",
+  "unit": "ratio",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "ADS-03",
+  "role": "team_lead",
+  "department": "performance_ads",
+  "name": "CPL",
+  "formula": "Spend / qualified leads (platform leads when the client CRM is not connected; marked as such).",
+  "inputs": [
+   "ad_metrics_daily.spend",
+   "ad_metrics_daily.qualified_leads",
+   "ad_metrics_daily.leads"
+  ],
+  "cadence": "week",
+  "unit": "inr",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "ADS-04",
+  "role": "team_lead",
+  "department": "performance_ads",
+  "name": "CPA",
+  "formula": "Spend / purchases or defined results.",
+  "inputs": [
+   "ad_metrics_daily.spend",
+   "ad_metrics_daily.purchases",
+   "ad_metrics_daily.results"
+  ],
+  "cadence": "week",
+  "unit": "inr",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "ADS-05",
+  "role": "team_lead",
+  "department": "performance_ads",
+  "name": "ROAS",
+  "formula": "Sum of attributed revenue / sum of spend, for sales-objective accounts with reliable revenue.",
+  "inputs": [
+   "ad_metrics_daily.revenue",
+   "ad_metrics_daily.spend",
+   "ad_accounts.objective"
+  ],
+  "cadence": "month",
+  "unit": "ratio",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "ADS-06",
+  "role": "team_lead",
+  "department": "performance_ads",
+  "name": "Tracking health",
+  "formula": "Priority campaigns whose latest check has pixel, CAPI and events ok / priority campaigns checked x 100.",
+  "inputs": [
+   "tracking_checks.pixel_ok",
+   "tracking_checks.capi_ok",
+   "tracking_checks.events_ok",
+   "ad_campaigns.priority"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "ADS-07",
+  "role": "team_lead",
+  "department": "performance_ads",
+  "name": "Optimisation evidence",
+  "formula": "Change-log entries with reason and result per active account per week.",
+  "inputs": [
+   "ad_change_log.reason",
+   "ad_change_log.result",
+   "ad_change_log.at"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SEO-01",
+  "role": "team_lead",
+  "department": "seo",
+  "name": "Technical issue closure",
+  "formula": "Priority issues agreed for the month and fixed / agreed x 100.",
+  "inputs": [
+   "seo_issues.priority",
+   "seo_issues.agreed_for_month",
+   "seo_issues.status",
+   "seo_issues.fixed_on"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SEO-02",
+  "role": "team_lead",
+  "department": "seo",
+  "name": "Organic clicks / sessions",
+  "formula": "Organic clicks and sessions vs baseline (same month last year where available, else trailing 3 months).",
+  "inputs": [
+   "seo_metrics_daily.clicks",
+   "seo_metrics_daily.organic_sessions"
+  ],
+  "cadence": "month",
+  "unit": "ratio",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SEO-03",
+  "role": "team_lead",
+  "department": "seo",
+  "name": "Organic conversions",
+  "formula": "Organic key events in the period.",
+  "inputs": [
+   "seo_metrics_daily.organic_conversions"
+  ],
+  "cadence": "month",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SEO-04",
+  "role": "team_lead",
+  "department": "seo",
+  "name": "Keyword visibility",
+  "formula": "Tracked keywords at or above target_position / tracked keywords x 100.",
+  "inputs": [
+   "seo_keywords.current_position",
+   "seo_keywords.target_position"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SEO-05",
+  "role": "team_lead",
+  "department": "seo",
+  "name": "SEO content delivery",
+  "formula": "SEO department content tasks closed by due_at / due x 100.",
+  "inputs": [
+   "tasks.department_id",
+   "tasks.due_at",
+   "tasks.closed_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "SEO-06",
+  "role": "team_lead",
+  "department": "seo",
+  "name": "SEO reporting",
+  "formula": "SEO client reports sent on time with summary / due x 100.",
+  "inputs": [
+   "client_reports.service_code",
+   "client_reports.sent_at",
+   "client_reports.summary"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "INF-01",
+  "role": "team_lead",
+  "department": "influencer",
+  "name": "Creator shortlist acceptance",
+  "formula": "Creators accepted by the client / creators submitted x 100.",
+  "inputs": [
+   "campaign_creators.status"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "INF-02",
+  "role": "team_lead",
+  "department": "influencer",
+  "name": "Outreach response rate",
+  "formula": "Creators who responded / creators contacted x 100.",
+  "inputs": [
+   "creator_outreach.responded"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "INF-03",
+  "role": "team_lead",
+  "department": "influencer",
+  "name": "Deliverable on-time rate",
+  "formula": "Content received by due_on / due x 100.",
+  "inputs": [
+   "campaign_creators.due_on",
+   "campaign_creators.received_on"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "INF-04",
+  "role": "team_lead",
+  "department": "influencer",
+  "name": "Content compliance",
+  "formula": "Live content with disclosure and approval / content reviewed x 100.",
+  "inputs": [
+   "campaign_creators.disclosure_ok",
+   "campaign_creators.approved"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "INF-05",
+  "role": "team_lead",
+  "department": "influencer",
+  "name": "Campaign outcome",
+  "formula": "Reach, engagements, clicks and leads vs the campaign objective.",
+  "inputs": [
+   "campaign_creators.reach",
+   "campaign_creators.engagements",
+   "campaign_creators.clicks",
+   "campaign_creators.leads",
+   "influencer_campaigns.objective"
+  ],
+  "cadence": "cycle",
+  "unit": "count",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "INF-06",
+  "role": "team_lead",
+  "department": "influencer",
+  "name": "Rights and usage completeness",
+  "formula": "Assets with usage_rights_until and rights_doc_url / assets needing rights x 100.",
+  "inputs": [
+   "campaign_creators.usage_rights_until",
+   "campaign_creators.rights_doc_url"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "STU-01",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Shoot schedule adherence",
+  "formula": "Shoots delivered past the shoot stage on shoot_date / shoots scheduled x 100.",
+  "inputs": [
+   "studio_items.type",
+   "studio_items.shoot_date",
+   "studio_items.stage"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "STU-02",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Production brief readiness",
+  "formula": "Shoots with brief_ready_at before shoot_date / shoots due x 100.",
+  "inputs": [
+   "studio_items.brief_ready_at",
+   "studio_items.shoot_date"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "STU-03",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Asset delivery turnaround",
+  "formula": "Median days from shoot_date to delivered_on.",
+  "inputs": [
+   "studio_items.shoot_date",
+   "studio_items.delivered_on"
+  ],
+  "cadence": "cycle",
+  "unit": "days",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "STU-04",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "First-pass asset approval",
+  "formula": "First-round studio reviews approved / first-round reviews x 100.",
+  "inputs": [
+   "reviews.record_type",
+   "reviews.round",
+   "reviews.decision"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "STU-05",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "Re-shoot / rework rate",
+  "formula": "Items with rework from internal error / items delivered x 100.",
+  "inputs": [
+   "studio_items.rework",
+   "studio_items.delivered_on"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "STU-06",
+  "role": "team_lead",
+  "department": "studio",
+  "name": "File handover completeness",
+  "formula": "Delivered items with handover_ok and asset_url / delivered x 100.",
+  "inputs": [
+   "studio_items.handover_ok",
+   "studio_items.asset_url"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AI-01",
+  "role": "team_lead",
+  "department": "ai",
+  "name": "Milestone acceptance",
+  "formula": "AI milestones accepted / due x 100.",
+  "inputs": [
+   "milestones.status",
+   "milestones.due_on",
+   "projects.department_id"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AI-02",
+  "role": "team_lead",
+  "department": "ai",
+  "name": "Feature acceptance rate",
+  "formula": "AI department tasks approved first time / submitted for review x 100.",
+  "inputs": [
+   "tasks.first_pass",
+   "tasks.department_id"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AI-03",
+  "role": "team_lead",
+  "department": "ai",
+  "name": "Evaluation quality",
+  "formula": "Latest evaluation value vs target per metric.",
+  "inputs": [
+   "evaluations.metric",
+   "evaluations.value",
+   "evaluations.target"
+  ],
+  "cadence": "month",
+  "unit": "ratio",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AI-04",
+  "role": "team_lead",
+  "department": "ai",
+  "name": "Critical defect trend",
+  "formula": "Open critical and high defects by age.",
+  "inputs": [
+   "defects.severity",
+   "defects.status",
+   "defects.reported_on"
+  ],
+  "cadence": "week",
+  "unit": "count",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "AI-05",
+  "role": "team_lead",
+  "department": "ai",
+  "name": "Deployment reliability",
+  "formula": "Releases without rollback or incident / releases x 100.",
+  "inputs": [
+   "releases.rolled_back",
+   "releases.caused_incident"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "AI-06",
+  "role": "team_lead",
+  "department": "ai",
+  "name": "Documentation completeness",
+  "formula": "Projects with docs_complete at milestone / projects due x 100.",
+  "inputs": [
+   "projects.docs_complete"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TEC-01",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "Sprint / milestone completion",
+  "formula": "Accepted planned work items / planned items due x 100.",
+  "inputs": [
+   "milestones.status",
+   "tasks.status",
+   "tasks.department_id"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TEC-02",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "Defect resolution SLA",
+  "formula": "Priority defects resolved by due_on / due x 100.",
+  "inputs": [
+   "defects.due_on",
+   "defects.resolved_on",
+   "defects.severity"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TEC-03",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "Release success",
+  "formula": "Releases without rollback or critical incident / releases x 100.",
+  "inputs": [
+   "releases.rolled_back",
+   "releases.caused_incident"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "TEC-04",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "Production incidents",
+  "formula": "Incidents by severity with median time to restore.",
+  "inputs": [
+   "incidents.severity",
+   "incidents.started_at",
+   "incidents.restored_at"
+  ],
+  "cadence": "month",
+  "unit": "count",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "TEC-05",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "Change failure rate",
+  "formula": "Releases causing rollback or incident / releases x 100.",
+  "inputs": [
+   "releases.rolled_back",
+   "releases.caused_incident"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "down",
+  "note": ""
+ },
+ {
+  "code": "TEC-06",
+  "role": "team_lead",
+  "department": "tech",
+  "name": "Technical documentation",
+  "formula": "Projects with docs_complete / projects requiring docs x 100.",
+  "inputs": [
+   "projects.docs_complete"
+  ],
+  "cadence": "cycle",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "EMP-01",
+  "role": "employee",
+  "department": null,
+  "name": "Assigned work closure",
+  "formula": "Own tasks approved or closed by due_at / own tasks due x 100, effort-weighted.",
+  "inputs": [
+   "tasks.assignee_id",
+   "tasks.due_at",
+   "tasks.closed_at",
+   "tasks.approved_at",
+   "tasks.effort"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "EMP-02",
+  "role": "employee",
+  "department": null,
+  "name": "Delivery timeliness",
+  "formula": "Own tasks submitted by due_at / due x 100.",
+  "inputs": [
+   "tasks.submitted_at",
+   "tasks.due_at"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "EMP-03",
+  "role": "employee",
+  "department": null,
+  "name": "Work quality",
+  "formula": "First-pass rate on own reviewed work, plus average reviewer score where given.",
+  "inputs": [
+   "tasks.first_pass",
+   "reviews.score"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "EMP-04",
+  "role": "employee",
+  "department": null,
+  "name": "Update completeness",
+  "formula": "Daily updates submitted by the cut-off / working days due x 100.",
+  "inputs": [
+   "daily_updates.work_date",
+   "daily_updates.is_late",
+   "people.working_days",
+   "holidays.day"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "EMP-05",
+  "role": "employee",
+  "department": null,
+  "name": "Ownership and handoff",
+  "formula": "Handoffs and closed tasks with notes, links and next action / due x 100.",
+  "inputs": [
+   "handoffs.notes_complete",
+   "tasks.deliverable_url"
+  ],
+  "cadence": "month",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ },
+ {
+  "code": "EMP-06",
+  "role": "employee",
+  "department": null,
+  "name": "Remark response",
+  "formula": "Remarks assigned to the person answered or done before due_at / remarks assigned x 100.",
+  "inputs": [
+   "threads.assignee_id",
+   "threads.due_at",
+   "threads.status",
+   "thread_messages.created_at"
+  ],
+  "cadence": "week",
+  "unit": "pct",
+  "direction": "up",
+  "note": ""
+ }
+]

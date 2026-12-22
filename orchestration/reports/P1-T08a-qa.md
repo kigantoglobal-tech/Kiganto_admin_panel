@@ -430,3 +430,280 @@ Result: **pass**.
 One defect (1), in `deeplink.ts`: the parser throws on malformed href strings, against its documented "never throws" contract and the "reject bad input" criterion. The fix is a small, local change. Everything else, the format and nav helpers included, met its criterion under my own probes, and lint, format, typecheck and unit tests are green.
 
 FAIL
+
+---
+
+# Round 2
+
+Tester: qa-tester (independent). Date: 2026-12-22. Commit under test: `a2edf06` ("P1-T08a round 2: deep-link parser never throws; compact and wording fixes"). `HEAD` = `a2edf064fcfd106089bc4b3b1a5b067c6bd451c1`.
+
+Input: the coordinator's round 2 list and the "round 2" section of `orchestration/reports/P1-T08a-build.md`. It covers four changes:
+
+- (1) Defect 1 fixed;
+- (2) compact money picks the unit after rounding (my O-1);
+- (3) Billing icon `Receipt`, plus a test against deprecated icons (my O-2);
+- (4) relative time in full words, per the architect's decision (my O-5).
+
+I did not trust the report: every item below was re-run or re-probed by me.
+
+## R2-1. What changed
+
+```
+$ git diff --name-only 16aba06 1f46697 -- web/src/lib/{format,deeplink,nav}{,.test}.ts | wc -l
+0                      (the six files were untouched by the merge and plan commits in between)
+
+$ git log --format='%h %p %s' 16aba06..a2edf06
+a2edf06 1f46697 P1-T08a round 2: deep-link parser never throws; compact and wording fixes
+1f46697 c2da922 Plan: correct the P1-T02 working-hours example; P1-T05 audit scope
+c2da922 16aba06 1c3b0ca Merge p0-setup into p1-foundation; P1-T01 security follow-ups
+...
+
+$ git diff --name-only 1f46697 a2edf06
+orchestration/reports/P1-T08a-build.md
+orchestration/reports/P1-T08a-qa.md
+web/src/lib/deeplink.test.ts
+web/src/lib/deeplink.ts
+web/src/lib/format.test.ts
+web/src/lib/format.ts
+web/src/lib/nav.test.ts
+web/src/lib/nav.ts
+
+$ git diff --stat 16aba06 a2edf06 -- <six files> orchestration/reports/P1-T08a-build.md
+ orchestration/reports/P1-T08a-build.md | 167 +++++++++++++++++++++++++++++++++
+ web/src/lib/deeplink.test.ts           |  12 +++
+ web/src/lib/deeplink.ts                |  15 ++-
+ web/src/lib/format.test.ts             |  61 ++++++++++--
+ web/src/lib/format.ts                  |  31 +++---
+ web/src/lib/nav.test.ts                |  70 ++++++++++++--
+ web/src/lib/nav.ts                     |   9 +-
+```
+
+The round 2 commit changes only the six task files and the two P1-T08a reports. The QA report is my round 1 text, committed by the coordinator: `git diff --exit-code a2edf06 -- orchestration/reports/P1-T08a-qa.md` exited 0 before I appended this section.
+
+Source changes, read in the diff:
+
+- **`deeplink.ts`.** `toParams` now wraps `new URL(input, BASE)` in `try/catch` and returns empty `URLSearchParams` on failure. The JSDoc says "Never throws".
+- **`format.ts`, compact money.** `formatRupeesCompact` keeps the whole-rupee form only while `divRound(abs, 100) * 100 < 1 lakh`. It switches to crore once the hundredths of a lakh round to 100 L or more. The old `abs >= CRORE_PAISE ||` test is gone; it is implied, since every amount of ₹1 crore or more rounds to at least 100 L.
+- **`format.ts`, relative time.** `formatRelative` now writes "N minute(s) / hour(s) / day(s)".
+- **`nav.ts`.** `ReceiptIndianRupee` becomes `Receipt`; that is the only nav change.
+
+Environment check: the build report says another process briefly re-linked `web/node_modules`. I confirmed the links point back into this worktree and the versions are the expected ones:
+
+```
+$ readlink -f web/node_modules/lucide-react
+/c/Users/ADMIN/Downloads/admin_panel-p1/web/node_modules/.pnpm/lucide-react@1.94.0_@types+react@19.3.4_react@19.3.1/node_modules/lucide-react
+$ grep '"version"' web/node_modules/lucide-react/package.json
+  "version": "1.94.0",
+```
+
+## R2-2. Checks (real output)
+
+```
+$ pnpm -C web lint
+$ eslint
+lint exit: 0
+
+$ pnpm -C web format:check
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+format:check exit: 0
+
+$ pnpm -C web typecheck
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+typecheck exit: 0
+
+$ pnpm -C web test
+$ vitest run
+ RUN  v5.1.2 C:/Users/ADMIN/Downloads/admin_panel-p1/web
+ Test Files  14 passed (14)
+      Tests  232 passed (232)
+   Start at  18:59:00
+   Duration  28.16s (environment 56%, setup 32%, import 8%, tests 3%, transform 1%)
+test exit: 0
+
+$ pnpm -C web exec vitest run src/lib/format.test.ts src/lib/deeplink.test.ts src/lib/nav.test.ts --reporter=verbose
+ Test Files  3 passed (3)
+      Tests  87 passed (87)
+task tests exit: 0
+format: 28   deeplink: 18   nav: 41      (counted from the ✓ lines per file)
+```
+
+The full run has 14 files because other agents' untracked test files are in the worktree. Judged on this task's files alone: 87 of 87 pass (format 28, deeplink 18, nav 41), as the build report says.
+
+`supabase test db` and `python spec/spec.py` were not run, for the same reasons as round 1. No database, spec or generated path changed.
+
+No floats, and IST only (re-run on the new `format.ts`):
+
+```
+$ grep -n "parseFloat\|\* 100\|/ 100" web/src/lib/format.ts
+grep exit: 1          (no match)
+$ grep -n "toFixed\|Math.round\|toLocaleString\|getHours\|getDate()\|getDay()\|getMonth()\|getFullYear()\|Date.parse\|timeZone:" web/src/lib/format.ts
+216:/** Reads an {@link Instant} without `Date.parse`, so a string without a zone is never taken as local time. */
+256:  timeZone: IST_TIME_ZONE,
+```
+
+## R2-3. My probes
+
+I wrote three new scratch files under `web/src/lib/__qa__/`, ran them, and deleted the folder:
+
+```
+$ pnpm -C web exec vitest run src/lib/__qa__ --silent=false --reporter=verbose
+ ✓ qa-r2-deeplink > round 1 Defect 1 inputs and more malformed hrefs open nothing
+ ✓ qa-r2-deeplink > fuzz: 20,000 random strings with link-like prefixes never throw
+ ✓ qa-r2-deeplink > valid links and round 1 rejection rules are unchanged
+ ✓ qa-r2-deeplink > builders still throw on bad hrefs and ids, and round-trip
+ ✓ qa-r2-nav > roles, routes, uniqueness, labels, icons
+ ✓ qa-r2-nav > sidebars unchanged from round 1 (printed)
+ ✓ qa-r2-format > round 1 money probes still hold
+ ✓ qa-r2-format > lakh and crore boundaries, named values
+ ✓ qa-r2-format > sweeps every paisa around 1 lakh and around 1 crore: no ₹1,00,000, no 100L, monotone, sign-symmetric
+ ✓ qa-r2-format > compact unit transitions, printed
+ ✓ qa-r2-format > relative boundaries in full words
+ ✓ qa-r2-format > IST boundary and fixed-offset oracle still hold
+ Test Files  3 passed (3)
+      Tests  12 passed (12)
+
+$ rm -rf web/src/lib/__qa__ && ls web/src/lib
+deeplink.test.ts  deeplink.ts  format.test.ts  format.ts  nav.test.ts  nav.ts  supabase  utils.ts
+```
+
+`supabase/` and `utils.ts` are not mine (P1-T06a and earlier work). Nothing of mine is left under `web/src`.
+
+### Defect 1 re-test: the parser never throws
+
+My five round 1 inputs, and 16 more malformed hrefs, all return `{"overlay":null,"tab":null}`:
+
+```
+"//[", "https://", "http://[::1",
+"//exa mple.com/?thread=8f2c…", "http://exa mple.com/?thread=8f2c…"      -> {"overlay":null,"tab":null}
+"http://", "HTTPS://", "http://:80", "http://a:b:c/", "http://[zz]/?thread=…",
+"https://exa%20mple.com/?thread=…", "//", "///", "//[::1/?thread=…",
+"http://a b/?alert=…", "http://\u0000/", "http://xn--/", "/%", "/%zz", "?%"  -> {"overlay":null,"tab":null}
+```
+
+One more input, an http URL with a 300-character host label, is valid to the WHATWG parser, so it opens its thread as expected.
+
+**Fuzz.** I generated 20,000 seeded random strings. Each starts with a link-like prefix (`""`, `/`, `//`, `http://`, `https://`, `?thread=`, …) followed by up to 24 characters drawn from `/:?#&=[]@%. \ \t \n`, NUL, `é`, letters and digits; a quarter of them end with a UUID.
+
+```
+QA fuzz => {"threw":0,"examples":[]}
+```
+
+The round 1 parser rules are unchanged:
+
+- upper-case UUIDs are lower-cased;
+- `msg` is kept;
+- an absolute alert link works;
+- thread plus alert opens nothing;
+- a repeated thread opens nothing;
+- `../../x`, `javascript:` and bad tabs are rejected;
+- object and `URLSearchParams` inputs work.
+
+The builders still throw `TypeError` on bad hrefs, now including `"https://"` and `"http://[::1"`, and on bad ids and tabs. The builder round-trip still holds:
+
+```
+"/sales/OPP-7?q=a+b&thread=8f2c…&msg=0b1c…&tab=ads#c2"
+```
+
+**Defect 1: fixed.**
+
+### Compact money: lakh and crore boundaries
+
+Named values:
+
+```
+QA compact named values => {"49":"₹0","9999900":"₹99,999","9999949":"₹99,999","9999950":"₹1L","9999999":"₹1L",
+ "10000000":"₹1L","10000499":"₹1L","10000500":"₹1L","10049999":"₹1L","10050000":"₹1.01L","12500000":"₹1.25L",
+ "12550000":"₹1.26L","999949999":"₹99.99L","999950000":"₹1Cr","999999999":"₹1Cr","1000000000":"₹1Cr",
+ "1004999999":"₹1Cr","1005000000":"₹1.01Cr","2500000000":"₹2.5Cr","-9999949":"-₹99,999","-9999950":"-₹1L",
+ "-999949999":"-₹99.99L","-999950000":"-₹1Cr","-49":"₹0","-50":"-₹1"}
+QA compact unit transitions => ["9999949:₹99,999 -> 9999950:₹1L", "999949999:₹99.99L -> 999950000:₹1Cr"]
+```
+
+The first entry the probe logged was an artefact of its own start-up and is left out above.
+
+The unit now changes at exactly the rounding points: ₹99,999.50 gives ₹1L, and ₹99,99,500 gives ₹1Cr.
+
+Exhaustive sweep, every paisa in three ranges: 9,980,000 to 10,020,000; 999,800,000 to 1,000,200,000; and 0 to 200,000. That is 640,003 values. For each one I checked four things:
+
+- the output is never "₹1,00,000", "₹100…L" or "₹0.xL/Cr";
+- the value shown, read back exactly with bigint, never decreases;
+- `compact(-p)` is `"-" + compact(p)`, or "₹0" when `compact(p)` is "₹0".
+
+```
+QA compact sweep checked => 640003
+QA compact sweep problems => {"bad":0,"samples":[]}
+```
+
+O-1 from round 1 is resolved.
+
+### Relative time in full words
+
+```
+QA relative rows => {"0":"just now","-59999":"just now","-60000":"1 minute ago","-119999":"1 minute ago",
+ "-120000":"2 minutes ago","-3599999":"59 minutes ago","-3600000":"1 hour ago","-7199999":"1 hour ago",
+ "-7200000":"2 hours ago","-86399999":"23 hours ago","-86400000":"1 day ago","-172799999":"1 day ago",
+ "-172800000":"2 days ago","-604799999":"6 days ago","-604800000":"Sun 3 Jan","1":"in under a minute",
+ "59999":"in under a minute","60000":"in 1 minute","120000":"in 2 minutes","3600000":"in 1 hour",
+ "7200000":"in 2 hours","86400000":"in 1 day","172800000":"in 2 days","604799999":"in 6 days",
+ "604800000":"Sun 17 Jan","-34560000000":"Sat 6 Dec 2025"}
+QA relative wording sweep problems => 0
+```
+
+The sweep covers 1 minute to 7 days in steps of 61.001 s, in both directions. Every output matches `^(in )?N (minute|hour|day)s?( ago)?$`. The "s" appears exactly when N ≠ 1, and there is no "min", "h" or "hr". Missing values still show "—" or the caller's label. O-5 from round 1 is resolved.
+
+### Icons
+
+I read the installed `lucide-react/dist/lucide-react.d.ts` myself, taking the JSDoc block directly above each `declare const X: LucideIcon;`. This is independent of the builder's regex:
+
+```
+QA deprecated icons in installed lucide (independent parse) => {"count":19,"names":["BadgeCent","BadgeEuro",
+ "BadgeIndianRupee","BadgeJapaneseYen","BadgePoundSterling","BadgeRussianRuble","BadgeSwissFranc",
+ "BadgeTurkishLira","CircleEuro","CirclePoundSterling","ReceiptCent","ReceiptEuro","ReceiptIndianRupee",
+ "ReceiptJapaneseYen","ReceiptPoundSterling","ReceiptRussianRuble","ReceiptSwissFranc","ReceiptTurkishLira","SwissFranc"]}
+QA nav icon status => {"ArrowLeftRight":"ok", … ,"Receipt":"ok", … ,"Users":"ok"}   (all 33 "ok": exported with matching displayName, not deprecated)
+QA billing link => {"id":"billing","label":"Billing","href":"/billing","icon":"Receipt"}
+```
+
+My count of 19 matches the builder's. `ReceiptIndianRupee` no longer appears in `nav.ts` (`grep` exit 1). O-2 from round 1 is resolved.
+
+### Unchanged areas re-checked
+
+- **Money.** The round 1 named values still hold, including ±1 paisa, 99 paise, ₹1,00,00,000, ±2^53−1 and 10^20 paise. Floats, NaN, Infinity and strings still throw `RangeError`. Missing values show "—".
+- **Round-trips.** 6,001 small values and ±3,000 values near 2^53−1, through text: 0 failures.
+- **Grouping.** Equal to `Intl` en-IN for lengths 1 to 30.
+- **IST.** The boundary values still hold: "Thu 31 Dec, 11:59 pm" and "Fri 1 Jan 2027, 12:00 am IST". The fixed +05:30 oracle over 93,480 instants (2026 to 2028) found 0 mismatches. The time-parsing and IST code did not change in round 2.
+- **Nav.** All 14 `spec/schema.json` roles still have lists, every href is a FILE_STRUCTURE route, there are no duplicates for any department, and the labels are sentence case without emoji. The 14 printed sidebars are byte-identical to round 1 (`diff` of the two runs' output: no differences).
+
+## R2-4. Acceptance criteria
+
+| Criterion | Result | Evidence |
+|---|---|---|
+| Paise round-trips without floats | Pass | R2-2 grep; R2-3 round-trips, 0 failures |
+| Indian grouping | Pass | R2-3, `Intl` en-IN equality; compact boundaries consistent |
+| IST across UTC midnight | Pass | R2-3 boundary values and oracle; the IST code is unchanged since round 1 §4.3 |
+| Missing values never shown as 0 | Pass | R2-3 (money, times, relative) |
+| Deep links round-trip and reject bad input | Pass | Defect 1 fixed: 21 malformed hrefs and 20,000 fuzzed strings, none throw; round-trip and rejection rules unchanged |
+| Every role has a nav list | Pass | R2-3 nav |
+
+## R2-5. Defects
+
+None open. Defect 1 from round 1 is fixed and verified.
+
+Round 1 observations still standing; none blocks a pass:
+
+- **O-3.** The builders accept absolute URLs on any host; callers must pass trusted hrefs.
+- **O-4.** An unknown role gives an empty sidebar; P1-T08 should send it to `/no-access`.
+- **O-6.** The tests run in jsdom although they need only Node.
+- **O-7.** `/updates` is read from FILE_STRUCTURE.md's `updates/weekly/`.
+
+O-1, O-2 and O-5 are resolved in round 2.
+
+## R2-6. Verdict
+
+Round 2 changes only the six task files and the P1-T08a reports. Lint, format:check and typecheck exit 0. Unit tests pass: 232 of 232 overall, and 87 of 87 for this task's files. Defect 1 is fixed, and the compact, icon and wording changes behave as described under my own probes.
+
+PASS

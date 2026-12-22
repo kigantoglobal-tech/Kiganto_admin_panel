@@ -1,7 +1,10 @@
 // @vitest-environment node
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { handleAuthCallback } from "./callback";
+import { AUTH_HOOK_REFUSAL } from "./routes";
 import { createClient } from "./server";
 
 vi.mock("./server", () => ({ createClient: vi.fn() }));
@@ -62,6 +65,55 @@ describe("handleAuthCallback", () => {
     const location = response.headers.get("location") ?? "";
     expect(location).toBe(`/login?error=provider`);
     expect(location).not.toContain("Call");
+  });
+
+  it("reports the sign-in hook's refusal as not_allowed, without its text", async () => {
+    configure();
+    const query = new URLSearchParams({
+      error: "access_denied",
+      error_description: AUTH_HOOK_REFUSAL,
+      next: "/brands?thread=42",
+    });
+    const response = await callback(`?${query}`);
+    const location = response.headers.get("location") ?? "";
+    expect(location).toBe(
+      `/login?next=%2Fbrands%3Fthread%3D42&error=not_allowed`,
+    );
+    expect(location).not.toContain("HR");
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("reports a banned (exited) account as not_allowed", async () => {
+    configure();
+    const response = await callback(
+      "?error=access_denied&error_code=user_banned&error_description=User+is+banned",
+    );
+    expect(response.headers.get("location")).toBe(`/login?error=not_allowed`);
+  });
+
+  it.each([
+    ["a cancelled Google consent", "?error=access_denied"],
+    [
+      "a description that only looks like the refusal",
+      `?error=access_denied&error_description=${encodeURIComponent(`${AUTH_HOOK_REFUSAL} Call 000`)}`,
+    ],
+    ["another error code", "?error=server_error&error_code=unexpected_failure"],
+  ])("keeps %s as a provider error", async (_label, query) => {
+    configure();
+    const response = await callback(query);
+    expect(response.headers.get("location")).toBe(`/login?error=provider`);
+  });
+
+  it("matches the refusal text in the auth hook migration", () => {
+    // The hook (SQL) and this file must say the same words, or a refusal
+    // would show the generic provider message instead of not_allowed.
+    const dir = join(process.cwd(), "..", "supabase", "migrations");
+    const file = readdirSync(dir).find((name) =>
+      name.endsWith("_13_auth_hook.sql"),
+    );
+    expect(file).toBeDefined();
+    const sql = readFileSync(join(dir, file ?? ""), "utf8");
+    expect(sql).toContain(`'message', '${AUTH_HOOK_REFUSAL}'`);
   });
 
   it("reports missing Supabase settings", async () => {

@@ -12,6 +12,10 @@ export function loginErrorMessage(
       return "Sign-in did not finish. The sign-in link may have expired. Try again.";
     case "provider":
       return "Google did not complete the sign-in. Use your company Google account, then try again.";
+    case "not_allowed":
+      // One text for every refusal (wrong domain, not set up, left the
+      // company), so the page does not reveal which it was.
+      return "This account cannot sign in to Kiganto OS. Use your company Google account. If you have just joined, or think this is a mistake, ask HR to check your access.";
     case "unknown":
       return "Sign-in did not work. Try again.";
   }

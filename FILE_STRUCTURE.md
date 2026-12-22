@@ -12,7 +12,8 @@ admin_panel/                          ← repository root (git init in P0-T02)
 ├── FILE_STRUCTURE.md                 this file
 ├── BUILD_PLAN.md                     phases, tasks, acceptance criteria, file lists
 ├── LOG.md                            append-only build log (one entry per task round)
-├── .gitignore                        .env* (except .env.example), node_modules, .next, supabase/.temp, coverage
+├── .gitignore                        .env* (except .env.example), node_modules, .next, supabase/.temp, snippets, key files, coverage
+├── .gitattributes                    LF line endings in every clone (Windows too)
 ├── .claude/
 │   ├── settings.json                 tool permissions for this repo (deny .env reads, deny prod pushes)
 │   ├── agents/                       7 agent definitions (architect … security-reviewer)
@@ -90,11 +91,12 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │       └── kpis/<code>.test.sql              one per active KPI: known seed → known value
 │
 └── web/                              Next.js app (Vercel root directory = web)
-    ├── package.json  pnpm-lock.yaml  next.config.ts  tsconfig.json  postcss.config.mjs
+    ├── package.json  pnpm-lock.yaml  pnpm-workspace.yaml  next.config.ts  tsconfig.json  eslint.config.mjs
+    │                                 (no PostCSS config: Tailwind 4 runs through the Turbopack loader in next.config.ts)
     ├── components.json               shadcn config
     ├── middleware.ts                 refresh Supabase session; redirect signed-out to /login
     ├── .env.example                  names only, no values
-    ├── vitest.config.ts  playwright.config.ts
+    ├── vitest.config.mts  vitest.setup.ts  playwright.config.ts  .prettierrc.json  AGENTS.md (Next.js notes for agents)
     ├── public/
     │   ├── manifest.webmanifest  sw.js  icons/
     ├── e2e/                          Playwright specs (one per flow + N1-N14)
@@ -147,7 +149,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 | `docs/` (hand-written) | Builders read, never write. Only the architect agent edits them, and only when a task says so or an answer in QUESTIONS.md changes the design. Each such change gets a LOG.md entry. |
 | `supabase/migrations/` | Append-only. Never edit or delete a migration that has been merged. File names come from `supabase migration new <name>`. Each file is one concern, re-runnable on a fresh database (`supabase db reset`). There is **no `drop table`, `truncate` or `delete from`** on business tables. Destructive changes need an architect decision recorded in LOG.md. |
 | `supabase/migrations/*_rls_*` | Every new table gets `enable row level security` and explicit select, insert and update policies in the same task. There are no delete policies. Policies call the `can_see_*` helpers and never use `auth.jwt() -> 'user_metadata'`. |
-| `supabase/seed.sql` | Fictional data only: names like "Asha Test" and brands like "Demo Foods". Never real client names, numbers, emails or phone numbers. Never loaded in production (`deploy-prod.yml` uses `--no-seed`). |
+| `supabase/seed.sql` | Fictional data only: names like "Asha Test" and brands like "Demo Foods". Never real client names, numbers, emails or phone numbers. Never loaded in production: production loads only `supabase/seed/reference.sql` with `psql -f`, never `db push --include-seed` or `db reset`, and `seed.sql` refuses to run where `app.environment` is `production` (P1-T23, P5-T06). |
 | `supabase/functions/` | Secrets come from `Deno.env` or Vault and are never hard-coded. Every function checks the shared secret header or the user JWT first. Every external call has a timeout (15 s), retry with backoff and a `sync_runs` record. Tests use fixtures; `LIVE_CALLS=1` is only set in staging and production. |
 | `supabase/functions/_shared/fixtures/` | Recorded responses with ids, names and money values replaced by fakes. Reviewed by the security-reviewer before merge. |
 | `supabase/tests/` | Written by the qa-tester. A builder may add tests but never weaken or delete one. A failing test is fixed in the code, not in the test, unless the architect records that the test was wrong. |

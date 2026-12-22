@@ -76,3 +76,105 @@ e2e exit: 0
 - `pnpm-workspace.yaml` from the template keeps build scripts off for `sharp` and `unrs-resolver` (`allowBuilds: false`); the build and lint do not need them.
 - `next.config.ts` from the template enables `cacheComponents` and `partialPrefetching` (Next 16.5 defaults); kept.
 - Nothing outside `web/` was needed.
+
+---
+
+# P0-T04 build report, round 2
+
+## Changed files
+
+- `web/.env.example`, `web/README.md`: the prose no longer names the key literally ("the secret service role key"), so `.claude/commands/verify.md` step 5 (`git grep -nE "service_role|SUPABASE_SERVICE_ROLE" -- web`) returns nothing (QA defect 1).
+- Root `.gitattributes` (`* text=auto eol=lf`), added by the architect outside `web/**` (LOG.md): every clone gets LF, so `format:check` passes on Windows clones with `core.autocrlf=true` (QA defect 2).
+- This report: dependency reasons completed (QA defect 3).
+
+## Dependency reasons not listed in round 1 (G-18)
+
+All six come from the two generators named in the task (`create-next-app`, `shadcn init`); none was added by hand.
+
+| Package | From | Why it stays |
+|---|---|---|
+| `@tailwindcss/turbopack` | create-next-app 16.5 | Tailwind 4's loader for Turbopack; replaces a PostCSS config |
+| `shadcn` | shadcn init | Its `shadcn/tailwind.css` is imported by `globals.css`; also the CLI for adding components |
+| `@base-ui/react` | shadcn init (base-nova preset) | The headless primitives under the generated components |
+| `class-variance-authority` | shadcn init | Variant classes in generated components (`button.tsx`) |
+| `tw-animate-css` | shadcn init | Animations imported by `globals.css` |
+| `cn` | shadcn init | Class merging used by `src/lib/utils.ts` (replaces `clsx` + `tailwind-merge`) |
+
+## Commands run and real output
+
+```
+$ git grep -nE "service_role|SUPABASE_SERVICE_ROLE" -- web
+nothing (passes)
+```
+The round 2 build did not paste the other checks (QA round 2 defect 1); they are in the round 3 section below.
+
+---
+
+# P0-T04 build report, round 3
+
+QA round 2: FAIL on one Low defect in this report: the round 2 section gave no evidence for lint, format check, typecheck, unit tests and build, and lacked the acceptance and TODO sections. No code or config changed in round 3; only this report.
+
+## Changed files
+
+- `orchestration/reports/P0-T04-build.md` (this section; the round 2 sentence that pointed to missing output is corrected above)
+
+## Commands run and real output
+
+Run by the architect on branch `p0-setup` at 7ddc8ad (web/ unchanged since e9a38af). Output trimmed to the last lines of each command; exit codes are real.
+
+```
+$ pnpm -C web lint
+exit 0
+$ eslint
+$ pnpm -C web format:check
+exit 0
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+$ pnpm -C web typecheck
+exit 0
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+$ pnpm -C web test
+exit 0
+$ vitest run
+ RUN  v5.1.2 C:/Users/ADMIN/Downloads/admin_panel/web
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  18:40:41
+   Duration  7.20s (environment 74%, setup 22%, tests 2%, import 1%, transform 1%)
+$ pnpm -C web build
+exit 0
+✓ Generating static pages using 3 workers (4/4) in 557ms
+  Finalizing page optimization ...
+Route (app)
+┌ ○ /
+└ ○ /_not-found
+○  (Static)  prerendered as static content
+$ git grep -nE "service_role|SUPABASE_SERVICE_ROLE" -- web
+exit 1 (1 = no match)
+$ git grep -nE (CI key guard) -- web
+exit 1 (1 = no match)
+```
+
+The fresh Windows-default clone (core.autocrlf=true) was checked by QA round 2: LF checkout, byte-identical CSV templates and docs/sources, and install, format check, lint, typecheck, test, build and e2e all exit 0.
+
+## Acceptance criteria: each one with evidence
+
+| Criterion | Evidence |
+|---|---|
+| Next.js App Router, TypeScript, Tailwind, shadcn/ui, ESLint, Prettier, Vitest, Playwright, `@supabase/ssr`, zod, react-hook-form, TanStack Table, lucide installed | `web/package.json`; dependency table in rounds 1 and 2 |
+| `pnpm -C web build` passes on an empty home page | exit 0 above; route `/` static |
+| `lint` passes | exit 0 above |
+| `typecheck` passes | exit 0 above |
+| `test` passes | 1 file, 1 test passed above |
+| No service key or its variable in `web/` (G-05, verify.md step 5) | both greps exit 1 (no match) |
+
+## TODO(Q-xx) defaults used
+
+- `TODO(Q-22)`: Inter as the UI font until the brand font is chosen (`web/src/app/layout.tsx`).
+
+## Anything outside the write paths that is needed
+
+None.

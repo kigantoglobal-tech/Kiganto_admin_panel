@@ -19,9 +19,15 @@ playwright-report/
 blob-report/
 playwright/.cache/
 
-# Supabase CLI local state
+# Supabase CLI local state, Studio snippets and local signing keys
 supabase/.temp/
 supabase/.branches/
+supabase/snippets/
+supabase/signing_keys.json
+
+# Key files
+*.pem
+*.key
 
 # Logs, caches and OS files
 *.log

@@ -9,8 +9,8 @@ import { cn } from "@/lib/utils";
 
 /**
  * Text and border in the status colour on the chip's own card background
- * (--s1): every status colour is 4.5:1 or more there in both themes, while
- * the day red on the canvas (--bg) is only 4.39:1 (P1-T08 build report).
+ * (--s1), so a chip looks the same on any surface. Every status colour is
+ * 4.5:1 or more on every surface in both themes (theme-contrast.test.ts).
  */
 const TONE_CLASSES: Readonly<Record<Tone, string>> = {
   ok: "text-status-ok border-status-ok/40",

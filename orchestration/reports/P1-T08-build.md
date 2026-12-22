@@ -432,3 +432,192 @@ They cover 5 roles: founder, account_manager, team_lead, finance and portal_admi
    - The shell avoids both pairings, but later pages could hit them.
    - Either darken the two day tokens slightly or note the forbidden pairings in docs/09.
 6. **pnpm notice.** pnpm reports "Packages awaiting approval: @tanstack/react-table skills". This was there before the task, and I approved nothing.
+
+## Round 1b: contrast (coordinator decision 5)
+
+Round 1 was committed as `db643ec`. This round darkens the two failing day colours so that no colour pairing has to be avoided by hand. It also adds a unit test that measures every pairing from `globals.css`. No commit, no database work. This section replaces the round 1 contrast table and round 1 decision 5.
+
+### What changed
+
+| File | Change |
+|---|---|
+| `web/src/app/globals.css` | Day `--ter` `#68707f` → `#656d7c`; day `--red` `#d32535` (was `#d92d3a`); night `--ter` `#80889a` → `#81899b`. The comment above `:root` and the focus-ring comment now point to the test. |
+| `docs/09-ui-ux-spec.md` (§1 only, approved for this edit) | Status row: day `--red` is now `#d32535`. `--ter` is now `#656d7c` / `#81899b`. The sentence on measured contrast is rewritten. Its old claim, "status colours 4.8 or more (day)", was false for red on the canvas (4.39). It now names the surfaces and gives the lowest ratios, and it points to the test. |
+| `web/src/components/layout/theme-contrast.test.ts` (new, in the write paths) | The contrast test, described below. |
+| `web/src/components/data/StatusChip.tsx` | Comment only: it no longer cites the 4.39:1 red. The chip keeps its card background so that it looks the same on any surface. |
+
+The theme script did not change. `theme.ts` has no diff, and the hash pin test (`sha256-MCV0iKKeyOd3zdfskhxcOmU0a+pQ4Ia2q+8m8YHpgfE=`) passes.
+
+### The new values
+
+**Method.**
+- In OKLCH, I kept chroma and hue and changed only lightness, in steps of 0.001.
+- I took the first rounded hex at which every required pairing reaches 4.5:1.
+- Ratios were computed from that rounded hex with the WCAG 2.2 formula.
+
+| Token | Before | After | OKLCH before → after (L, C, h) | HSL hue | Lowest ratio before → after |
+|---|---|---|---|---|---|
+| Day `--ter` | `#68707f` | `#656d7c` | 0.5437, 0.0254, 263.1 → 0.5333, 0.0255, 263.1 | 219.1 → 219.1 | 4.37 → **4.57** (s3, accs) |
+| Day `--red` | `#d92d3a` | `#d32535` | 0.5785, 0.2061, 23.2 → 0.5617, 0.2063, 23.2 | 355.5 → 354.5 | 4.20 → **4.50** (4.505, s3 and accs); bg 4.39 → **4.71** |
+| Night `--ter` | `#80889a` | `#81899b` | 0.6263, 0.0287, 266.5 → 0.6296, 0.0286, 266.5 | 221.5 → 221.5 | 4.48 → **4.54** (accs) |
+
+**Why night `--ter` changed too.**
+- docs/09 §1 puts `--ter` text on `--accs`: the time on the open conversation row, and the count on a filter chip that is on.
+- At night that pairing was 4.48:1.
+- The coordinator's list of surfaces did not name `--accs`, but with a rule of "every surface it can sit on" the test fails without this change.
+- The change is one step per channel (+1, +1, +1). Say if you would rather keep `#80889a` and drop `--accs` from tertiary's surfaces.
+
+### The surfaces covered
+
+| Surface | What sits there |
+|---|---|
+| `--bg` | Page canvas, and the sidebar at night |
+| `--s1` | Cards, popovers, sheets, and the sidebar by day |
+| `--s2` | Muted panels and the chat canvas |
+| `--s3` | Hover and secondary fills (`bg-accent`, `bg-secondary`) |
+| `--accs` | Selected rows, the current nav item, the open conversation row |
+
+### Contrast after the change (from `globals.css`)
+
+All text pairings need 4.5:1; the focus ring needs 3:1.
+
+| Token | Theme | Value | bg | s1 | s2 | s3 | accs |
+|---|---|---|---|---|---|---|---|
+| Main text (`--ink`) | day | `#111522` | 16.69 | 18.19 | 17.12 | 15.95 | 15.95 |
+| Main text (`--ink`) | night | `#f3f5fa` | 18.03 | 17.03 | 16.12 | 15.09 | 14.62 |
+| Sidebar links (`--ink2`) | day | `#343b4c` | 10.27 | 11.19 | 10.53 | 9.81 | 9.81 |
+| Sidebar links (`--ink2`) | night | `#c9cfdc` | 12.59 | 11.89 | 11.26 | 10.53 | 10.21 |
+| Secondary text (`--sub`) | day | `#5b6375` | 5.53 | 6.02 | 5.67 | 5.28 | 5.28 |
+| Secondary text (`--sub`) | night | `#8f96a6` | 6.63 | 6.27 | 5.93 | 5.55 | 5.38 |
+| Tertiary text (`--ter`) | day | `#656d7c` | 4.78 | 5.21 | 4.90 | 4.57 | 4.57 |
+| Tertiary text (`--ter`) | night | `#81899b` | 5.61 | 5.30 | 5.01 | 4.69 | 4.54 |
+| Accent text, links (`--acc2`) | day | `#1a3fd1` | 7.20 | 7.85 | 7.39 | 6.88 | 6.88 |
+| Accent text, links (`--acc2`) | night | `#8ea8ff` | 8.61 | 8.14 | 7.70 | 7.21 | 6.98 |
+| Status ok (`--ok`) | day | `#137a36` | 4.98 | 5.43 | 5.11 | 4.76 | 4.76 |
+| Status ok (`--ok`) | night | `#2fb457` | 7.29 | 6.89 | 6.52 | 6.10 | 5.91 |
+| Status critical (`--red`) | day | `#d32535` | 4.71 | 5.14 | 4.84 | 4.50 | 4.50 |
+| Status critical (`--red`) | night | `#f06060` | 6.13 | 5.79 | 5.48 | 5.13 | 4.97 |
+| Status attention (`--orn`) | day | `#a8530a` | 4.93 | 5.38 | 5.06 | 4.71 | 4.71 |
+| Status attention (`--orn`) | night | `#f2994a` | 8.83 | 8.34 | 7.90 | 7.39 | 7.16 |
+| Status yellow (`--yel`) | day | `#8a6700` | 4.79 | 5.22 | 4.92 | 4.58 | 4.58 |
+| Status yellow (`--yel`) | night | `#f2c94c` | 12.40 | 11.71 | 11.08 | 10.37 | 10.05 |
+| Status info (`--blu`) | day | `#0a6fae` | 4.94 | 5.39 | 5.07 | 4.72 | 4.72 |
+| Status info (`--blu`) | night | `#4eb4fc` | 8.67 | 8.19 | 7.75 | 7.26 | 7.03 |
+| Focus ring, 3:1 (`--ring` = `--acc`) | day | `#2451f5` | 5.40 | 5.88 | 5.53 | 5.15 | 5.16 |
+| Focus ring, 3:1 (`--ring` = `--acc`) | night | `#3d61f5` | 3.96 | 3.74 | 3.54 | 3.31 | 3.21 |
+
+**Other pairings in the test.**
+- White text on the accent: 5.88 (day) and 4.97 (night).
+- The sign-in alert's red icon (non-text, 3:1) on its 5 % red tint over the card: 4.76 (day) and 5.51 (night).
+
+### The test (`web/src/components/layout/theme-contrast.test.ts`)
+
+**How it measures.**
+- It reads `src/app/globals.css` itself: the custom properties of `:root` (day) and `.dark` (night), following `var(--x)` to the hex.
+- It measures every text token (`ink`, `ink2`, `sub`, `ter`, `acc2`, `ok`, `red`, `orn`, `yel`, `blu`) against `bg`, `s1`, `s2`, `s3` and `accs` in both themes.
+- It also covers white text on the accent, the focus ring (`--ring`, 3:1) and the alert icon on its tint (3:1). That is 57 pairings per theme, pinned.
+- If any pairing is under its threshold, the failure lists every such pairing with its ratio.
+- Large text would only need 3:1, but no token is reserved for large text, so all text is held to 4.5:1.
+
+**What else it checks.**
+- The contrast function gives the standard WCAG values: black on white is 21:1, and `#767676` on white is 4.54:1.
+- docs/09 §1 lists the same day and night values as `globals.css` for every token it names: the table rows, plus the `--ter` sentence.
+- The shadcn `destructive` Button variant is used nowhere in `src`, because its red-on-red tint is under 4.5:1 (see the decision below).
+
+**Negative check.** I put the round 1 values back in `globals.css` for one run, then restored the file (sha256 matches):
+
+```
+$ (round 1 values put back) pnpm exec vitest run src/components/layout/theme-contrast.test.ts
+ FAIL  … > day: every text token reaches 4.5:1, and the focus ring and icons 3:1, on every surface
++   "tertiary text: group labels, times, counts (--ter) on --s3: 4.37 < 4.5",
++   "tertiary text: group labels, times, counts (--ter) on --accs: 4.37 < 4.5",
++   "status text, critical (--red) on --bg: 4.39 < 4.5",
++   "status text, critical (--red) on --s3: 4.20 < 4.5",
++   "status text, critical (--red) on --accs: 4.20 < 4.5",
+ FAIL  … > night: every text token reaches 4.5:1, and the focus ring and icons 3:1, on every surface
++   "tertiary text: group labels, times, counts (--ter) on --accs: 4.48 < 4.5",
+ FAIL  … > match the docs/09 §1 token table
+AssertionError: expected [ 'red', '#d32535', '#f06060' ] to deeply equal [ 'red', '#d92d3a', '#f06060' ]
+      Tests  3 failed | 3 passed (6)
+exit=1
+$ sha256sum -c globals.sha
+src/app/globals.css: OK
+```
+
+### Commands run and real output (round 1b)
+
+Run in `web/` with `env -u NEXT_PUBLIC_SUPABASE_URL -u NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY -u KIGANTO_TEST_SIGN_IN NEXT_TELEMETRY_DISABLED=1`, `.next` deleted before and after:
+
+```
+$ pnpm lint
+$ eslint
+exit=0
+$ pnpm format:check
+$ prettier --check .
+Checking formatting...
+All matched files use Prettier code style!
+exit=0
+$ pnpm typecheck
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+exit=0
+$ pnpm test
+$ vitest run
+ Test Files  33 passed (33)
+      Tests  512 passed (512)
+exit=0
+$ pnpm build
+$ next build
+▲ Next.js 16.5.3 (Turbopack)
+✓ Compiled successfully in 10.6s
+Route (app)
+┌ ◐ /
+├ ○ /_not-found
+├ ƒ /auth/callback
+├ ƒ /auth/signout
+├ ◐ /login
+├ ○ /login/test
+└ ◐ /no-access
+ƒ Proxy (Middleware)
+exit=0
+```
+
+The contrast test and the theme script test, verbose:
+
+```
+ ✓ src/components/layout/theme.test.ts > THEME_SCRIPT > is one fixed string that reads only localStorage and matchMedia (CSP hash, P5-T01) 8ms
+ ✓ src/components/layout/theme-contrast.test.ts > theme contrast (WCAG 2.2 AA) > measures as WCAG does 2ms
+ ✓ src/components/layout/theme-contrast.test.ts > theme contrast (WCAG 2.2 AA) > reads every token and surface from globals.css in both themes 3ms
+ ✓ src/components/layout/theme-contrast.test.ts > theme contrast (WCAG 2.2 AA) > day: every text token reaches 4.5:1, and the focus ring and icons 3:1, on every surface 2ms
+ ✓ src/components/layout/theme-contrast.test.ts > theme contrast (WCAG 2.2 AA) > night: every text token reaches 4.5:1, and the focus ring and icons 3:1, on every surface 1ms
+ ✓ src/components/layout/theme-contrast.test.ts > theme contrast (WCAG 2.2 AA) > match the docs/09 §1 token table 2ms
+ ✓ src/components/layout/theme-contrast.test.ts > theme contrast (WCAG 2.2 AA) > keep the destructive Button variant unused while its tint is under 4.5:1 13ms
+```
+
+Spec check, from the repository root:
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+exit=0
+```
+
+`git status --porcelain -uall` was the same before and after the spec run.
+
+The four changed files have LF line endings.
+
+### Notes and decisions (round 1b)
+
+1. **The destructive Button variant is not covered by the token change.**
+   - `components/ui/button.tsx` is the stock shadcn file, outside the write paths. Its `destructive` variant puts red text on a red tint: 10 % at rest and 20 % on hover by day, 20 % and 30 % at night.
+   - With the new red, that text is 4.39:1 on a card and 4.05:1 on the canvas at rest, and 3.72 / 3.44 on hover.
+   - No page uses the variant. Rather than leave a rule to remember, the test fails as soon as any file in `src` uses `variant="destructive"`.
+   - The first task that needs a destructive button should change the variant, for example to solid red with white text or a lighter tint, and update that guard.
+2. **`prototype/index.html` still has the old values.** It is a reference only and is not approved for edits, so I left it.
+3. **The round 1 screenshots were not retaken.** This round has no database work. The only visible difference is the sidebar group labels, 3 RGB steps darker. No red appears in those shots.
+4. **Write paths.**
+   - `globals.css` was already approved (item 7).
+   - docs/09 §1 was approved for this edit only: three values and the measurement sentence.
+   - The test and the StatusChip comment are inside `web/src/components/{layout,data}/**`.
+   - No new dependency.

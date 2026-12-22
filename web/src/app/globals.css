@@ -64,7 +64,9 @@
 /*
  * docs/09 §1 theme tokens (day here, night in .dark), then the shadcn names
  * mapped onto them. One accent, cobalt (TODO(Q-22): brand assets). Status
- * colours are for status only.
+ * colours are for status only. Every text token is 4.5:1 or more on every
+ * surface it sits on (bg, s1, s2, s3, accs) in both themes, and the focus
+ * ring 3:1: components/layout/theme-contrast.test.ts measures this file.
  */
 :root {
   color-scheme: light;
@@ -77,12 +79,12 @@
   --ink: #111522;
   --ink2: #343b4c;
   --sub: #5b6375;
-  --ter: #68707f;
+  --ter: #656d7c;
   --acc: #2451f5;
   --acc2: #1a3fd1;
   --accs: #eaf0ff;
   --ok: #137a36;
-  --red: #d92d3a;
+  --red: #d32535;
   --orn: #a8530a;
   --yel: #8a6700;
   --blu: #0a6fae;
@@ -132,7 +134,7 @@
   --ink: #f3f5fa;
   --ink2: #c9cfdc;
   --sub: #8f96a6;
-  --ter: #80889a;
+  --ter: #81899b;
   --acc: #3d61f5;
   --acc2: #8ea8ff;
   --accs: #172040;
@@ -166,8 +168,8 @@
 
 /*
  * One visible focus ring everywhere (WCAG 2.2 AA 2.4.7 and 1.4.11): a solid
- * 2 px cobalt outline, 3:1 or more against the canvas and cards in both
- * themes (contrast measured in the P1-T08 build report). Unlayered on
+ * 2 px cobalt outline, 3:1 or more against every surface in both themes
+ * (components/layout/theme-contrast.test.ts). Unlayered on
  * purpose, so it also wins over the softer 50% ring of the shadcn defaults
  * and their outline-none. Elements focused only by script (tabindex -1, such
  * as <main> after "Skip to content") draw none.

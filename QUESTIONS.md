@@ -67,7 +67,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 **Default:** `kigantoglobal.com` only.
 
-**Answer:**
+**Answer:** `kigantoglobal.com` only (2026-12-22). `kiganto.com` and any other domain cannot sign in; another domain can be added later in Admin, allowed domains. Added to the reference data in `spec/spec.py`, so every environment allows it from the first deploy.
 
 ### Q-02 Google Workspace admin
 

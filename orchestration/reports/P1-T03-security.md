@@ -343,3 +343,321 @@ service departments and delegations). Both are exploitable with one UPDATE or IN
 grants cutback, the column hiding, the views, `auth_user_id`, exits and token handling hold.
 
 FAIL
+
+# Round 2
+
+## Scope and method
+
+**Change reviewed.** `git diff 6784635 2ac2f58` on `p1-t03`. It covers the 7 P1-T03 migrations (edited in place), the
+tests and `database.ts`.
+- The worktree head during the probes was `2ac2f58`, and `git status --porcelain` was empty.
+- I read the build report's Round 2 section and the newest P1-T03 decision lines in LOG.md. I did not use the
+  builder's `exploits.sql`.
+
+**Method.**
+1. **Static review.** I read the new helpers, the guard triggers and the changed policies and accessors.
+2. **One lock period**, with token `162619-…`.
+   - `supabase db reset` ran from this worktree at 16:26:22Z (exit 0), then the probe runs until 16:29:26Z, then
+     the lock was released.
+   - Earlier, a retry loop took token `161914-…` by mistake. I released it at once, before any database command.
+   - The stack was never stopped or started.
+3. **Probe scripts.**
+   - My round 1 scripts were re-run unchanged: `grants.sql`, `roles.sql`, `roles2.sql`, `rest.sh` and `rest2.sh`.
+   - The new attacks are in `roles_r2.sql`: the round 1 preamble and fixtures, then `r2post_new.sql`.
+   - Outputs are `*.r2.out`, in the same scratch folder as round 1. The round 1 outputs are kept in `r1out\`.
+4. **State afterwards.**
+   - Every psql run ended with `rollback`.
+   - A final query gave `linked=0 contracts=0 delegations=0 depts=14 opps=8`, which are the seed values.
+
+## Round 1 findings, re-run with my own probes
+
+| Route | Round 1 | Round 2 | Status |
+|---|---|---|---|
+| H1: Sales Ops makes itself AM of OPP-0006 | `proposals_hidden` 1234500 / 234500 | null / null | Closed |
+| H1: Sales executive makes itself AM of its leads | values 6/6 | 0/6 | Closed |
+| H1: `prepared_by` rewrite | ops 1/8, exec 6/6 | ops 0/8, exec 0/6 | Closed |
+| H1 (B7): Portal Admin named AM of OPP-0003 | values 1/1, lead contacts 1/1 | 0/0, 0/0 | Closed |
+| H1 (H5h): HoS makes the executive AM of brand 1 | exec contracts 1/1 | write kept, exec 0/0 | Closed |
+| H2: admin sets the social_media lead | kept, 1 brand | 42501 (trigger) | Closed |
+| H2: admin sets the agency head | kept, 2 brands | 42501 | Closed |
+| H2: admin new department, then `services.department_id` | kept, 1 brand | 42501 on lead, 42501 on service | Closed |
+| H2: hr sets the social_media lead | 1 brand | 42501 | Closed |
+| H2: hr delegation from dmh to hr | 2 brands | 42501 (RLS, delegations) | Closed |
+| M1 (H5a): AM SOW on brand 5 through OPP-0003 | SOW and line kept, hos sees 1 | 42501 sows, 42501 sow_items, hos 0 | Closed |
+| M1 (H5b): AM moves the brand-1 SOW to brand 5 | kept | 42501 | Closed |
+| M1 (H5d): executive's call filed against brand 5 | kept, hos 1 | 42501, hos 0 | Closed |
+| M1 (B1): Team Lead moves a deliverable, no WHERE | kept, row on brand 5 | 42501, row still on brand 1 | Closed |
+| M1: invoice contract not tied to the brand | static | D3: 42501 for am and fin (see below) | Closed |
+| M2: HR makes admin a sales_head | admin contracts 3/3 | 42501 `people.role sales_head`, admin 0/0 | Closed |
+| M2: HR makes talent an hr | kept | 42501 | Closed |
+| M2: HR becomes emp's manager | 1 | 42501 `people.manager_id` | Closed |
+| L2 (B6, H3c): delegation with covers `{remarks}` | talent 1 brand and 1 line, admin 1 | 0 and 0, admin 0 | Closed |
+| L3 (B4): Sales Ops reads deliverables | `2026-12-01 planned 12` | null (`md=0`) | Closed |
+| L4 (H7): AM accessor on OPP-0001 linked to brand 1 | 1234500 | null | Closed |
+
+**Correction to the round 1 evidence for M1 (H5e).**
+- That probe looked up OPP-0001 with a subquery run as the AM. The AM cannot see OPP-0001, so the call was
+  inserted with `opportunity_id` null.
+- The round 1 finding still stood on the policy text then (`can_edit_opportunity OR can_edit_brand`), but this
+  probe did not show it.
+- In round 2, probe D2 uses the literal id and gets `am: 42501` on calls.
+
+**No regressions.**
+- **Visibility matrix** (31 tables by 14 roles): identical to round 1 except Sales Ops `md=1` → `md=0` (L3).
+- **Grant catalogue** (G1 to G17): identical, except that the new `guard_people` trigger appears in G17.
+  Authenticated cannot execute the guard functions (G3c is unchanged).
+- **PostgREST** (`rest.sh`): identical output to round 1. An unfiltered PATCH still gives 400 21000.
+
+## New code attacked
+
+### Role-bound reach
+
+- **Posts given to the wrong role (A1).** The Founder named the Portal Admin lead of social_media, and the Business
+  Head named HR head of agency. Both writes were kept. admin then sees 0 brands and hr 0 brands, so a post carries
+  reach only for team_lead, digital_marketing_head and operations_head.
+- **Baselines under the new rules (N0).** Brands are identical to round 1. Proposal values are identical except
+  tl 1/1. That comes from my fixture, which makes tl the preparer of OPP-0005, and matches the decision.
+- **Exited people (G).** I exited the AM, the executive and the Team Lead. They get 0 rows everywhere,
+  `can_see_brand_row(…, me)` is false and `can_see_opportunity_row` is false.
+- **Helper RPCs with crafted arguments (F).**
+  - talent gets false from all five new helpers.
+  - The AM's `can_see_brand_row(<unknown id>, me)` is true. It only echoes its own arguments and says nothing about
+    stored rows.
+
+### Guard triggers
+
+**`departments.lead_person_id`**
+
+| Attempt | Result |
+|---|---|
+| hr inserts a department with a lead | 42501 |
+| admin inserts a department with lead null | 1 (allowed) |
+| hr sets the lead to null | 42501 |
+| admin changes the name and the lead in one statement | 42501 |
+| admin `set lead_person_id = lead_person_id` | 1 (no change) |
+| admin upsert, `on conflict (code) do update set lead_person_id` (literal value and `excluded`) | 42501 |
+
+**`business_units.head_person_id`.** admin inserting with a head gives 42501. admin setting it to null gives 42501.
+
+**`services`**
+
+| Attempt | Result |
+|---|---|
+| admin moves a service to another department | 42501 |
+| admin `set unit_id = unit_id` or `set name = name` | 1 (no change) |
+| admin inserts a new service | 1 (as designed: a new service has no contract line yet) |
+| bh `set department_id = department_id` | 1 |
+
+**`people`**
+
+| Attempt by hr | Result |
+|---|---|
+| set role to hr or account_manager | 42501 |
+| insert with role finance, or `on conflict (id) do update set role = 'finance'` | 42501 |
+| set role sales_exec on emp | 1 (allowed) |
+| move the Team Lead to another department | 42501 |
+| move the DMH or the OH to another unit | 42501 |
+| set manager to hr, insert with manager hr, or upsert setting manager hr | 42501 |
+| set emp's manager to talent | 1 (allowed) |
+| update the Business Head's manager | 0 rows |
+| demote the Team Lead to employee | 1 (see L-R2-1) |
+| demote the Team Lead and move it in one statement | 1 (see L-R2-1) |
+
+The Founder updating its own role gets 0 rows, and so does the Business Head updating its own manager.
+`people_update` excludes the top rows and HR's own row.
+
+**The `current_user <> 'authenticated'` skip.**
+- A signed-in session cannot change `current_user`: authenticated has no role memberships (G6).
+- No definer function in this change writes these tables.
+- So only service_role and postgres reach the skip. This is noted below for P1-T04b.
+
+### Delegations
+
+| Covers | Talent's reach from a Team Lead delegation |
+|---|---|
+| null | 0 |
+| `{APPROVALS, approvals ,remarks}` | 1. Postgres trims unquoted whitespace, so the second element is exactly `approvals`; case still counts. |
+| `{approvals}` | 1 brand, 1 line (as designed) |
+
+- **No chains.** talent re-delegated what it received to emp. The write was kept, but emp stays at its baseline of 3.
+- **Dates and exits.** A delegation starting in the future gives 0. A delegator who has exited gives 0.
+- **Writers.** These were refused with 42501:
+  - the Team Lead delegating to itself;
+  - the DMH naming itself as the delegate;
+  - hr;
+  - admin;
+  - emp, who is not in the Team Lead's line.
+- **Re-pointing.** The Team Lead or the DMH re-pointing an existing delegation at themselves gets 42501. The delegate
+  (talent) editing the delegation it received gets 0 rows.
+- **Two-person route.** HR with one colleague still gets through; see M-R2-1.
+
+### Row-form select policies (INSERT … RETURNING)
+
+- **Opportunity insert by the executive.** `returning id` gives 1. `returning *` gives 42501, so hidden columns stay
+  hidden on RETURNING.
+- **SOW insert by the AM.** `returning id` gives 1.
+- **Crafted person columns.** ops inserted an opportunity naming the Portal Admin as owner and AM, with a contact
+  email. The write was kept, and admin sees 0 rows in `opportunities_public`.
+- **AM opportunity on another brand.** The AM inserted an opportunity on brand 5 naming itself AM. The write was kept
+  (upsell; who sets `brand_id` is P1-T04b's).
+  - A SOW through it on brand 5 or on brand 1 gets 42501.
+  - A SOW with no brand gets 1. It is a pre-brand SOW on the AM's own opportunity and no new reader sees it.
+- **Executive moves its lead onto brand 1.** Brand 1's AM still has values 5/5, and `proposals_hidden` for that lead
+  returns null.
+- **Brands.** Only the Founder, Business Head and HoS may insert, and all three read every brand, so a crafted brand
+  row shows them nothing new. My HoS insert probe left out the NOT NULL `account_manager_id` and failed with 23502;
+  I did not re-run it, for this reason.
+
+**Conclusion.** The row forms read only columns the writer could already set for itself, and each person column counts
+only for the matching role. A crafted row therefore reaches no one else's rows, and nobody sees other people's rows
+just because the columns match.
+
+### Scope checks
+
+**SOWs (D1).** All refusals are 42501 unless a count is shown.
+
+| AM attempt | Result |
+|---|---|
+| brand 5 with OPP-0003 | 42501 |
+| brand 1 with a brand-5 contract | 42501 |
+| brand 1 with a brand-1 contract | 1 (allowed) |
+| OPP-0003 with a brand-5 contract and no brand | 42501 |
+| neither brand nor opportunity | 42501 |
+| move the brand-1 SOW to brand 5 | 42501 |
+| set a brand-5 contract on the brand-1 SOW | 42501 |
+
+The HoS writing a SOW on brand 5 also gets 42501, as decided: SOW writes are for the account_manager role.
+
+**Calls (D2).**
+
+| Attempt | Result |
+|---|---|
+| executive: own lead with brand 5 | 42501 |
+| AM: OPP-0001 (literal id) with brand 1 | 42501 |
+| AM: no parent | 42501 |
+| AM: brand-1 call with the Portal Admin as owner | 1. admin is not a call-owner role, so it reads nothing. |
+| ops: lead only | 1 |
+| ops: lead with brand 1 | 42501 |
+
+**Invoices and payments (D3).**
+- An invoice whose contract belongs to another brand gets 42501 for both am and fin.
+- am on brand 5 gets 42501. fin on an unknown brand gets 42501. am changing an invoice's contract gets 42501.
+- A payment on the AM's own invoice gives 1. A payment on a brand-5 invoice gets 42501.
+
+**Deliverables (D4).**
+- A brand move by the TL or the AM gets 42501, with or without WHERE.
+- A `delivered_qty` edit gives 1.
+- ops reads 0 rows.
+
+### Accessors (E)
+
+| Caller and row | Result |
+|---|---|
+| AM, OPP-0001 linked to brand 1 | 0 rows (L4) |
+| TL, proposal it prepared (OPP-0005) | 1234500/234500, `proposals_public` 1/1, as decided |
+| TL, executive or ops, OPP-0006 | 0 |
+| fin, non-billing brand contact | 0 |
+| fin, billing brand contact | 1 |
+| dmh, brand contact | 0 |
+| talent, contract line | 0 |
+| dmh, contract line | fee null, brand id shown (delivery view) |
+| tl, `opportunities_hidden` | 0 |
+| executive, HoS's lead | 0 |
+| executive, own lead | 1 |
+| founder, `people_private_hidden` | 0 |
+| hr, `people_private_hidden` | 1 |
+
+## Findings (round 2)
+
+### M-R2-1 (Medium): HR and one colleague can still hand a post's reach to anyone, through `manager_id`
+
+**The route.**
+- The non-top delegation write check trusts `in_line_of(from_person_id)`, which follows `people.manager_id`.
+- HR writes `manager_id` on every row except the top rows and its own. `guard_people` only stops HR from naming itself.
+- So HR can put any non-HR colleague above a Team Lead. That colleague can then delegate the Team Lead's department
+  reach to HR, to the Portal Admin or to a third person.
+
+Evidence (`roles_r2.r2.out`, A4 and A4b):
+
+```
+hr: hr in_line_of(tl) before: false
+hr: kept 1                       -- update people set manager_id = talent where id = tl
+hr: hr in_line_of(tl) after: true
+talent: kept 1                   -- insert delegation tl -> hr, covers {approvals}
+hr: 1 brands: Demo Foods         -- baseline 0
+hr: kept 1                       -- update people set manager_id = exec where id = tl
+exec: kept 1                     -- insert delegation tl -> admin, covers {approvals}
+admin: 1 brands: Demo Foods      -- baseline 0
+```
+
+**Reach and rating.**
+- The same path gives unit reach through a DMH or OH (`private.unit_ids`). I did not run that case.
+- Neither account had any brand reach before.
+- One account cannot do it alone: HR writes no delegations, and the colleague cannot get into the line without HR.
+  That is why this is Medium and not High.
+- As a side effect, the Team Lead drops out of its real manager's line.
+
+**Fix (preferred).** Base the non-top delegation writer on posts, not on `manager_id`. The writer must be one of:
+- the delegator themselves (`from_person_id = current_person_id()`);
+- the head of the unit of the department the delegator leads (`business_units.head_person_id`, a column only the top
+  sets);
+- `is_top()`.
+
+**Alternative.** Make `manager_id` changes top-only for post holders and for everyone above them in the line. That rule
+is harder to state and to keep right.
+
+**Test to pin it.** HR re-points the Team Lead's manager to talent, and talent's delegation from the Team Lead is
+refused.
+
+If it is not fixed in P1-T03, it belongs with the delegation rework in P1-T17.
+
+### L-R2-1 (Low): HR can take a post-holding role away, and the move rule checks only the new role
+
+**The gap.**
+- `guard_people` checks only `new.role`. HR can therefore demote anyone except the Founder and the Business Head to
+  employee, sales_exec or talent with one UPDATE. That covers a Team Lead, DMH, OH, HoS, Finance, an AM and the
+  Portal Admin.
+- The move rule tests `new.role = 'team_lead'`, so demoting and moving in one statement passes.
+
+Evidence (B3):
+
+```
+hr: 1      -- update people set role = 'employee' where id = tl
+hr: 1      -- set role = 'employee', department_id = <tech> where id = tl
+hr: 42501  -- set department_id = <tech> where id = tl (no role change)
+```
+
+**Why Low.** No one gains reach; the demoted person loses theirs. The harm is to integrity and availability. The
+Founder and the Business Head have no update policy on `people`, so until the P1-T04b role RPC exists, only the
+service role can undo a demotion.
+
+**Fix.**
+- Refuse a role change when `old.role` is not employee, sales_exec or talent.
+- Apply the move rule to `old.role` as well as `new.role`.
+- Or route both to P1-T04b together with the role RPC.
+
+### Noted, not rated
+
+- `guard_top_only_columns` and `guard_people` treat any `current_user` other than authenticated as trusted. Each later
+  security definer function that writes these columns, such as the P1-T04b RPCs, must check `is_top()` itself.
+
+## Not re-raised (accepted and routed)
+
+- L1 and L5 go to P1-T05b.
+- Who may set the AM, owner and preparer columns goes to P1-T04b. This includes Sales Ops setting
+  `opportunities.account_manager_id`, and a writer naming a Team Lead in `proposals.prepared_by`.
+- HR delegations go to P1-T17.
+- `exit_on` goes to P1-T06.
+
+## Verdict (round 2)
+
+**Round 1 findings.** My own probes show that H1, H2, M1, M2, L2, L3 and L4 are closed. The baselines, the grant
+catalogue and the PostgREST behaviour are unchanged, apart from the intended Sales Ops cut on deliverables.
+
+**New code.** It holds against the attacks above: the role-bound helpers, the guards (insert, update, null, upsert and
+combined columns), covers and dates, the row-form select policies, the scope checks and the accessor row checks.
+
+**New findings.** There is one Medium (M-R2-1, which needs HR plus a second insider) and one Low (L-R2-1). There is no
+High.
+
+PASS

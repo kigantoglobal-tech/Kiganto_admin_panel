@@ -661,3 +661,203 @@ combined columns), covers and dates, the row-form select policies, the scope che
 High.
 
 PASS
+
+# Round 3
+
+## Scope and method
+
+**Change reviewed.** `git diff 630b25a 8a9cdc3` on `p1-t03`, where `630b25a` is the merge of `p1-foundation` (P1-T06).
+- The round 3 changes are in `02_rls_helpers` (`department_ids` and `unit_ids` call
+  `auth_hooks.person_has_access`) and `03_rls_org` (the delegation write policies, and `guard_people` for old roles
+  and `work_email`), plus tests and types.
+- I read the builder's Round 3 section from line 1214 of the build report and P1-T06's `13_auth_hook.sql` where these
+  helpers depend on it.
+- During the probes the worktree head was `8a9cdc3` and clean. Afterwards, `orchestration/reports/P1-T03-qa.md` shows
+  as modified in the worktree; that is not my change.
+
+**Lock and database.**
+- One lock period with token `172401-…`, taken at 17:24:01Z after waiting for the P1-T08 builder.
+- `supabase db reset` ran from this worktree at 17:24:08Z (exit 0). The probes ran from 17:24:58Z to 17:25:25Z, plus
+  one read-only catalogue query, and the lock was released at 17:26:01Z.
+- The stack was never stopped or started.
+
+**Probe scripts** (scratch folder as before).
+- The new probes are in `r3post.sql`, run as `roles_r3.sql` (round 1 preamble and fixtures first).
+- I re-ran `grants.sql`, `roles.sql`, `roles2.sql`, `roles_r2.sql` and `rest.sh`. Outputs are `*.r3.out`.
+
+**State.**
+- Before the probes: `linked=0 delegations=0 audit=544 people=14`.
+- After: `linked=0 delegations=0 audit=544 people=14 contracts=0`, and one `person_has_access` function. Every psql run
+  ended with `rollback`.
+- The P1-T06 linking still works in the harness: R0 shows `my_role()` correct for all 14 people.
+
+## 1. M-R2-1 is closed
+
+**The round 2 routes** (`roles_r3.r3.out`, A1 to A3b). HR may still change these managers; that write is kept and is
+now harmless.
+
+| Route | HR's write | Delegation | Reach |
+|---|---|---|---|
+| TL's manager → talent; talent delegates TL → hr | kept 1 | 42501 | hr 0 brands |
+| TL's manager → exec; exec delegates TL → admin | kept 1 | 42501 | admin 0 brands |
+| DMH's and OH's manager → talent; talent delegates DMH → hr and OH → hr | kept 2 | 42501, 42501 | hr 0 brands; units 1 (its home unit) |
+| The TL's real manager (dmh) delegates for the TL | none | 42501 | none |
+
+**An existing delegation TL → talent** (id `93…01`; control: talent has 1 brand and 2 departments).
+- talent sets `from_person_id` to itself, re-points `to_person_id`, or runs an unfiltered `ends_on` update: 0 rows each.
+- dmh re-points it: 0 rows. hr re-points it: 0 rows.
+- The TL sets `from_person_id` to the DMH: 42501. The TL sets `to_person_id` to itself: 42501.
+- The TL re-points it to hr: 1. This is allowed: the delegator chooses its delegate.
+
+**Upserts on the same id.**
+
+| Who | Attempt | Result |
+|---|---|---|
+| talent | own `from`, `on conflict (id) do update set to_person_id` | 42501 (USING expression) |
+| talent | `from` = TL, same upsert | 42501 (WITH CHECK) |
+| talent | `on conflict do nothing` | 0 |
+| tl | `do update set from_person_id` = DMH | 42501 |
+| tl | `do update set to_person_id` = itself | 42501 |
+
+Afterwards the row is unchanged (`tl → talent`).
+
+**Chains carry nothing.**
+- talent wrote its own delegations to hr (`{approvals}`) and to admin (default covers). Both writes were kept.
+- hr reads 0 brands; its 1 department is its home department. admin reads 0 brands.
+- talent still has the 1 brand it received from the TL.
+- Delegated reach requires the delegator to be the department's `lead_person_id` with role team_lead, or the unit's
+  head with role DMH or OH. Only the top sets those.
+
+## 2. L-R2-1 is closed
+
+**Refused with 42501, "taking a post-holding role away":**
+- the TL to employee;
+- the TL to employee together with a department move;
+- the TL's role set to NULL;
+- the DMH to talent, alone and with a unit move;
+- finance to sales_exec;
+- the Portal Admin to employee;
+- the AM to employee;
+- the HoS to sales_exec;
+- upserts on `id` and on `work_email` that set the TL's role.
+
+**Other cases.**
+- emp's role set to NULL gives 42501 from RLS, since `people_update` WITH CHECK is null on a null role.
+- exec to team_lead gives 42501 "needs the Founder or the Business Head".
+- Allowed: emp to sales_exec (1), exec to talent (1), and the TL with `department_id = department_id` (1).
+- `roles_r2` B3 now gives 42501 where round 2 kept the demotion and the demote-and-move.
+
+## 3. F01: `work_email` guard
+
+**Linked people.**
+- emp's email changed: 42501. A leading space added: 42501. The TL's email changed: 42501.
+- `auth_user_id = null` together with a new email: 42501 "permission denied for table people", because the column is
+  not granted.
+- An upsert `on conflict (id) do update set work_email`: 42501.
+- `roles_r2` B3, HR changing fin's email: now 42501 (it was 1 in round 2).
+
+**Case-only change on the linked TL: 42501, and the stored value is unchanged.**
+- `work_email` is citext, but the guard runs with `search_path = public, pg_temp`, and citext's operators live in
+  `extensions`.
+- So the comparison falls back to text equality and is case-sensitive. That makes the guard stricter, never looser,
+  and linking compares `lower()` anyway.
+
+**Unlinked people** (unlinked as postgres inside the transaction).
+
+| Attempt | Result |
+|---|---|
+| TL email change | 42501 |
+| TL demote together with email change | 42501 |
+| finance email change | 42501 |
+| emp email change | 1 (allowed) |
+| exec set to employee with a new email (both base roles) | 1 (allowed) |
+| one statement covering emp and the TL | 42501 |
+
+## 4. `auth_hooks.person_has_access` from `department_ids` and `unit_ids`
+
+**Resolution (D1 to D6).**
+- `person_has_access(uuid)` is security definer, owned by postgres, with `search_path = pg_catalog, pg_temp`. Every
+  name in its body is schema-qualified (`public.people`, `work.local_date`, `pg_catalog.now()`).
+- `department_ids` and `unit_ids` are definer, owned by postgres, `search_path = public, pg_temp`, and call it
+  schema-qualified. A qualified call never searches `pg_temp` or `public`.
+- `work.local_date` and `work.time_zone` are definer with a fixed `search_path`, and qualify their names.
+- Only one function named `person_has_access` exists in any schema.
+- Only postgres may execute it. anon, authenticated, service_role, authenticator and supabase_auth_admin all get false,
+  and the definer helpers run as postgres.
+
+**Planting.**
+- None of anon, authenticated, service_role, authenticator or supabase_auth_admin has CREATE on `auth_hooks`, `work`,
+  `private` or `public`.
+- `auth_hooks` is owned by postgres, with USAGE only for supabase_auth_admin. Every object in it is owned by postgres.
+- As a signed-in user (D7), each of these was refused with 42501:
+  - `create or replace auth_hooks.person_has_access`, and a `text` overload of it;
+  - `create or replace work.local_date`;
+  - `create function public.person_has_access`;
+  - `create schema`;
+  - calling `auth_hooks.person_has_access`;
+  - `alter function … set search_path`.
+- `update settings set value = <other time zone> where key = 'timezone'` touched 0 rows.
+- As postgres, inside the transaction, I planted `pg_temp.person_has_access` and `public.person_has_access`, both
+  returning true. With them present, a TL whose `exit_on` had passed still passed on nothing (talent 0 brands).
+
+**`check_function_bodies = off`.**
+- The setting is scoped: it is set before the two functions and reset straight after them.
+- It only skips the check when the functions are created. If `auth_hooks.person_has_access` were missing at run time,
+  the helpers would raise an error and the queries that use them would fail, not let rows through.
+
+**`exit_on`** (dates by `work.local_date(now())`, IST).
+
+| Delegator | `exit_on` | talent's reach |
+|---|---|---|
+| TL → talent | not set (control) | 1 brand, 2 departments |
+| TL → talent | today | 1 brand, 2 departments: access runs through the last working day |
+| TL → talent | yesterday | 0 brands, 1 department (talent's home); the TL itself has `my_role()` null and 0 brands |
+| TL → talent | cleared again | 1 brand |
+| DMH → talent | not set (control) | 2 brands, 2 units |
+| DMH → talent | yesterday | 0 brands, 1 unit (home) |
+
+My older probe `roles.sql` H9c (`exit_on` passed, status still active) gives am 0, where rounds 1 and 2 gave am 4.
+That gap was left to P1-T06 and is now closed through `current_person_id()`.
+
+## 5. The P1-T06 merge reopened nothing
+
+- **`grants.sql`:** identical to round 2, except that P1-T06's `kiganto_end_sessions_on_exit` trigger on `people`
+  appears in G17. G1 to G3c are unchanged, so the merge added no anon or PUBLIC privilege and no new private function
+  executable by authenticated.
+- **`roles.sql`:** identical except H9c, am 4 → 0, the improvement above.
+- **`roles2.sql`** (B1 to B7) and **`rest.sh`:** identical.
+- **`roles_r2.sql`:** identical except the intended changes:
+  - A4 and A4b refused, with 0 brands;
+  - B3 demotions refused;
+  - fin's `work_email` refused;
+  - the DMH re-pointing the TL's delegation now matches 0 rows instead of failing with 42501 (still refused).
+
+  The baselines, the row-form policy probes, the scope checks (D1 to D4), the accessors and the exited-user probes are
+  unchanged.
+
+## Noted, not rated
+
+- **Pre-link email changes stay open, as QA F01 decided.** HR may still re-point an unlinked base-role person's
+  `work_email`. Whoever then signs in at that address gets that person's memberships. Using this needs a mailbox on an
+  allowed sign-in domain (P1-T06's linking and domain rules), so I did not rate it.
+- **P1-T06, outside this diff.** `13_auth_hook` runs
+  `alter default privileges in schema auth_hooks revoke execute on functions from public`.
+  - Per-schema default privileges cannot remove the global default PUBLIC EXECUTE, so the statement does nothing:
+    `pg_default_acl` has no row for `auth_hooks`.
+  - Nothing is exposed today: all 13 `auth_hooks` functions have explicit ACLs (postgres, plus supabase_auth_admin on
+    `before_user_created`), and only supabase_auth_admin has USAGE on the schema.
+  - A function added later would be executable by supabase_auth_admin unless it is revoked explicitly. This is for the
+    P1-T06 owners or P1-T05b; the comment in that migration says otherwise.
+
+## Verdict (round 3)
+
+- M-R2-1 and L-R2-1 are closed. No route around them worked: update, upsert, chains, NULL role, demote-and-move, or
+  role changes by HR.
+- The `work_email` guard holds for linked people, post holders, demote-and-change in one statement, and case-only
+  changes.
+- `auth_hooks.person_has_access` resolves safely and cannot be planted or hijacked. A passed `exit_on` ends both led
+  and delegated reach.
+- The P1-T06 merge reopened nothing from rounds 1 and 2.
+- There are no new findings.
+
+PASS

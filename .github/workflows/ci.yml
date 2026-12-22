@@ -94,10 +94,13 @@ jobs:
       - name: Pass the local URL and publishable key to the web app
         # Local defaults built into the CLI, not project secrets; the secret key is never exported.
         run: |
+          # jq -e fails the step when a value is missing or null, instead of exporting an empty value.
           supabase status -o json > /tmp/status.json
-          echo "NEXT_PUBLIC_SUPABASE_URL=$(jq -r .API_URL /tmp/status.json)" >> "$GITHUB_ENV"
-          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$(jq -r .PUBLISHABLE_KEY /tmp/status.json)" >> "$GITHUB_ENV"
+          url=$(jq -er .API_URL /tmp/status.json)
+          key=$(jq -er .PUBLISHABLE_KEY /tmp/status.json)
           rm /tmp/status.json
+          echo "NEXT_PUBLIC_SUPABASE_URL=$url" >> "$GITHUB_ENV"
+          echo "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=$key" >> "$GITHUB_ENV"
       - name: supabase test db
         # The generated schema test expects every spec table, so it runs from the
         # first migration (P1-T01) on (BUILD_PLAN rule 7).

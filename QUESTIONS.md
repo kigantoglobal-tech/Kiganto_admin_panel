@@ -67,7 +67,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 **Default:** `kigantoglobal.com` only.
 
-**Answer:**
+**Answer:** `kigantoglobal.com` only (2026-12-22). `kiganto.com` and any other domain cannot sign in; another domain can be added later in Admin, allowed domains. Added to the reference data in `spec/spec.py`, so every environment allows it from the first deploy.
 
 ### Q-02 Google Workspace admin
 
@@ -104,7 +104,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 **Default:** all created under one shared IT admin account, with the Founder added as a second owner.
 
-**Answer:**
+**Answer:** The default (2026-12-22). Every account is created under the shared IT admin account, with the Founder added as a second owner. Today: the repository is under the `kigantoglobal-tech` GitHub account, a user account and not an organisation, so it cannot have a second owner; moving it to a GitHub organisation on the Team plan is part of P5-T06, with branch protection. The Supabase organisation holds `kiganto-os-staging`; the Founder still needs to be added there as an owner. Vercel, Google Cloud and Sentry follow the same rule when they are created.
 
 ### Q-05 Panel web address
 
@@ -125,7 +125,7 @@ Name one person and a backup.
 
 **Default:** the Founder, with the Business Head as backup.
 
-**Answer:**
+**Answer:** The default (2026-12-22). The Founder signs off every gate (G-0 to G-5) and approves every production deploy; the Business Head is the backup.
 
 ### Q-23 Google Ads manager account and API access
 

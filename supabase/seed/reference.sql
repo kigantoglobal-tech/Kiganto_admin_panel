@@ -7,6 +7,8 @@ insert into public.business_units (code, name, tagline, sort) values ('tech', 'K
 insert into public.business_units (code, name, tagline, sort) values ('shared', 'Shared functions', null, 5) on conflict (code) do update set name = excluded.name, tagline = excluded.tagline, sort = excluded.sort;
 insert into public.business_units (code, name, tagline, sort) values ('management', 'Management', null, 6) on conflict (code) do update set name = excluded.name, tagline = excluded.tagline, sort = excluded.sort;
 
+insert into public.allowed_email_domains (domain) values ('kigantoglobal.com') on conflict (domain) do nothing;
+
 insert into public.departments (unit_id, code, name) select id, 'social_media', 'Social media' from public.business_units where code = 'agency' on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id;
 insert into public.departments (unit_id, code, name) select id, 'performance_ads', 'Performance ads' from public.business_units where code = 'agency' on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id;
 insert into public.departments (unit_id, code, name) select id, 'seo', 'SEO and AI search' from public.business_units where code = 'agency' on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id;

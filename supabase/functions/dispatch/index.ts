@@ -1,10 +1,10 @@
 // dispatch entry point: wires handler.ts to Supabase and the channel adapters. See handler.ts for what it
-// does. config.jsonc sets verify_jwt = false for this function: pg_cron's call carries the shared secret,
-// not a JWT, and handler.ts refuses every other caller.
+// does. config.jsonc sets verify_jwt = false for this function: pg_cron's call carries a signature made with the
+// shared secret (x-cron-signature), not a JWT, and handler.ts refuses every other caller.
 //
 // Secrets (never in code, G-06):
 //   SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY  provided by Supabase to every function
-//   CRON_SECRET  shared secret pg_cron sends in x-cron-secret (32+ characters); the same value is in the
+//   CRON_SECRET  shared secret pg_cron signs x-cron-signature with (32+ characters; never sent); the same value is in the
 //                Vault secret kiganto_cron_secret. Unset: every call gets 401.
 //   LIVE_CALLS, APP_URL, EMAIL_PROVIDER, EMAIL_FROM, GMAIL_*, RESEND_API_KEY, VAPID_*: see
 //                ../_shared/config.ts. Without them every channel is off: nothing leaves the

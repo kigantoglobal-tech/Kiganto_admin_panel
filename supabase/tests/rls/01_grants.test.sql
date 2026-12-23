@@ -2,7 +2,7 @@
 -- columns of docs/04 §6 (no table-level SELECT; column grants plus security_invoker views).
 -- Structure only: who may see which value is tested per user in 10_org .. 14_billing.
 begin;
-select plan(30);
+select plan(31);
 
 -- ---- anon: nothing ------------------------------------------------------------------------------------
 select is_empty(
@@ -40,6 +40,17 @@ select is_empty(
      where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f')
        and has_any_column_privilege('authenticated', c.oid, 'REFERENCES') $$,
   'authenticated: no column-level REFERENCES either');
+
+-- P1-T07 (P1-T12 re-check): notifications are written only by the definer writers (notify(), the alert
+-- engine, the digest job). The insert policy is `with check (false)`; without the table grant a later
+-- permissive policy cannot open it either. Reading and marking read stay (select; update of read_at).
+select is(
+  array[has_table_privilege('authenticated', 'public.notifications', 'INSERT'),
+        has_any_column_privilege('authenticated', 'public.notifications', 'INSERT'),
+        has_table_privilege('authenticated', 'public.notifications', 'SELECT'),
+        has_column_privilege('authenticated', 'public.notifications', 'read_at', 'UPDATE')],
+  array[false, false, true, true],
+  'notifications: authenticated has no INSERT, table or column level (P1-T07); it keeps SELECT and UPDATE of read_at');
 
 -- ---- default privileges for objects created later (by postgres, in public) ---------------------------
 select is_empty(

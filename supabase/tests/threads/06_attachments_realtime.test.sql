@@ -2,7 +2,7 @@
 -- Remark 1: an instruction on task KG-1001 by the TL (readers: Founder, BH, DMH, AM, TL, Employee).
 -- Storage uploads are simulated by inserting storage.objects rows as postgres, owned by the uploader.
 begin;
-select plan(20);
+select plan(23);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -100,6 +100,25 @@ select is(pg_temp.act('a0000000-0000-4000-8000-000000000010', $q$ insert into pu
 select results_eq(
   $$ select a.mime, a.size_bytes from public.attachments a where a.name = 'brief.pdf' $$,
   $$ values ('application/pdf'::text, 1234::bigint) $$, 'type and size come from the stored object, not from the browser');
+-- P1-T07 (P1-T10 L-2): the declared type is not trusted until the attachment-check function has read the
+-- file's first bytes. Until then only the uploader reads the file, no message attaches it, and a
+-- signed-in caller cannot mark it checked.
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$
+    with i as (insert into public.attachments (record_type, record_id, storage_path, name, checked_mime)
+               values ('thread', '09000000-0000-4000-8000-000000000001',
+                       'thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000002/notes.pdf',
+                       'notes.pdf', 'application/pdf')
+               returning checked_mime)
+    select 1 from i where checked_mime is null $q$),
+  '1', 'attachments insert: checked_mime sent by a signed-in caller is cleared (only the check function sets it)');
+select is(pg_temp.matrix($q$ select 1 from storage.objects where name like '%/brief.pdf' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 1 0 0 0 0'), 'storage: an attached file not yet checked is read by its uploader only');
+select is(pg_temp.say('a0000000-0000-4000-8000-000000000009',
+    '[{"name": "brief.pdf", "path": "thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000001/brief.pdf"}]'),
+  '22023: This file''s type has not been confirmed. Upload it again (docs/03 §2)',
+  'message attachments: a file whose type is not confirmed cannot be attached');
+-- The attachment-check function found the bytes to be a PDF, as declared (service role write).
+update public.attachments set checked_mime = mime where name = 'brief.pdf';
 select is(pg_temp.matrix($q$ select 1 from public.attachments where record_type = 'thread' $q$),
   pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'attachments of a remark: its readers (can_see_record(''thread''))');
 select is(pg_temp.matrix($q$ select 1 from storage.objects where name like '%/brief.pdf' $q$),

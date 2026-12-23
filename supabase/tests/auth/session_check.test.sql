@@ -101,18 +101,23 @@ begin
 end $$;
 
 -- Scans of auth.sessions made by one current_person_id() call, read from this transaction's statistics:
--- {sequential scans of the table, scans of its primary key index}.
+-- {sequential scans of the table, scans of any of its indexes}. P1-T07 (P1-T06s QA N-4): any index, not
+-- only sessions_pkey: with statistics (ANALYZE) the planner may take sessions_user_id_idx, which is still
+-- one indexed probe, and the pin must not depend on which.
+create function pg_temp.sessions_index_scans() returns bigint language sql as $$
+  select coalesce(sum(pg_stat_get_xact_numscans(i.indexrelid)), 0)::bigint
+  from pg_index i where i.indrelid = 'auth.sessions'::regclass;
+$$;
 create function pg_temp.session_scans(p_claims jsonb) returns int[] language plpgsql as $$
 declare
-  v_pkey oid := (select i.indexrelid from pg_index i where i.indrelid = 'auth.sessions'::regclass and i.indisprimary);
   s0 bigint := pg_stat_get_xact_numscans('auth.sessions'::regclass);
-  i0 bigint := pg_stat_get_xact_numscans(v_pkey);
+  i0 bigint := pg_temp.sessions_index_scans();
 begin
   perform set_config('request.jwt.claims', p_claims::text, true);
   perform public.current_person_id();
   perform set_config('request.jwt.claims', '', true);
   return array[(pg_stat_get_xact_numscans('auth.sessions'::regclass) - s0)::int,
-               (pg_stat_get_xact_numscans(v_pkey) - i0)::int];
+               (pg_temp.sessions_index_scans() - i0)::int];
 end $$;
 
 -- Ids used across sections.
@@ -151,7 +156,7 @@ insert into ids values ('s1', pg_temp.new_session(pg_temp.id('am_user'))),
                        ('f1', pg_temp.new_session(pg_temp.id('founder_user')));
 
 select is(pg_temp.session_scans(pg_temp.token(pg_temp.id('am_user'), pg_temp.id('s1'))), array[0, 1],
-  'a token with a session_id: one scan of auth.sessions'' primary key and no sequential scan');
+  'a token with a session_id: one index scan of auth.sessions (any index, QA N-4) and no sequential scan');
 select is(pg_temp.session_scans(pg_temp.token(pg_temp.id('am_user'))), array[0, 0],
   'a token without session_id: auth.sessions is not read');
 

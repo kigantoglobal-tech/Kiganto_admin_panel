@@ -21,7 +21,7 @@
 -- has passed in IST gets nothing, whatever their status; exit_on today changes nothing; then an exited
 -- person gets nothing either.
 begin;
-select plan(78);
+select plan(81);
 
 -- ---- sign-in (same harness as P1-T03 10_org .. 14_billing) ---------------------------------------------
 -- Each seeded person is linked to a fictional auth user id equal to their person id, inside this
@@ -241,7 +241,9 @@ select is(pg_temp.matrix($q$ insert into public.ad_campaigns (ad_account_id, ext
     values ('16100000-0000-4000-8000-000000000001', 't04-cmp-9') returning id $q$),
   pg_temp.everyone('42501'), 'ad_campaigns insert: synced only (service_role)');
 select is(pg_temp.matrix($q$ update public.ad_campaigns set priority = true where id = '16110000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_campaigns update (AA1): the account''s writers');
+  pg_temp.want('0 0 42501 0 0 0 0 0 1 42501 0 0 0 0'), 'ad_campaigns update (AA1): the account''s writers; priority is the Team Lead''s (P1-T07, spec @tl: the DMH and the Employee are refused by the column guard)');
+select is(pg_temp.matrix($q$ update public.ad_campaigns set planned_launch_on = planned_launch_on where id = '16110000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_campaigns update: the account''s writers (DMH, TL, Employee) still edit the campaign''s local fields');
 
 select is(pg_temp.matrix('select 1 from public.ad_metrics_daily'),
   pg_temp.want('2 2 2 0 2 0 0 2 1 1 0 0 0 0'), 'ad_metrics_daily: as the ad account');
@@ -361,6 +363,10 @@ select is(pg_temp.matrix($q$ insert into public.seo_keywords (site_id, keyword) 
   pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'), 'seo_keywords insert: the site''s writers');
 select is(pg_temp.matrix($q$ update public.seo_keywords set priority = true where id = '16310000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_keywords update: the site''s writers');
+select is(pg_temp.matrix($q$ update public.seo_keywords set current_position = 7.5 where id = '16310000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 0 1 0 0 0 0 0 1 0 0 0 0 0'), 'seo_keywords.current_position: typed by hand by the site''s writers (P1-T07, spec @integ.gsc/emp)');
+select is(pg_temp.matrix($q$ update public.seo_keywords set last_checked_on = current_date where id = '16310000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 0 42501 0 0 0 0 0 42501 0 0 0 0 0'), 'seo_keywords.last_checked_on: the Search Console sync''s only');
 select is(pg_temp.matrix('select 1 from public.seo_issues'),
   pg_temp.want('1 1 1 0 1 0 0 1 1 0 0 0 0 0'), 'seo_issues: as the site');
 select is(pg_temp.matrix($q$ insert into public.seo_issues (site_id, title) values ('16300000-0000-4000-8000-000000000001', 'Slow pages') returning id $q$),

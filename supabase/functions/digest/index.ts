@@ -1,6 +1,6 @@
 // digest entry point: wires handler.ts to Supabase and the email adapter. See handler.ts for what it
-// does. config.jsonc sets verify_jwt = false for this function: pg_cron's call carries the shared secret,
-// not a JWT, and handler.ts refuses every other caller.
+// does. config.jsonc sets verify_jwt = false for this function: pg_cron's call carries a signature made with the
+// shared secret (x-cron-signature), not a JWT, and handler.ts refuses every other caller.
 //
 // Secrets (never in code, G-06): SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (provided by Supabase),
 // CRON_SECRET (as for dispatch), and LIVE_CALLS, APP_URL, EMAIL_PROVIDER, EMAIL_FROM, GMAIL_* or

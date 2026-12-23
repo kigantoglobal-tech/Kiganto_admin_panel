@@ -3669,6 +3669,7 @@ create table public.attachments (
   name text not null,
   mime text,
   size_bytes bigint,
+  checked_mime text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3683,6 +3684,7 @@ comment on column public.attachments.storage_path is 'Private bucket path [fille
 comment on column public.attachments.name is 'File name [filled by: emp]';
 comment on column public.attachments.mime is 'Type [filled by: sys]';
 comment on column public.attachments.size_bytes is 'Size (max 25 MB) [filled by: sys]';
+comment on column public.attachments.checked_mime is 'Type read from the file''s first bytes by the attachment-check function (P1-T07); null until checked [filled by: sys]';
 comment on column public.attachments.created_at is 'Created [filled by: sys]';
 comment on column public.attachments.created_by is 'Creator [filled by: sys]';
 comment on column public.attachments.updated_at is 'Last change [filled by: sys]';

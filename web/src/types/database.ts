@@ -451,14 +451,14 @@ isOneToOne: false
                   ]
                 },"attachments": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"id": string,"mime": string | null,"name": string,"record_id": string,"record_type": string,"size_bytes": number | null,"storage_path": string,"updated_at": string,"updated_by": string | null
+                    "checked_mime": string | null,"created_at": string,"created_by": string | null,"id": string,"mime": string | null,"name": string,"record_id": string,"record_type": string,"size_bytes": number | null,"storage_path": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name": string,"record_id": string,"record_type": string,"size_bytes"?: number | null,"storage_path": string,"updated_at"?: string,"updated_by"?: string | null
+                    "checked_mime"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name": string,"record_id": string,"record_type": string,"size_bytes"?: number | null,"storage_path": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name"?: string,"record_id"?: string,"record_type"?: string,"size_bytes"?: number | null,"storage_path"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "checked_mime"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name"?: string,"record_id"?: string,"record_type"?: string,"size_bytes"?: number | null,"storage_path"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -4952,7 +4952,7 @@ isOneToOne: false
               "can_edit": boolean,"code": string,"editable_columns": (string)[],"enabled": boolean,"escalation": Json,"escalation_in_force": Json,"manual_resolve": boolean,"name": string,"param_defaults": Json,"params": Json,"run_bucket": string,"runs": boolean,"schedule": string,"severity": Database["public"]['Enums']["severity"]
             }[]
                            },
-            "approve_contract":
+"approve_contract":
 { Args: { "p_contract_id": string }; Returns: undefined
                            },
 "approve_proposal":

@@ -17,7 +17,8 @@ import { outcomeFromAnswer, templatesFromAnswer } from "./outcome";
  * e2e runs only, KIGANTO_IMPORT_FUNCTION_URL may point at a function served
  * on this machine (for example an edge runtime of another worktree); any
  * value that is not plain http on 127.0.0.1 or localhost is refused, and on
- * Vercel production (VERCEL_ENV=production) the setting is ignored.
+ * any Vercel deployment (VERCEL_ENV set: production, preview or development)
+ * the setting is ignored (P1-T18 frontend security I-5).
  */
 
 /** Waits for the session check and the templates. */
@@ -28,10 +29,10 @@ const LONG_TIMEOUT_MS = 90_000;
 export function importFunctionUrl(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  // Never on Vercel production (as KIGANTO_TEST_SIGN_IN): there the override
-  // is ignored and the function is always the project's own.
+  // Never on Vercel (any VERCEL_ENV): there the override is ignored and the
+  // function is always the project's own. Local runs only.
   const override =
-    env.VERCEL_ENV === "production"
+    (env.VERCEL_ENV?.trim() ?? "") !== ""
       ? ""
       : (env.KIGANTO_IMPORT_FUNCTION_URL?.trim() ?? "");
   if (override !== "") {

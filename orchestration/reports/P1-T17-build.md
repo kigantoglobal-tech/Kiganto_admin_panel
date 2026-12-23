@@ -406,3 +406,133 @@ MM web/src/types/database.ts
 ?? web/src/app/(app)/settings/
 ?? web/src/components/access/
 ```
+
+## Round 2
+
+This round answers security round 1 (`orchestration/reports/P1-T17-security.md`, FAIL: H-1, M-1, M-2, L-1 to L-5) and BUILD_PLAN D-5. I edited the two `15_*` migrations in place; they are not merged. Nothing is committed. I ran no e2e (speed rules: CI runs the browser tests), but the f17 spec is updated where the wording changed.
+
+### What changed
+
+| Finding | Fix | Where |
+|---|---|---|
+| H-1 (High) | `guard_delegation_write` judges the writer by who they are, never by `in_line_of` or `manager_id` (HR writes those, M-R2-1). Only the delegator, the Founder or the Business Head may write a delegation that covers `approvals` or `alerts`: insert it, change it in any way, or add those covers. Anyone else the policies let write (HR) writes remarks-only cover. Anyone who may write a cover may end it early: the last day only moves earlier and nothing else changes. `end_delegation` also moves the first day of a cover that has not started to the same past day. Ending only removes power. | migration §F |
+| M-1 | The guard refuses the Portal Admin on either side of a delegation (insert, or any update that is not an end-only change). | §F |
+| M-2 | `alerts` is covered by the same writer rule as `approvals`. | §F |
+| L-1 (D-5) | `delegations_select`: the delegator, the delegate, the Founder, the Business Head and HR. The `in_line_of` reach is gone. | §F |
+| L-2 | A waiting request's reason is the requester's own: a decider's change gets `42501 Only the person who asked can change the reason`. The grant copies the requester's text. | `guard_access_request_update` |
+| L-3 | `access_target` returns the same row shape for an unknown reference as for one the caller cannot see: no id, label = the reference typed, has_access false. The id and the name come back only once the caller can see the record. A new `request_access_to(type, ref, reason)` (definer) checks the reason and the 10-request limit first. For a missing record it stores nothing, tells nobody and returns as for a real one. For a real one it inserts as the caller (the insert guard now gates on the role setting, so it runs inside the definer too). The panel sends the reference, never an id. After "Request sent" it does not refresh, so a real and a missing brand look the same in place. The panel never names the brand (TODO(F17-name) kept). No text says "not found": the two Server Function texts became "could not be changed". | §B (`access.resolve_ref`), §E, `RequestAccessPanel`, `RequestAccessForm`, `actions.ts` |
+| L-4 | `access_requests_overview`: the name and link only for a reader who can see the record. A requester's own row stays by its slug. Everyone else, including approvers who cannot read it and the Portal Admin, gets "a brand" or "a project" and no link. The approver's `access_requested` notification title now says "asked for access to a brand" too, because the approver and their delegate may not be able to read it. | §D, §E |
+| L-5 | The `/settings/delegation` text now says plainly that cover for approvals lets the delegate see and decide what the person away can see in their team, for the dates chosen. The Approvals hint says the same. For someone else's cover, HR's form hands over remarks only: approvals and alerts are disabled, with the reason. The Founder and the Business Head get the full form. | `page.tsx`, `DelegationForm.tsx` |
+
+The guard first steps aside for any row the policies' with-check refuses (someone else's cover, naming oneself, the Portal Admin as a writer). RLS then gives its usual 42501, because BEFORE triggers run before the check and must not answer for callers RLS refuses.
+
+Not done (optional in the review): defence in depth that makes the reach functions read only delegations written by the delegator or the top. The guard now makes such rows impossible to write. The reach functions are P1-T03's, and I did not redefine them.
+
+**Residual (L-3).** After a real request, the next visit to the panel, and "Your requests", show it as waiting; a missing brand shows nothing. So asking still tells the asker, but only by filing a real request: it is audited, routed to their approver and counted against their 10. A guess cannot be checked silently any more.
+
+### Tests changed
+
+- `access/02_delegations` (43 → 63). Flipped "HR adds approvals" to 42501, and added these as refused:
+  - the reviewer's three scenarios: HR gives the Team Lead's approvals to Talent; HR makes a colleague the delegate of HR's own approver, after which Talent cannot decide HR's requests; HR re-points an approvals cover;
+  - HR adding alerts, HR writing the Founder's alerts, HR extending or changing an approvals cover;
+  - the Portal Admin as delegate (even named by the Founder) and as the person away.
+
+  Also added: HR may re-point and extend remarks-only cover, shorten or end any cover, and the Founder and Business Head may hand over approvals or alerts. "Nobody delegates to themself" is now asked of the Founder, because for anyone else RLS refuses it first.
+- `access/01_requests` (73 → 82): the unknown-slug row equals the unseen-slug row; `request_access_to` with an unknown slug stores nothing and tells nobody; the same reason check for both; dedupe by slug; a decider cannot edit the reason; the queue labels for the Team Lead and the Portal Admin ("a brand", no link) and for the Business Head (the name and link); the notification titles.
+- `rls/22_collab` #46: the Founder decides the BH's waiting request but cannot rewrite its reason (L-2; it pinned the old behaviour).
+- `rls/10_org`:
+  - the select matrix: no manager line;
+  - the TL insert matrix and the D1 extend matrix: hr is now 42501;
+  - H3c (the TL delegates to the Portal Admin): everyone 42501;
+  - the last M-R2-1 control is now `0 42501 0`.
+- Web: `access.test.tsx` (the form sends the reference, shows "Request sent" in place, no refresh); `delegation.test.tsx` (`coversToSend`; HR's remarks-only form; the full form for the Founder and Business Head).
+- `web/e2e/f17-access.spec.ts`: "Request sent", then a reload, then the waiting request; the notification title "a brand"; the queue heading and the decide form use the name only when Tara can see the brand (checked in SQL). Not run (CI).
+
+### Commands and real output (round 2)
+
+All pgTAP results are **from kdb-t17** (my own database), not the shared stack.
+
+**1. Full suite on a fresh `up` of the final tree** (`kdb.sh all`, timeout 3000 s):
+```
+$ bash $K up t17 C:/Users/ADMIN/Downloads/admin_panel-p1-t17
+kdb kdb-t17 ready: 36 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t17
+$ bash $K all t17 C:/Users/ADMIN/Downloads/admin_panel-p1-t17
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+ok access/01_requests.test.sql plan=82 ok=82 not_ok=0 errors=0
+ok access/02_delegations.test.sql plan=63 ok=63 not_ok=0 errors=0
+ok alerts/01_engine_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok rls/10_org.test.sql plan=98 ok=98 not_ok=0 errors=0
+ok rls/22_collab.test.sql plan=52 ok=52 not_ok=0 errors=0
+ok threads/04_notify.test.sql plan=32 ok=32 not_ok=0 errors=0
+kdb summary: files=61 tests=5319 failed_files=1
+```
+Every file passes except the known stand-in gap, auth/session_check #10. The 61 files and 5319 tests include the round-2 tests (access/01: 82, access/02: 63).
+
+The run before it, on the same migration but before the `22_collab` #46 fix, gave `kdb summary: files=61 tests=5319 failed_files=2`. The second failure was:
+```
+not ok 46 - AR3 still pending: the Business Head may edit their own request; the Founder decides it
+#         have: founder 42501 | bh 1 | dmh 0 | ...
+#         want: founder 1 | bh 1 | dmh 0 | ...
+```
+That pin (P1-T04) was the L-2 behaviour, so I flipped it: the Founder still decides the request but never rewrites its reason. Then `ok rls/22_collab.test.sql plan=52 ok=52`.
+
+**2. Spec:**
+```
+$ python spec/spec.py
+ok: 113 tables, 1566 columns, 73 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2483 schema tests
+```
+No generated file changed (`git status` below). No column changed this round.
+
+**3. Types: one short lock period** (a new RPC, `request_access_to`, so the types changed):
+```
+got token 19:33:03
+period start 19:33:05
+reset exit 0 19:37:17
+Applying migration 20261223175900_15_access_status.sql...
+Applying migration 20261223180000_15_access_requests.sql...
+Finished supabase db reset on branch p1-t17.
+gen types exit 0 lines 5562
+released
+released 19:37:27
+```
+`web/src/types/database.ts`: 3 lines added (`request_access_to`).
+
+**4. Web gates** (final tree, after the types):
+```
+$ pnpm typecheck     -> next typegen && tsc --noEmit ... ✓ Types generated successfully (exit 0)
+$ pnpm lint          -> eslint (exit 0, no output)
+$ pnpm format:check  -> All matched files use Prettier code style!
+$ pnpm test          -> Test Files  51 passed (51)   Tests  780 passed (780)
+$ pnpm build         -> ✓ Compiled successfully in 28.9s ... /access-requests, /no-access, /settings/delegation (exit 0)
+```
+
+**5. e2e:** not run (speed rules). `f17-access.spec.ts` is updated for the new wording and flow; CI runs it.
+
+### Tests from other tasks edited this round
+- `rls/10_org`: the delegations select, insert, update and H3c matrices, and the last M-R2-1 control (L-1, H-1, M-1).
+- `rls/22_collab` #46 (L-2).
+
+### git status --short (round 2)
+```
+ M orchestration/reports/P1-T17-build.md
+ M supabase/migrations/20261223180000_15_access_requests.sql
+ M supabase/tests/access/01_requests.test.sql
+ M supabase/tests/access/02_delegations.test.sql
+ M supabase/tests/rls/10_org.test.sql
+ M supabase/tests/rls/22_collab.test.sql
+ M web/e2e/f17-access.spec.ts
+ M web/src/app/(app)/settings/delegation/_components/DelegationForm.tsx
+ M web/src/app/(app)/settings/delegation/_components/delegation.test.tsx
+ M web/src/app/(app)/settings/delegation/page.tsx
+ M web/src/components/access/RequestAccessForm.tsx
+ M web/src/components/access/RequestAccessPanel.tsx
+ M web/src/components/access/access.test.tsx
+ M web/src/components/access/actions.ts
+ M web/src/types/database.ts
+```
+

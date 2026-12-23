@@ -3,7 +3,7 @@
 -- line for a delegate who cannot see the record, and a delegate acting on an alert.
 -- Task KG-1001 (d0000000-...-001): assignee Jai (Employee); the AM, the DMH and the TL read it; HR does not.
 begin;
-select plan(43);
+select plan(63);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -72,8 +72,31 @@ create function pg_temp.ins(from_n int, to_n int, starts int, ends int, covers t
 $$;
 
 -- ===================================================================================================== 1
--- Who writes delegations (BUILD_PLAN P1-T17: HR again, never naming HR as the delegate; the Portal Admin never)
-select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(9, 10, 0, 5)), 'ok', 'HR sets up the Team Lead''s cover (TL to Employee)');
+-- Who writes delegations (BUILD_PLAN P1-T17: HR again, never naming HR as the delegate; the Portal Admin never).
+-- Round 2 (security H-1, M-2): approvals and alerts are handed over only by the person away, the Founder or
+-- the Business Head; HR sets remarks-only cover for others, and anyone who may write a cover may end it early.
+select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(9, 10, 0, 5, '{remarks}')), 'ok', 'HR sets up the Team Lead''s remarks cover (TL to Employee)');
+select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(9, 10, 0, 5)),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 H-1: HR cannot hand over the Team Lead''s approvals (the default covers everything)');
+select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(9, 12, 0, 5, '{approvals}')),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 H-1 (reviewer probe 1): HR cannot give the Team Lead''s approvals to Talent');
+select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(9, 12, 0, 5, '{alerts}')),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 M-2: nor her alerts');
+select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(1, 12, 0, 5, '{alerts,remarks}')),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 M-2: nor the Founder''s alerts');
+select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(2, 12, 0, 5, '{approvals}')),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 H-1 (reviewer probe 2): HR cannot make a colleague the delegate of HR''s own approver (the Business Head)');
+select is(pg_temp.val(pg_temp.p(12), $q$ select (public.can_decide_access_request('a0000000-0000-4000-8000-000000000011')
+                                               or public.delegated_to_me('a0000000-0000-4000-8000-000000000002', 'approvals'))::text $q$),
+  'false', 'round 2 H-1: so Talent cannot decide HR''s own access requests');
+select is(pg_temp.try(pg_temp.p(1), pg_temp.ins(9, 12, 0, 5, '{approvals}')), 'ok', 'the Founder may hand over the Team Lead''s approvals');
+select is(pg_temp.try(pg_temp.p(2), pg_temp.ins(9, 12, 0, 5, '{alerts}')), 'ok', 'and the Business Head her alerts');
+select is(pg_temp.try(pg_temp.p(9), pg_temp.ins(9, 14, 0, 5, '{remarks}')),
+  '42501: The Portal Admin never gives or takes on cover', 'round 2 M-1: nobody names the Portal Admin as a delegate, not even for remarks');
+select is(pg_temp.try(pg_temp.p(1), pg_temp.ins(9, 14, 0, 5, '{approvals}')),
+  '42501: The Portal Admin never gives or takes on cover', 'round 2 M-1: not even the Founder');
+select is(pg_temp.try(pg_temp.p(1), pg_temp.ins(14, 10, 0, 5, '{remarks}')),
+  '42501: The Portal Admin never gives or takes on cover', 'round 2 M-1: and the Portal Admin is never the person away');
 select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(9, 11, 0, 5)),
   '42501: new row violates row-level security policy for table "delegations"', 'HR never names HR as the delegate');
 select is(pg_temp.try(pg_temp.p(11), pg_temp.ins(11, 10, 0, 5)), 'ok', 'HR delegates their own work');
@@ -83,8 +106,8 @@ select is(pg_temp.try(pg_temp.p(14), pg_temp.ins(9, 10, 0, 5)),
   '42501: new row violates row-level security policy for table "delegations"', 'nor anyone else''s');
 select is(pg_temp.try(pg_temp.p(10), pg_temp.ins(9, 10, 0, 5)),
   '42501: new row violates row-level security policy for table "delegations"', 'the Employee cannot write the Team Lead''s delegation to himself');
-select is(pg_temp.try(pg_temp.p(9), pg_temp.ins(9, 9, 0, 5)),
-  '42501: A delegation goes from one person to another', 'nobody delegates to themself');
+select is(pg_temp.try(pg_temp.p(1), pg_temp.ins(9, 9, 0, 5)),
+  '42501: A delegation goes from one person to another', 'nobody delegates to themself (asked of the Founder, whom the policies let write it)');
 select is(pg_temp.try(pg_temp.p(9), pg_temp.ins(9, 10, 5, 2)),
   '22023: The last day comes on or after the first day', 'the last day is on or after the first');
 select is(pg_temp.try(pg_temp.p(9), pg_temp.ins(9, 10, 0, 91)),
@@ -111,12 +134,29 @@ select is(pg_temp.reaches_social(pg_temp.p(12)), '0', 'fixture: Talent does not 
 select is(pg_temp.act(pg_temp.p(11), pg_temp.ins(9, 12, 0, 3, '{remarks}')), 'ok', 'HR sets the Team Lead''s remarks cover to Talent');
 select is(pg_temp.reaches_social(pg_temp.p(12)), '0', 'remarks only: no reach passes');
 select is(pg_temp.act(pg_temp.p(11), format($q$ update public.delegations set covers = '{approvals,remarks}' where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
-  'ok', 'HR adds approvals to it');
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 H-1: HR cannot add approvals to it (this pinned ''ok'' in round 1)');
+select is(pg_temp.act(pg_temp.p(11), format($q$ update public.delegations set covers = '{alerts,remarks}' where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 M-2: nor alerts');
+select is(pg_temp.reaches_social(pg_temp.p(12)), '0', 'round 2 H-1: so no reach passes to Talent');
+select is(pg_temp.act(pg_temp.p(11), format($q$ update public.delegations set to_person_id = %L, ends_on = ends_on + 10 where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(13), pg_temp.p(9), pg_temp.p(12))),
+  'ok', 'HR may still re-point and extend a remarks-only cover');
+select is(pg_temp.act(pg_temp.p(11), format($q$ update public.delegations set to_person_id = %L, ends_on = ends_on - 10 where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(12), pg_temp.p(9), pg_temp.p(13))),
+  'ok', '(and back)');
+select is(pg_temp.act(pg_temp.p(9), format($q$ update public.delegations set covers = '{approvals,remarks}' where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
+  'ok', 'the Team Lead adds approvals herself');
 select is(pg_temp.reaches_social(pg_temp.p(12)), '1', 'with approvals, the Team Lead''s department passes to Talent while it runs');
+select is(pg_temp.act(pg_temp.p(11), format($q$ update public.delegations set to_person_id = %L where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(13), pg_temp.p(9), pg_temp.p(12))),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 H-1 (reviewer probe 3): HR cannot re-point the Team Lead''s approvals cover');
+select is(pg_temp.act(pg_temp.p(11), format($q$ update public.delegations set ends_on = ends_on + 30 where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 H-1: nor extend it');
+select is(pg_temp.act(pg_temp.p(11), format($q$ update public.delegations set covers = '{remarks}' where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
+  '42501: Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early', 'round 2 H-1: nor change its covers in any other way');
+select is(pg_temp.act(pg_temp.p(11), format($q$ update public.delegations set ends_on = ends_on - 1 where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
+  'ok', 'round 2: HR may shorten it (the last day only moves earlier)');
 select is(pg_temp.act(pg_temp.p(12), format($q$ select public.end_delegation(id) from public.delegations where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
   '42501: You cannot end this delegation, or it has already ended', 'the delegate cannot end it');
-select is(pg_temp.act(pg_temp.p(9), format($q$ select public.end_delegation(id) from public.delegations where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
-  'ok', 'the Team Lead ends it');
+select is(pg_temp.act(pg_temp.p(11), format($q$ select public.end_delegation(id) from public.delegations where from_person_id = %L and to_person_id = %L $q$, pg_temp.p(9), pg_temp.p(12))),
+  'ok', 'round 2: HR may end it early (ending only removes power)');
 select is(pg_temp.reaches_social(pg_temp.p(12)), '0', 'ended: the reach is gone at once');
 select is((select ends_on = work.local_date(now()) - 1 from public.delegations where from_person_id = pg_temp.p(9) and to_person_id = pg_temp.p(12))::text,
   'true', 'ending moves the last day to yesterday');

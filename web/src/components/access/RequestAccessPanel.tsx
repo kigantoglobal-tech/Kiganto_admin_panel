@@ -22,7 +22,9 @@ const NOUN = { brand: "brand", project: "project" } as const;
  * not sent while the person cannot see it (P1-T10 N3 and Q5): the panel says
  * "this brand", and access_target returns only the slug or code that was
  * opened. TODO(F17-name): docs/02 shows the name; the owner decides. Server
- * only: the caller has already called requireMe().
+ * only: the caller has already called requireMe(). The panel is the same
+ * whether or not the brand exists (security L-3): no id is sent, and the form
+ * asks by the reference.
  */
 export async function RequestAccessPanel({
   scopeType,
@@ -82,7 +84,7 @@ export async function RequestAccessPanel({
       request={
         <RequestAccessForm
           scopeType={scopeType}
-          scopeId={target.scope_id}
+          reference={reference}
           label={`this ${NOUN[scopeType]}`}
           approverName={target.approver_name}
           pendingRequestId={target.pending_request_id}

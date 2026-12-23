@@ -15,7 +15,7 @@ export const COVERS = [
   {
     value: "approvals",
     label: "Approvals",
-    hint: "Access requests, submitted work and decisions",
+    hint: "Access requests, submitted work and decisions. For these dates they can also see and decide what the person away can see in their team",
   },
   {
     value: "remarks",
@@ -30,6 +30,14 @@ export const COVERS = [
 ] as const;
 
 type Cover = (typeof COVERS)[number]["value"];
+
+/** Covers that only the person away, the Founder or the Business Head may hand over. */
+export const OWNER_ONLY: readonly Cover[] = ["approvals", "alerts"];
+
+/** What is sent: remarks only when the writer may not hand over the rest. */
+export function coversToSend(covers: Cover[], remarksOnly: boolean): Cover[] {
+  return remarksOnly ? covers.filter((c) => !OWNER_ONLY.includes(c)) : covers;
+}
 
 /** The longest cover the database allows. */
 export const MAX_DAYS = 90;
@@ -65,19 +73,25 @@ export function formProblem(input: {
 /**
  * Set up cover (F17). Everyone may delegate their own work to a colleague;
  * HR, the Founder and the Business Head may also set it up for someone else
- * (HR never naming themself as the cover). The form only helps: the
- * delegations policies and guard decide, and their refusal is shown as it is.
+ * (HR never naming themself as the cover). Approvals and alerts are handed
+ * over only by the person away, the Founder or the Business Head (security
+ * H-1, M-2): for anyone else's cover HR sets remarks only. The form only
+ * helps: the delegations policies and guard decide, and their refusal is
+ * shown as it is.
  */
 export function DelegationForm({
   me,
   forOthers,
   noSelfCover,
+  fullCoverForOthers = false,
   people,
   today,
 }: {
   me: PersonOption;
   forOthers: boolean;
   noSelfCover: boolean;
+  /** The Founder and the Business Head: any cover for anyone. */
+  fullCoverForOthers?: boolean;
   people: PersonOption[];
   today: string;
 }) {
@@ -105,6 +119,8 @@ export function DelegationForm({
   const [busy, startTransition] = useTransition();
 
   const away = fromId || me.id;
+  const remarksOnly = away !== me.id && !fullCoverForOthers;
+  const sending = coversToSend(covers, remarksOnly);
   const delegates = people.filter(
     (p) => p.id !== away && !(noSelfCover && p.id === me.id),
   );
@@ -121,7 +137,7 @@ export function DelegationForm({
           toId,
           startsOn,
           endsOn,
-          covers,
+          covers: sending,
           today,
         });
         if (problem) {
@@ -134,7 +150,7 @@ export function DelegationForm({
             toPersonId: toId,
             startsOn,
             endsOn,
-            covers,
+            covers: sending,
           });
           if (result.ok) {
             setToId("");
@@ -217,14 +233,17 @@ export function DelegationForm({
       <fieldset className="flex flex-col gap-2" aria-describedby={ids.covers}>
         <legend className="font-medium">What moves to them</legend>
         <p id={ids.covers} className="text-muted-foreground text-xs">
-          Up to 90 days. You keep getting everything too.
+          {remarksOnly
+            ? "Up to 90 days. Only the person away, the Founder or the Business Head can hand over approvals or alerts, so this cover moves remarks."
+            : "Up to 90 days. The person away keeps getting everything too."}
         </p>
         {COVERS.map((cover) => (
           <label key={cover.value} className="flex items-start gap-2">
             <input
               type="checkbox"
               className="mt-0.5 size-4"
-              checked={covers.includes(cover.value)}
+              disabled={remarksOnly && OWNER_ONLY.includes(cover.value)}
+              checked={sending.includes(cover.value)}
               onChange={(event) =>
                 setCovers((now) =>
                   event.target.checked

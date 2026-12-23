@@ -159,6 +159,15 @@ create or replace function access.scope_path(p_scope_type public.scope_type, p_s
   end;
 $$;
 
+-- A brand slug or project code (or an id) as typed in a URL, to the record's id; null when none.
+create or replace function access.resolve_ref(p_scope_type public.scope_type, p_ref text) returns uuid
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select case p_scope_type
+    when 'brand' then (select b.id from public.brands b where b.slug = p_ref or b.id::text = lower(p_ref) limit 1)
+    when 'project' then (select p.id from public.projects p where p.code = p_ref or p.id::text = lower(p_ref) limit 1)
+  end;
+$$;
+
 create or replace function access.name_of(p_person uuid) returns text
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((select coalesce(p.display_name, p.full_name) from public.people p where p.id = p_person), 'Someone');
@@ -244,7 +253,9 @@ create or replace function private.guard_access_request_insert() returns trigger
 declare
   v_open int;
 begin
-  if current_user <> 'authenticated' then
+  -- API callers only. The role setting rather than current_user, so the guard also runs inside
+  -- request_access_to (security definer, round 2 L-3), where current_user is the owner.
+  if coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' then
     return new;
   end if;
   -- Not the caller's own request (someone else's id, or a caller with no person, such as one whose
@@ -313,6 +324,11 @@ begin
     new.decided_at := old.decided_at;
     new.decision_note := old.decision_note;
     new.grant_until := old.grant_until;
+    -- Round 2 (security L-2): the reason is the requester's own words. Nobody else edits it while it
+    -- waits (the grant copies it on approval).
+    if new.reason is distinct from old.reason and old.person_id is distinct from v_me then
+      raise exception using errcode = '42501', message = 'Only the person who asked can change the reason';
+    end if;
     new.reason := nullif(btrim(coalesce(new.reason, '')), '');
     if new.reason is null or length(new.reason) > 500 then
       raise exception using errcode = '22023', message = 'Say why you need access, in under 500 characters';
@@ -348,10 +364,12 @@ begin
 end $$;
 
 -- After insert: tell the routed approver (and, through notify(), their delegate). Only for API callers.
+-- The title says only "a brand" or "a project" (round 2, security L-4): the approver and their delegate
+-- may not be able to read it; /access-requests names it to those who can.
 create or replace function access.after_request_insert() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
 declare
-  v_label text := coalesce(access.scope_label(new.scope_type, new.scope_id), 'a ' || new.scope_type::text);
+  v_label text := 'a ' || new.scope_type::text;
 begin
   if coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' then
     return null;
@@ -419,8 +437,10 @@ comment on function public.access_scope_exists(public.scope_type, uuid) is
 
 -- The no-access panel (docs/02 F17): the brand (by slug or id) or project (by code or id) a page names,
 -- whether I can already see it, my waiting request for it, my live grant, and who my request goes to.
--- About a record I cannot see, nothing but its reference comes back (label = the slug or code I opened;
--- the name once I can see it): see access.scope_ref.
+-- Round 2 (security L-3): for a record I cannot see, and for one that does not exist, the row is the
+-- same shape: no id, label = the reference I opened, has_access false. My own waiting request and grant
+-- only exist for a real record I asked for, which I already know about. The name comes back only once I
+-- can see the record (TODO(F17-name): the panel never names it before).
 create or replace function public.access_target(p_scope_type public.scope_type, p_ref text)
   returns table (scope_type public.scope_type, scope_id uuid, label text, has_access boolean,
                  pending_request_id uuid, pending_since timestamptz, grant_ends_at timestamptz,
@@ -428,36 +448,34 @@ create or replace function public.access_target(p_scope_type public.scope_type, 
   language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
   v_me uuid := public.current_person_id();
+  v_ref text := btrim(coalesce(p_ref, ''));
   v_id uuid;
   v_label text;
+  v_sees boolean := false;
 begin
-  if v_me is null or p_ref is null or btrim(p_ref) = '' then
+  if v_me is null or v_ref = '' or p_scope_type not in ('brand', 'project') then
     return;
   end if;
-  if p_scope_type = 'brand' then
-    select b.id, b.name into v_id, v_label from public.brands b
-    where b.slug = p_ref or b.id::text = lower(p_ref) limit 1;
-  elsif p_scope_type = 'project' then
-    select p.id, p.name into v_id, v_label from public.projects p
-    where p.code = p_ref or p.id::text = lower(p_ref) limit 1;
-  end if;
-  if v_id is null then
-    return;
+  v_id := access.resolve_ref(p_scope_type, v_ref);
+  if v_id is not null then
+    v_sees := case p_scope_type when 'brand' then public.can_see_brand(v_id) else public.can_see_project(v_id) end;
+    v_label := access.scope_label(p_scope_type, v_id);
   end if;
   return query
-  select p_scope_type, v_id,
-         case when (case p_scope_type when 'brand' then public.can_see_brand(v_id) else public.can_see_project(v_id) end)
-              then v_label else access.scope_ref(p_scope_type, v_id) end,
-         case p_scope_type when 'brand' then public.can_see_brand(v_id) else public.can_see_project(v_id) end,
+  select p_scope_type,
+         case when v_sees then v_id end,
+         case when v_sees then v_label else v_ref end,
+         v_sees,
          x.id, x.created_at,
          (select max(coalesce(g.expires_at, 'infinity'::timestamptz)) from public.access_grants g
-          where g.person_id = v_me and g.scope_type = p_scope_type and g.scope_id = v_id
+          where v_id is not null and g.person_id = v_me and g.scope_type = p_scope_type and g.scope_id = v_id
             and (g.expires_at is null or g.expires_at > now())),
          access.name_of(access.approver_of(v_me)),
          (select count(*)::int from public.access_requests o where o.person_id = v_me and o.status = 'pending')
   from (select 1) one
   left join public.access_requests x
-    on x.person_id = v_me and x.scope_type = p_scope_type and x.scope_id = v_id and x.status = 'pending';
+    on v_id is not null and x.person_id = v_me and x.scope_type = p_scope_type and x.scope_id = v_id
+       and x.status = 'pending';
 end $$;
 comment on function public.access_target(public.scope_type, text) is
   'No-access panel (F17): the named brand or project, whether I see it, my waiting request, my live grant, my approver.';
@@ -484,6 +502,49 @@ begin
 end $$;
 comment on function public.request_access(public.scope_type, uuid, text) is
   'F17: ask for access to a brand or project (as the caller; 10 waiting at most, one per record).';
+
+-- File a request from the no-access panel by the reference in the URL (round 2, security L-3). It answers
+-- the same whether or not the brand or project exists: the reason and the 10-request limit are checked
+-- first, and for a missing record nothing is stored and nothing is said. For a real one the request is
+-- filed as the caller (person_id is the caller; the insert guard runs, as the role setting is still
+-- authenticated; the after-insert trigger tells the approver).
+create or replace function public.request_access_to(p_scope_type public.scope_type, p_ref text, p_reason text)
+  returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_me uuid := public.current_person_id();
+  v_reason text := nullif(btrim(coalesce(p_reason, '')), '');
+  v_id uuid;
+begin
+  if v_me is null or coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' then
+    raise exception using errcode = '42501', message = 'Sign in to ask for access';
+  end if;
+  if p_scope_type not in ('brand', 'project') then
+    raise exception using errcode = '22023', message = 'Ask for access to a brand or a project';
+  end if;
+  if v_reason is null then
+    raise exception using errcode = '22023', message = 'Say why you need access';
+  end if;
+  if length(v_reason) > 500 then
+    raise exception using errcode = '22023', message = 'Keep the reason under 500 characters';
+  end if;
+  if (select count(*) from public.access_requests x where x.person_id = v_me and x.status = 'pending') >= 10 then
+    raise exception using errcode = '22023',
+      message = 'You have 10 requests waiting. Wait for a decision, or withdraw one, before asking again';
+  end if;
+  v_id := access.resolve_ref(p_scope_type, btrim(coalesce(p_ref, '')));
+  if v_id is null then
+    return;
+  end if;
+  if (p_scope_type = 'brand' and public.can_see_brand(v_id))
+     or (p_scope_type = 'project' and public.can_see_project(v_id)) then
+    raise exception using errcode = '22023', message = 'You can already see this';
+  end if;
+  insert into public.access_requests (person_id, scope_type, scope_id, reason)
+  values (v_me, p_scope_type, v_id, v_reason);
+end $$;
+comment on function public.request_access_to(public.scope_type, text, text) is
+  'F17 no-access panel: ask for access by slug or code; the same answer whether or not it exists (L-3).';
 
 -- Approve (with an end, default 30 days) or decline (with an optional note), as the caller: the update
 -- policy (deciders, never one's own, never a delegator's), the column grants and the guard decide.
@@ -592,15 +653,21 @@ create or replace function public.access_requests_overview()
   language sql stable security definer set search_path = public, pg_temp as $$
   with me as (select public.current_person_id() as id),
   reqs as (
-    select x.*, access.approver_of(x.person_id) as approver
+    select x.*, access.approver_of(x.person_id) as approver,
+           coalesce(case x.scope_type when 'brand' then public.can_see_brand(x.scope_id)
+                                      when 'project' then public.can_see_project(x.scope_id) end, false) as sees
     from public.access_requests x, me
     where me.id is not null
       and (x.person_id = me.id or public.can_decide_access_request(x.person_id) or public.my_role() = 'portal_admin')
   )
   select r.id, r.person_id, access.name_of(r.person_id), r.scope_type, r.scope_id,
-         coalesce(case when r.person_id = me.id then access.label_for_me(r.scope_type, r.scope_id)
-                       else access.scope_label(r.scope_type, r.scope_id) end, 'A ' || r.scope_type::text),
-         access.scope_path(r.scope_type, r.scope_id), r.reason, r.status,
+         -- Round 2 (security L-4): the name only to a reader who can see the record; my own request by the
+         -- reference I opened; anyone else (an approver who cannot read it, the Portal Admin) "a brand".
+         coalesce(case when r.sees then access.scope_label(r.scope_type, r.scope_id)
+                       when r.person_id = me.id then access.label_for_me(r.scope_type, r.scope_id) end,
+                  'a ' || r.scope_type::text),
+         case when r.sees or r.person_id = me.id then access.scope_path(r.scope_type, r.scope_id) end,
+         r.reason, r.status,
          case when r.status = 'approved' and g.id is not null and g.expires_at is not null and g.expires_at <= now()
               then 'expired' else r.status::text end,
          r.created_at, case when r.decider_id is not null then access.name_of(r.decider_id) end, r.decided_at,
@@ -644,6 +711,7 @@ comment on function public.end_delegation(uuid) is 'F17: end a running or future
 revoke all on function public.access_scope_exists(public.scope_type, uuid) from public, anon;
 revoke all on function public.access_target(public.scope_type, text) from public, anon;
 revoke all on function public.request_access(public.scope_type, uuid, text) from public, anon;
+revoke all on function public.request_access_to(public.scope_type, text, text) from public, anon;
 revoke all on function public.decide_access_request(uuid, boolean, text, timestamptz) from public, anon;
 revoke all on function public.withdraw_access_request(uuid) from public, anon;
 revoke all on function public.revoke_access_grant(uuid, text) from public, anon;
@@ -652,6 +720,7 @@ revoke all on function public.end_delegation(uuid) from public, anon;
 grant execute on function public.access_scope_exists(public.scope_type, uuid) to authenticated;
 grant execute on function public.access_target(public.scope_type, text) to authenticated;
 grant execute on function public.request_access(public.scope_type, uuid, text) to authenticated;
+grant execute on function public.request_access_to(public.scope_type, text, text) to authenticated;
 grant execute on function public.decide_access_request(uuid, boolean, text, timestamptz) to authenticated;
 grant execute on function public.withdraw_access_request(uuid) to authenticated;
 grant execute on function public.revoke_access_grant(uuid, text) to authenticated;
@@ -664,8 +733,16 @@ grant execute on function public.end_delegation(uuid) to authenticated;
 -- Write (P1-T03 round 3 text, plus HR): the Founder and the Business Head; the delegating person for
 -- themself (never naming themself as delegate); HR for anyone, never naming HR's own person as the
 -- delegate (BUILD_PLAN P1-T17; docs/02 F17 "a person or HR sets delegations"; spec filled-by tl/hr). The
--- Portal Admin never. Delegated reach still needs a delegator who holds the post and covers including
--- approvals (P1-T03 private.department_ids, unit_ids: unchanged). Read is unchanged.
+-- Portal Admin never. What a writer other than the delegator or the top may write is narrowed by the
+-- guard below (round 2, security H-1 and M-2): remarks-only cover, and ending any cover early.
+-- Read (round 2, security L-1, BUILD_PLAN D-5): the two people, the Founder, the Business Head and HR
+-- (who administers cover). Not the manager line: HR writes manager_id (M-R2-1), so in_line_of would let
+-- HR choose readers, and delegations now carry routing and reach.
+alter policy delegations_select on public.delegations
+  using (
+    from_person_id = (select public.current_person_id())
+    or to_person_id = (select public.current_person_id())
+    or (select public.my_role()) in ('hr', 'founder', 'business_head'));
 alter policy delegations_insert on public.delegations
   with check (
     (select public.is_top())
@@ -692,20 +769,66 @@ alter policy delegations_update on public.delegations
 -- the first, at most 90 days, covers a non-empty set of approvals, remarks and alerts, and a new one that
 -- has not already ended. Who the delegating person is never changes (except by the Founder or Business
 -- Head). A delegation is ended by moving its last day to yesterday (end_delegation).
--- Security definer (it reads auth_hooks.person_has_access), so it asks the role setting, as P1-T13's
--- alerts.after_person_write does, rather than current_user.
+-- Round 2 (security H-1, M-1, M-2):
+--   * Only the delegator, the Founder or the Business Head may write a delegation that covers approvals
+--     or alerts: insert it, change it in any way, or add those covers. Anyone else the policies let write
+--     (today HR) writes remarks-only cover. The writer is judged by who they are, never by in_line_of or
+--     manager_id, which HR writes (M-R2-1).
+--   * Anyone who may write a delegation may end it early: the last day only moves earlier and nothing
+--     else changes (end_delegation also moves the first day of a cover that has not started to the same
+--     past day). Ending only removes power.
+--   * The Portal Admin is never on either side of a delegation (docs/04 §1: no business data).
+-- Security definer (it reads auth_hooks.person_has_access and people.role), so it asks the role setting,
+-- as P1-T13's alerts.after_person_write does, rather than current_user.
 create or replace function private.guard_delegation_write() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_me uuid;
+  v_today date := work.local_date(now());
+  v_owner boolean;
+  v_end_only boolean := false;
+  v_power text[] := array['approvals', 'alerts'];
 begin
   if coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' then
     return new;
   end if;
+  v_me := public.current_person_id();
   -- A caller with no person (unlinked, exit_on passed): the policies refuse it; say nothing here.
-  if public.current_person_id() is null then
+  if v_me is null then
+    return new;
+  end if;
+  -- A row the policies' with-check refuses (someone else's cover, naming oneself, the Portal Admin as a
+  -- writer): say nothing here and let RLS refuse it (42501), as BEFORE triggers run before the check.
+  if not (public.is_top()
+          or (public.my_role() <> 'portal_admin' and new.from_person_id = v_me and new.to_person_id <> v_me)
+          or (public.my_role() = 'hr' and new.to_person_id <> v_me)) then
     return new;
   end if;
   if tg_op = 'UPDATE' and new.from_person_id is distinct from old.from_person_id and not public.is_top() then
     raise exception using errcode = '42501', message = 'The person away never changes; set up a new delegation instead';
+  end if;
+  v_owner := public.is_top()
+             or (new.from_person_id = v_me and (tg_op = 'INSERT' or old.from_person_id = v_me));
+  if tg_op = 'UPDATE' then
+    v_end_only := (to_jsonb(new) - array['starts_on', 'ends_on', 'updated_at', 'updated_by'])
+                    = (to_jsonb(old) - array['starts_on', 'ends_on', 'updated_at', 'updated_by'])
+                  and new.ends_on <= old.ends_on
+                  and ((new.starts_on = old.starts_on and new.ends_on >= old.starts_on)
+                       or (new.ends_on < v_today and new.starts_on = least(old.starts_on, new.ends_on)));
+  end if;
+  if not v_end_only
+     and exists (select 1 from public.people pp
+                 where pp.id in (new.from_person_id, new.to_person_id) and pp.role = 'portal_admin') then
+    raise exception using errcode = '42501', message = 'The Portal Admin never gives or takes on cover';
+  end if;
+  if not v_owner and not v_end_only
+     and (coalesce(new.covers, '{approvals,remarks,alerts}'::text[]) && v_power
+          or (tg_op = 'UPDATE' and coalesce(old.covers, '{approvals,remarks,alerts}'::text[]) && v_power)) then
+    raise exception using errcode = '42501',
+      message = 'Only the person away, the Founder or the Business Head can hand over approvals or alerts. You can set up cover for remarks, or end a cover early';
+  end if;
+  if v_end_only then
+    return new;
   end if;
   if new.from_person_id is null or new.to_person_id is null or new.from_person_id = new.to_person_id then
     raise exception using errcode = '42501', message = 'A delegation goes from one person to another';
@@ -720,7 +843,7 @@ begin
   if new.ends_on - new.starts_on + 1 > 90 then  -- both ends count: 90 calendar days at most
     raise exception using errcode = '22023', message = 'A delegation covers at most 90 days';
   end if;
-  if tg_op = 'INSERT' and new.ends_on < work.local_date(now()) then
+  if tg_op = 'INSERT' and new.ends_on < v_today then
     raise exception using errcode = '22023', message = 'The last day has already passed';
   end if;
   new.covers := coalesce(new.covers, '{approvals,remarks,alerts}'::text[]);

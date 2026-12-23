@@ -5387,6 +5387,9 @@ isOneToOne: false
 "request_access":
 { Args: { "p_reason": string,"p_scope_id": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: string
                            },
+"request_access_to":
+{ Args: { "p_reason": string,"p_ref": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: undefined
+                           },
 "revoke_access_grant":
 { Args: { "p_grant_id": string,"p_note"?: string }; Returns: undefined
                            },

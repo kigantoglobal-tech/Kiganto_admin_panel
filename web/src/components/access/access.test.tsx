@@ -94,7 +94,7 @@ describe("requestedScope", () => {
 describe("RequestAccessForm", () => {
   const base = {
     scopeType: "brand" as const,
-    scopeId: "b0000000-0000-4000-8000-000000000004",
+    reference: "mock-motors",
     label: "this brand",
     approverName: "Tara T.",
     pendingRequestId: null,
@@ -102,7 +102,7 @@ describe("RequestAccessForm", () => {
     openRequests: 0,
   };
 
-  it("asks for a reason before sending, then sends it trimmed", async () => {
+  it("asks for a reason before sending, then sends it trimmed, by the reference, without a refresh (L-3)", async () => {
     requestAccess.mockResolvedValue({ ok: true });
     render(<RequestAccessForm {...base} />);
     const form = screen.getByRole("form", {
@@ -122,10 +122,13 @@ describe("RequestAccessForm", () => {
     ).toBeInTheDocument();
     expect(requestAccess).toHaveBeenCalledWith({
       scopeType: "brand",
-      scopeId: base.scopeId,
+      reference: "mock-motors",
       reason: "For the audit",
     });
-    expect(refresh).toHaveBeenCalled();
+    expect(refresh).not.toHaveBeenCalled();
+    expect(
+      screen.queryByRole("form", { name: "Request access to this brand" }),
+    ).not.toBeInTheDocument();
   });
 
   it("shows the database's refusal", async () => {

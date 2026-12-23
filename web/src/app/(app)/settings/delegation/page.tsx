@@ -23,7 +23,10 @@ const FOR_OTHERS = new Set(["founder", "business_head", "hr"]);
  * Delegation (docs/02 F17, P1-T17): who covers for whom, and for what, while
  * someone is away. During the dates the delegate gets the person's
  * notifications too (approvals, remarks, alerts, as picked) and can act on
- * their alerts, but never sees more than they already could: a notification
+ * their alerts. Cover for approvals also passes on what the person away can
+ * see and decide in their team (P1-T03 delegated reach; security L-5), so
+ * only the person away, the Founder or the Business Head hands over
+ * approvals or alerts (H-1, M-2). Remarks pass copies only: a notification
  * about a record the delegate cannot open arrives as a plain line.
  * The delegations policies and guard decide who may write what.
  */
@@ -88,9 +91,10 @@ export default async function DelegationPage() {
         <h1 className="text-2xl font-semibold">Delegation</h1>
         <p className="text-muted-foreground max-w-prose text-sm">
           While you are away, someone else gets your approvals, remarks or
-          alerts, as you pick. They never see more than they already can: a
-          notice about a record they cannot open reaches them without its
-          content. Access requests are on{" "}
+          alerts, as you pick. Cover for approvals lets them see and decide what
+          you can see in your team, for the dates you choose, so pick someone
+          you trust with it. Remarks and alerts about a record they cannot open
+          reach them without its content. Access requests are on{" "}
           <Link
             href="/access-requests"
             className="text-link underline underline-offset-4"
@@ -111,6 +115,9 @@ export default async function DelegationPage() {
           }}
           forOthers={forOthers}
           noSelfCover={me.role === "hr"}
+          fullCoverForOthers={
+            me.role === "founder" || me.role === "business_head"
+          }
           people={options}
           today={today}
         />

@@ -12,7 +12,8 @@ const MAX_REASON = 500;
 
 export interface RequestAccessFormProps {
   scopeType: "brand" | "project";
-  scopeId: string;
+  /** The brand slug or project code from the URL (never an id the page looked up). */
+  reference: string;
   label: string;
   /** Who the request goes to (public.access_target), if anyone. */
   approverName: string | null;
@@ -24,12 +25,13 @@ export interface RequestAccessFormProps {
 /**
  * "Request access" with a reason, inside the no-access panel (docs/02 F17).
  * The database decides everything (limits, dedupe, routing); this only
- * collects the reason and shows the answer. After a change the page asks the
- * server again, so the panel shows the waiting request.
+ * collects the reason and shows the answer. A sent request is not followed
+ * by a refresh: the answer is the same whether or not the brand exists
+ * (security L-3), and the panel shows the waiting request on the next visit.
  */
 export function RequestAccessForm({
   scopeType,
-  scopeId,
+  reference,
   label,
   approverName,
   pendingRequestId,
@@ -45,6 +47,28 @@ export function RequestAccessForm({
     text: string;
   } | null>(null);
   const [busy, startTransition] = useTransition();
+  const [sent, setSent] = useState(false);
+
+  if (sent) {
+    return (
+      <div className="flex flex-col gap-2 rounded-lg border p-3 text-sm">
+        <p className="flex items-start gap-2">
+          <Clock
+            aria-hidden="true"
+            className="text-status-attention mt-0.5 size-4 shrink-0"
+          />
+          <span role="status" aria-live="polite">
+            {approverName
+              ? `Request sent. ${approverName} decides.`
+              : "Request sent."}
+          </span>
+        </p>
+        <p className="text-muted-foreground text-xs">
+          You can follow it on Access requests.
+        </p>
+      </div>
+    );
+  }
 
   if (pendingRequestId) {
     return (
@@ -103,18 +127,13 @@ export function RequestAccessForm({
         startTransition(async () => {
           const result = await requestAccess({
             scopeType,
-            scopeId,
+            reference,
             reason: text,
           });
           if (result.ok) {
             setReason("");
-            setMessage({
-              tone: "ok",
-              text: approverName
-                ? `Request sent. ${approverName} decides.`
-                : "Request sent.",
-            });
-            router.refresh();
+            setMessage(null);
+            setSent(true);
           } else {
             setMessage({ tone: "error", text: result.message });
           }

@@ -3,7 +3,7 @@
 -- self-approval, the grant and its read-time expiry, revoke, withdraw, decline, audit, the alert owner,
 -- and that grants never reach people_private, people_costs or the HR tables.
 begin;
-select plan(73);
+select plan(82);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -81,8 +81,23 @@ select is(pg_temp.val(pg_temp.p(10), $q$ select concat_ws(' ', label, has_access
                                            from public.access_target('brand', 'sample-skincare') $q$),
   'sample-skincare f t Isha T. 0',
   'access_target: the no-access panel gets only the slug Jai opened (never the name, P1-T10 Q5), no access, and the approver (his Team Lead)');
-select is(pg_temp.val(pg_temp.p(10), $q$ select count(*) from public.access_target('brand', 'no-such-brand') $q$), '0',
-  'access_target: an unknown slug returns nothing');
+select is(pg_temp.val(pg_temp.p(10), $q$ select concat_ws(' ', label, has_access, scope_id is null, pending_request_id is null, approver_name, open_requests)
+                                           from public.access_target('brand', 'no-such-brand') $q$),
+  'no-such-brand f t t Isha T. 0',
+  'round 2 L-3: an unknown slug gets the same row as one Jai cannot see (no id, the reference, no access)');
+select is(pg_temp.val(pg_temp.p(10), $q$ select ((select row(scope_type, scope_id, has_access, pending_request_id, pending_since, grant_ends_at, approver_name, open_requests)::text
+                                                   from public.access_target('brand', 'sample-skincare'))
+                                                = (select row(scope_type, scope_id, has_access, pending_request_id, pending_since, grant_ends_at, approver_name, open_requests)::text
+                                                   from public.access_target('brand', 'no-such-brand')))::text $q$),
+  'true', 'round 2 L-3: apart from the reference typed, the two answers are identical');
+select is(pg_temp.act(pg_temp.p(10), $q$ select public.request_access_to('brand', 'no-such-brand', 'Covering a client') $q$),
+  'ok', 'round 2 L-3: asking by an unknown slug answers like a real request');
+select is((select count(*)::int from public.access_requests where person_id = pg_temp.p(10))
+          + (select count(*)::int from public.notifications where kind = 'access_requested'), 0,
+  'round 2 L-3: and stores nothing, tells nobody');
+select is(pg_temp.act(pg_temp.p(10), $q$ select public.request_access_to('brand', 'no-such-brand', '  ') $q$)
+          || ' / ' || pg_temp.act(pg_temp.p(10), $q$ select public.request_access_to('brand', 'sample-skincare', '  ') $q$),
+  '22023: Say why you need access / 22023: Say why you need access', 'round 2 L-3: the reason is checked the same way for both');
 select is(pg_temp.act(pg_temp.p(10), $q$ select public.request_access('brand', 'b0000000-0000-4000-8000-000000000003', '  Covering Harish''s client calls next week  ') $q$),
   'ok', 'Jai asks for Sample Skincare with a reason');
 create temp table req (k text primary key, id uuid) on commit drop;
@@ -96,7 +111,7 @@ select is(pg_temp.val(pg_temp.p(10), $q$ select concat_ws(' ', has_access, pendi
   'f t 1', 'access_target: the panel now shows the waiting request');
 select is((select concat_ws(' | ', kind, reason, title, body, link_path, link_query, record_type, on_behalf_of is null)
            from public.notifications where recipient_id = pg_temp.p(9) and kind = 'access_requested'),
-  'access_requested | access | Jai T. asked for access to Sample Skincare | Covering Harish''s client calls next week | /access-requests | request='
+  'access_requested | access | Jai T. asked for access to a brand | Covering Harish''s client calls next week | /access-requests | request='
     || (select id from req where k = 'skin') || ' | access_request | t',
   'the Team Lead (the routed approver) is told, with the reason and a link to the queue');
 select is((select count(*)::int from public.notifications where kind = 'access_requested'), 1,
@@ -117,15 +132,27 @@ select is(pg_temp.matrix($q$ select 1 from public.access_requests_overview() whe
   'can_decide: the Team Lead, her manager and the Business Head; never Jai, the Portal Admin or the Founder (D-4)');
 select is(pg_temp.val(pg_temp.p(9), $q$ select concat_ws(' | ', person_name, scope_label, scope_path, shown_status, mine)
                                          from public.access_requests_overview() where id = (select id from req where k = 'skin') $q$),
-  'Jai T. | Sample Skincare | /brands/sample-skincare | pending | f', 'the queue row: names, label and path');
+  'Jai T. | a brand | pending | f',
+  'the queue row: names; round 2 L-4: the Team Lead cannot read the brand, so it is "a brand" with no link');
 select is(pg_temp.val(pg_temp.p(10), $q$ select concat_ws(' | ', scope_label, mine, can_decide)
                                          from public.access_requests_overview() where id = (select id from req where k = 'skin') $q$),
   'the brand sample-skincare | t | f', 'Jai''s own row names the brand only by its slug while he cannot see it');
+select is(pg_temp.val(pg_temp.p(14), $q$ select concat_ws(' | ', scope_label, scope_path is null, can_decide)
+                                         from public.access_requests_overview() where id = (select id from req where k = 'skin') $q$),
+  'a brand | t | f', 'round 2 L-4: the Portal Admin, who cannot read the brand, sees "a brand" and no link');
+select is(pg_temp.val(pg_temp.p(2), $q$ select concat_ws(' | ', scope_label, scope_path) from public.access_requests_overview() where id = (select id from req where k = 'skin') $q$),
+  'Sample Skincare | /brands/sample-skincare', 'round 2 L-4: a reader who can see it (the Business Head) gets the name and the link');
 
 -- ===================================================================================================== 2
 -- Refusals and limits
 select is(pg_temp.act(pg_temp.p(10), $q$ select public.request_access('brand', 'b0000000-0000-4000-8000-000000000003', 'Again') $q$),
   '22023: You already asked for access to this; it is waiting for a decision', 'dedupe: one waiting request per record');
+select is(pg_temp.act(pg_temp.p(10), $q$ select public.request_access_to('brand', 'sample-skincare', 'Again') $q$),
+  '22023: You already asked for access to this; it is waiting for a decision', 'dedupe holds when asking by the slug too');
+select is(pg_temp.act(pg_temp.p(9), $q$ update public.access_requests set reason = 'edited by TL' where id = (select id from req where k = 'skin') $q$),
+  '42501: Only the person who asked can change the reason', 'round 2 L-2: a decider cannot rewrite the waiting reason');
+select is((select reason from public.access_requests where id = (select id from req where k = 'skin')),
+  'Covering Harish''s client calls next week', 'round 2 L-2: the requester''s words stand');
 select is(pg_temp.act(pg_temp.p(10), $q$ select public.request_access('brand', 'b0000000-0000-4000-8000-000000000001', 'x') $q$),
   '22023: You can already see this', 'no request for a brand Jai already sees');
 select is(pg_temp.act(pg_temp.p(10), $q$ insert into public.access_requests (person_id, scope_type, scope_id, reason)
@@ -291,7 +318,7 @@ select is(pg_temp.act(pg_temp.p(10), $q$ select public.request_access('project',
 insert into req select 'prj2', id from public.access_requests where person_id = pg_temp.p(10) and reason = 'Back on the tool';
 select is((select concat_ws(' | ', title, on_behalf_of = pg_temp.p(9), record_id = (select id from req where k = 'prj2'))
            from public.notifications where recipient_id = pg_temp.p(8) and kind = 'access_requested'),
-  'Jai T. asked for access to T17 internal tool | t | t', 'the delegate gets the request too, on behalf of Isha');
+  'Jai T. asked for access to a project | t | t', 'the delegate gets the request too, on behalf of Isha');
 select is(pg_temp.val(pg_temp.p(8), $q$ select concat_ws(' | ', routed_to_me, on_behalf_of_name, can_decide)
                                          from public.access_requests_overview() where id = (select id from req where k = 'prj2') $q$),
   't | Isha T. | t', 'in the delegate''s queue: routed to them, on behalf of Isha, decidable');

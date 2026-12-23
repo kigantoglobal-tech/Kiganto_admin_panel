@@ -42,13 +42,25 @@ function refresh() {
   revalidatePath("/brands", "layout");
 }
 
+/** A brand slug or project code as in the URL (or an id). */
+const reference = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,79}$/, "Check the link you opened");
+
 const requestSchema = z.object({
   scopeType,
-  scopeId: id,
+  reference,
   reason: text(500).min(1, "Say why you need access"),
 });
 
-/** Ask for access to a brand or project (public.request_access). */
+/**
+ * Ask for access to the brand or project a page names
+ * (public.request_access_to). The answer is the same whether or not it
+ * exists (security L-3), so nothing on the page is refreshed here: the
+ * form shows "Request sent" and the panel shows the waiting request on the
+ * next visit.
+ */
 export async function requestAccess(input: unknown): Promise<ActionResult> {
   const denied = await signedIn();
   if (denied) return denied;
@@ -60,13 +72,13 @@ export async function requestAccess(input: unknown): Promise<ActionResult> {
     };
   }
   const supabase = await createClient();
-  const { error } = await supabase.rpc("request_access", {
+  const { error } = await supabase.rpc("request_access_to", {
     p_scope_type: parsed.data.scopeType,
-    p_scope_id: parsed.data.scopeId,
+    p_ref: parsed.data.reference,
     p_reason: parsed.data.reason,
   });
   if (error) return resultFromError("request", error);
-  refresh();
+  revalidatePath("/access-requests");
   return { ok: true };
 }
 
@@ -78,7 +90,7 @@ export async function withdrawRequest(
   if (denied) return denied;
   const parsed = id.safeParse(requestId);
   if (!parsed.success)
-    return { ok: false, message: "That request was not found" };
+    return { ok: false, message: "That request could not be changed" };
   const supabase = await createClient();
   const { error } = await supabase.rpc("withdraw_access_request", {
     p_request_id: parsed.data,
@@ -184,7 +196,7 @@ export async function endDelegation(
   if (denied) return denied;
   const parsed = id.safeParse(delegationId);
   if (!parsed.success)
-    return { ok: false, message: "That delegation was not found" };
+    return { ok: false, message: "That cover could not be changed" };
   const supabase = await createClient();
   const { error } = await supabase.rpc("end_delegation", {
     p_delegation_id: parsed.data,

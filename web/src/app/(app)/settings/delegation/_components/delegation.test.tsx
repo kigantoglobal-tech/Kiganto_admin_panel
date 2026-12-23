@@ -1,6 +1,11 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { DelegationForm, formProblem, spanDays } from "./DelegationForm";
+import {
+  coversToSend,
+  DelegationForm,
+  formProblem,
+  spanDays,
+} from "./DelegationForm";
 import { coversText, DelegationList, stateOf } from "./DelegationList";
 
 const createDelegation = vi.fn();
@@ -23,6 +28,18 @@ const PEOPLE = [
   { id: "a0000000-0000-4000-8000-000000000010", name: "Jai T." },
   { id: "a0000000-0000-4000-8000-000000000011", name: "Kavya T." },
 ];
+
+describe("coversToSend", () => {
+  it("keeps remarks only when the writer may not hand over the rest", () => {
+    expect(coversToSend(["approvals", "remarks", "alerts"], true)).toEqual([
+      "remarks",
+    ]);
+    expect(coversToSend(["approvals", "remarks"], false)).toEqual([
+      "approvals",
+      "remarks",
+    ]);
+  });
+});
 
 describe("formProblem", () => {
   const ok = {
@@ -98,6 +115,52 @@ describe("DelegationForm", () => {
       (screen.getByLabelText("Who covers") as HTMLSelectElement).options,
     ).map((o) => o.textContent);
     expect(names).toEqual(["Pick a colleague", "Jai T."]);
+  });
+
+  it("for someone else's cover, HR hands over remarks only (security H-1, M-2)", () => {
+    const hr = PEOPLE[2];
+    render(
+      <DelegationForm
+        me={hr}
+        forOthers
+        noSelfCover
+        people={PEOPLE}
+        today="2026-12-23"
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Person away"), {
+      target: { value: ME.id },
+    });
+    expect(screen.getByRole("checkbox", { name: /Approvals/ })).toBeDisabled();
+    expect(
+      screen.getByRole("checkbox", { name: /Approvals/ }),
+    ).not.toBeChecked();
+    expect(screen.getByRole("checkbox", { name: /Alerts/ })).toBeDisabled();
+    expect(screen.getByRole("checkbox", { name: /Remarks/ })).toBeChecked();
+    expect(
+      screen.getByText(
+        /Only the person away, the Founder or the Business Head/,
+      ),
+    ).toBeInTheDocument();
+  });
+
+  it("the Founder and the Business Head may hand over everything for anyone", () => {
+    const hr = PEOPLE[2];
+    render(
+      <DelegationForm
+        me={hr}
+        forOthers
+        noSelfCover={false}
+        fullCoverForOthers
+        people={PEOPLE}
+        today="2026-12-23"
+      />,
+    );
+    fireEvent.change(screen.getByLabelText("Person away"), {
+      target: { value: ME.id },
+    });
+    expect(screen.getByRole("checkbox", { name: /Approvals/ })).toBeEnabled();
+    expect(screen.getByRole("checkbox", { name: /Approvals/ })).toBeChecked();
   });
 });
 

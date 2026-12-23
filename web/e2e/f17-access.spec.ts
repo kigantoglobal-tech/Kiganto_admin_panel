@@ -344,6 +344,13 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
     );
     await form.getByLabel("Why do you need it?").fill(REASON);
     await form.getByRole("button", { name: "Request access" }).click();
+    // The answer is the same whether or not the brand exists (security L-3):
+    // "Request sent" in place, no refresh; the waiting request shows on the
+    // next visit.
+    await expect(
+      uday.page.getByText(`Request sent. ${TARA.name} decides.`),
+    ).toBeVisible();
+    await uday.page.reload();
     await expect(uday.page.getByText(/You asked for access on/)).toBeVisible();
     await expect(
       uday.page.getByRole("button", { name: "Withdraw request" }),
@@ -365,8 +372,14 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
         { tara: TARA.id, r: requestId },
       ),
     ).toBe(
-      `access_requested | access | ${UDAY.name} asked for access to ${BRAND.name} | /access-requests | request=${requestId}`,
+      `access_requested | access | ${UDAY.name} asked for access to a brand | /access-requests | request=${requestId}`,
     );
+    // The queue names the brand only to an approver who can see it (L-4).
+    const taraSees =
+      sqlAs(TARA, `select public.can_see_brand(:'b'::uuid);`, {
+        b: BRAND.id,
+      }) === "t";
+    const asked = taraSees ? BRAND.name : "a brand";
 
     // 2. Tara approves it for a week in the queue.
     const tara = await as(browser, TARA);
@@ -374,14 +387,14 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
     const waiting = tara.page.getByRole("region", { name: "Waiting for you" });
     await expect(
       waiting.getByRole("heading", {
-        name: `${UDAY.name} asked for ${BRAND.name}`,
+        name: `${UDAY.name} asked for ${asked}`,
       }),
     ).toBeVisible();
     await expect(waiting.getByText(REASON)).toBeVisible();
     await expectNoAxeViolations(tara.page, "the access request queue");
     await screenshot(tara.page, "f17-2-queue");
     const decide = waiting.getByRole("form", {
-      name: `Decide on ${UDAY.name}'s request for ${BRAND.name}`,
+      name: `Decide on ${UDAY.name}'s request for ${asked}`,
     });
     await decide.getByLabel("Access for").selectOption({ label: "1 week" });
     await decide.getByLabel("Note (optional)").fill("For the audit week");
@@ -398,7 +411,7 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
     });
     await expect(
       decided.getByRole("heading", {
-        name: `${UDAY.name} asked for ${BRAND.name}`,
+        name: `${UDAY.name} asked for ${asked}`,
       }),
     ).toBeVisible();
     expect(

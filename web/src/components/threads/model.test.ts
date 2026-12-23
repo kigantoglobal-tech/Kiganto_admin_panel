@@ -1,0 +1,453 @@
+import { describe, expect, it } from "vitest";
+import {
+  actionsFor,
+  addToDock,
+  attachmentsOf,
+  badgeName,
+  badgeTone,
+  buildTimeline,
+  canRaiseTyped,
+  conversationOf,
+  type DbRights,
+  defaultReplyTarget,
+  goToHref,
+  groupConversations,
+  initials,
+  isOverdue,
+  keyId,
+  mentionQueryAt,
+  mentionsInBody,
+  type MessageRow,
+  NO_BADGE,
+  notificationPreview,
+  outlineTargets,
+  type ParticipantRow,
+  passesFilter,
+  replyRecipients,
+  type ThreadRow,
+  toldLine,
+} from "./model";
+
+const ME = "a0000000-0000-4000-8000-000000000002";
+const OTHER = "a0000000-0000-4000-8000-000000000008";
+const THIRD = "a0000000-0000-4000-8000-000000000003";
+const BRAND = "b0000000-0000-4000-8000-000000000001";
+
+function thread(over: Partial<ThreadRow> = {}): ThreadRow {
+  return {
+    id: "t1",
+    record_type: "brand",
+    record_id: BRAND,
+    page_key: "brands",
+    anchor: null,
+    record_label: "Demo Foods",
+    type: "instruction",
+    status: "open",
+    assignee_id: OTHER,
+    due_at: null,
+    priority: "normal",
+    created_at: "2026-12-21T05:00:00Z",
+    last_message_at: "2026-12-21T05:00:00Z",
+    ...over,
+  };
+}
+
+function message(over: Partial<MessageRow> = {}): MessageRow {
+  return {
+    id: "m1",
+    thread_id: "t1",
+    author_id: ME,
+    body: "Please send the plan",
+    kind: "message",
+    mentions: null,
+    attachments: [],
+    created_at: "2026-12-21T05:00:00Z",
+    removed_at: null,
+    ...over,
+  };
+}
+
+const RIGHTS: DbRights = {
+  is_raiser: false,
+  is_assignee: false,
+  is_participant: false,
+  can_reply: true,
+  can_mark_done: false,
+  can_resolve: false,
+  can_reopen: false,
+  can_cancel: false,
+  can_reassign: false,
+  can_watch: true,
+};
+
+describe("conversation keys", () => {
+  it("gives a record one conversation, a KPI one per tile and a page one per page", () => {
+    expect(keyId(conversationOf(thread({ anchor: "row:x" })))).toBe(
+      `brand|${BRAND}||`,
+    );
+    expect(
+      keyId(
+        conversationOf(
+          thread({ record_type: "kpi", record_id: ME, anchor: "kpi:EMP-01" }),
+        ),
+      ),
+    ).toBe(`kpi|${ME}||kpi:EMP-01`);
+    expect(
+      keyId(
+        conversationOf(
+          thread({ record_type: "page", record_id: null, page_key: "brands" }),
+        ),
+      ),
+    ).toBe("page||brands|");
+  });
+
+  it("outlines the anchor first, then the record", () => {
+    expect(outlineTargets(thread({ anchor: "row:x" }))).toEqual([
+      `brand|${BRAND}||row:x`,
+      `brand|${BRAND}||`,
+    ]);
+    expect(outlineTargets(thread())).toEqual([`brand|${BRAND}||`]);
+  });
+
+  it("leads Go to to the record's page", () => {
+    const brand = conversationOf(thread());
+    expect(goToHref(brand, "Demo Foods", { slug: "demo-foods" })).toBe(
+      "/brands/demo-foods",
+    );
+    expect(goToHref({ ...brand, recordType: "task" }, "KG-1001 · Plan")).toBe(
+      "/tasks/KG-1001",
+    );
+    expect(
+      goToHref(
+        {
+          recordType: "kpi",
+          recordId: ME,
+          pageKey: null,
+          anchor: "kpi:EMP-01",
+        },
+        "x",
+      ),
+    ).toBe(`/kpis?person=${ME}`);
+    expect(
+      goToHref(
+        { recordType: "page", recordId: null, pageKey: "brands", anchor: null },
+        "Brands",
+      ),
+    ).toBe("/brands");
+  });
+});
+
+describe("badges", () => {
+  it("is hidden with nothing, a count, red when unread, ! when overdue or an escalation", () => {
+    expect(badgeTone(NO_BADGE)).toBe("hidden");
+    expect(badgeTone({ ...NO_BADGE, open: 2 })).toBe("plain");
+    expect(badgeTone({ ...NO_BADGE, open: 2, unread: 1 })).toBe("unread");
+    expect(badgeTone({ ...NO_BADGE, open: 1, overdue: true })).toBe("alert");
+    expect(badgeTone({ ...NO_BADGE, open: 1, escalation: true })).toBe("alert");
+  });
+
+  it("names the badge starting with the visible count", () => {
+    expect(badgeName(NO_BADGE, "Demo Foods")).toBe("Remarks on Demo Foods");
+    expect(
+      badgeName(
+        { open: 3, unread: 1, overdue: true, escalation: false },
+        "Demo Foods",
+      ),
+    ).toBe("3 open remarks, 1 unread, overdue, on Demo Foods");
+  });
+});
+
+describe("the timeline (N18)", () => {
+  const t1 = thread({ id: "t1" });
+  const t2 = thread({
+    id: "t2",
+    type: "question",
+    created_at: "2026-12-22T05:00:00Z",
+  });
+  const messages = [
+    message({
+      id: "m3",
+      thread_id: "t2",
+      author_id: THIRD,
+      body: "Second remark",
+      created_at: "2026-12-22T05:00:00Z",
+    }),
+    message({
+      id: "m1",
+      thread_id: "t1",
+      author_id: ME,
+      body: "First",
+      created_at: "2026-12-21T05:00:00Z",
+    }),
+    message({
+      id: "m2",
+      thread_id: "t1",
+      author_id: OTHER,
+      body: "Reply",
+      created_at: "2026-12-21T06:00:00Z",
+    }),
+    message({
+      id: "m4",
+      thread_id: "t1",
+      author_id: OTHER,
+      body: "Back on the first",
+      created_at: "2026-12-22T06:00:00Z",
+    }),
+  ];
+  const items = buildTimeline(
+    [t1, t2],
+    messages,
+    ME,
+    new Date("2026-12-22T10:00:00Z"),
+  );
+
+  it("puts every message of every remark in time order with day separators", () => {
+    expect(items.map((i) => (i.kind === "day" ? i.label : i.id))).toEqual([
+      "Yesterday",
+      "m1",
+      "m2",
+      "Today",
+      "m3",
+      "m4",
+    ]);
+  });
+
+  it("marks own messages, each remark's opening and a quote when switching remarks", () => {
+    const byId = new Map(
+      items.filter((i) => i.kind === "message").map((i) => [i.id, i]),
+    );
+    expect(byId.get("m1")).toMatchObject({ own: true, opening: true });
+    expect(byId.get("m2")).toMatchObject({
+      own: false,
+      opening: false,
+      quote: null,
+    });
+    expect(byId.get("m3")).toMatchObject({ opening: true });
+    expect(byId.get("m4")).toMatchObject({ quote: "First", startsRun: true });
+  });
+});
+
+describe("replying", () => {
+  const participants: ParticipantRow[] = [
+    { thread_id: "t1", person_id: ME, role: "raiser" },
+    { thread_id: "t1", person_id: OTHER, role: "assignee" },
+    { thread_id: "t1", person_id: THIRD, role: "mentioned" },
+  ];
+
+  it("replies to the newest open remark the person is in", () => {
+    const mine = thread({ id: "t1", last_message_at: "2026-12-20T00:00:00Z" });
+    const newer = thread({ id: "t2", last_message_at: "2026-12-22T00:00:00Z" });
+    const closed = thread({
+      id: "t3",
+      status: "resolved",
+      last_message_at: "2026-12-23T00:00:00Z",
+    });
+    expect(
+      defaultReplyTarget([mine, newer, closed], participants, ME)?.id,
+    ).toBe("t1");
+    expect(defaultReplyTarget([closed], participants, ME)?.id).toBe("t3");
+  });
+
+  it("tells the raiser, owner and watchers on a typed remark, and only mentions on a note", () => {
+    expect(replyRecipients(thread(), participants, ME)).toEqual([OTHER]);
+    expect(replyRecipients(thread({ type: "note" }), participants, ME)).toEqual(
+      [],
+    );
+    expect(
+      replyRecipients(thread({ type: "note" }), participants, ME, [THIRD]),
+    ).toEqual([THIRD]);
+    expect(toldLine([])).toMatch(/^Nobody is told/);
+    expect(toldLine(["Harish T."])).toBe("Harish T. is told when you send.");
+  });
+
+  it("previews the owner's notification as the database words it", () => {
+    expect(notificationPreview("instruction", "Bharat T.", "Brands")).toBe(
+      "Bharat T. assigned you an instruction on Brands",
+    );
+    expect(notificationPreview("escalation", "Bharat T.", "Demo Foods")).toBe(
+      "Bharat T. raised an escalation to you on Demo Foods",
+    );
+    expect(notificationPreview("note", "Bharat T.", "Demo Foods")).toBeNull();
+  });
+
+  it("is overdue only while open or reopened past the reply-by", () => {
+    const now = new Date("2026-12-22T00:00:00Z");
+    expect(isOverdue(thread({ due_at: "2026-12-21T00:00:00Z" }), now)).toBe(
+      true,
+    );
+    expect(
+      isOverdue(
+        thread({ due_at: "2026-12-21T00:00:00Z", status: "answered" }),
+        now,
+      ),
+    ).toBe(false);
+    expect(
+      isOverdue(thread({ due_at: "2026-12-21T00:00:00Z", type: "note" }), now),
+    ).toBe(false);
+  });
+});
+
+describe("who may start what (N22)", () => {
+  it("lets managers, leads, account managers and HR start typed remarks, and employees notes only", () => {
+    expect(canRaiseTyped("business_head")).toBe(true);
+    expect(canRaiseTyped("account_manager")).toBe(true);
+    expect(canRaiseTyped("hr")).toBe(true);
+    expect(canRaiseTyped("employee")).toBe(false);
+  });
+});
+
+describe("buttons from thread_rights (P1-T09 round 2)", () => {
+  const resolved = thread({ status: "resolved" });
+
+  it("shows nothing without rights", () => {
+    expect(
+      Object.values(actionsFor(resolved, null, [], [], ME)).some(Boolean),
+    ).toBe(false);
+  });
+
+  it("offers Reopen only to the raiser, owner, mentioned people and posters", () => {
+    const rights = { ...RIGHTS, can_reopen: true };
+    const watcher: ParticipantRow[] = [
+      { thread_id: "t1", person_id: ME, role: "watcher" },
+    ];
+    expect(actionsFor(resolved, rights, watcher, [], ME).reopen).toBe(false);
+    expect(actionsFor(resolved, rights, watcher, [message()], ME).reopen).toBe(
+      true,
+    );
+    const mentioned: ParticipantRow[] = [
+      { thread_id: "t1", person_id: ME, role: "mentioned" },
+    ];
+    expect(actionsFor(resolved, rights, mentioned, [], ME).reopen).toBe(true);
+    expect(
+      actionsFor(resolved, { ...rights, is_raiser: true }, [], [], ME).reopen,
+    ).toBe(true);
+  });
+
+  it("offers Not done to the raiser on done, to check, and Resolve as the database says", () => {
+    const check = thread({ status: "done_check" });
+    expect(
+      actionsFor(
+        check,
+        { ...RIGHTS, can_reopen: true, is_raiser: true },
+        [],
+        [],
+        ME,
+      ).notDone,
+    ).toBe(true);
+    expect(
+      actionsFor(check, { ...RIGHTS, can_reopen: true }, [], [], ME).notDone,
+    ).toBe(false);
+    expect(
+      actionsFor(
+        thread({ status: "reopened" }),
+        { ...RIGHTS, can_resolve: true },
+        [],
+        [],
+        ME,
+      ).resolve,
+    ).toBe(true);
+  });
+});
+
+describe("mentions", () => {
+  it("finds the @word at the caret", () => {
+    expect(mentionQueryAt("Hi @Kav", 7)).toEqual({ query: "Kav", start: 3 });
+    expect(mentionQueryAt("mail@x", 6)).toBeNull();
+    expect(mentionQueryAt("Hi @Kav there", 13)).toBeNull();
+  });
+
+  it("keeps only mentions still in the text", () => {
+    const picked = new Map([
+      [OTHER, "Harish T."],
+      [THIRD, "Chitra T."],
+    ]);
+    expect(mentionsInBody("Ask @Harish T. today", picked)).toEqual([OTHER]);
+  });
+});
+
+describe("the Remarks list (N20)", () => {
+  const brand = thread({ id: "t1", last_message_at: "2026-12-20T00:00:00Z" });
+  const brand2 = thread({
+    id: "t2",
+    status: "resolved",
+    last_message_at: "2026-12-22T00:00:00Z",
+  });
+  const kpi = thread({
+    id: "t3",
+    record_type: "kpi",
+    record_id: ME,
+    anchor: "kpi:EMP-01",
+    assignee_id: ME,
+    record_label: "On-time delivery · Bharat T.",
+    last_message_at: "2026-12-21T00:00:00Z",
+  });
+  const conversations = groupConversations([brand, brand2, kpi]);
+
+  it("groups remarks into one row per record, newest first", () => {
+    expect(conversations.map((c) => c.threads.map((t) => t.id))).toEqual([
+      ["t1", "t2"],
+      ["t3"],
+    ]);
+  });
+
+  it("filters", () => {
+    const raised = new Set(["t1"]);
+    const ids = (f: Parameters<typeof passesFilter>[1]) =>
+      conversations
+        .filter((c) => passesFilter(c, f, ME, raised))
+        .map((c) => c.label);
+    expect(ids("kpis")).toEqual(["On-time delivery · Bharat T."]);
+    expect(ids("waiting")).toEqual(["On-time delivery · Bharat T."]);
+    expect(ids("raised")).toEqual(["Demo Foods"]);
+    expect(ids("open")).toHaveLength(2);
+  });
+});
+
+describe("the dock (N15)", () => {
+  const key = (id: string) => ({
+    recordType: "brand",
+    recordId: id,
+    pageKey: null,
+    anchor: null,
+  });
+
+  it("holds 3 chats; a 4th is refused; the same chat is not added twice", () => {
+    let items = [{ key: key("1") }];
+    for (const id of ["2", "3"]) {
+      const r = addToDock(items, { key: key(id) });
+      expect(r.ok).toBe(true);
+      items = r.items;
+    }
+    expect(addToDock(items, { key: key("1") })).toMatchObject({
+      ok: true,
+      items,
+    });
+    expect(addToDock(items, { key: key("4") })).toMatchObject({
+      ok: false,
+      reason: "full",
+    });
+  });
+});
+
+describe("attachments as stored", () => {
+  it("keeps {name, path} and https links only, at most 3", () => {
+    expect(
+      attachmentsOf([
+        { name: "a.pdf", path: "thread/x/y/a.pdf" },
+        { name: "b", url: "javascript:alert(1)" },
+        { name: "c", url: "https://example.test/c" },
+        { path: "no-name" },
+        "junk",
+      ]),
+    ).toEqual([
+      { name: "a.pdf", path: "thread/x/y/a.pdf" },
+      { name: "c", url: "https://example.test/c" },
+    ]);
+    expect(attachmentsOf(null)).toEqual([]);
+  });
+
+  it("makes initials", () => {
+    expect(initials("Bharat T.")).toBe("BT");
+    expect(initials("")).toBe("?");
+  });
+});

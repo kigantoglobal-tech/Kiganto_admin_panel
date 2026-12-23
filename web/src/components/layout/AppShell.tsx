@@ -1,6 +1,10 @@
 "use client";
 
 import { type ReactNode, useEffect, useState } from "react";
+import {
+  PopoverProvider,
+  type Viewer,
+} from "@/components/threads/PopoverProvider";
 import { flattenNav, type NavEntry } from "@/lib/nav";
 import { CommandPalette } from "./CommandPalette";
 import { MobileNav } from "./MobileNav";
@@ -26,10 +30,13 @@ export function isPaletteShortcut(event: KeyboardEvent): boolean {
 export function AppShell({
   entries,
   person,
+  viewer,
   children,
 }: {
   entries: NavEntry[];
   person: ShellPerson;
+  /** Who the remarks layer acts for (P1-T10); without it the shell has no remarks (unit tests). */
+  viewer?: Viewer;
   children: ReactNode;
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -44,7 +51,7 @@ export function AppShell({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, []);
 
-  return (
+  const frame = (
     <div className="flex w-full flex-1">
       <a
         href="#main"
@@ -58,6 +65,7 @@ export function AppShell({
           entries={entries}
           person={person}
           onOpenSearch={() => setPaletteOpen(true)}
+          remarks={viewer !== undefined}
         />
         <main
           id="main"
@@ -74,5 +82,10 @@ export function AppShell({
         pages={flattenNav(entries)}
       />
     </div>
+  );
+  return viewer ? (
+    <PopoverProvider viewer={viewer}>{frame}</PopoverProvider>
+  ) : (
+    frame
   );
 }

@@ -282,3 +282,189 @@ Head moved during the review: the builder's uncommitted round 3c change to `rls/
 worktree. The re-run must include rls/*, as the coordinator asked.
 
 BLOCKED
+
+## Round 3 re-check
+
+Combined QA and security re-check of build rounds 3, 3b, 3c and 3d (one agent, speed rules). Worktree
+`admin_panel-p1-t13`, branch p1-t13. Nothing committed; no production code edited. The security part is in
+`P1-T13-security.md`, "Round 3 re-check".
+
+**The head moved three times during the review**, each time by the coordinator:
+- b81f663 (the given head) → 0913792 (two test pins: rls/22_collab #28, rls/qa_p1t04b_probes #27);
+- 0913792 → 01c32d6 (merge of p1-foundation with P1-T12 and the N18 e2e timing fix; new migrations
+  14_cron, 14b_send_caps and 10c_notification_kinds);
+- 01c32d6 → **f9c8bd0** (test only: `supabase/functions/_shared/kinds.test.ts` expects 29 kinds).
+
+The verdict is on **f9c8bd0**. Its database is the one at 01c32d6, because f9c8bd0 changes only an edge-function
+test. I checked that test's assertion in Python: `spec/notification_kinds.json` has 29 kinds, and each appears
+exactly twice in `spec/notification_kinds.sql`. Deno is not installed here, so CI runs the test itself.
+
+Every database result below comes from my private kdb `kdb-t13rc`, not from the shared stack or CI:
+- `ack_bypass.sql` and `qa_r2_probes.sql` ran on the first build (b81f663's migrations, 36). None of P1-T12's
+  three migrations changes an alerts function, the alerts policies or `threads.notify`.
+- `qa_r3_recheck`, `all` and the mutants ran on the rebuild at 01c32d6 (39 migrations).
+
+### 1. Round 1 and round 2 QA findings: state
+
+| Finding | State | Evidence |
+|---|---|---|
+| D1 (Medium): a snooze could be renewed for ever | **Closed** | `snooze_seconds` per episode. My r2 probes D1 a1 to a9 (26 assertions) pass: renewal held to the rest, exact cap accepted, +1 s refused, give-back on wake and ack, nothing back from an ended snooze, a new episode starts at 0, medium 7 days. New: C1 to C12 below |
+| D2 (Medium, round 2, suspected): wake + "I'm on it" held the ladder | **Closed** | `ack_bypass.sql` (below): all three alerts end "open L3"; B1 to B6 below |
+| Note 1: a note reset the "I'm on it" clock | **Closed** | r2 probes ack b1, b2: open exactly 24 h after the ack, notes and a second "acknowledge" did not move it |
+| Note 2: "(the others cannot see this alert)" when there is no login | **Closed** | 08_round3 #40, #41 ("has no login yet") |
+| Note 3: alert_badges_for and a malformed id | **Closed** | r2 probe Low 3: uppercase counted; 37 characters and a bad separator skipped, no error |
+| Note 4: `wake` on an open alert | **Closed** | r2 probes Low 4 and my A10: 22023 "This alert is already open"; someone who cannot act gets the plain 42501 |
+| Note 5: remark_overdue link was the record page (brand slug) | **Closed** | `/inbox` with `thread=<id>` (05 #19, 08 #53) |
+| Note 6: task_overdue level 1 is the Team Lead | **Closed** | r2 probes Low 6: ladder `["team_lead"]`, the manager when the owner leads |
+
+### 2. The probe asked for: `ack_bypass.sql` (kdb-t13rc, rolled back)
+
+```
+ack1 ok / ack2 ok / wake2 ok / reack2 ok / level3before 1
+ack3 42501: This alert was escalated, so the person it was escalated to (or above) says who is on it
+snooze3 42501: This alert was escalated, so the person it was escalated to (or above) decides on a snooze
+after 1 open L3
+after 2 open L3
+after 3 open L3
+wake2b 22023: This alert is already open
+reack2b 42501: ... says who is on it
+wake3b 22023: This alert is already open
+reack3b 42501: ... says who is on it
+```
+All three alerts end **open L3**, as required.
+
+### 3. New probe file: `supabase/tests/alerts/qa_r3_recheck.test.sql` (66 assertions, new, uncommitted)
+
+It needs to be committed so that CI runs it. All 66 pass on kdb (in `all`, below).
+
+- **A. Who may decide at level 1** (task_overdue, owner 10, reached TL 09): the owner is refused through
+  `alert_act` acknowledge and snooze and through plain UPDATEs to acknowledged and to snoozed (A1 to A4); the
+  owner cannot type `acknowledged_at`, ack in the TL's name, reset `snooze_seconds` or lower the level (A5 to
+  A8, column grants); a note is allowed and holds nothing (A9); wake on open 22023, resolve 42501 (not
+  manual), an unknown action 22023, a hand-over up to the TL 42501 (A10 to A13). A delegation from the reached
+  TL to the owner does not let the owner decide (A14); the TL's delegate outside the line cannot act (A15).
+  The hander (09 took Y over at level 0 and handed it back) is refused ack, snooze, and "take it back and
+  snooze in one statement" (A16 to A18). The owner rewriting `owner_id` to itself plus an ack is refused
+  (A19). The reached TL may ack, stamped 09 and now() (A21); the BH may snooze (A22); the owner may wake the
+  BH's snooze (it only shortens the hold; the unused hour is given back) but not snooze again (A23, A24).
+- **B. The window per episode**: acknowledged → snoozed → acknowledged keeps the first `acknowledged_at` (B2);
+  the TL's wake + ack keeps it too while `acknowledged_by` becomes 09 (B3); held 1 s before 24 h, open at 24 h
+  (B4); a later ack is accepted and holds nothing (B5); a new episode starts with no ack and no snooze time
+  (B6).
+- **C. snooze_seconds boundaries** (task_blocked, high): until now(), the past, null and `'infinity'` are
+  refused (C1 to C4); `snoozed_until` without the state is refused (C5); 24 h + 1 s refused, exactly 24 h
+  accepted (86400), the same renewal at the same instant keeps 86400, +1 s refused (C6 to C9); with 30 s
+  left, 31 s gets "used all its snooze time", exactly 30 s is accepted, and waking gives the 30 s back
+  (86370) (C10 to C12).
+- **D. Severity rise during a snooze** (medium → high one hour later): 25 h is cut by 1 h to end 24 h after it
+  began; exactly 24 h is untouched and gets no cut note; 24 h + 1 s is cut by 1 s; an acknowledged alert has
+  nothing to cut; still snoozed 1 s before the cut end, open at it (D0 to D5). With 08_round3's "nothing left:
+  open in the same run" this covers the 3d Low.
+- **E. Restricted record** (capacity_overload on person 12, OH reached at level 2): the OH reads only the
+  generic title and detail, is told once with no record and `/inbox?alert=<id>`, has no remark access;
+  someone not reached sees no row, no history, and `alert_row` false (E0 to E5). E6 pins, as built, that the
+  OH reads the owner's free-text ack note (security Low R3-L1).
+
+Other round 2 probes re-run (`t13r2/qa_r2_probes.sql`, 106 assertions, kdb-t13rc): 88 pass. The 18 others are
+probe errors or observations, not defects: 10 used or depended on a `threads.title` column that does not
+exist (the L-1 remark cases; covered instead by 08_round3's L-1 cases and my E4); 4 are "observe" lines
+(mention check on `alert_row` for the owner: `04true,06false`, only to a caller who sees the alert;
+`thread_defaults('alert_row')`: 1 row; service_role may update every alerts column; L-4 call count
+`level0=2 level2=204`, so the reached branch is skipped at level 0); #33 (authenticated
+has the table-level INSERT privilege on every alerts column, the Supabase default, while `alerts_insert`
+is `with check (false)`, pinned by rls/22_collab "alerts insert: the alert engine only"); #38 (with an
+update grant opened inside the test, a `snooze_seconds` write is refused by the guard, stronger than the
+probe expected); #61 (the hander's combined statement on an alert then owned by the Founder hits the
+update policy's zero rows, not the guard; my A18 covers the case the probe meant); #88 (98 person-alert
+pairs, not over 100; #87, `alert_row` equals `alerts_select` for every pair, passes).
+
+### 4. Mutants (4, kdb-t13rc; each a one-line change of migration 10 inside a transaction, rolled back)
+
+Run against every `alerts/*` file (qa_r3_recheck included), rls/22_collab and threads/04_notify.
+
+| # | Mutant (migration 10) | Result |
+|---|---|---|
+| R1 | D2 (b): "I'm on it" not gated by `v_may_decide` (`if not v_may_decide` → `if false`) | killed: 08_round3 3 failures, qa_r3_recheck 9 |
+| R2 | D2 (a): `acknowledged_at := coalesce(old.acknowledged_at, now())` → `now()` | killed: 08_round3 4, qa_r3_recheck 4 |
+| R3 | M-2 / D2 (b): the hander exclusion dropped (`e.actor_id = v_me` → `false`) | killed: **qa_r3_recheck only** (5) |
+| R4 | 3d Low: the cut when `snooze_seconds > 86400` → `>= 86400` | killed: **qa_r3_recheck only** (1, "no cut note" at exactly 24 h) |
+
+4 of 4 were killed. R3 and R4 survive the builder's files, so `qa_r3_recheck.test.sql` has to be committed for CI to
+keep those two rules pinned. Mutants and runner:
+`C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t13r3\` (`mkmut.py`, `runmut.sh`, `mut\R1..R4.sql`,
+`mut.out`).
+
+### 5. P1-T04b and P1-T12 composition
+
+- 05c (P1-T04b) has no alerts row in `column_guard_rules()` and no trigger on `public.alerts`; the alert
+  columns are guarded only by P1-T13's column grants (update: `ack_note, owner_id, resolution_note,
+  snoozed_until, state`) and `alerts_20_guard`. Triggers on alerts: `_stamp_actor, alerts_20_guard,
+  alerts_25_handover, alerts_30_after_update, audit_row_change, audit_truncate`. rls/27, 28, 29_column_guards
+  and both P1-T04b probe files pass.
+- 0913792's two pins are right: the AM reads 2 alerts because P1-T04b's seed makes a08 the AM of every seed
+  brand (`can_see_record`), and the alert owner's `ack_note` + `severity` statement is refused with 42501
+  (it is the column grant that refuses it, "permission denied", before the guard; the comment's wording
+  says the guard). Both files passed on a kdb built at 0913792 (partial run, below) and again at 01c32d6.
+- P1-T12: `14_cron` does not touch `threads.notify`, so 10's redefinition (with `'alert_row'`) stands.
+  `10c_notification_kinds` sorts after 10 and leaves one source for the 29 kinds (security I-6 closed);
+  schema/01_notification_kinds passes. `14b`'s grouping trigger only touches `remark_escalation`.
+
+### 6. Gate output
+
+`kdb.sh all` on a fresh `up` at 01c32d6 ("kdb kdb-t13rc ready: 39 migrations"), timeout 2700 s. Every line that is not `ok`,
+then the summary:
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+kdb summary: files=74 tests=5897 failed_files=1
+```
+The only failure is the known kdb stand-in gap, auth/session_check #10. Some of the files in this run:
+```
+ok alerts/08_round3.test.sql plan=82 ok=82 not_ok=0 errors=0
+ok alerts/qa_p1t13_probes.test.sql plan=199 ok=199 not_ok=0 errors=0
+ok alerts/qa_r3_recheck.test.sql plan=66 ok=66 not_ok=0 errors=0
+ok rls/22_collab.test.sql plan=53 ok=53 not_ok=0 errors=0
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2497 ok=2497 not_ok=0 errors=0
+ok schema/01_notification_kinds.test.sql plan=3 ok=3 not_ok=0 errors=0
+```
+That is CI's 73 files and 5831 tests, plus my file (66).
+
+An earlier `all` ran on a kdb built from b81f663's migrations; 0913792 differs from b81f663 only in two test files. The coordinator's
+merge to 01c32d6 landed while that run was going, so schema/00_spec_columns was read with conflict markers in it.
+That run does not count, and I stopped it. Before the merge, 51 files had passed in it, among them rls/22_collab (53/53) and
+rls/qa_p1t04b_probes (36/36) at 0913792. The log is kept at
+`C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t13rc_all_0913792_partial.log`.
+
+Web at 01c32d6 (in the worktree):
+```
+TYPECHECK_EXIT=0
+LINT_EXIT=0
+FORMAT_EXIT=0
+ Test Files  49 passed (49)
+      Tests  756 passed (756)
+TEST_EXIT=0
+```
+`python spec/spec.py`: "ok: 113 tables, 1577 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification
+kinds, 41 import templates, 2497 schema tests", no diff left.
+
+No local e2e (speed rules). CI on 0913792 (run 51405803486): web, edge functions and spec jobs passed; the
+database job's pgTAP step passed and its e2e step failed one test, `n-threads.spec.ts` N18 (the "Yesterday"
+separator, a run at 23:59 IST). That is P1-T10's spec, not this task; 4e71ae4 (in 01c32d6) fixes it. The coordinator reports
+that CI on 01c32d6 passed the database tests (73 files, 5831 tests) and all 75 e2e. It failed only the edge test that
+f9c8bd0 fixes. CI on f9c8bd0 is the merge gate.
+
+`git status --short`:
+```
+?? supabase/tests/alerts/qa_r3_recheck.test.sql
+```
+(plus this report and the security report). kdb-t13rc is down ("removed kdb-t13rc").
+
+No defect found. One Low and four Info items, all for decision, not merge blockers, are listed in the security section.
+`qa_r3_recheck.test.sql` must be committed with the branch.
+
+PASS

@@ -161,8 +161,19 @@ select ok(pg_temp.got('select count(*)::text from (' || pg_temp.audit_of('task')
                 select count(*)::text from public.audit_log a where a.after::text ~ 'R2-TASK-(TEXT|FILE)' $q$)::int >= 3,
   'control: those rows include the task remark''s text, its edit and its file (all five tables)');
 -- The check on its own, as the Founder: rows whose remark cannot be found fail closed; other tables
--- are not its business.
-select is(pg_temp.val('a0000000-0000-4000-8000-000000000001', format($q$ select array_to_string(array[
+-- are not its business. Since P1-T04b (security R2-L1) signed-in users cannot call it (it takes
+-- caller-chosen images); it runs inside public.can_read_audit_content(audit row id). So the mapping is
+-- checked here as its owner would call it, with the Founder's claims set (pg_temp.val_owner).
+create function pg_temp.val_owner(p uuid, q text) returns text language plpgsql as $f$
+declare
+  res text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
+  execute q into res;
+  perform set_config('request.jwt.claims', '', true);
+  return res;
+end $f$;
+select is(pg_temp.val_owner('a0000000-0000-4000-8000-000000000001', format($q$ select array_to_string(array[
     public.can_see_thread_audit_row('threads', %1$L, null, null),
     public.can_see_thread_audit_row('threads', %2$L, null, null),
     public.can_see_thread_audit_row('threads', '0f000000-0000-4000-8000-0000000000ff', null, null),
@@ -184,15 +195,15 @@ select is(pg_temp.val('a0000000-0000-4000-8000-000000000001', format($q$ select 
   'H-1: can_see_thread_audit_row maps each table to its remark (live row, else the images) and fails closed when none is found');
 select is((select p.qual collate "default" from pg_policies p
            where p.schemaname = 'public' and p.tablename = 'audit_log' and p.policyname = 'audit_log_select'),
-  '(((( SELECT my_role() AS my_role) = ''founder''::app_role) OR ((( SELECT my_role() AS my_role) = ''portal_admin''::app_role) AND ( SELECT can_see_audit_row(audit_log.table_name) AS can_see_audit_row))) AND ((COALESCE(table_name, ''''::text) <> ALL (ARRAY[''threads''::text, ''thread_messages''::text, ''thread_participants''::text, ''message_reactions''::text, ''attachments''::text])) OR ( SELECT can_see_thread_audit_row(audit_log.table_name, audit_log.record_id, audit_log.before, audit_log.after) AS can_see_thread_audit_row)))',
-  'H-1: audit_log_select is P1-T04p''s predicate (02c) AND the remark check for the five remark tables (07c, round 2b)');
+  '(((( SELECT my_role() AS my_role) = ''founder''::app_role) OR ((( SELECT my_role() AS my_role) = ''portal_admin''::app_role) AND ( SELECT can_see_audit_row(audit_log.table_name) AS can_see_audit_row))) AND ((COALESCE(table_name, ''''::text) <> ALL (ARRAY[''threads''::text, ''thread_messages''::text, ''thread_participants''::text, ''message_reactions''::text, ''attachments''::text, ''reviews''::text])) OR ( SELECT can_read_audit_content(audit_log.id) AS can_read_audit_content)))',
+  'H-1: audit_log_select is P1-T04p''s predicate (02c) AND, for the five remark tables and reviews, can_read_audit_content(id), which holds 07c''s remark check (P1-T04b 05d, the final form)');
 select is(
   (select array[p.prosecdef::text, p.provolatile::text, array_to_string(p.proconfig, ','),
                 has_function_privilege('anon', p.oid, 'EXECUTE')::text, has_function_privilege('public', p.oid, 'EXECUTE')::text,
                 has_function_privilege('authenticated', p.oid, 'EXECUTE')::text]
    from pg_proc p where p.oid = to_regprocedure('public.can_see_thread_audit_row(text, uuid, jsonb, jsonb)')),
-  array['true', 's', 'search_path=public, pg_temp', 'false', 'false', 'true'],
-  'H-1: can_see_thread_audit_row is definer, stable, search_path set; authenticated only');
+  array['true', 's', 'search_path=public, pg_temp', 'false', 'false', 'false'],
+  'H-1: can_see_thread_audit_row is definer, stable, search_path set; not executable by anon, PUBLIC or authenticated (P1-T04b, security R2-L1)');
 
 -- =====================================================================================================
 -- L-1: the opening message is the raiser's

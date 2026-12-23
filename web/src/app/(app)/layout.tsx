@@ -60,6 +60,7 @@ async function SignedInShell({ children }: { children: ReactNode }) {
         initials: initialsOf(name),
         email: me.person.work_email,
       }}
+      viewer={{ personId: me.person.id, name, role: me.role }}
     >
       {children}
     </AppShell>

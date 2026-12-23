@@ -153,3 +153,38 @@ No High and no Medium findings.
 | Dependencies | None changed |
 
 PASS
+
+## Round 2
+
+- **Reviewer:** security-reviewer. **Branch:** `p1-t18fe`, head `3d2425c`. **Diff:** `git diff ce3dec0 3d2425c -- web` (13 files).
+- **Read in full:** `_lib/routes.ts`, `_lib/import-api.ts`, `_lib/csv.ts`, `_lib/outcome.ts`, `_lib/messages.ts`, `_lib/contract.ts` and the `ImportsWorkspace.tsx` change.
+- **Run by me:** `pnpm exec vitest run "src/app/(app)/admin/imports"` in this worktree gave `Test Files 8 passed (8)`, `Tests 179 passed (179)`. The secrets grep (`service_role|sk_live|EAAG|ya29\.|AIza|-----BEGIN|eyJ`) over the web diff found nothing.
+- **Result:** no High or Medium findings. All three Lows and I-1 are closed, and I-2 is closed as accepted. One new Info.
+
+### Round 1 findings
+
+| Finding | Status | Evidence |
+|---|---|---|
+| L-1 override in production | Closed | `importFunctionUrl` treats the override as `""` when `VERCEL_ENV === "production"`, the same rule as `KIGANTO_TEST_SIGN_IN`. Pinned by `import-api.test.ts` ("ignores the override on Vercel production"). |
+| L-2 body buffered before the size check | Closed | `readCapped` reads `request.body` with a reader and cancels as soon as more than `MAX_BODY_BYTES` have arrived, with or without `Content-Length`. A declared length over the cap is still refused first. It decodes with `TextDecoder("utf-8", { fatal: true })`, so bad UTF-8 gets `bad_request`. There is no second full copy. Pinned by `routes.test.ts`: streamed without a length past 4 MiB, under the cap, and not UTF-8. |
+| L-3 `;` formula split | Closed | `csvCell` now quotes every cell and still prefixes `= + - @ TAB CR` with `'`. `csv.test.ts` pins `a;=cmd|'/C calc'!A0` and `a;=1`. |
+| I-1 redirects followed | Closed | `redirect: "error"` is set on the function fetch, and is pinned both by behaviour and by a source test. |
+| I-2 no `server-only` | Closed (accepted) | The package is not a dependency, and G-18 argues against adding one for this. The guard that matters is already there: the three modules import `next/headers` through `createClient`, so a client import fails to build, and the folder's source test checks this. I would not keep it open as a Low. |
+| I-3, I-4 | Unchanged | These are for the coordinator and the owner of `require-me.test.ts`, as in round 1. |
+
+### New error paths (`import_busy`, `apply_not_finished`, `outcome_unknown`)
+
+- **Messages:** the page never shows the function's `message`. `errorText` gives fixed wording per code, and none of it carries a value, a row or another person's data.
+- **Shape:** `outcomeFromAnswer` keeps only `error`, a `status` from the enum list, `retry_after_seconds` and an `import` that passes `importSchema`. That schema is a `z.object`, so unknown keys such as `created_by` are dropped. The function's `publicRow` also omits the uploader id.
+- **Whose import:** the function sends an `import` for `apply_not_finished` only after it has checked `created_by === me`, so it is always the caller's own import. `outcome_unknown` now always carries `import: null`.
+- **Status codes:** `import_busy` maps to 409 and `apply_not_finished` to 502. Neither adds a header beyond `Retry-After` for 429.
+- **Kept file text:** the page keeps the file text after `rate_limited`, `import_busy` and `apply_not_finished`. It stays in that browser tab's memory and is not stored anywhere.
+
+### New finding
+
+#### I-5 Info: a Vercel preview still accepts the loopback override
+
+- **What:** the override is ignored only when `VERCEL_ENV === "production"`. A preview deployment would still accept `http://127.0.0.1…`. Nothing listens there on Vercel, so the call fails as `unreachable`.
+- **Fix (optional):** ignore the override whenever `VERCEL_ENV` is set.
+
+PASS

@@ -1478,7 +1478,7 @@ state: enum:alert_state req def:'open' @sys/emp -- Lifecycle
 first_seen_at: timestamptz req def:now() @sys -- Raised
 last_seen_at: timestamptz req def:now() @sys -- Still true at
 acknowledged_by: uuid fk:people @sys -- I'm on it (set by the database from the caller)
-acknowledged_at: timestamptz @sys -- When
+acknowledged_at: timestamptz @sys -- First I'm on it of the episode (the 24 hours run from it)
 ack_note: text @emp -- What they are doing
 snoozed_until: timestamptz @emp -- Snooze (high and critical: max 24 hours)
 snooze_seconds: int req def:0 @sys -- Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise)

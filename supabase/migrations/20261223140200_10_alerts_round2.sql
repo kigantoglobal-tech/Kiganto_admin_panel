@@ -43,6 +43,14 @@
 --              not remark records (blocker, handoff, decision, access_request, department), so
 --              threads.person_sees can check a hand-over's new owner (L-2).
 --
+-- Round 3d (security review D2 and a Low; coordinator decisions):
+--   Section A  "I'm on it" holds the ladder for 24 hours per episode: acknowledged_at is the first
+--              "I'm on it" of the episode and is kept by later ones (wake, then ack again, restarts
+--              nothing). Once escalated, "I'm on it" follows M-2: only the top or someone the ladder
+--              reached, never the owner or a hander.
+--   Section B  alerts.run: a snooze is cut when the severity rises to high or critical, to what is left
+--              of the 24 hours those allow for the episode.
+--
 -- Changed outside this task's own objects (create or replace / alter, nothing dropped):
 --   threads.notification_kinds() (P1-T09): one kind added; everything else is P1-T09's text.
 --   public.can_see_thread_record() (P1-T09): the 'alert' branch also asks can_see_alert_reached (not for
@@ -93,6 +101,7 @@ declare
   v_used numeric;
   v_want numeric;
   v_left numeric;
+  v_may_decide boolean;
 begin
   if current_user <> 'authenticated' then
     return new;
@@ -114,6 +123,16 @@ begin
     raise exception using errcode = '42501',
       message = 'Only the state, the notes, the snooze and the owner of an alert change; its rule, record and text belong to the alert engine (docs/03 §5)';
   end if;
+  -- Once escalated (level 1 or more), only the top (Founder, Business Head) or someone the ladder
+  -- reached decides on a snooze or says "I'm on it", and never the current owner or anyone who handed
+  -- the alert over (security M-2; round 3d, D2 (b) for "I'm on it").
+  v_may_decide := coalesce(old.escalation_level, 0) < 1
+    or (v_me is distinct from old.owner_id
+        and not exists (select 1 from public.alert_events e
+                        where e.alert_id = old.id and e.kind = 'handed_over' and e.actor_id = v_me)
+        and (public.is_top()
+             or public.can_see_alert_reached(old.rule_code, coalesce(old.rule_owner_id, old.owner_id),
+                                             old.department_id, old.escalation_level)));
   -- Hand-over: someone who still works here (the access and record checks follow in
   -- alerts.check_handover, round 3 L-2).
   if new.owner_id is distinct from old.owner_id
@@ -126,11 +145,18 @@ begin
       if old.state not in ('open', 'snoozed') then
         raise exception using errcode = '22023', message = 'Only an open or snoozed alert can be acknowledged';
       end if;
+      if not v_may_decide then
+        raise exception using errcode = '42501',
+          message = 'This alert was escalated, so the person it was escalated to (or above) says who is on it';
+      end if;
       if nullif(btrim(coalesce(new.ack_note, '')), '') is null then
         raise exception using errcode = '22023', message = 'Say what you are doing about it (a note is required)';
       end if;
+      -- The 24 hours of "I'm on it" are for the whole episode (round 3d, D2 (a)): acknowledged_at is
+      -- the first "I'm on it" of the episode and is kept by every later one, so waking the alert and
+      -- acknowledging it again does not restart the window. acknowledged_by is the latest caller.
       new.acknowledged_by := v_me;
-      new.acknowledged_at := now();
+      new.acknowledged_at := coalesce(old.acknowledged_at, now());
       new.snoozed_until := null;
     elsif new.state = 'snoozed' then
       if old.state not in ('open', 'acknowledged') then
@@ -179,13 +205,7 @@ begin
     if new.snoozed_until is null or new.snoozed_until <= now() then
       raise exception using errcode = '22023', message = 'Pick when the snooze ends';
     end if;
-    if coalesce(old.escalation_level, 0) >= 1
-       and (v_me is not distinct from old.owner_id
-            or exists (select 1 from public.alert_events e
-                       where e.alert_id = old.id and e.kind = 'handed_over' and e.actor_id = v_me)
-            or not (public.is_top()
-                    or public.can_see_alert_reached(old.rule_code, coalesce(old.rule_owner_id, old.owner_id),
-                                                    old.department_id, old.escalation_level))) then
+    if not v_may_decide then
       raise exception using errcode = '42501',
         message = 'This alert was escalated, so the person it was escalated to (or above) decides on a snooze';
     end if;
@@ -383,6 +403,19 @@ begin
               brand_id = h.brand_id, department_id = h.department_id, owner_id = v_owner,
               rule_owner_id = h.owner_id, last_seen_at = p_now
           where id = a.id;
+          -- The severity rose to high or critical during a snooze (round 3d): the snooze is cut to what
+          -- is left of the 24 hours those allow for the whole episode; if nothing is left, step 5 below
+          -- opens the alert in this run.
+          if a.state = 'snoozed' and h.severity in ('high', 'critical') and a.severity not in ('high', 'critical')
+             and coalesce(a.snooze_seconds, 0) > 86400 then
+            update public.alerts
+            set snoozed_until = a.snoozed_until - make_interval(secs => a.snooze_seconds - 86400),
+                snooze_seconds = 86400
+            where id = a.id;
+            perform alerts.log(a.id, 'snoozed',
+              'Now ' || h.severity || ': the snooze is cut to the 24 hours in all that ' || h.severity
+              || ' alerts allow', p_now);
+          end if;
           if v_owner is distinct from a.owner_id then
             perform alerts.log(a.id, 'owner_changed', 'Now with ' || alerts.name_of(v_owner), p_now);
             select * into a from public.alerts x where x.id = a.id;
@@ -412,8 +445,8 @@ begin
     end if;
 
     -- 5 and 6: wake snoozed and acknowledged alerts that are still true; escalate open ones.
-    -- "I'm on it" lapses 24 hours after it was clicked (acknowledged_at); a note does not reset the
-    -- clock, only a new "I'm on it" does (round 3, coordinator decision on QA note 1).
+    -- "I'm on it" lapses 24 hours after it was first clicked in this episode (acknowledged_at); a note
+    -- does not reset the clock (round 3, QA note 1), and nor does a later "I'm on it" (round 3d, D2).
     v_ladder := alerts.ladder(r.code);
     for a in select * from public.alerts x
              where x.rule_code = r.code and x.state in ('open', 'acknowledged', 'snoozed') for update loop

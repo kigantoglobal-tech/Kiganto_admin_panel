@@ -650,3 +650,136 @@ The first attempt at this run is not counted. Two builds of kdb-be13 raced, beca
  M web/src/types/database.ts
 ?? supabase/tests/alerts/08_round3.test.sql
 ```
+
+### Round 3c
+
+CI on fbf177a failed in `rls/22_collab` test 32, "R2: handing AL1 to someone outside one's line: only top": have founder 22023, bh 22023; want 1 and 1. My round 3 gates did not include rls/22, so I missed it.
+
+**Why:** the test hands AL1 (task_overdue on task 1, KG-1001, a social media task, owner the Employee) to Talent (person 12). Talent has a login in that test (`auth_user_id = id`) and has access, but cannot read task 1. So `threads.person_sees(Talent, 'task', task 1)` is false, and L-2's hand-over check refuses it with 22023, as decided. The trigger is right, so the test changes. No migration changed in 3c.
+
+**Test change** (`supabase/tests/rls/22_collab.test.sql`, plan 52 → 53; outside my own paths, as the coordinator asked):
+- Test 32 now hands AL1 to the Account Manager (08). The AM is outside the owner's line (the AM reports to the Head of Sales) but reads task 1 and has a login, so the hand-over check passes. The expected result is unchanged: `1 1 42501 0 0 0 0 0 42501 42501 0 0 0 0` (only the top may hand outside the line).
+- New test 33 hands AL1 to Talent again: `22023 22023 42501 0 0 0 0 0 42501 42501 0 0 0 0`. Nobody can do it. The top gets the hand-over check's 22023. The owner's line (DMH, TL, Employee) is refused first by the policy with 42501, because Talent is outside their reach and the check says nothing about a person the caller cannot reach (the round 3 L-2 design). Everyone else cannot act on AL1, so 0 rows. "22023 for everyone" holds only for those who could otherwise hand the alert over at all, that is, the top.
+
+**Gate:** a fresh kdb-be13 build ("kdb kdb-be13 ready: 34 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t13"), then `kdb.sh all be13 <worktree>` (every test file, the same set CI runs). Every line that is not `ok`, then the summary:
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+kdb summary: files=58 tests=5148 failed_files=1
+```
+
+rls/22_collab in that run: `ok rls/22_collab.test.sql plan=53 ok=53 not_ok=0 errors=0`.
+
+The one failure, `auth/session_check` #10 (the refresh tokens after sign-out), is the known kdb stand-in gap that kdb.sh itself lists ("stand-in gaps: auth/session_check #10"). It does not touch this task. Every other file passed: all 23 rls files (rls/90_perf included), alerts/*, threads/*, schema/00_spec_columns and the rest.
+
+kdb-be13 is down. Nothing committed.
+
+`git status --short`:
+```
+ M orchestration/reports/P1-T13-build.md
+ M orchestration/reports/P1-T13-qa.md
+ M supabase/tests/rls/22_collab.test.sql
+```
+
+### Round 3c/3d
+
+Round 3c (the 22_collab fix) is above, unchanged. Round 3d adds the security reviewer's D2 and one Low, in the same uncommitted change. The branch is not merged, so migration 10 (20261223140200) was edited in place again and keeps its version.
+
+**D2 (a): the 24 hours of "I'm on it" are per episode.** I picked **keep the first `acknowledged_at` of the episode**, not counting the ack-hold time like snooze_seconds. One timestamp already answers the question, the engine's check (`coalesce(acknowledged_at, first_seen_at) <= p_now - 24 h`) stays as it is, and no column is added.
+- **Guard:** on "I'm on it", `acknowledged_at := coalesce(old.acknowledged_at, now())` and `acknowledged_by := caller`. So `acknowledged_by` is the latest person who said it, and `acknowledged_at` is when the window opened. A hand-typed value is still refused (D-3).
+- **Episode boundaries:** nothing clears `acknowledged_at` within an episode (wake, the engine's reopen and snooze all leave it). A new episode is a new alert row, so it starts with null.
+- **Consequence:** once the first window has run out, a later "I'm on it" in the same episode, by anyone, holds the ladder for nothing.
+- **Docs and spec:** docs/03 §5 (the state line and the bullet) now say so. The spec comment for `acknowledged_at` is now "First I'm on it of the episode (the 24 hours run from it)", and spec.py was re-run.
+- **One leftover:** the database's column comment, from P1-T02's 00_core_schema, still reads "When". I did not add a `comment on column`; the schema tests do not check comments.
+
+**D2 (b): once escalated, "I'm on it" follows M-2.** The guard now works out one `v_may_decide` value. It is true at level 0. At level 1 or more it is true only for the top or someone the ladder reached, and never for the current owner or anyone with a `handed_over` event. Both snooze and the move to acknowledged use it. The new refusal is 42501 "This alert was escalated, so the person it was escalated to (or above) says who is on it". The snooze message is unchanged. Note edits on an alert that is already acknowledged are not a state change, so this check does not apply to them.
+
+**Low: the severity rises during a snooze.** In `alerts.run`, when a snoozed alert goes from low or medium to high or critical and has been granted more than 24 hours in the episode:
+- `snoozed_until` moves back by the excess and `snooze_seconds` becomes 86400.
+- A `snoozed` event with no actor records it: "Now high: the snooze is cut to the 24 hours in all that high alerts allow".
+- If nothing is left, step 5 of the same run reopens the alert ("Snooze ended and it is still true.").
+
+**The reviewer's probe** `scratchpad/t13r2/ack_bypass.sql`, rolled back, before and after. Before is a kdb build of HEAD fbf177a (`git archive HEAD supabase`, `kdb-be13h`, 34 migrations); after is the worktree:
+```
+BEFORE (fbf177a)                                   AFTER (round 3d)
+ ack1 ok                                            ack1 ok
+ ack2 ok                                            ack2 ok
+ wake2 ok                                           wake2 ok
+ reack2 ok                                          reack2 ok
+ level3before 1                                     level3before 1
+ ack3 ok                                            ack3 42501: This alert was escalated, so the person it was escalated to (or above) says who is on it
+ snooze3 42501: ... decides on a snooze             snooze3 42501: ... decides on a snooze
+ after 1 open L3                                    after 1 open L3
+ after 2 acknowledged L0                            after 2 open L3
+ after 3 acknowledged L1                            after 3 open L3
+ wake2b ok                                          wake2b 22023: This alert is already open
+ reack2b ok                                         reack2b 42501: This alert was escalated, so the person it was escalated to (or above) says who is on it
+ wake3b ok                                          wake3b 22023: This alert is already open
+ reack3b ok                                         reack3b 42501: This alert was escalated, so the person it was escalated to (or above) says who is on it
+ after2 1 open L3                                   after2 1 open L3
+ after2 2 acknowledged L0                           after2 2 open L3
+ after2 3 acknowledged L1                           after2 3 open L3
+ events 2 raised,acknowledged(10),reopened(10),     events 2 raised,acknowledged(10),reopened(10),acknowledged(10),reopened,escalated
+   acknowledged(10),acknowledged(10),reopened(10)
+ events 3 raised,escalated,reopened(10),            events 3 raised,escalated,escalated
+   acknowledged(10),acknowledged(10)
+```
+Before the fix, alerts 2 and 3 were held at L0 and L1 for good. After it, all three escalate to L3, like the control.
+
+**Tests:**
+- **08_round3** (65 → 82):
+  - Round 3 #24 ("a new I'm on it restarts the clock") now expects `open`: a later ack does not restart the clock (D2 (a)).
+  - New D2 (b) checks on the M-1/M-2 alerts:
+    - The owner, the hander and the owner of an alert nobody handed over are refused.
+    - The reached unit head 03 and the Founder are allowed.
+  - New D2 (a), the reviewer's scenario on KG-9409:
+    - The owner acks, and the ack is set back 23 h.
+    - Wake, ack, wake, ack: `ok ok ok ok`.
+    - `acknowledged_at` is still the first one, and the alert is still acknowledged.
+    - Still on hold 1 s before 24 h, open at 24 h.
+    - Another ack is allowed but holds nothing (open one second later).
+  - New Low checks on KG-9407 and KG-9408:
+    - A 2-day snooze cut to `high snoozed 86400` ending now() + 1 day, with the history note.
+    - The other alert, still medium, keeps its 5 days.
+    - Three days on, that one is cut with nothing left: `high open 86400`.
+- **03_audit_ignore** #10: the alert is at level 1 when acknowledged, so the Team Lead (reached) acknowledges it, not the owner. The audit counts it checks are unchanged. This is a decided-behaviour change (D2 (b)).
+- **22_collab** (3c): unchanged since 3c.
+
+**Gate:** a fresh kdb-be13 build, then `kdb.sh all be13 <worktree>`. Every line that is not `ok`, then the summary:
+```
+kdb kdb-be13 ready: 34 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t13
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+kdb summary: files=58 tests=5165 failed_files=1
+```
+The only failure is the known kdb stand-in gap, `auth/session_check` #10. Every other file passed, including alerts/03_audit_ignore (13), alerts/08_round3 (82) and rls/22_collab (53).
+
+An earlier `all` run in 3d found one more file to update: alerts/03_audit_ignore #10, where the owner acknowledged an alert at level 1 (decided behaviour, changed as described above). After that fix I rebuilt kdb, and the run above is from the fresh build.
+
+- `python spec/spec.py` leaves no diff: the md5 of `git diff` was the same before and after the run.
+- There are no web or type changes in 3c/3d (no table or function signature changed), so the round 3 `database.ts` and typecheck stand.
+- No mutants were run in 3d (the speed rules allow at most 4; the new rules are covered by the tests above).
+- kdb-be13 and kdb-be13h are both down. Nothing committed.
+
+`git status --short`:
+```
+ M docs/03-remarks-alerts-notifications.md
+ M docs/05-data-model.generated.md
+ M orchestration/reports/P1-T13-build.md
+ M orchestration/reports/P1-T13-qa.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/migrations/20261223140200_10_alerts_round2.sql
+ M supabase/tests/alerts/03_audit_ignore.test.sql
+ M supabase/tests/alerts/08_round3.test.sql
+ M supabase/tests/rls/22_collab.test.sql
+```

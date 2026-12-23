@@ -3558,7 +3558,7 @@ comment on column public.alerts.state is 'Lifecycle [filled by: sys, emp]';
 comment on column public.alerts.first_seen_at is 'Raised [filled by: sys]';
 comment on column public.alerts.last_seen_at is 'Still true at [filled by: sys]';
 comment on column public.alerts.acknowledged_by is 'I''m on it (set by the database from the caller) [filled by: sys]';
-comment on column public.alerts.acknowledged_at is 'When [filled by: sys]';
+comment on column public.alerts.acknowledged_at is 'First I''m on it of the episode (the 24 hours run from it) [filled by: sys]';
 comment on column public.alerts.ack_note is 'What they are doing [filled by: emp]';
 comment on column public.alerts.snoozed_until is 'Snooze (high and critical: max 24 hours) [filled by: emp]';
 comment on column public.alerts.snooze_seconds is 'Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise) [filled by: sys]';

@@ -2254,7 +2254,7 @@ One row per alert episode. Raised by rules, never by people; clears itself when 
 | `first_seen_at` | timestamptz | required, default `now()` | System (computed or set automatically) | Raised |
 | `last_seen_at` | timestamptz | required, default `now()` | System (computed or set automatically) | Still true at |
 | `acknowledged_by` | uuid | → `people` | System (computed or set automatically) | I'm on it (set by the database from the caller) |
-| `acknowledged_at` | timestamptz |  | System (computed or set automatically) | When |
+| `acknowledged_at` | timestamptz |  | System (computed or set automatically) | First I'm on it of the episode (the 24 hours run from it) |
 | `ack_note` | text |  | Employee | What they are doing |
 | `snoozed_until` | timestamptz |  | Employee | Snooze (high and critical: max 24 hours) |
 | `snooze_seconds` | int | required, default `0` | System (computed or set automatically) | Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise) |

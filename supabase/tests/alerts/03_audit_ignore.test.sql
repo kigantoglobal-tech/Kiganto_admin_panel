@@ -123,9 +123,10 @@ select is((select after ->> 'last_seen_at' from public.audit_log where table_nam
 select pg_temp.run('task_overdue', now() + interval '3 days');
 select is(pg_temp.n(), (select v from c where k = 'raised') + 3,
           'an engine change: audited (the severity and text, then the level)');
--- A person's change: recorded.
-select is(pg_temp.act(pg_temp.p(10), format('select * from public.alert_act(%L, ''acknowledge'', ''On it'')',
-                   (pg_temp.live('task_overdue:d9000000-0000-4000-8000-000000000501')).id)), 'ok', 'the owner acknowledges it');
+-- A person's change: recorded. (P1-T13 round 3d, D2: the alert is at level 1 now, so "I'm on it" is the
+-- Team Lead's, whom the ladder reached, not the owner's.)
+select is(pg_temp.act(pg_temp.p(9), format('select * from public.alert_act(%L, ''acknowledge'', ''On it'')',
+                   (pg_temp.live('task_overdue:d9000000-0000-4000-8000-000000000501')).id)), 'ok', 'the Team Lead the ladder reached acknowledges it');
 select is(pg_temp.n(), (select v from c where k = 'raised') + 4, 'a person''s change: audited');
 -- Other tables are untouched by the list: a task's updated_at alone is recorded.
 insert into c values ('tasks', (select count(*)::int from public.audit_log where table_name = 'tasks'));

@@ -322,7 +322,7 @@ stateDiagram-v2
   open --> acknowledged: owner clicks I'm on it (note required)
   open --> snoozed: owner snoozes
   snoozed --> open: snooze ends and condition still true
-  acknowledged --> open: 24 h after I'm on it and condition still true (a note does not reset the clock)
+  acknowledged --> open: 24 h after the first I'm on it of the episode and condition still true (a note or a later I'm on it does not reset the clock)
   open --> auto_resolved: condition false on next run
   acknowledged --> auto_resolved
   snoozed --> auto_resolved
@@ -334,7 +334,8 @@ stateDiagram-v2
 - **One episode per problem.** `dedupe_key` = rule code + record id, plus a period where the rule is per day or month (for example `invoice_not_sent:<brand>:2026-12`). A partial unique index allows only one open, acknowledged or snoozed alert per key, so re-runs update `last_seen_at` instead of spamming.
 - **Escalation ladder** (`alert_rules.escalation`): level 0 is the owner, level 1 their manager (or Team Lead), level 2 the unit head (Digital Marketing Head or Operations Head), level 3 the Business Head and Founder. Each step has `after_hours`. Escalating adds the new person as a recipient and keeps the owner.
 - **Snooze limits:** low and medium alerts can be snoozed for up to 7 days, high and critical for up to 24 hours. The cap is for the whole episode: every snooze of the alert counts against it (an unused part is given back when someone wakes the alert early), so renewing a snooze cannot push its end past what is left. An escalation cannot be snoozed below level 1: once escalated, only the Business Head, the Founder or someone the ladder reached may snooze it, never its owner or someone who handed it over.
-- **"I'm on it"** pauses the ladder for 24 hours from when it was clicked. A note does not reset that clock; only a new "I'm on it" (after the alert is open again) does.
+- **"I'm on it"** pauses the ladder for 24 hours from the first time it was clicked in the episode. Neither a note nor a later "I'm on it" (for example after waking the alert) restarts that clock. Once escalated, only the Business Head, the Founder or someone the ladder reached may say "I'm on it", never its owner or someone who handed it over.
+- **Severity rising during a snooze:** if a low or medium alert becomes high or critical while snoozed, its snooze is cut to what is left of the 24 hours high and critical alerts allow for the episode (it opens at once if nothing is left).
 - **Auto-resolve** when the condition is false on the next run, with a system note "Cleared: spend back under cap". The owner is told only if the alert was high or critical.
 - **Thresholds are data.** `alert_rules.params` (for example `{"days": 3}`) can be edited by the Founder or Business Head. Each change is audited.
 - **Every alert can be discussed.** The alert window has its own thread (`record_type = 'alert'`), so "why is this red?" stays with the alert.

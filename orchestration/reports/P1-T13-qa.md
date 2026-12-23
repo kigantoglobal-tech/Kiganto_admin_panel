@@ -236,3 +236,49 @@ supabase test db: Files=56, Tests=4879 ... Result: PASS
 ```
 
 FAIL
+
+## Round 2
+
+QA re-check of build round 3 (head fbf177a, PR #10). Nothing committed; no production code edited.
+
+**Not run.** I never got a kdb slot. Every `kdb.sh up t13r2` from the start of this review answered
+`BUSY: 6 (later 7) kdb containers running (max 6)`, for about 45 minutes, and I was told to hand back before
+one freed. So none of the following has been run yet: the requested test files, `kdb.sh all`, my probes and
+the mutants. Nothing below is a measured result.
+
+Reviewed by reading only:
+- `git diff 8809a70 fbf177a`.
+- `threads.notify` diffed line by line against P1-T09's text on p1-foundation (`07_threads.sql` lines
+  619-687). The only change is `v_type := 'alert'` becoming `'alert_row'` (plus a comment). It is the intended
+  change.
+- The builder's changes to `qa_p1t13_probes.test.sql` (lines 443, 483, 525 and 612). They follow the
+  coordinator's decisions and do not weaken my file.
+
+Prepared, not yet run (scratchpad `t13r2/`):
+- `qa_r2_probes.sql`: about 120 pgTAP probes covering D1, the ack clock, the new columns, M-2 chains, the
+  L-2 oracle, L-1 with `'alert_row'` (including an every-person, every-alert check that it equals
+  `alerts_select`), D-3, the Lows and the L-4 call count.
+- `ack_bypass.sql`.
+- `d1_realtime.sql`.
+- `mut/MU01..MU14.sql`: 14 one-line mutants of migration 10, made by `mkmut.py`, with the runner
+  `runmut.sh`.
+
+Suspected defect, from reading only and still to be confirmed by `ack_bypass.sql`:
+
+**D2 (Medium, N9): the owner can hold the ladder indefinitely with "wake" plus "I'm on it".**
+- **Cause:** an acknowledged alert does not climb (`alerts.run`, `continue when a.state <> 'open'`). The
+  guard lets the owner move acknowledged → open (wake) and then open → acknowledged, which restamps
+  `acknowledged_at`.
+- **Effect:** two clicks every day restart the 24-hour clock. This works at level 1 or above too, where M-2
+  forbids the owner a snooze.
+- **Why it matters:** this is the same class as round 1's D1, and it makes the "a note does not reset the
+  clock" decision moot.
+- **Possible fixes:**
+  - only the engine reopens an acknowledged alert (the owner wakes only a snoozed one);
+  - or count "I'm on it" time per episode, as `snooze_seconds` does;
+  - or apply M-2's who-may rule to "I'm on it" at level 1 or above.
+
+Head moved during the review: the builder's uncommitted round 3c change to `rls/22_collab.test.sql` is in this
+worktree. The re-run must include rls/*, as the coordinator asked.
+
+BLOCKED

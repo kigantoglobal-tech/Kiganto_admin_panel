@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-113 tables, 73 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+113 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -76,8 +76,9 @@
 | `alert_state` | open, acknowledged, snoozed, resolved, auto_resolved |  |
 | `access_status` | pending, approved, declined, expired, revoked |  |
 | `scope_type` | unit, department, brand, project |  |
-| `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend |  |
+| `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend, web_push |  |
 | `run_status` | running, ok, partial, failed |  |
+| `delivery_state` | waiting, sending, sent, skipped, failed, provider_off | One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be. |
 | `import_status` | validating, ready, applied, failed, cancelled |  |
 | `issue_status` | open, responded, resolved, cancelled |  |
 | `joiner_setup_status` | draft, created, cancelled |  |
@@ -2136,6 +2137,7 @@ One row per person per event. The in-app inbox, bell and toasts read this; email
 
 - **Updated:** Automatic
 - **Who can see it (RLS):** Recipient only.
+- **Unique where kind = 'digest':** (recipient_id, group_key)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -2160,6 +2162,19 @@ One row per person per event. The in-app inbox, bell and toasts read this; email
 | `push_sent_at` | timestamptz |  | System (computed or set automatically) | Web push sent |
 | `email_sent_at` | timestamptz |  | System (computed or set automatically) | Email sent |
 | `whatsapp_sent_at` | timestamptz |  | System (computed or set automatically) | WhatsApp sent |
+| `push_state` | enum delivery_state |  | System (computed or set automatically) | Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) |
+| `push_attempts` | int | required, default `0` | System (computed or set automatically) | Web push tries so far (at most 4: one try and 3 retries) |
+| `push_next_at` | timestamptz |  | System (computed or set automatically) | Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) |
+| `push_detail` | text |  | System (computed or set automatically) | Web push: why it was skipped or failed, or the provider that sent it; a short code, never personal data |
+| `email_state` | enum delivery_state |  | System (computed or set automatically) | Email delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) |
+| `email_attempts` | int | required, default `0` | System (computed or set automatically) | Email tries so far (at most 4: one try and 3 retries) |
+| `email_next_at` | timestamptz |  | System (computed or set automatically) | Email: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) |
+| `email_detail` | text |  | System (computed or set automatically) | Email: why it was skipped or failed, or the provider that sent it; a short code, never personal data |
+| `whatsapp_state` | enum delivery_state |  | System (computed or set automatically) | WhatsApp delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) |
+| `whatsapp_attempts` | int | required, default `0` | System (computed or set automatically) | WhatsApp tries so far (at most 4: one try and 3 retries) |
+| `whatsapp_next_at` | timestamptz |  | System (computed or set automatically) | WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) |
+| `whatsapp_detail` | text |  | System (computed or set automatically) | WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data |
+| `held_back_digest_id` | uuid | → `notifications` | System (computed or set automatically) | A send cap held it back: the digest that listed it; listed again until a digest with it is sent |
 
 ### notification_preferences
 
@@ -2208,6 +2223,7 @@ Browser push endpoints (PWA).
 | `p256dh` | text | required | System (computed or set automatically) | Key |
 | `auth` | text | required | System (computed or set automatically) | Key |
 | `user_agent` | text |  | System (computed or set automatically) | Device |
+| `expired_at` | timestamptz |  | System (computed or set automatically) | The push service answered 404 or 410: never used again |
 
 ### alert_rules
 
@@ -2254,7 +2270,7 @@ One row per alert episode. Raised by rules, never by people; clears itself when 
 | `first_seen_at` | timestamptz | required, default `now()` | System (computed or set automatically) | Raised |
 | `last_seen_at` | timestamptz | required, default `now()` | System (computed or set automatically) | Still true at |
 | `acknowledged_by` | uuid | → `people` | System (computed or set automatically) | I'm on it (set by the database from the caller) |
-| `acknowledged_at` | timestamptz |  | System (computed or set automatically) | When |
+| `acknowledged_at` | timestamptz |  | System (computed or set automatically) | First I'm on it of the episode (the 24 hours run from it) |
 | `ack_note` | text |  | Employee | What they are doing |
 | `snoozed_until` | timestamptz |  | Employee | Snooze (high and critical: max 24 hours) |
 | `snooze_seconds` | int | required, default `0` | System (computed or set automatically) | Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise) |

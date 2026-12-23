@@ -287,3 +287,255 @@ L-5, each a KPI or approval-integrity gap of the insert-then-update class) and f
 - R2-L1, P1-T09 I-2 and P1-T05b L2 are closed.
 
 PASS
+
+## Round 2 (re-check of build round 3)
+
+Reviewer: security-reviewer (read-only). Branch `p1-t04b`, head **41ff0d2** (round 3 is `8051701..933f24d`;
+41ff0d2 only merges p1-foundation a47288e, with no migration change). I wrote only this section. I changed no code
+and made no commit.
+
+### Method
+
+- **Static review** of the round 3 diff (`git diff 8051701 933f24d -- supabase`): the whole of 05c as it now stands,
+  and 05d. I read P1-T14's `20261223170000_06_triggers_work.sql` (`git show p1-t14:`, p1-t14 at 6cfbb85) for the
+  composed check.
+- **My own kdb** (`kdb.sh up t04bsec3` from this worktree: 33 migrations and the seeds).
+  - The probes ran as the 14 seed users: the 29_column_guards harness, with `set local role authenticated` and the
+    person's claims.
+  - Each script is one transaction that is rolled back. Inside it, each probe is a subtransaction (`run_as`), or
+    is kept for the next step (`keep_as`).
+  - Scripts: `scratchpad/sec-t04b-r3/probe_a.sql`, `probe_a2.sql` (04b alone) and `probe_b.sql` (composed). Output:
+    `out_a.txt`, `out_a2.txt`, `out_b.txt`.
+  - A few lines in probe_a read a row in the same statement that changed it, so they saw the old snapshot. Those
+    lines were re-run as separate statements in probe_a2 (`q2.sql` for role_changed_at). Only the re-run results
+    are quoted below.
+- **Composed run with P1-T14.** In one rolled-back transaction I applied P1-T14's migration on top as postgres, then
+  ran `probe_b.sql`. The BEFORE trigger order on tasks is `_stamp_actor < guard_tasks < work_tasks_flow`.
+- **Full suite** on a fresh `up` of 41ff0d2 (`kdb.sh all`): see Gates below. The kdb was removed afterwards.
+- **Secrets.** I ran `git grep -nE "sk_live|EAAG|ya29\.|AIza|-----BEGIN|eyJhbGciOi"` on 41ff0d2, and grepped the
+  `+` lines of the supabase diff for `service_role` and key patterns: no hits.
+
+### Round 1 findings
+
+| # | Status | Evidence (kdb) |
+|---|---|---|
+| M-1 | **Closed** | See the proposals list below the table. |
+| L-1 | **Closed** for the contract's own columns; see R2-L2 for what is left | See the contracts list below the table. |
+| L-2 | **Closed** | See the decisions list below the table. |
+| L-3 | **Closed** as specified; see Info R2-I4 for the residual | See the tasks list below the table. |
+| L-4 | **Closed** | See the daily updates list below the table. |
+| L-5 | **Closed** | E02: HR typing `role_changed_at` gets 42501. An HR department change, with a typed `2020-01-01`, stores `role_changed_at = now()` (q2: B, D). `first_sign_in_at`, `welcome_sent_at` and `setup_completed_at` typed get 42501 (E02b). |
+| I-1 | **Closed** | 05d checks every `record_type = 'thread'` image of an attachment row with `can_see_thread`. 29's planted mixed row gives `false` for the Founder. |
+| I-2 | **Closed** | The role check now runs before the audit row is read. A01: over the last 50 audit ids, the Employee reads 0, the Portal Admin 1 and the Founder 50. A02: `can_see_thread_audit_row` still gets 42501 for authenticated. |
+| I-3 | **Closed** | `guard_content_items`: on insert, anyone but a TL names only themselves as owner and leaves `publish_correct` not false. `unset team_lead designer_id,qc_passed_by` covers the rest (29). |
+| I-4 | **Closed** | E05: `set_person_role` on the TL who leads social_media gets 42501 from the BH and from the Founder. Once the BH sets `lead_person_id` to null, the demotion gives 1 (E05b). The DMH, who heads agency, gets 42501 (E05c). The manager rule gets 42501 too (29). |
+| I-5 | Unchanged, by design | service_role events (edge functions only). |
+
+**M-1 (proposals).**
+- P01: an AM upsert with `do update set status='approved'` gets 42501, and with `approved_at` also 42501.
+- P05: `approve_proposal` gives 1 only for the Founder, the BH and the HoS. The other 11 users get 42501.
+- P02: re-pricing and `status='sent'` in one statement after approval stores `revised approved_at=null
+  approver=null`.
+- P02b: revised to sent gets 42501.
+- P02c: revised to accepted gets 42501. Rejected to accepted, unapproved, also gets 42501.
+- P04: sent, then expired, then re-priced stores `sent/f`, so the approval is cleared. Expired to sent then gets
+  42501.
+- P05b: an insert with `approver_id` gets 42501.
+
+**L-1 (contracts).**
+- C03: re-pricing while active gets 42501. Moving to paused, then re-pricing, then back to active gives
+  `1 1 42501`.
+- C06: an insert as `active` gets 42501 for all 14 users.
+- C05: an upsert to `active` gets 42501.
+- C07: `approve_contract` works for the Founder and the BH only.
+
+**L-2 (decisions).**
+- 29: a raiser files only `open`.
+- D01: `decider_id` null, or HR as decider, gets 42501.
+- D02: an AM upsert of an existing decision with `do update set status='decided'` gets 42501, and with
+  `decided_at` also 42501.
+
+**L-3 (tasks).**
+- T01 and 29: no signed-in insert is past `assigned`.
+- X03: approved and closed inserts get 42501 for the TL and the BH.
+- X03b: times and `first_pass` sent on insert are stored null.
+
+**L-4 (daily updates).**
+- U01: a past day submitted with `is_late=false` is stored `is_late=true`.
+- U02: a draft for a missed day, moved and then submitted, is stored late.
+- U02b: un-submitting is ignored, and the update stays submitted and late.
+- U03: an upsert that moves a submitted day gets 42501.
+- 29: a future day is never submitted.
+
+### New bypass attempts (all refused unless listed under findings)
+
+**Tasks.**
+- *Move with a time.* T03, T03b and T03c (an approver moving to submitted with a typed `submitted_at`) get
+  42501.
+- *Composed.* X05 gets 42501 from guard_tasks before work_tasks_flow can replace the value, and X05c (re-typing
+  after submission) gets 42501.
+- *Upserts.*
+  - T05 (`do update set submitted_at`) gets 42501.
+  - T05a (the assignee's `do update set status='submitted'` from assigned) gets 42501.
+  - T05b (the TL's `do update set status='approved', approved_at='2020-01-01', first_pass=false`) stores
+    `approved_at=now()` and `first_pass=true`. The typed values are replaced, not kept.
+  - T05c (a new row as submitted through the upsert's insert path) gets 42501.
+- *Two moves in one statement.* T04 uses a writable CTE that moves assigned to acknowledged and then to
+  in_progress. Postgres applies only one update to the row: the result is `in_progress ack=null start=now`, a
+  move the assignee may make directly anyway.
+- *Two moves in one transaction.* T04b: each step stamps `now()`, so nothing is backdated.
+- *Frozen columns.* T06: `key`, `source` and `source_ref` by the TL or the BH get 42501, and an insert with
+  `source='recurring'` gets 42501. X06: the KG-1002 rename gets 42501 on the composed database too.
+- *first_pass reset.* T08: changes requested, then cancelled, re-opened and approved stores `first_pass=false`.
+  T08b: clearing `reviewed_at` gets 42501.
+
+**Delegation and RPCs.** `my_role()` reads `people.role`, so neither approval RPC honours a delegation, and a
+delegation does not widen a role.
+
+The post-holder rule in `set_person_role` only adds refusals. It cannot lock a person in a post for ever:
+- HR cannot change `departments.lead_person_id`. E04: HR, the Portal Admin and the TL get 42501.
+- HR's role range (employee, sales_exec, talent) never includes a Team Lead or a unit head.
+- `lead_person_id` and `head_person_id` are nullable. The Founder or the BH can always hand the post on or clear
+  it (E05b). The Founder outranks the BH.
+
+**People.**
+- E06: a TL changing `employment_status` on their line gets 42501.
+- E03: clearing the manager of an active person gets 42501.
+- The re-created trigger fires on `employment_status` (pg_trigger checked).
+
+**Finance (writers rule).**
+- F01: a payment insert gives 1 for Finance only. The other 13 get 42501, the Founder and the BH included, which
+  matches the spec (`@finance/integ.crm`).
+- F02: a payment update gives 1 for Finance and 42501 for the AM. The rest are 0 under RLS.
+- F03: an AM upsert gets 42501.
+- F04: the AM's invoice `external_id` gets 42501. The AM's own columns give 1.
+
+**Contract defaults.**
+- C04: an explicit 18.00 gives 1. A null GST rate or null payment terms gets 42501. 18.004 rounds to 18.00
+  (numeric(5,2)) and gives 1.
+- C05: upserts with `do update set gst_rate/payment_terms_days` get 42501 for the HoS and the BH.
+- C06: Finance files GST 5 (1), which is its own column.
+
+**P1-T14 composed check (H-1 and M-1 of P1-T14-security).**
+- **H-1 is refused.**
+  - X01: the TL filing its own task as submitted gets 42501. under_review, changes_requested and blocked get
+    `42501 42501 42501` (X01b).
+  - X02 to X02c: even with the work steps done legitimately (filed assigned with key KG-1041, then `task_move` to
+    in_progress and submitted), the TL handing the task to Jai gets 42501. Approving it gets 42501, both through
+    `task_move` and by update.
+  - X02d: if another approver (the DMH) hands it on, the TL's approval still gets 42501, from F4.
+- **M-1 is refused.**
+  - X03: filing approved with `first_pass`, a backdated `approved_at` and `submitted_at`, or filing closed, gets
+    `42501 42501 42501` (TL, TL, BH).
+  - X03b: Jai filing its own task with times and `first_pass` stores `ack=null start=null sub=null fp=null`.
+
+### Findings (round 2)
+
+| # | Rating | Summary |
+|---|---|---|
+| R2-L1 | Low | The proposal approval is not bound to the document or to the price the approver saw |
+| R2-L2 | Low | The contract approval survives changes to the per-service fees and the contract dates |
+| R2-L3 | Low | `role_profiles.home_page` takes any text (`javascript:`, `//evil`, 1 MB) |
+| R2-I1 | Info | HR exits, and can re-activate, any non-top post holder (spec `employment_status @hr`) |
+| R2-I2 | Info | The post-holder rule covers Team Leads and unit heads only. Seeded department leads hold other roles |
+| R2-I3 | Info | `role_profiles.get_started_steps[].link_path` takes `javascript:` (HR, Founder, BH) |
+| R2-I4 | Info | P1-T14 cross-items that are still open on the composed database: M-3 insert half, L-3 |
+
+**R2-L1 Low: the proposal approval is not bound to what was approved.**
+- **P03.** The HoS approves p2. The AM then swaps `file_url` to another document (1) and sends it (1). The stored
+  result is `sent https://drive.example/other.pdf approved=true`.
+  - The spec's approver approves "pricing and scope", and the scope lives in the file the client receives.
+  - `guard_proposals` clears the approval only on `value`, `monthly_value` or `term_months`.
+- **Static (TOCTOU).** `approve_proposal(p_proposal_id)` takes only the id. Suppose the AM re-prices while the
+  approver is looking at the old figures, and the AM's update commits first. In READ COMMITTED, the approver's
+  `update ... where status in (...)` then re-reads the row and approves the new price. The reverse order is safe,
+  because the re-price clears the approval. `approve_contract` has the same shape.
+- **Fix.**
+  - Add `file_url` (and `valid_until`, if the commercial offer depends on it) to the "clears the approval"
+    columns.
+  - Give both RPCs the values the approver saw (`p_value`, `p_monthly_value`, `p_term_months`, or the row's
+    `updated_at`), and refuse with 40001/42501 when they differ.
+
+**R2-L2 Low: the contract approval survives changes to the per-service fees and the dates.**
+- **C01.** On an approved, active contract, the HoS sets `contract_services.monthly_fee = 1` (1). C01b: the HoS
+  adds a service with a fee (1).
+- **C02.** The HoS moves `end_on` ten years out (1).
+- **C0x.** After all three, `approved_by` is still set and the status is `active`.
+- `contract_services` writers are the BH, the HoS and Finance, and the HoS is not an approver. So the per-service
+  fees the BH or the Founder approved can change without a new approval. The same holds for `start_on` and
+  `end_on`, which set `renewal_on`.
+- **Fix.**
+  - Clear `contracts.approved_by` from a `contract_services` trigger when `monthly_fee` or `one_time_fee` change,
+    or a row is added.
+  - Add `start_on` and `end_on` to the "priced" tuple in `guard_contracts`. The architect decides whether the
+    dates count.
+
+**R2-L3 Low: `role_profiles.home_page` is unvalidated text.**
+- R01: the Portal Admin writes `javascript:alert(document.cookie)`, `https://evil.example/login`,
+  `//evil.example` and a 1,000,000-character string, all 1.
+- R02: only the Portal Admin may write it (the Founder, the BH and HR now get 42501, by spec `@admin`).
+- R05: every seeded value has the form `home/<role>`.
+- Nothing in `web/` reads the column yet (grep: only `types/database.ts`), so nothing is exploitable today.
+  Once the home page or the post-sign-in redirect uses it, a hostile or mistaken value becomes an open redirect
+  or a `javascript:` navigation for everyone in that role.
+- **Fix.** A check constraint, `home_page ~ '^home/[a-z_]{1,40}$'`, or a lookup against the known layouts.
+
+**R2-I1.** E01: HR sets `employment_status='exited'` on the TL, the HoS, Finance, the Portal Admin and the DMH (1
+each; the BH 0 under RLS).
+- The spec gives the column to HR ("Exited removes access the same day"), so this is by design.
+- The same power re-activates an exited post holder with their old role. That gives back their reach without the
+  Founder or the BH.
+- If that is not intended: have a re-activation of a non-employee role go through the Founder or the BH.
+
+**R2-I2.** The seed has departments led by the HoS, HR, Talent, Finance and the Founder.
+- E05: HR demotes the Talent lead to employee (1), and the BH demotes the Finance lead (1).
+- No reach follows from this, because `can_lead_department`, `is_setup_approver` and `handoff_side` all require
+  the `team_lead` role. The result is only an inconsistency, `lead_person_id` naming a non-lead.
+- Optional: apply the rule to any `lead_person_id` holder.
+
+**R2-I3.** R04: HR writes `get_started_steps` with `"link_path":"javascript:alert(1)"` (1).
+- It is not rendered yet.
+- Fix: whichever page renders it should accept only internal paths (`^/[a-z0-9/_-]*$`), or add a check.
+
+**R2-I4 (owned by P1-T14, not graded against this task).**
+- **M-3 is only half closed.** The update half is closed: key, source and source_ref are frozen (T06, X06). The
+  insert half is open on the composed database:
+  - X06b: Jai files `KG-999999999999999` (1).
+  - X06c: the next keyless insert gets `KG-1000000000000000` (1). Every later keyless insert, by the TL and by
+    the BH, gets **23505**.
+  - The fix belongs in `work_tasks_flow` or `next_task_key`: always generate the key for signed-in callers.
+    guard_tasks cannot generate a key on this head alone, because the generator does not exist here.
+- **P1-T14 L-3 is still open.**
+  - T02 (04b alone): the TL moves an assigned task straight to approved and gets `first_pass=true`,
+    `submitted_at=null`.
+  - X04 (composed): the same move now writes one review and a `status:approved` event, so it is auditable. It
+    still counts as an on-time, first-pass approval without a submission.
+  - This is the move-time rule that the round 1 L-3 fix left to the update path.
+
+### Gates (kdb, container kdb-t04bsec3, fresh `up` of 41ff0d2)
+
+`kdb.sh up t04bsec3`, then `kdb.sh all t04bsec3` (timeout 3000 s), on head 41ff0d2 with a clean tree:
+```
+kdb kdb-t04bsec3 ready: 33 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t04b
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=53 tests=4874 failed_files=1
+```
+The only failure is the known stand-in gap, `auth/session_check` #10. Every other file passes, 29_column_guards
+(59), 27, 28 and qa_p1t04b_probes among them.
+
+All database results above are from kdb. I ran no e2e and no mutants (speed rules of 17:40Z). The container was
+removed afterwards (`kdb.sh down t04bsec3`).
+
+### Verdict
+
+No High. Round 1's M-1, L-1 to L-5 and I-1 to I-4 are closed. P1-T14's H-1 and M-1 are refused on the composed
+database.
+
+Round 2 adds three Lows and four Info notes:
+- R2-L1: the proposal approval does not cover the file, and it is open to a race at approval time.
+- R2-L2: the contract approval does not cover the per-service fees or the dates.
+- R2-L3: `home_page` is not validated.
+- R2-I4 records that P1-T14's M-3 insert half and L-3 are still open. Both belong to P1-T14.
+
+PASS

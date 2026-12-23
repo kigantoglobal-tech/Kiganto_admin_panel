@@ -316,3 +316,149 @@ D-3 and O-1 to O-6 need decisions from the coordinator.
 No scratch or kdb container is left running (`docker ps -a | grep -E "qa04b|qa-p1t04b"` gives nothing).
 
 FAIL
+
+## Round 2 (re-check of builder round 3)
+
+Head **41ff0d2** on p1-t04b (PR #11). The round 3 code is `git diff 8051701 933f24d -- supabase`. 41ff0d2 only merges
+p1-foundation a47288e (the Google sign-in config, an auth test, no migrations). Later, 2211565 added only the security
+report. I committed nothing and edited no production code. No `.env` file was read and nothing remote was changed.
+All database results come from **kdb** (`kdb-qat04b3`, my own container, built fresh from this worktree:
+"kdb kdb-qat04b3 ready: 33 migrations"). The container is now removed ("removed kdb-qat04b3"). No e2e was run (speed
+rules). The coordinator's speed rules arrived mid-review, so I ran 4 mutants, not 8.
+
+### R2.1 Full suite (`kdb.sh all`, fresh up, timeout 3600 s)
+
+```
+17:10:08Z
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=53 tests=4874 failed_files=1
+exit=1
+17:42:20Z
+```
+The run took 32 minutes. Every file passes, 90_perf (19/19) included, except the known stand-in gap
+auth/session_check #10. My new file was added after this run. It passes on the same database:
+`ok rls/qa_p1t04b_r3_probes.test.sql plan=6 ok=6`.
+
+### R2.2 Round 1 items, re-tested with my own cases (scratch probes `qa3/probe.sql` and `qa3/probe2.sql`)
+
+| Item | Result |
+|---|---|
+| D-1 proposals | **Fixed.** Setting status approved by hand: 42501 for the AM, HoS, BH, exec and ops. Going in_review to sent without approval: 42501. Inserting approved, sent or accepted: 42501 (revised, drafting and rejected pass). Typing approver_id or approved_at: 42501. approve_proposal by the TL, Employee or Finance: 42501. The HoS approves: `approved <HoS> true`. Re-pricing a sent proposal gives `revised null false`, and it cannot be sent or accepted again (42501 42501) until the BH re-approves it from revised (`approved <BH>`). |
+| D-2 task times | **Fixed.** A typed submitted_at (with the move), started_at (TL) or key (BH), or a source change: 42501. Ack and start are stamped now(). The first submit stamps now() and keeps the earlier ack and start. A resubmission re-stamps submitted_at and keeps the first start. A task filed `assigned` by the TL with 2020 times and first_pass true is stored with all four null. |
+| D-3 alerts | **Moved to P1-T13** (accepted). 05c has no alerts trigger and no alerts rule (27 pins it). |
+| D-4 Left list | **Partly: one item has no owner**, see D-5. Delivered and checked: invoices (the AM is refused amount, sent_by and paid_on; it may set status and sent_on); payments (the AM gets 42501 on insert and update, Finance gets 1 1); monthly_deliverables (via 29 and 12 #30/#31); role_profiles (the Portal Admin writes home_page 1 and is refused joiner_items; HR is refused home_page; role is frozen); synced tables (ad_campaigns planned_launch_on and priority 1 and daily_budget 42501 for the DMH, TL and Employee; ad_accounts daily_cap 1 and connection_status 42501; a TL insert with last_synced_at 42501); content_items.qc_passed_at (via 29); guard_people on employment_status (reactivating a manager-less person: 42501). Deferred with owners: transition RPC to P1-T14 r2; approval RPCs to P1-T17/P1-T20; R2-L4 to P1-T13; R2-L5 to P1-T17; write-helper oracles to P1-T07. |
+| O-1 system columns | **Fixed** for decided_at, qc_passed_at, stage_at, health_updated_at and next_review_on, the four people stamps, tasks source and source_ref, and setup joiner_setup_id. HR typing role_changed_at, first_sign_in_at or welcome_sent_at: 42501. An HR joiner insert with first_sign_in_at: 42501. HR's direct role change is stamped now(), and a non-role edit leaves it null. An AM health change stamps now(); an AM notes edit leaves the stamp alone. Typing health_updated_at (AM) or next_review_on (Founder): 42501. |
+| O-2 decisions | **Fixed.** An AM filing decided, deferred or cancelled: 42501 (open: 1). Decider BH: 1; HoS or self: 42501. A BH filing decided: decided_at = now(); a typed 2020 value: 42501. Reopen or defer: decided_at becomes null. |
+| O-3 contract GST and terms | **Fixed.** Updating gst_rate: HoS 42501, BH 42501, Finance 1. A HoS insert with gst 12 or terms 30 or null: 42501; at 18.00: 1. Finance at 12/30: 1. A BH insert at gst 12: 42501. |
+| O-4 task inserts | **Fixed.** The TL filing submitted, approved, closed, in_progress, blocked or cancelled: 42501 (draft 1). The BH and the Founder filing approved: 42501. |
+| O-5 approver_id | **Fixed.** Set to the approver by approve_proposal and cleared on re-pricing. |
+| O-6 todo markers | **Done.** The builder removed them and dropped the D-3 assertion (plan 36). I checked the re-pinned matrices in that file against the round 3 rules: each change is a tightening named in the build report, except the 8th mixed statement (alerts), which is accepted with D-3. |
+
+### R2.3 The builder's changes to existing pins
+
+Each is a rule this round tightens on purpose. Each still asserts a refusal or a legitimate flow, and none was loosened to
+make the suite pass.
+- 02_policy_shape #14 and the 27 section-0 lists: the new triggers and rules. They match `pg_trigger` and
+  `column_guard_rules()` (27 passes). Alerts are out.
+- 12 #21: payment_terms_days is @finance, so BH and HoS now get 42501 (decision 5: the spec tags decide).
+- 12 #30/#31: monthly_deliverables delivered_qty is @sys/tl, so the AM now gets 42501 and the TL stays 1.
+- 14 #6: the statement sets paid_on, which is @finance, so the AM gets 42501. Note: the AM may still set
+  `status = 'paid'` without paid_on (O-9).
+- 14 #9: payments are @finance, so the AM gets 42501.
+- 16 #18: the vehicle moved from the synced status to the local studio_item_id. The status refusal is pinned in 29
+  ("no writer of the campaign types its synced status") and in my S03 probe (daily_budget).
+- 21 #48: the Portal Admin now gets 1, on home_page only (spec @admin; R01 shows it is refused joiner_items).
+- 22 #32: reverted to "top only". This is the accepted alerts gap until P1-T13 merges.
+- 27: the submit control no longer types submitted_at; N1TL files `assigned`; health_updated_at is G for everyone;
+  gst_rate is Finance only.
+- 28: DU3 uses IST tomorrow (this removes a UTC flake), and DU4 now expects 42501 (L-4).
+None of them weakens a test.
+
+### R2.4 The questions in the brief
+
+- **Proposal "revised".** It is a value of `proposal_status` (drafting in_review approved sent revised accepted
+  rejected expired). It sorts after `sent`, which matches "a reworked proposal", and approve_proposal accepts it. It is
+  never `sent` again until re-approved. docs/02 F3 asks that negotiation changes be "logged as a new proposal
+  version". The in-place re-price is a safety net that cannot leak an unapproved price, so the choice is acceptable.
+  Two side effects are listed in R2.6: an `accepted` proposal re-priced also becomes revised (O-8), and a file_url
+  change keeps the approval (O-7).
+- **Contract insert only draft or cancelled.** This is consistent with the spec (`status def:'draft'`) and with docs/02.
+  No flow files a contract straight active, paused or ended, and Finance and the BH are also refused active (42501
+  42501). But the update rule "active only with approved_by" applies to **every** contract. docs/02 F4 requires the
+  BH or Founder approval only **below the billing rule** (`below_billing_rule`). An above-minimum ₹90,000/month draft
+  (below_billing_rule null) cannot be activated by the HoS or the BH without approve_contract (C07 42501 42501), and
+  signed_on can still be set while it is unapproved (C08 1). Security L-1 left this to the architect, and no LOG line
+  decides it. This is decision O-10, not a defect: it is stricter, not leakier.
+- **gst_rate 18 and payment_terms_days 7 for non-Finance.** These equal the column defaults (`gst_rate=18
+  payment_terms_days=7`) and the spec's `def:`. 29 pins the defaults, so a change of default breaks a test, not
+  silently the guard. 18.00 passes and null is refused. This is right per spec @finance. The values are hard-coded in
+  guard_contracts, not read from the column default, which is a maintenance note only.
+- **set_person_role and post holders.** It refuses to demote a Team Lead who leads a department and a DMH who heads
+  the Agency unit (42501 42501). After `lead_person_id` is handed on, the same demotion passes, and a same-role call is
+  a no-op (1 1). It refuses an active manager-less person below the top (42501); to business_head passes. A direct
+  `update people set role` by the Founder or the BH touches 0 rows, so the RPC cannot be bypassed. Limit (O-11): the
+  rule covers only the team_lead role and the two unit-head roles. The Founder demotes the HR Manager (lead of the hr
+  department) or the Head of Sales (lead of sales) to employee with result 1, which leaves `departments.lead_person_id`
+  on an employee. Lead powers are keyed on role (`can_lead_department` needs `team_lead`), so nothing is gained: this
+  is data consistency only.
+
+### R2.5 Mutants (4, on the riskiest round 3 rules; `qa3/mut.py`, each applied inside the test file's own transaction)
+
+| # | One-line change in 05c | Result |
+|---|---|---|
+| M01 | guard_proposals: the "sent or accepted needs approved_at" check off | killed: 29 #11, #16 (13_sales, 27 and my round 1 probes survive) |
+| M05 | guard_people: a direct role change not stamped (`role_changed_at := old.role_changed_at`) | killed: 29 #35 (10_org, 21, 27 and round 1 probes survive) |
+| M06 | set_person_role: the unit-head part of the post-holder check off | killed: 29 #39 (10_org, 27 and round 1 probes survive) |
+| M07 | guard_tasks: submitted_at stamped only on the first submission | **survived** 29, 27, 25, 15_work and my round 1 probes. It is now killed by my new `qa_p1t04b_r3_probes` #1. |
+
+M07 was a test gap: the "every submission" rule, which P1-T14's review turnaround relies on, was not pinned. My new
+file closes it. It also kills M04 (decided_at kept on defer, #3) and M05 (#6).
+
+### R2.6 Defects and observations
+
+**D-5 (criteria, Low) One "Left" item is neither delivered nor deferred.**
+- Item: "read access to delegation rows no longer follows manager_id that HR can change" (BUILD_PLAN row, P1-T03
+  QA round 3 note; round 1 Left list).
+- Evidence: `delegations_select` is still `in_line_of(from_person_id) or in_line_of(to_person_id) or my_role() in
+  ('hr','founder','business_head')` (probe G01).
+- The round 3 "Deferred (owners)" list and LOG 2026-12-23 P1-T04b QA FAIL line do not name it.
+- Fix: deliver it, or record a deferral with an owner (P1-T17, which owns delegation, is the natural one). A LOG or
+  build-report line closes it.
+
+Observations (no change required for this task):
+- **O-7** A proposal's file_url (the document sent) changes after approval with the approval kept (P08: 1, `approved
+  true`). Only value, monthly_value and term_months clear it. The spec's approver approves "pricing and scope".
+- **O-8** A re-priced `accepted` proposal becomes `revised` with its approval cleared, so the client's acceptance is
+  no longer shown. Docs want a new version instead.
+- **O-9** invoices: the AM sets `status = 'paid'` without paid_on (1). Spec status is @am/finance, so this is legal,
+  but "paid" by the AM bypasses Finance. Finance also writes `sent_by` and `source` (both @sys, 1 1).
+- **O-10** contracts: `active` needs approve_contract for every contract, not only below the billing rule (docs/02 F4),
+  and signed_on is accepted while unapproved. Needs an architect decision (security L-1's open option).
+- **O-11** set_person_role post-holder rule covers team_lead and unit heads only. Other department leads in the seed
+  (HR, the HoS, Talent, Finance, the Founder) can be demoted while still `lead_person_id`.
+- **O-12** ad_campaigns `only *` lets the Employee set `priority` (spec @tl). seo_keywords.current_position is
+  `system` but the spec says @integ.gsc/emp (manual entry refused). Both are spec-tag mismatches, small.
+- **O-13** proposals.approver_id is the spec's "who must approve" and is the owner of proposal_approval_waiting. It is
+  null until approval, so P1-T13's rule must route the waiting alert by role (Head of Sales or BH) when it is null.
+- Known and accepted, not re-raised: alert columns are unguarded until P1-T13 (merge P1-T04b, then P1-T13); P1-T14's
+  tests change in its round 2.
+
+### R2.7 Files written
+
+- `supabase/tests/rls/qa_p1t04b_r3_probes.test.sql` (new, 6 assertions: resubmission stamp, decided_at stamp and
+  clear, contract pause plus re-price, accepted proposal re-price, HR role-change stamp).
+- This section.
+
+`git status --short`: `?? supabase/tests/rls/qa_p1t04b_r3_probes.test.sql` (and this report).
+No kdb or scratch container is left running.
+
+### Verdict
+
+Round 3 fixes D-1, D-2, O-1 to O-6, and the round 3 rules hold under my own cases and 4 mutants (3 killed by the
+suite, the 4th by my new file). The full suite passes on a fresh kdb, except the known session_check #10.
+
+One acceptance item stays open: D-5, a Left item with neither delivery nor an owner. A recorded deferral is enough to
+close it. O-10 (contract activation versus docs/02 F4) needs a decision.
+
+FAIL

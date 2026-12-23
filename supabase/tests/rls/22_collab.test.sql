@@ -130,10 +130,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
---     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
---     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
---   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
+--     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
+--     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
+--   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -270,9 +270,8 @@ select is(pg_temp.matrix($q$ update public.alerts set ack_note = 'Checking' wher
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 1'), 'alerts update (AL2): owner HR, top, the Portal Admin');
 -- R2 hands AL1 to the AM: outside the owner's line (the AM reports to the Head of Sales), but a reader of
 -- task 1 with a login, so the hand-over check (P1-T13 round 3, security L-2) lets it through.
--- (P1-T14 round 2 merge: the same change as P1-T13's own pending round 3 edit of this file.)
 select is(pg_temp.matrix($q$ update public.alerts set owner_id = 'a0000000-0000-4000-8000-000000000008' where id = '22300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: handing AL1 to someone outside one''s line: the top only (P1-T04b round 3 dropped its alerts column rule; QA D-3 and the alert columns are P1-T13''s guard)');
+  pg_temp.want('1 1 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: handing AL1 to someone outside one''s line: only top');
 -- Talent cannot read task 1, so nobody may hand AL1 to them (P1-T13 round 3, L-2): the top gets the
 -- hand-over check's 22023; the owner's line is refused first by the policy (42501: Talent is outside
 -- their reach, and nothing is said about them); everyone else cannot act on AL1 at all (0 rows).

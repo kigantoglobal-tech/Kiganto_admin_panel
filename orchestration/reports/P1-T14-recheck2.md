@@ -271,3 +271,119 @@ Composition: P1-T16 must replace its four `tasksAccess(...) === "none"` checks b
 green.
 
 FAIL
+
+## Round 2c re-check
+
+Combined QA and security re-check, on head **c494478**. That head is round 2c (83de7f1) merged with p1-foundation,
+which now includes P1-T11 and P1-T17.
+
+- **kdb.** `kdb-t14r`, from a fresh `up`: 46 migrations and the seed. Probes ran as the 14 seed people, in
+  rolled-back transactions (`scratchpad/t14r_c1.sql`, `t14r_c2.sql`).
+- **e2e.** None run locally.
+- **Commits.** My round 1 re-check edits (rls/25 #3, qa #77) were committed by the coordinator in 2f531b0. I
+  changed nothing in this round except this section.
+
+### CI on c494478 (run 51454400680): green
+
+```
+Web (lint, format, typecheck, unit tests, build)      success
+Spec check and key guard                              success
+Edge functions (deno check and test)                  success
+Database tests and e2e                                success   Files=80, Tests=6342, Result: PASS; e2e 86 passed, 1 skipped
+```
+
+### D13: the Founder reads tasks only
+
+| Probe (kdb) | Result |
+|---|---|
+| Seed: tasks with the Founder as assignee or reviewer | 0. KG-1038: assignee BH, reviewer BH, filed by the Founder. KG-1039: assignee BH, no reviewer, filed by the Founder. |
+| The Founder: task_move on KG-1038 / KG-1039 | 42501 / 42501 |
+| The Founder: update KG-1038, KG-1039 (due date), KG-1031 | 0 rows each. `can_edit_task` is false now that the Founder is no reviewer, and F8 refuses even where RLS would pass (work_tasks #137 to #139, on tasks that trusted code assigned to the Founder) |
+| The Founder: a note / a comment_link on KG-1039; a self-task | 42501 / 42501 / 42501 |
+| The BH files a task for the Founder / with the Founder as reviewer | 22023 / 22023 |
+| The TL names the Founder reviewer of a task it filed | 22023 |
+| The TL reassigns its task to the Founder; the BH reassigns KG-1037 (the OH's) to the Founder | 22023 / 22023 |
+| The BH, as assignee of KG-1039 / KG-1038, reassigns it to the Founder or names the Founder reviewer | 42501 (guard_tasks: the assignee side does not reassign) |
+| An upsert onto KG-1039's id with `do update set assignee_id = Founder` | 1, which files a new BH self-task (N-1). KG-1039 is untouched, and no task is assigned to the Founder. |
+| The recurring job, with one template in management (led by the Founder) and one in social media | 7 filed for social media, 0 for management. The Founder is assigned nothing. |
+
+Info: the job's notice still reads "skipped (unsupported RRULE or no Team Lead)" for a template led by the
+Founder. One word in the message would cover it.
+
+### D15: notes follow change rights
+
+| Who, on which task | Note |
+|---|---|
+| HR on KG-1033 (it filed it; Talent is the assignee); the comment_link kind too | 42501 / 42501 |
+| HR on its own KG-1031; Talent on KG-1033; Finance on KG-1035; the Portal Admin on KG-1040; the Head of Sales on KG-1030 (all their own) | 1 each |
+| The BH on KG-1033; the TL and Jai on a social media task | 1 each |
+| The Founder on any task | 42501 |
+
+### D14
+
+`tasks/page.tsx` now uses the view's own hint for `work`, "Tasks assigned to you show here, nearest due first."
+for `own`, and "No tasks here." for `read` (the Founder). The unit test was added; CI Web is green.
+
+### Pins changed in round 2c
+
+- **rls/25 #14, #17, #18.** Only the Founder's column changes, from 42501 to 22023. A BEFORE trigger runs before
+  RLS's WITH CHECK, so the new D13 refusal (22023) is reached first. Naming the Founder reviewer is still
+  refused, and every other column is unchanged. Justified, and not weakened.
+- **work_tasks.** Plan 134 to 147. These are new D13/D15 assertions; no old expectation was relaxed.
+
+### Composition with P1-T17 (delegations, access requests, routing)
+
+| Probe (kdb) | Result |
+|---|---|
+| The BH delegates approvals, remarks and alerts to the Founder. The Founder then cancels KG-1037 (the BH reviews it) / edits KG-1039 / approves KG-1036 / adds a note to KG-1036 | 42501 / 0 rows / 42501 / 42501. **A delegation gives the Founder no task rights** (F8 refuses by role; the note policy refuses by role). |
+| The Founder delegates approvals, remarks and alerts to the TL. The TL edits KG-1038 / cancels KG-1039 (both filed by the Founder) | 0 rows / 42501. `can_edit_task` is false/false, the same as with no delegation. The delegate gains nothing from the Founder. |
+| N-2, E1: the TL (reviewer) delegates approvals to the DMH; the DMH submits for Jai, then approves | the DMH gets 42501 (its own submit event); the TL approves: 1 |
+| N-2, E2: the TL submits for Jai; the TL approves; then the DMH (the TL's delegate) approves | 42501; 1 (a different person approves, as designed) |
+| N-2, E3: Jai delegates approvals to the TL; the TL acknowledges, starts and submits as Jai's delegate, then approves | 42501; the BH approves: 1 |
+
+- **N-2.** The actor-id check holds with delegations. The status event records the person who made the move,
+  never the person they acted for, so whoever submitted never approves, in any capacity.
+- **Notification routing (P1-T17 Section G).** `access.cover_of('task_submitted')` is `approvals`, so a
+  reviewer's `task_submitted` notifications would be copied to its approvals delegates. No migration emits
+  `task_submitted` yet (grep), so nothing routes today. When it does, a Founder delegate would receive "work is
+  waiting for your review" for a task it cannot act on (UX only; Info for whoever adds the emitter).
+- **Alerts (P1-T17 Section H).** A delegate who covers alerts may act on the alert rows of the delegator's tasks
+  (alerts_update). That changes alerts, not tasks, so D13 is not affected.
+- **P1-T16.** e11f8a3 replaced the four `=== "none"` checks with the pages' own access rule. The TS2367 found in
+  round 2b is closed on p1-t16.
+
+### Mutants (2 more, on the riskiest new rules; each committed, tested, restored)
+
+| # | Mutation | Result |
+|---|---|---|
+| M5 | F8's Founder clause off (`my_role() = 'founder' and false`) | killed: work_tasks #137, #138, #139 |
+| M6 | task_events_insert without the own-roles clause (the role list becomes `true`) | killed: work_tasks #147 |
+
+After the restore, pg_get_functiondef holds the Founder clause, and the policy holds the role list.
+
+### Full suite (kdb, fresh up of c494478)
+
+```
+$ kdb.sh up t14r <wt>
+kdb kdb-t14r ready: 46 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t14
+$ kdb.sh all t14r <wt>      (timeout 2700)
+79 files ok, including access/01_requests 91/91, access/02_delegations 63/63, rls/15_work 78/78,
+rls/25_workflow_integrity 159/159, triggers/qa_p1t14_probes 77/77, triggers/work_tasks 147/147
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it      <- the known kdb stand-in gap
+kdb summary: files=80 tests=6342 failed_files=1
+```
+
+These totals equal CI's (`Files=80, Tests=6342`).
+
+### Verdict
+
+- **QA.** D13, D14 and D15 hold on every path I tried: task_move, a direct update, notes and comment links,
+  insert, reassign, reviewer, upsert, the recurring job, and delegations to and from the Founder. The changed
+  pins are justified.
+- **Security.** No finding. A delegation widens no one's task rights. N-1, N-2 and N-4 still hold.
+- **Open, not blocking.** O5 and O10 from earlier rounds, and the two Info notes above (the job's notice text;
+  task_submitted copies to a Founder delegate once an emitter exists).
+- **CI.** Green on c494478.
+
+PASS

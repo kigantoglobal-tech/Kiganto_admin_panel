@@ -67,7 +67,7 @@ select is(
 -- ---- brands from the seed alone ---------------------------------------------------------------------
 -- The seed has no contracts, so delivery reach comes only from AM and membership rows.
 select is(pg_temp.matrix('select 1 from public.brands'),
-  'founder 6 | bh 6 | dmh 1 | oh 0 | hos 6 | exec 0 | ops 6 | am 4 | tl 4 | emp 3 | hr 0 | talent 0 | fin 6 | admin 0',
+  'founder 6 | bh 6 | dmh 1 | oh 0 | hos 6 | exec 0 | ops 6 | am 6 | tl 4 | emp 3 | hr 0 | talent 0 | fin 6 | admin 0',
   'brands, seed only: Founder, Business Head, Head of Sales, Sales Ops, Finance all; AM own; members their brands');
 
 -- ---- fixtures the seed lacks (fictional) ---------------------------------------------------------------
@@ -109,7 +109,7 @@ insert into public.client_issues (id, brand_id, raised_on, channel, summary) val
    'Internal brief unclear (T03 test)');
 
 select is(pg_temp.matrix('select 1 from public.brands'),
-  'founder 6 | bh 6 | dmh 3 | oh 2 | hos 6 | exec 0 | ops 6 | am 4 | tl 5 | emp 3 | hr 0 | talent 0 | fin 6 | admin 0',
+  'founder 6 | bh 6 | dmh 3 | oh 2 | hos 6 | exec 0 | ops 6 | am 6 | tl 5 | emp 3 | hr 0 | talent 0 | fin 6 | admin 0',
   'brands with contracts: DMH adds Agency-served brands, OH Studio and Tech (grants), the Team Lead social media brands; not the ended contract''s brand; the Employee''s home department adds nothing');
 
 -- Exceptions: an observer membership (Talent on demo-foods), a live brand grant (HR on mock-motors),
@@ -128,29 +128,29 @@ insert into public.access_grants (id, person_id, scope_type, scope_id, reason, e
 
 -- ---- reads -------------------------------------------------------------------------------------------
 select is(pg_temp.matrix('select 1 from public.brands'),
-  'founder 6 | bh 6 | dmh 3 | oh 2 | hos 6 | exec 0 | ops 6 | am 4 | tl 5 | emp 3 | hr 1 | talent 1 | fin 6 | admin 0',
+  'founder 6 | bh 6 | dmh 3 | oh 2 | hos 6 | exec 0 | ops 6 | am 6 | tl 5 | emp 3 | hr 1 | talent 1 | fin 6 | admin 0',
   'brands with exceptions: the observer and the live grant see their brand; the expired grant and the ended membership give nothing');
 select is(pg_temp.matrix('select 1 from public.brand_contacts'),
-  'founder 3 | bh 3 | dmh 2 | oh 1 | hos 3 | exec 0 | ops 3 | am 2 | tl 3 | emp 2 | hr 1 | talent 1 | fin 3 | admin 0',
+  'founder 3 | bh 3 | dmh 2 | oh 1 | hos 3 | exec 0 | ops 3 | am 3 | tl 3 | emp 2 | hr 1 | talent 1 | fin 3 | admin 0',
   'brand_contacts rows: same as the brand');
 select is(pg_temp.matrix('select 1 from public.brand_contacts_public where email is not null'),
-  'founder 3 | bh 3 | dmh 1 | oh 0 | hos 3 | exec 0 | ops 0 | am 2 | tl 3 | emp 2 | hr 0 | talent 0 | fin 1 | admin 0',
+  'founder 3 | bh 3 | dmh 1 | oh 0 | hos 3 | exec 0 | ops 0 | am 3 | tl 3 | emp 2 | hr 0 | talent 0 | fin 1 | admin 0',
   'brand_contacts.email: members except observers, the brand''s AM, Head of Sales, Founder, Business Head; Finance the billing contact only');
 select is(pg_temp.matrix('select 1 from public.brand_contacts_public where phone is not null'),
-  'founder 3 | bh 3 | dmh 1 | oh 0 | hos 3 | exec 0 | ops 0 | am 2 | tl 3 | emp 2 | hr 0 | talent 0 | fin 1 | admin 0',
+  'founder 3 | bh 3 | dmh 1 | oh 0 | hos 3 | exec 0 | ops 0 | am 3 | tl 3 | emp 2 | hr 0 | talent 0 | fin 1 | admin 0',
   'brand_contacts.phone: members except observers, the brand''s AM, Head of Sales, Founder, Business Head; Finance the billing contact only');
 select is(pg_temp.matrix('select email from public.brand_contacts'), pg_temp.everyone('42501'),
   'brand_contacts.email: refused on the base table for all 14');
 select is(pg_temp.matrix('select phone from public.brand_contacts'), pg_temp.everyone('42501'),
   'brand_contacts.phone: refused on the base table for all 14');
 select is(pg_temp.matrix('select 1 from public.brand_members'),
-  'founder 15 | bh 15 | dmh 8 | oh 5 | hos 15 | exec 0 | ops 15 | am 11 | tl 14 | emp 10 | hr 3 | talent 4 | fin 15 | admin 0',
+  'founder 15 | bh 15 | dmh 8 | oh 5 | hos 15 | exec 0 | ops 15 | am 15 | tl 14 | emp 10 | hr 3 | talent 4 | fin 15 | admin 0',
   'brand_members: same as the brand (ended memberships stay visible as history)');
 select is(pg_temp.matrix('select 1 from public.brand_links'),
-  'founder 2 | bh 2 | dmh 1 | oh 1 | hos 2 | exec 0 | ops 2 | am 1 | tl 1 | emp 1 | hr 0 | talent 1 | fin 2 | admin 0',
+  'founder 2 | bh 2 | dmh 1 | oh 1 | hos 2 | exec 0 | ops 2 | am 2 | tl 1 | emp 1 | hr 0 | talent 1 | fin 2 | admin 0',
   'brand_links: same as the brand');
 select is(pg_temp.matrix('select 1 from public.client_issues'),
-  'founder 2 | bh 2 | dmh 1 | oh 0 | hos 2 | exec 0 | ops 2 | am 1 | tl 2 | emp 2 | hr 0 | talent 0 | fin 2 | admin 0',
+  'founder 2 | bh 2 | dmh 1 | oh 0 | hos 2 | exec 0 | ops 2 | am 2 | tl 2 | emp 2 | hr 0 | talent 0 | fin 2 | admin 0',
   'client_issues: same as the brand');
 
 -- ---- writes (each one rolled back) -----------------------------------------------------------------------
@@ -159,15 +159,15 @@ select is(pg_temp.matrix($q$ insert into public.brands (slug, name, account_mana
   'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
   'brands insert: Founder, Business Head, Head of Sales');
 select is(pg_temp.matrix($q$ update public.brands set notes = 'T03' where id = 'b0000000-0000-4000-8000-000000000001' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'brands update (demo-foods): Founder, Business Head, Head of Sales, its AM; readers cannot');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 42501 | admin 0',
+  'brands update (demo-foods): Founder, Business Head, Head of Sales, its AM; readers cannot; Finance reaches the row for legal_name and gstin only (P1-T04b), so notes is refused (42501)');
 select is(pg_temp.matrix($q$ update public.brands set notes = 'T03' where id = 'b0000000-0000-4000-8000-000000000006' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'brands update (demo-internal-lab): its account_manager_id names the DMH, who is not an Account Manager, so nobody but the top and Head of Sales (round 2, H1)');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 42501 | admin 0',
+  'brands update (demo-internal-lab): the top, the Head of Sales and its AM (the seed named the DMH until P1-T04b); Finance reaches the row for legal_name and gstin only, so notes is refused (42501)');
 select is(pg_temp.matrix($q$ update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000005'
                              where id = 'b0000000-0000-4000-8000-000000000001' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'brands update (hand the brand to another AM): not by the AM');
+  'founder 42501 | bh 42501 | dmh 0 | oh 0 | hos 42501 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 42501 | admin 0',
+  'brands update (hand the brand to the Head of Sales): refused for every writer since P1-T04b, the Head of Sales is not an Account Manager (handing to an AM: 27_column_guards)');
 select is(pg_temp.matrix($q$ insert into public.brand_contacts (brand_id, name, email)
                              values ('b0000000-0000-4000-8000-000000000001', 'T03 Contact', 't03.contact@demo-foods.test') returning id $q$),
   'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
@@ -191,16 +191,16 @@ select is(pg_temp.matrix($q$ insert into public.brand_links (brand_id, kind, url
   'brand_links insert (demo-foods): the brand''s writers only; the Team Lead who sees it cannot');
 select is(pg_temp.matrix($q$ insert into public.brand_links (brand_id, kind, url)
                              values ('b0000000-0000-4000-8000-000000000005', 'website', 'https://placeholder-fitness.example/t03') returning id $q$),
-  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
-  'brand_links insert (placeholder-fitness): its AM is the Head of Sales; nobody else');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
+  'brand_links insert (placeholder-fitness): the top, the Head of Sales and its AM (the Head of Sales until P1-T04b)');
 select is(pg_temp.matrix($q$ insert into public.client_issues (brand_id, raised_on, summary)
                              values ('b0000000-0000-4000-8000-000000000002', now(), 'T03 issue') returning id $q$),
   'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
   'client_issues insert: the brand''s writers');
 select is(pg_temp.matrix($q$ update public.client_issues set status = 'responded', responded_at = now()
                              where id = '7b200000-0000-4000-8000-000000000002' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'client_issues update (demo-internal-lab): its writers; the DMH named as its AM is not an Account Manager (round 2, H1); the Team Lead who sees it cannot');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'client_issues update (demo-internal-lab): its writers, its AM included (the DMH until P1-T04b, now a reviewer member); the Team Lead who sees it cannot');
 select is(pg_temp.matrix($q$ delete from public.brands where id = 'b0000000-0000-4000-8000-000000000001' $q$),
   pg_temp.everyone('42501'), 'brands delete: refused for all 14 (G-02)');
 
@@ -236,15 +236,15 @@ end $$;
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000005',
             $q$ update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000006' where id = 'b0000000-0000-4000-8000-000000000001' $q$,
             'a0000000-0000-4000-8000-000000000006', 'select 1 from public.contracts_public where monthly_fee is not null'),
-  '1 then 0', 'H1 (security H5h): the Head of Sales names the Sales executive AM of demo-foods; the executive sees no fee');
+  '42501 then 0', 'H1 (security H5h): the Head of Sales cannot name the Sales executive AM of demo-foods (P1-T04b guard_account_manager); the executive sees no fee');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000005',
             $q$ update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000014' where id = 'b0000000-0000-4000-8000-000000000001' $q$,
             'a0000000-0000-4000-8000-000000000014', 'select 1 from public.brands'),
-  '1 then 0', 'H1: the Portal Admin named AM of demo-foods sees no brand');
+  '42501 then 0', 'H1: the Portal Admin cannot be named AM of demo-foods (P1-T04b) and sees no brand');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000005',
             $q$ update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000014' where id = 'b0000000-0000-4000-8000-000000000001' $q$,
             'a0000000-0000-4000-8000-000000000014', 'select 1 from public.brand_contacts_public where email is not null'),
-  '1 then 0', 'H1: the Portal Admin named AM of demo-foods sees no client contact');
+  '42501 then 0', 'H1: the Portal Admin cannot be named AM of demo-foods (P1-T04b) and sees no client contact');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000005',
             $q$ update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000008' where id = 'b0000000-0000-4000-8000-000000000005' $q$,
             'a0000000-0000-4000-8000-000000000008',
@@ -252,12 +252,12 @@ select is(pg_temp.steer('a0000000-0000-4000-8000-000000000005',
   '1 then 1', 'control: an Account Manager named AM of placeholder-fitness sees its fee');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
             $q$ select 1 where public.manages_brand('b0000000-0000-4000-8000-000000000006') or public.can_edit_brand('b0000000-0000-4000-8000-000000000006') $q$),
-  '0', 'H1: the DMH named in demo-internal-lab''s account_manager_id neither manages nor edits it (still reads it as a member)');
+  '0', 'H1: the DMH, a reviewer member of demo-internal-lab (its AM until P1-T04b), neither manages nor edits it (reads it as a member)');
 
 -- ---- an exited person sees nothing (docs/04 §8 item 7) ------------------------------------------------
 update public.people set employment_status = 'exited' where id = 'a0000000-0000-4000-8000-000000000010';
 select is(pg_temp.matrix('select 1 from public.brands'),
-  'founder 6 | bh 6 | dmh 3 | oh 2 | hos 6 | exec 0 | ops 6 | am 4 | tl 5 | emp 0 | hr 1 | talent 1 | fin 6 | admin 0',
+  'founder 6 | bh 6 | dmh 3 | oh 2 | hos 6 | exec 0 | ops 6 | am 6 | tl 5 | emp 0 | hr 1 | talent 1 | fin 6 | admin 0',
   'brands: the exited Employee reads nothing');
 
 select * from finish();

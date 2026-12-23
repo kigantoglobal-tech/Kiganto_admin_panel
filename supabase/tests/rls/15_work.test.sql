@@ -132,10 +132,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
---     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
---     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
---   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
+--     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
+--     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
+--   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -152,16 +152,16 @@ select is((select count(*)::int from public.tasks), 40, 'seed: 40 tasks (KG-1001
 --     none.
 --   oh 1: assignee of 37 (studio, which is also a work department).
 --   hos 14: assigner of 14-25 and assignee of 29-30. Their line (exec, ops, AM) adds nothing new. They have
---     no work departments and no delivery brands (they are b5's account_manager_id but not an AM).
+--     no work departments and no delivery brands (a reviewer member of b5, not its AM).
 --   exec 4: assignee of 19-22.  ops 3: assignee of 23-25.
---   am 18: assignee of 14-18, plus delivery brands b1 (1 2 6 8 12 16 36), b2 (3 4 5 15 18 28), b3 (11 14)
---     and b4 (10 17 26): {1-6, 8, 10-12, 14-18, 26, 28, 36}.
+--   am 21: assignee of 14-18, plus delivery brands b1 (1 2 6 8 12 16 36), b2 (3 4 5 15 18 28), b3 (11 14),
+--     b4 (10 17 26), b5 (30) and b6 (7 13): {1-8, 10-18, 26, 28, 30, 36}.
 --   tl 20: 1-13 (assigner, reviewer, assignee, social media), plus delivery brands: 15 16 17 18 26 28 36.
 --   emp 15: assignee of 1-8, plus delivery brands b1 b2 b6: 12 13 15 16 18 28 36.
 --   hr 4: assignee of 31-32, assigner and reviewer of 33-34.  talent 2: 33-34.  fin 2: 35-36.
 --   admin 1: 40.
 select is(pg_temp.matrix('select 1 from public.tasks'),
-  pg_temp.want('40 40 16 1 14 4 3 18 20 15 4 2 2 1'),
+  pg_temp.want('40 40 16 1 14 4 3 21 20 15 4 2 2 1'),
   'tasks: reads of the 40 seeded tasks (counted in the comment above)');
 
 -- =====================================================================================================
@@ -258,8 +258,8 @@ select is(pg_temp.matrix($q$ update public.projects set name = 'Renamed' where i
   'projects update (P1): Business Head, DMH (brand unchanged), AM, TL; the Employee reads it but cannot write');
 select is(pg_temp.matrix($q$ update public.projects set brand_id = 'b0000000-0000-4000-8000-000000000005'
                              where id = '15000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 42501 0 0 0 0 42501 42501 0 0 0 0 0'),
-  'R2: moving P1 to a brand the writer does not reach (b5): only the Business Head');
+  pg_temp.want('0 1 42501 0 0 0 0 1 42501 0 0 0 0 0'),
+  'R2: moving P1 to a brand the writer does not reach (b5): only the Business Head, and the AM, who manages b5 since P1-T04b (the seed named the Head of Sales)');
 
 -- ---- project_members (as the project) -------------------------------------------------------------
 -- PM1 (P2): top, oh, emp. PM2 (P3): top, oh.
@@ -331,15 +331,15 @@ select is(pg_temp.matrix(format($q$ insert into public.tasks (key, title, due_at
     pg_temp.unit('agency'), pg_temp.dept('social_media'))),
   pg_temp.want('42501 1 42501 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
   'control: a b1 task under P1: BH, AM, TL, the Employee');
--- P1-T03 round 2 (security H1): manages_brand needs the account_manager role. The DMH is b6's
--- account_manager_id and a b6 member, but not an Account Manager, so they get no AM powers on b6: a b6 task
--- in account management (outside the DMH's work departments) is the Business Head's alone. In round 1 the
--- DMH passed here as b6's AM. (The Head of Sales on b5 is the same case.)
+-- P1-T03 round 2 (security H1): manages_brand needs the account_manager role. The DMH is a b6 member,
+-- not an Account Manager, so they get no AM powers on b6: a b6 task in account management (outside the
+-- DMH's work departments) is the Business Head's, and since P1-T04b also the AM's, b6's Account Manager
+-- (the seed named the DMH until then; in round 1 the DMH passed here as b6's AM).
 select is(pg_temp.matrix(format($q$ insert into public.tasks (key, title, due_at, brand_id, unit_id, department_id, assigned_by, assignee_id)
     values ('T04-K8', 'Lab account review', now() + interval '3 days', 'b0000000-0000-4000-8000-000000000006', %L, %L, public.current_person_id(),
             'a0000000-0000-4000-8000-000000000003') returning id $q$, pg_temp.unit('shared'), pg_temp.dept('account_management'))),
-  pg_temp.want('42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
-  'round 2: no AM powers on b6 for the DMH (account_manager_id, but not an AM): only the Business Head');
+  pg_temp.want('42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501 42501'),
+  'round 2: no AM powers on b6 for the DMH: only the Business Head, and the AM, b6''s Account Manager since P1-T04b (the seed named the DMH)');
 -- Task 1 (b1, social media, TL -> Employee, reviewer TL). Writers: the BH, the DMH (social media), the AM
 -- (b1), the TL, and the Employee (assignee). The Founder reads it but does not write.
 select is(pg_temp.matrix($q$ update public.tasks set title = 'Post three reels' where id = 'd0000000-0000-4000-8000-000000000001' $q$),
@@ -378,10 +378,10 @@ select is(pg_temp.matrix($q$ update public.task_templates set active = false whe
 
 -- ---- blockers ---------------------------------------------------------------------------------------
 -- B1 (task 1): the readers of task 1, plus the raiser emp and the owner tl. B2 (P2): the readers of P2
--- (top, oh, emp); raiser oh. B3 (b6 only): the delivery readers of b6 (founder, bh, hos; dmh, tl and emp
--- as members); raiser dmh.
+-- (top, oh, emp); raiser oh. B3 (b6 only): the delivery readers of b6 (founder, bh, hos; the AM, b6's
+-- AM since P1-T04b; dmh, tl and emp as members); raiser dmh.
 select is(pg_temp.matrix('select 1 from public.blockers'),
-  pg_temp.want('3 3 2 1 1 0 0 1 2 3 0 0 0 0'), 'blockers: reads as the task, project or brand');
+  pg_temp.want('3 3 2 1 1 0 0 2 2 3 0 0 0 0'), 'blockers: reads as the task, project or brand');
 select is(pg_temp.matrix($q$ insert into public.blockers (task_id, brand_id, raised_by, impact)
     values ('d0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', public.current_person_id(), 'x') returning id $q$),
   pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
@@ -408,7 +408,7 @@ select is(pg_temp.matrix(format($q$ insert into public.handoffs (from_department
   pg_temp.want('42501 1 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
   'handoffs insert (from social media, on task 1): BH; DMH, TL, Employee (from-department mine, task readable); the OH cannot read task 1');
 select is(pg_temp.matrix($q$ update public.handoffs set due_on = '2026-12-31' where id = '15600000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 1 0 0 0 0 1 0 0 0 0 0'), 'handoffs update (H1): BH, OH (task unchanged), the requester (TL), DMH');
+  pg_temp.want('0 1 1 42501 0 0 0 0 1 0 0 0 0 0'), 'handoffs update (H1): BH, the requester (TL), DMH; the OH writes H1 but is on its receiving side, which never moves the agreed date (P1-T04b, P1-T04m security L-4)');
 select is(pg_temp.matrix(format($q$ update public.handoffs set from_department_id = %L where id = '15600000-0000-4000-8000-000000000001' $q$,
     pg_temp.dept('account_management'))),
   pg_temp.want('0 1 42501 1 0 0 0 0 42501 0 0 0 0 0'),

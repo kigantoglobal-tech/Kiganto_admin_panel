@@ -108,10 +108,10 @@ insert into public.monthly_deliverables (id, brand_id, sow_item_id, month, plann
 select is(pg_temp.matrix('select 1 from public.services'),
   pg_temp.everyone((select count(*)::text from public.services)), 'services: everyone reads the catalogue');
 select is(pg_temp.matrix('select 1 from public.contracts'),
-  'founder 3 | bh 3 | dmh 0 | oh 0 | hos 3 | exec 0 | ops 0 | am 2 | tl 0 | emp 0 | hr 0 | talent 0 | fin 3 | admin 0',
+  'founder 3 | bh 3 | dmh 0 | oh 0 | hos 3 | exec 0 | ops 0 | am 3 | tl 0 | emp 0 | hr 0 | talent 0 | fin 3 | admin 0',
   'contracts rows: Founder, Business Head, Head of Sales, Finance, the brand''s AM');
 select is(pg_temp.matrix('select 1 from public.contracts_public where monthly_fee is not null'),
-  'founder 3 | bh 3 | dmh 0 | oh 0 | hos 3 | exec 0 | ops 0 | am 2 | tl 0 | emp 0 | hr 0 | talent 0 | fin 3 | admin 0',
+  'founder 3 | bh 3 | dmh 0 | oh 0 | hos 3 | exec 0 | ops 0 | am 3 | tl 0 | emp 0 | hr 0 | talent 0 | fin 3 | admin 0',
   'contracts.monthly_fee: the fee audience');
 select is(pg_temp.matrix('select 1 from public.contracts_public where one_time_fee is not null'),
   'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
@@ -120,13 +120,13 @@ select is(pg_temp.matrix('select 1 from public.contracts_public where performanc
   'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
   'contracts.performance_terms: the fee audience');
 select is(pg_temp.matrix('select 1 from public.contract_services'),
-  'founder 6 | bh 6 | dmh 5 | oh 5 | hos 6 | exec 0 | ops 0 | am 5 | tl 5 | emp 2 | hr 0 | talent 0 | fin 6 | admin 0',
+  'founder 6 | bh 6 | dmh 5 | oh 5 | hos 6 | exec 0 | ops 0 | am 6 | tl 5 | emp 2 | hr 0 | talent 0 | fin 6 | admin 0',
   'contract_services rows: the fee audience plus the delivery teams of the brand; not Sales Ops');
 select is(pg_temp.matrix('select 1 from public.contract_services_public where service_name is not null and brand_id is not null'),
-  'founder 6 | bh 6 | dmh 5 | oh 5 | hos 6 | exec 0 | ops 0 | am 5 | tl 5 | emp 2 | hr 0 | talent 0 | fin 6 | admin 0',
+  'founder 6 | bh 6 | dmh 5 | oh 5 | hos 6 | exec 0 | ops 0 | am 6 | tl 5 | emp 2 | hr 0 | talent 0 | fin 6 | admin 0',
   'contract_services_public: delivery teams see the brand and the service names');
 select is(pg_temp.matrix('select 1 from public.contract_services_public where monthly_fee is not null'),
-  'founder 5 | bh 5 | dmh 0 | oh 0 | hos 5 | exec 0 | ops 0 | am 4 | tl 0 | emp 0 | hr 0 | talent 0 | fin 5 | admin 0',
+  'founder 5 | bh 5 | dmh 0 | oh 0 | hos 5 | exec 0 | ops 0 | am 5 | tl 0 | emp 0 | hr 0 | talent 0 | fin 5 | admin 0',
   'contract_services.monthly_fee: the fee audience only');
 select is(pg_temp.matrix('select 1 from public.contract_services_public where one_time_fee is not null'),
   'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
@@ -162,8 +162,8 @@ select is(pg_temp.matrix($q$ insert into public.contracts (brand_id, pricing_mod
   'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
   'contracts insert: Business Head, Head of Sales, Finance (Founder and AM read only)');
 select is(pg_temp.matrix($q$ update public.contracts set payment_terms_days = 10 where id = '7c000000-0000-4000-8000-000000000001' $q$),
-  'founder 0 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
-  'contracts update: Business Head, Head of Sales, Finance');
+  'founder 0 | bh 42501 | dmh 0 | oh 0 | hos 42501 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
+  'contracts update: payment terms are Finance''s (P1-T04b round 3, QA O-3: spec @finance; the Business Head and Head of Sales write the commercial columns, 29_column_guards)');
 select is(pg_temp.matrix($q$ insert into public.contract_services (contract_id, service_id, monthly_fee)
                              select '7c000000-0000-4000-8000-000000000001', id, 3500000 from public.services where code = 'seo_ai_search' returning id $q$),
   'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
@@ -197,11 +197,11 @@ select is(pg_temp.matrix($q$ update public.sow_items set quantity_per_month = 3 
   'sow_items update (the Studio line): the AM, not the social media Team Lead');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set delivered_qty = 10, note = 'T03'
                              where id = '75200000-0000-4000-8000-000000000001' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 1 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'monthly_deliverables update (the social media line): the SOW''s AM and the line''s Team Lead (§3 SOW: AM and Team Lead S W)');
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'monthly_deliverables update (the social media line): the line''s Team Lead corrects delivered_qty and the note; the SOW''s AM passes RLS but not the column guard (P1-T04b round 3, QA D-4: spec @sys/tl, @tl)');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set delivered_qty = 1 where id = '75200000-0000-4000-8000-000000000002' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'monthly_deliverables update (the Studio line): the SOW''s AM; not the social media Team Lead');
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'monthly_deliverables update (the Studio line): not the social media Team Lead (RLS); the SOW''s AM not delivered_qty (P1-T04b round 3, QA D-4)');
 select is(pg_temp.matrix($q$ insert into public.monthly_deliverables (brand_id, sow_item_id, month)
                              values ('b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000001', '2027-01-01') returning id $q$),
   pg_temp.everyone('42501'), 'monthly_deliverables insert: nobody signed in (the monthly job writes them)');
@@ -321,10 +321,19 @@ select is(pg_temp.chain(array[
   'M-R2-1 (QA C15): HR puts the Team Lead under Talent (refused since P1-T04 round 2, H-1); Talent''s delegation of the Team Lead''s approvals to HR is refused; HR reads 0 brands (round 2: 1 1 2)');
 
 -- ---- M1: a SOW's brand, opportunity and contract must agree ----------------------------------------------
+-- P1-T04b: every brand's account_manager_id now names an Account Manager (the seed moved placeholder-
+-- fitness from the Head of Sales to the AM). For these M1 attacks placeholder-fitness is handed to a
+-- second fictional Account Manager, so it is again a brand the AM does not manage; restored after.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status)
+select 'a0000000-0000-4000-8000-000000000016', 'second.am@kigantoglobal.test', 'Second Manager', 'account_manager',
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000005', 'active'
+from public.departments d where d.code = 'account_management';
+update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000016'
+where id = 'b0000000-0000-4000-8000-000000000005';
 select is(pg_temp.matrix($q$ insert into public.sows (brand_id, opportunity_id, version)
                              values ('b0000000-0000-4000-8000-000000000005', 'c0000000-0000-4000-8000-000000000003', 7) returning id $q$),
   pg_temp.everyone('42501'),
-  'M1 (security H5a): a SOW on placeholder-fitness through the AM''s OPP-0003: refused to all (its AM field names the Head of Sales, who is not an AM)');
+  'M1 (security H5a): a SOW on placeholder-fitness through the AM''s OPP-0003: refused to all (its AM is the second Account Manager, not the AM)');
 select is(pg_temp.matrix($q$ update public.sows set brand_id = 'b0000000-0000-4000-8000-000000000005'
                              where id = '75000000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
@@ -333,6 +342,8 @@ select is(pg_temp.matrix($q$ update public.sows set brand_id = 'b0000000-0000-40
                              where id = '75000000-0000-4000-8000-000000000002' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'M1 (QA W19): the AM attaches the pre-brand SOW to placeholder-fitness: refused');
+update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000008'
+where id = 'b0000000-0000-4000-8000-000000000005';
 select is(pg_temp.matrix($q$ update public.sows set contract_id = '7c000000-0000-4000-8000-000000000003'
                              where id = '75000000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',

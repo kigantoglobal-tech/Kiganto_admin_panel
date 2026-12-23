@@ -288,7 +288,8 @@ test.describe("F10 daily updates", () => {
     expect(
       localSql(
         `select (submitted_at is not null)::text || ' ' ||
-                (is_late = (submitted_at > work.daily_update_due(work_date)))::text
+                (is_late = (submitted_at > work.daily_update_due(work_date)
+                            and work.daily_update_owed(work_date, person_id)))::text
          from public.daily_updates where person_id = :'person' and work_date = :'day';`,
         { person: WORKER.person, day: today },
       ),
@@ -308,13 +309,13 @@ test.describe("F10 daily updates", () => {
         { person: WORKER.person, day: late },
       ),
     ).toBe("true");
-    // The author cannot write a future day, nor move a submitted day.
+    // The author cannot submit for a future day (a draft for one is allowed).
     expect(
       asPerson(
         WORKER,
-        `insert into public.daily_updates (person_id, work_date) values ('${WORKER.person}', work.local_date(now()) + 1)`,
+        `insert into public.daily_updates (person_id, work_date, submitted_at) values ('${WORKER.person}', work.local_date(now()) + 1, now())`,
       ),
-    ).toContain("for today or an earlier day");
+    ).toContain("submitted for today or an earlier day");
 
     // 3. The Team Lead's team view: submitted (or late after the cut-off)
     //    today, late on the earlier day, "Update not submitted" on the day

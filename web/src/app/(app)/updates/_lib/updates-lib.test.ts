@@ -24,6 +24,7 @@ import {
   readDeptFields,
   weeklySummarySchema,
 } from "./schema";
+import { coveredWeek, dueRule, dueText, summaryLabel, weekText } from "./weeks";
 
 function row(partial: Partial<BoardRow>): BoardRow {
   return {
@@ -243,15 +244,18 @@ describe("errors", () => {
   it("turns the database's fixed messages into plain words, and nothing else", () => {
     expect(
       updateErrorMessage({
-        code: "22023",
-        message: "A daily update is for today or an earlier day (docs/02 F10)",
+        code: "42501",
+        message:
+          "daily_updates.work_date: an update is submitted for today or an earlier day (IST)",
       }),
-    ).toBe("A daily update is for today or an earlier day.");
+    ).toBe(
+      "An update is submitted for today or an earlier day. Keep it as a draft until then.",
+    );
     expect(
       updateErrorMessage({
         code: "42501",
         message:
-          "The day of a submitted daily update does not change (docs/02 F10)",
+          "daily_updates.work_date: a submitted update keeps its day (docs/02 daily updates)",
       }),
     ).toContain("its day stays the same");
     expect(
@@ -265,5 +269,32 @@ describe("errors", () => {
       message: "internal detail",
     });
     expect(unknown).not.toContain("internal detail");
+  });
+});
+
+describe("weekly labels (QA-2)", () => {
+  // week_start 2026-12-21 is the Monday the summary is due; it covers 14-20 Dec.
+  const due = "2026-12-21T05:30:00Z"; // Mon 21 Dec, 11:00 am IST, as the board returns it
+
+  it("names the week the summary covers, and shows the due time apart", () => {
+    expect(coveredWeek("2026-12-21")).toBe("2026-12-14");
+    // The year shows only outside the current year, so these match its start.
+    expect(weekText("2026-12-21")).toMatch(/^Week of Mon 14 Dec( 2026)?$/);
+    expect(dueText(due)).toMatch(/^Due Mon 21 Dec( 2026)?, 11:00 am$/);
+    expect(dueText(due, true)).toMatch(/^due Mon 21 Dec( 2026)?, 11:00 am$/);
+  });
+
+  it("matches the remark label the database writes", () => {
+    expect(summaryLabel("Social media", "2026-12-21")).toBe(
+      "Social media · weekly summary, week of 14 Dec",
+    );
+    expect(summaryLabel("Social media", "2027-01-11")).toBe(
+      "Social media · weekly summary, week of 04 Jan",
+    );
+  });
+
+  it("reads the weekday and time from the database's due time", () => {
+    expect(dueRule(due)).toBe("Monday 11:00 am");
+    expect(dueRule("2027-03-16T04:30:00Z")).toBe("Tuesday 10:00 am");
   });
 });

@@ -80,9 +80,14 @@ export async function saveDailyUpdate(
     };
   }
   const input = parsed.data;
-  if (input.work_date > istToday()) {
+  // The same rule as the database (05c guard_daily_updates): a draft may be for
+  // a later day, a submit may not. This only saves a round trip.
+  if (input.intent === "submit" && input.work_date > istToday()) {
     return {
-      fields: { work_date: "A daily update is for today or an earlier day." },
+      fields: {
+        work_date:
+          "An update is submitted for today or an earlier day. Keep it as a draft until then.",
+      },
       values,
     };
   }

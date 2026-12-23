@@ -1,6 +1,7 @@
 /**
  * Plain words for a refused update or summary (docs/09 §6). Only the
- * database's own fixed messages (07_updates, RLS) become text; anything else
+ * database's own fixed messages (05c guard_daily_updates, 07_updates, RLS)
+ * become text; anything else
  * gets a general sentence, so no database detail reaches the page (G-06).
  */
 export interface DbError {
@@ -10,11 +11,11 @@ export interface DbError {
 
 const KNOWN: readonly [RegExp, string][] = [
   [
-    /daily update is for today or an earlier day/,
-    "A daily update is for today or an earlier day.",
+    /an update is submitted for today or an earlier day/,
+    "An update is submitted for today or an earlier day. Keep it as a draft until then.",
   ],
   [
-    /day of a submitted daily update does not change/,
+    /a submitted update keeps its day/,
     "This update is submitted, so its day stays the same. Edit the text instead.",
   ],
   [/stays with its author/, "You can only write your own daily update."],

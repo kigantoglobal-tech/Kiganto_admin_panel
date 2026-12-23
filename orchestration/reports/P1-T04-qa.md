@@ -829,3 +829,234 @@ Each period started with `supabase db reset` from this worktree, and all were un
 After my last period, the database is in the state of the 23:05:20Z reset (from `6ba1189`, code identical to `663f306`). Every probe and mutation rolled back.
 
 FAIL
+
+# Round 3
+
+**Scope:**
+- Branch `p1-t04` at commit `e887ce8` (`git rev-parse HEAD` = `e887ce87a77ed79bc69b072cc79b3654dca993ff`, `git status --porcelain` empty when I started).
+- Round 3 diff, `git diff 7e862f4 e887ce8`: 3 files, `supabase/tests/rls/24_security_r2.test.sql`, the new `supabase/tests/rls/26_security_r3.test.sql` and `orchestration/reports/P1-T04-build.md`. All are inside the task's paths.
+- Since the round 2 build (`git diff --stat 663f306 e887ce8`): these 3 files and the QA and security reports. No migration, spec, web or generated file changed.
+- Decisions applied: LOG.md lines 96, 103, 109 and 119.
+
+**Method:**
+- I read all 38 assertions of 26 and the whole diff of 24 against docs/04 §1, §3, §6 and §7 and the LOG decisions.
+- I compared every assertion of 24 at `7e862f4` with `e887ce8`, statement by statement (`cmp_assert.py`).
+- **Reach check:** I took 24's own setup and snapshotted, for 15 users (the 14 seeded and tl2), as `authenticated`:
+  - the rows each can select in every one of the 113 public tables (by primary key);
+  - `public.can_see_record` on every record of the 54 mapped types;
+  - every hidden-column accessor on every record.
+  I took the snapshot before and after round 3's fixture block, then compared the two (`reach_check.sql`).
+- **Mutants:** I re-ran all 10 survivors from my own copy of round 2's `mut_sql.json`, injected after `begin;` of copies of the files at `e887ce8`.
+- Constraints:
+  - every database command went through `dblock.sh run`, and every lock period started with `supabase db reset` from this worktree;
+  - every run rolled back;
+  - nothing was committed, no `.env` file was read, and no code, test, migration, doc or spec was edited. This section is my only write.
+
+**Scratch files**, in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\qa-p1t04r3\`:
+- inputs: `mut_sql_r2copy.json`, `src_24.sql`, `src_24_r2.sql`, `src_26.sql`;
+- tools: `diffmut.py`, `make_mut_qa.py`, `cmp_assert.py`, `reach_tail_a.sql`, `reach_tail_b.sql`, `reach_check.sql`, `run_qa.sh`, `period.sh`;
+- outputs: `testdb.log`, `reset_*.log`, `results.out`, `periods.txt`, `out/*.out` and `specgate/`.
+
+## R3 Verdict
+
+**PASS.** D-8 and D-9 are fixed:
+- All 10 of round 2's surviving mutants now fail a test. I re-ran all 10 myself.
+- No assertion was loosened.
+- The new fixture rows give nobody reach to any existing row or record.
+- No migration changed, and all gates are green.
+
+No new defects.
+
+## R3 Gates (real output)
+
+**No migration changed:** `git diff 663f306 e887ce8 -- supabase/migrations | wc -c` printed `0`.
+
+**`supabase db reset`** (lock period 1):
+
+```
+reset P1 from p1-t04 e887ce8 status-lines=0 at 00:09:13Z
+Finished supabase db reset on branch p1-t04.
+reset exit 0 at 00:09:48Z
+```
+
+**`supabase test db`** (00:09:53Z):
+
+```
+/Users/ADMIN/Downloads/admin_panel-p1-t04/supabase/tests/triggers/qa_p1t05_probes.test.sql .. ok
+All tests successful.
+Files=30, Tests=3915, 424 wallclock secs ( 0.72 usr  0.13 sys +  0.64 cusr  0.65 csys =  2.14 CPU)
+Result: PASS
+test db exit 0 at 00:17:00Z
+```
+
+This matches the expected Files=30, Tests=3915.
+
+**Spec check:**
+- Run in a scratch copy of `e887ce8` (`git archive e887ce8 | tar -x`, then `git init` and a base commit).
+- `python spec/spec.py` printed `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests` (exit 0).
+- `git status --porcelain` listed 0 files, and `git diff --exit-code` exited 0.
+
+**Types and web:** not re-run. Nothing under `supabase/migrations`, `spec` or `web` changed since `663f306`, where round 2 found the generated types byte-identical and web lint, typecheck and 411 unit tests green.
+
+## R3-1. 26_security_r3: the 38 assertions
+
+| # | Asserts | Basis | Agree |
+|---|---|---|---|
+| 1, 2 | The 14 users hold the 14 roles; nobody has exited | Harness, as in 24 | Yes |
+| 3 | tl4 and tl5 are in HR's line | Fixture check. tl4 is a TL reporting to HR; tl5 reports to tl4 | Yes |
+| 4 to 7 | HR cannot put the Employee under tl4 or tl5, put Talent under tl4, or insert a person under tl4: 42501 | H-1 (LOG 96), rule (c): the new manager must be outside the caller's line. tl4 and tl5 hold managing posts, so rule (b) passes and only (c) refuses. N01 flips exactly these four | Yes |
+| 8 to 10 | HR may put the Employee under the HoS; once tl4 reports to the BH, under tl4 and tl5: 1 | H-1: a base-role person, a managing post outside HR's line. These controls show the refusals come from the line | Yes |
+| 11 | The Employee→TL delegation is running | Fixture check | Yes |
+| 12, 13 | The TL, as the Employee's delegate, cannot approve or decline the Employee's leave: 42501 | M-1 literal (LOG 103): never decide through a delegation from that person | Yes |
+| 14 | Nor the Employee's access request: 0 | Same rule, which sits in the USING clause here, as for c12 and c13 in round 2 | Yes |
+| 15 | A remarks-only delegation blocks too: 42501 | "Literal reading" (build report, M-1 row): `delegated_to_me(p)` with no `what` matches any running delegation | Yes |
+| 16 | The DMH approves the Employee's leave: 1 | Q-19 cover chain (D-4, LOG 103); as in 24 #94 | Yes |
+| 17, 18 | Once the delegation has ended, the TL decides leave and access: 1, 1 | §3 Leave: TL "S decide" | Yes |
+| 19 to 21 | The assignee cannot close: the Employee on task 1 (in progress) and task 2 (submitted), the TL on task 9: 42501 | M-2 close-unless-approved (LOG 103). The TL case shows the assignee rule beats the department-lead branch | Yes |
+| 22 to 24 | Controls: the TL closes task 1 (not its assignee); the AM closes approved task 18; the Employee closes task 1 once it is approved: 1 | §3 Tasks: TL and AM S W; approved, then closed | Yes |
+| 25 | Accepting HS with `accepted_by` = the Employee: `0 42501 42501 42501 0 0 0 0 42501 0 0 0 0 0` | M-2: `accepted_by` is the accepter. BH and OH receive but name someone else; the DMH is not on the receiving side; the TL is the requester. The rest do not reach the row (0) | Yes |
+| 26 | Accepting in one's own name: `0 1 42501 1 0 0 0 0 42501 0 0 0 0 0` | Receiving side only: BH (top) and OH (studio, by grant) | Yes |
+| 27 to 29 | Once the OH has accepted, neither the OH (to the Employee) nor the BH (to the DMH) can re-point `accepted_by`: 42501 | M-2 | Yes |
+| 30 to 33 | HR cannot, on a submitted or acknowledged review: take over as reviewer, with or without a score change; take over and rewrite strengths; or hand the review to the DMH with a new score: 42501 | M-3: after submission only the stored reviewer (docs/02 F19, LOG 96). #33 holds under N23 as well, since the new reviewer is not HR | Yes |
+| 34 | A score change on PS: `0 0 0 0 0 0 0 0 1 42501 42501 0 0 0` | Only the TL (the reviewer). F and B have R; the Employee only acknowledges | Yes |
+| 35 | 41 templates | Equals the 41 CSV files in `templates/import/` (README excluded; I diffed the names) and the spec's 41 | Yes |
+| 36 to 38 | Finance: people_costs 42501, and uploads `{invoices,payments}` only (39 refused). Over 41 sheets × 14 users: the Admin uploads all, Finance billing, HR `{people,people_private}`, everyone else none | D-2 (LOG 103, 109); §3 "import billing", "import people" | Yes |
+
+- **Fixtures:** `@kigantoglobal.test` emails, "R3 …" names, review cycles "R3-S" and "R3-A". All fictional, and all inside the rolled-back transaction.
+- **Discrimination:** I ran the file under each of the six D-8 mutants (R3-3). Every refusal and matrix it is meant to hold failed under its mutant, and every control still passed.
+
+## R3-2. The 24_security_r2 changes
+
+**No assertion loosened.** I split both versions into statements. Both have 114 assertions; only three differ:
+- **#47**, the coverage assertion. In round 2 it asserted `count(empty types) = 39` over 53 types. Now it asserts `array(empty types) = '{}'` over 54 types (`person` added).
+- **#49 and #50**: only the description text changed. The query and the expected value are identical.
+
+**#47 is at least as strong.**
+- The old form pinned 14 covered types. The new one requires every mapped type and `person` to have records, so the parity (#48 to #50) now runs over every branch of the content function.
+- A missing type now fails with its name.
+- `rmap` matches the function exactly. My check parsed the `when '<type>'` arms of `private.can_read_record_content`: 54 types, none missing from `rmap`, none extra.
+
+**Parity helpers:**
+- `('person', 'people')` was added to `rmap`.
+- `content_visible` sends `people` to `private.people_private_hidden`, following the coordinator's H-2 decision that a person's content follows people_private's readers.
+- The other branches are unchanged.
+
+**The fixture block** is 41 inserts:
+- one row in each of the 39 mapped tables that were empty;
+- one sector, the creator's reference;
+- a people_private row for each of the 15 people.
+
+**Reach check** (`reach_check.sql`, lock period 1, 38 s, 0 SQL errors), 24's setup before and after that block:
+
+```
+QA A: users=15 tables=113 accessors=11 table-errors=0 records=88 snaprows=8289
+QA B: users=15 tables=113 accessors=11 table-errors=0 records=127 snaprows=8624
+QA people_private rows before=0 after=15 people=15
+QA D1 row reach changed (pre-existing rows): 0
+QA D2 can_see_record changed (pre-existing records): 0
+QA D2 pairs compared: 1320
+QA D3 accessor answers changed (pre-existing records): 0
+QA D3 accessor errors: 0
+QA mapped coverage after: empty types=
+QA content function types vs qmap: function=54 missing_in_qmap= qmap_not_in_function=
+```
+
+What the check shows:
+- **No change for existing rows.** The new rows change no user's visible rows in any table, no `can_see_record` answer and no hidden-column answer.
+- **Side effects of the inserts:**
+  - 54 audit rows, read by the Founder and the Admin, as the audit decision intends;
+  - the people_private rows, read by HR and the Founder; the Founder's read is the "flag only" column grant;
+  - the sector, which is reference data.
+- **Before round 3, people_private had no rows.** So round 2's parity could not have tested `person`. Now `person` content is HR only, 15 of 15 for HR and 0 for everyone else: §3 People private, and §5.
+
+**Who sees each new record** (row / content). Users in order: F B D O H X S A T E R L N M tl2. The four D-9 rows:
+
+| Record | Row readers | Content readers | docs/04 |
+|---|---|---|---|
+| proposal on OPP-0006 (`d9..13`) | F B HoS Exec Ops AM Fin | F B HoS AM Fin | §6: values to the Founder, BH, HoS, Finance and the AM (here also the preparer, LOG 64 (2)); the Exec (owner) and Sales Ops see the row only |
+| creator (`d9..23`) | F B DMH HoS AM TL Emp | F B DMH | §6: creator contacts to the influencer department and the DMH; HoS reads without contacts (LOG 78 (6)) |
+| contract on b5 (`d9..06`) | F B HoS Fin | F B HoS Fin | §3 Contracts and fees; the AM is not b5's AM, so it sees nothing |
+| invoice on b1 (`d9..14`) | F B HoS AM Fin | same | §3 Invoices: F, B, HoS R; AM S W; Finance RW. Sales Ops, the TL and the Employee read b1 but not this invoice |
+
+I checked the other 35 rows the same way. Each matches docs/04 §3 or an accepted decision:
+- the project and its children (milestone, defect, release, incident, evaluation): F, B, OH (tech grant);
+- the brand rows on b1 (client_issue, onboarding_item, competitor, recommendation, budget_plan, client_report): can_see_brand, including Sales Ops and Finance (LOG 78 (5));
+- integration_connection: F and Admin (LOG 78 (6));
+- import: F, B, HR (the uploader) and Admin (D-2);
+- sync_run: F, B, Admin.
+
+One reading I note, not a defect. Department-wide module reach comes from `can_see_brand_work`'s "module department" clause, and from tl2's delegated social media. So:
+- tl2 (performance ads lead) reads the new ad account on b4;
+- the DMH and tl2 read the new SOW on b1, whose item is a social media service.
+
+Both are existing helpers that round 3 did not change, and the parity is consistent with them.
+
+**Fictional:**
+- emails `r3.creator@kigantoglobal.test` and others at the `.test` domain;
+- phone `+91-00000-26023`, domain `r3-demo-foods.test`, ids `act_r3` and `r3_campaign`;
+- `secret_ref` `vault:r3-placeholder`, a name and not a secret (G-06).
+
+Nothing real (G-13).
+
+## R3-3. The 10 survivors, re-run
+
+- **Mutant SQL:** my copy of `qa-p1t04r2\mut_sql.json`.
+- **Validity:** I diffed each mutant against the current migrations (`diffmut.py`). Each is the single intended change:
+  - N01 `in_line_of(new.manager_id)` → `false`;
+  - N17 adds `team_lead` to the delegation exemption;
+  - N20 drops the close-unless-approved lines;
+  - N22 drops `p_accepted_by = me.id`;
+  - N23 `old.reviewer_id` → `new.reviewer_id`;
+  - N27 adds `people_costs` to Finance;
+  - N09, N10 and N12 add `or my_role() …` to one content arm;
+  - N14 `can_see_brand_fees` → `can_see_brand`.
+- **Files:** each mutant was injected after `begin;` of the full file at `e887ce8`, not trimmed.
+
+| Mutant | File | Result (mine) | Failing assertions |
+|---|---|---|---|
+| baseline | 26 | ok=38 not_ok=0 errors=0 | — |
+| N01 | 26 | ok=34 not_ok=4 errors=0 | #4 to #7 (`have: 1 want: 42501`) |
+| N17 | 26 | ok=34 not_ok=4 errors=0 | #12 to #15 |
+| N20 | 26 | ok=35 not_ok=3 errors=0 | #19 to #21 |
+| N22 | 26 | ok=35 not_ok=3 errors=0 | #25 (BH 1, OH 1), #28, #29 |
+| N23 | 26 | ok=35 not_ok=3 errors=0 | #30 to #32 |
+| N27 | 26 | ok=35 not_ok=3 errors=0 | #36 to #38 (`ok={invoices,payments,people_costs} refused=38`) |
+| N12 | 24 | ok=112 not_ok=2 errors=0, 141 s | #49 (`contract d9..06 am rls=false`), #50 (AM 1) |
+| N09 | 24 | ok=111 not_ok=3 errors=0, 142 s | #29, #49, #50 (Exec 1, Ops 1 on proposal `d9..13`) |
+| N14 | 24 | ok=112 not_ok=2 errors=0, 143 s | #49, #50 (Ops, TL, Emp on invoice `d9..14`) |
+| N10 | 24 | not ok #29 (HoS, AM, TL, Emp 1) and #49 (creator `d9..23` for the AM, Emp, HoS and TL) before I cancelled the run | — |
+
+**The N10 run:**
+- It sat in #50 for over 4.5 minutes (`pg_stat_activity`: 00:04:37 into the transaction, still on #50), while the whole file took 141 to 143 s under each of the other three mutants. To keep lock period 3 near 12 minutes, I cancelled the query at 00:32:46Z with `pg_cancel_backend`, after #29 and #49 had failed.
+- The rest of the file then errored on the aborted transaction and rolled back.
+- N10 is caught.
+- The slow #50 under this mutant is a timing note for P1-T04p, not a test fault. The unmutated #50 passed inside the 424 s suite run.
+
+**Result:** 10 of 10 survivors now fail a test. With round 2's 33 caught, all 43 of QA's mutations are caught.
+
+- N12 is caught only by the parity (#49, #50), not by #29. #29 walks the rows the caller can read, and the AM cannot read the b5 contract row.
+- The parity's row-by-row expected answers are therefore what holds the contract branch. That is the point of D-9's fix.
+
+## R3 Builder's claims, checked
+
+| Claim | Checked |
+|---|---|
+| No migration changed | Yes (0-byte diff from `663f306`) |
+| 26 has 38 assertions; 24 still 114 | Yes (statement count; `1..38` and `1..114` in my runs) |
+| 39 empty mapped tables filled; 54 types, 0 empty, 127 records | Yes (my B snapshot: 127 records, 0 empty types). There are 41 inserts in all, counting the sector and the people_private rows |
+| "None of these rows gives anyone reach" | Yes: 0 changes over 113 tables, 1320 record checks and every accessor, for 15 users |
+| All 10 survivors fail | Yes, the same assertions as the builder's `results.out` |
+| Full suite Files=30, Tests=3915, PASS | Yes (424 s in my run; the builder's was 505 s) |
+| Spec check with no diff | Yes |
+
+## R3 Lock periods
+
+| # | Held (Z) | Work |
+|---|---|---|
+| 1 | 00:09:05–00:18:17 | Reset, `supabase test db`, the 26 baseline and 6 mutants, the reach check |
+| 2 | 00:19:20–00:20:02 | Reset only: my period script passed relative paths after changing directory, so no file ran. Released at once |
+| 3 | 00:20:11–00:32:47 | Reset, then N12, N09, N14 and N10 on the full 24. 12 min 36 s, over the 12-minute guide because of the slow N10 run, which I cancelled |
+
+After my last period, the database is in the state of the 00:20:48Z reset (from `p1-t04` at `e887ce8`). Every run rolled back.
+
+PASS

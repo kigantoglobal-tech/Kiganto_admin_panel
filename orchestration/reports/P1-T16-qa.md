@@ -126,3 +126,110 @@ The spec has two tests: (1) blocker, then remark, then "Make a task" (with an id
 - The kdb container was removed (`removed kdb-t16r`). The probe and mutant files are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t16qa\`.
 
 FAIL
+
+## Round 2 re-check (QA)
+
+This verdict is for **head ecae7cb** (branch p1-t16, PR #16). I started on faac7c0, then moved to
+9f200b2 (merges p1-t14 round 2), then to ecae7cb (test-only: `alerts/qa_p1t13_probes.test.sql` now gives
+the handoff decline a reason). ecae7cb has the same migrations as 9f200b2, so my kdb was built once from
+9f200b2's tree and the `all` run read ecae7cb's test files. Nothing is committed. One new QA test file is
+added, uncommitted: `supabase/tests/triggers/qa_p1t16_r2_probes.test.sql` (10 tests, see below).
+
+### Checks I ran
+
+| Check | Where | Result |
+|---|---|---|
+| CI on ecae7cb, run 51423994410 | GitHub | **success**, all four jobs. Web: 54 files, 817 unit tests passed. `supabase test db`: Files=77, Tests=6146, Result: PASS. e2e: **81 passed**, no retries. f09-f22 "raise a blocker, then promote its remark" (5.7 s), "a decision opened by the AM, then decided by the BH" (4.4 s) and "F9: a handoff is requested, then declined with a reason by the receiving Team Lead" (4.0 s) all passed, and so did the n-threads tests that failed in round 1. |
+| CI on faac7c0 (51420321298) and 9f200b2 (51421388334) | GitHub | Both failed in `supabase test db`, so e2e never ran on them. faac7c0 failed `triggers/work_tasks` #25, #26, #30 and #40 (P1-T14 round 1 tests against P1-T04b's guards; p1-t14 round 2 fixes them). Both failed `alerts/qa_p1t13_probes` stopped at 78/199 on `handoffs_decline_reason_given`, which ecae7cb fixes. Neither failure is in P1-T16's own code. |
+| `kdb.sh all` (fresh `up`, 42 migrations, timeout 2700 s) | own kdb `kdb-t16rc` | `kdb summary: files=78 tests=6149 failed_files=2`. The failures were (1) the known stand-in gap `auth/session_check` #10, and (2) my own new QA file, whose first draft had a type error (`is(bigint, integer)`). After I fixed it, that file passed on its own: `ok triggers/qa_p1t16_r2_probes.test.sql plan=10 ok=10`. Every other file passed, including `handoffs_blockers_decisions` 53/53, `alerts/qa_p1t13_probes` 199/199, `rls/25_workflow_integrity`, `work_tasks` and `qa_p1t14_probes`. |
+| Round 2 probes (`scratchpad/t16rc/run.sql`, `concA.sql`, `concB.sql`) | same kdb, each run rolled back | See below. |
+| Mutants (4) | same kdb | 3 were killed by the builder's file, and 1 survived it. My new file kills the survivor (see below). |
+| Web gates | CI Web job on ecae7cb | lint, format, typecheck, 817 unit tests and the build all passed. Web is unchanged since 9f200b2. |
+
+### Round 1 findings
+
+| Finding | State | Evidence |
+|---|---|---|
+| D1a "Owner" label matched twice | **closed** | Scoped to the "Manage the blocker" form with `exact: true` (spec line 441). CI test 5 passed. |
+| D1b system line waited for Realtime | **closed** | `PromotePanel` `onDone` calls `Conversation.reload()`. CI test 5 passed on the first attempt. |
+| D1c a second active Business Head broke N20/N21 | **closed** | Cleanup marks the fixture exited. All n-threads tests passed in CI. |
+| D1d Reply target size (WCAG 2.5.8) | **closed** | `min-h-6` plus a wrapping gap. The n-threads axe check on the remark window passed in CI. |
+| D2 no F9 e2e | **closed** | The new F9 test covers request, then a refused blank decline (field error and `aria-invalid`, and the row stays `requested`), then a decline with a reason. The reason shows on both sides. axe runs on /handoffs/new, /handoffs and /handoffs/[id]. It passed in CI. |
+| D3 "Make a task" offered to roles that are always refused | **closed** | `NO_TASK_ROLES` covers founder, hr, talent, finance and portal_admin. The Founder still gets "Record a decision". There is a unit test. |
+| D4 decline without a reason | **closed** | See "decline_reason end to end" below. |
+| D5 hints and errors not linked to their control | **closed** | `Field` clones its control with `aria-describedby` (hint, then error) and `aria-invalid`. `BlockerForms.test.tsx` covers it. The F9 e2e checks `aria-invalid` on the reason field. |
+| D6 CRLF titles, and trim mismatch | **closed** | SQL titles drop `\r`. The builder test has a CRLF case. `blockerState` trims spaces only, like the rule: my A6 and A7 show the rule flags a spaces-only next action but not a newline-only one, and the page does the same. |
+| D7 the 200 cap | **closed** | The state filters run in the query before `.limit(200)`, and each list shows a notice when it hits the cap. `loadDecisionRemarkKeys` is ordered newest first. |
+| Security M-1 (counted here as a note) | **closed** | R1a: the round 1 P9 case (BH files the TL remark for a never-signed-in sales executive) is now refused with 42501. See the security section. |
+
+### M-1 stand-in logins: probes
+
+- **R1:** the refusal is caught by the caller's handler. Afterwards no `people.auth_user_id` has changed (0), and no task was filed.
+- **R2:** a successful promotion, run inside a client savepoint that is then released. Afterwards:
+  - no login has changed (0);
+  - there are 0 new `audit_log` rows on people and 0 new notifications;
+  - the caller's claims are restored;
+  - the system line's author is the caller.
+- **R3:** a decision is raised while the Business Head has never signed in. It succeeds and changes no login.
+- **R4:** what happens when something inside the block fails:
+  - another error (22012) comes out unchanged;
+  - a P0001 with other text is re-raised;
+  - the block's own sentinel text raised from inside gives XX000 "the readers could not be worked out", not a silent pass;
+  - no login is left changed in any of these.
+- **R5:** an exited person without a login gets no stand-in; such a person cannot sign in. A person whose `exit_on` is in the future still counts.
+- **Concurrency:**
+  - Session A promotes, then sleeps 8 s with its transaction still open.
+  - Session B, with `lock_timeout = 2s`, sees 0 committed logins.
+  - B then updates a never-signed-in person's row without waiting.
+  - So the row locks from the aborted block are released when the block ends, not when A commits.
+
+### decline_reason end to end
+
+- **No reason or a blank one:**
+  - A decline with no reason gives 23514 (builder test and CI e2e).
+  - Blank reasons (`' \r\n '`, or a tab alone, D4) also give 23514.
+  - The form refuses a blank reason before it is sent.
+- **Who can decline:** the requesting TL cannot decline its own request (D1, RLS 42501).
+- **Frozen:**
+  - Writing a reason while the handoff is still `requested` gives 42501 (D2).
+  - Accepting with a reason gives 42501 (D3).
+  - Clearing the reason after a decline gives 42501 (D7), and so does rewriting it (builder test).
+  - Re-opening a declined handoff is refused by guard_handoffs (D8).
+- **Refused on insert:** a signed-in insert with a reason gives 42501 (builder test). An owner-path insert of a `declined` row with no reason is refused by the CHECK, which holds for every writer.
+- **Shown on the detail page:** "Declined because" shows on both sides in the CI e2e.
+- **Not leaked:** the column is read only through `handoffs` row RLS.
+  - The requester (TL 09) and employee 10 in the requesting department read it (D9, D13).
+  - The sales executive, HR and the Portal Admin read nothing (D10 to D12).
+  - No view reads `handoffs`, and `handoffs` is in no publication.
+  - The `handoff_not_accepted` alert body is built from names and dates only.
+  - anon has no SELECT on the column.
+- **Note (Low, no fix needed):** a reason made only of a no-break space (U+00A0) passes the CHECK (D5). The web form trims Unicode spaces, so only a direct API call could store one.
+
+### P1-T13 composition (blocker_unowned, AlertBadge)
+
+- **A1 to A3:** an employee's blocker with no owner, no next action and no review date, 2 days old, is hit by `alerts.rule_blocker_unowned`. `alerts.run()` raised it.
+- **A4:** the TL's `alert_badges_for` returns `blocker 1 medium`.
+- **A5:** HR gets nothing.
+- **The pages:**
+  - `loadRecordAlerts('blocker' | 'handoff' | 'decision')` calls the same RPC, so the badge is the engine's (G-16).
+  - The page's "missing" words use the rule's three fields and its spaces-only trim.
+  - The page shows "missing" at once, while the alert waits the rule's 24 hours. That is expected: the page names a state, and the alert is the engine's.
+
+### Mutants (4, on kdb-t16rc; control 53/53)
+
+| Mutant | Builder's file | My QA file |
+|---|---|---|
+| X1: promote_close skips its forced rollback (`raise … 'undo the stand-in logins'` becomes `null`) | **survived, 53/53** | killed: #3, #4, #6 |
+| X2: a declined handoff's reason can be rewritten | killed #52 | |
+| X3: an insert may carry a reason | killed #53 | |
+| X4: the CHECK trims spaces only | killed #50, #51 | |
+
+**X1 shows a gap in the builder's tests.** With the mutant applied, a successful promotion commits a random
+`auth_user_id` for every never-signed-in person: 6 people in my probe, with 6 audit rows. The builder's
+M-1 tests check only after a refusal, and the refusal rolls everything back anyway, so they cannot see
+this. QA may write tests, so I closed the gap myself instead of failing the round:
+`supabase/tests/triggers/qa_p1t16_r2_probes.test.sql` (10 tests) checks that no login changes and no
+people audit row appears after a task, after a decision, after a refusal, and after errors inside the
+block. It also pins the XX000 case. **The coordinator should commit this file with the round.**
+
+PASS

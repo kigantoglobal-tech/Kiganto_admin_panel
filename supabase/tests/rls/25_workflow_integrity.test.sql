@@ -25,7 +25,7 @@
 -- legitimate flows and the cases marked "unchanged" pass on both. The rules chosen where the docs are
 -- silent are in the migration's header.
 begin;
-select plan(153);
+select plan(159);
 
 -- ---- sign-in (the harness of 24_security_r2) -----------------------------------------------------------
 -- Each seeded person is linked to a fictional auth user id equal to their person id. pg_temp.run_as(person,
@@ -348,6 +348,20 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ update public.performance_reviews set due_on = '2027-01-31' where id = '25e30000-0000-4000-8000-000000000002' $q$),
   '42501', 'R2-M2: nor its due date');
+-- Round 3 (QA D-1): completed_at alone, so the due_on and KPI snapshot freezes cannot be what refuses it.
+-- Control: the same statement on the draft P1 is allowed, for HR and for the stored reviewer (TL).
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
+    $q$ update public.performance_reviews set completed_at = now() - interval '90 days' where id = '25e30000-0000-4000-8000-000000000002' $q$),
+  '42501', 'R2-M2 (QA D-1): HR cannot change only the completion time of the submitted P2');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.performance_reviews set completed_at = now() - interval '90 days' where id = '25e30000-0000-4000-8000-000000000002' $q$),
+  '42501', 'R2-M2 (QA D-1): nor does the stored reviewer (TL)');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
+    $q$ update public.performance_reviews set completed_at = now() - interval '90 days' where id = '25e30000-0000-4000-8000-000000000001' $q$),
+  '1', 'R2-M2 (QA D-1) control: on the draft P1 HR may change the completion time');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.performance_reviews set completed_at = now() - interval '90 days' where id = '25e30000-0000-4000-8000-000000000001' $q$),
+  '1', 'R2-M2 (QA D-1) control: and so may its stored reviewer (TL)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'acknowledged' where id = '25e30000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 42501 1 42501 0 0 0'),
   'R2-M2: P2 is acknowledged only by the Employee; not by its reviewer or HR');
@@ -666,6 +680,22 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
     $q$ update public.tasks set status = 'draft' where id = '25e10000-0000-4000-8000-000000000009' $q$),
   '42501', 'L-3 (M1-13): the assignee does not set its task back to draft');
+-- Round 3 (QA D-2): the assignee moves draft -> assigned only on a task it filed for itself.
+--   T13 the Employee's draft in social media, filed by the TL (reviewer TL);
+--   T14 the Employee's draft in social media, filed by the Employee itself (reviewer TL).
+insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at, status)
+select v.id::uuid, v.k, v.k, d.id, d.unit_id, v.ab::uuid, 'a0000000-0000-4000-8000-000000000010', 'a0000000-0000-4000-8000-000000000009',
+       now() + interval '3 days', 'draft'
+from (values
+  ('25e10000-0000-4000-8000-000000000013', 'W25-T13', 'a0000000-0000-4000-8000-000000000009'),
+  ('25e10000-0000-4000-8000-000000000014', 'W25-T14', 'a0000000-0000-4000-8000-000000000010')
+) v(id, k, ab) join public.departments d on d.code = 'social_media';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set status = 'assigned' where id = '25e10000-0000-4000-8000-000000000013' $q$),
+  '42501', 'L-3 (QA D-2): the Employee does not move the TL''s draft T13 to assigned');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set status = 'assigned' where id = '25e10000-0000-4000-8000-000000000014' $q$),
+  '1', 'L-3 (QA D-2) control: the Employee moves its own draft T14 to assigned');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
     $q$ update public.tasks set status = 'under_review' where id = '25e10000-0000-4000-8000-000000000002' $q$),
   '42501', 'L-3: nor start the review of its own submitted T2');

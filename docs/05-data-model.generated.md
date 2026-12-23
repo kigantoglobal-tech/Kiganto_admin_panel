@@ -74,7 +74,7 @@
 | `participant_role` | raiser, assignee, mentioned, watcher |  |
 | `notif_priority` | low, normal, high, critical |  |
 | `alert_state` | open, acknowledged, snoozed, resolved, auto_resolved |  |
-| `access_status` | pending, approved, declined, expired, revoked |  |
+| `access_status` | pending, approved, declined, expired, revoked, withdrawn |  |
 | `scope_type` | unit, department, brand, project |  |
 | `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend |  |
 | `run_status` | running, ok, partial, failed |  |
@@ -227,6 +227,7 @@ Extra reach beyond a role's default, e.g. the Operations Head's units or an empl
 | `reason` | text |  | Portal Admin (IT), Team Lead (department head) | Why |
 | `expires_at` | timestamptz |  | Portal Admin (IT), Team Lead (department head) | Optional end |
 | `granted_by` | uuid | → `people` | System (computed or set automatically) | Approver |
+| `request_id` | uuid | → `access_requests` | System (computed or set automatically) | The approved access request it came from, if any (F17) |
 
 ### delegations
 
@@ -2160,6 +2161,7 @@ One row per person per event. The in-app inbox, bell and toasts read this; email
 | `push_sent_at` | timestamptz |  | System (computed or set automatically) | Web push sent |
 | `email_sent_at` | timestamptz |  | System (computed or set automatically) | Email sent |
 | `whatsapp_sent_at` | timestamptz |  | System (computed or set automatically) | WhatsApp sent |
+| `on_behalf_of` | uuid | → `people` | System (computed or set automatically) | The person away, when a delegate gets it in their place (F17) |
 
 ### notification_preferences
 
@@ -2244,6 +2246,7 @@ One row per alert episode. Raised by rules, never by people; clears itself when 
 | `brand_id` | uuid | → `brands` | System (computed or set automatically) | For visibility |
 | `department_id` | uuid | → `departments` | System (computed or set automatically) | For visibility |
 | `owner_id` | uuid | required, → `people` | System (computed or set automatically) | First responsible person |
+| `rule_owner_id` | uuid | → `people` | System (computed or set automatically) | The owner the rule names; escalation targets follow it even after a hand-over |
 | `severity` | enum severity | required | System (computed or set automatically) | Current severity |
 | `title` | text | required | System (computed or set automatically) | e.g. Urban Threads |
 | `detail` | text | required | System (computed or set automatically) | e.g. Over daily cap: 1.09L spent of 1L |
@@ -2252,10 +2255,11 @@ One row per alert episode. Raised by rules, never by people; clears itself when 
 | `state` | enum alert_state | required, default `'open'` | System (computed or set automatically), Employee | Lifecycle |
 | `first_seen_at` | timestamptz | required, default `now()` | System (computed or set automatically) | Raised |
 | `last_seen_at` | timestamptz | required, default `now()` | System (computed or set automatically) | Still true at |
-| `acknowledged_by` | uuid | → `people` | Employee | I'm on it |
+| `acknowledged_by` | uuid | → `people` | System (computed or set automatically) | I'm on it (set by the database from the caller) |
 | `acknowledged_at` | timestamptz |  | System (computed or set automatically) | When |
 | `ack_note` | text |  | Employee | What they are doing |
 | `snoozed_until` | timestamptz |  | Employee | Snooze (high and critical: max 24 hours) |
+| `snooze_seconds` | int | required, default `0` | System (computed or set automatically) | Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise) |
 | `escalation_level` | int | default `0` | System (computed or set automatically) | 0 owner, 1 manager, 2 head, 3 Business Head and Founder |
 | `escalated_at` | timestamptz |  | System (computed or set automatically) | Last escalation |
 | `resolved_at` | timestamptz |  | System (computed or set automatically) | Cleared |
@@ -2296,6 +2300,7 @@ Employee asks for a brand or project; the Team Lead decides.
 | `decider_id` | uuid | → `people` | System (computed or set automatically) | Who decided |
 | `decided_at` | timestamptz |  | System (computed or set automatically) | When |
 | `decision_note` | text |  | Team Lead (department head) | Note |
+| `grant_until` | timestamptz |  | Team Lead (department head) | When the access ends if approved: 30 days by default, at most 90 (F17) |
 
 ## Platform
 

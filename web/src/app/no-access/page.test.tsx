@@ -11,14 +11,25 @@ vi.mock("@/lib/auth/me", async (importOriginal) => ({
   getMe: () => getMe(),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/components/access/RequestAccessPanel", () => ({
+  RequestAccessPanel: (props: { scopeType: string; reference: string }) => (
+    <p>
+      Request panel for {props.scopeType} {props.reference}
+    </p>
+  ),
+}));
+
+type Query = Record<string, string | string[] | undefined>;
 
 /** The page is <main><Suspense><NoAccessPanel/></Suspense></main>: run the panel. */
-async function panel(): Promise<ReactElement> {
-  const main = NoAccessPage() as ReactElement<{
+async function panel(query: Query = {}): Promise<ReactElement> {
+  const main = NoAccessPage({
+    searchParams: Promise.resolve(query),
+  }) as ReactElement<{
     children: ReactElement<{ children: ReactElement }>;
   }>;
   const inner = main.props.children.props.children;
-  return (inner.type as () => Promise<ReactElement>)();
+  return (inner.type as (props: unknown) => Promise<ReactElement>)(inner.props);
 }
 
 beforeEach(() => {
@@ -68,5 +79,42 @@ describe("/no-access", () => {
     expect(screen.getByRole("alert")).toHaveTextContent(
       "could not load your account",
     );
+  });
+
+  it("offers Request access for the brand or project in the link (F17)", async () => {
+    getMe.mockResolvedValue(meFor("employee", "social_media"));
+    render(await panel({ brand: "sample-skincare" }));
+    expect(
+      screen.getByText("Request panel for brand sample-skincare"),
+    ).toBeInTheDocument();
+    cleanup();
+    render(await panel({ project: "PRJ-T17" }));
+    expect(
+      screen.getByText("Request panel for project PRJ-T17"),
+    ).toBeInTheDocument();
+  });
+
+  it("ignores a malformed or doubled reference and shows the plain panel", async () => {
+    getMe.mockResolvedValue(meFor("employee", "social_media"));
+    for (const query of [
+      { brand: "../x" },
+      { brand: ["a", "b"] },
+      { brand: "" },
+    ]) {
+      render(await panel(query));
+      expect(
+        screen.getByRole("heading", {
+          level: 1,
+          name: "You do not have access to that page",
+        }),
+      ).toBeInTheDocument();
+      cleanup();
+    }
+  });
+
+  it("never offers Request access to a session without a person", async () => {
+    getMe.mockResolvedValue(null);
+    render(await panel({ brand: "sample-skincare" }));
+    expect(screen.queryByText(/Request panel/)).toBeNull();
   });
 });

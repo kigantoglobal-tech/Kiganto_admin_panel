@@ -691,7 +691,8 @@
     "approved",
     "declined",
     "expired",
-    "revoked"
+    "revoked",
+    "withdrawn"
    ],
    "note": ""
   },
@@ -2128,6 +2129,20 @@
       "sys"
      ],
      "desc": "Approver",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "request_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "access_requests",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The approved access request it came from, if any (F17)",
      "imp": false,
      "pii": false
     },
@@ -24126,6 +24141,20 @@
      "pii": false
     },
     {
+     "name": "on_behalf_of",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The person away, when a delegate gets it in their place (F17)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -24830,6 +24859,20 @@
      "pii": false
     },
     {
+     "name": "rule_owner_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The owner the rule names; escalation targets follow it even after a hand-over",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "severity",
      "type": "enum:severity",
      "sql": "severity",
@@ -24964,9 +25007,9 @@
      "fk": "people",
      "default": null,
      "by": [
-      "emp"
+      "sys"
      ],
-     "desc": "I'm on it",
+     "desc": "I'm on it (set by the database from the caller)",
      "imp": false,
      "pii": false
     },
@@ -25009,6 +25052,22 @@
       "emp"
      ],
      "desc": "Snooze (high and critical: max 24 hours)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "snooze_seconds",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise)",
      "imp": false,
      "pii": false
     },
@@ -25474,6 +25533,20 @@
       "tl"
      ],
      "desc": "Note",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "grant_until",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "When the access ends if approved: 30 days by default, at most 90 (F17)",
      "imp": false,
      "pii": false
     },

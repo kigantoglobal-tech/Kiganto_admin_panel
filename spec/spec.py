@@ -126,7 +126,7 @@ E("message_kind", "message system")
 E("participant_role", "raiser assignee mentioned watcher")
 E("notif_priority", "low normal high critical")
 E("alert_state", "open acknowledged snoozed resolved auto_resolved")
-E("access_status", "pending approved declined expired revoked")
+E("access_status", "pending approved declined expired revoked withdrawn")
 E("scope_type", "unit department brand project")
 E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend")
 E("run_status", "running ok partial failed")
@@ -226,6 +226,7 @@ scope_id: uuid req @admin/tl/sys -- Id of the unit, department, brand or project
 reason: text @admin/tl -- Why
 expires_at: timestamptz @admin/tl -- Optional end
 granted_by: uuid fk:people @sys -- Approver
+request_id: uuid fk:access_requests @sys -- The approved access request it came from, if any (F17)
 """, when="On an approved access request or a remit change", rls="Person reads own. Founder, Business Head, Portal Admin read all. Writes through approved access requests only.")
 
 T("delegations", "Organisation", "Cover while someone is away: approvals, remark replies and alerts route to the delegate.", """
@@ -1421,6 +1422,7 @@ snoozed_until: timestamptz @emp -- Snoozed
 push_sent_at: timestamptz @sys -- Web push sent
 email_sent_at: timestamptz @sys -- Email sent
 whatsapp_sent_at: timestamptz @sys -- WhatsApp sent
+on_behalf_of: uuid fk:people @sys -- The person away, when a delegate gets it in their place (F17)
 """, when="Automatic", rls="Recipient only.")
 
 T("notification_preferences", "Collaboration", "Per person and kind: which channels. Critical items cannot be switched off.", """
@@ -1468,6 +1470,7 @@ record_id: uuid @sys -- Record id
 brand_id: uuid fk:brands @sys -- For visibility
 department_id: uuid fk:departments @sys -- For visibility
 owner_id: uuid req fk:people @sys -- First responsible person
+rule_owner_id: uuid fk:people @sys -- The owner the rule names; escalation targets follow it even after a hand-over
 severity: enum:severity req @sys -- Current severity
 title: text req @sys -- e.g. Urban Threads
 detail: text req @sys -- e.g. Over daily cap: 1.09L spent of 1L
@@ -1476,10 +1479,11 @@ link_query: text @sys -- Opens the record panel
 state: enum:alert_state req def:'open' @sys/emp -- Lifecycle
 first_seen_at: timestamptz req def:now() @sys -- Raised
 last_seen_at: timestamptz req def:now() @sys -- Still true at
-acknowledged_by: uuid fk:people @emp -- I'm on it
+acknowledged_by: uuid fk:people @sys -- I'm on it (set by the database from the caller)
 acknowledged_at: timestamptz @sys -- When
 ack_note: text @emp -- What they are doing
 snoozed_until: timestamptz @emp -- Snooze (high and critical: max 24 hours)
+snooze_seconds: int req def:0 @sys -- Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise)
 escalation_level: int def:0 @sys -- 0 owner, 1 manager, 2 head, 3 Business Head and Founder
 escalated_at: timestamptz @sys -- Last escalation
 resolved_at: timestamptz @sys -- Cleared
@@ -1505,6 +1509,7 @@ status: enum:access_status def:'pending' @tl/founder/bh -- Decision
 decider_id: uuid fk:people @sys -- Who decided
 decided_at: timestamptz @sys -- When
 decision_note: text @tl -- Note
+grant_until: timestamptz @tl -- When the access ends if approved: 30 days by default, at most 90 (F17)
 """, when="As requested", rls="Requester, their Team Lead and delegates, Founder, Business Head, Portal Admin.")
 
 # ---------------- Platform ----------------
@@ -1837,6 +1842,7 @@ NOTIFS = [
     ("remark_overdue",      "high",    1, "now",       0, 0, "A remark is past its reply-by time"),
     ("alert_raised",        "by_severity",1,"by_severity",1, 0, "A rule raised an alert you own"),
     ("alert_escalated",     "high",    1, "now",       1, 0, "An alert was escalated to you"),
+    ("alert_auto_resolved", "normal",  1, "if_unread", 0, 1, "A high or critical alert you own cleared itself"),
     ("task_assigned",       "normal",  1, "if_unread", 0, 1, "A task was assigned to you"),
     ("task_due_soon",       "normal",  1, "none",      0, 1, "A task is due in 24 hours"),
     ("task_submitted",      "normal",  1, "if_unread", 0, 1, "Work is waiting for your review"),

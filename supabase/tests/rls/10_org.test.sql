@@ -216,11 +216,11 @@ select is(pg_temp.matrix($q$ update public.access_grants set reason = 'T03' $q$)
 select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on)
                              values ('a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000012',
                                      current_date, current_date + 1) returning id $q$),
-  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 1 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
-  'delegations insert (from the Team Lead): the Team Lead, Founder, Business Head; not their line, not HR (round 3, M-R2-1)');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 1 | emp 42501 | hr 1 | talent 42501 | fin 42501 | admin 42501',
+  'delegations insert (from the Team Lead): the Team Lead, Founder, Business Head, and HR again (P1-T17: docs/02 F17, spec filled-by); not their line (round 3, M-R2-1)');
 select is(pg_temp.matrix($q$ update public.delegations set ends_on = ends_on + 1 where id = '7e000000-0000-4000-8000-000000000004' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'delegations update: the delegator, Founder, Business Head; not the delegate, the line or HR (round 3, M-R2-1)');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
+  'delegations update: the delegator, Founder, Business Head, and HR again (P1-T17); not the delegate or the line (round 3, M-R2-1)');
 select is(pg_temp.matrix($q$ insert into public.allowed_email_domains (domain) values ('t03.example.test') returning id $q$),
   'founder 1 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 1',
   'allowed_email_domains insert: Portal Admin and Founder');
@@ -328,17 +328,17 @@ select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_
 select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
                              values ('a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000014',
                                      current_date - 1, current_date + 30, '{approvals}') returning id $q$),
-  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 1 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
-  'H2 (security H3c): the Team Lead may delegate to the Portal Admin; the Portal Admin and the line may not write it');
+  'founder 1 | bh 1 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 1 | emp 42501 | hr 1 | talent 42501 | fin 42501 | admin 42501',
+  'H2 (security H3c): the Team Lead may delegate to the Portal Admin, and HR may set it up (P1-T17); the Portal Admin and the line may not write it');
 select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on)
                              values (public.current_person_id(), 'a0000000-0000-4000-8000-000000000010',
                                      current_date, current_date + 1) returning id $q$),
-  'founder 1 | bh 1 | dmh 1 | oh 1 | hos 1 | exec 1 | ops 1 | am 1 | tl 1 | emp 42501 | hr 42501 | talent 1 | fin 1 | admin 42501',
-  'H2: your own delegation to the Employee: everyone but HR and the Portal Admin (and the Employee, who would name themselves)');
+  'founder 1 | bh 1 | dmh 1 | oh 1 | hos 1 | exec 1 | ops 1 | am 1 | tl 1 | emp 42501 | hr 1 | talent 1 | fin 1 | admin 42501',
+  'H2: your own delegation to the Employee: everyone but the Portal Admin (HR again since P1-T17; the Employee would name themselves)');
 select is(pg_temp.matrix($q$ update public.delegations set to_person_id = public.current_person_id()
                              where id = '7e000000-0000-4000-8000-000000000004' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'H2: re-pointing a delegation to yourself: Founder and Business Head only');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'H2: re-pointing a delegation to yourself: Founder and Business Head only (HR, who may write it since P1-T17, is refused naming themself)');
 
 -- ---- M2: the people guard (HR writes people; roles with reach need the Founder or Business Head) --------
 select is(pg_temp.matrix($q$ update public.people set role = 'sales_head' where id = 'a0000000-0000-4000-8000-000000000014' $q$),

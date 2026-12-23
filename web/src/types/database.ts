@@ -25,14 +25,14 @@ export type Database = {
           Tables: {
             "access_grants": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"expires_at": string | null,"granted_by": string | null,"id": string,"person_id": string,"reason": string | null,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"updated_at": string,"updated_by": string | null
+                    "created_at": string,"created_by": string | null,"expires_at": string | null,"granted_by": string | null,"id": string,"person_id": string,"reason": string | null,"request_id": string | null,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"granted_by"?: string | null,"id"?: string,"person_id": string,"reason"?: string | null,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"granted_by"?: string | null,"id"?: string,"person_id": string,"reason"?: string | null,"request_id"?: string | null,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"granted_by"?: string | null,"id"?: string,"person_id"?: string,"reason"?: string | null,"scope_id"?: string,"scope_type"?: Database["public"]['Enums']["scope_type"],"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"expires_at"?: string | null,"granted_by"?: string | null,"id"?: string,"person_id"?: string,"reason"?: string | null,"request_id"?: string | null,"scope_id"?: string,"scope_type"?: Database["public"]['Enums']["scope_type"],"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -54,6 +54,12 @@ isOneToOne: false
       referencedRelation: "people"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "access_grants_request_id_fkey"
+      columns: ["request_id"]
+isOneToOne: false
+      referencedRelation: "access_requests"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "access_grants_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -63,14 +69,14 @@ isOneToOne: false
                   ]
                 },"access_requests": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"decided_at": string | null,"decider_id": string | null,"decision_note": string | null,"id": string,"person_id": string,"reason": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"status": Database["public"]['Enums']["access_status"] | null,"updated_at": string,"updated_by": string | null
+                    "created_at": string,"created_by": string | null,"decided_at": string | null,"decider_id": string | null,"decision_note": string | null,"grant_until": string | null,"id": string,"person_id": string,"reason": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"status": Database["public"]['Enums']["access_status"] | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decider_id"?: string | null,"decision_note"?: string | null,"id"?: string,"person_id": string,"reason": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"status"?: Database["public"]['Enums']["access_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decider_id"?: string | null,"decision_note"?: string | null,"grant_until"?: string | null,"id"?: string,"person_id": string,"reason": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"],"status"?: Database["public"]['Enums']["access_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decider_id"?: string | null,"decision_note"?: string | null,"id"?: string,"person_id"?: string,"reason"?: string,"scope_id"?: string,"scope_type"?: Database["public"]['Enums']["scope_type"],"status"?: Database["public"]['Enums']["access_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"decided_at"?: string | null,"decider_id"?: string | null,"decision_note"?: string | null,"grant_until"?: string | null,"id"?: string,"person_id"?: string,"reason"?: string,"scope_id"?: string,"scope_type"?: Database["public"]['Enums']["scope_type"],"status"?: Database["public"]['Enums']["access_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -351,14 +357,14 @@ isOneToOne: false
                   ]
                 },"alerts": {
                   Row: {
-                    "ack_note": string | null,"acknowledged_at": string | null,"acknowledged_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"dedupe_key": string,"department_id": string | null,"detail": string,"escalated_at": string | null,"escalation_level": number | null,"first_seen_at": string,"id": string,"last_seen_at": string,"link_path": string,"link_query": string | null,"owner_id": string,"record_id": string | null,"record_type": string,"resolution_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"rule_code": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until": string | null,"state": Database["public"]['Enums']["alert_state"],"task_id": string | null,"title": string,"updated_at": string,"updated_by": string | null
+                    "ack_note": string | null,"acknowledged_at": string | null,"acknowledged_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"dedupe_key": string,"department_id": string | null,"detail": string,"escalated_at": string | null,"escalation_level": number | null,"first_seen_at": string,"id": string,"last_seen_at": string,"link_path": string,"link_query": string | null,"owner_id": string,"record_id": string | null,"record_type": string,"resolution_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"rule_code": string,"rule_owner_id": string | null,"severity": Database["public"]['Enums']["severity"],"snooze_seconds": number,"snoozed_until": string | null,"state": Database["public"]['Enums']["alert_state"],"task_id": string | null,"title": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key": string,"department_id"?: string | null,"detail": string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path": string,"link_query"?: string | null,"owner_id": string,"record_id"?: string | null,"record_type": string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key": string,"department_id"?: string | null,"detail": string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path": string,"link_query"?: string | null,"owner_id": string,"record_id"?: string | null,"record_type": string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code": string,"rule_owner_id"?: string | null,"severity": Database["public"]['Enums']["severity"],"snooze_seconds"?: number,"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key"?: string,"department_id"?: string | null,"detail"?: string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path"?: string,"link_query"?: string | null,"owner_id"?: string,"record_id"?: string | null,"record_type"?: string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code"?: string,"severity"?: Database["public"]['Enums']["severity"],"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key"?: string,"department_id"?: string | null,"detail"?: string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path"?: string,"link_query"?: string | null,"owner_id"?: string,"record_id"?: string | null,"record_type"?: string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code"?: string,"rule_owner_id"?: string | null,"severity"?: Database["public"]['Enums']["severity"],"snooze_seconds"?: number,"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -403,6 +409,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "alert_rules"
       referencedColumns: ["code"]
+    },{
+      foreignKeyName: "alerts_rule_owner_id_fkey"
+      columns: ["rule_owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "alerts_task_id_fkey"
       columns: ["task_id"]
@@ -2405,14 +2417,14 @@ isOneToOne: false
                   ]
                 },"notifications": {
                   Row: {
-                    "actor_id": string | null,"alert_id": string | null,"body": string | null,"created_at": string,"created_by": string | null,"done_at": string | null,"email_sent_at": string | null,"group_key": string | null,"id": string,"kind": string,"link_path": string,"link_query": string | null,"priority": Database["public"]['Enums']["notif_priority"] | null,"push_sent_at": string | null,"read_at": string | null,"reason": string,"recipient_id": string,"record_id": string | null,"record_type": string | null,"seen_at": string | null,"snoozed_until": string | null,"thread_id": string | null,"title": string,"updated_at": string,"updated_by": string | null,"whatsapp_sent_at": string | null
+                    "actor_id": string | null,"alert_id": string | null,"body": string | null,"created_at": string,"created_by": string | null,"done_at": string | null,"email_sent_at": string | null,"group_key": string | null,"id": string,"kind": string,"link_path": string,"link_query": string | null,"on_behalf_of": string | null,"priority": Database["public"]['Enums']["notif_priority"] | null,"push_sent_at": string | null,"read_at": string | null,"reason": string,"recipient_id": string,"record_id": string | null,"record_type": string | null,"seen_at": string | null,"snoozed_until": string | null,"thread_id": string | null,"title": string,"updated_at": string,"updated_by": string | null,"whatsapp_sent_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actor_id"?: string | null,"alert_id"?: string | null,"body"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"email_sent_at"?: string | null,"group_key"?: string | null,"id"?: string,"kind": string,"link_path": string,"link_query"?: string | null,"priority"?: Database["public"]['Enums']["notif_priority"] | null,"push_sent_at"?: string | null,"read_at"?: string | null,"reason": string,"recipient_id": string,"record_id"?: string | null,"record_type"?: string | null,"seen_at"?: string | null,"snoozed_until"?: string | null,"thread_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_sent_at"?: string | null
+                    "actor_id"?: string | null,"alert_id"?: string | null,"body"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"email_sent_at"?: string | null,"group_key"?: string | null,"id"?: string,"kind": string,"link_path": string,"link_query"?: string | null,"on_behalf_of"?: string | null,"priority"?: Database["public"]['Enums']["notif_priority"] | null,"push_sent_at"?: string | null,"read_at"?: string | null,"reason": string,"recipient_id": string,"record_id"?: string | null,"record_type"?: string | null,"seen_at"?: string | null,"snoozed_until"?: string | null,"thread_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_sent_at"?: string | null
                   }
                   Update: {
-                    "actor_id"?: string | null,"alert_id"?: string | null,"body"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"email_sent_at"?: string | null,"group_key"?: string | null,"id"?: string,"kind"?: string,"link_path"?: string,"link_query"?: string | null,"priority"?: Database["public"]['Enums']["notif_priority"] | null,"push_sent_at"?: string | null,"read_at"?: string | null,"reason"?: string,"recipient_id"?: string,"record_id"?: string | null,"record_type"?: string | null,"seen_at"?: string | null,"snoozed_until"?: string | null,"thread_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_sent_at"?: string | null
+                    "actor_id"?: string | null,"alert_id"?: string | null,"body"?: string | null,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"email_sent_at"?: string | null,"group_key"?: string | null,"id"?: string,"kind"?: string,"link_path"?: string,"link_query"?: string | null,"on_behalf_of"?: string | null,"priority"?: Database["public"]['Enums']["notif_priority"] | null,"push_sent_at"?: string | null,"read_at"?: string | null,"reason"?: string,"recipient_id"?: string,"record_id"?: string | null,"record_type"?: string | null,"seen_at"?: string | null,"snoozed_until"?: string | null,"thread_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_sent_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -2430,6 +2442,12 @@ isOneToOne: false
     },{
       foreignKeyName: "notifications_created_by_fkey"
       columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "notifications_on_behalf_of_fkey"
+      columns: ["on_behalf_of"]
 isOneToOne: false
       referencedRelation: "people"
       referencedColumns: ["id"]
@@ -4889,7 +4907,71 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "can_approve_campaign_creator":
+            "access_requests_overview":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "approver_name": string,"can_decide": boolean,"can_revoke": boolean,"created_at": string,"decided_at": string,"decider_name": string,"decision_note": string,"grant_ends_at": string,"grant_id": string,"grant_until": string,"id": string,"mine": boolean,"on_behalf_of_name": string,"person_id": string,"person_name": string,"reason": string,"routed_to_me": boolean,"scope_id": string,"scope_label": string,"scope_path": string,"scope_type": Database["public"]['Enums']["scope_type"],"shown_status": string,"status": Database["public"]['Enums']["access_status"]
+            }[]
+                           },
+"access_scope_exists":
+{ Args: { "p_scope_id": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: boolean
+                           },
+"access_target":
+{ Args: { "p_ref": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: {
+              "approver_name": string,"grant_ends_at": string,"has_access": boolean,"label": string,"open_requests": number,"pending_request_id": string,"pending_since": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"]
+            }[]
+                           },
+"alert_act":
+{ Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_until"?: string }; Returns: {
+              "ack_note": string | null,
+"acknowledged_at": string | null,
+"acknowledged_by": string | null,
+"brand_id": string | null,
+"created_at": string,
+"created_by": string | null,
+"dedupe_key": string,
+"department_id": string | null,
+"detail": string,
+"escalated_at": string | null,
+"escalation_level": number | null,
+"first_seen_at": string,
+"id": string,
+"last_seen_at": string,
+"link_path": string,
+"link_query": string | null,
+"owner_id": string,
+"record_id": string | null,
+"record_type": string,
+"resolution_note": string | null,
+"resolved_at": string | null,
+"resolved_by": string | null,
+"rule_code": string,
+"rule_owner_id": string | null,
+"severity": Database["public"]['Enums']["severity"],
+"snooze_seconds": number,
+"snoozed_until": string | null,
+"state": Database["public"]['Enums']["alert_state"],
+"task_id": string | null,
+"title": string,
+"updated_at": string,
+"updated_by": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "alerts"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"alert_badges_for":
+{ Args: { "p_keys": Json }; Returns: {
+              "newest_alert_id": string,"open_count": number,"record_id": string,"record_type": string,"top_severity": Database["public"]['Enums']["severity"]
+            }[]
+                           },
+"alert_rules_overview":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_edit": boolean,"code": string,"editable_columns": (string)[],"enabled": boolean,"escalation": Json,"escalation_in_force": Json,"manual_resolve": boolean,"name": string,"param_defaults": Json,"params": Json,"run_bucket": string,"runs": boolean,"schedule": string,"severity": Database["public"]['Enums']["severity"]
+            }[]
+                           },
+"can_approve_campaign_creator":
 { Args: { "p_campaign_id": string }; Returns: boolean
                            },
 "can_attach_to_thread":
@@ -5038,6 +5120,9 @@ isOneToOne: false
                            },
 "can_see_alert_for":
 { Args: { "p_owner_id": string,"p_rule_code": string }; Returns: boolean
+                           },
+"can_see_alert_reached":
+{ Args: { "p_department_id": string,"p_level": number,"p_owner_id": string,"p_rule_code": string }; Returns: boolean
                            },
 "can_see_audit_row":
 { Args: { "p_table_name": string }; Returns: boolean
@@ -5234,8 +5319,34 @@ isOneToOne: false
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"decide_access_request":
+{ Args: { "p_approve": boolean,"p_note"?: string,"p_request_id": string,"p_until"?: string }; Returns: {
+              "created_at": string,
+"created_by": string | null,
+"decided_at": string | null,
+"decider_id": string | null,
+"decision_note": string | null,
+"grant_until": string | null,
+"id": string,
+"person_id": string,
+"reason": string,
+"scope_id": string,
+"scope_type": Database["public"]['Enums']["scope_type"],
+"status": Database["public"]['Enums']["access_status"] | null,
+"updated_at": string,
+"updated_by": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "access_requests"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
 "delegated_to_me":
 { Args: { "p_person_id": string,"p_what"?: string }; Returns: boolean
+                           },
+"end_delegation":
+{ Args: { "p_delegation_id": string }; Returns: undefined
                            },
 "import_rows":
 { Args: { "p_apply"?: boolean,"p_headers": (string)[],"p_import_id": string,"p_rows": Json }; Returns: Json
@@ -5272,6 +5383,12 @@ isOneToOne: false
                            },
 "my_unit_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"request_access":
+{ Args: { "p_reason": string,"p_scope_id": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: string
+                           },
+"revoke_access_grant":
+{ Args: { "p_grant_id": string,"p_note"?: string }; Returns: undefined
                            },
 "revoke_exited_sessions":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -5310,10 +5427,13 @@ isOneToOne: false
 { Args: { "p_thread_id": string }; Returns: {
               "can_cancel": boolean,"can_mark_done": boolean,"can_reassign": boolean,"can_reopen": boolean,"can_reply": boolean,"can_resolve": boolean,"can_watch": boolean,"is_assignee": boolean,"is_participant": boolean,"is_raiser": boolean
             }[]
+                           },
+"withdraw_access_request":
+{ Args: { "p_request_id": string }; Returns: undefined
                            }
           }
           Enums: {
-            "access_status": "pending"|"approved"|"declined"|"expired"|"revoked","ad_objective": "sales"|"leads"|"traffic"|"awareness"|"app_installs"|"engagement","ad_platform": "meta"|"google","alert_state": "open"|"acknowledged"|"snoozed"|"resolved"|"auto_resolved","app_role": "founder"|"business_head"|"digital_marketing_head"|"operations_head"|"sales_head"|"sales_exec"|"sales_ops"|"account_manager"|"team_lead"|"employee"|"hr"|"talent"|"finance"|"portal_admin","blocker_status": "open"|"resolved"|"cancelled","brand_kind": "client"|"internal","brand_status": "onboarding"|"active"|"paused"|"notice"|"churned","call_kind": "sales_call"|"c1"|"c2"|"growth_plan"|"negotiation"|"account_review","call_status": "scheduled"|"completed"|"no_show"|"cancelled"|"rescheduled","candidate_stage": "sourced"|"screened"|"shortlisted"|"submitted"|"interview"|"offer"|"accepted"|"joined"|"rejected"|"withdrawn","checklist_status": "pending"|"done"|"not_applicable","connection_status": "connected"|"request_sent"|"token_expired"|"access_removed"|"payment_issue"|"disconnected","contact_channel": "call"|"email"|"whatsapp"|"meeting"|"other","content_format": "post"|"reel"|"story"|"carousel"|"short"|"video"|"blog"|"page"|"newsletter","content_status": "idea"|"brief"|"in_production"|"internal_review"|"changes_requested"|"client_review"|"approved"|"scheduled"|"published"|"cancelled","contract_status": "draft"|"active"|"paused"|"ended"|"cancelled","creative_format": "video"|"reel"|"static"|"carousel"|"collection"|"text","creator_status": "shortlisted"|"submitted"|"accepted"|"rejected"|"contracted"|"content_due"|"content_received"|"approved"|"live"|"paid"|"cancelled","decision_status": "open"|"decided"|"deferred"|"cancelled","effort": "xs"|"s"|"m"|"l"|"xl","employment_status": "onboarding"|"active"|"on_leave"|"notice"|"exited","employment_type": "full_time"|"part_time"|"intern"|"contract"|"consultant","handoff_status": "requested"|"accepted"|"declined"|"done","health": "green"|"amber"|"red","import_status": "validating"|"ready"|"applied"|"failed"|"cancelled","invoice_kind": "pro_forma"|"tax_invoice"|"credit_note","invoice_source": "panel"|"finance_invoice","invoice_status": "draft"|"not_sent"|"sent"|"partially_paid"|"paid"|"void","issue_status": "open"|"responded"|"resolved"|"cancelled","joiner_setup_status": "draft"|"created"|"cancelled","kpi_unit": "pct"|"count"|"inr"|"days"|"hours"|"ratio"|"score","lead_source": "website"|"referral"|"meta_ads"|"google_ads"|"outbound"|"event"|"partner"|"crm"|"import"|"other","leave_status": "pending"|"approved"|"declined"|"cancelled","link_kind": "meta_ads_manager"|"google_ads"|"meta_business_suite"|"instagram"|"facebook"|"youtube_studio"|"linkedin"|"google_analytics"|"search_console"|"drive_folder"|"website"|"crm"|"brand_guidelines"|"other","meeting_kind": "client_call"|"internal"|"shoot"|"interview"|"review"|"other","member_role": "account_manager"|"team_lead"|"executor"|"reviewer"|"observer","message_kind": "message"|"system","milestone_status": "planned"|"in_progress"|"submitted"|"accepted"|"changes_requested"|"missed"|"cancelled","notif_priority": "low"|"normal"|"high"|"critical","opp_stage": "lead"|"contacted"|"c1"|"c2"|"growth_plan"|"proposal"|"negotiation"|"pro_forma"|"payment"|"sow"|"onboarding"|"active"|"review"|"lost"|"nurture","participant_role": "raiser"|"assignee"|"mentioned"|"watcher","payment_method": "bank_transfer"|"upi"|"card"|"cheque"|"cash"|"other","perf_review_status": "draft"|"submitted"|"acknowledged","period_type": "day"|"week"|"month"|"quarter"|"cycle","pricing_model": "retainer"|"project"|"performance"|"hybrid","priority": "low"|"normal"|"high"|"urgent","project_kind": "retainer_delivery"|"campaign"|"website"|"app"|"saas"|"ecommerce"|"chatbot"|"ai_agent"|"automation"|"ai_creative"|"consulting"|"shoot_series"|"seo"|"internal"|"product","project_status": "proposal_drafting"|"awaiting_approval"|"proposal_sent"|"planning"|"build"|"uat"|"live"|"active"|"on_hold"|"done"|"cancelled","proposal_status": "drafting"|"in_review"|"approved"|"sent"|"revised"|"accepted"|"rejected"|"expired","provider": "meta"|"google_ads"|"ga4"|"search_console"|"google_calendar"|"google_drive"|"google_sheets"|"gmail"|"whatsapp"|"youtube"|"linkedin"|"kiganto_crm"|"finance_invoice"|"resend","qualification": "unqualified"|"qualified"|"disqualified","report_kind": "daily"|"weekly"|"monthly"|"quarterly","request_status": "open"|"in_progress"|"resolved"|"cancelled","requisition_status": "draft"|"approved"|"open"|"on_hold"|"filled"|"cancelled","review_decision": "approved"|"changes_requested"|"rejected","rsvp": "needs_action"|"accepted"|"declined"|"tentative","run_status": "running"|"ok"|"partial"|"failed","scope_type": "unit"|"department"|"brand"|"project","seo_issue_status": "open"|"in_progress"|"fixed"|"wont_fix","setup_request_kind": "department_lead"|"unit_head"|"scope_grant"|"brand_account_manager"|"brand_member"|"project_member","severity": "critical"|"high"|"medium"|"low","sheet_column_type": "text"|"number"|"money"|"date"|"yes_no"|"list","sheet_setup_by": "hr"|"joiner"|"none","social_platform": "instagram"|"facebook"|"youtube"|"linkedin"|"x"|"whatsapp","sow_status": "draft"|"sent"|"signed"|"superseded","studio_stage": "brief"|"scheduled"|"shoot_generate"|"edit"|"internal_review"|"client_review"|"changes"|"delivered"|"cancelled","studio_type": "shoot"|"photo"|"video"|"raw_content"|"edit"|"design"|"animation"|"ugc"|"ai_creative","task_source": "manual"|"remark"|"alert"|"decision"|"template"|"recurring"|"improvement"|"import","task_status": "draft"|"assigned"|"acknowledged"|"in_progress"|"blocked"|"submitted"|"under_review"|"changes_requested"|"approved"|"closed"|"cancelled","thread_status": "open"|"answered"|"done_check"|"resolved"|"reopened"|"cancelled","thread_type": "instruction"|"question"|"feedback"|"decision"|"escalation"|"note","work_sheet_status": "pending"|"created"|"linked"|"sync_error"|"archived"
+            "access_status": "pending"|"approved"|"declined"|"expired"|"revoked"|"withdrawn","ad_objective": "sales"|"leads"|"traffic"|"awareness"|"app_installs"|"engagement","ad_platform": "meta"|"google","alert_state": "open"|"acknowledged"|"snoozed"|"resolved"|"auto_resolved","app_role": "founder"|"business_head"|"digital_marketing_head"|"operations_head"|"sales_head"|"sales_exec"|"sales_ops"|"account_manager"|"team_lead"|"employee"|"hr"|"talent"|"finance"|"portal_admin","blocker_status": "open"|"resolved"|"cancelled","brand_kind": "client"|"internal","brand_status": "onboarding"|"active"|"paused"|"notice"|"churned","call_kind": "sales_call"|"c1"|"c2"|"growth_plan"|"negotiation"|"account_review","call_status": "scheduled"|"completed"|"no_show"|"cancelled"|"rescheduled","candidate_stage": "sourced"|"screened"|"shortlisted"|"submitted"|"interview"|"offer"|"accepted"|"joined"|"rejected"|"withdrawn","checklist_status": "pending"|"done"|"not_applicable","connection_status": "connected"|"request_sent"|"token_expired"|"access_removed"|"payment_issue"|"disconnected","contact_channel": "call"|"email"|"whatsapp"|"meeting"|"other","content_format": "post"|"reel"|"story"|"carousel"|"short"|"video"|"blog"|"page"|"newsletter","content_status": "idea"|"brief"|"in_production"|"internal_review"|"changes_requested"|"client_review"|"approved"|"scheduled"|"published"|"cancelled","contract_status": "draft"|"active"|"paused"|"ended"|"cancelled","creative_format": "video"|"reel"|"static"|"carousel"|"collection"|"text","creator_status": "shortlisted"|"submitted"|"accepted"|"rejected"|"contracted"|"content_due"|"content_received"|"approved"|"live"|"paid"|"cancelled","decision_status": "open"|"decided"|"deferred"|"cancelled","effort": "xs"|"s"|"m"|"l"|"xl","employment_status": "onboarding"|"active"|"on_leave"|"notice"|"exited","employment_type": "full_time"|"part_time"|"intern"|"contract"|"consultant","handoff_status": "requested"|"accepted"|"declined"|"done","health": "green"|"amber"|"red","import_status": "validating"|"ready"|"applied"|"failed"|"cancelled","invoice_kind": "pro_forma"|"tax_invoice"|"credit_note","invoice_source": "panel"|"finance_invoice","invoice_status": "draft"|"not_sent"|"sent"|"partially_paid"|"paid"|"void","issue_status": "open"|"responded"|"resolved"|"cancelled","joiner_setup_status": "draft"|"created"|"cancelled","kpi_unit": "pct"|"count"|"inr"|"days"|"hours"|"ratio"|"score","lead_source": "website"|"referral"|"meta_ads"|"google_ads"|"outbound"|"event"|"partner"|"crm"|"import"|"other","leave_status": "pending"|"approved"|"declined"|"cancelled","link_kind": "meta_ads_manager"|"google_ads"|"meta_business_suite"|"instagram"|"facebook"|"youtube_studio"|"linkedin"|"google_analytics"|"search_console"|"drive_folder"|"website"|"crm"|"brand_guidelines"|"other","meeting_kind": "client_call"|"internal"|"shoot"|"interview"|"review"|"other","member_role": "account_manager"|"team_lead"|"executor"|"reviewer"|"observer","message_kind": "message"|"system","milestone_status": "planned"|"in_progress"|"submitted"|"accepted"|"changes_requested"|"missed"|"cancelled","notif_priority": "low"|"normal"|"high"|"critical","opp_stage": "lead"|"contacted"|"c1"|"c2"|"growth_plan"|"proposal"|"negotiation"|"pro_forma"|"payment"|"sow"|"onboarding"|"active"|"review"|"lost"|"nurture","participant_role": "raiser"|"assignee"|"mentioned"|"watcher","payment_method": "bank_transfer"|"upi"|"card"|"cheque"|"cash"|"other","perf_review_status": "draft"|"submitted"|"acknowledged","period_type": "day"|"week"|"month"|"quarter"|"cycle","pricing_model": "retainer"|"project"|"performance"|"hybrid","priority": "low"|"normal"|"high"|"urgent","project_kind": "retainer_delivery"|"campaign"|"website"|"app"|"saas"|"ecommerce"|"chatbot"|"ai_agent"|"automation"|"ai_creative"|"consulting"|"shoot_series"|"seo"|"internal"|"product","project_status": "proposal_drafting"|"awaiting_approval"|"proposal_sent"|"planning"|"build"|"uat"|"live"|"active"|"on_hold"|"done"|"cancelled","proposal_status": "drafting"|"in_review"|"approved"|"sent"|"revised"|"accepted"|"rejected"|"expired","provider": "meta"|"google_ads"|"ga4"|"search_console"|"google_calendar"|"google_drive"|"google_sheets"|"gmail"|"whatsapp"|"youtube"|"linkedin"|"kiganto_crm"|"finance_invoice"|"resend","qualification": "unqualified"|"qualified"|"disqualified","report_kind": "daily"|"weekly"|"monthly"|"quarterly","request_status": "open"|"in_progress"|"resolved"|"cancelled","requisition_status": "draft"|"approved"|"open"|"on_hold"|"filled"|"cancelled","review_decision": "approved"|"changes_requested"|"rejected","rsvp": "needs_action"|"accepted"|"declined"|"tentative","run_status": "running"|"ok"|"partial"|"failed","scope_type": "unit"|"department"|"brand"|"project","seo_issue_status": "open"|"in_progress"|"fixed"|"wont_fix","setup_request_kind": "department_lead"|"unit_head"|"scope_grant"|"brand_account_manager"|"brand_member"|"project_member","severity": "critical"|"high"|"medium"|"low","sheet_column_type": "text"|"number"|"money"|"date"|"yes_no"|"list","sheet_setup_by": "hr"|"joiner"|"none","social_platform": "instagram"|"facebook"|"youtube"|"linkedin"|"x"|"whatsapp","sow_status": "draft"|"sent"|"signed"|"superseded","studio_stage": "brief"|"scheduled"|"shoot_generate"|"edit"|"internal_review"|"client_review"|"changes"|"delivered"|"cancelled","studio_type": "shoot"|"photo"|"video"|"raw_content"|"edit"|"design"|"animation"|"ugc"|"ai_creative","task_source": "manual"|"remark"|"alert"|"decision"|"template"|"recurring"|"improvement"|"import","task_status": "draft"|"assigned"|"acknowledged"|"in_progress"|"blocked"|"submitted"|"under_review"|"changes_requested"|"approved"|"closed"|"cancelled","thread_status": "open"|"answered"|"done_check"|"resolved"|"reopened"|"cancelled","thread_type": "instruction"|"question"|"feedback"|"decision"|"escalation"|"note","work_sheet_status": "pending"|"created"|"linked"|"sync_error"|"archived"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -5433,7 +5553,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "access_status": ["pending", "approved", "declined", "expired", "revoked"],"ad_objective": ["sales", "leads", "traffic", "awareness", "app_installs", "engagement"],"ad_platform": ["meta", "google"],"alert_state": ["open", "acknowledged", "snoozed", "resolved", "auto_resolved"],"app_role": ["founder", "business_head", "digital_marketing_head", "operations_head", "sales_head", "sales_exec", "sales_ops", "account_manager", "team_lead", "employee", "hr", "talent", "finance", "portal_admin"],"blocker_status": ["open", "resolved", "cancelled"],"brand_kind": ["client", "internal"],"brand_status": ["onboarding", "active", "paused", "notice", "churned"],"call_kind": ["sales_call", "c1", "c2", "growth_plan", "negotiation", "account_review"],"call_status": ["scheduled", "completed", "no_show", "cancelled", "rescheduled"],"candidate_stage": ["sourced", "screened", "shortlisted", "submitted", "interview", "offer", "accepted", "joined", "rejected", "withdrawn"],"checklist_status": ["pending", "done", "not_applicable"],"connection_status": ["connected", "request_sent", "token_expired", "access_removed", "payment_issue", "disconnected"],"contact_channel": ["call", "email", "whatsapp", "meeting", "other"],"content_format": ["post", "reel", "story", "carousel", "short", "video", "blog", "page", "newsletter"],"content_status": ["idea", "brief", "in_production", "internal_review", "changes_requested", "client_review", "approved", "scheduled", "published", "cancelled"],"contract_status": ["draft", "active", "paused", "ended", "cancelled"],"creative_format": ["video", "reel", "static", "carousel", "collection", "text"],"creator_status": ["shortlisted", "submitted", "accepted", "rejected", "contracted", "content_due", "content_received", "approved", "live", "paid", "cancelled"],"decision_status": ["open", "decided", "deferred", "cancelled"],"effort": ["xs", "s", "m", "l", "xl"],"employment_status": ["onboarding", "active", "on_leave", "notice", "exited"],"employment_type": ["full_time", "part_time", "intern", "contract", "consultant"],"handoff_status": ["requested", "accepted", "declined", "done"],"health": ["green", "amber", "red"],"import_status": ["validating", "ready", "applied", "failed", "cancelled"],"invoice_kind": ["pro_forma", "tax_invoice", "credit_note"],"invoice_source": ["panel", "finance_invoice"],"invoice_status": ["draft", "not_sent", "sent", "partially_paid", "paid", "void"],"issue_status": ["open", "responded", "resolved", "cancelled"],"joiner_setup_status": ["draft", "created", "cancelled"],"kpi_unit": ["pct", "count", "inr", "days", "hours", "ratio", "score"],"lead_source": ["website", "referral", "meta_ads", "google_ads", "outbound", "event", "partner", "crm", "import", "other"],"leave_status": ["pending", "approved", "declined", "cancelled"],"link_kind": ["meta_ads_manager", "google_ads", "meta_business_suite", "instagram", "facebook", "youtube_studio", "linkedin", "google_analytics", "search_console", "drive_folder", "website", "crm", "brand_guidelines", "other"],"meeting_kind": ["client_call", "internal", "shoot", "interview", "review", "other"],"member_role": ["account_manager", "team_lead", "executor", "reviewer", "observer"],"message_kind": ["message", "system"],"milestone_status": ["planned", "in_progress", "submitted", "accepted", "changes_requested", "missed", "cancelled"],"notif_priority": ["low", "normal", "high", "critical"],"opp_stage": ["lead", "contacted", "c1", "c2", "growth_plan", "proposal", "negotiation", "pro_forma", "payment", "sow", "onboarding", "active", "review", "lost", "nurture"],"participant_role": ["raiser", "assignee", "mentioned", "watcher"],"payment_method": ["bank_transfer", "upi", "card", "cheque", "cash", "other"],"perf_review_status": ["draft", "submitted", "acknowledged"],"period_type": ["day", "week", "month", "quarter", "cycle"],"pricing_model": ["retainer", "project", "performance", "hybrid"],"priority": ["low", "normal", "high", "urgent"],"project_kind": ["retainer_delivery", "campaign", "website", "app", "saas", "ecommerce", "chatbot", "ai_agent", "automation", "ai_creative", "consulting", "shoot_series", "seo", "internal", "product"],"project_status": ["proposal_drafting", "awaiting_approval", "proposal_sent", "planning", "build", "uat", "live", "active", "on_hold", "done", "cancelled"],"proposal_status": ["drafting", "in_review", "approved", "sent", "revised", "accepted", "rejected", "expired"],"provider": ["meta", "google_ads", "ga4", "search_console", "google_calendar", "google_drive", "google_sheets", "gmail", "whatsapp", "youtube", "linkedin", "kiganto_crm", "finance_invoice", "resend"],"qualification": ["unqualified", "qualified", "disqualified"],"report_kind": ["daily", "weekly", "monthly", "quarterly"],"request_status": ["open", "in_progress", "resolved", "cancelled"],"requisition_status": ["draft", "approved", "open", "on_hold", "filled", "cancelled"],"review_decision": ["approved", "changes_requested", "rejected"],"rsvp": ["needs_action", "accepted", "declined", "tentative"],"run_status": ["running", "ok", "partial", "failed"],"scope_type": ["unit", "department", "brand", "project"],"seo_issue_status": ["open", "in_progress", "fixed", "wont_fix"],"setup_request_kind": ["department_lead", "unit_head", "scope_grant", "brand_account_manager", "brand_member", "project_member"],"severity": ["critical", "high", "medium", "low"],"sheet_column_type": ["text", "number", "money", "date", "yes_no", "list"],"sheet_setup_by": ["hr", "joiner", "none"],"social_platform": ["instagram", "facebook", "youtube", "linkedin", "x", "whatsapp"],"sow_status": ["draft", "sent", "signed", "superseded"],"studio_stage": ["brief", "scheduled", "shoot_generate", "edit", "internal_review", "client_review", "changes", "delivered", "cancelled"],"studio_type": ["shoot", "photo", "video", "raw_content", "edit", "design", "animation", "ugc", "ai_creative"],"task_source": ["manual", "remark", "alert", "decision", "template", "recurring", "improvement", "import"],"task_status": ["draft", "assigned", "acknowledged", "in_progress", "blocked", "submitted", "under_review", "changes_requested", "approved", "closed", "cancelled"],"thread_status": ["open", "answered", "done_check", "resolved", "reopened", "cancelled"],"thread_type": ["instruction", "question", "feedback", "decision", "escalation", "note"],"work_sheet_status": ["pending", "created", "linked", "sync_error", "archived"]
+            "access_status": ["pending", "approved", "declined", "expired", "revoked", "withdrawn"],"ad_objective": ["sales", "leads", "traffic", "awareness", "app_installs", "engagement"],"ad_platform": ["meta", "google"],"alert_state": ["open", "acknowledged", "snoozed", "resolved", "auto_resolved"],"app_role": ["founder", "business_head", "digital_marketing_head", "operations_head", "sales_head", "sales_exec", "sales_ops", "account_manager", "team_lead", "employee", "hr", "talent", "finance", "portal_admin"],"blocker_status": ["open", "resolved", "cancelled"],"brand_kind": ["client", "internal"],"brand_status": ["onboarding", "active", "paused", "notice", "churned"],"call_kind": ["sales_call", "c1", "c2", "growth_plan", "negotiation", "account_review"],"call_status": ["scheduled", "completed", "no_show", "cancelled", "rescheduled"],"candidate_stage": ["sourced", "screened", "shortlisted", "submitted", "interview", "offer", "accepted", "joined", "rejected", "withdrawn"],"checklist_status": ["pending", "done", "not_applicable"],"connection_status": ["connected", "request_sent", "token_expired", "access_removed", "payment_issue", "disconnected"],"contact_channel": ["call", "email", "whatsapp", "meeting", "other"],"content_format": ["post", "reel", "story", "carousel", "short", "video", "blog", "page", "newsletter"],"content_status": ["idea", "brief", "in_production", "internal_review", "changes_requested", "client_review", "approved", "scheduled", "published", "cancelled"],"contract_status": ["draft", "active", "paused", "ended", "cancelled"],"creative_format": ["video", "reel", "static", "carousel", "collection", "text"],"creator_status": ["shortlisted", "submitted", "accepted", "rejected", "contracted", "content_due", "content_received", "approved", "live", "paid", "cancelled"],"decision_status": ["open", "decided", "deferred", "cancelled"],"effort": ["xs", "s", "m", "l", "xl"],"employment_status": ["onboarding", "active", "on_leave", "notice", "exited"],"employment_type": ["full_time", "part_time", "intern", "contract", "consultant"],"handoff_status": ["requested", "accepted", "declined", "done"],"health": ["green", "amber", "red"],"import_status": ["validating", "ready", "applied", "failed", "cancelled"],"invoice_kind": ["pro_forma", "tax_invoice", "credit_note"],"invoice_source": ["panel", "finance_invoice"],"invoice_status": ["draft", "not_sent", "sent", "partially_paid", "paid", "void"],"issue_status": ["open", "responded", "resolved", "cancelled"],"joiner_setup_status": ["draft", "created", "cancelled"],"kpi_unit": ["pct", "count", "inr", "days", "hours", "ratio", "score"],"lead_source": ["website", "referral", "meta_ads", "google_ads", "outbound", "event", "partner", "crm", "import", "other"],"leave_status": ["pending", "approved", "declined", "cancelled"],"link_kind": ["meta_ads_manager", "google_ads", "meta_business_suite", "instagram", "facebook", "youtube_studio", "linkedin", "google_analytics", "search_console", "drive_folder", "website", "crm", "brand_guidelines", "other"],"meeting_kind": ["client_call", "internal", "shoot", "interview", "review", "other"],"member_role": ["account_manager", "team_lead", "executor", "reviewer", "observer"],"message_kind": ["message", "system"],"milestone_status": ["planned", "in_progress", "submitted", "accepted", "changes_requested", "missed", "cancelled"],"notif_priority": ["low", "normal", "high", "critical"],"opp_stage": ["lead", "contacted", "c1", "c2", "growth_plan", "proposal", "negotiation", "pro_forma", "payment", "sow", "onboarding", "active", "review", "lost", "nurture"],"participant_role": ["raiser", "assignee", "mentioned", "watcher"],"payment_method": ["bank_transfer", "upi", "card", "cheque", "cash", "other"],"perf_review_status": ["draft", "submitted", "acknowledged"],"period_type": ["day", "week", "month", "quarter", "cycle"],"pricing_model": ["retainer", "project", "performance", "hybrid"],"priority": ["low", "normal", "high", "urgent"],"project_kind": ["retainer_delivery", "campaign", "website", "app", "saas", "ecommerce", "chatbot", "ai_agent", "automation", "ai_creative", "consulting", "shoot_series", "seo", "internal", "product"],"project_status": ["proposal_drafting", "awaiting_approval", "proposal_sent", "planning", "build", "uat", "live", "active", "on_hold", "done", "cancelled"],"proposal_status": ["drafting", "in_review", "approved", "sent", "revised", "accepted", "rejected", "expired"],"provider": ["meta", "google_ads", "ga4", "search_console", "google_calendar", "google_drive", "google_sheets", "gmail", "whatsapp", "youtube", "linkedin", "kiganto_crm", "finance_invoice", "resend"],"qualification": ["unqualified", "qualified", "disqualified"],"report_kind": ["daily", "weekly", "monthly", "quarterly"],"request_status": ["open", "in_progress", "resolved", "cancelled"],"requisition_status": ["draft", "approved", "open", "on_hold", "filled", "cancelled"],"review_decision": ["approved", "changes_requested", "rejected"],"rsvp": ["needs_action", "accepted", "declined", "tentative"],"run_status": ["running", "ok", "partial", "failed"],"scope_type": ["unit", "department", "brand", "project"],"seo_issue_status": ["open", "in_progress", "fixed", "wont_fix"],"setup_request_kind": ["department_lead", "unit_head", "scope_grant", "brand_account_manager", "brand_member", "project_member"],"severity": ["critical", "high", "medium", "low"],"sheet_column_type": ["text", "number", "money", "date", "yes_no", "list"],"sheet_setup_by": ["hr", "joiner", "none"],"social_platform": ["instagram", "facebook", "youtube", "linkedin", "x", "whatsapp"],"sow_status": ["draft", "sent", "signed", "superseded"],"studio_stage": ["brief", "scheduled", "shoot_generate", "edit", "internal_review", "client_review", "changes", "delivered", "cancelled"],"studio_type": ["shoot", "photo", "video", "raw_content", "edit", "design", "animation", "ugc", "ai_creative"],"task_source": ["manual", "remark", "alert", "decision", "template", "recurring", "improvement", "import"],"task_status": ["draft", "assigned", "acknowledged", "in_progress", "blocked", "submitted", "under_review", "changes_requested", "approved", "closed", "cancelled"],"thread_status": ["open", "answered", "done_check", "resolved", "reopened", "cancelled"],"thread_type": ["instruction", "question", "feedback", "decision", "escalation", "note"],"work_sheet_status": ["pending", "created", "linked", "sync_error", "archived"]
           }
         }
 } as const

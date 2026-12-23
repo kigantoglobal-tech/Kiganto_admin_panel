@@ -73,7 +73,7 @@ create type public.message_kind as enum ('message', 'system');
 create type public.participant_role as enum ('raiser', 'assignee', 'mentioned', 'watcher');
 create type public.notif_priority as enum ('low', 'normal', 'high', 'critical');
 create type public.alert_state as enum ('open', 'acknowledged', 'snoozed', 'resolved', 'auto_resolved');
-create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked');
+create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked', 'withdrawn');
 create type public.scope_type as enum ('unit', 'department', 'brand', 'project');
 create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend');
 create type public.run_status as enum ('running', 'ok', 'partial', 'failed');
@@ -253,6 +253,7 @@ create table public.access_grants (
   reason text,
   expires_at timestamptz,
   granted_by uuid,
+  request_id uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -267,6 +268,7 @@ comment on column public.access_grants.scope_id is 'Id of the unit, department, 
 comment on column public.access_grants.reason is 'Why [filled by: admin, tl]';
 comment on column public.access_grants.expires_at is 'Optional end [filled by: admin, tl]';
 comment on column public.access_grants.granted_by is 'Approver [filled by: sys]';
+comment on column public.access_grants.request_id is 'The approved access request it came from, if any (F17) [filled by: sys]';
 comment on column public.access_grants.created_at is 'Created [filled by: sys]';
 comment on column public.access_grants.created_by is 'Creator [filled by: sys]';
 comment on column public.access_grants.updated_at is 'Last change [filled by: sys]';
@@ -3389,6 +3391,7 @@ create table public.notifications (
   push_sent_at timestamptz,
   email_sent_at timestamptz,
   whatsapp_sent_at timestamptz,
+  on_behalf_of uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3418,6 +3421,7 @@ comment on column public.notifications.snoozed_until is 'Snoozed [filled by: emp
 comment on column public.notifications.push_sent_at is 'Web push sent [filled by: sys]';
 comment on column public.notifications.email_sent_at is 'Email sent [filled by: sys]';
 comment on column public.notifications.whatsapp_sent_at is 'WhatsApp sent [filled by: sys]';
+comment on column public.notifications.on_behalf_of is 'The person away, when a delegate gets it in their place (F17) [filled by: sys]';
 comment on column public.notifications.created_at is 'Created [filled by: sys]';
 comment on column public.notifications.created_by is 'Creator [filled by: sys]';
 comment on column public.notifications.updated_at is 'Last change [filled by: sys]';
@@ -3513,6 +3517,7 @@ create table public.alerts (
   brand_id uuid,
   department_id uuid,
   owner_id uuid not null,
+  rule_owner_id uuid,
   severity public.severity not null,
   title text not null,
   detail text not null,
@@ -3525,6 +3530,7 @@ create table public.alerts (
   acknowledged_at timestamptz,
   ack_note text,
   snoozed_until timestamptz,
+  snooze_seconds int default 0 not null,
   escalation_level int default 0,
   escalated_at timestamptz,
   resolved_at timestamptz,
@@ -3546,6 +3552,7 @@ comment on column public.alerts.record_id is 'Record id [filled by: sys]';
 comment on column public.alerts.brand_id is 'For visibility [filled by: sys]';
 comment on column public.alerts.department_id is 'For visibility [filled by: sys]';
 comment on column public.alerts.owner_id is 'First responsible person [filled by: sys]';
+comment on column public.alerts.rule_owner_id is 'The owner the rule names; escalation targets follow it even after a hand-over [filled by: sys]';
 comment on column public.alerts.severity is 'Current severity [filled by: sys]';
 comment on column public.alerts.title is 'e.g. Urban Threads [filled by: sys]';
 comment on column public.alerts.detail is 'e.g. Over daily cap: 1.09L spent of 1L [filled by: sys]';
@@ -3554,10 +3561,11 @@ comment on column public.alerts.link_query is 'Opens the record panel [filled by
 comment on column public.alerts.state is 'Lifecycle [filled by: sys, emp]';
 comment on column public.alerts.first_seen_at is 'Raised [filled by: sys]';
 comment on column public.alerts.last_seen_at is 'Still true at [filled by: sys]';
-comment on column public.alerts.acknowledged_by is 'I''m on it [filled by: emp]';
+comment on column public.alerts.acknowledged_by is 'I''m on it (set by the database from the caller) [filled by: sys]';
 comment on column public.alerts.acknowledged_at is 'When [filled by: sys]';
 comment on column public.alerts.ack_note is 'What they are doing [filled by: emp]';
 comment on column public.alerts.snoozed_until is 'Snooze (high and critical: max 24 hours) [filled by: emp]';
+comment on column public.alerts.snooze_seconds is 'Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise) [filled by: sys]';
 comment on column public.alerts.escalation_level is '0 owner, 1 manager, 2 head, 3 Business Head and Founder [filled by: sys]';
 comment on column public.alerts.escalated_at is 'Last escalation [filled by: sys]';
 comment on column public.alerts.resolved_at is 'Cleared [filled by: sys]';
@@ -3605,6 +3613,7 @@ create table public.access_requests (
   decider_id uuid,
   decided_at timestamptz,
   decision_note text,
+  grant_until timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3621,6 +3630,7 @@ comment on column public.access_requests.status is 'Decision [filled by: tl, fou
 comment on column public.access_requests.decider_id is 'Who decided [filled by: sys]';
 comment on column public.access_requests.decided_at is 'When [filled by: sys]';
 comment on column public.access_requests.decision_note is 'Note [filled by: tl]';
+comment on column public.access_requests.grant_until is 'When the access ends if approved: 30 days by default, at most 90 (F17) [filled by: tl]';
 comment on column public.access_requests.created_at is 'Created [filled by: sys]';
 comment on column public.access_requests.created_by is 'Creator [filled by: sys]';
 comment on column public.access_requests.updated_at is 'Last change [filled by: sys]';
@@ -3830,6 +3840,7 @@ alter table public.people_costs add foreign key (created_by) references public.p
 alter table public.people_costs add foreign key (updated_by) references public.people(id);
 alter table public.access_grants add foreign key (person_id) references public.people(id);
 alter table public.access_grants add foreign key (granted_by) references public.people(id);
+alter table public.access_grants add foreign key (request_id) references public.access_requests(id);
 alter table public.access_grants add foreign key (created_by) references public.people(id);
 alter table public.access_grants add foreign key (updated_by) references public.people(id);
 alter table public.delegations add foreign key (from_person_id) references public.people(id);
@@ -4211,6 +4222,7 @@ alter table public.notifications add foreign key (recipient_id) references publi
 alter table public.notifications add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (alert_id) references public.alerts(id);
 alter table public.notifications add foreign key (actor_id) references public.people(id);
+alter table public.notifications add foreign key (on_behalf_of) references public.people(id);
 alter table public.notifications add foreign key (created_by) references public.people(id);
 alter table public.notifications add foreign key (updated_by) references public.people(id);
 alter table public.notification_preferences add foreign key (person_id) references public.people(id);
@@ -4222,6 +4234,7 @@ alter table public.alerts add foreign key (rule_code) references public.alert_ru
 alter table public.alerts add foreign key (brand_id) references public.brands(id);
 alter table public.alerts add foreign key (department_id) references public.departments(id);
 alter table public.alerts add foreign key (owner_id) references public.people(id);
+alter table public.alerts add foreign key (rule_owner_id) references public.people(id);
 alter table public.alerts add foreign key (acknowledged_by) references public.people(id);
 alter table public.alerts add foreign key (resolved_by) references public.people(id);
 alter table public.alerts add foreign key (task_id) references public.tasks(id);
@@ -4259,6 +4272,7 @@ create index on public.people (manager_id);
 create index on public.people_costs (person_id);
 create index on public.access_grants (person_id);
 create index on public.access_grants (granted_by);
+create index on public.access_grants (request_id);
 create index on public.delegations (from_person_id);
 create index on public.delegations (to_person_id);
 create index on public.brands (sector_id);
@@ -4470,12 +4484,14 @@ create index on public.notifications (recipient_id);
 create index on public.notifications (thread_id);
 create index on public.notifications (alert_id);
 create index on public.notifications (actor_id);
+create index on public.notifications (on_behalf_of);
 create index on public.notification_preferences (person_id);
 create index on public.push_subscriptions (person_id);
 create index on public.alerts (rule_code);
 create index on public.alerts (brand_id);
 create index on public.alerts (department_id);
 create index on public.alerts (owner_id);
+create index on public.alerts (rule_owner_id);
 create index on public.alerts (acknowledged_by);
 create index on public.alerts (resolved_by);
 create index on public.alerts (task_id);

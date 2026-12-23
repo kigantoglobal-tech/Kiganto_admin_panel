@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { NoAccess } from "@/components/data/NoAccess";
+import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
 import { StatusChip } from "@/components/data/StatusChip";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
@@ -10,7 +10,8 @@ import { createClient } from "@/lib/supabase/server";
  * One brand (docs/09 §3). A thin page for the remarks UI (P1-T10): the
  * header carries the brand's remark badge and is the anchor a deep link
  * (?thread=) scrolls to and outlines (N2). A brand RLS does not return shows
- * the no-access panel; nothing about it is sent to the browser (N3).
+ * the no-access panel with "Request access" (F17, P1-T17): only its name and
+ * who decides are sent to the browser, nothing else about it (N3).
  */
 export default async function BrandPage({
   params,
@@ -27,8 +28,9 @@ export default async function BrandPage({
     .maybeSingle();
   if (!brand) {
     return (
-      <NoAccess
-        title="You do not have access to this brand"
+      <RequestAccessPanel
+        scopeType="brand"
+        reference={decodeURIComponent(slug)}
         actions={
           <Link
             href="/brands"
@@ -37,10 +39,7 @@ export default async function BrandPage({
             Back to brands
           </Link>
         }
-      >
-        The brand is not shared with you, or it does not exist. Ask your team
-        lead if you need it.
-      </NoAccess>
+      />
     );
   }
   return (

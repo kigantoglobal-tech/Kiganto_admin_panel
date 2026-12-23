@@ -402,7 +402,16 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 
 - **In-app is the record.** The other channels are copies and can fail without losing the notification.
 - **Failed sends** retry 3 times with backoff, then get a `sync_runs` row with the error and show on the Admin page.
-- **Push subscriptions** that return 404 or 410 are deleted.
+- **Push subscriptions** that return 404 or 410 are marked expired (`push_subscriptions.expired_at`) and never used again. They are not deleted (G-17).
+- **Send caps** limit what goes out by push, email and WhatsApp. An item over a cap is not sent later; it stays in-app and is listed in the person's next digest ("held back").
+  - Per recipient and actor, in a rolling hour: push 30, email 20, WhatsApp 5. One person's burst therefore never blocks what others send to the same recipient.
+  - Critical items from a person use their own allowance instead: 5 an hour per recipient and actor.
+  - Per recipient, from everyone together, in a rolling hour: push 60, email 40, WhatsApp 10. This is a safety ceiling.
+  - Per actor, across all recipients: push 120, email 60, WhatsApp 10 an hour, and push 600, email 300, WhatsApp 30 in a rolling 24 hours.
+  - Items with no actor (system kinds, the alert engine) count only toward the ceiling. System critical items are never rate-limited.
+  - Repeats in one group (one escalation thread, a run of replies) send once per channel per hour.
+- **Held back in the digest.** A held-back item stays in the digest until a sent digest has listed it or the person reads it, however old it is. A Friday burst therefore reaches Monday's digest, or the first digest after a holiday or leave.
+- **Provider off.** A send that falls due while its channel has no live provider is recorded as `provider_off` and never sent later. A critical item first waits 30 minutes for the provider. Each run that meets this writes a failed `sync_runs` row (one per channel per hour) and logs a warning.
 
 ---
 

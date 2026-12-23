@@ -1039,9 +1039,17 @@ test.describe("remarks review (P1-T10 QA)", () => {
     }[];
     expect(joins.length).toBeGreaterThan(0);
     for (const j of joins) {
-      expect(j.topic).toMatch(
-        /^realtime:thread:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-      );
+      // P1-T11 adds one private channel per person; it may only ever be the
+      // signed-in person's own topic. Every other join is a thread topic.
+      if (j.topic.startsWith("realtime:person:")) {
+        expect(j.topic, "only one's own person channel").toBe(
+          `realtime:person:${HARISH.id}`,
+        );
+      } else {
+        expect(j.topic).toMatch(
+          /^realtime:thread:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+        );
+      }
       expect(j.payload.config?.private, j.topic).toBe(true);
       const token = j.payload.access_token ?? "";
       expect(token, "joined with a token").not.toBe("");

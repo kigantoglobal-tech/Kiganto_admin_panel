@@ -177,13 +177,15 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
     label: "Work",
     icon: "ClipboardList",
     items: [
-      // docs/09 §4 lists /tasks for all; Portal Admin is left out (docs/04 §1).
+      // docs/04 §3 "Tasks and projects" gives HR, Talent and Finance no
+      // reach, so they do not see Tasks; Portal Admin sees no business
+      // records (docs/04 §1). The page-remark reach (threads.pages) matches.
       {
         id: "tasks",
         label: "Tasks",
         href: "/tasks",
         icon: "SquareCheckBig",
-        roles: NOT_ADMIN,
+        roles: WORK_ROLES,
       },
       {
         id: "projects",
@@ -197,7 +199,9 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         label: "Updates",
         href: "/updates",
         icon: "NotebookPen",
-        roles: NOT_ADMIN,
+        // docs/04 §3 "Daily updates": HR has only "submitted or missing",
+        // not the page; Portal Admin sees no business records.
+        roles: NOT_ADMIN.filter((role) => role !== "hr"),
       },
       {
         id: "weekly",

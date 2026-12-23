@@ -1833,14 +1833,14 @@ isOneToOne: false
                   ]
                 },"imports": {
                   Row: {
-                    "applied_at": string | null,"created_at": string,"created_by": string | null,"errors": Json | null,"file_name": string,"id": string,"rows_error": number | null,"rows_ok": number | null,"rows_total": number | null,"sheet": string,"status": Database["public"]['Enums']["import_status"] | null,"updated_at": string,"updated_by": string | null
+                    "applied_at": string | null,"created_at": string,"created_by": string | null,"errors": Json | null,"file_name": string,"file_sha256": string | null,"id": string,"rows_error": number | null,"rows_ok": number | null,"rows_total": number | null,"sheet": string,"status": Database["public"]['Enums']["import_status"] | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name": string,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet": string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name": string,"file_sha256"?: string | null,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet": string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name"?: string,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet"?: string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name"?: string,"file_sha256"?: string | null,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet"?: string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5088,6 +5088,9 @@ isOneToOne: false
 "can_see_alert_for":
 { Args: { "p_owner_id": string,"p_rule_code": string }; Returns: boolean
                            },
+"can_see_alert_reached":
+{ Args: { "p_department_id": string,"p_level": number,"p_owner_id": string,"p_rule_code": string }; Returns: boolean
+                           },
 "can_see_audit_row":
 { Args: { "p_table_name": string }; Returns: boolean
                            },
@@ -5247,6 +5250,9 @@ isOneToOne: false
 "can_see_thread":
 { Args: { "p_thread_id": string }; Returns: boolean
                            },
+"can_see_thread_audit_row":
+{ Args: { "p_after": Json,"p_before": Json,"p_record_id": string,"p_table_name": string }; Returns: boolean
+                           },
 "can_see_thread_record":
 { Args: { "p_page_key": string,"p_record_id": string,"p_record_type": string }; Returns: boolean
                            },
@@ -5283,6 +5289,15 @@ isOneToOne: false
 "delegated_to_me":
 { Args: { "p_person_id": string,"p_what"?: string }; Returns: boolean
                            },
+"import_rows":
+{ Args: { "p_apply"?: boolean,"p_headers": (string)[],"p_import_id": string,"p_rows": Json }; Returns: Json
+                           },
+"import_sheets":
+{ Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"import_start":
+{ Args: { "p_file_name": string,"p_sheet": string }; Returns: Json
+                           },
 "in_line_of":
 { Args: { "p_person_id": string }; Returns: boolean
                            },
@@ -5315,8 +5330,18 @@ isOneToOne: false
               "person_id": string,"sessions_ended": number
             }[]
                            },
+"search_records":
+{ Args: { "p_limit"?: number,"p_query": string }; Returns: {
+              "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
+            }[]
+                           },
 "start_thread":
 { Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
+                           },
+"task_move":
+{ Args: { "p_needed_from"?: string,"p_note"?: string,"p_score"?: number,"p_status": Database["public"]['Enums']["task_status"],"p_task_id": string }; Returns: {
+              "id": string,"key": string,"status": Database["public"]['Enums']["task_status"]
+            }[]
                            },
 "thread_badges_for":
 { Args: { "p_keys": Json }; Returns: {

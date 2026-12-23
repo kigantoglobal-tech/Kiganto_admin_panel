@@ -419,10 +419,10 @@ select is(pg_temp.matrix('select 1 from public.reviews'),
   pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'reviews: as task 1 (can_see_record, as the caller)');
 select is(pg_temp.matrix($q$ insert into public.reviews (record_type, record_id, round, reviewer_id, decision)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 2, public.current_person_id(), 'changes_requested') returning id $q$),
-  pg_temp.want('42501 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
-  'reviews insert (task 1): reviewer roles who read the task (the OH reviews but cannot read task 1)');
+  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
+  'reviews insert (task 1): nobody by hand; a task review is written by the status move (P1-T14, 06_triggers_work)');
 select is(pg_temp.matrix($q$ update public.reviews set note = 'Better' where id = '15700000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'reviews update: the reviewer only');
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 0'), 'reviews update: a task review is never edited, the reviewer included (P1-T14)');
 
 -- ---- daily_updates and items ------------------------------------------------------------------------
 -- DU1 emp, DU2 tl, DU3 hos, DU4 exec. Rows: top 4; dmh 2 (tl, emp); hos 2 (self, exec); exec 1; tl 2;

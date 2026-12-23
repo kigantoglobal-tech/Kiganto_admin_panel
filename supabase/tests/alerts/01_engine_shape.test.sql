@@ -1,7 +1,7 @@
 -- P1-T13: the alert engine's shape: the rule registry, the spec's parameters against the seeded rules,
 -- the default ladders, the grants, the triggers. Behaviour is in 02 to 07 and 90.
 begin;
-select plan(24);
+select plan(27);
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and run_as can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -147,6 +147,19 @@ select is((select string_agg(p.proname || ' ' || has_function_privilege('authent
 select is((select prosecdef::text || ' ' || (select prosecdef from pg_proc where oid = 'public.alert_badges_for(jsonb)'::regprocedure)
            from pg_proc where oid = 'public.alert_act(uuid,text,text,timestamptz,uuid)'::regprocedure),
           'false false', 'alert_act and alert_badges_for run as the caller (RLS decides)');
+-- Round 2 (decision 3): the people an escalation reached see the alert.
+select is((select array[p.prosecdef::text, p.provolatile::text, array_to_string(p.proconfig, ','),
+                        has_function_privilege('authenticated', p.oid, 'execute')::text,
+                        has_function_privilege('anon', p.oid, 'execute')::text]
+           from pg_proc p where p.oid = 'public.can_see_alert_reached(text,uuid,uuid,int)'::regprocedure),
+          array['true', 's', 'search_path=public, pg_temp', 'true', 'false'],
+          'can_see_alert_reached: definer, stable, search_path set; signed-in users, never anon');
+select is((select qual from pg_policies where schemaname = 'public' and tablename = 'alerts' and policyname = 'alerts_select'),
+          '(( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for) OR ( SELECT can_see_record(alerts.record_type, alerts.record_id) AS can_see_record) OR ( SELECT can_see_alert_reached(alerts.rule_code, alerts.owner_id, alerts.department_id, alerts.escalation_level) AS can_see_alert_reached))',
+          'alerts_select: the owner''s line and top, the record''s readers, and the people its escalation reached');
+select is((select qual || ' / ' || with_check from pg_policies where schemaname = 'public' and tablename = 'alerts' and policyname = 'alerts_update'),
+          '( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for) / ( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for)',
+          'alerts_update: unchanged; acting stays with the owner''s line and top');
 select is(has_table_privilege('authenticated', 'public.alerts', 'update'), false, 'alerts: no table-wide UPDATE for API users');
 select is((select array_agg(column_name::text order by column_name) from information_schema.column_privileges
            where table_schema = 'public' and table_name = 'alerts' and grantee = 'authenticated' and privilege_type = 'UPDATE'),

@@ -1,0 +1,232 @@
+"use client";
+
+import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
+import { enumLabel, ENUM_VALUES } from "@/lib/enums";
+import type { FormOptions } from "../_lib/data";
+import { createTask, type FormState } from "../actions";
+
+export interface NewTaskFormProps {
+  options: FormOptions;
+  meId: string;
+  /** The default due time, as an IST datetime-local value. */
+  defaultDue: string;
+  defaultDepartment: string | null;
+}
+
+const INPUT = "bg-background rounded-lg border px-3 py-2 text-sm";
+
+function Field({
+  name,
+  label,
+  error,
+  children,
+}: {
+  name: string;
+  label: string;
+  error?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={`task-${name}`} className="text-sm font-medium">
+        {label}
+      </label>
+      {children}
+      {error ? (
+        <p id={`task-${name}-error`} className="text-status-critical text-sm">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * New task (docs/02 F8: title, department, assignee, priority, effort and due
+ * date are required). The same zod schema validates the Server Action; the
+ * database checks who may assign whom (can_write_task) and gives the key.
+ */
+export function NewTaskForm({
+  options,
+  meId,
+  defaultDue,
+  defaultDepartment,
+}: NewTaskFormProps) {
+  const [state, action, pending] = useActionState<FormState, FormData>(
+    createTask,
+    {},
+  );
+  const values = state.values ?? {};
+  const errors = state.fields ?? {};
+  const described = (name: string) =>
+    errors[name]
+      ? { "aria-invalid": true, "aria-describedby": `task-${name}-error` }
+      : {};
+
+  return (
+    <form action={action} className="flex max-w-2xl flex-col gap-4" noValidate>
+      <Field name="title" label="Title (required)" error={errors.title}>
+        <input
+          id="task-title"
+          name="title"
+          required
+          maxLength={200}
+          defaultValue={values.title ?? ""}
+          className={INPUT}
+          {...described("title")}
+        />
+      </Field>
+      <Field
+        name="description"
+        label="Expected outcome"
+        error={errors.description}
+      >
+        <textarea
+          id="task-description"
+          name="description"
+          rows={3}
+          maxLength={2000}
+          defaultValue={values.description ?? ""}
+          className={INPUT}
+          {...described("description")}
+        />
+      </Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          name="department_id"
+          label="Department (required)"
+          error={errors.department_id}
+        >
+          <select
+            id="task-department_id"
+            name="department_id"
+            required
+            defaultValue={values.department_id ?? defaultDepartment ?? ""}
+            className={INPUT}
+            {...described("department_id")}
+          >
+            <option value="">Choose a department</option>
+            {options.departments.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field name="brand_id" label="Brand" error={errors.brand_id}>
+          <select
+            id="task-brand_id"
+            name="brand_id"
+            defaultValue={values.brand_id ?? ""}
+            className={INPUT}
+            {...described("brand_id")}
+          >
+            <option value="">No brand (internal)</option>
+            {options.brands.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          name="assignee_id"
+          label="Assignee (required)"
+          error={errors.assignee_id}
+        >
+          <select
+            id="task-assignee_id"
+            name="assignee_id"
+            required
+            defaultValue={values.assignee_id ?? meId}
+            className={INPUT}
+            {...described("assignee_id")}
+          >
+            <option value="">Choose a person</option>
+            {options.people.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.id === meId ? `${option.label} (me)` : option.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field name="reviewer_id" label="Reviewer" error={errors.reviewer_id}>
+          <select
+            id="task-reviewer_id"
+            name="reviewer_id"
+            defaultValue={values.reviewer_id ?? ""}
+            className={INPUT}
+            {...described("reviewer_id")}
+          >
+            <option value="">No reviewer yet</option>
+            {options.people.map((option) => (
+              <option key={option.id} value={option.id}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field
+          name="priority"
+          label="Priority (required)"
+          error={errors.priority}
+        >
+          <select
+            id="task-priority"
+            name="priority"
+            required
+            defaultValue={values.priority ?? "normal"}
+            className={INPUT}
+            {...described("priority")}
+          >
+            {ENUM_VALUES.priority.map((value) => (
+              <option key={value} value={value}>
+                {enumLabel("priority", value)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field name="effort" label="Effort (required)" error={errors.effort}>
+          <select
+            id="task-effort"
+            name="effort"
+            required
+            defaultValue={values.effort ?? "s"}
+            className={INPUT}
+            {...described("effort")}
+          >
+            {ENUM_VALUES.effort.map((value) => (
+              <option key={value} value={value}>
+                {enumLabel("effort", value)}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field name="due" label="Due (IST, required)" error={errors.due}>
+          <input
+            id="task-due"
+            name="due"
+            type="datetime-local"
+            required
+            defaultValue={values.due ?? defaultDue}
+            className={INPUT}
+            {...described("due")}
+          />
+        </Field>
+      </div>
+      <div aria-live="polite">
+        {state.error ? (
+          <p role="alert" className="text-status-critical text-sm">
+            {state.error}
+          </p>
+        ) : null}
+      </div>
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving" : "Create task"}
+        </Button>
+      </div>
+    </form>
+  );
+}

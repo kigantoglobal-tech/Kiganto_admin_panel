@@ -6,7 +6,7 @@
 -- line is 09 Isha, 03 Chitra, 02 Business Head, 01 Founder. 11 HR and 07 Sales ops are outside it
 -- (HR is above 12 Talent, who is handed A later).
 begin;
-select plan(47);
+select plan(51);
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and run_as can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -212,6 +212,17 @@ select is(pg_temp.val(pg_temp.p(10), $q$select count(*)::text from public.alert_
           '22023', 'alert_badges_for: at most 500 records');
 
 -- ---------------------------------------------------------------- resolve
+-- docs/03 §5 (round 2, decision 1): only alerts of manual_resolve rules are resolved by a person. The
+-- work rules all clear themselves, so B (task_blocked) cannot be resolved by hand, by its owner or by
+-- the Founder; with the rule marked manual_resolve, it can.
+select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''resolve'', ''Unblocked by the client'')', 'B')),
+          '42501: This alert clears itself when the cause is fixed; only alerts of manual-resolve rules are resolved by hand',
+          'docs/03: a rule that clears itself: its owner cannot resolve the alert');
+select is(pg_temp.act(pg_temp.p(1), pg_temp.q('update public.alerts set state = ''resolved'', resolution_note = ''Done'' where id = %L', 'B')),
+          '42501: This alert clears itself when the cause is fixed; only alerts of manual-resolve rules are resolved by hand',
+          'docs/03: nor can the Founder, by a plain update');
+select is(pg_temp.st('B'), 'open 10 level 0', 'B is still open');
+update public.alert_rules set manual_resolve = true where code = 'task_blocked';
 select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''resolve'')', 'B')),
           '22023: Say how it was fixed (a note is required)', 'resolving needs a note');
 select is(pg_temp.act(pg_temp.p(10), pg_temp.q('update public.alerts set resolution_note = ''x'' where id = %L', 'B')),
@@ -234,6 +245,11 @@ select pg_temp.run('task_blocked', now() + interval '25 hours');
 select is((select state::text || ' ' || resolution_note from public.alerts
            where dedupe_key = 'task_blocked:d9000000-0000-4000-8000-000000000302' and state <> 'resolved'),
           'auto_resolved Cleared: the rule was switched off.', 'a switched-off rule clears its alerts');
+select is((select string_agg(right(n.recipient_id::text, 2) || ' ' || n.title, ', ')
+           from public.notifications n join public.alerts a on a.id = n.alert_id
+           where a.dedupe_key = 'task_blocked:d9000000-0000-4000-8000-000000000302' and n.kind = 'alert_auto_resolved'),
+          '10 Cleared: ' || (select title from public.alerts where id = pg_temp.a('B')),
+          'the owner is told the high alert cleared (the switched-off rule); the one a person resolved is not announced');
 select pg_temp.run('task_blocked', now() + interval '26 hours');
 select is(pg_temp.episodes('task_blocked:d9000000-0000-4000-8000-000000000302'), 2, 'and raises nothing while off');
 

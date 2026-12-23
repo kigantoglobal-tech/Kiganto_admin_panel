@@ -329,3 +329,102 @@ test exit 0
 ?? supabase/tests/alerts/
 ```
 
+
+## Round 2
+
+The coordinator's decisions on section 3: 1 to 3 built here; 4 to 10 accepted as built; 11 (cron) deferred. Nothing is committed. Round 1 (3da273e) is not edited: everything is in one new migration that sorts after it.
+
+### What changed
+
+**New migration `supabase/migrations/20261223140200_10_alerts_round2.sql`** (create or replace and alter only, nothing dropped):
+
+1. **Manual resolve (decision 1, docs/03 §5).** `private.guard_alert_write()` is 08's text plus one check: moving an alert to `resolved` needs `alert_rules.manual_resolve = true` for its rule. Otherwise it fails with 42501 "This alert clears itself when the cause is fixed; only alerts of manual-resolve rules are resolved by hand". This applies to `alert_act(..., 'resolve')`, to a plain update and to the Founder. All 11 work rules are seeded with manual_resolve false, so today nobody resolves a work alert by hand.
+2. **`alert_auto_resolved` (decision 2, docs/03 §5 "The owner is told only if the alert was high or critical").**
+   - `spec/spec.py` NOTIFS has a new row: `("alert_auto_resolved", "normal", 1, "if_unread", 0, 1, "A high or critical alert you own cleared itself")`. I chose normal priority, push on, email if_unread, no WhatsApp, and can_mute true (it is good news); change the row if you want otherwise. `python spec/spec.py` then regenerated `spec/notification_kinds.json` and `docs/03a-alert-rules.generated.md`. No table or column changed.
+   - `threads.notification_kinds()` (P1-T09's copy) now lists 29 kinds.
+   - New `alerts.tell_cleared(alert, note)`: if the alert was high or critical, it notifies the owner (reason owner) with the title "Cleared: <title>" and the rule's clear note as the body. For low and medium it does nothing.
+   - `alerts.run()` is 08's text plus two calls to it: step 4 (the cause is gone) and the switched-off rule.
+3. **Escalation reaches the person it names (decision 3).**
+   - New `public.can_see_alert_reached(rule_code, owner_id, department_id, escalation_level)`. It is definer, stable, with search_path set, executable by authenticated and not by anon. It returns true when the signed-in person is named by a step of the ladder in force at or below the alert's escalation_level, for the current owner and department, counting a step with an `owner_role` only when the owner holds that role (as alerts.run does). It works from the row's own columns, not a lookup by id (QA D1), and is false at level 0.
+   - `alter policy alerts_select` adds it as a third branch. alert_events follows alerts_select.
+   - `public.can_see_thread_record`'s `'alert'` branch (which `threads.notify` uses through person_sees) also asks it, so the people a step reaches are told.
+   - It grants seeing only. alerts_update and alert_act are unchanged: the Operations Head gets "You cannot act on this alert". Remarks on the alert also become readable to people a step reached, because they share the same 'alert' branch.
+   - History now says "told 1 of 1" for blocker_unowned, handoff_not_accepted and capacity_overload.
+
+### Tests
+
+The alerts files went from 241 to 257 assertions. No assertion was removed or weakened. The ones whose expected values changed are listed below.
+
+| File | Plan | Round 2 |
+|---|---|---|
+| alerts/01_engine_shape | 24 → 27 | can_see_alert_reached shape and grants; the alerts_select text; alerts_update unchanged |
+| alerts/02_task_rules | 33 → 35 | task_overdue (risen to high) clears and tells its owner only; task_blocked (high) clears and tells its owner with the "Cleared: ..." title and the clear note |
+| alerts/05_other_rules | 40 → 47 | blocker_unowned: the OH cannot see it before level 2; once reached they see it and its history, are told, and cannot act; a medium alert clears quietly. #6 now expects "told 1 of 1"; handoff_not_accepted and capacity_overload get "told 1 of 1" checks; the capacity told list now has `04 alert_escalated escalated high` |
+| alerts/06_lifecycle | 47 → 51 | the owner and the Founder cannot resolve task_blocked (42501) and the alert stays open. Then, as postgres, `manual_resolve = true` is set on task_blocked and the existing resolve tests run unchanged (they prove a manual_resolve rule can be resolved by hand). The switched-off clear tells the owner |
+| threads/01_shape (outside my paths) | same | the kinds pin now lists 29 kinds with `('alert_auto_resolved', 'normal', true)` |
+
+### Ladder times I chose (decision 4, so the user can change them)
+
+These are in `alerts.registry_work()` (09). The Founder or the Business Head can override any of them in `alert_rules.escalation`, and alert_rules_overview shows the ladder in force. "(chosen)" means the spec names a target but no time.
+
+| Rule | Ladder |
+|---|---|
+| task_overdue | L1 manager after tl_after_days × 24 h; L3 Business Head and Founder after top_after_days × 24 h |
+| task_blocked | first also to the Team Lead; L3 Business Head after days × 24 h (chosen) |
+| task_review_waiting | L1 Team Lead after 2 working days |
+| daily_update_missing | L1 manager at 09:30 on the next working day |
+| weekly_summary_missing | L2 unit head after 1 working day; L3 Business Head after 2 working days (chosen) |
+| blocker_unowned | L2 Operations Head after 1 working day (chosen) |
+| handoff_not_accepted | L2 Operations Head after 1 working day |
+| remark_overdue | L1 manager after manager_after_hours |
+| decision_overdue | L3 Founder after 24 h, only when the owner is the Business Head (chosen) |
+| access_request_pending | L3 Business Head after the hours parameter |
+| capacity_overload | L2 Operations Head after 168 h (chosen) |
+
+### Outside my write paths
+
+- `spec/spec.py`, plus the generated `spec/notification_kinds.json` and `docs/03a-alert-rules.generated.md`: the new kind (decision 2).
+- `threads.notification_kinds()` and `public.can_see_thread_record()` (P1-T09 objects): replaced in my migration with P1-T09's text plus the one change each. I checked that both texts are identical between 3da273e and p1-foundation 0a5843c.
+- Policy `alerts_select` (P1-T04): altered to add the third branch.
+- `supabase/tests/threads/01_shape.test.sql`: the kinds pin.
+- `web/src/types/database.ts`: regenerated; one new entry (`can_see_alert_reached`).
+
+### Gate output
+
+`python spec/spec.py` (after the merge; no unstaged diff afterwards):
+```
+ok: 113 tables, 1561 columns, 73 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2477 schema tests
+```
+
+Lock period 1, 13:02–13:16 UTC, fresh `supabase db reset` before the merge, 17 files (alerts/*, rls/01_grants, 02_policy_shape, 03_policy_shape_t04, schema/00_spec_columns, rls/22_collab, rls/24_security_r2, threads/01_shape, 02_visibility, 04_notify):
+```
+alerts/02_task_rules.test.sql   (Wstat: 0 Tests: 35 Failed: 1)  Failed test: 13
+alerts/05_other_rules.test.sql  (Wstat: 0 Tests: 46 Failed: 1)  Failed test: 8
+Files=17, Tests=3072, 787 wallclock secs
+Result: FAIL
+```
+Both failures were wrong expectations in my new assertions, not engine faults:
+- 05 #8 expected priority `medium`, but alert_raised priority comes from priority_of(medium), which is `normal`.
+- 02 #13 expected a medium task_overdue alert to clear quietly, but by then the rule had raised it to high (tl_after_days late), so its owner was rightly told.
+
+I corrected both, and added a medium-clears-quietly check on blocker_unowned (05). Every other file in that run, the pins included, passed.
+
+Then, as the coordinator asked, I ran `git merge --no-commit --no-ff p1-foundation` (0a5843c). The merge was automatic with no conflicts, and my round 2 diff was re-applied on top with `git apply --3way`. Lock period 2, 13:25–13:27 UTC, fresh reset, then `supabase gen types typescript --local` (exit 0, 5491 lines, written to web/src/types/database.ts; diff +3 lines), then:
+```
+Applying migration 20261223100000_18_imports.sql...
+Applying migration 20261223140000_08_alerts_engine.sql...
+Applying migration 20261223140100_09_alert_rules_work.sql...
+Applying migration 20261223140200_10_alerts_round2.sql...
+Applying migration 20261223150000_07c_threads_audit_policy.sql...
+Finished supabase db reset on branch p1-t13.
+alerts/01_engine_shape .... ok    alerts/02_task_rules ...... ok
+alerts/03_audit_ignore .... ok    alerts/04_update_rules .... ok
+alerts/05_other_rules ..... ok    alerts/06_lifecycle ....... ok
+alerts/07_rule_values ..... ok    alerts/90_no_hidden_text .. ok
+threads/01_shape .......... ok    threads/10_security_r2 .... ok
+Files=10, Tests=315, 9 wallclock secs
+Result: PASS
+```
+- **Not re-run after the merge:** the pins of lock period 1 (they passed before the merge) and the files the merge brought in (rls/90_perf, 25_workflow_integrity, threads/11_qa_r2 and others). CI runs them in the full suite.
+- **Web was not checked in round 2:** this worktree has no web/node_modules. The type change only adds one function entry.
+- **Cleanup:** no scratch container was used in round 2, and I hold no lock.

@@ -78,10 +78,14 @@ export default async function TasksPage({
   const layout = one(params.layout) === "board" ? "board" : "table";
   const finished = one(params.finished) === "1";
   const current = views.find((item) => item.id === view) ?? views[0];
+  // The empty-state hint fits the reader (QA D14, P1-T14 round 2c): the Founder
+  // reads every view but files and works none.
   const hint =
     access === "work"
       ? current.hint
-      : "Tasks assigned to you show here, nearest due first.";
+      : access === "own"
+        ? "Tasks assigned to you show here, nearest due first."
+        : "No tasks here.";
 
   const rows = await loadTaskList(view, finished);
   const alerts = rows

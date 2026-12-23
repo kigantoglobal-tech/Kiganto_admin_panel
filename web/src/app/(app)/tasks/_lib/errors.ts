@@ -54,6 +54,15 @@ const KNOWN: readonly [RegExp, string][] = [
     /submitted the task does not approve it/,
     "You submitted this task, so someone else approves it.",
   ],
+  [
+    /no task is assigned to the Founder/,
+    "The Founder reads tasks only, so a task cannot be assigned to the Founder.",
+  ],
+  [
+    /no task is reviewed by the Founder/,
+    "The Founder reads tasks only, so the Founder cannot be a task's reviewer.",
+  ],
+  [/the Founder reads tasks only/, "The Founder reads tasks only."],
   [/tasks_deliverable_url_http/, "Add a full link, starting with https://"],
 ];
 

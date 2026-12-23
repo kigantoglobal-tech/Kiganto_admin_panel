@@ -99,6 +99,18 @@ describe("/tasks", () => {
     expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
   });
 
+  it.each(["mine", "team", "review"] as const)(
+    "gives the Founder a reader's empty hint on the %s view (D14)",
+    async (view) => {
+      requireMe.mockResolvedValue(meFor("founder"));
+      loadTaskList.mockResolvedValue([]);
+      render(await TasksPage(params({ view })));
+      expect(screen.getByText("No tasks here.")).toBeInTheDocument();
+      expect(screen.queryByText(/Use New task/)).toBeNull();
+      expect(screen.queryByText(/assigned to you/)).toBeNull();
+    },
+  );
+
   it("shows a brand the viewer cannot read as Brand hidden, no brand as Internal (G-10)", async () => {
     requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
     loadTaskList.mockResolvedValue([

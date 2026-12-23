@@ -85,7 +85,7 @@
 --       docs/04 §3 gives W file tasks (self-tasks included): the Business Head, DMH, Operations Head,
 --       Account Managers, Team Leads and employees. The Founder, Head of Sales, Sales executive,
 --       Sales Ops, HR, Talent, Finance and the Portal Admin get 42501 on insert. The Founder reads only
---       (RLS gives it no update). F8: the other seven change a task only while they are its assignee
+--       (round 2c, D13: F8 refuses its every change). F8: the other seven change a task only while they are its assignee
 --       (the assignee-side moves; guard_tasks keeps them to the assignee side), 42501 otherwise.
 --   N-1 a signed-in insert never chooses tasks.id or tasks.template_id (spec @sys): the id is a new
 --       gen_random_uuid() and template_id is null, so nobody can squat a recurring occurrence's
@@ -96,6 +96,18 @@
 --       Head, Finance, the Head of Sales and the Account Manager of the project's brand
 --       (private.can_hold_project_value). Team Leads, the DMH and the Operations Head see the project
 --       without its value. private.work_projects_value refuses a value written by anyone else (42501).
+--
+-- Round 2c (QA D13, D15; coordinator decisions):
+--   D13 the Founder is strictly read-only on tasks (docs/04 §3 "R", which wins over docs/02 F8): F8
+--       refuses every signed-in change by the Founder (42501), with no assignee or assigner exemption,
+--       and no signed-in caller files a task for the Founder or reassigns one to the Founder (22023).
+--       Nor is the Founder a task's reviewer (coordinator, round 2c): naming the Founder reviewer on
+--       insert or by a change gets the same 22023. (The recurring job sets no reviewer.)
+--       tasks.create_recurring skips a template whose department lead is the Founder (counted with the
+--       skipped templates), so the job never files one for the Founder either.
+--   D15 notes follow changes: task_events_insert (a hand-written note or comment link) also refuses
+--       the Founder, and the seven roles F8 limits to their own tasks on a task not assigned to them.
+--       Thread remarks (P1-T10) are another path and keep their own rules.
 --
 -- work_tasks_log (AFTER UPDATE, definer; rows are written as the table owner, so the
 -- task_events and reviews policies do not apply to it; _stamp_actor still records the signed-in caller):
@@ -241,6 +253,17 @@ begin
       raise exception using errcode = '42501',
         message = 'tasks: this role does not file tasks; the Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do (docs/04 §3)';
     end if;
+    -- D13 (round 2c): the Founder reads tasks only, so no task is filed for the Founder.
+    if v_signed_in and exists (select 1 from public.people p
+                               where p.id = new.assignee_id and p.role = 'founder') then
+      raise exception using errcode = '22023',
+        message = 'tasks: the Founder reads tasks only, so no task is assigned to the Founder (docs/04 §3)';
+    end if;
+    if v_signed_in and exists (select 1 from public.people p
+                               where p.id = new.reviewer_id and p.role = 'founder') then
+      raise exception using errcode = '22023',
+        message = 'tasks: the Founder reads tasks only, so no task is reviewed by the Founder (docs/04 §3)';
+    end if;
     -- N-1 (round 2b): the id and the template are the system's (spec @sys). A sent id could squat the
     -- once-only id of a future recurring occurrence; a sent template_id would claim a template.
     if v_signed_in then
@@ -267,6 +290,22 @@ begin
 
   v_moved := new.status is distinct from old.status;
 
+  -- D13 (round 2c): the Founder changes no task, including one assigned to or filed by the Founder.
+  if v_signed_in and public.my_role() = 'founder' then
+    raise exception using errcode = '42501',
+      message = 'tasks: the Founder reads tasks only (docs/04 §3)';
+  end if;
+  -- D13: nor is a task reassigned to the Founder.
+  if v_signed_in and new.assignee_id is distinct from old.assignee_id
+     and exists (select 1 from public.people p where p.id = new.assignee_id and p.role = 'founder') then
+    raise exception using errcode = '22023',
+      message = 'tasks: the Founder reads tasks only, so no task is assigned to the Founder (docs/04 §3)';
+  end if;
+  if v_signed_in and new.reviewer_id is distinct from old.reviewer_id
+     and exists (select 1 from public.people p where p.id = new.reviewer_id and p.role = 'founder') then
+    raise exception using errcode = '22023',
+      message = 'tasks: the Founder reads tasks only, so no task is reviewed by the Founder (docs/04 §3)';
+  end if;
   -- F8 (round 2b, QA D9 option (a)): the roles that do not file tasks work only on their own: they change
   -- a task while they are its assignee, and no other (guard_tasks keeps the assignee to the assignee side).
   if v_signed_in and public.my_role() in ('sales_head', 'sales_exec', 'sales_ops', 'hr', 'talent', 'finance',
@@ -448,7 +487,14 @@ alter policy task_events_insert on public.task_events
               and kind in ('note', 'comment_link')
               and from_value is null and to_value is null
               and at between now() - interval '5 minutes' and now() + interval '5 minutes'
-              and (select public.can_edit_task(task_id)));
+              and (select public.can_edit_task(task_id))
+              -- D15 (round 2c): whoever may not change the task adds no note to it either (F8, D13).
+              and (select public.my_role()) is distinct from 'founder'
+              and ((select public.my_role()) not in ('sales_head', 'sales_exec', 'sales_ops', 'hr', 'talent',
+                                                     'finance', 'portal_admin')
+                   or exists (select 1 from public.tasks t
+                              where t.id = task_id
+                                and t.assignee_id = (select public.current_person_id()))));
 
 alter policy reviews_insert on public.reviews
   with check (
@@ -608,7 +654,9 @@ begin
 
       select dp.lead_person_id, dp.unit_id into v_lead, v_unit
       from public.departments dp where dp.id = r.department_id;
-      if v_lead is null or not auth_hooks.person_has_access(v_lead) then
+      -- D13 (round 2c): a department the Founder leads gets no recurring task (the Founder reads only).
+      if v_lead is null or not auth_hooks.person_has_access(v_lead)
+         or exists (select 1 from public.people p where p.id = v_lead and p.role = 'founder') then
         v_skipped := v_skipped + 1;
         continue;
       end if;

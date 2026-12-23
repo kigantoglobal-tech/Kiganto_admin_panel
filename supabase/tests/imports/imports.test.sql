@@ -508,10 +508,14 @@ select is(pg_temp.rows('a0000000-0000-4000-8000-000000000013', '18000000-0000-40
   'import_not_open', 'G4: a ready import is not checked again (one check per upload)');
 insert into public.imports (id, sheet, file_name, created_by) values
   ('18000000-0000-4000-8000-000000000011', 'invoices', 'invoices.csv', 'a0000000-0000-4000-8000-000000000013');
+-- P1-T20 (QA P1-T04b O-11): Finance leads the finance department; the post is handed on for the
+-- moment the role changes, and back after.
+update public.departments set lead_person_id = null where code = 'finance';
 update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000013';
 select is(pg_temp.rows('a0000000-0000-4000-8000-000000000013', '18000000-0000-4000-8000-000000000011', '{brand_slug}', '[]', false) ->> 'reason',
   'sheet_not_allowed', 'G5: the sheet rule is applied with the role the uploader has now, not at upload');
 update public.people set role = 'finance' where id = 'a0000000-0000-4000-8000-000000000013';
+update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000013' where code = 'finance';
 select is(pg_temp.rows('a0000000-0000-4000-8000-000000000013', '18000000-0000-4000-8000-000000000011', '{brand_slug}', '[]', false) -> 'errors',
   '[{"row": null, "column": null, "message": "the file has no rows"}]'::jsonb, 'G6 control: with the role back, it runs');
 select is((select count(*)::int from (select pg_temp.call_as(u.id, $q$ select public.import_rows('18000000-0000-4000-8000-000000000011', '{}', '[]', false) $q$) ->> 'reason' r

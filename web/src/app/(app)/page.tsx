@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { ErrorState } from "@/components/data/ErrorState";
 import { AdminHome } from "@/components/home/AdminHome";
+import { GetStarted } from "@/components/home/GetStarted";
 import { loadHomePage } from "@/components/home/data";
 import { LeadershipHome } from "@/components/home/LeadershipHome";
 import { ManagerHome } from "@/components/home/ManagerHome";
@@ -66,6 +67,8 @@ export default async function HomePage() {
           </p>
         ) : null}
       </div>
+      {/* P1-T20 (F27 row 8): the person's own get-started steps, while any is open. */}
+      <GetStarted today={ctx.today} />
       <Home ctx={ctx} />
     </div>
   );

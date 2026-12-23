@@ -111,6 +111,7 @@ export function Conversation({
   messageId = null,
   onBack,
   onClose,
+  onGoTo,
   TitleAs = "h2",
   onNewMessage,
   passive = false,
@@ -122,6 +123,12 @@ export function Conversation({
   messageId?: string | null;
   onBack?: () => void;
   onClose?: () => void;
+  /**
+   * Called after every Go to (the header button, a system item's link, a
+   * promoted record): the bell closes itself so the page it opens is not
+   * hidden behind it (P1-T11 N-3).
+   */
+  onGoTo?: () => void;
   TitleAs?: ElementType;
   /** The dock counts messages that arrive from others while it is folded. */
   onNewMessage?: (fromOthers: number) => void;
@@ -130,7 +137,11 @@ export function Conversation({
   /** Handed to the composer's textarea: the window's initial focus. */
   composerRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
-  const { viewer, pin, goTo, bump } = useThreads();
+  const { viewer, pin, goTo: openRecord, bump } = useThreads();
+  const goTo = (...args: Parameters<typeof openRecord>) => {
+    openRecord(...args);
+    onGoTo?.();
+  };
   const { refresh: refreshBadges } = useBadges();
   const onNew = useRef(onNewMessage);
   const reloadRef = useRef<(() => Promise<void>) | null>(null);

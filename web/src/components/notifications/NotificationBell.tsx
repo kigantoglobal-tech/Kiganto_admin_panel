@@ -21,6 +21,7 @@ import {
   lineExtra,
   type NotificationLine,
   type NotificationRow,
+  onBehalfChip,
   reasonChip,
 } from "./model";
 import { useNotifications } from "./NotificationsProvider";
@@ -208,6 +209,7 @@ export function NotificationBell() {
               messageId={view.messageId}
               onBack={() => setView({ kind: "list" })}
               onClose={close}
+              onGoTo={close}
               TitleAs={Dialog.Title}
               composerRef={composerRef}
             />
@@ -351,6 +353,17 @@ export function NotificationBell() {
                                 {reasonChip(row)}
                               </span>
                               <span className="sr-only">. </span>
+                              {onBehalfChip(row, names) ? (
+                                <>
+                                  <span
+                                    data-on-behalf=""
+                                    className="rounded border px-1.5 py-0.5 font-medium"
+                                  >
+                                    {onBehalfChip(row, names)}
+                                  </span>
+                                  <span className="sr-only">. </span>
+                                </>
+                              ) : null}
                               <span className="text-muted-foreground">
                                 {when}
                               </span>

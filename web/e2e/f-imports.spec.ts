@@ -196,6 +196,13 @@ function removeImportData() {
        select id from public.people where work_email::text like 'e2e18.%');
      delete from public.people_private where person_id in (
        select id from public.people where work_email::text like 'e2e18.%');
+     -- P1-T20: onboarding people get get-started steps, a joiner checklist and a welcome.
+     delete from public.person_setup_steps where person_id in (
+       select id from public.people where work_email::text like 'e2e18.%' and id not in (:'f', :'e'));
+     delete from public.employee_onboarding_items where person_id in (
+       select id from public.people where work_email::text like 'e2e18.%' and id not in (:'f', :'e'));
+     delete from public.notifications where recipient_id in (
+       select id from public.people where work_email::text like 'e2e18.%' and id not in (:'f', :'e'));
      delete from public.people where work_email::text like 'e2e18.%'
        and id not in (:'f', :'e');`,
     { hr: HR.person, f: FINANCE.person, e: EMPLOYEE.person },

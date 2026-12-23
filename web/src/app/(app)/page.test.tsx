@@ -27,6 +27,10 @@ vi.mock("@/components/home/PersonalHome", () => ({
 vi.mock("@/components/home/AdminHome", () => ({
   AdminHome: () => <div data-testid="home">admin</div>,
 }));
+// P1-T20: the person's get-started steps sit above every home.
+vi.mock("@/components/home/GetStarted", () => ({
+  GetStarted: () => <div data-testid="get-started">get started</div>,
+}));
 
 beforeEach(() => {
   requireMe.mockReset();
@@ -55,6 +59,13 @@ describe("home page (P1-T19 role home router)", () => {
       await renderPage();
       expect(loadHomePage).toHaveBeenCalledWith(role);
       expect(screen.getByTestId("home")).toHaveTextContent(layout);
+      // P1-T20: Get started comes first, on every home.
+      expect(
+        screen
+          .getByTestId("get-started")
+          .compareDocumentPosition(screen.getByTestId("home")) &
+          Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
       expect(
         document.querySelector(`[data-home-page="${homePage}"]`),
       ).not.toBeNull();

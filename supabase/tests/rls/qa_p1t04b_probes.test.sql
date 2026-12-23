@@ -400,7 +400,11 @@ select is(array_to_string(array(select pg_temp.selfmatrix()), ';'),
   'QA column matrix self: every column, every seeded user (+ changed, 0 no row, G guard 42501, P policy 42501, C constraint after the guards, D column not readable)');
 select is(pg_temp.matrix('select public.approve_contract(''9e000000-0000-4000-8000-000000000001'')'), pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'QA approve_contract: Founder and BH only');
 select is(pg_temp.matrix('select public.approve_proposal(''9e000000-0000-4000-8000-000000000002'')'), pg_temp.want('1 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'QA approve_proposal: Founder, BH, Head of Sales only');
+-- P1-T20 (QA P1-T04b O-11): Talent leads the talent department, and a department lead keeps the role
+-- until the post is handed on; hand it on first, so this checks the role rule alone.
+update public.departments set lead_person_id = null where code = 'talent';
 select is(pg_temp.matrix('select public.set_person_role(''a0000000-0000-4000-8000-000000000012'', ''sales_exec'')'), pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'), 'QA set_person_role: Talent to sales_exec by Founder, BH, HR');
+update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000012' where code = 'talent';
 select is(pg_temp.matrix('select public.set_person_role(''a0000000-0000-4000-8000-000000000010'', ''team_lead'')'), pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'QA set_person_role: Employee to team_lead by Founder and BH only');
 select is(pg_temp.matrix('select public.set_person_role(''a0000000-0000-4000-8000-000000000010'', ''business_head'')'), pg_temp.want('1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'QA set_person_role: Employee to business_head by the Founder only');
 select is(pg_temp.matrix('select public.set_person_role(''a0000000-0000-4000-8000-000000000002'', ''employee'')'), pg_temp.want('1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'), 'QA set_person_role: the BH row by the Founder only');

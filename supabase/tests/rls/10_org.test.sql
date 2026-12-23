@@ -464,9 +464,13 @@ select is(pg_temp.matrix($q$ update public.people set role = 'employee', departm
 select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000003' $q$),
   'founder 0 | bh 0 | dmh 42501 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'L-R2-1: HR demoting the Digital Marketing Head: refused');
+-- P1-T20 (QA P1-T04b O-11): Talent leads the talent department, and a department lead keeps the role
+-- until the post is handed on; hand it on first, so this checks the role rule alone.
+update public.departments set lead_person_id = null where code = 'talent';
 select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000012' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 42501 | fin 0 | admin 0',
   'control: HR changing Talent to Employee (both in HR''s set): allowed');
+update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000012' where code = 'talent';
 
 -- ---- QA F01: work_email, which sign-in uses to link a person, changes only before linking ----------------
 -- J1: a joiner not yet linked (Employee). J2: a Finance joiner not yet linked.

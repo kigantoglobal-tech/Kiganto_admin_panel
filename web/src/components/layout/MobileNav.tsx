@@ -6,6 +6,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { SignOutButton } from "@/app/auth/signout/sign-out-button";
+import { useUnreadCount } from "@/components/notifications";
 import {
   activeHref,
   flattenNav,
@@ -15,6 +16,7 @@ import {
 } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "./nav-icons";
+import { unreadText } from "./Sidebar";
 import type { ShellPerson } from "./shell-types";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -53,6 +55,9 @@ export function MobileNav({
   const pathname = usePathname();
   const current = activeHref(pathname, entries);
   const [open, setOpen] = useState(false);
+  // P1-T19 review I-6: the Inbox's unread count on the bar too (null while
+  // unknown: nothing shows, never a 0, G-10).
+  const unread = useUnreadCount();
 
   return (
     <nav
@@ -73,8 +78,25 @@ export function MobileNav({
                   isCurrent ? "text-link bg-selected" : "text-muted-foreground",
                 )}
               >
-                <Icon aria-hidden="true" className="size-5" />
+                <span className="relative">
+                  <Icon aria-hidden="true" className="size-5" />
+                  {link.id === "inbox" && unread !== null && unread > 0 ? (
+                    <span
+                      data-unread={unreadText(unread)}
+                      aria-hidden="true"
+                      className="bg-primary text-primary-foreground absolute -top-1.5 left-3 inline-flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-medium tabular-nums"
+                    >
+                      {unreadText(unread)}
+                    </span>
+                  ) : null}
+                </span>
                 <span className="truncate">{link.label}</span>
+                {link.id === "inbox" && unread !== null && unread > 0 ? (
+                  <>
+                    {" "}
+                    <span className="sr-only">{`${unreadText(unread)} unread`}</span>
+                  </>
+                ) : null}
               </Link>
             </li>
           );

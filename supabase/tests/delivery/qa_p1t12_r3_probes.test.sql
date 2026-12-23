@@ -153,7 +153,7 @@ select is((select count(*)::int from information_schema.column_privileges
 select is((select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p
            where p.prosrc ~* 'insert\s+into\s+public\.notifications' and p.pronamespace::regnamespace::text not in ('pg_temp')
              and p.pronamespace::regnamespace::text !~ '^pg_temp'),
-          'digest_claim,notify,send_update_reminders', 'only three functions insert notifications: threads.notify, delivery.digest_claim and private.send_update_reminders (P1-T15, owner-only)');
+          'digest_claim,notify,send_update_reminders,tell', 'only four functions insert notifications: threads.notify, delivery.digest_claim, private.send_update_reminders (P1-T15) and setup.tell (P1-T20), all owner-only');
 
 -- ======== D4. nulls and odd values never count as live or sent (Tuesday 2 Mar 2027) ========
 select pg_temp.mk('02', 'remark_overdue', 'high', '2027-03-02 10:00');

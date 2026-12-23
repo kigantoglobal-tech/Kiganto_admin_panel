@@ -699,6 +699,9 @@ select is(
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ select public.set_person_role('a0000000-0000-4000-8000-000000000009', 'employee') $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000002', $q$ select public.set_person_role('a0000000-0000-4000-8000-000000000001', 'employee') $q$),
   '42501 42501 42501', 'set_person_role: never one''s own; HR never demotes a post holder; the BH never touches the Founder');
+-- P1-T20 (QA P1-T04b O-11): Talent leads the talent department, and a department lead keeps the role
+-- until the post is handed on; hand it on first, so this checks the role rule alone.
+update public.departments set lead_person_id = null where code = 'talent';
 insert into kept select 'ROLE', pg_temp.keep_as('a0000000-0000-4000-8000-000000000001', $q$ select public.set_person_role('a0000000-0000-4000-8000-000000000012', 'sales_exec') $q$);
 select is((select v from kept where k = 'ROLE')
   || ' ' || (select role::text || ' ' || (role_changed_at = now())::text || ' ' || (updated_by = 'a0000000-0000-4000-8000-000000000001')::text

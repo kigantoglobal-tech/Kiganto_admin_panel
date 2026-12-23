@@ -172,7 +172,7 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       const [next, count] = await Promise.all([loadActive(100), unseenCount()]);
       if (!live.current) return;
       const actors = next
-        .map((r) => r.actor_id)
+        .flatMap((r) => [r.actor_id, r.on_behalf_of])
         .filter((a): a is string => !!a);
       const nextNames = await namesOf(actors);
       if (!live.current) return;

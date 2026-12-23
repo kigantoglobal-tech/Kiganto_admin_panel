@@ -322,7 +322,7 @@ stateDiagram-v2
   open --> acknowledged: owner clicks I'm on it (note required)
   open --> snoozed: owner snoozes
   snoozed --> open: snooze ends and condition still true
-  acknowledged --> open: 24 h after I'm on it and condition still true (a note does not reset the clock)
+  acknowledged --> open: 24 h after the first I'm on it of the episode and condition still true (a note or a later I'm on it does not reset the clock)
   open --> auto_resolved: condition false on next run
   acknowledged --> auto_resolved
   snoozed --> auto_resolved
@@ -334,7 +334,8 @@ stateDiagram-v2
 - **One episode per problem.** `dedupe_key` = rule code + record id, plus a period where the rule is per day or month (for example `invoice_not_sent:<brand>:2026-12`). A partial unique index allows only one open, acknowledged or snoozed alert per key, so re-runs update `last_seen_at` instead of spamming.
 - **Escalation ladder** (`alert_rules.escalation`): level 0 is the owner, level 1 their manager (or Team Lead), level 2 the unit head (Digital Marketing Head or Operations Head), level 3 the Business Head and Founder. Each step has `after_hours`. Escalating adds the new person as a recipient and keeps the owner.
 - **Snooze limits:** low and medium alerts can be snoozed for up to 7 days, high and critical for up to 24 hours. The cap is for the whole episode: every snooze of the alert counts against it (an unused part is given back when someone wakes the alert early), so renewing a snooze cannot push its end past what is left. An escalation cannot be snoozed below level 1: once escalated, only the Business Head, the Founder or someone the ladder reached may snooze it, never its owner or someone who handed it over.
-- **"I'm on it"** pauses the ladder for 24 hours from when it was clicked. A note does not reset that clock; only a new "I'm on it" (after the alert is open again) does.
+- **"I'm on it"** pauses the ladder for 24 hours from the first time it was clicked in the episode. Neither a note nor a later "I'm on it" (for example after waking the alert) restarts that clock. Once escalated, only the Business Head, the Founder or someone the ladder reached may say "I'm on it", never its owner or someone who handed it over.
+- **Severity rising during a snooze:** if a low or medium alert becomes high or critical while snoozed, its snooze is cut to what is left of the 24 hours high and critical alerts allow for the episode (it opens at once if nothing is left).
 - **Auto-resolve** when the condition is false on the next run, with a system note "Cleared: spend back under cap". The owner is told only if the alert was high or critical.
 - **Thresholds are data.** `alert_rules.params` (for example `{"days": 3}`) can be edited by the Founder or Business Head. Each change is audited.
 - **Every alert can be discussed.** The alert window has its own thread (`record_type = 'alert'`), so "why is this red?" stays with the alert.
@@ -403,7 +404,16 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 
 - **In-app is the record.** The other channels are copies and can fail without losing the notification.
 - **Failed sends** retry 3 times with backoff, then get a `sync_runs` row with the error and show on the Admin page.
-- **Push subscriptions** that return 404 or 410 are deleted.
+- **Push subscriptions** that return 404 or 410 are marked expired (`push_subscriptions.expired_at`) and never used again. They are not deleted (G-17).
+- **Send caps** limit what goes out by push, email and WhatsApp. An item over a cap is not sent later; it stays in-app and is listed in the person's next digest ("held back").
+  - Per recipient and actor, in a rolling hour: push 30, email 20, WhatsApp 5. One person's burst therefore never blocks what others send to the same recipient.
+  - Critical items from a person use their own allowance instead: 5 an hour per recipient and actor.
+  - Per recipient, from everyone together, in a rolling hour: push 60, email 40, WhatsApp 10. This is a safety ceiling.
+  - Per actor, across all recipients: push 120, email 60, WhatsApp 10 an hour, and push 600, email 300, WhatsApp 30 in a rolling 24 hours.
+  - Items with no actor (system kinds, the alert engine) count only toward the ceiling. System critical items are never rate-limited.
+  - Repeats in one group (one escalation thread, a run of replies) send once per channel per hour.
+- **Held back in the digest.** A held-back item stays in the digest until a sent digest has listed it or the person reads it, however old it is. A Friday burst therefore reaches Monday's digest, or the first digest after a holiday or leave.
+- **Provider off.** A send that falls due while its channel has no live provider is recorded as `provider_off` and never sent later. A critical item first waits 30 minutes for the provider. Each run that meets this writes a failed `sync_runs` row (one per channel per hour) and logs a warning.
 
 ---
 

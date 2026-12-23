@@ -272,6 +272,14 @@ export const STATUS_TONES: ToneMap = {
     deferred: "neutral",
     cancelled: "neutral",
   },
+  delivery_state: {
+    waiting: "info",
+    sending: "info",
+    sent: "ok",
+    skipped: "neutral",
+    failed: "critical",
+    provider_off: "neutral",
+  },
   employment_status: {
     onboarding: "info",
     active: "ok",

@@ -10,7 +10,7 @@
 -- How the counts follow from the helpers (02b), per brand and module department:
 --   can_see_brand_work(brand, module) is true for:
 --     * the Founder, the Business Head and the Head of Sales, on every brand;
---     * readers of the brand who are not Sales Ops or Finance: am b1-b4; tl b1 b2 b4 b6;
+--     * readers of the brand who are not Sales Ops or Finance: am b1-b6 (P1-T04b seed); tl b1 b2 b4 b6;
 --       emp b1 b2 b6; dmh b6;
 --     * anyone with the module's department among their work departments: dmh for performance_ads,
 --       social_media, seo and influencer (every brand); oh for studio; tl for social_media.
@@ -140,10 +140,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
---     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
---     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
---   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
+--     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
+--     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
+--   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -302,7 +302,7 @@ select is(pg_temp.matrix($q$ update public.tracking_checks set notes = 'CAPI ok'
 -- SA1 (b1): founder, bh, hos, dmh, tl (social media is their work department), am, emp (b1).
 -- SA2 (b5): founder, bh, hos, dmh, tl. Not the AM (b5's account_manager_id is the Head of Sales) nor emp.
 select is(pg_temp.matrix('select 1 from public.social_accounts'),
-  pg_temp.want('2 2 2 0 2 0 0 1 2 1 0 0 0 0'), 'social_accounts: by brand and the Social Media department');
+  pg_temp.want('2 2 2 0 2 0 0 2 2 1 0 0 0 0'), 'social_accounts: by brand and the Social Media department');
 select is(pg_temp.matrix($q$ insert into public.social_accounts (brand_id, platform, handle)
     values ('b0000000-0000-4000-8000-000000000005', 'facebook', 't04_fit_fb') returning id $q$),
   pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
@@ -310,7 +310,7 @@ select is(pg_temp.matrix($q$ insert into public.social_accounts (brand_id, platf
 select is(pg_temp.matrix($q$ update public.social_accounts set posts_per_month_target = 12 where id = '16200000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 0 1 0 0 0 0 0 1 0 0 0 0 0'), 'social_accounts update (SA2): DMH, TL');
 select is(pg_temp.matrix('select 1 from public.social_metrics_daily'),
-  pg_temp.want('2 2 2 0 2 0 0 1 2 1 0 0 0 0'), 'social_metrics_daily: as the social account');
+  pg_temp.want('2 2 2 0 2 0 0 2 2 1 0 0 0 0'), 'social_metrics_daily: as the social account');
 select is(pg_temp.matrix($q$ insert into public.social_metrics_daily (social_account_id, date) values ('16200000-0000-4000-8000-000000000001', '2026-12-22') $q$),
   pg_temp.everyone('42501'), 'social_metrics_daily insert: synced only');
 select is(pg_temp.matrix('update public.social_metrics_daily set followers = 0'),
@@ -374,7 +374,7 @@ select is(pg_temp.matrix($q$ update public.seo_issues set priority = true where 
 -- IC1 (b1): founder, bh, hos, dmh (department), am, tl, emp (b1). IC2 (b6): founder, bh, hos, dmh, tl,
 -- emp (b6 members); not the AM.
 select is(pg_temp.matrix('select 1 from public.influencer_campaigns'),
-  pg_temp.want('2 2 2 0 2 0 0 1 2 2 0 0 0 0'), 'influencer_campaigns: by brand and the Influencer department');
+  pg_temp.want('2 2 2 0 2 0 0 2 2 2 0 0 0 0'), 'influencer_campaigns: by brand and the Influencer department');
 select is(pg_temp.matrix($q$ insert into public.influencer_campaigns (brand_id, name) values ('b0000000-0000-4000-8000-000000000001', 'Spring') returning id $q$),
   pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'), 'influencer_campaigns insert (b1): DMH, TL, Employee');
 select is(pg_temp.matrix($q$ update public.influencer_campaigns set budget = 50000 where id = '16410000-0000-4000-8000-000000000002' $q$),

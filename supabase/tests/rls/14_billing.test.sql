@@ -64,7 +64,16 @@ select is(
 
 
 -- ---- fixtures the seed lacks (fictional) ---------------------------------------------------------------
--- INV1: demo-foods (AM Harish), tax invoice. INV2: placeholder-fitness (its AM is the Head of Sales).
+-- P1-T04b: every brand's account_manager_id names an Account Manager (the seed moved placeholder-fitness
+-- from the Head of Sales to Harish). Here placeholder-fitness is handed to a second fictional Account
+-- Manager, so it stays a brand Harish does not manage, as these tests need.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status)
+select 'a0000000-0000-4000-8000-000000000016', 'second.am@kigantoglobal.test', 'Second Manager', 'account_manager',
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000005', 'active'
+from public.departments d where d.code = 'account_management';
+update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000016'
+where id = 'b0000000-0000-4000-8000-000000000005';
+-- INV1: demo-foods (AM Harish), tax invoice. INV2: placeholder-fitness (its AM is the second AM).
 insert into public.invoices (id, brand_id, kind, period_month, issued_on, due_on, amount, gst, total, status) values
   ('77000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'tax_invoice', '2026-11-01',
    '2026-11-01', '2026-11-08', 15000000, 2700000, 17700000, 'sent'),
@@ -90,7 +99,7 @@ select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, kind, amount
 select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, kind, amount)
                              values ('b0000000-0000-4000-8000-000000000005', 'pro_forma', 3500000) returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'invoices insert (placeholder-fitness): Finance only; the Head of Sales named in its account_manager_id is not an Account Manager (round 2, H1; §3: Head of Sales R)');
+  'invoices insert (placeholder-fitness): Finance only; its AM is the second Account Manager, not Harish (round 2, H1; §3: Head of Sales R)');
 select is(pg_temp.matrix($q$ update public.invoices set status = 'paid', paid_on = '2026-11-07'
                              where id = '77000000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
@@ -102,7 +111,7 @@ select is(pg_temp.matrix($q$ update public.invoices set brand_id = 'b0000000-000
 select is(pg_temp.matrix($q$ insert into public.payments (invoice_id, amount, received_on)
                              values ('77000000-0000-4000-8000-000000000002', 2720000, '2026-12-10') returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'payments insert (placeholder-fitness invoice): Finance only (its AM field names the Head of Sales, who is not an AM; round 2, H1)');
+  'payments insert (placeholder-fitness invoice): Finance only (its AM is the second Account Manager, not Harish; round 2, H1)');
 select is(pg_temp.matrix($q$ update public.payments set reference = 'T03' where id = '77100000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
   'payments update (demo-foods invoice): Finance and the brand''s AM; the readers cannot');

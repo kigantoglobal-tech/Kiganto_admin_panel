@@ -1,0 +1,1260 @@
+-- P1-T04b: column write guards. Where a role may update a row but only some of its columns (docs/04 §3
+-- and the spec's filled-by), or where a column belongs to the database or to an approval, a BEFORE ROW
+-- trigger refuses the change with 42501 and a readable, fixed message (no stored or hidden values).
+-- It runs after P1-T04 (02b, 03_rls_*), P1-T05b (05b), P1-T06 (13*), P1-T04m (03c) and P1-T04p (02c,
+-- 20261223022442) and changes none of them: functions are replaced with the same signature, owner and
+-- grants, policies are altered in place (same name, same command), and new triggers are added.
+--
+-- =====================================================================================================
+-- THE GUARDS, IN ONE PLACE (pinned in tests/rls/27_column_guards.test.sql, section 0, and in
+-- 02_policy_shape's guard trigger list). Every guard acts only on statements run as `authenticated`
+-- (the Data API) unless it says "every caller"; migrations, seeds, service_role jobs and the security
+-- definer RPCs below run as their owner and are not bound (each RPC checks its own rule).
+-- =====================================================================================================
+--  trigger (table)                         rule
+--  guard_tasks (tasks)                     P1-T04m round 2 rules, plus (P1-T04m security round 2):
+--                                            L-6  assigned_by is set at insert and never changes;
+--                                            N-3  the assignee side (stored or new assignee, or whoever
+--                                                 holds their running approvals delegation) never
+--                                                 changes assignee_id: it cannot hand its task to a
+--                                                 colleague, act on it, and take it back (E16, the
+--                                                 delegate variant included);
+--                                            N-1  the assignee side files a task only as draft or
+--                                                 assigned; reviewed_at is written only on an update
+--                                                 move (the first review decision);
+--                                            N-2  once approved or closed, due_at is frozen for everyone;
+--                                                 approved_at and first_pass are written by the database
+--                                                 on the move to approved (first_pass = no review
+--                                                 decision before this one) and never by hand;
+--                                            P1-T04 draft list: the assignee side changes only the
+--                                                 status and progress fields (title, status,
+--                                                 deliverable_url, blocked_reason, blocked_needed_from,
+--                                                 meet_url, acknowledged_at, started_at, submitted_at):
+--                                                 never effort, priority, description, cancelled_reason.
+--  (policy tasks_update)                   L-5  public.can_write_task_columns: the same assigned_by,
+--                                                 assignee_id and due_at rules on the statement's
+--                                                 snapshot, so each rule holds on both snapshots.
+--  guard_handoffs (handoffs)               P1-T04m round 2 rules, plus:
+--                                            L-4  due_on is frozen once the handoff is no longer
+--                                                 requested; while requested only the requesting side
+--                                                 (the requester, its approvals delegate, a writer over
+--                                                 the from-department) moves it;
+--                                            notes_complete is confirmed only by the receiving side
+--                                                 (never the requester or its approvals delegate), and
+--                                                 a handoff is filed with it false (handoffs_insert).
+--  guard_performance_reviews               P1-T04m rules, plus: completed_at is written by the database
+--    (performance_reviews)                   on the move to submitted and kpi_snapshot is never
+--                                            written by hand (filed empty, performance_reviews_insert).
+--  guard_columns (brands, contracts,       the column table private.column_guard_rules() below:
+--    proposals, departments, alerts,         'only'   this role changes only these columns;
+--    imports, setup_requests, candidates,    'frozen' no signed-in caller changes these after insert;
+--    saved_views, meetings, decisions,       'system' no signed-in caller sets them on insert or
+--    budget_plans, content_items,                     changes them (an RPC or a job writes them);
+--    campaign_creators)                      'roles'  only these roles change them;
+--                                            'unset'  other roles file them null or false.
+--  guard_daily_updates (daily_updates)     submitted_at is the database's time of the first
+--                                            submission and is_late is derived from it and the
+--                                            settings cut-off (P1-T04 security round 1).
+--  guard_account_manager (brands,          every caller: account_manager_id names only a person whose
+--    opportunities)                          role is account_manager (P1-T03 H1); signed-in callers:
+--                                            only the Founder, Business Head or Head of Sales (brands)
+--                                            and the Business Head or Head of Sales (opportunities)
+--                                            set or change it (spec: sales_head/bh).
+--  guard_proposal_preparer (proposals)     prepared_by names only a Team Lead (P1-T03 H1); frozen after
+--                                            insert ('frozen' rule above).
+--  guard_people (people)                   P1-T03's rules (taken over), plus: an active person below the
+--                                            top always has a manager (P1-T04 QA round 2); the
+--                                            work_email message ends with '(docs/04 §7)'.
+--  guard_people_self (people)              a person edits only their own avatar_url; a Team Lead edits
+--                                            only capacity_points_per_week of their line (people_update
+--                                            now lets them in for exactly that).
+--  guard_lead_person_id (departments),     P1-T03's top-only columns, taken over unchanged
+--  guard_head_person_id (business_units),    (private.guard_top_only_columns).
+--  guard_service_reach (services)
+--  guard_alert_rules (alert_rules)         P1-T04 round 2, unchanged.
+--  guard_request_decisions (leave_requests, a decided request is never re-opened (P1-T04 security L-4);
+--    hr_requests, access_requests,           the decider and decision time are written by the database
+--    setup_requests)                         on the decision and never changed or cleared afterwards.
+--  guard_setup_approver (setup_requests)   the approver HR names must be one docs/04 §7 gives that kind
+--                                            of request (L-7); it never changes afterwards ('frozen').
+--  guard_imports (imports)                 the uploader files an import as validating and may only
+--                                            cancel it; the worker's columns are 'system' (R2-L3).
+--  guard_settings (settings)               every caller: settings.timezone is a pg_timezone_names name
+--                                            (P1-T06 security R2-I2: an invalid value makes
+--                                            person_has_access() fail closed for everyone with exit_on).
+-- Definer RPCs (each checks its own rule, and never sets created_*/updated_*; _stamp_actor records the
+-- signed-in caller):
+--   public.approve_contract(id)             Founder or Business Head: contracts.approved_by = me.
+--   public.approve_proposal(id)             Founder, Business Head or Head of Sales who reads the
+--                                           proposal: status approved, approved_at now().
+--   public.set_person_role(person, role)    Founder: any role; Business Head: any role but the two top
+--                                           roles; HR: employee, sales_exec, talent only (from one of
+--                                           those three). Never one's own role.
+--   public.edit_top_person(person, fields)  Founder only: the descriptive fields of a Founder or
+--                                           Business Head row (HR never writes those rows).
+-- Audit reads (P1-T09 security I-2): in 20261223160000_05d_audit_policy.sql, which sorts after P1-T09's
+-- 07c (the audit_log_select policy is composed there from 02c's, 07c's and this task's parts).
+-- P1-T05b security L2: service_role INSERT on audit_log only on actor_id, actor_role, action,
+-- table_name, record_id and ip.
+--
+-- Style (P1-T04 02b, P1-T04m 03c): helpers are security definer, stable, search_path = public, pg_temp;
+-- guards are invoker and nobody may execute them; no delete policy; error messages carry fixed text.
+
+-- =====================================================================================================
+-- A. Tasks (P1-T04m security round 2: L-5, L-6, N-1, N-2, N-3)
+-- =====================================================================================================
+
+-- A.1 public.can_write_task, same signature as 03c. Unchanged rules; added (P1-T04 security R2-L6): a
+-- stored task the caller cannot read gives false, so the helper reveals nothing about hidden ids.
+create or replace function public.can_write_task(p_id uuid, p_department_id uuid, p_brand_id uuid,
+                                                 p_project_id uuid, p_milestone_id uuid, p_unit_id uuid,
+                                                 p_assignee_id uuid, p_reviewer_id uuid,
+                                                 p_status public.task_status, p_first_pass boolean,
+                                                 p_approved_at timestamptz) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select (p_id is null or (old.id is not null and public.can_see_task(old.id)))
+       and ((me.id is distinct from p_assignee_id and me.id is distinct from old.assignee_id
+             and not public.delegated_to_me(p_assignee_id, 'approvals')
+             and not public.delegated_to_me(old.assignee_id, 'approvals'))
+            or (not (p_status = 'approved' and old.status is distinct from 'approved')
+                and not (p_status = 'closed' and old.status is distinct from 'closed'
+                         and old.status is distinct from 'approved')
+                and not (p_status is not distinct from 'cancelled' and old.status is distinct from 'cancelled')
+                and not (old.status is not distinct from 'cancelled' and p_status is distinct from 'cancelled')
+                and p_first_pass is not distinct from old.first_pass
+                and p_approved_at is not distinct from old.approved_at))
+       and (p_reviewer_id is null
+            or (old.id is not null
+                and (old.reviewer_id, old.assignee_id, old.department_id, old.brand_id)
+                    is not distinct from (p_reviewer_id, p_assignee_id, p_department_id, p_brand_id))
+            or private.can_be_task_reviewer(p_reviewer_id, p_assignee_id, p_department_id, p_brand_id))
+       and (p_unit_id is null
+            or exists (select 1 from public.departments d where d.id = p_department_id and d.unit_id = p_unit_id))
+       and (p_project_id is null
+            or (public.can_see_project(p_project_id)
+                and exists (select 1 from public.projects pr
+                            where pr.id = p_project_id
+                              and (pr.brand_id is null or pr.brand_id is not distinct from p_brand_id))))
+       and (p_milestone_id is null
+            or exists (select 1 from public.milestones m
+                       where m.id = p_milestone_id and m.project_id is not distinct from p_project_id))
+       and (me.role = 'business_head'
+            or (me.role in ('digital_marketing_head', 'operations_head', 'team_lead')
+                and p_department_id = any (private.work_department_ids())
+                and (p_brand_id is null or private.delivery_brand(p_brand_id) or p_brand_id = old.brand_id))
+            or (p_brand_id is not null and public.manages_brand(p_brand_id))
+            or (p_id is null and p_assignee_id = me.id
+                and (p_department_id = any (private.department_ids(true))
+                     or p_department_id = any (private.work_department_ids()))
+                and (p_brand_id is null or private.delivery_brand(p_brand_id)))
+            or (old.id is not null and me.id in (old.assignee_id, old.reviewer_id)
+                and (old.department_id, old.brand_id, old.project_id, old.milestone_id, old.unit_id,
+                     old.assignee_id, old.reviewer_id)
+                    is not distinct from
+                    (p_department_id, p_brand_id, p_project_id, p_milestone_id, p_unit_id,
+                     p_assignee_id, p_reviewer_id)))
+    from private.me() me
+    left join public.tasks old on old.id = p_id), false);
+$$;
+comment on function public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz) is
+  'New task row: parents agree; BH; DMH, OH, TL in scope; the brand''s AM; own task; assignee or reviewer with scope unchanged; the assignee side (the assignee or its approvals delegate, P1-T04m M-1) never approves, closes or cancels (R2-M1); a named reviewer may approve the assignee''s tasks (R2-L1); false for a stored task the caller cannot read (P1-T04b, R2-L6). Status moves and frozen columns on update: trigger guard_tasks; assigned_by, assignee_id and due_at also in can_write_task_columns.';
+
+-- A.2 public.can_write_task_columns (L-5): the column rules of the assignee side checked on the
+-- statement's snapshot too (the guard checks them on the locked stored row), so a delegation that ends
+-- while the write waits on the row lock never lets either layer pass for a different reason.
+--   * assigned_by never changes (L-6);
+--   * assignee_id changes only by someone who is not on the assignee side of the stored or the new
+--     assignee (N-3);
+--   * due_at changes only while the task is neither approved nor closed (N-2), and only by someone not on
+--     the assignee side (P1-T04m: docs/04 §4).
+-- False for a task the caller cannot read (L-1 class). Used by tasks_update WITH CHECK.
+create or replace function public.can_write_task_columns(p_id uuid, p_assignee_id uuid, p_assigned_by uuid,
+                                                         p_due_at timestamptz) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  with side as (
+    select me.id as me_id, old.*,
+           (me.id in (old.assignee_id, p_assignee_id)
+            or public.delegated_to_me(old.assignee_id, 'approvals')
+            or public.delegated_to_me(p_assignee_id, 'approvals')) as assignee_side
+    from private.me() me
+    join public.tasks old on old.id = p_id
+  )
+  select coalesce((
+    select public.can_see_task(s.id)
+       and p_assigned_by is not distinct from s.assigned_by
+       and (p_assignee_id is not distinct from s.assignee_id or not s.assignee_side)
+       and (p_due_at is not distinct from s.due_at
+            or (s.status not in ('approved', 'closed') and not s.assignee_side))
+    from side s), false);
+$$;
+comment on function public.can_write_task_columns(uuid, uuid, uuid, timestamptz) is
+  'tasks_update WITH CHECK (P1-T04b, P1-T04m security L-5): assigned_by never changes; the assignee side (assignee or approvals delegate, stored or new) never changes assignee_id or due_at; due_at frozen once approved or closed; false for a task the caller cannot read.';
+
+alter policy tasks_update on public.tasks
+  using ((select public.can_edit_task(id)))
+  with check ((select public.can_write_task(id, department_id, brand_id, project_id, milestone_id, unit_id,
+                                            assignee_id, reviewer_id, status, first_pass, approved_at))
+              and (select public.can_write_task_columns(id, assignee_id, assigned_by, due_at)));
+
+-- A.3 private.guard_tasks, same name, trigger and settings as 03c (BEFORE INSERT OR UPDATE, invoker).
+-- 03c's rules are kept word for word; the additions are marked P1-T04b.
+create or replace function private.guard_tasks() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+  assignee_side boolean;
+  mv text;
+  bad text[];
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  me := public.current_person_id();
+  if tg_op = 'INSERT' then
+    -- P1-T04b (N-1): a task filed by its own assignee side starts at the beginning of the work steps.
+    assignee_side := me is null or me = new.assignee_id or public.delegated_to_me(new.assignee_id, 'approvals');
+    if assignee_side and new.status not in ('draft', 'assigned') then
+      raise exception using errcode = '42501',
+        message = 'tasks: a task filed for oneself, or by whoever holds the assignee''s approvals delegation, starts as draft or assigned (docs/02 F8)';
+    end if;
+    new.closed_at := case when new.status = 'closed' then now() end;
+    -- P1-T04b (N-1): reviewed_at is the first review decision, which is an update move, never an insert.
+    new.reviewed_at := null;
+    -- P1-T04b (N-2): approved_at and first_pass are the database's.
+    new.approved_at := case when new.status in ('approved', 'closed') then now() end;
+    new.first_pass := case when new.status in ('approved', 'closed') then true end;
+    return new;
+  end if;
+  assignee_side := me is null
+                   or me in (old.assignee_id, new.assignee_id)
+                   or public.delegated_to_me(old.assignee_id, 'approvals')
+                   or public.delegated_to_me(new.assignee_id, 'approvals');
+  -- P1-T04b (L-6): who filed the task never changes (spec @sys "Creator or delegator").
+  if new.assigned_by is distinct from old.assigned_by then
+    raise exception using errcode = '42501',
+      message = 'tasks: assigned_by is set when the task is filed and never changes';
+  end if;
+  -- P1-T04b (N-3): the assignee side never reassigns (nor takes a task over).
+  if assignee_side and new.assignee_id is distinct from old.assignee_id then
+    raise exception using errcode = '42501',
+      message = 'tasks: the assignee, or whoever holds their approvals delegation, does not reassign the task; its approvers do (docs/02 F8)';
+  end if;
+  if new.status is distinct from old.status then
+    mv := old.status::text || '>' || new.status::text;
+    if old.status = 'closed' then
+      raise exception using errcode = '42501', message = 'tasks: a closed task is final (docs/02 F8)';
+    end if;
+    if assignee_side then
+      if not (mv = any (array['assigned>acknowledged', 'assigned>in_progress', 'acknowledged>in_progress',
+                              'in_progress>blocked', 'in_progress>submitted', 'blocked>in_progress',
+                              'changes_requested>in_progress', 'approved>closed'])
+              or (mv = 'draft>assigned' and old.assigned_by = old.assignee_id)) then
+        raise exception using errcode = '42501',
+          message = 'tasks: the assignee, or whoever holds their approvals delegation, moves a task only through the work steps; approving, closing before approval and cancelling are for its approvers (docs/02 F8, docs/04 §4)';
+      end if;
+    elsif not (old.status in ('draft', 'assigned', 'acknowledged', 'in_progress', 'blocked', 'submitted',
+                              'under_review', 'changes_requested')
+               or mv = 'approved>closed'
+               or mv in ('cancelled>draft', 'cancelled>assigned')) then
+      raise exception using errcode = '42501',
+        message = 'tasks: an approved task only moves to closed, and a cancelled task is re-opened as draft or assigned (docs/02 F8)';
+    end if;
+  end if;
+  if assignee_side and new.due_at is distinct from old.due_at then
+    raise exception using errcode = '42501',
+      message = 'tasks: the assignee, or whoever holds their approvals delegation, does not move the due date (docs/04 §4)';
+  end if;
+  if assignee_side and (new.first_pass, new.approved_at) is distinct from (old.first_pass, old.approved_at) then
+    raise exception using errcode = '42501',
+      message = 'tasks: the assignee, or whoever holds their approvals delegation, does not set first_pass or approved_at (docs/02 F8)';
+  end if;
+  -- P1-T04b (P1-T04 draft list): the assignee side changes only the status and progress fields.
+  if assignee_side then
+    select array_agg(k order by k) into bad
+    from jsonb_object_keys(to_jsonb(new)) k
+    where to_jsonb(new) -> k is distinct from to_jsonb(old) -> k
+      and k <> all (array['title', 'status', 'deliverable_url', 'blocked_reason', 'blocked_needed_from', 'meet_url',
+                          'acknowledged_at', 'started_at', 'submitted_at', 'closed_at', 'reviewed_at',
+                          'updated_at', 'updated_by']);
+    if bad is not null then
+      raise exception using errcode = '42501',
+        message = format('tasks.%s: the assignee, or whoever holds their approvals delegation, changes only the status and progress fields (docs/04 §4)',
+                         array_to_string(bad, ', '));
+    end if;
+  end if;
+  -- P1-T04b (N-2): once approved or closed, the inputs of TL-02 and EMP-01 are frozen for everyone.
+  if old.status in ('approved', 'closed') and new.due_at is distinct from old.due_at then
+    raise exception using errcode = '42501',
+      message = 'tasks: the due date is frozen once the task is approved or closed (TL-02, EMP-01)';
+  end if;
+  if new.status = 'approved' and old.status is distinct from 'approved' then
+    new.approved_at := now();
+    new.first_pass := old.reviewed_at is null;
+  elsif (new.first_pass, new.approved_at) is distinct from (old.first_pass, old.approved_at) then
+    raise exception using errcode = '42501',
+      message = 'tasks: first_pass and approved_at are set by the database when the task is approved';
+  end if;
+  if new.status = 'closed' and old.status is distinct from 'closed' then
+    new.closed_at := now();
+  elsif new.closed_at is distinct from old.closed_at then
+    raise exception using errcode = '42501',
+      message = 'tasks: closed_at is set by the database when the task is closed';
+  end if;
+  if old.reviewed_at is null and new.status is distinct from old.status
+     and new.status in ('approved', 'changes_requested') then
+    new.reviewed_at := now();
+  elsif new.reviewed_at is distinct from old.reviewed_at then
+    raise exception using errcode = '42501',
+      message = 'tasks: reviewed_at is set by the database at the first review decision';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_tasks() is
+  'tasks (P1-T04m round 2: L-3, M-1, due_at; P1-T04b: L-6, N-1, N-2, N-3): status moves per actor judged on the locked stored row; assigned_by frozen; the assignee side never reassigns, keeps due_at, first_pass, approved_at and changes only status and progress fields; due_at frozen once approved or closed; closed_at, reviewed_at, approved_at and first_pass written by the database.';
+revoke all on function private.guard_tasks() from public, anon, authenticated;
+
+-- =====================================================================================================
+-- B. Handoffs (L-4, notes_complete)
+-- =====================================================================================================
+
+-- B.1 Which side of a handoff am I on? 'requesting', 'receiving', 'both' or 'none'.
+--   requesting  the requester, anyone holding its running approvals delegation, or a writer over the
+--               from-department (the Business Head; a Team Lead whose departments include it; the DMH,
+--               OH or a Team Lead overseeing it);
+--   receiving   never the requester or its approvals delegate; the Business Head, a Team Lead whose
+--               departments include the to-department, or the DMH, OH or a Team Lead overseeing it (the
+--               receiving side of 03c's can_write_handoff).
+-- Takes the stored departments and requester (the guard passes OLD); reveals only org facts every
+-- signed-in person reads (department leads, delegations' existence through the handoff policies).
+create or replace function public.handoff_side(p_from uuid, p_to uuid, p_requested_by uuid) returns text
+  language sql stable security definer set search_path = public, pg_temp as $$
+  with s as (
+    select (me.id = p_requested_by or public.delegated_to_me(p_requested_by, 'approvals')) as req_block,
+           me.role = 'business_head'
+           or (me.role = 'team_lead' and p_from = any (private.department_ids(true)))
+           or (me.role in ('digital_marketing_head', 'operations_head', 'team_lead')
+               and p_from = any (private.work_department_ids())) as over_from,
+           me.role = 'business_head'
+           or (me.role = 'team_lead' and p_to = any (private.department_ids(true)))
+           or (me.role in ('digital_marketing_head', 'operations_head', 'team_lead')
+               and p_to = any (private.work_department_ids())) as over_to
+    from private.me() me
+  )
+  select coalesce((
+    select case
+             when (s.req_block or s.over_from) and (not s.req_block and s.over_to) then 'both'
+             when s.req_block or s.over_from then 'requesting'
+             when s.over_to then 'receiving'
+             else 'none'
+           end
+    from s), 'none');
+$$;
+comment on function public.handoff_side(uuid, uuid, uuid) is
+  'P1-T04b: my side of a handoff (requesting: requester, its approvals delegate, a writer over the from-department; receiving: a writer over the to-department who is neither of the first two): requesting, receiving, both or none.';
+
+-- B.2 private.guard_handoffs, same name, trigger (BEFORE UPDATE) and settings as 03c.
+create or replace function private.guard_handoffs() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+  side text;
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  me := public.current_person_id();
+  if me is null then
+    raise exception using errcode = '42501', message = 'handoffs: only a signed-in person changes a handoff';
+  end if;
+  if new.status is distinct from old.status
+     and not ((old.status = 'requested' and new.status in ('accepted', 'declined'))
+              or (old.status = 'accepted' and new.status = 'done')) then
+    raise exception using errcode = '42501',
+      message = 'handoffs: the status moves only from requested to accepted or declined, and from accepted to done (docs/02 F9)';
+  end if;
+  if (new.from_department_id, new.to_department_id) is distinct from (old.from_department_id, old.to_department_id)
+     and old.status is distinct from 'requested' then
+    raise exception using errcode = '42501',
+      message = 'handoffs: the departments change only while the handoff is requested';
+  end if;
+  if new.status = 'accepted' and old.status is distinct from 'accepted' then
+    if new.accepted_by is not null and new.accepted_by is distinct from me then
+      raise exception using errcode = '42501',
+        message = 'handoffs: accepted_by is the person accepting (docs/02 F9)';
+    end if;
+    new.accepted_by := me;
+    new.accepted_at := now();
+  elsif (new.accepted_by, new.accepted_at) is distinct from (old.accepted_by, old.accepted_at) then
+    raise exception using errcode = '42501',
+      message = 'handoffs: accepted_by and accepted_at are set by the database when the handoff is accepted';
+  end if;
+  -- P1-T04b (P1-T04m security L-4): the agreed date BH-03, DMH-03 and OPS-02 measure acceptance against.
+  if new.due_on is distinct from old.due_on then
+    if old.status is distinct from 'requested' then
+      raise exception using errcode = '42501',
+        message = 'handoffs: the agreed date is frozen once the handoff is accepted, declined or done (BH-03, DMH-03, OPS-02)';
+    end if;
+    side := public.handoff_side(old.from_department_id, old.to_department_id, old.requested_by);
+    if side not in ('requesting', 'both') then
+      raise exception using errcode = '42501',
+        message = 'handoffs: while it is requested, only the requesting side moves the agreed date; the receiving side declines or asks (docs/02 F9)';
+    end if;
+  end if;
+  -- P1-T04b (P1-T04m: the notes_complete column rule; EMP-05): the receiving side confirms the notes.
+  if new.notes_complete is distinct from old.notes_complete then
+    side := coalesce(side, public.handoff_side(old.from_department_id, old.to_department_id, old.requested_by));
+    if side not in ('receiving', 'both') then
+      raise exception using errcode = '42501',
+        message = 'handoffs: notes_complete is confirmed by the receiving side, never by the requester or its approvals delegate (EMP-05)';
+    end if;
+  end if;
+  return new;
+end $$;
+comment on function private.guard_handoffs() is
+  'handoffs (P1-T04m round 2: L-2; P1-T04b: L-4, notes_complete): status moves and the departments rule on the locked stored row; accepted_at and accepted_by written by the database on the move to accepted, frozen otherwise; due_on frozen once not requested and moved only by the requesting side; notes_complete confirmed only by the receiving side.';
+revoke all on function private.guard_handoffs() from public, anon, authenticated;
+
+alter policy handoffs_insert on public.handoffs
+  with check ((select public.can_write_handoff(null, from_department_id, to_department_id, brand_id, task_id, requested_by,
+                                               status, accepted_by, accepted_at))
+              and notes_complete is not true);
+
+-- =====================================================================================================
+-- C. Task reviews: public.can_review, same signature as 03c (R2-L6: nothing about unreadable records)
+-- =====================================================================================================
+create or replace function public.can_review(p_record_type text, p_record_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  with subject (person_id) as (
+    select unnest(case p_record_type
+      when 'task' then (select array[t.assignee_id] from public.tasks t where t.id = p_record_id)
+      when 'content_item' then (select array[c.owner_id, c.designer_id] from public.content_items c where c.id = p_record_id)
+      when 'studio_item' then (select array[si.owner_id] from public.studio_items si where si.id = p_record_id)
+      when 'milestone' then (select array[pr.owner_id] from public.milestones m
+                             join public.projects pr on pr.id = m.project_id where m.id = p_record_id)
+      when 'campaign_creator' then (select array[ic.owner_id] from public.campaign_creators cc
+                                    join public.influencer_campaigns ic on ic.id = cc.campaign_id where cc.id = p_record_id)
+      when 'ad_creative' then (select array[si.owner_id] from public.ad_creatives ac
+                               join public.studio_items si on si.id = ac.studio_item_id where ac.id = p_record_id)
+    end)
+  )
+  select coalesce((
+    select p_record_type in ('task', 'content_item', 'studio_item', 'milestone', 'campaign_creator', 'ad_creative')
+       and private.can_read_record_content(p_record_type, p_record_id)
+       and not exists (select 1 from subject s where s.person_id = me.id)
+       and not (p_record_type = 'task'
+                and exists (select 1 from subject s
+                            where s.person_id is not null and public.delegated_to_me(s.person_id, 'approvals')))
+       and (me.role in ('account_manager', 'team_lead')
+            or (me.role in ('business_head', 'digital_marketing_head', 'operations_head')
+                and (not exists (select 1 from subject s where s.person_id is not null)
+                     or exists (select 1 from subject s where s.person_id is not null and public.in_line_of(s.person_id))))
+            or (p_record_type = 'task'
+                and exists (select 1 from public.tasks t where t.id = p_record_id and t.reviewer_id = me.id)))
+    from private.me() me), false);
+$$;
+comment on function public.can_review(text, uuid) is
+  'Reviews: record types with a review flow, on a record whose content I read (P1-T04b, R2-L6); never the subject of the work, nor on a task the assignee''s approvals delegate (P1-T04m M-1); TL, AM, a unit head or BH above the subject, or the reviewer named on the task.';
+
+-- =====================================================================================================
+-- D. Performance reviews: completed_at and kpi_snapshot are the system's (P1-T04m residual)
+-- =====================================================================================================
+-- Same name, trigger (BEFORE UPDATE), language and settings as 03c; 03c's rules kept, additions marked.
+create or replace function private.guard_performance_reviews() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  me := public.current_person_id();
+  if me is not null and (old.person_id = me or new.person_id = me) then
+    if not (old.status = 'submitted' and new.status = 'acknowledged'
+            and (new.person_id, new.cycle, new.reviewer_id, new.due_on, new.kpi_snapshot, new.score,
+                 new.strengths, new.improvements, new.completed_at)
+                is not distinct from
+                (old.person_id, old.cycle, old.reviewer_id, old.due_on, old.kpi_snapshot, old.score,
+                 old.strengths, old.improvements, old.completed_at)) then
+      raise exception using errcode = '42501',
+        message = 'performance_reviews: the person reviewed only acknowledges a submitted review (docs/04 §6)';
+    end if;
+    return new;
+  end if;
+  if old.status is not distinct from 'acknowledged'
+     and (new.person_id, new.cycle, new.reviewer_id, new.due_on, new.kpi_snapshot, new.score,
+          new.strengths, new.improvements, new.status, new.completed_at)
+         is distinct from
+         (old.person_id, old.cycle, old.reviewer_id, old.due_on, old.kpi_snapshot, old.score,
+          old.strengths, old.improvements, old.status, old.completed_at) then
+    raise exception using errcode = '42501',
+      message = 'performance_reviews: an acknowledged review is final (docs/04 §6)';
+  end if;
+  if new.status is distinct from old.status then
+    if new.status is null or new.status = 'acknowledged' then
+      raise exception using errcode = '42501',
+        message = 'performance_reviews: only the person reviewed acknowledges, and only a submitted review (docs/04 §6)';
+    end if;
+    if old.reviewer_id is distinct from me then
+      raise exception using errcode = '42501',
+        message = 'performance_reviews: only the reviewer submits a review or takes it back to draft (docs/02 F19)';
+    end if;
+  end if;
+  if old.status = 'submitted' then
+    if (new.person_id, new.reviewer_id, new.cycle, new.due_on, new.kpi_snapshot, new.completed_at)
+       is distinct from
+       (old.person_id, old.reviewer_id, old.cycle, old.due_on, old.kpi_snapshot, old.completed_at) then
+      raise exception using errcode = '42501',
+        message = 'performance_reviews: after submission the person, reviewer, cycle, due date, KPI snapshot and completion time are frozen';
+    end if;
+    if old.reviewer_id is distinct from me
+       and (new.score, new.strengths, new.improvements) is distinct from (old.score, old.strengths, old.improvements) then
+      raise exception using errcode = '42501',
+        message = 'performance_reviews: after submission the score, comments and status are the reviewer''s (docs/04 §3)';
+    end if;
+  end if;
+  -- P1-T04b: the KPI snapshot is taken by the system (P1-T15's submit), never typed; the completion time
+  -- is the database's at submission, and is cleared when the reviewer takes the review back to draft.
+  if new.kpi_snapshot is distinct from old.kpi_snapshot then
+    raise exception using errcode = '42501',
+      message = 'performance_reviews: kpi_snapshot is written by the system, never by hand';
+  end if;
+  if new.status = 'submitted' and old.status is distinct from 'submitted' then
+    new.completed_at := now();
+  elsif new.status = 'draft' and old.status = 'submitted' then
+    new.completed_at := null;
+  elsif new.completed_at is distinct from old.completed_at then
+    raise exception using errcode = '42501',
+      message = 'performance_reviews: completed_at is set by the database when the review is submitted';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_performance_reviews() is
+  'performance_reviews (P1-T04 round 2 M-3, P1-T04m R2-M2, P1-T04b): the subject only acknowledges a submitted review; only the reviewer submits or reopens; acknowledged is final; after submission person, reviewer, cycle, due_on, kpi_snapshot, completed_at frozen and score and comments the reviewer''s; kpi_snapshot never by hand; completed_at written by the database on submission.';
+revoke all on function private.guard_performance_reviews() from public, anon, authenticated;
+
+alter policy performance_reviews_insert on public.performance_reviews
+  with check (status = 'draft' and completed_at is null and kpi_snapshot is null
+              and (select public.can_write_performance_review(null, person_id, reviewer_id, status)));
+
+-- =====================================================================================================
+-- E. The column table and its generic guard
+-- =====================================================================================================
+-- kind 'only'   on UPDATE, a caller with this role (or every signed-in caller for '*') changes only these
+--               columns (updated_at and updated_by, stamped by _stamp_actor, always pass);
+-- kind 'frozen' on UPDATE, no signed-in caller changes these columns;
+-- kind 'system' on INSERT no signed-in caller sets them (null or default), and on UPDATE none changes them;
+-- kind 'roles'  on UPDATE only a caller whose role is in the comma-separated role list changes them;
+-- kind 'unset'  on INSERT a caller whose role is not in the list leaves them null or false.
+create or replace function private.column_guard_rules()
+  returns table (table_name text, kind text, role text, columns text[], rule text)
+  language sql immutable set search_path = public, pg_temp as $$
+  values
+    -- brands (docs/04 §3 Brands: AM S W, Finance R; spec filled-by)
+    ('brands', 'only', 'account_manager',
+     array['slug', 'name', 'legal_name', 'status', 'health', 'health_reason', 'sector_id', 'industry', 'city',
+           'website', 'gstin', 'client_since', 'drive_folder_url', 'review_cadence_months', 'notes'],
+     'the Account Manager edits the brand''s own fields; kind and account_manager_id are the Head of Sales''s or the Business Head''s, the rest the system''s'),
+    ('brands', 'only', 'finance', array['legal_name', 'gstin'],
+     'Finance edits only the invoicing fields legal_name and gstin'),
+    -- contracts (docs/04 §3 Contracts: Finance RW on its own columns; approval through approve_contract)
+    ('contracts', 'only', 'finance', array['number', 'gst_rate', 'payment_terms_days'],
+     'Finance edits only the contract number, GST rate and payment terms'),
+    ('contracts', 'system', null, array['approved_by'],
+     'the commercial approval is recorded by approve_contract() (Founder or Business Head)'),
+    -- proposals (P1-T03 H1; approval through approve_proposal)
+    ('proposals', 'system', null, array['approved_at', 'approver_id'],
+     'the pricing approval is recorded by approve_proposal() (Founder, Business Head or Head of Sales)'),
+    ('proposals', 'frozen', null, array['prepared_by'],
+     'the preparer is fixed when the proposal is filed (P1-T03 H1)'),
+    -- departments (spec: daily_update_fields filled by the Team Lead)
+    ('departments', 'only', 'team_lead', array['daily_update_fields'],
+     'a Team Lead edits only their department''s daily update fields'),
+    -- alerts (docs/03 §5: raised and re-pointed only by the engine; P1-T04 security L-5)
+    ('alerts', 'only', '*', array['state', 'acknowledged_by', 'acknowledged_at', 'ack_note', 'snoozed_until',
+                                  'resolution_note'],
+     'an alert is raised and re-pointed only by the alert engine; people change only its state'),
+    -- imports (P1-T04 security R2-L3: the worker's columns)
+    ('imports', 'system', null, array['rows_total', 'rows_ok', 'rows_error', 'errors', 'applied_at'],
+     'the import worker writes the counts, errors and applied time'),
+    ('imports', 'frozen', null, array['sheet', 'file_name'],
+     'an upload keeps its sheet and file; cancel it and upload again'),
+    -- setup requests (P1-T04 security L-7)
+    ('setup_requests', 'frozen', null, array['person_id', 'kind', 'scope_id', 'approver_id'],
+     'a setup request keeps its person, kind, scope and approver; cancel it and ask again'),
+    -- candidates (P1-T04 security L-6: the hiring Team Lead cannot overwrite the email it cannot read)
+    ('candidates', 'only', 'team_lead', array['stage'],
+     'a hiring Team Lead moves only the candidate''s stage; the details are Talent''s and HR''s'),
+    -- saved_views (spec: shared @tl)
+    ('saved_views', 'roles', 'team_lead', array['shared'], 'only a Team Lead shares a view with the department'),
+    ('saved_views', 'unset', 'team_lead', array['shared'], 'only a Team Lead shares a view with the department'),
+    -- meetings (spec: organizer_id @sys; the kind is set by the organiser, the only one meetings_update
+    -- lets write once the organiser cannot be re-pointed)
+    ('meetings', 'frozen', null, array['organizer_id'],
+     'the organiser is fixed when the meeting is booked (only the organiser changes its kind and details)'),
+    -- decisions (spec: owner_id @sys; status and decision @founder/bh)
+    ('decisions', 'frozen', null, array['owner_id'], 'the person who raised the decision is fixed'),
+    ('decisions', 'roles', 'founder,business_head', array['status', 'decision', 'decided_at'],
+     'only the Founder or the Business Head decides'),
+    ('decisions', 'unset', 'founder,business_head', array['decision', 'decided_at'],
+     'only the Founder or the Business Head decides'),
+    -- budget_plans (spec: approved_by @dmh/am)
+    ('budget_plans', 'roles', 'digital_marketing_head,account_manager', array['approved_by'],
+     'a budget plan is approved by the DMH or the Account Manager'),
+    ('budget_plans', 'unset', 'digital_marketing_head,account_manager', array['approved_by'],
+     'a budget plan is approved by the DMH or the Account Manager'),
+    -- content_items (spec filled-by)
+    ('content_items', 'roles', 'team_lead', array['owner_id', 'designer_id', 'qc_passed_by', 'publish_correct'],
+     'the Team Lead assigns the owner and designer, passes QC and marks a wrong post'),
+    ('content_items', 'unset', 'team_lead', array['qc_passed_by'], 'the Team Lead passes QC'),
+    ('content_items', 'roles', 'account_manager', array['client_approved_at'], 'the Account Manager records the client''s approval'),
+    ('content_items', 'unset', 'account_manager', array['client_approved_at'], 'the Account Manager records the client''s approval'),
+    ('content_items', 'system', null, array['reach', 'engagements'], 'reach and engagements are synced from Meta'),
+    -- campaign_creators (spec filled-by)
+    ('campaign_creators', 'roles', 'team_lead', array['fee', 'disclosure_ok', 'approved'],
+     'the Team Lead agrees the fee and approves the content'),
+    ('campaign_creators', 'unset', 'team_lead', array['fee', 'disclosure_ok', 'approved'],
+     'the Team Lead agrees the fee and approves the content')
+$$;
+comment on function private.column_guard_rules() is
+  'P1-T04b: the column limits by table and role (only / frozen / system), read by private.guard_columns.';
+revoke all on function private.column_guard_rules() from public, anon, authenticated;
+-- The guard runs as the caller (invoker), so the caller reads the table: the rules are not secret, and
+-- schema private is not exposed by the API.
+grant execute on function private.column_guard_rules() to authenticated;
+
+create or replace function private.guard_columns() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  r record;
+  n jsonb := to_jsonb(new);
+  o jsonb;
+  my text;
+  bad text[];
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  my := public.my_role()::text;
+  if tg_op = 'UPDATE' then
+    o := to_jsonb(old);
+  end if;
+  for r in select g.* from private.column_guard_rules() g where g.table_name = tg_table_name loop
+    bad := null;
+    if r.kind = 'system' and tg_op = 'INSERT' then
+      select array_agg(c order by c) into bad from unnest(r.columns) c
+      where coalesce(n -> c, 'null'::jsonb) <> 'null'::jsonb;
+    elsif r.kind in ('system', 'frozen') and tg_op = 'UPDATE' then
+      select array_agg(c order by c) into bad from unnest(r.columns) c where n -> c is distinct from o -> c;
+    elsif r.kind = 'only' and tg_op = 'UPDATE' and (r.role = '*' or r.role = my) then
+      select array_agg(k order by k) into bad from jsonb_object_keys(n) k
+      where n -> k is distinct from o -> k and k <> all (r.columns || array['updated_at', 'updated_by']);
+    elsif r.kind = 'roles' and tg_op = 'UPDATE' and coalesce(my, '') <> all (string_to_array(r.role, ',')) then
+      select array_agg(c order by c) into bad from unnest(r.columns) c where n -> c is distinct from o -> c;
+    elsif r.kind = 'unset' and tg_op = 'INSERT' and coalesce(my, '') <> all (string_to_array(r.role, ',')) then
+      select array_agg(c order by c) into bad from unnest(r.columns) c
+      where coalesce(n -> c, 'null'::jsonb) not in ('null'::jsonb, 'false'::jsonb);
+    end if;
+    if bad is not null then
+      raise exception using errcode = '42501',
+        message = format('%s.%s: %s (docs/04 §3)', tg_table_name, array_to_string(bad, ', '), r.rule);
+    end if;
+  end loop;
+  return new;
+end $$;
+comment on function private.guard_columns() is
+  'P1-T04b: generic column guard (BEFORE INSERT OR UPDATE) driven by private.column_guard_rules(); signed-in callers only.';
+revoke all on function private.guard_columns() from public, anon, authenticated;
+
+create trigger guard_columns before insert or update on public.brands
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.contracts
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.proposals
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.departments
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.alerts
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.imports
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.setup_requests
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.candidates
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.saved_views
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.meetings
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.decisions
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.budget_plans
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.content_items
+  for each row execute function private.guard_columns();
+create trigger guard_columns before insert or update on public.campaign_creators
+  for each row execute function private.guard_columns();
+
+-- Finance writes the two invoicing columns of a brand (spec legal_name am/finance, gstin am/finance);
+-- the column guard keeps it to those two. A Team Lead writes its own department's daily update fields.
+alter policy brands_update on public.brands
+  using ((select public.can_edit_brand(id)) or (select public.my_role()) = 'finance')
+  with check (
+    (select public.my_role()) in ('founder', 'business_head', 'sales_head', 'finance')
+    or ((select public.my_role()) = 'account_manager'
+        and account_manager_id = (select public.current_person_id())));
+alter policy departments_update on public.departments
+  using ((select public.my_role()) in ('founder', 'business_head', 'hr', 'portal_admin')
+         or (select public.can_lead_department(id)))
+  with check ((select public.my_role()) in ('founder', 'business_head', 'hr', 'portal_admin')
+              or (select public.can_lead_department(id)));
+
+-- =====================================================================================================
+-- F. Person columns the fee and contact helpers trust (P1-T03 security H1)
+-- =====================================================================================================
+-- account_manager_id: every caller names only an Account Manager (the seed included); signed-in callers
+-- set or change it only in the roles given as trigger arguments.
+create or replace function private.guard_account_manager() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if tg_op = 'UPDATE' and new.account_manager_id is not distinct from old.account_manager_id then
+    return new;
+  end if;
+  if new.account_manager_id is not null
+     and not exists (select 1 from public.people p
+                     where p.id = new.account_manager_id and p.role = 'account_manager') then
+    raise exception using errcode = '42501',
+      message = format('%s.account_manager_id: names only an Account Manager (docs/04 §1)', tg_table_name);
+  end if;
+  -- An Account Manager may file an opportunity naming itself AM (opportunities_insert allows it; it
+  -- gives the AM nothing it did not have).
+  if current_user = 'authenticated'
+     and (tg_op = 'UPDATE' or new.account_manager_id is not null)
+     and coalesce(public.my_role()::text, '') <> all (tg_argv)
+     and not (tg_op = 'INSERT' and tg_table_name = 'opportunities' and public.my_role() = 'account_manager'
+              and new.account_manager_id = public.current_person_id()) then
+    raise exception using errcode = '42501',
+      message = format('%s.account_manager_id: set only by %s (docs/04 §3)', tg_table_name,
+                       case tg_table_name when 'brands' then 'the Founder, the Business Head or the Head of Sales'
+                                          else 'the Business Head or the Head of Sales' end);
+  end if;
+  return new;
+end $$;
+comment on function private.guard_account_manager() is
+  'P1-T04b (P1-T03 H1): account_manager_id names only an Account Manager (every caller); signed-in callers set it only in the roles given as trigger arguments (an AM filing an opportunity in its own name excepted).';
+
+-- prepared_by: a signed-in caller files a proposal naming only a Team Lead as preparer (the fee helper
+-- shows the values to the preparer only when a Team Lead: P1-T03 H1); it never changes after insert
+-- (column_guard_rules 'frozen').
+create or replace function private.guard_proposal_preparer() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if current_user = 'authenticated' and new.prepared_by is not null
+     and not exists (select 1 from public.people p where p.id = new.prepared_by and p.role = 'team_lead') then
+    raise exception using errcode = '42501',
+      message = 'proposals.prepared_by: names only a Team Lead (P1-T03 H1)';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_proposal_preparer() is
+  'P1-T04b (P1-T03 H1): a proposal filed by a signed-in caller names only a Team Lead as prepared_by.';
+revoke all on function private.guard_account_manager(), private.guard_proposal_preparer() from public, anon, authenticated;
+
+create trigger guard_account_manager before insert or update of account_manager_id on public.brands
+  for each row execute function private.guard_account_manager('founder', 'business_head', 'sales_head');
+create trigger guard_account_manager before insert or update of account_manager_id on public.opportunities
+  for each row execute function private.guard_account_manager('business_head', 'sales_head');
+create trigger guard_proposal_preparer before insert on public.proposals
+  for each row execute function private.guard_proposal_preparer();
+
+-- =====================================================================================================
+-- G. People (P1-T03's guard taken over; self-service and Team Lead columns)
+-- =====================================================================================================
+-- private.guard_people, same name and trigger as 03_rls_org (BEFORE INSERT OR UPDATE OF role,
+-- department_id, unit_id, manager_id, work_email). The body is P1-T04's (03_rls_people: P1-T03's rules
+-- plus the round 2 H-1 manager rules), unchanged except the two marked additions: the manager rule for
+-- every signed-in caller and the work_email message's '(docs/04 §7)'. The trigger fires on those
+-- columns only, so a change of employment_status alone is not re-checked (a residual, listed in the
+-- P1-T04b report).
+create or replace function private.guard_people() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  -- P1-T04b (P1-T04 QA round 2): an active person below the top always has a manager, whoever writes
+  -- (the Founder and the Business Head included; a row already without one is left alone until its
+  -- role or status changes).
+  if new.manager_id is null and new.employment_status = 'active'
+     and new.role not in ('founder', 'business_head')
+     and (tg_op = 'INSERT' or old.manager_id is not null or new.role is distinct from old.role
+          or new.employment_status is distinct from old.employment_status) then
+    raise exception using errcode = '42501',
+      message = 'people.manager_id: an active person below the Founder and the Business Head always has a manager (docs/04 §7)';
+  end if;
+  if public.is_top() then
+    return new;
+  end if;
+  me := public.current_person_id();
+  if new.role not in ('employee', 'sales_exec', 'talent')
+     and (tg_op = 'INSERT' or new.role is distinct from old.role) then
+    raise exception using errcode = '42501',
+      message = format('people.role %s: needs the Founder or the Business Head (docs/04 §7)', new.role);
+  end if;
+  if tg_op = 'UPDATE' and new.role is distinct from old.role
+     and old.role not in ('employee', 'sales_exec', 'talent') then
+    raise exception using errcode = '42501',
+      message = format('people.role %s to %s: taking a post-holding role away needs the Founder or the Business Head (docs/04 §7)',
+                       old.role, new.role);
+  end if;
+  if tg_op = 'UPDATE'
+     and (('team_lead' in (new.role, old.role) and new.department_id is distinct from old.department_id)
+          or ((new.role in ('digital_marketing_head', 'operations_head')
+               or old.role in ('digital_marketing_head', 'operations_head'))
+              and new.unit_id is distinct from old.unit_id)) then
+    raise exception using errcode = '42501',
+      message = 'people: moving a Team Lead or a unit head needs the Founder or the Business Head (docs/04 §7)';
+  end if;
+  if (tg_op = 'INSERT' and new.manager_id is not null)
+     or (tg_op = 'UPDATE' and new.manager_id is distinct from old.manager_id) then
+    if new.id = me
+       or new.role not in ('employee', 'sales_exec', 'talent')
+       or (tg_op = 'UPDATE' and old.role not in ('employee', 'sales_exec', 'talent')) then
+      raise exception using errcode = '42501',
+        message = 'people.manager_id: below the Founder and the Business Head, only the manager of an employee, sales executive or talent changes, and never one''s own (docs/04 §7)';
+    end if;
+    if new.manager_id is not null
+       and (public.in_line_of(new.manager_id)
+            or not exists (select 1 from public.people m
+                           where m.id = new.manager_id
+                             and m.role in ('founder', 'business_head', 'digital_marketing_head',
+                                            'operations_head', 'sales_head', 'team_lead'))) then
+      raise exception using errcode = '42501',
+        message = 'people.manager_id: the new manager must hold a managing post and must not be the caller or below the caller (docs/04 §4, §7)';
+    end if;
+  end if;
+  if tg_op = 'UPDATE' and new.work_email is distinct from old.work_email
+     and (old.auth_user_id is not null or old.role not in ('employee', 'sales_exec', 'talent')) then
+    raise exception using errcode = '42501',
+      message = 'people.work_email: only on a person not yet linked, with role employee, sales_exec or talent (sign-in links by work_email) (docs/04 §7)';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_people() is
+  'Column guard on people (P1-T03, taken over by P1-T04b): roles with reach, moves of post holders, own line, work_email; an active person below the top always has a manager.';
+revoke all on function private.guard_people() from public, anon, authenticated;
+
+-- private.guard_top_only_columns is P1-T03's (03_rls_org), taken over unchanged: departments.lead_person_id,
+-- business_units.head_person_id and services.department_id, unit_id change only by the Founder or the
+-- Business Head. Listed above and pinned in 27_column_guards.
+
+-- Self-service and Team Lead columns. people_update lets in, besides HR (P1-T03), the person on their own
+-- row and a Team Lead on a person in their line; this guard keeps the first to avatar_url (an employee's
+-- own avatar) and the second to capacity_points_per_week (the Team Lead's capacity planning). HR keeps
+-- P1-T03's rules (never its own row, never the top rows; guard_people).
+create or replace function private.guard_people_self() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+  allowed text[];
+  bad text[];
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  me := public.current_person_id();
+  if old.id = me then
+    allowed := array['avatar_url'];
+  elsif public.my_role() = 'hr' then
+    return new;
+  else
+    allowed := array['capacity_points_per_week'];
+  end if;
+  select array_agg(k order by k) into bad from jsonb_object_keys(to_jsonb(new)) k
+  where to_jsonb(new) -> k is distinct from to_jsonb(old) -> k
+    and k <> all (allowed || array['updated_at', 'updated_by']);
+  if bad is not null then
+    raise exception using errcode = '42501',
+      message = format('people.%s: %s (docs/04 §3)', array_to_string(bad, ', '),
+                       case when old.id = me then 'on their own row a person changes only their avatar'
+                            else 'a Team Lead changes only the weekly capacity of the people in their line' end);
+  end if;
+  return new;
+end $$;
+comment on function private.guard_people_self() is
+  'P1-T04b: on people, a person edits only their own avatar_url and a Team Lead only capacity_points_per_week of their line; HR as P1-T03.';
+revoke all on function private.guard_people_self() from public, anon, authenticated;
+create trigger guard_people_self before update on public.people
+  for each row execute function private.guard_people_self();
+
+alter policy people_update on public.people
+  using (((select public.my_role()) = 'hr' and role not in ('founder', 'business_head')
+          and id <> (select public.current_person_id()))
+         or id = (select public.current_person_id())
+         or ((select public.my_role()) = 'team_lead' and (select public.can_manage_person(id))))
+  with check (((select public.my_role()) = 'hr' and role not in ('founder', 'business_head')
+               and id <> (select public.current_person_id()))
+              or id = (select public.current_person_id())
+              or ((select public.my_role()) = 'team_lead' and (select public.can_manage_person(id))));
+
+-- =====================================================================================================
+-- H. Decided requests (P1-T04 security L-4), setup request approvers (L-7), imports (R2-L3)
+-- =====================================================================================================
+-- A decided request is never re-opened; the decider and the decision time are the database's.
+--   leave_requests   pending -> approved | declined (decider: decided_by, decided_at) | cancelled;
+--                    approved -> cancelled; declined and cancelled are final.
+--   hr_requests      resolved and cancelled are final (no move back to open or in_progress);
+--                    resolved_at is written on the move to resolved.
+--   access_requests  pending -> approved | declined | expired (decider_id, decided_at); approved -> revoked;
+--   setup_requests   declined, expired and revoked are final.
+-- Statuses that are not decisions (pending, open, in_progress) move freely as the policies allow.
+create or replace function private.guard_request_decisions() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid := public.current_person_id();
+  o text := old.status::text;
+  n text := new.status::text;
+  ok boolean := true;
+  decided boolean := false;
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  if n is distinct from o then
+    case tg_table_name
+      when 'leave_requests' then
+        ok := o = 'pending' or (o = 'approved' and n = 'cancelled');
+        decided := n in ('approved', 'declined');
+      when 'hr_requests' then
+        ok := o not in ('resolved', 'cancelled');
+      else  -- access_requests, setup_requests
+        ok := o = 'pending' or (o = 'approved' and n = 'revoked');
+        decided := n in ('approved', 'declined', 'expired');
+    end case;
+    if not ok then
+      raise exception using errcode = '42501',
+        message = format('%s: a decided request is not re-opened or changed to %s (docs/02 F17, F21)', tg_table_name, n);
+    end if;
+  end if;
+  case tg_table_name
+    when 'leave_requests' then
+      if decided then
+        new.decided_by := me;
+        new.decided_at := now();
+      elsif (new.decided_by, new.decided_at) is distinct from (old.decided_by, old.decided_at) then
+        raise exception using errcode = '42501',
+          message = 'leave_requests: decided_by and decided_at are set by the database at the decision';
+      end if;
+    when 'access_requests' then
+      if decided then
+        new.decider_id := me;
+        new.decided_at := now();
+      elsif (new.decider_id, new.decided_at) is distinct from (old.decider_id, old.decided_at) then
+        raise exception using errcode = '42501',
+          message = 'access_requests: decider_id and decided_at are set by the database at the decision';
+      end if;
+    when 'setup_requests' then
+      if decided then
+        new.decided_at := now();
+      elsif new.decided_at is distinct from old.decided_at then
+        raise exception using errcode = '42501',
+          message = 'setup_requests: decided_at is set by the database at the decision';
+      end if;
+    when 'hr_requests' then
+      if n = 'resolved' and o is distinct from 'resolved' then
+        new.resolved_at := now();
+      elsif new.resolved_at is distinct from old.resolved_at then
+        raise exception using errcode = '42501',
+          message = 'hr_requests: resolved_at is set by the database when the request is resolved';
+      end if;
+  end case;
+  return new;
+end $$;
+comment on function private.guard_request_decisions() is
+  'P1-T04b (P1-T04 security L-4): a decided leave, HR, access or setup request is not re-opened; decider and decision time are written by the database at the decision.';
+
+-- setup_requests.approver_id (L-7): the approver docs/04 §7 gives the kind of request, checked when HR
+-- files it (and frozen afterwards by column_guard_rules):
+--   department_lead, scope_grant     the Business Head (department lead; units to oversee)
+--   unit_head                        the Founder
+--   brand_account_manager            the Head of Sales (brands to a new Account Manager)
+--   brand_member                     the brand's Account Manager, or the Team Lead of the joiner's department
+--   project_member                   the project's owner, or the Team Lead of the project's department
+-- The approver must have access (auth_hooks.person_has_access). The approval RPC (P1-T17) must still
+-- decide from the kind and scope, not from approver_id alone.
+create or replace function private.guard_setup_approver() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  if not public.is_setup_approver(new.approver_id, new.kind, new.scope_id, new.person_id) then
+    raise exception using errcode = '42501',
+      message = 'setup_requests.approver_id: names the person docs/04 §7 gives this kind of request';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_setup_approver() is
+  'P1-T04b (P1-T04 security L-7): setup_requests.approver_id is the approver docs/04 §7 gives the kind of request.';
+
+create or replace function public.is_setup_approver(p_approver uuid, p_kind public.setup_request_kind,
+                                                    p_scope uuid, p_person uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select auth_hooks.person_has_access(a.id)
+       and case p_kind
+             when 'department_lead' then a.role = 'business_head'
+             when 'scope_grant' then a.role = 'business_head'
+             when 'unit_head' then a.role = 'founder'
+             when 'brand_account_manager' then a.role = 'sales_head'
+             when 'brand_member' then
+               (a.role = 'account_manager'
+                and exists (select 1 from public.brands b where b.id = p_scope and b.account_manager_id = a.id))
+               or (a.role = 'team_lead'
+                   and exists (select 1 from public.people j join public.departments d on d.id = j.department_id
+                               where j.id = p_person and d.lead_person_id = a.id))
+             when 'project_member' then
+               exists (select 1 from public.projects pr
+                       left join public.departments d on d.id = pr.department_id
+                       where pr.id = p_scope
+                         and (pr.owner_id = a.id or (a.role = 'team_lead' and d.lead_person_id = a.id)))
+             else false
+           end
+    from public.people a where a.id = p_approver), false)
+  and (select public.my_role()) in ('hr', 'founder', 'business_head');
+$$;
+comment on function public.is_setup_approver(uuid, public.setup_request_kind, uuid, uuid) is
+  'P1-T04b (L-7): is this person the approver docs/04 §7 gives this kind of setup request? Answers only HR, the Founder and the Business Head (who file or read every setup request).';
+
+-- imports (R2-L3): filed as validating; afterwards the uploader only cancels it. The worker (service
+-- role) moves it to ready, applied or failed.
+create or replace function private.guard_imports() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  if (tg_op = 'INSERT' and new.status is distinct from 'validating')
+     or (tg_op = 'UPDATE' and new.status is distinct from old.status
+         and (new.status is distinct from 'cancelled' or old.status in ('applied', 'failed', 'cancelled'))) then
+    raise exception using errcode = '42501',
+      message = 'imports.status: the uploader files an import as validating and may only cancel it before it is applied; the import worker sets the rest';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_imports() is
+  'P1-T04b (P1-T04 security R2-L3): signed-in callers file an import as validating and may only cancel it.';
+
+-- settings.timezone (P1-T06 security R2-I2): a name in pg_timezone_names, for every caller.
+create or replace function private.guard_settings() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if new.key = 'timezone'
+     and (jsonb_typeof(new.value) is distinct from 'string'
+          or not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = new.value #>> '{}')) then
+    raise exception using errcode = '22023',
+      message = 'settings.timezone: must be a time zone name such as "Asia/Kolkata" (pg_timezone_names)';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_settings() is
+  'P1-T04b (P1-T06 security R2-I2): settings.timezone is a pg_timezone_names name, for every caller.';
+
+-- daily_updates (P1-T04 security round 1): submitted_at and is_late are the database's. The author
+-- submits by sending any submitted_at; the database keeps the time of the first submission (a
+-- submitted update stays submitted) and derives is_late against settings.daily_update_cutoff (IST
+-- wall-clock time on work_date, in settings.timezone; 19:00 when unset).
+create or replace function private.guard_daily_updates() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  v_cutoff time;
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  if tg_op = 'UPDATE' and old.submitted_at is not null then
+    new.submitted_at := old.submitted_at;
+  elsif new.submitted_at is not null then
+    new.submitted_at := pg_catalog.now();
+  end if;
+  if tg_op = 'UPDATE' and old.submitted_at is not null then
+    new.is_late := old.is_late;
+  elsif new.submitted_at is null then
+    new.is_late := null;
+  else
+    begin
+      v_cutoff := coalesce((select s.value #>> '{}' from public.settings s where s.key = 'daily_update_cutoff'), '19:00')::time;
+    exception when others then
+      v_cutoff := '19:00';
+    end;
+    new.is_late := new.submitted_at > ((new.work_date + v_cutoff) at time zone work.time_zone());
+  end if;
+  return new;
+end $$;
+comment on function private.guard_daily_updates() is
+  'P1-T04b (P1-T04 security round 1): daily_updates.submitted_at is the time of the first submission and is_late is derived from it (signed-in callers).';
+
+revoke all on function private.guard_request_decisions(), private.guard_setup_approver(), private.guard_imports(),
+  private.guard_settings(), private.guard_daily_updates() from public, anon, authenticated;
+create trigger guard_daily_updates before insert or update on public.daily_updates
+  for each row execute function private.guard_daily_updates();
+
+create trigger guard_request_decisions before update on public.leave_requests
+  for each row execute function private.guard_request_decisions();
+create trigger guard_request_decisions before update on public.hr_requests
+  for each row execute function private.guard_request_decisions();
+create trigger guard_request_decisions before update on public.access_requests
+  for each row execute function private.guard_request_decisions();
+create trigger guard_request_decisions before update on public.setup_requests
+  for each row execute function private.guard_request_decisions();
+create trigger guard_setup_approver before insert on public.setup_requests
+  for each row execute function private.guard_setup_approver();
+create trigger guard_imports before insert or update on public.imports
+  for each row execute function private.guard_imports();
+create trigger guard_settings before insert or update on public.settings
+  for each row execute function private.guard_settings();
+
+-- =====================================================================================================
+-- I. Approval and role RPCs (security definer; each checks its own rule)
+-- =====================================================================================================
+-- None sets created_by, updated_by, created_at or updated_at: _stamp_actor records the signed-in caller.
+create or replace function public.approve_contract(p_contract_id uuid) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public.current_person_id();
+begin
+  if me is null or not public.is_top() then
+    raise exception using errcode = '42501',
+      message = 'approve_contract: only the Founder or the Business Head approves a contract (spec contracts.approved_by)';
+  end if;
+  update public.contracts set approved_by = me where id = p_contract_id and approved_by is null;
+  if not found then
+    raise exception using errcode = 'P0002', message = 'approve_contract: no such contract waiting for approval';
+  end if;
+end $$;
+comment on function public.approve_contract(uuid) is
+  'P1-T04b: the Founder or the Business Head records the commercial approval of a contract (approved_by = me).';
+
+create or replace function public.approve_proposal(p_proposal_id uuid) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public.current_person_id();
+  v_opp uuid;
+begin
+  if me is null or public.my_role() not in ('founder', 'business_head', 'sales_head') then
+    raise exception using errcode = '42501',
+      message = 'approve_proposal: only the Founder, the Business Head or the Head of Sales approves pricing (spec proposals.approved_at)';
+  end if;
+  select pr.opportunity_id into v_opp from public.proposals pr where pr.id = p_proposal_id;
+  if v_opp is null or not public.can_see_opportunity(v_opp) then
+    raise exception using errcode = 'P0002', message = 'approve_proposal: no such proposal';
+  end if;
+  update public.proposals set status = 'approved', approved_at = now()
+  where id = p_proposal_id and status in ('drafting', 'in_review', 'revised');
+  if not found then
+    raise exception using errcode = '42501', message = 'approve_proposal: only a proposal in drafting, in review or revised is approved';
+  end if;
+end $$;
+comment on function public.approve_proposal(uuid) is
+  'P1-T04b: the Founder, the Business Head or the Head of Sales approves a proposal they read (status approved, approved_at now()).';
+
+-- Roles (docs/04 §7). Founder: any role. Business Head: any role but founder and business_head, and
+-- never on a Founder or Business Head row. HR: employee, sales_exec and talent only, from one of those
+-- three (as P1-T03's guard). Nobody changes their own role. role_changed_at is the system's record of it.
+create or replace function public.set_person_role(p_person_id uuid, p_role public.app_role) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := public.current_person_id();
+  my public.app_role := public.my_role();
+  v_old public.app_role;
+begin
+  select p.role into v_old from public.people p where p.id = p_person_id;
+  if me is null or v_old is null or p_role is null then
+    raise exception using errcode = '42501', message = 'set_person_role: no such person';
+  end if;
+  if p_person_id = me then
+    raise exception using errcode = '42501', message = 'set_person_role: nobody changes their own role (docs/04 §7)';
+  end if;
+  if not (my = 'founder'
+          or (my = 'business_head' and p_role not in ('founder', 'business_head')
+              and v_old not in ('founder', 'business_head'))
+          or (my = 'hr' and p_role in ('employee', 'sales_exec', 'talent')
+              and v_old in ('employee', 'sales_exec', 'talent'))) then
+    raise exception using errcode = '42501',
+      message = 'set_person_role: the Founder sets any role, the Business Head any role below the top, HR only employee, sales_exec and talent (docs/04 §7)';
+  end if;
+  if p_role is distinct from v_old then
+    update public.people set role = p_role, role_changed_at = now() where id = p_person_id;
+  end if;
+end $$;
+comment on function public.set_person_role(uuid, public.app_role) is
+  'P1-T04b (docs/04 §7): Founder any role; Business Head any role below the top; HR employee, sales_exec, talent; never one''s own.';
+
+-- The Founder edits the descriptive fields of a Founder or Business Head row (HR never writes those
+-- rows: people_update). Fields: full_name, display_name, designation, work_phone, location, avatar_url.
+create or replace function public.edit_top_person(p_person_id uuid, p_fields jsonb) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  bad text[];
+begin
+  if public.current_person_id() is null or public.my_role() is distinct from 'founder' then
+    raise exception using errcode = '42501', message = 'edit_top_person: only the Founder (docs/04 §7)';
+  end if;
+  if jsonb_typeof(p_fields) is distinct from 'object' then
+    raise exception using errcode = '22023', message = 'edit_top_person: fields must be a JSON object';
+  end if;
+  select array_agg(k order by k) into bad from jsonb_object_keys(p_fields) k
+  where k <> all (array['full_name', 'display_name', 'designation', 'work_phone', 'location', 'avatar_url']);
+  if bad is not null then
+    raise exception using errcode = '42501',
+      message = format('edit_top_person: %s cannot be changed here', array_to_string(bad, ', '));
+  end if;
+  update public.people p set
+    full_name    = case when p_fields ? 'full_name'    then p_fields ->> 'full_name'    else p.full_name end,
+    display_name = case when p_fields ? 'display_name' then p_fields ->> 'display_name' else p.display_name end,
+    designation  = case when p_fields ? 'designation'  then p_fields ->> 'designation'  else p.designation end,
+    work_phone   = case when p_fields ? 'work_phone'   then p_fields ->> 'work_phone'   else p.work_phone end,
+    location     = case when p_fields ? 'location'     then p_fields ->> 'location'     else p.location end,
+    avatar_url   = case when p_fields ? 'avatar_url'   then p_fields ->> 'avatar_url'   else p.avatar_url end
+  where p.id = p_person_id and p.role in ('founder', 'business_head');
+  if not found then
+    raise exception using errcode = '42501', message = 'edit_top_person: only a Founder or Business Head row';
+  end if;
+end $$;
+comment on function public.edit_top_person(uuid, jsonb) is
+  'P1-T04b: the Founder edits the descriptive fields of a Founder or Business Head row.';
+
+revoke all on function public.approve_contract(uuid), public.approve_proposal(uuid),
+  public.set_person_role(uuid, public.app_role), public.edit_top_person(uuid, jsonb)
+  from public, anon;
+grant execute on function public.approve_contract(uuid), public.approve_proposal(uuid),
+  public.set_person_role(uuid, public.app_role), public.edit_top_person(uuid, jsonb)
+  to authenticated;
+
+-- =====================================================================================================
+-- J. Audit inserts (P1-T05b security L2; the audit read rule is in 05d)
+-- =====================================================================================================
+-- P1-T05b security L2: service_role inserts only who, what and where; id and at come from their
+-- defaults and the images from the trigger, so no backdated event or planted id can be supplied.
+revoke insert on public.audit_log from service_role;
+grant insert (actor_id, actor_role, action, table_name, record_id, ip) on public.audit_log to service_role;
+
+-- =====================================================================================================
+-- K. Grants of the replaced and new public helpers (create or replace keeps old grants; restated)
+-- =====================================================================================================
+revoke all on function
+  public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz),
+  public.can_write_task_columns(uuid, uuid, uuid, timestamptz),
+  public.handoff_side(uuid, uuid, uuid),
+  public.can_review(text, uuid),
+  public.is_setup_approver(uuid, public.setup_request_kind, uuid, uuid)
+  from public, anon;
+grant execute on function
+  public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz),
+  public.can_write_task_columns(uuid, uuid, uuid, timestamptz),
+  public.handoff_side(uuid, uuid, uuid),
+  public.can_review(text, uuid),
+  public.is_setup_approver(uuid, public.setup_request_kind, uuid, uuid)
+  to authenticated, service_role;

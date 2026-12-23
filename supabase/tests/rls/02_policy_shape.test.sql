@@ -119,15 +119,41 @@ select is(
         from pg_trigger tg join pg_class c on c.oid = tg.tgrelid join pg_proc pr on pr.oid = tg.tgfoid
         where not tg.tgisinternal and tg.tgname like 'guard\_%' and c.relnamespace = 'public'::regnamespace
         order by 1),
-  array['alert_rules.guard_alert_rules -> guard_alert_rules',
+  array['access_requests.guard_request_decisions -> guard_request_decisions',
+        'alert_rules.guard_alert_rules -> guard_alert_rules',
+        'alerts.guard_columns -> guard_columns',
+        'brands.guard_account_manager -> guard_account_manager',
+        'brands.guard_columns -> guard_columns',
+        'budget_plans.guard_columns -> guard_columns',
         'business_units.guard_head_person_id -> guard_top_only_columns',
+        'campaign_creators.guard_columns -> guard_columns',
+        'candidates.guard_columns -> guard_columns',
+        'content_items.guard_columns -> guard_columns',
+        'contracts.guard_columns -> guard_columns',
+        'daily_updates.guard_daily_updates -> guard_daily_updates',
+        'decisions.guard_columns -> guard_columns',
+        'departments.guard_columns -> guard_columns',
         'departments.guard_lead_person_id -> guard_top_only_columns',
         'handoffs.guard_handoffs -> guard_handoffs',
+        'hr_requests.guard_request_decisions -> guard_request_decisions',
+        'imports.guard_columns -> guard_columns',
+        'imports.guard_imports -> guard_imports',
+        'leave_requests.guard_request_decisions -> guard_request_decisions',
+        'meetings.guard_columns -> guard_columns',
+        'opportunities.guard_account_manager -> guard_account_manager',
         'people.guard_people -> guard_people',
+        'people.guard_people_self -> guard_people_self',
         'performance_reviews.guard_performance_reviews -> guard_performance_reviews',
+        'proposals.guard_columns -> guard_columns',
+        'proposals.guard_proposal_preparer -> guard_proposal_preparer',
+        'saved_views.guard_columns -> guard_columns',
         'services.guard_service_reach -> guard_top_only_columns',
+        'settings.guard_settings -> guard_settings',
+        'setup_requests.guard_columns -> guard_columns',
+        'setup_requests.guard_request_decisions -> guard_request_decisions',
+        'setup_requests.guard_setup_approver -> guard_setup_approver',
         'tasks.guard_tasks -> guard_tasks'],
-  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity)');
+  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_top_only_columns', 'guard_people')

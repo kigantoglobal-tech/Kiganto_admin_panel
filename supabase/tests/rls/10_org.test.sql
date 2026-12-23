@@ -173,20 +173,24 @@ select is(pg_temp.matrix($q$ insert into public.people (work_email, full_name, r
                              from public.business_units where code = 'agency' returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 1 | talent 42501 | fin 42501 | admin 42501',
   'people insert: HR only (docs/04 §3 People directory)');
+-- P1-T04b: people_update now reaches one's own row (avatar_url only) and, for a Team Lead, the people
+-- of their line (capacity_points_per_week only); every other column is refused there by
+-- guard_people_self (42501) instead of the row being out of reach (0). 27_column_guards tests the allowed
+-- columns.
 select is(pg_temp.matrix($q$ update public.people set location = 'T03' where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 42501 | hr 1 | talent 0 | fin 0 | admin 0',
   'people update (an employee): HR only; nobody edits their own row through the directory');
 select is(pg_temp.matrix($q$ update public.people set location = 'T03' where id = 'a0000000-0000-4000-8000-000000000011' $q$),
-  pg_temp.everyone('0'), 'people update (HR''s own row): not by HR, nor anyone else');
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0', 'people update (HR''s own row): not by HR (42501 since P1-T04b: on one''s own row only avatar_url), nor anyone else');
 select is(pg_temp.matrix($q$ update public.people set location = 'T03' where id = 'a0000000-0000-4000-8000-000000000002' $q$),
-  pg_temp.everyone('0'), 'people update (the Business Head''s row): nobody, HR included');
+  'founder 0 | bh 42501 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0', 'people update (the Business Head''s row): nobody, HR included (the BH itself 42501 since P1-T04b: own row, avatar_url only)');
 select is(pg_temp.matrix($q$ update public.people set location = 'T03' where id = 'a0000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.everyone('0'), 'people update (the Founder''s row): nobody, the Founder included');
+  'founder 42501 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0', 'people update (the Founder''s row): nobody, the Founder included (42501 since P1-T04b: own row, avatar_url only)');
 select is(pg_temp.matrix($q$ update public.people set role = 'business_head' where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 42501 | hr 42501 | talent 0 | fin 0 | admin 0',
   'people update (make someone Business Head): HR refused by the check, nobody else reaches the row');
 select is(pg_temp.matrix($q$ update public.people set role = 'founder' where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 42501 | hr 42501 | talent 0 | fin 0 | admin 0',
   'people update (make someone Founder): HR refused by the check, nobody else reaches the row');
 select is(pg_temp.matrix($q$ update public.people set auth_user_id = null where id = 'a0000000-0000-4000-8000-000000000010' $q$),
   pg_temp.everyone('42501'), 'people update of auth_user_id: refused for all 14 (only the P1-T06 trigger links accounts)');
@@ -253,8 +257,10 @@ create function pg_temp.unit(code text) returns text language sql as $$
   select format('select 1 from public.business_units u where u.code = %L and u.id = any (public.my_unit_ids())', code) $$;
 
 -- ---- H2 routes through the column guards: refused unless Founder or Business Head ------------------
+-- P1-T04b: the TL already leads social media, so its own name is a no-op (1 row); departments_update
+-- now lets the lead in for daily_update_fields only (27_column_guards).
 select is(pg_temp.matrix($q$ update public.departments set lead_person_id = public.current_person_id() where code = 'social_media' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 42501',
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 42501',
   'H2: making yourself lead of social media: HR and the Portal Admin refused by guard_lead_person_id (42501)');
 select is(pg_temp.matrix($q$ update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000009' where code = 'seo' $q$),
   'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 42501',
@@ -342,10 +348,10 @@ select is(pg_temp.matrix($q$ update public.delegations set to_person_id = public
 
 -- ---- M2: the people guard (HR writes people; roles with reach need the Founder or Business Head) --------
 select is(pg_temp.matrix($q$ update public.people set role = 'sales_head' where id = 'a0000000-0000-4000-8000-000000000014' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 42501',
   'M2 (security H4): HR makes the Portal Admin Head of Sales: refused by guard_people');
 select is(pg_temp.matrix($q$ update public.people set role = 'hr' where id = 'a0000000-0000-4000-8000-000000000012' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 42501 | fin 0 | admin 0',
   'M2 (security H4): HR makes Talent an HR user: refused');
 select is(
   (select string_agg(r || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
@@ -362,30 +368,33 @@ select is(pg_temp.matrix($q$ insert into public.people (work_email, full_name, r
                              from public.business_units where code = 'shared' returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 1 | talent 42501 | fin 42501 | admin 42501',
   'M2: HR creating a Talent user: allowed');
+-- P1-T04b: people_update now lets a person reach their own row (avatar only) and a Team Lead the people
+-- of their line (capacity only): where they used to see 0 rows they are now refused by guard_people_self
+-- (42501). The TL is already the Employee's manager here, so its own name is a no-op (1 row).
 select is(pg_temp.matrix($q$ update public.people set manager_id = public.current_person_id() where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 42501 | hr 42501 | talent 0 | fin 0 | admin 0',
   'M2 (security H11): HR making themselves the Employee''s manager: refused');
 select is(pg_temp.matrix($q$ insert into public.people (work_email, full_name, role, unit_id, manager_id)
                              select 'r2.report@kigantoglobal.test', 'R2 Report', 'employee', id, public.current_person_id()
                              from public.business_units where code = 'shared' returning id $q$),
   pg_temp.everyone('42501'), 'M2: HR creating a person who reports to HR: refused');
 select is(pg_temp.matrix($q$ update public.people set manager_id = 'a0000000-0000-4000-8000-000000000003' where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 42501 | hr 1 | talent 0 | fin 0 | admin 0',
   'M2: HR moving the Employee to another manager (not HR): allowed');
 select is(pg_temp.matrix($q$ update public.people set department_id = (select id from public.departments where code = 'seo')
                              where id = 'a0000000-0000-4000-8000-000000000009' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'M2: HR moving the Team Lead to another department (home department reach): refused');
 select is(pg_temp.matrix($q$ update public.people set unit_id = (select id from public.business_units where code = 'studio')
                              where id = 'a0000000-0000-4000-8000-000000000003' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 42501 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'M2: HR moving the Digital Marketing Head to another unit (home unit reach): refused');
 select is(pg_temp.matrix($q$ update public.people set department_id = (select id from public.departments where code = 'seo')
                              where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 42501 | hr 1 | talent 0 | fin 0 | admin 0',
   'M2: HR moving the Employee to another department: allowed');
 select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000008' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'M2 (round 3, security L-R2-1): HR taking a post-holding role away (AM to Employee): refused');
 
 -- =====================================================================================================
@@ -446,17 +455,17 @@ select is(pg_temp.chain(array[
 
 -- ---- L-R2-1: HR changes a role only between employee, sales_exec and talent --------------------------
 select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000009' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'L-R2-1: HR demoting the Team Lead to Employee: refused');
 select is(pg_temp.matrix($q$ update public.people set role = 'employee', department_id = (select id from public.departments where code = 'seo')
                              where id = 'a0000000-0000-4000-8000-000000000009' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'L-R2-1: HR demoting and moving the Team Lead in one statement: refused');
 select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000003' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 42501 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'L-R2-1: HR demoting the Digital Marketing Head: refused');
 select is(pg_temp.matrix($q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000012' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 42501 | fin 0 | admin 0',
   'control: HR changing Talent to Employee (both in HR''s set): allowed');
 
 -- ---- QA F01: work_email, which sign-in uses to link a person, changes only before linking ----------------
@@ -471,13 +480,13 @@ select is(pg_temp.matrix($q$ update public.people set work_email = 'r3.joiner2@k
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 0 | admin 0',
   'F01: HR corrects the work email of an Employee not yet linked: allowed');
 select is(pg_temp.matrix($q$ update public.people set work_email = 'r3.other@kigantoglobal.test' where id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 42501 | hr 42501 | talent 0 | fin 0 | admin 0',
   'F01: HR changing the work email of a linked Employee: refused');
 select is(pg_temp.matrix($q$ update public.people set work_email = 'r3.other@kigantoglobal.test' where id = '7e000000-0000-4000-8000-000000000032' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'F01: HR changing the work email of a Finance joiner not yet linked: refused (role outside HR''s set)');
 select is(pg_temp.matrix($q$ update public.people set work_email = 'r3.other@kigantoglobal.test' where id = 'a0000000-0000-4000-8000-000000000005' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 42501 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 0',
   'F01 (QA): HR changing the Head of Sales'' work email: refused');
 
 -- ---- an exited person sees nothing (docs/04 §8 item 7) ------------------------------------------------

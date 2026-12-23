@@ -34,7 +34,7 @@ Deno.test("index.ts: the service-role client touches the imports table only, and
   const code = src.split("\n").filter((l) => !l.trim().startsWith("//")).join("\n");
   // every use of the service client is followed by .from("imports")
   const uses = [...code.matchAll(/asService\(\)\s*([\s\S]{0,40})/g)].map((m) => m[1]);
-  assert(uses.length >= 2, "expected the claim and the record");
+  assert(uses.length >= 2, "expected the record and the settle");
   for (const after of uses) {
     assert(/^(\.from\("imports"\)|;)/.test(after.trim()), `service client used for: ${after.trim().slice(0, 30)}`);
   }

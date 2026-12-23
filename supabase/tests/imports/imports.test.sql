@@ -9,9 +9,13 @@
 --   E  conversions: rupees to paise exactly, dates, IST times, lists, enums, numbers
 --   F  references resolve among visible rows only, with one message for hidden and missing rows
 --   G  direct RPC calls: someone else's, closed or no-longer-allowed imports; signed out
+--   H  round 2: pii columns (QA D-1), Finance on people_costs, the run budget however import_rows is
+--      reached (security L-1), the outcome recorded in the run's transaction (L-2), the checked file
+--      (file_sha256), the functions that may write imports (I-4), and QA's test gaps (S02-S04, S10,
+--      S15, S24)
 -- Fixtures are fictional and live in this rolled-back transaction. Users: the 14 seeded people.
 begin;
-select plan(69);
+select plan(89);
 
 -- ---- sign-in (the harness of 24_security_r2 and 26_security_r3) ----------------------------------------
 update public.people set auth_user_id = id
@@ -72,6 +76,19 @@ create function pg_temp.rows(p uuid, id uuid, headers text[], rows jsonb, apply 
   select pg_temp.call_as(p, format('select public.import_rows(%L::uuid, %L::text[], %L::jsonb, %L::boolean)',
                                    id, headers, rows, apply));
 $$;
+-- fresh: a fixture upload (as postgres, so no rate limit), validating and never checked.
+create function pg_temp.fresh(p uuid, sheet text) returns uuid language sql as $$
+  insert into public.imports (sheet, file_name, created_by) values (sheet, sheet || '.csv', p) returning id;
+$$;
+-- check_apply: a fresh upload checked, then applied with the same file, as that person:
+-- {"id", "check": <check answer>, "apply": <apply answer>}.
+create function pg_temp.check_apply(p uuid, sheet text, headers text[], rows jsonb) returns jsonb language plpgsql as $$
+declare
+  v_id uuid := pg_temp.fresh(p, sheet);
+  v_check jsonb := pg_temp.rows(p, v_id, headers, rows, false);
+begin
+  return jsonb_build_object('id', v_id, 'check', v_check, 'apply', pg_temp.rows(p, v_id, headers, rows, true));
+end $$;
 create function pg_temp.r(n int, vals text[]) returns jsonb language sql as $$
   select jsonb_build_object('row', n, 'values', to_jsonb(vals));
 $$;
@@ -134,8 +151,14 @@ select is_empty(
                      'private.import_columns(regclass,text[])'::regprocedure, 'private.import_cell(text,regtype,int,boolean)'::regprocedure,
                      'private.import_ref(regclass,text,text,boolean,text)'::regprocedure, 'private.import_nk(regclass)'::regprocedure,
                      'private.imports_bookkeeping()'::regprocedure, 'public.import_sheets()'::regprocedure)
-       and (p.prosecdef or not (p.proconfig && array['search_path=public, pg_temp', 'search_path=public, extensions, pg_temp'])) $$,
-  'A1: every P1-T18 function is security invoker with a fixed search_path (the uploader''s own rights)');
+       and not (p.proconfig && array['search_path=public, pg_temp', 'search_path=public, extensions, pg_temp']) $$,
+  'A1: every P1-T18 function has a fixed search_path');
+select is(
+  array(select p.oid::regprocedure::text from pg_proc p
+        where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
+          and (p.proname like 'import\_%' or p.proname = 'imports_bookkeeping') and p.prosecdef order by 1),
+  array['import_start(text,text)', 'private.import_record(uuid,import_status,import_status,integer,integer,integer,jsonb,text)'],
+  'A1b: only import_start (creates imports) and import_record (bookkeeping) are definer; import_rows, which writes target rows, is invoker');
 select ok((select proconfig @> array['statement_timeout=60s'] from pg_proc where oid = 'public.import_rows(uuid,text[],jsonb,boolean)'::regprocedure),
   'A2: import_rows has its own 60 s statement timeout');
 select is_empty(
@@ -149,8 +172,8 @@ select is(
   array(select tg.tgname::text || ' ' || tg.tgtype || ' ' || pr.oid::regprocedure::text
         from pg_trigger tg join pg_proc pr on pr.oid = tg.tgfoid
         where tg.tgrelid = 'public.imports'::regclass and not tg.tgisinternal and tg.tgname = 'imports_bookkeeping'),
-  array['imports_bookkeeping 23 private.imports_bookkeeping()'],
-  'A4: imports_bookkeeping is a BEFORE INSERT OR UPDATE row trigger');
+  array['imports_bookkeeping 19 private.imports_bookkeeping()'],
+  'A4: imports_bookkeeping is a BEFORE UPDATE row trigger (no signed-in insert reaches imports: imports_insert is false)');
 select is(public.import_sheets(),
   '{business_units,departments,allowed_email_domains,holidays,sectors,studio_categories,people,people_private,people_costs,delegations,services,brands,brand_contacts,brand_members,brand_links,contracts,contract_services,sows,sow_items,opportunities,calls,growth_plans,proposals,invoices,payments,projects,milestones,tasks,task_templates,ad_accounts,social_accounts,seo_sites,seo_keywords,creators,studio_items,competitors,kpi_targets,requisitions,qc_templates,client_issues,content_items}'::text[],
   'A5: the 41 templates of templates/import in load order');
@@ -175,7 +198,14 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000013',
   '42501', 'B2: Finance cannot insert an import with counts or errors');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000013',
     $q$ insert into public.imports (sheet, file_name) values ('invoices', 'x.csv') $q$),
-  '1', 'B3 control: Finance records an upload with the defaults');
+  '42501', 'B3: Finance cannot insert an import even with the defaults (import_start is the only way in)');
+select is(
+  array[pg_temp.run_as('a0000000-0000-4000-8000-000000000013', $q$ insert into public.imports (sheet, file_name, status) values ('invoices', 'x.csv', 'ready') $q$),
+        pg_temp.run_as('a0000000-0000-4000-8000-000000000013', $q$ insert into public.imports (sheet, file_name, errors) values ('invoices', 'x.csv', '[]') $q$),
+        pg_temp.run_as('a0000000-0000-4000-8000-000000000013', $q$ insert into public.imports (sheet, file_name, applied_at) values ('invoices', 'x.csv', now()) $q$),
+        pg_temp.run_as('a0000000-0000-4000-8000-000000000013', $q$ insert into public.imports (sheet, file_name, file_sha256) values ('invoices', 'x.csv', 'x') $q$)],
+  '{42501,42501,42501,42501}'::text[],
+  'B3b: a forged status, errors, applied_at or file_sha256 alone on insert is refused (QA S02-S04)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000013',
     $q$ update public.imports set status = 'ready' where id = '18000000-0000-4000-8000-000000000001' $q$),
   '42501', 'B4: Finance cannot mark its upload ready');
@@ -222,11 +252,11 @@ select is(
 select is(
   array[pg_temp.start('a0000000-0000-4000-8000-000000000013', 'invoices') ->> 'ok',
         pg_temp.start('a0000000-0000-4000-8000-000000000013', 'payments') ->> 'ok',
-        pg_temp.start('a0000000-0000-4000-8000-000000000013', 'people_costs') ->> 'reason',
+        pg_temp.start('a0000000-0000-4000-8000-000000000013', 'people_costs') ->> 'ok',
         pg_temp.start('a0000000-0000-4000-8000-000000000013', 'people') ->> 'reason'],
-  '{true,true,sheet_not_allowed,sheet_not_allowed}'::text[],
-  'C4: Finance loads invoices and payments, never people_costs or people');
-select is((select count(*)::int from public.imports where created_by = 'a0000000-0000-4000-8000-000000000013' and sheet in ('people_costs', 'people')),
+  '{true,true,true,sheet_not_allowed}'::text[],
+  'C4: Finance loads invoices, payments and people_costs (round 2: the spec''s imp @finance sheet), never people');
+select is((select count(*)::int from public.imports where created_by = 'a0000000-0000-4000-8000-000000000013' and sheet = 'people'),
   0, 'C5: a refused sheet leaves no imports row');
 select is(
   array[pg_temp.start('a0000000-0000-4000-8000-000000000014', 'audit_log') ->> 'reason',
@@ -257,21 +287,33 @@ select is(pg_temp.call_as('a0000000-0000-4000-8000-000000000011', $q$ select pub
 -- =====================================================================================================
 insert into answers select 'hr_id', to_jsonb((select v ->> 'import_id' from answers where k = 'hr_people'));
 create function pg_temp.hr_import() returns uuid language sql as $$ select (v #>> '{}')::uuid from answers where k = 'hr_id' $$;
-create function pg_temp.hr_rows(rows jsonb, apply boolean) returns jsonb language sql as $$
-  select pg_temp.rows('a0000000-0000-4000-8000-000000000011', pg_temp.hr_import(), (select v from h where k = 'people'), rows, apply);
-$$;
+-- hr_rows: HR runs people.csv on a fresh upload. A check checks it. An apply runs on an upload whose
+-- check passed earlier with this same file (set up as postgres): the rights or the data have changed
+-- since, so this is what the apply's own re-check of every row decides.
+create function pg_temp.hr_rows(p_rows jsonb, apply boolean) returns jsonb language plpgsql as $$
+declare
+  v_id uuid := pg_temp.fresh('a0000000-0000-4000-8000-000000000011', 'people');
+  v_h text[] := (select v from h where k = 'people');
+begin
+  if apply then
+    update public.imports set status = 'ready', rows_total = jsonb_array_length(p_rows), rows_ok = jsonb_array_length(p_rows),
+                              rows_error = 0, errors = '[]', file_sha256 = private.import_file_hash(v_h, p_rows)
+    where id = v_id;
+  end if;
+  return pg_temp.rows('a0000000-0000-4000-8000-000000000011', v_id, v_h, p_rows, apply);
+end $$;
 
 insert into answers select 'good', pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test'),
                                                                     pg_temp.person(3, 'p1t18.two@kigantoglobal.test')), false);
 select is((select v - 'errors' from answers where k = 'good'),
-  '{"ok": true, "applied": false, "rows_total": 2, "rows_ok": 2, "rows_error": 0}'::jsonb,
-  'D1: a good file checks clean');
+  '{"ok": true, "applied": false, "status": "ready", "rows_total": 2, "rows_ok": 2, "rows_error": 0}'::jsonb,
+  'D1: a good file checks clean, and the check records it ready');
 select is(pg_temp.people_written(), 0::bigint, 'D2: and a check writes nothing');
 
 insert into answers select 'bad', pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test'),
                                                                    pg_temp.person(3, 'p1t18.two@kigantoglobal.test', joined => '01/12/2026')), false);
 select is((select v from answers where k = 'bad'),
-  '{"ok": false, "applied": false, "rows_total": 2, "rows_ok": 1, "rows_error": 1,
+  '{"ok": false, "applied": false, "status": "failed", "rows_total": 2, "rows_ok": 1, "rows_error": 1,
     "errors": [{"row": 3, "column": "joined_on", "message": "must be a date as YYYY-MM-DD"}]}'::jsonb,
   'D3: one bad row: its row and column, the good row counted');
 insert into answers select 'bad_apply', pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test'),
@@ -306,10 +348,12 @@ select is(
 select is(pg_temp.people_written(), 0::bigint, 'D12: none of the refused files wrote anything');
 
 -- the fixed file applies, in one transaction, as HR
-insert into answers select 'fixed', pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test'),
-                                                                     pg_temp.person(3, 'p1t18.two@kigantoglobal.test')), true);
-select is((select v from answers where k = 'fixed'),
-  '{"ok": true, "applied": true, "rows_total": 2, "rows_ok": 2, "rows_error": 0, "errors": []}'::jsonb, 'D13: the fixed file applies');
+insert into answers select 'fixed', pg_temp.check_apply('a0000000-0000-4000-8000-000000000011', 'people', (select v from h where k = 'people'),
+                                                         jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test'),
+                                                                           pg_temp.person(3, 'p1t18.two@kigantoglobal.test')));
+select is((select array[v -> 'check' ->> 'status', (v -> 'apply')::text] from answers where k = 'fixed'),
+  array['ready', '{"ok": true, "errors": [], "status": "applied", "applied": true, "rows_ok": 2, "rows_error": 0, "rows_total": 2}'],
+  'D13: the fixed file is checked, then applied');
 select is(
   array(select p.work_email::text || ' ' || p.role || ' ' || u.code || ' ' || d.code || ' ' || m.work_email::text || ' ' || p.joined_on
                || ' ' || p.working_days::text || ' ' || p.created_by::text
@@ -319,9 +363,12 @@ select is(
   array['p1t18.one@kigantoglobal.test employee agency social_media isha.test@kigantoglobal.test 2026-12-01 {1,2,3,4,5} a0000000-0000-4000-8000-000000000011',
         'p1t18.two@kigantoglobal.test employee agency social_media isha.test@kigantoglobal.test 2026-12-01 {1,2,3,4,5} a0000000-0000-4000-8000-000000000011'],
   'D14: both people are written as HR, with codes and emails resolved to ids and the list converted');
-select is((select status::text || ' ' || coalesce(rows_total::text, '-') || ' ' || coalesce(applied_at::text, '-')
-           from public.imports where id = pg_temp.hr_import()),
-  'validating - -', 'D15: import_rows never writes the bookkeeping (the function records it with the service role)');
+select is((select status::text || ' ' || rows_total || ' ' || rows_ok || ' ' || rows_error || ' ' || errors::text || ' '
+                  || (applied_at = now())::text || ' ' || (file_sha256 = private.import_file_hash((select v from h where k = 'people'),
+                       jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test'), pg_temp.person(3, 'p1t18.two@kigantoglobal.test'))))::text
+           from public.imports where id = (select (v ->> 'id')::uuid from answers where k = 'fixed')),
+  'applied 2 2 0 [] true true',
+  'D15: the apply recorded applied, its counts and applied_at in its own transaction (security L-2), with the checked file''s hash');
 insert into answers select 'again', pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test')), false);
 select is((select v -> 'errors' from answers where k = 'again'),
   '[{"row": 2, "column": "work_email", "message": "already exists: another row has the same work_email"}]'::jsonb,
@@ -331,7 +378,7 @@ select is(pg_temp.hr_rows(jsonb_build_array(pg_temp.person(2, 'p1t18.eight@kigan
   'D17: a duplicate inside the file (citext, any case) is refused on the second row');
 
 -- headers and cells
-select is(pg_temp.rows('a0000000-0000-4000-8000-000000000011', pg_temp.hr_import(),
+select is(pg_temp.rows('a0000000-0000-4000-8000-000000000011', pg_temp.fresh('a0000000-0000-4000-8000-000000000011', 'people'),
                        '{work_email,password,auth_user_id,created_by,id,role,role,manager_work_email,manager_id}',
                        jsonb_build_array(pg_temp.r(2, '{a,b,c,d,e,f,g,h,i}')), false) -> 'errors',
   '[{"row": 1, "column": "password", "message": "is not a column of this sheet"},
@@ -369,9 +416,10 @@ select is(pg_temp.hr_rows((select jsonb_agg(pg_temp.person(n, 'x' || n)) from ge
 select is(
   array[private.import_cell('35000', 'bigint', -1, true), private.import_cell('35000.50', 'bigint', -1, true),
         private.import_cell('0.1', 'bigint', -1, true), private.import_cell('0.07', 'bigint', -1, true),
-        private.import_cell('9999999999999.99', 'bigint', -1, true)],
-  array['3500000', '3500050', '10', '7', '999999999999999']::jsonb[],
-  'E1: rupees to paise exactly: 35000, 35000.50, 0.1, 0.07 and the largest 13-digit amount');
+        private.import_cell('9999999999999.99', 'bigint', -1, true), private.import_cell('0.29', 'bigint', -1, true),
+        private.import_cell('1.15', 'bigint', -1, true)],
+  array['3500000', '3500050', '10', '7', '999999999999999', '29', '115']::jsonb[],
+  'E1: rupees to paise exactly: 35000, 35000.50, 0.1, 0.07, the largest 13-digit amount, and 0.29 and 1.15, which float arithmetic gets wrong (QA S10)');
 create function pg_temp.cell_error(t text, typ regtype, typmod int, money boolean) returns text language plpgsql as $$
 begin
   perform private.import_cell(t, typ, typmod, money);
@@ -400,16 +448,23 @@ select is(
         pg_temp.cell_error('{bad', 'jsonb', -1, false)],
   array['takes at most 2 decimal places', 'is too large', 'must be a date and time in IST as YYYY-MM-DD HH:MM', 'is too large', 'must be valid JSON'],
   'E4: extra decimals are refused (not rounded), overflow and malformed values too');
+select is(array(select pg_temp.cell_error(x, 'boolean', -1, false) from unnest(array['yes', 'no', 'y', '1', '0']) x),
+  array_fill('must be true or false'::text, array[5]),
+  'E7: a boolean is true or false only: yes, no, y, 1 and 0 are refused, never read as false (QA S15)');
 
 -- payments.csv as Finance, end to end: the amount is stored in paise
 insert into public.invoices (id, brand_id, kind, period_month, issued_on, due_on, amount, gst, total, status) values
   ('18100000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'tax_invoice', '2026-12-01',
    '2026-12-01', '2026-12-08', 3000000, 540000, 3540000, 'sent');
 insert into answers select 'fin_pay', pg_temp.start('a0000000-0000-4000-8000-000000000013', 'payments');
-select is(pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'import_id')::uuid from answers where k = 'fin_pay'),
+insert into answers select 'fin_pay_check', pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'import_id')::uuid from answers where k = 'fin_pay'),
                        '{invoice_id,amount_inr,received_on,method,reference}',
-                       jsonb_build_array(pg_temp.r(2, '{18100000-0000-4000-8000-000000000001,35000.50,2026-12-20,upi,P1T18-PAY-1}')), true) -> 'applied',
-  'true'::jsonb, 'E5: Finance applies payments.csv');
+                       jsonb_build_array(pg_temp.r(2, '{18100000-0000-4000-8000-000000000001,35000.50,2026-12-20,upi,P1T18-PAY-1}')), false);
+select is(array[(select v ->> 'status' from answers where k = 'fin_pay_check'),
+                pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'import_id')::uuid from answers where k = 'fin_pay'),
+                       '{invoice_id,amount_inr,received_on,method,reference}',
+                       jsonb_build_array(pg_temp.r(2, '{18100000-0000-4000-8000-000000000001,35000.50,2026-12-20,upi,P1T18-PAY-1}')), true) ->> 'status'],
+  '{ready,applied}'::text[], 'E5: Finance uploads, checks and applies payments.csv');
 select is((select amount from public.payments where reference = 'P1T18-PAY-1'), 3500050::bigint,
   'E6: 35000.50 rupees is stored as 3500050 paise');
 
@@ -450,7 +505,7 @@ select is(pg_temp.rows('a0000000-0000-4000-8000-000000000001', pg_temp.hr_import
 select is(pg_temp.rows('a0000000-0000-4000-8000-000000000013', '18000000-0000-4000-8000-000000000003', '{invoice_id}', '[]', false) ->> 'reason',
   'import_not_open', 'G3: an applied import is closed');
 select is(pg_temp.rows('a0000000-0000-4000-8000-000000000013', '18000000-0000-4000-8000-000000000002', '{invoice_id}', '[]', false) ->> 'reason',
-  'import_not_open', 'G4: so is a ready one: the function claims it (ready -> validating) before an apply');
+  'import_not_open', 'G4: a ready import is not checked again (one check per upload)');
 insert into public.imports (id, sheet, file_name, created_by) values
   ('18000000-0000-4000-8000-000000000011', 'invoices', 'invoices.csv', 'a0000000-0000-4000-8000-000000000013');
 update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000013';
@@ -472,6 +527,109 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
         from public.imports i where i.id = '18000000-0000-4000-8000-000000000011' $q$),
   '0', 'G9: HR cannot even see Finance''s import to name it');
 select is(pg_temp.people_written(), 2::bigint, 'G10: in all of this, only the fixed file (D13) wrote people');
+
+-- =====================================================================================================
+-- H. round 2
+-- =====================================================================================================
+-- QA D-1 / security I-1: pii columns (comments end "[filled by: …] [restricted personal data]") load.
+insert into answers select 'pp', pg_temp.check_apply('a0000000-0000-4000-8000-000000000011', 'people_private',
+  '{person_work_email,personal_email,personal_phone,date_of_birth,emergency_contact,documents_complete}',
+  jsonb_build_array(pg_temp.r(2, '{p1t18.one@kigantoglobal.test,one.personal@example.test,+910000000001,1995-05-06,Fictional contact,true}')));
+select is((select array[v -> 'check' ->> 'status', v -> 'apply' ->> 'status', (v -> 'check' -> 'errors')::text] from answers where k = 'pp'),
+  '{ready,applied,[]}'::text[], 'H1: HR checks and applies a full people_private.csv row (QA D-1)');
+select is((select pp.personal_email || ' ' || pp.personal_phone || ' ' || pp.date_of_birth || ' ' || pp.emergency_contact || ' ' || pp.documents_complete
+           from public.people_private pp join public.people p on p.id = pp.person_id where p.work_email = 'p1t18.one@kigantoglobal.test'),
+  'one.personal@example.test +910000000001 1995-05-06 Fictional contact true', 'H2: every pii column is stored');
+insert into answers select 'pc', pg_temp.check_apply('a0000000-0000-4000-8000-000000000013', 'people_costs',
+  '{person_work_email,monthly_cost_inr,effective_from}',
+  jsonb_build_array(pg_temp.r(2, '{p1t18.two@kigantoglobal.test,50000.50,2026-12-01}')));
+select is((select array[v -> 'check' ->> 'status', v -> 'apply' ->> 'status'] from answers where k = 'pc'),
+  '{ready,applied}'::text[], 'H3: Finance checks and applies people_costs.csv (its pii monthly_cost_inr)');
+select is((select c.monthly_cost from public.people_costs c join public.people p on p.id = c.person_id where p.work_email = 'p1t18.two@kigantoglobal.test'),
+  5000050::bigint, 'H4: 50000.50 rupees stored as 5000050 paise');
+select is(
+  pg_temp.call_as('a0000000-0000-4000-8000-000000000014', $q$
+    select jsonb_agg(x.t || '.' || x.header || ' ' || coalesce(x.problem, 'ok') order by x.t, x.ord) from (
+      select 'brand_contacts' t, c.* from private.import_columns('public.brand_contacts', '{email,phone}') c
+      union all select 'opportunities', c.* from private.import_columns('public.opportunities', '{contact_email,contact_phone}') c
+      union all select 'creators', c.* from private.import_columns('public.creators', '{contact_email,contact_phone}') c) x $q$),
+  '["brand_contacts.email ok", "brand_contacts.phone ok", "creators.contact_email ok", "creators.contact_phone ok", "opportunities.contact_email ok", "opportunities.contact_phone ok"]'::jsonb,
+  'H5: the other pii template columns are accepted as headers (brand_contacts, opportunities, creators)');
+
+-- QA S24: a whole-row refusal (row-level security) names no column.
+select is(pg_temp.rows('a0000000-0000-4000-8000-000000000014', pg_temp.fresh('a0000000-0000-4000-8000-000000000014', 'people_costs'),
+                       '{person_work_email,monthly_cost_inr,effective_from}',
+                       jsonb_build_array(pg_temp.r(2, '{p1t18.two@kigantoglobal.test,1,2026-12-02}')), false) -> 'errors',
+  '[{"row": 2, "column": null, "message": "you may not add this row: it is outside what your role may write"}]'::jsonb,
+  'H6: the Portal Admin may upload people_costs but not write it: refused for the whole row, no column named (QA S24)');
+
+-- Security L-1: no direct insert by anyone; one check per upload; an apply only after a passing check.
+select is(
+  (select string_agg(u.who || ' ' || pg_temp.run_as(u.id, $q$ insert into public.imports (sheet, file_name, created_by)
+                                                         values ('invoices', 'invoices.csv', public.current_person_id()) $q$), ' ' order by u.n) from users u),
+  'founder 42501 bh 42501 dmh 42501 oh 42501 hos 42501 exec 42501 ops 42501 am 42501 tl 42501 emp 42501 hr 42501 talent 42501 fin 42501 admin 42501',
+  'H7: nobody inserts into imports directly; only import_start creates an upload (and counts it)');
+insert into answers select 'once', jsonb_build_object('id', pg_temp.fresh('a0000000-0000-4000-8000-000000000013', 'payments'));
+select is(
+  array[pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'id')::uuid from answers where k = 'once'), '{reference}', '[]', true) ->> 'status',
+        pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'id')::uuid from answers where k = 'once'), '{reference}', '[]', false) ->> 'status',
+        pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'id')::uuid from answers where k = 'once'), '{reference}', '[]', false) ->> 'reason'],
+  '{validating,failed,import_not_open}'::text[],
+  'H8: an apply of an unchecked upload is refused (not open); the check runs once and records its outcome; a second check is refused');
+-- Security L-2: a re-sent applied import is closed; the checked file is bound (file_sha256).
+select is(pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v ->> 'id')::uuid from answers where k = 'fixed'), (select v from h where k = 'people'),
+                       jsonb_build_array(pg_temp.person(2, 'p1t18.one@kigantoglobal.test'), pg_temp.person(3, 'p1t18.two@kigantoglobal.test')), true)
+          - '{ok}'::text[],
+  '{"reason": "import_not_open", "status": "applied"}'::jsonb, 'H9: applying an applied import again is refused (the endpoint answers 409)');
+insert into answers select 'bind', jsonb_build_object('id', pg_temp.fresh('a0000000-0000-4000-8000-000000000011', 'people'));
+select is(pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v ->> 'id')::uuid from answers where k = 'bind'), (select v from h where k = 'people'),
+                       jsonb_build_array(pg_temp.person(2, 'p1t18.twelve@kigantoglobal.test')), false) ->> 'status',
+  'ready', 'H10 control: a one-row file checks ready');
+select is(
+  array[pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v ->> 'id')::uuid from answers where k = 'bind'), (select v from h where k = 'people'),
+                     jsonb_build_array(pg_temp.person(2, 'p1t18.twelve@kigantoglobal.test'), pg_temp.person(3, 'p1t18.thirteen@kigantoglobal.test')), true) ->> 'reason',
+        pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v ->> 'id')::uuid from answers where k = 'bind'), (select v from h where k = 'people'),
+                     jsonb_build_array(pg_temp.person(3, 'p1t18.twelve@kigantoglobal.test')), true) ->> 'reason',
+        (select status::text from public.imports where id = (select (v ->> 'id')::uuid from answers where k = 'bind')),
+        (select count(*)::text from public.people where work_email::text in ('p1t18.twelve@kigantoglobal.test', 'p1t18.thirteen@kigantoglobal.test'))],
+  '{file_changed,file_changed,ready,0}'::text[],
+  'H11: an apply with another file (a row added, or a row number moved) is refused as file_changed; the import stays ready, nothing written');
+select is(pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v ->> 'id')::uuid from answers where k = 'bind'), (select v from h where k = 'people'),
+                       jsonb_build_array(pg_temp.person(2, 'p1t18.twelve@kigantoglobal.test')), true) ->> 'status',
+  'applied', 'H12 control: the checked file itself applies');
+
+-- Security I-4: the only definer functions anywhere that write imports.
+select is(
+  array(select p.oid::regprocedure::text from pg_proc p
+        where p.pronamespace not in ('pg_catalog'::regnamespace, 'information_schema'::regnamespace)
+          and p.prosecdef and p.prosrc ~* '(insert\s+into|update|delete\s+from)\s+(public\.)?imports\M' order by 1),
+  array['import_start(text,text)', 'private.import_record(uuid,import_status,import_status,integer,integer,integer,jsonb,text)'],
+  'H13: only import_start and import_record, as definer, write imports (the bookkeeping trigger exempts definer code)');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p
+     where p.oid in ('private.import_record(uuid,import_status,import_status,integer,integer,integer,jsonb,text)'::regprocedure,
+                     'private.import_may_load(text)'::regprocedure, 'private.import_file_hash(text[],jsonb)'::regprocedure)
+       and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('public', p.oid, 'EXECUTE')) $$,
+  'H14: the private helpers are not executable by anon or public; private is not an API schema');
+
+-- people_costs for HR (user decision 2026-12-23): read, insert, import; others still see no rows.
+select is(
+  array[pg_temp.call_as('a0000000-0000-4000-8000-000000000011', $q$ select to_jsonb(count(*)) from public.people_costs_public where monthly_cost = 5000050 $q$) #>> '{}',
+        pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ insert into public.people_costs (person_id, monthly_cost, effective_from)
+                                                                   values ('a0000000-0000-4000-8000-000000000010', 4000000, '2027-02-01') $q$)],
+  '{1,1}'::text[], 'H15: HR reads people_costs with monthly_cost (Finance''s H3 row) and inserts a row');
+insert into answers select 'hr_pc', pg_temp.check_apply('a0000000-0000-4000-8000-000000000011', 'people_costs',
+  '{person_work_email,monthly_cost_inr,effective_from}',
+  jsonb_build_array(pg_temp.r(2, '{p1t18.one@kigantoglobal.test,42000,2026-12-01}')));
+select is((select array[v -> 'check' ->> 'status', v -> 'apply' ->> 'status',
+                        (select c.monthly_cost::text from public.people_costs c join public.people p on p.id = c.person_id
+                         where p.work_email = 'p1t18.one@kigantoglobal.test')] from answers where k = 'hr_pc'),
+  '{ready,applied,4200000}'::text[], 'H16: HR uploads, checks and applies people_costs.csv');
+select is(
+  (select string_agg(u.who || ' ' || (pg_temp.call_as(u.id, $q$ select to_jsonb(count(*)) from public.people_costs $q$) #>> '{}'), ' ' order by u.n)
+   from users u where u.who in ('emp', 'tl', 'am', 'admin', 'hr', 'fin')),
+  'am 0 tl 0 emp 0 hr 2 fin 2 admin 0',  -- H3 and H16 (H15's insert is undone by run_as)
+  'H17: the Employee, Team Lead, Account Manager and Portal Admin still read no people_costs rows; HR and Finance read them');
 
 select * from finish();
 rollback;

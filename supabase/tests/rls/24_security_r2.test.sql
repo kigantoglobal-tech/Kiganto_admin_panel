@@ -800,19 +800,21 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
 -- Upload: the Portal Admin any sheet; Finance the billing sheets (invoices, payments); HR the people
 -- sheets (people, people_private); nobody else, whatever the spec's filled-by says. Read: the Founder,
 -- the Business Head, the Portal Admin and the uploader. IMF: Finance's invoices import.
+-- Since P1-T18 round 2 an upload is made only through public.import_start (security L-1); the sheet rule
+-- (private.import_may_load) is the same, and Finance also loads people_costs (26_security_r3).
 insert into public.imports (id, sheet, file_name, created_by) values
   ('25100000-0000-4000-8000-000000000001', 'invoices', 'invoices.csv', 'a0000000-0000-4000-8000-000000000013');
-select is(pg_temp.matrix($q$ insert into public.imports (sheet, file_name, created_by) values ('invoices', 'invoices.csv', public.current_person_id()) returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 1'),
+select is(pg_temp.matrix($q$ select 1 from (select public.import_start('invoices', 'invoices.csv') r) x where r ->> 'ok' = 'true' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 1 1'),
   'D-2: invoices.csv: Finance ("import billing") and the Portal Admin; not the AM, TL, Sales Ops or HR');
-select is(pg_temp.matrix($q$ insert into public.imports (sheet, file_name, created_by) values ('payments', 'payments.csv', public.current_person_id()) $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 1'),
+select is(pg_temp.matrix($q$ select 1 from (select public.import_start('payments', 'payments.csv') r) x where r ->> 'ok' = 'true' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 1 1'),
   'D-2: payments.csv: Finance and the Portal Admin');
-select is(pg_temp.matrix($q$ insert into public.imports (sheet, file_name, created_by) values ('people', 'people.csv', public.current_person_id()) $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 1'),
+select is(pg_temp.matrix($q$ select 1 from (select public.import_start('people', 'people.csv') r) x where r ->> 'ok' = 'true' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 1'),
   'D-2: people.csv: HR ("import people") and the Portal Admin');
-select is(pg_temp.matrix($q$ insert into public.imports (sheet, file_name, created_by) values ('brands', 'brands.csv', public.current_person_id()) $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'),
+select is(pg_temp.matrix($q$ select 1 from (select public.import_start('brands', 'brands.csv') r) x where r ->> 'ok' = 'true' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'),
   'D-2: brands.csv: the Portal Admin only (Finance, the AM and the Head of Sales fill it in, but do not upload it)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000013',
     $q$ update public.imports set sheet = 'brands' where id = '25100000-0000-4000-8000-000000000001' $q$),

@@ -202,15 +202,15 @@ Restricted HR fields. Kept apart so a mistake in another table cannot expose the
 Monthly cost per person for brand profitability. Optional; Phase 4.
 
 - **Updated:** Monthly or on change
-- **Who can see it (RLS):** Founder, Business Head and Finance only.
+- **Who can see it (RLS):** Founder, Business Head, Finance and HR only.
 - **Unique:** (person_id, effective_from)
 - **Import template:** `templates/import/people_costs.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
-| `person_id` | uuid | required, imp, → `people` | Finance / accounts | Person |
-| `monthly_cost` | money (paise) | required, pii, imp | Finance / accounts | Fully loaded monthly cost in paise |
-| `effective_from` | date | required, imp | Finance / accounts | Start of this cost |
+| `person_id` | uuid | required, imp, → `people` | Finance / accounts, HR | Person |
+| `monthly_cost` | money (paise) | required, pii, imp | Finance / accounts, HR | Fully loaded monthly cost in paise |
+| `effective_from` | date | required, imp | Finance / accounts, HR | Start of this cost |
 
 ### access_grants
 
@@ -2368,6 +2368,7 @@ CSV imports from the templates in templates/import.
 | `rows_error` | int |  | System (computed or set automatically) | Rows with errors |
 | `errors` | jsonb |  | System (computed or set automatically) | [{row, column, message}] |
 | `applied_at` | timestamptz |  | System (computed or set automatically) | Applied |
+| `file_sha256` | text |  | System (computed or set automatically) | SHA-256 of the checked file (apply must send the same file) |
 
 ### settings
 

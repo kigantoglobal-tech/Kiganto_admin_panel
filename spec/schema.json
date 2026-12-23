@@ -1863,7 +1863,7 @@
    "purpose": "Monthly cost per person for brand profitability. Optional; Phase 4.",
    "nk": null,
    "when": "Monthly or on change",
-   "rls": "Founder, Business Head and Finance only.",
+   "rls": "Founder, Business Head, Finance and HR only.",
    "bare": false,
    "columns": [
     {
@@ -1893,7 +1893,8 @@
      "fk": "people",
      "default": null,
      "by": [
-      "finance"
+      "finance",
+      "hr"
      ],
      "desc": "Person",
      "imp": true,
@@ -1911,7 +1912,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "finance"
+      "finance",
+      "hr"
      ],
      "desc": "Fully loaded monthly cost in paise",
      "imp": true,
@@ -1928,7 +1930,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "finance"
+      "finance",
+      "hr"
      ],
      "desc": "Start of this cost",
      "imp": true,
@@ -26278,6 +26281,20 @@
       "sys"
      ],
      "desc": "Applied",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "file_sha256",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of the checked file (apply must send the same file)",
      "imp": false,
      "pii": false
     },

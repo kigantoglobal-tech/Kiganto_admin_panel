@@ -1833,14 +1833,14 @@ isOneToOne: false
                   ]
                 },"imports": {
                   Row: {
-                    "applied_at": string | null,"created_at": string,"created_by": string | null,"errors": Json | null,"file_name": string,"id": string,"rows_error": number | null,"rows_ok": number | null,"rows_total": number | null,"sheet": string,"status": Database["public"]['Enums']["import_status"] | null,"updated_at": string,"updated_by": string | null
+                    "applied_at": string | null,"created_at": string,"created_by": string | null,"errors": Json | null,"file_name": string,"file_sha256": string | null,"id": string,"rows_error": number | null,"rows_ok": number | null,"rows_total": number | null,"sheet": string,"status": Database["public"]['Enums']["import_status"] | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name": string,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet": string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name": string,"file_sha256"?: string | null,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet": string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name"?: string,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet"?: string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name"?: string,"file_sha256"?: string | null,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet"?: string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {

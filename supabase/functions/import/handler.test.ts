@@ -1,7 +1,9 @@
 // handler.ts in mock mode: fake deps stand in for the database. No network, no files.
 // The fakes keep a small imports table and record which client (caller or service role) did what, so
 // the tests can show that target rows only ever go through the caller's JWT and the service role only
-// writes bookkeeping.
+// writes bookkeeping. The fake import_rows does what the SQL does around the rows: one check per
+// upload, an apply only of a ready upload with the checked file, and its outcome recorded in its own
+// "transaction" (a run that throws or returns db_error records nothing).
 import { assert, assertEquals } from "@std/assert";
 import {
   type Bookkeeping,
@@ -13,7 +15,7 @@ import {
   type ImportStatus,
   MAX_BODY_BYTES,
   MAX_ROWS,
-  outcome,
+  refusal,
   type RowsCall,
   type RowsResult,
   withRetry,
@@ -25,7 +27,12 @@ const PEOPLE = {
   [HR]: { id: "a0000000-0000-4000-8000-000000000011", role: "hr" },
   [FIN]: { id: "a0000000-0000-4000-8000-000000000013", role: "finance" },
 };
-const ALLOWED: Record<string, string[]> = { hr: ["people", "people_private"], finance: ["invoices", "payments"] };
+const ALLOWED: Record<string, string[]> = {
+  hr: ["people", "people_private", "people_costs"],
+  finance: ["invoices", "payments", "people_costs"],
+};
+const APPLIED_AT = "2026-12-23T10:05:00.000Z";
+const fine = (rows: number, applied = false): RowsCall => ({ kind: "result", result: { ok: true, applied, rows_total: rows, rows_ok: rows, rows_error: 0, errors: [] } });
 const ID = "b0000000-0000-4000-8000-000000000001";
 const HEADER = "work_email,full_name,role,unit_code";
 const GOOD = `${HEADER}\nnew.one@kigantoglobal.test,New One,employee,agency\n`;
@@ -38,6 +45,7 @@ function fakes(opts: {
   personThrows?: boolean;
 } = {}) {
   const imports = new Map<string, ImportRow>();
+  const files = new Map<string, string>(); // file_sha256: the checked file
   const calls: Call[] = [];
   const logs: string[] = [];
   let next = 1;
@@ -64,29 +72,46 @@ function fakes(opts: {
       calls.push({ fn: "readImport", authorization: a });
       return Promise.resolve(imports.get(id) ?? null);
     },
-    runRows: async (a, _id, headers, rows, apply) => {
+    runRows: async (a, id, headers, rows, apply) => {
       calls.push({ fn: "runRows", authorization: a, apply, rows, headers });
-      if (opts.rows) return await opts.rows(apply, rows);
-      return { kind: "result", result: { ok: true, applied: apply, rows_total: rows.length, rows_ok: rows.length, rows_error: 0, errors: [] } };
-    },
-    claimForApply: (id, personId) => {
-      calls.push({ fn: "service.claim" });
       const r = imports.get(id);
-      if (!r || r.created_by !== personId || r.status !== "ready") return Promise.resolve(false);
-      r.status = "validating";
-      return Promise.resolve(true);
+      const file = JSON.stringify([headers, rows]);
+      if (r) {
+        const open = apply ? r.status === "ready" : r.status === "validating" && r.rows_total === null;
+        if (!open) return { kind: "result", result: { ok: false, reason: "import_not_open", status: r.status } };
+        if (apply && files.get(id) !== file) return { kind: "result", result: { ok: false, reason: "file_changed" } };
+      }
+      const call: RowsCall = opts.rows
+        ? await opts.rows(apply, rows)
+        : { kind: "result", result: { ok: true, applied: apply, rows_total: rows.length, rows_ok: rows.length, rows_error: 0, errors: [] } };
+      if (r && call.kind === "result" && call.result.reason === undefined) {
+        const res = call.result;
+        const status: ImportStatus = apply
+          ? (res.applied ? "applied" : "failed")
+          : (res.ok && (res.rows_error ?? 0) === 0 ? "ready" : "failed");
+        Object.assign(r, {
+          status, rows_total: res.rows_total, rows_ok: res.rows_ok, rows_error: res.rows_error, errors: res.errors ?? [],
+          applied_at: status === "applied" ? APPLIED_AT : r.applied_at,
+        });
+        if (!apply) files.set(id, file);
+      }
+      return call;
     },
     record: (id: string, fields: Bookkeeping, from: ImportStatus[]) => {
       calls.push({ fn: "service.record" });
       const r = imports.get(id);
       if (!r) return Promise.resolve(null);
-      if (from.includes(r.status)) Object.assign(r, fields);
+      if (from.includes(r.status) && !(r.status === "validating" && r.rows_total !== null)) Object.assign(r, fields);
       return Promise.resolve({ ...r });
     },
-    now: () => new Date("2026-12-23T10:05:00Z"),
+    settle: (id: string) => {
+      calls.push({ fn: "service.settle" });
+      const r = imports.get(id);
+      return Promise.resolve(r ? { ...r } : null);
+    },
     log: (line) => logs.push(line),
   };
-  return { deps, imports, calls, logs };
+  return { deps, imports, files, calls, logs };
 }
 
 const post = (path: string, body: unknown, authorization: string | null = HR) =>
@@ -160,7 +185,7 @@ Deno.test("body: too large is 413", async () => {
 
 // ---- validate --------------------------------------------------------------------------------------------
 
-Deno.test("validate: a good file is checked as the caller (not applied) and recorded ready by the service role", async () => {
+Deno.test("validate: a good file is checked as the caller (not applied); import_rows records it ready, read back as the caller", async () => {
   const f = fakes();
   const res = await handle(validateReq(GOOD), f.deps);
   assertEquals(res.status, 200);
@@ -172,7 +197,7 @@ Deno.test("validate: a good file is checked as the caller (not applied) and reco
   assertEquals([run.authorization, run.apply], [HR, false]);
   assertEquals(run.headers, ["work_email", "full_name", "role", "unit_code"]);
   assertEquals(run.rows, [{ row: 2, values: ["new.one@kigantoglobal.test", "New One", "employee", "agency"] }]);
-  assertEquals(f.calls.map((c) => c.fn), ["personOf", "startImport", "runRows", "service.record"]);
+  assertEquals(f.calls.map((c) => c.fn), ["personOf", "startImport", "runRows", "readImport"]);
 });
 
 Deno.test("validate: one bad row: its row and column come back, status failed", async () => {
@@ -232,7 +257,7 @@ Deno.test("validate: blank rows are skipped but row numbers stay the spreadsheet
 
 Deno.test("validate: refused uploads: sheet not allowed 403, rate limited 429 with Retry-After", async () => {
   const f = fakes();
-  const res = await handle(validateReq(GOOD, "people_costs", FIN), f.deps);
+  const res = await handle(validateReq(GOOD, "people", FIN), f.deps);
   assertEquals([res.status, (await body(res)).error], [403, "sheet_not_allowed"]);
   assertEquals(f.imports.size, 0);
   const g = fakes({ rateLimited: true });
@@ -249,6 +274,28 @@ Deno.test("validate: a lost answer from the check is recorded failed (nothing wa
   assert(String(imp.errors[0].message).includes("Nothing was written"));
 });
 
+Deno.test("validate: a check that committed but whose answer was lost keeps the outcome it recorded", async () => {
+  const f = fakes();
+  const run = f.deps.runRows;
+  f.deps.runRows = async (...args) => {
+    await run(...args); // committed and recorded ready
+    throw new Error("network");
+  };
+  const imp = (await body(await handle(validateReq(GOOD), f.deps))).import;
+  assertEquals([imp.status, imp.rows_ok, imp.errors], ["ready", 1, []]);
+});
+
+Deno.test("validate: a database error or a refused run records failed through the service role", async () => {
+  const f = fakes({ rows: () => ({ kind: "db_error", code: "57014" }) });
+  const imp = (await body(await handle(validateReq(GOOD), f.deps))).import;
+  assertEquals(imp.status, "failed");
+  assert(String(imp.errors[0].message).includes("57014"));
+  assertEquals(f.calls.at(-1)!.fn, "service.record");
+  const g = fakes({ rows: () => ({ kind: "result", result: { ok: false, reason: "busy" } }) });
+  const busy = (await body(await handle(validateReq(GOOD), g.deps))).import;
+  assertEquals([busy.status, busy.errors[0].message], ["failed", "Another import of yours was running. Upload the file again when it has finished."]);
+});
+
 // ---- apply -------------------------------------------------------------------------------------------------
 
 async function readyImport(f: ReturnType<typeof fakes>) {
@@ -257,14 +304,14 @@ async function readyImport(f: ReturnType<typeof fakes>) {
   return imp.id as string;
 }
 
-Deno.test("apply: re-checks and writes as the caller in one call, then records applied", async () => {
+Deno.test("apply: re-checks and writes as the caller in one call; import_rows records applied in the same transaction", async () => {
   const f = fakes();
   const id = await readyImport(f);
   f.calls.length = 0;
   const res = await handle(post("apply", { import_id: id, csv: GOOD }), f.deps);
   const imp = (await body(res)).import;
-  assertEquals([res.status, imp.status, imp.applied_at, imp.rows_ok], [200, "applied", "2026-12-23T10:05:00.000Z", 1]);
-  assertEquals(f.calls.map((c) => c.fn), ["personOf", "readImport", "service.claim", "runRows", "service.record"]);
+  assertEquals([res.status, imp.status, imp.applied_at, imp.rows_ok], [200, "applied", APPLIED_AT, 1]);
+  assertEquals(f.calls.map((c) => c.fn), ["personOf", "readImport", "runRows", "readImport"]);
   const run = f.calls.find((c) => c.fn === "runRows")!;
   assertEquals([run.authorization, run.apply], [HR, true]);
 });
@@ -294,58 +341,87 @@ Deno.test("apply: the stored status is never taken as proof: a forged or stale s
   assertEquals([imp.status, imp.rows_ok, imp.rows_error, imp.errors[0].column], ["failed", 0, 1, "role"]);
 });
 
-Deno.test("apply: someone else's import 403, unknown 404, bad id 400; a lost claim race is 409", async () => {
+Deno.test("apply: someone else's import 403, unknown 404, bad id 400", async () => {
   const f = fakes();
   const id = await readyImport(f);
   assertEquals((await handle(post("apply", { import_id: id, csv: GOOD }, FIN), f.deps)).status, 403);
   assertEquals((await handle(post("apply", { import_id: ID.replace("1", "9"), csv: GOOD }), f.deps)).status, 404);
   assertEquals((await handle(post("apply", { import_id: "x", csv: GOOD }), f.deps)).status, 400);
+});
+
+Deno.test("apply: refusals from import_rows: busy 409 import_busy, raced 409 import_not_ready, nothing recorded", async () => {
+  const f = fakes();
+  const id = await readyImport(f);
+  f.deps.runRows = () => Promise.resolve({ kind: "result", result: { ok: false, reason: "busy" } });
+  const busy = await handle(post("apply", { import_id: id, csv: GOOD }), f.deps);
+  assertEquals([busy.status, (await body(busy)).error, f.imports.get(id)!.status], [409, "import_busy", "ready"]);
+  f.deps.runRows = () => Promise.resolve({ kind: "result", result: { ok: false, reason: "import_not_open", status: "applied" } });
+  const raced = await body(await handle(post("apply", { import_id: id, csv: GOOD }), f.deps));
+  assertEquals([raced.error, raced.status], ["import_not_ready", "applied"]);
+  assertEquals(f.calls.some((c) => c.fn.startsWith("service.")), false);
+});
+
+Deno.test("apply: re-sending an applied import is 409 and nothing runs", async () => {
+  const f = fakes();
+  const id = await readyImport(f);
+  assertEquals((await handle(post("apply", { import_id: id, csv: GOOD }), f.deps)).status, 200);
+  const again = await handle(post("apply", { import_id: id, csv: GOOD }), f.deps);
+  const b = await body(again);
+  assertEquals([again.status, b.error, b.status], [409, "import_not_ready", "applied"]);
+  assertEquals(f.calls.filter((c) => c.fn === "runRows").length, 2);
+});
+
+Deno.test("apply: a file other than the checked one is 409 file_changed; the import stays ready", async () => {
+  const f = fakes();
+  const id = await readyImport(f);
+  // damaged: never reaches the database
+  const damaged = await handle(post("apply", { import_id: id, csv: "role\n\"x" }), f.deps);
+  assertEquals([damaged.status, (await body(damaged)).error], [409, "file_changed"]);
+  assertEquals(f.calls.filter((c) => c.fn === "runRows").length, 1);
+  // a valid file with another row: import_rows compares it with the checked file's hash
+  const other = await handle(post("apply", { import_id: id, csv: `${HEADER}\nother@kigantoglobal.test,Other,employee,agency\n` }), f.deps);
+  assertEquals([other.status, (await body(other)).error, f.imports.get(id)!.status], [409, "file_changed", "ready"]);
+  // the checked file still applies
+  assertEquals((await body(await handle(post("apply", { import_id: id, csv: GOOD }), f.deps))).import.status, "applied");
+});
+
+Deno.test("apply: a database error rolled everything back: 502 apply_not_finished, still ready, apply again works", async () => {
+  let fail = true;
+  const f = fakes({ rows: (apply, rows) => (apply && fail ? { kind: "db_error", code: "57014" } : fine(rows.length, apply)) });
+  const id = await readyImport(f);
+  const res = await handle(post("apply", { import_id: id, csv: GOOD }), f.deps);
+  const b = await body(res);
+  assertEquals([res.status, b.error, b.import.status], [502, "apply_not_finished", "ready"]);
+  assert(String(b.message).includes("57014"));
+  fail = false;
+  const again = await handle(post("apply", { import_id: id, csv: GOOD }), f.deps);
+  assertEquals([again.status, (await body(again)).import.status], [200, "applied"]);
+});
+
+Deno.test("apply: a lost answer is settled from the database: applied 200, rolled back 502 apply_not_finished, unreadable 502 outcome_unknown", async () => {
+  // committed (recorded applied), then the answer was lost
+  const f = fakes();
+  const id = await readyImport(f);
+  const run = f.deps.runRows;
+  f.deps.runRows = async (...args) => {
+    await run(...args);
+    throw new Error("timeout");
+  };
+  const done = await handle(post("apply", { import_id: id, csv: GOOD }), f.deps);
+  assertEquals([done.status, (await body(done)).import.status], [200, "applied"]);
+  assertEquals(f.calls.at(-1)!.fn, "service.settle");
+  // rolled back (nothing recorded), then the answer was lost
   const g = fakes();
   const gid = await readyImport(g);
-  g.deps.claimForApply = () => Promise.resolve(false);
-  assertEquals((await handle(post("apply", { import_id: gid, csv: GOOD }), g.deps)).status, 409);
-  assertEquals(g.calls.filter((c) => c.fn === "runRows").length, 1);
-});
-
-Deno.test("apply: a damaged re-sent file fails the import and the database is not asked", async () => {
-  const f = fakes();
-  const id = await readyImport(f);
-  const imp = (await body(await handle(post("apply", { import_id: id, csv: "role\n\"x" }), f.deps))).import;
-  assertEquals(imp.status, "failed");
-  assertEquals(f.calls.filter((c) => c.fn === "runRows").length, 1);
-});
-
-Deno.test("apply: a database error means rolled back: failed; no answer means unknown: 502, still validating", async () => {
-  const f = fakes({ rows: (apply) => apply ? { kind: "db_error", code: "57014" } : { kind: "result", result: { ok: true, rows_total: 1, rows_ok: 1, rows_error: 0, errors: [] } } });
-  const id = await readyImport(f);
-  const imp = (await body(await handle(post("apply", { import_id: id, csv: GOOD }), f.deps))).import;
-  assertEquals(imp.status, "failed");
-  assert(String(imp.errors[0].message).includes("57014"));
-
-  let first = true;
-  const g = fakes({
-    rows: () => {
-      if (first) { first = false; return { kind: "result", result: { ok: true, rows_total: 1, rows_ok: 1, rows_error: 0, errors: [] } }; }
-      return Promise.reject(new Error("timeout"));
-    },
-  });
-  const gid = await readyImport(g);
-  const res = await handle(post("apply", { import_id: gid, csv: GOOD }), g.deps);
-  const b = await body(res);
-  assertEquals([res.status, b.error, b.import.status], [502, "outcome_unknown", "validating"]);
-  // and it cannot be applied again until someone looks
-  assertEquals((await handle(post("apply", { import_id: gid, csv: GOOD }), g.deps)).status, 409);
-});
-
-Deno.test("apply: applied wins over a cancel made while the rows were being written", async () => {
-  const f = fakes();
-  const id = await readyImport(f);
-  f.deps.runRows = (_a, rid, _h, rows, apply) => {
-    f.imports.get(rid)!.status = "cancelled"; // the uploader cancelled meanwhile
-    return Promise.resolve({ kind: "result", result: { ok: true, applied: apply, rows_total: rows.length, rows_ok: rows.length, rows_error: 0, errors: [] } });
-  };
-  const imp = (await body(await handle(post("apply", { import_id: id, csv: GOOD }), f.deps))).import;
-  assertEquals(imp.status, "applied");
+  g.deps.runRows = () => Promise.reject(new Error("timeout"));
+  const lost = await handle(post("apply", { import_id: gid, csv: GOOD }), g.deps);
+  const lb = await body(lost);
+  assertEquals([lost.status, lb.error, lb.import.status], [502, "apply_not_finished", "ready"]);
+  // and the read-back itself fails
+  g.deps.settle = () => Promise.reject(new Error("down"));
+  const unknown = await handle(post("apply", { import_id: gid, csv: GOOD }), g.deps);
+  const ub = await body(unknown);
+  assertEquals([unknown.status, ub.error, ub.import], [502, "outcome_unknown", null]);
 });
 
 // ---- the service role writes bookkeeping only; target rows go with the caller's JWT ----------------------
@@ -359,26 +435,33 @@ Deno.test("rights: every runRows and startImport call carries the caller's own t
   }
 });
 
-Deno.test("outcome: built from the database's answer only; reasons become a whole-file problem", () => {
-  const ok: RowsResult = { ok: true, applied: true, rows_total: 3, rows_ok: 3, rows_error: 0, errors: [] };
-  assertEquals(outcome({ kind: "result", result: ok }, 3, true).status, "applied");
-  assertEquals(outcome({ kind: "result", result: ok }, 3, false).status, "ready");
-  assertEquals(outcome({ kind: "result", result: { ...ok, applied: false } }, 3, true).status, "failed");
-  const refused = outcome({ kind: "result", result: { ok: false, reason: "sheet_not_allowed" } }, 3, false);
-  assertEquals([refused.status, refused.errors], ["failed", [{ row: null, column: null, message: "Your role may not load this sheet." }]]);
-  const odd = outcome({ kind: "result", result: { ok: true, rows_total: -1, rows_ok: 1.5 } as RowsResult }, 4, false);
-  assertEquals([odd.rows_total, odd.rows_ok], [4, 0]);
+Deno.test("refusal: built from the database's answer only; reasons become a whole-file problem", () => {
+  const refused = refusal({ kind: "result", result: { ok: false, reason: "sheet_not_allowed" } }, 3);
+  assertEquals([refused.status, refused.rows_total, refused.errors], ["failed", 3, [{ row: null, column: null, message: "Your role may not load this sheet." }]]);
+  assertEquals(refusal({ kind: "result", result: { ok: false, reason: "import_not_open" } }, 1).errors![0].message, "The import was cancelled.");
+  assertEquals(refusal({ kind: "result", result: { ok: false, reason: "who_knows" } }, 1).errors![0].message, "The import could not be run.");
+  assert(String(refusal({ kind: "db_error", code: "57014" }, 2).errors![0].message).includes("57014"));
+});
+
+Deno.test("rights: a successful check and apply never use the service role", async () => {
+  const f = fakes();
+  const id = await readyImport(f);
+  await handle(post("apply", { import_id: id, csv: GOOD }), f.deps);
+  assertEquals(f.calls.filter((c) => c.fn.startsWith("service.")), []);
 });
 
 // ---- templates, logging, helpers -------------------------------------------------------------------------
 
 Deno.test("templates: 41 sheets in load order; may_upload follows the caller's role", async () => {
   const f = fakes();
-  const res = await handle(new Request("http://localhost/import/templates", { headers: { Authorization: FIN } }), f.deps);
-  const b = await body(res);
-  assertEquals(b.sheets.length, 41);
-  assertEquals(b.sheets[0].sheet, "business_units");
-  assertEquals(b.sheets.filter((s: { may_upload: boolean }) => s.may_upload).map((s: { sheet: string }) => s.sheet), ["invoices", "payments"]);
+  const mayUpload = async (authorization: string) => {
+    const b = await body(await handle(new Request("http://localhost/import/templates", { headers: { Authorization: authorization } }), f.deps));
+    assertEquals(b.sheets.length, 41);
+    assertEquals(b.sheets[0].sheet, "business_units");
+    return b.sheets.filter((s: { may_upload: boolean }) => s.may_upload).map((s: { sheet: string }) => s.sheet);
+  };
+  assertEquals(await mayUpload(FIN), ["people_costs", "invoices", "payments"]);
+  assertEquals(await mayUpload(HR), ["people", "people_private", "people_costs"]);
 });
 
 Deno.test("logs: one line per request, no token, email or file content", async () => {

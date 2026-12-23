@@ -1,19 +1,27 @@
-import { execFileSync } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { expect, test, type APIRequestContext } from "@playwright/test";
 import { AUTH_HOOK_REFUSAL } from "../src/lib/supabase/routes";
+import {
+  isLocalDatabase,
+  isLocalSupabaseUrl,
+  localSql,
+  requireLocalSupabaseUrl,
+} from "./helpers/local-db";
 
 // F1 sign-in (P1-T06), against local Supabase in CI.
 //
 // Settings (names only; values come from the CI job, never from this file):
-//   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  as for the app
+//   NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY  as for the app; the URL
+//                             must be the local Supabase (http on 127.0.0.1 or localhost), or the
+//                             file fails before any test runs (helpers/local-db.ts, P1-T08 L-3)
 //   KIGANTO_TEST_SIGN_IN=on   switches /login/test on (build and runtime)
 //   E2E_TEST_PASSWORD         password for the fictional test accounts (CI makes one per run)
 //   E2E_DATABASE_URL          local database only (from `supabase status`), for the exit tests'
 //                             fixtures: it stands in for Google (adds a verified Google identity)
 //                             and for HR (marks the exit, moves exit_on). Refused unless it is a
 //                             plain URL on 127.0.0.1 or localhost with no query string, and none of
-//                             PGHOST, PGHOSTADDR or PGSERVICE is set (isLocalDatabase below).
+//                             PGHOST, PGHOSTADDR or PGSERVICE is set (isLocalDatabase in
+//                             helpers/local-db.ts).
 //   E2E_PSQL                  optional: the psql command as a JSON array, for machines without a
 //                             psql client, e.g. ["docker","exec","-i","<db container>","psql"] (the
 //                             URL is then as seen from inside the container). Default: ["psql"].
@@ -25,7 +33,10 @@ const TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "";
 const TEST_SIGN_IN_ON = process.env.KIGANTO_TEST_SIGN_IN === "on";
 const DATABASE_URL = process.env.E2E_DATABASE_URL ?? "";
 
-const haveSupabase = SUPABASE_URL !== "" && PUBLISHABLE_KEY !== "";
+// Test accounts are signed up at this URL: never anything but local Supabase.
+requireLocalSupabaseUrl(SUPABASE_URL);
+
+const haveSupabase = isLocalSupabaseUrl(SUPABASE_URL) && PUBLISHABLE_KEY !== "";
 const haveAccounts = haveSupabase && TEST_PASSWORD.length >= 12;
 
 function authHeaders(accessToken?: string) {
@@ -221,77 +232,6 @@ const PAST_EXIT_PERSON = "e2e06000-0000-4000-8000-000000000003";
 const PAST_EXIT_EMAIL = "e2e.pastexit@kigantoglobal.test";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-type Env = Readonly<Record<string, string | undefined>>;
-
-/**
- * True only for a plain URL of a database on this machine: scheme postgres
- * or postgresql, host 127.0.0.1 or localhost, no query string and no
- * fragment (libpq reads host, hostaddr and service from the query, which
- * could point anywhere), and none of PGHOST, PGHOSTADDR or PGSERVICE set
- * (psql would use them too). A guard against mistakes: the value comes from
- * CI or a developer.
- */
-function isLocalDatabase(url: string, env: Env = process.env): boolean {
-  if (
-    env.PGHOST !== undefined ||
-    env.PGHOSTADDR !== undefined ||
-    env.PGSERVICE !== undefined
-  ) {
-    return false;
-  }
-  if (url.includes("?") || url.includes("#")) return false;
-  // libpq splits user info at the first "@" and accepts comma host lists and
-  // percent-encoding, while URL splits at the last "@"; refuse anything where
-  // the two could read different hosts (P1-T06 security round 2, R2-L1).
-  if (url.includes(",") || url.includes("%")) return false;
-  if (url.indexOf("@") !== url.lastIndexOf("@")) return false;
-  if (!url.startsWith("postgresql://") && !url.startsWith("postgres://")) {
-    return false;
-  }
-  let parsed: URL;
-  try {
-    parsed = new URL(url);
-  } catch {
-    return false;
-  }
-  if (parsed.protocol !== "postgresql:" && parsed.protocol !== "postgres:") {
-    return false;
-  }
-  if (parsed.search !== "" || parsed.hash !== "") return false;
-  return parsed.hostname === "127.0.0.1" || parsed.hostname === "localhost";
-}
-
-function psqlCommand(): string[] {
-  const raw = process.env.E2E_PSQL;
-  if (!raw) return ["psql"];
-  const parsed: unknown = JSON.parse(raw);
-  if (
-    !Array.isArray(parsed) ||
-    parsed.length === 0 ||
-    !parsed.every((part) => typeof part === "string")
-  ) {
-    throw new Error("E2E_PSQL must be a JSON array of strings.");
-  }
-  return parsed as string[];
-}
-
-/** Runs SQL on the LOCAL database as its owner. Values go in as psql variables, never spliced. */
-function localSql(sql: string, vars: Record<string, string> = {}): string {
-  if (!isLocalDatabase(DATABASE_URL)) {
-    throw new Error(
-      "E2E_DATABASE_URL must be a plain local database URL, with no PGHOST, PGHOSTADDR or PGSERVICE set.",
-    );
-  }
-  const args = [DATABASE_URL, "-X", "-q", "-t", "-A", "-v", "ON_ERROR_STOP=1"];
-  for (const [name, value] of Object.entries(vars))
-    args.push("-v", `${name}=${value}`);
-  const [command = "psql", ...prefix] = psqlCommand();
-  return execFileSync(command, [...prefix, ...args], {
-    input: sql,
-    encoding: "utf8",
-  }).trim();
-}
-
 /** Removes a fixture person and their test account (local database only). */
 function removeFixture(person: string, email: string) {
   localSql(
@@ -312,57 +252,6 @@ function addGoogleIdentity(userId: string, email: string) {
     { user: userId, email },
   );
 }
-
-test.describe("the local database guard of this file", () => {
-  const local = "postgresql://postgres:postgres@127.0.0.1:54322/postgres";
-
-  test("accepts a plain local URL", () => {
-    expect(isLocalDatabase(local, {})).toBe(true);
-    expect(
-      isLocalDatabase("postgres://postgres@localhost:5432/postgres", {}),
-    ).toBe(true);
-  });
-
-  test("refuses any query string or fragment", () => {
-    for (const url of [
-      `${local}?host=db.remote.example`,
-      `${local}?hostaddr=203.0.113.9`,
-      `${local}?service=elsewhere`,
-      `${local}?sslmode=require`,
-      `${local}?`,
-      `${local}#x`,
-    ]) {
-      expect(isLocalDatabase(url, {}), url).toBe(false);
-    }
-  });
-
-  test("refuses other hosts, schemes and connection strings", () => {
-    for (const url of [
-      "postgresql://postgres@db.remote.example:5432/postgres",
-      "postgresql://postgres@127.0.0.1.remote.example/postgres",
-      "postgresql://postgres@127.0.0.1,db.remote.example/postgres",
-      "postgresql://postgres:postgres@db.remote.example:5432,x@127.0.0.1:5432/postgres",
-      "postgresql://user@evil@127.0.0.1:5432/postgres",
-      "POSTGRESQL://postgres@127.0.0.1:5432/postgres",
-      "postgresql://postgres@127.0.0.1:5432/postgres%3Fhost%3Ddb.remote.example",
-      "postgresql://postgres@[::1]:5432/postgres",
-      "http://127.0.0.1:54322/postgres",
-      "host=127.0.0.1 dbname=postgres",
-      "",
-    ]) {
-      expect(isLocalDatabase(url, {}), url).toBe(false);
-    }
-  });
-
-  test("refuses when PGHOST, PGHOSTADDR or PGSERVICE is set", () => {
-    for (const name of ["PGHOST", "PGHOSTADDR", "PGSERVICE"]) {
-      expect(isLocalDatabase(local, { [name]: "127.0.0.1" }), name).toBe(false);
-      expect(isLocalDatabase(local, { [name]: "" }), `${name} empty`).toBe(
-        false,
-      );
-    }
-  });
-});
 
 test.describe("an exited person", () => {
   test.skip(

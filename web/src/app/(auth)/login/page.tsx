@@ -1,4 +1,5 @@
 import { Suspense } from "react";
+import { ThemeToggle } from "@/components/layout/ThemeToggle";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { GoogleSignInButton } from "./google-sign-in-button";
 import { LoginAlert } from "./login-alert";
@@ -12,6 +13,7 @@ export default function LoginPage({ searchParams }: PageProps<"/login">) {
 
   return (
     <main className="bg-muted/40 flex flex-1 items-center justify-center px-4 py-12">
+      <ThemeToggle className="fixed top-4 right-4" />
       <section
         aria-labelledby="login-heading"
         className="bg-card text-card-foreground w-full max-w-sm rounded-xl border p-6 shadow-sm sm:p-8"

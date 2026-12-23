@@ -12,7 +12,7 @@
 -- markers. Where round 2 changed a decided behaviour, the test says so ("decided behaviour changed").
 -- Fixtures are fictional, rolled back.
 begin;
-select plan(76);
+select plan(77);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -288,6 +288,15 @@ from public.departments d where d.code = 'tech';
 select is(pg_temp.as_(13, $q$ select * from private.projects_hidden('99140000-0000-4000-8000-00000000f001') $q$) || ' '
           || pg_temp.as_(2, $q$ select * from private.projects_hidden('99140000-0000-4000-8000-00000000f001') $q$),
   '0 1', 'projects.value: the accessor answers only on a project the caller can see (Finance, which sees no project: no row; BH: one)');
+
+-- ---- re-check 2 (mutant: N-2 checked only when the task is moved from submitted) -------------------------
+-- The person who submitted does not approve through under_review either; the Business Head does.
+select pg_temp.mk(90);
+select is(pg_temp.as_(10, pg_temp.mv(90, 'acknowledged')) || pg_temp.as_(10, pg_temp.mv(90, 'in_progress'))
+          || pg_temp.as_(9, pg_temp.mv(90, 'submitted')) || pg_temp.as_(9, pg_temp.mv(90, 'under_review'))
+          || ' ' || pg_temp.as_(9, pg_temp.mv(90, 'approved', null, null, 4))
+          || ' ' || pg_temp.as_(2, pg_temp.mv(90, 'approved', null, null, 4)),
+  '1111 42501 1', 'N-2: the TL who submitted on the assignee''s behalf and opened the review does not approve; the BH does (re-check 2)');
 
 select * from finish();
 rollback;

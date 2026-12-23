@@ -12,12 +12,16 @@
 --   task_move gives the same answer for a hidden task and a missing one;
 --   self    self-tasks: the DMH (no home department) files one in its unit; the Portal Admin cannot
 --           (docs/04 §3 gives it no task access); the Employee can;
---   keys    KG-<next> when none is sent;
+--   keys    KG-<n> from the sequence; a key a signed-in caller sends is replaced (round 2);
 --   job     tasks.create_recurring: monthly, weekly and daily rules, working days through work.*, once
 --           per item and due day, unsupported rules skipped, not callable by signed-in people.
+--   round 2 H-1/M-1/D2 (no task filed past assigned, no typed times), D1/M-3 (keys), QA decision 2 (the
+--           Founder, HR, Talent and Finance file no task), L-3 (decisions after submission), D4/D6
+--           (reasons), M-2/D3 (note events), L-2 (who worked on it), L-4 (evidence link), projects.value,
+--           D5/L-1 (the job).
 -- Fixtures are fictional, inserted in this rolled-back transaction.
 begin;
-select plan(77);
+select plan(118);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -125,15 +129,16 @@ select is(pg_temp.keep_as(pg_temp.p('tl'), format($q$
   select %L, '', 'Write the February captions (P1-T14)', d.id, d.unit_id, %L, %L, %L, now() + interval '3 days'
   from public.departments d where d.code = 'social_media' $q$, pg_temp.t(1), pg_temp.p('tl'), pg_temp.p('emp'), pg_temp.p('tl'))),
   '1', 'F8 assign: the Team Lead files a task for the Employee, with itself as reviewer');
-select ok((select key ~ '^KG-[0-9]+$' and substring(key from 4)::int > (select max(substring(k.key from 4)::int) from public.tasks k
-           where k.key ~ '^KG-[0-9]+$' and k.id <> pg_temp.t(1)) from public.tasks where id = pg_temp.t(1)),
-  'keys: a task sent with no key gets KG-<highest + 1>');
+select ok((select key ~ '^KG-[0-9]+$' and substring(key from 4)::bigint >= 1001
+                  and (select count(*) from public.tasks k where k.key = t.key) = 1 from public.tasks t where id = pg_temp.t(1)),
+  'keys: a task sent with a blank key gets KG-<n> from the sequence (round 2), a key no other task has');
 select is(pg_temp.keep_as(pg_temp.p('tl'), format($q$
   insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at)
   select %L, 'W14-K2', 'Approve-first-time task (P1-T14)', d.id, d.unit_id, %L, %L, %L, now() + interval '3 days'
   from public.departments d where d.code = 'social_media' $q$, pg_temp.t(2), pg_temp.p('tl'), pg_temp.p('emp'), pg_temp.p('tl'))),
-  '1', 'fixture: a second task for the Employee (a key that is sent is kept)');
-select is((select key from public.tasks where id = pg_temp.t(2)), 'W14-K2', 'keys: a key that is sent is kept');
+  '1', 'fixture: a second task for the Employee, sent with its own key');
+select ok((select key ~ '^KG-[0-9]+$' from public.tasks where id = pg_temp.t(2)),
+  'keys: a key a signed-in caller sends is replaced by the database''s (round 2, QA D1, security M-3; round 1 kept it)');
 select is((select count(*)::int from public.task_events where task_id in (pg_temp.t(1), pg_temp.t(2))), 0,
   'history: filing a task writes no event (created_at and created_by are the creation)');
 
@@ -160,9 +165,11 @@ select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set su
   '42501', 'F2: the Employee does not write submitted_at by hand');
 select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set acknowledged_at = null where id = %L $q$, pg_temp.t(1))),
   '42501', 'F2: nor clear acknowledged_at');
-select is(pg_temp.keep_as(pg_temp.p('emp'), format($q$ update public.tasks set status = 'submitted', submitted_at = now() - interval '2 days', deliverable_url = 'https://drive.example/p1t14-1' where id = %L $q$, pg_temp.t(1))),
-  '1', 'F8: the Employee submits with the evidence link (a direct update works too, a submitted_at sent with it included)');
-select ok((select submitted_at = now() from public.tasks where id = pg_temp.t(1)), 'F2: submitted_at is the database''s time, not the one sent');
+select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set status = 'submitted', submitted_at = now() - interval '2 days' where id = %L $q$, pg_temp.t(1))),
+  '42501', 'F2 (round 2, P1-T04b D-2): a submitted_at typed with the move is refused, not replaced (round 1 replaced it)');
+select is(pg_temp.keep_as(pg_temp.p('emp'), format($q$ update public.tasks set status = 'submitted', deliverable_url = 'https://drive.example/p1t14-1' where id = %L $q$, pg_temp.t(1))),
+  '1', 'F8: the Employee submits with the evidence link (a direct update works too; no time is sent)');
+select ok((select submitted_at = now() from public.tasks where id = pg_temp.t(1)), 'F2: submitted_at is the database''s time');
 select is(pg_temp.run_as(pg_temp.p('tl'), format($q$ update public.tasks set status = 'changes_requested' where id = %L $q$, pg_temp.t(1))),
   '23514', 'F1: changes requested needs a note (a direct update has none)');
 select is(pg_temp.msg_as(pg_temp.p('tl'), pg_temp.mv(1, 'changes_requested')),
@@ -265,9 +272,9 @@ select is((select string_agg(e.kind || ':' || (e.to_value = pg_temp.p('emp')::te
 select is(pg_temp.run_as(pg_temp.p('tl'), format($q$ insert into public.task_events (task_id, actor_id, kind, from_value, to_value)
   values (%L, %L, 'status', 'submitted', 'approved') $q$, pg_temp.t(1), pg_temp.p('tl'))),
   '42501', 'history: a status event cannot be written by hand');
-select is(pg_temp.run_as(pg_temp.p('tl'), format($q$ insert into public.task_events (task_id, actor_id, kind, to_value, note)
-  values (%L, %L, 'comment_link', 'https://drive.example/p1t14-note', 'See the shared folder') $q$, pg_temp.t(1), pg_temp.p('tl'))),
-  '1', 'history: a note event in one''s own name is allowed');
+select is(pg_temp.run_as(pg_temp.p('tl'), format($q$ insert into public.task_events (task_id, actor_id, kind, note)
+  values (%L, %L, 'comment_link', 'See the shared folder: https://drive.example/p1t14-note') $q$, pg_temp.t(1), pg_temp.p('tl'))),
+  '1', 'history: a note event in one''s own name is allowed (round 2: the link goes in the note, to_value stays empty)');
 select is(pg_temp.run_as(pg_temp.p('tl'), format($q$ insert into public.reviews (record_type, record_id, round, reviewer_id, decision)
   values ('task', %L, 3, %L, 'approved') $q$, pg_temp.t(1), pg_temp.p('tl'))),
   '42501', 'reviews: a task review cannot be written by hand');
@@ -334,6 +341,192 @@ select is((select (t.due_at = work.working_day_end(
   'job: due 2 working days after the 5th (work.* helpers), effort from the item, assigned to the Team Lead, keyed');
 select is(pg_temp.run_as(pg_temp.p('tl'), $q$ select tasks.create_recurring('2027-03-01') $q$), '42501',
   'job: a signed-in person cannot run it');
+
+-- =====================================================================================================
+-- Round 2 (QA D1 to D8, security H-1, M-1 to M-3, L-1 to L-4; coordinator decisions)
+-- =====================================================================================================
+create function pg_temp.pid(n int) returns uuid language sql as $$ select ('a0000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
+-- Run q as each seeded person 1..14 (1 Founder .. 14 Portal Admin); the answers joined by spaces.
+create function pg_temp.each(q text) returns text language sql as $$
+  select string_agg(pg_temp.keep_as(pg_temp.pid(n), q), ' ' order by n) from generate_series(1, 14) n $$;
+-- A task filed by the owner (trusted code: a seed, an import), assigned to person asg, in status st.
+create function pg_temp.own(n int, st text, asg uuid) returns void language sql as $$
+  insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, due_at, status)
+  select pg_temp.t(n), 'W14-R' || n, 'Round 2 task ' || n || ' (P1-T14)', d.id, d.unit_id, pg_temp.p('bh'), asg,
+         now() + interval '3 days', st::public.task_status
+  from public.departments d where d.code = 'social_media' $$;
+create function pg_temp.self_ins(p uuid) returns text language sql as $$
+  select pg_temp.keep_as(p, format($q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
+    select '', 'Self-task (P1-T14 round 2)', d.id, d.unit_id, %L, %L, now() + interval '2 days'
+    from public.departments d where d.code = coalesce((select dd.code from public.departments dd join public.people pp on pp.department_id = dd.id where pp.id = %L), 'social_media') $q$, p, p, p)) $$;
+
+-- ---- H-1, M-1, D2: no task is filed past assigned, and no step time is typed (P1-T04b guard) ---------
+select is(pg_temp.run_as(pg_temp.p('tl'), format($q$
+  insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, status)
+  select '', 'Filed submitted (P1-T14)', d.id, d.unit_id, %L, %L, now() + interval '1 day', 'submitted'
+  from public.departments d where d.code = 'social_media' $q$, pg_temp.p('tl'), pg_temp.p('tl'))),
+  '42501', 'H-1: the Team Lead files no task of its own already submitted (so none is handed on and self-approved)');
+select is(pg_temp.keep_as(pg_temp.p('tl'), format($q$
+  insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, due_at, acknowledged_at, started_at, submitted_at)
+  select %L, '', 'Typed times (P1-T14)', d.id, d.unit_id, %L, %L, now() + interval '1 day', '2020-01-01', '2020-01-02', '2020-01-03'
+  from public.departments d where d.code = 'social_media' $q$, pg_temp.t(20), pg_temp.p('tl'), pg_temp.p('emp'))),
+  '1', 'M-1, D2: (fixture) the Team Lead files a task sending its own step times');
+select is((select concat_ws(',', acknowledged_at, started_at, submitted_at) from public.tasks where id = pg_temp.t(20)),
+  '', 'M-1, D2: step times sent on insert are not kept');
+
+-- ---- D1, M-3: keys come from the sequence --------------------------------------------------------------
+select is(pg_temp.keep_as(pg_temp.p('emp'), format($q$
+  insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
+  select %L, 'KG-999999999999999', 'Poisoned key (P1-T14)', d.id, d.unit_id, %L, %L, now() + interval '1 day'
+  from public.departments d where d.code = 'social_media' $q$, pg_temp.t(21), pg_temp.p('emp'), pg_temp.p('emp'))),
+  '1', 'D1: the QA scenario: an Employee files a self-task sending KG-999999999999999');
+select ok((select key <> 'KG-999999999999999' and key ~ '^KG-[0-9]{4,}$' from public.tasks where id = pg_temp.t(21)),
+  'D1: the task is filed with the database''s key, not the one sent');
+insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
+select 'KG-999999999999999', 'Owner-filed long key (P1-T14)', d.id, d.unit_id, pg_temp.p('bh'), pg_temp.p('emp'), now() + interval '1 day'
+from public.departments d where d.code = 'social_media';
+select is(pg_temp.self_ins(pg_temp.p('emp')) || ' ' || pg_temp.self_ins(pg_temp.p('emp')) || ' ' || pg_temp.self_ins(pg_temp.p('tl')),
+  '1 1 1', 'D1: even with KG-999999999999999 stored (trusted code keeps its key), the next tasks get keys');
+select is((select count(distinct key)::int || '/' || count(*)::int from public.tasks where title = 'Self-task (P1-T14 round 2)'),
+  '3/3', 'D1: each with its own key');
+select is(pg_temp.run_as(pg_temp.p('tl'), format($q$ update public.tasks set key = 'KG-1' where id = %L $q$, pg_temp.t(1)))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set key = 'KG-2' where id = %L $q$, pg_temp.t(1))),
+  '42501 42501', 'M-3: a key is never changed by hand, by the Team Lead or the assignee');
+select ok(private.next_task_key() ~ '^KG-[0-9]+$' and not exists (select 1 from public.tasks where key = 'KG-' || currval('private.task_key_seq')),
+  'D1: the next key is free (a key that exists is skipped)');
+
+-- ---- QA decision 2: HR, Talent, Finance and the Founder file no task ----------------------------------
+select is(pg_temp.self_ins(pg_temp.pid(1)) || ' ' || pg_temp.self_ins(pg_temp.pid(11)) || ' ' || pg_temp.self_ins(pg_temp.pid(12))
+          || ' ' || pg_temp.self_ins(pg_temp.pid(13)),
+  '42501 42501 42501 42501', 'self: the Founder (reads only), HR, Talent and Finance (no task access) file no task for themselves (docs/04 §3)');
+select is(pg_temp.msg_as(pg_temp.pid(11), format($q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at)
+    select '', 'x', d.id, d.unit_id, %L, %L, now() + interval '2 days' from public.departments d where d.code = 'hr' $q$, pg_temp.pid(11), pg_temp.pid(11))),
+  'tasks: the Founder, HR, Talent and Finance do not file tasks (docs/04 §3)', 'self: in plain words');
+
+-- ---- L-3 / QA decision 1: decisions only after submission ----------------------------------------------
+select pg_temp.own(22, 'in_progress', pg_temp.p('emp'));
+select is(pg_temp.run_as(pg_temp.p('tl'), format('select * from public.task_move(%L, %L, null, null, 5)', pg_temp.t(22), 'approved'))
+          || ' ' || pg_temp.run_as(pg_temp.p('tl'), format('select * from public.task_move(%L, %L, %L)', pg_temp.t(22), 'changes_requested', 'redo')),
+  '42501 42501', 'L-3: no approval and no change request before the task is submitted');
+select is(pg_temp.msg_as(pg_temp.p('bh'), format('select * from public.task_move(%L, %L)', pg_temp.t(22), 'approved')),
+  'tasks: a task is approved or sent back for changes only after it is submitted (docs/02 F8)', 'L-3: in plain words (the BH too)');
+select is(pg_temp.keep_as(pg_temp.p('emp'), pg_temp.mv(22, 'submitted')) || pg_temp.keep_as(pg_temp.p('tl'), pg_temp.mv(22, 'under_review'))
+          || pg_temp.keep_as(pg_temp.p('tl'), format('select * from public.task_move(%L, %L, %L)', pg_temp.t(22), 'changes_requested', 'redo')),
+  '111', 'L-3 control: submitted, under review, then changes requested');
+
+-- ---- D4, D6: reasons trimmed, and kept while the task stays blocked or cancelled ----------------------
+select pg_temp.own(23, 'in_progress', pg_temp.p('emp'));
+select is(pg_temp.run_as(pg_temp.p('emp'), format('select * from public.task_move(%L, %L, %L, %L)', pg_temp.t(23), 'blocked', E'\n\t \r', pg_temp.p('tl')))
+          || ' ' || pg_temp.run_as(pg_temp.p('tl'), format('select * from public.task_move(%L, %L, %L)', pg_temp.t(23), 'cancelled', E'\t\n')),
+  '23514 23514', 'D4: a reason of tabs and newlines is no reason (blocked, cancelled)');
+select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set status = 'blocked', blocked_reason = E'\n\t', blocked_needed_from = %L where id = %L $q$, pg_temp.p('tl'), pg_temp.t(23))),
+  '23514', 'D4: nor by a direct update');
+select is(pg_temp.keep_as(pg_temp.p('emp'), format('select * from public.task_move(%L, %L, %L, %L)', pg_temp.t(23), 'blocked', E'\n  Waiting for the logo\t ', pg_temp.p('tl'))),
+  '1', 'D4: (fixture) blocked with a reason padded by newlines, spaces and tabs');
+select is((select '[' || blocked_reason || ']' from public.tasks where id = pg_temp.t(23)), '[Waiting for the logo]',
+  'D4: the reason is stored trimmed');
+select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set blocked_reason = null where id = %L $q$, pg_temp.t(23)))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set blocked_reason = '   ' where id = %L $q$, pg_temp.t(23)))
+          || ' ' || pg_temp.run_as(pg_temp.p('tl'), format($q$ update public.tasks set blocked_needed_from = null where id = %L $q$, pg_temp.t(23))),
+  '23514 23514 23514', 'D6: blocked_reason and blocked_needed_from cannot be cleared while the task is blocked');
+select is(pg_temp.keep_as(pg_temp.p('emp'), format($q$ update public.tasks set blocked_reason = 'Waiting for the final logo' where id = %L $q$, pg_temp.t(23))),
+  '1', 'D6 control: the reason can be reworded while blocked');
+select is(pg_temp.keep_as(pg_temp.p('tl'), format('select * from public.task_move(%L, %L, %L)', pg_temp.t(23), 'cancelled', 'Logo dropped'))
+          || ' ' || pg_temp.run_as(pg_temp.p('tl'), format($q$ update public.tasks set cancelled_reason = E' \n' where id = %L $q$, pg_temp.t(23))),
+  '1 23514', 'D6: the cancel reason cannot be cleared while the task is cancelled');
+
+-- ---- M-2, D3: hand-written events are notes, dated now, with no values ---------------------------------
+select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ insert into public.task_events (task_id, actor_id, kind, from_value, to_value) values (%L, %L, 'Status', 'submitted', 'approved') $q$, pg_temp.t(22), pg_temp.p('emp')))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ insert into public.task_events (task_id, actor_id, kind, note) values (%L, %L, 'note ', 'x') $q$, pg_temp.t(22), pg_temp.p('emp')))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ insert into public.task_events (task_id, actor_id, kind, note) values (%L, %L, 'NOTE', 'x') $q$, pg_temp.t(22), pg_temp.p('emp'))),
+  '42501 42501 42501', 'D3: look-alike kinds are refused (exact comparison)');
+select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ insert into public.task_events (task_id, actor_id, kind, to_value) values (%L, %L, 'comment_link', 'blocked') $q$, pg_temp.t(22), pg_temp.p('emp')))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ insert into public.task_events (task_id, actor_id, kind, from_value, note) values (%L, %L, 'note', 'blocked', 'x') $q$, pg_temp.t(22), pg_temp.p('emp'))),
+  '42501 42501', 'D3: a note carries no from_value or to_value');
+select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ insert into public.task_events (task_id, actor_id, kind, at, note) values (%L, %L, 'note', now() - interval '6 minutes', 'x') $q$, pg_temp.t(22), pg_temp.p('emp')))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ insert into public.task_events (task_id, actor_id, kind, at, note) values (%L, %L, 'note', now() + interval '30 days', 'x') $q$, pg_temp.t(22), pg_temp.p('emp')))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ insert into public.task_events (task_id, actor_id, kind, at, note) values (%L, %L, 'note', now() - interval '1 minute', 'Checked with the brand') $q$, pg_temp.t(22), pg_temp.p('emp'))),
+  '42501 42501 1', 'D3: a note is dated now (within 5 minutes), never backdated or ahead');
+select pg_temp.own(24, 'in_progress', pg_temp.p('emp'));
+select is(pg_temp.keep_as(pg_temp.p('emp'), format('select * from public.task_move(%L, %L, %L, %L)', pg_temp.t(24), 'blocked', 'brief', pg_temp.p('tl'))),
+  '1', 'D3: (fixture) task 24 is blocked');
+select is((select count(*)::int from alerts.rule_task_blocked(now() + interval '4 days') h where h.record_id = pg_temp.t(24)), 1,
+  'D3: task_blocked hits it four days on');
+-- A look-alike row as only trusted code could now write it: to_value 'blocked', dated a month ahead.
+insert into public.task_events (task_id, actor_id, kind, to_value, at)
+values (pg_temp.t(24), pg_temp.p('emp'), 'comment_link', 'blocked', now() + interval '30 days');
+select is((select count(*)::int from alerts.rule_task_blocked(now() + interval '4 days') h where h.record_id = pg_temp.t(24)), 1,
+  'D3: task_blocked reads only status events (06b, kind = status): a note with to_value blocked does not move "blocked since"');
+
+-- ---- L-2 / QA decision 3: who counts as having worked on the task --------------------------------------
+-- A task with no work-step event (filed submitted by trusted code, as the seed and imports do), held by
+-- the Team Lead, then handed to the Employee: the TL counts as having worked on it.
+select pg_temp.own(25, 'submitted', pg_temp.p('tl'));
+select is(pg_temp.keep_as(pg_temp.p('bh'), format($q$ update public.tasks set assignee_id = %L where id = %L $q$, pg_temp.p('emp'), pg_temp.t(25)))
+          || ' ' || pg_temp.run_as(pg_temp.p('tl'), pg_temp.mv(25, 'approved'))
+          || ' ' || pg_temp.keep_as(pg_temp.p('dmh'), pg_temp.mv(25, 'approved')),
+  '1 42501 1', 'L-2: with no work-step event, an earlier assignee (the TL) does not decide; the DMH does');
+-- The evidence link: the Team Lead sets the Employee's deliverable_url, so it does not review the work.
+select pg_temp.own(26, 'in_progress', pg_temp.p('emp'));
+select is(pg_temp.keep_as(pg_temp.p('tl'), format($q$ update public.tasks set deliverable_url = 'https://drive.example/p1t14-tl' where id = %L $q$, pg_temp.t(26)))
+          || ' ' || pg_temp.keep_as(pg_temp.p('emp'), pg_temp.mv(26, 'submitted'))
+          || ' ' || pg_temp.run_as(pg_temp.p('tl'), pg_temp.mv(26, 'approved'))
+          || ' ' || pg_temp.keep_as(pg_temp.p('bh'), pg_temp.mv(26, 'approved')),
+  '1 1 42501 1', 'L-2: a person who changed the evidence link counts as having worked on the task; the BH decides');
+select ok(private.worked_on_task(pg_temp.t(26), pg_temp.p('tl')) and not private.worked_on_task(pg_temp.t(26), pg_temp.p('bh'))
+          and not private.worked_on_task(pg_temp.t(5), pg_temp.p('tl')),
+  'L-2: worked_on_task: the TL on task 26 yes, the BH no; the TL who only held task 5 unstarted no (accepted, QA decision 3)');
+
+-- ---- L-4: the evidence link is a web address -------------------------------------------------------
+select is(pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set deliverable_url = 'javascript:alert(1)' where id = %L $q$, pg_temp.t(24)))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set deliverable_url = 'data:text/html,x' where id = %L $q$, pg_temp.t(24)))
+          || ' ' || pg_temp.run_as(pg_temp.p('emp'), format($q$ update public.tasks set deliverable_url = 'HTTP://drive.example/x' where id = %L $q$, pg_temp.t(24))),
+  '23514 23514 1', 'L-4: deliverable_url must start with http:// or https:// (javascript: and data: refused)');
+select ok(exists (select 1 from pg_constraint where conrelid = 'public.tasks'::regclass and conname = 'tasks_deliverable_url_http' and contype = 'c'),
+  'L-4: the check constraint exists (it binds trusted code too)');
+
+-- ---- projects.value: the Team Lead and above, and Finance -----------------------------------------------
+insert into public.projects (id, code, unit_id, department_id, name, kind, owner_id, value)
+select '14160000-0000-4000-8000-000000000001', 'W14-PRJ', d.unit_id, d.id, 'Value probe (P1-T14)', 'campaign', pg_temp.p('tl'), 12500000
+from public.departments d where d.code = 'social_media';
+insert into public.project_members (project_id, person_id) values
+  ('14160000-0000-4000-8000-000000000001', pg_temp.p('emp')),
+  ('14160000-0000-4000-8000-000000000001', pg_temp.pid(8)),
+  ('14160000-0000-4000-8000-000000000001', pg_temp.pid(13));
+select is(pg_temp.each($q$ select 1 from public.projects where code = 'W14-PRJ' $q$),
+  '1 1 1 0 0 0 0 1 1 1 0 0 0 0', 'projects: who reads the probe project (internal, social media; the Employee, the AM and Finance are members; Finance has no project rows, docs/04 §3)');
+select is(pg_temp.each($q$ select 1 from public.projects_public where code = 'W14-PRJ' and value = 12500000 $q$),
+  '1 1 1 0 0 0 0 0 1 0 0 0 0 0', 'projects.value: the Founder, BH, DMH and TL read the value (projects_public); the AM and the Employee do not');
+select is(pg_temp.each($q$ select value from public.projects where code = 'W14-PRJ' $q$),
+  '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'projects.value: nobody reads it from the table itself');
+select is(pg_temp.each($q$ select 1 from public.projects_public where code = 'W14-PRJ' and value is null $q$),
+  '0 0 0 0 0 0 0 1 0 1 0 0 0 0', 'projects.value: the other readers get the row with value empty');
+
+-- ---- D5, L-1: the recurring job ------------------------------------------------------------------------
+update public.tasks set title = title || ' (renamed)', due_at = due_at + interval '1 day'
+where template_id = '14150000-0000-4000-8000-000000000002';
+select is(tasks.create_recurring('2027-03-01') || ' ' || tasks.create_recurring('2027-03-02'), '0 0',
+  'D5: renaming a filed task (or moving its due date) does not make the job file it again: once per template, period and item');
+select ok((select bool_and(t.id = md5('tasks.create_recurring:' || t.template_id || ':' || '2027-03-01' || ':1')::uuid)
+           from public.tasks t where t.template_id = '14150000-0000-4000-8000-000000000004'
+             and (t.due_at at time zone 'Asia/Kolkata')::date = '2027-03-01'),
+  'D5: the task id is derived from the template, the period and the item');
+create function public.p1t14_fail_probe() returns trigger language plpgsql as $$
+begin
+  if new.title = 'Fail me (P1-T14)' then raise exception 'probe failure'; end if;
+  return new;
+end $$;
+create trigger p1t14_fail_probe before insert on public.tasks for each row execute function public.p1t14_fail_probe();
+insert into public.task_templates (id, name, department_id, items, recurrence) values
+  ('14150000-0000-4000-8000-000000000006', 'Sixty items (P1-T14)', pg_temp.dept('social_media'),
+   (select jsonb_agg(jsonb_build_object('title', 'Item ' || g || ' (P1-T14)')) from generate_series(1, 60) g), 'FREQ=MONTHLY;BYMONTHDAY=3'),
+  ('14150000-0000-4000-8000-000000000007', 'Failing (P1-T14)', pg_temp.dept('social_media'),
+   '[{"title": "Fine first (P1-T14)"}, {"title": "Fail me (P1-T14)"}]', 'FREQ=MONTHLY;BYMONTHDAY=3');
+select is(tasks.create_recurring('2027-03-02'), 50,
+  'L-1: a template of 60 items files its first 50; a template that fails is undone alone and the job goes on');
+select is((select count(*)::int from public.tasks where template_id = '14150000-0000-4000-8000-000000000007'), 0,
+  'L-1: nothing of the failing template is kept (its first item included)');
+-- (the probe trigger goes with the rollback)
 
 select * from finish();
 rollback;

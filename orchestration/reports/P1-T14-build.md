@@ -338,3 +338,252 @@ $ git status --short | grep -v '^[MAD]  '     (no unstaged change to any tracked
 - `web/src/types/database.ts` regenerated.
 - P1-T12: the pg_cron entry for `tasks.create_recurring()`.
 - P1-T04b merge: carry the 15_work #44/#45 expectations; look at 27_column_guards #94 (not this task).
+
+## Round 2
+
+Fixes for QA (FAIL: D1 to D8, decisions 1 to 4) and security (FAIL: H-1, M-1 to M-3, L-1 to L-4), on
+top of P1-T04b round 3 and P1-T13 round 3. Nothing is committed. Database results below come from my
+private kdb database (`kdb.sh`, container kdb-p1t14), except `supabase gen types`, which used the
+shared stack in one lock period (17:55:28Z to 18:02:15Z: `supabase db reset`, gen types, release).
+Under the user's speed rules (AGENT_RULES.md, 17:40Z) no e2e ran locally: CI runs f08-tasks and
+`qa-p1t14-pages.spec.ts` on the PR; both are typechecked and linted here.
+
+### Merges (staged, not committed)
+
+1. `git merge --no-commit --no-ff p1-t04b` (41ff0d2, column guards round 3). One conflict:
+   `web/src/types/database.ts` (regenerated at the end, not hand-merged). 15_work and
+   25_workflow_integrity merged by themselves (P1-T04b's AM b5/b6 changes plus my #44/#45).
+2. p1-t13 (fbf177a) right after it. Git cannot start a second merge while one is open, so I:
+   wrote the tree of step 1 as a commit outside every branch (`git commit-tree`, 5076283),
+   ran `git merge-tree --write-tree 5076283 p1-t13` (clean), read that tree into the index and work
+   tree (`git read-tree -m -u`), and added the p1-t13 commit to MERGE_HEAD, which now holds
+   41ff0d23 and fbf177ad. `git status` says "All conflicts fixed but you are still merging"; the
+   commit will have three parents (p1-t14, p1-t04b, p1-t13), as P1-T04b merges before P1-T13.
+3. Two pins changed only by the merge (P1-T04b's tests meeting P1-T13's guard), outside my task:
+   - `rls/22_collab` #32: P1-T13 round 3's hand-over check (`alerts.check_handover`) refuses
+     handing AL1 to Talent, who cannot read task 1 (22023). I applied the same edit P1-T13 has
+     pending, uncommitted, in its own worktree: R2 now hands AL1 to the AM, and a new #33 pins
+     `22023 22023 42501 0 ...` for Talent (plan 52 to 53). P1-T13 should keep its version when it
+     commits.
+   - `rls/qa_p1t04b_probes` #27: the alert owner's `ack_note + severity` statement (8th) is refused
+     again on the merged tree, now by P1-T13's alerts guard (severity belongs to the engine), so the
+     whole statement is refused, as QA first wanted. Expected 8th value 1 to 42501.
+
+### Fixes, one per decision
+
+| # | Finding | What changed |
+|---|---|---|
+| 1 | H-1, M-1, D2 | `work_tasks_flow` and `task_move` no longer send or keep step times: guard_tasks (05c) stamps `acknowledged_at`, `started_at`, `submitted_at` on the move and refuses a hand-typed one even with the move; my trigger only checks reasons and decisions. A signed-in insert is draft or assigned only (05c). N-3 kept: nobody names themselves assignee on an update. |
+| 2 | M-3, D1 keys | `private.task_key_seq` (bigint, starts at 1001, no cycle, no grants) and `private.next_task_key()`: `'KG-'||nextval`, skipping a key that exists, with no lock. A signed-in caller's key is always replaced on insert; key changes are refused by guard_tasks. The `{1,15}` pattern is gone. QA's `KG-999999999999999` is tested: the sent key is replaced, a long key an owner inserts does not stop generation, three inserts get three keys. |
+| 3 | M-2, D3 events | `task_events_insert` allows only `kind in ('note','comment_link')` (exact text, so look-alikes such as `status ` or `Status` are refused), with null from_value and to_value, `at` within 5 minutes of now(), and `can_edit_task`. New migration `20261223170100_06b_task_alert_rules.sql` (mine, sorts after P1-T13's 10) redefines `alerts.rule_task_blocked` and `alerts.rule_capacity_overload` from their text at p1-t13 fbf177a, adding only `e.kind = 'status'` before the `to_value` test. `task_review_waiting` reads no events and is unchanged. P1-T13 owns these rules; this file redefines them, so a later P1-T13 edit to either rule must start from 06b. |
+| 4 | L-3, QA decision 1 | Approved and changes_requested only from submitted or under_review (42501, "a task is approved or sent back for changes only after it is submitted"). |
+| 5 | L-1, D5 recurring | `tasks.create_recurring`: at most 50 items per template (a notice names the cut), each template in its own `begin ... exception` block (one bad template does not stop the rest; a notice names it), keys from the sequence, no key lock. Dedupe is by template and period: the task id is `md5('tasks.create_recurring:'||template||':'||date||':'||item)::uuid`, so a renamed task or a moved due date does not file a second one. |
+| 6 | L-2, QA decision 3 | Accepted as decided: someone who only held the task before work started may review it. `worked_on_task` also counts as worked: an earlier assignee of a task with no work-step events, and a person whose own audit row changed `deliverable_url`. |
+| 7 | L-4 | `tasks_deliverable_url_http` check (`~* '^https?://'`); spec description "Evidence link (http or https address only)"; `z.url({ protocol: /^https?$/ })`; the detail page links only an http(s) address and shows anything else as text. |
+| 8 | D4, D6 | Reasons are stored through `private.clean_reason` (trims spaces, tabs and newlines; empty is null), so a blank reason is refused. blocked_reason and needed_from cannot be cleared while blocked (cancelled_reason the same while cancelled). |
+| 9 | D7 | N opens /tasks/new (`NewTaskShortcut`: no modifier, not repeat or composing, never inside an input, textarea, select, contenteditable, textbox, combobox or dialog). Rendered only for people who file tasks; `aria-keyshortcuts="N"` stays on the link. |
+| 10 | D8 | `brandText`: a brand the viewer cannot read is "Brand hidden", only no brand is "Internal" (tasks list, board, detail, projects list and detail). |
+| 11 | QA decision 2 | docs/04 §3 holds. RLS let HR, Talent, Finance and the Founder file self-tasks (15_work #18 showed it), so `work_tasks_flow` refuses a signed-in insert by those roles (42501). UI: HR, Talent, Finance and the Portal Admin get the no-access panel on /tasks, /tasks/new and /tasks/[key]; the Founder reads with no New task link, no N, and no moves. |
+| 12 | projects.value | Column grant: table SELECT on projects revoked from authenticated, granted on every column but value; `private.projects_hidden(id)` (definer) returns value when the caller can see the project and is Founder, BH, DMH, OH, Head of Sales, Team Lead or Finance; `public.projects_public` (security_invoker) adds it (docs/04 §6 pattern). UI reads value from projects_public only for those roles and hides the column and fact for others. |
+| 13 | Badges | The stub is deleted; tasks and projects use P1-T10's `@/components/threads/ThreadBadge` (the AppShell provides its PopoverProvider). No P1-T13 frontend AlertBadge exists on the merged tree, so `tasks/_shared/AlertBadge.tsx` stays a stub with its TODO. |
+
+Notes for the reviewers:
+
+- projects.value roles: "TL and above" read as Founder, BH, DMH, OH, Head of Sales and Team Lead, plus
+  Finance. The AM is excluded. docs/04 §6 lists the AM and the Head of Sales as fee readers on
+  contracts; if the AM should read project values too, it is one name in `projects_hidden`.
+- Open observation, not closed: docs/04 §3 gives Sales head S, Sales O and Sales ops O for tasks
+  (no W), but the RLS lets them file self-tasks; the coordinator's decision named only HR, Talent,
+  Finance and the Founder, so I left Sales as is.
+- QA's job expectation in qa_p1t14_probes was `'1'` with a TODO; the real count is 4 (the window
+  3 to 10 March adds Wednesday 10th, Saturday 6th and Sunday 7th from the weekend template, and
+  Tuesday 9th from the bad-items template). I set 4 and said why in the file.
+
+### Test files changed and why
+
+Mine:
+- `triggers/work_tasks.test.sql` (plan 77 to 118). Changed where the decided behaviour changed: the
+  key tests (a sent key is replaced), #25 (a typed submitted_at with the move is 42501; submit with a
+  link and no time is 1), the comment_link note (no to_value). New round 2 block for every fix
+  above, including the projects.value matrix (rows `1 1 1 0 0 0 0 1 1 1 0 0 0 0`, value
+  `1 1 1 0 0 0 0 0 1 0 0 0 0 0`, null `0 0 0 0 0 0 0 1 0 1 0 0 0 0`, from kdb probe output).
+- `triggers/qa_p1t14_probes.test.sql` (QA's, plan 74 to 75): todo markers removed; #15 and #16 now
+  expect 42501 (H-1); the 'QA typed' fixture is filed assigned (it was submitted); #35 expects the AM's
+  reassign to be 42501 (N-3 kept) and the BH to hand it on; a sent duplicate key is replaced (no
+  23505), now two assertions; the forged alerts note is refused for the assignee and an
+  owner-inserted row still leaves the rule at 1; the job count is 4.
+
+Other files, because the decided behaviour changed:
+- `rls/01_grants` (P1-T03, plan 30 to 31): projects in the hidden-column lists, `{value}`, 16 views,
+  16 accessors.
+- `rls/03_policy_shape_t04` (P1-T04): projects.value in the 35 hidden columns and the Founder audit
+  allowlist (only the Founder reads project audit rows), 16 `*_public` views, and projects excluded
+  from the H-2 "checked by its row alone" test (its content check reads id, owner, brand, department
+  and unit; value decides nothing).
+- `rls/15_work` #18: self-task insert is 42501 for the Founder, HR, Talent and Finance.
+- `rls/24_security_r2` #58: task 1 is submitted first, since approval needs submission (L-3).
+- `rls/25_workflow_integrity` #132, `rls/27_column_guards` #31, `rls/29_column_guards` #3: the row is
+  found by title, since a sent key is replaced.
+- Merge-only: `rls/22_collab` #32/#33 and `rls/qa_p1t04b_probes` #27 (above).
+
+### Mutants (4, on the riskiest new rules; each applied on kdb, then restored)
+
+| Mutant | Killed by |
+|---|---|
+| M1 `task_events_insert` without `to_value is null` | work_tasks #101 "D3: a note carries no from_value or to_value" |
+| M2 `work_tasks_flow` keeps a signed-in caller's key | work_tasks #9 and #83 (and 49 errors from the duplicate keys that follow) |
+| M3 decision allowed before submission (`and false`) | work_tasks #90, #91 |
+| M4 `projects_hidden` returns value to every reader | work_tasks #112, #114 |
+
+After restore: `ok triggers/work_tasks.test.sql plan=118 ok=118 not_ok=0 errors=0`.
+
+### Gates (real output)
+
+```
+$ kdb.sh up p1t14 <wt>   (fresh, final tree)
+kdb kdb-p1t14 ready: 38 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t14
+$ kdb.sh all p1t14 <wt>  (timeout 2700)
+ok alerts/01_engine_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok alerts/02_task_rules.test.sql plan=35 ok=35 not_ok=0 errors=0
+ok alerts/03_audit_ignore.test.sql plan=13 ok=13 not_ok=0 errors=0
+ok alerts/04_update_rules.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok alerts/05_other_rules.test.sql plan=47 ok=47 not_ok=0 errors=0
+ok alerts/06_lifecycle.test.sql plan=52 ok=52 not_ok=0 errors=0
+ok alerts/07_rule_values.test.sql plan=44 ok=44 not_ok=0 errors=0
+ok alerts/08_round3.test.sql plan=65 ok=65 not_ok=0 errors=0
+ok alerts/90_no_hidden_text.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok alerts/qa_p1t13_probes.test.sql plan=199 ok=199 not_ok=0 errors=0
+ok auth/auth_hook.test.sql plan=172 ok=172 not_ok=0 errors=0
+ok auth/ban_check.test.sql plan=29 ok=29 not_ok=0 errors=0
+ok auth/google_identity_shape.test.sql plan=24 ok=24 not_ok=0 errors=0
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+ok helpers/00_search_path.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok helpers/01_identity.test.sql plan=45 ok=45 not_ok=0 errors=0
+ok helpers/02_working_time.test.sql plan=39 ok=39 not_ok=0 errors=0
+ok helpers/qa_p1t02_probes.test.sql plan=46 ok=46 not_ok=0 errors=0
+ok imports/imports.test.sql plan=89 ok=89 not_ok=0 errors=0
+ok rls/00_rls_guard.test.sql plan=2 ok=2 not_ok=0 errors=0
+ok rls/01_grants.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok rls/02_policy_shape.test.sql plan=16 ok=16 not_ok=0 errors=0
+ok rls/03_policy_shape_t04.test.sql plan=42 ok=42 not_ok=0 errors=0
+ok rls/10_org.test.sql plan=98 ok=98 not_ok=0 errors=0
+ok rls/11_clients.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok rls/12_catalogue.test.sql plan=54 ok=54 not_ok=0 errors=0
+ok rls/13_sales.test.sql plan=60 ok=60 not_ok=0 errors=0
+ok rls/14_billing.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok rls/15_work.test.sql plan=78 ok=78 not_ok=0 errors=0
+ok rls/16_agency.test.sql plan=78 ok=78 not_ok=0 errors=0
+ok rls/17_studio.test.sql plan=13 ok=13 not_ok=0 errors=0
+ok rls/18_tech.test.sql plan=22 ok=22 not_ok=0 errors=0
+ok rls/19_insight.test.sql plan=22 ok=22 not_ok=0 errors=0
+ok rls/20_management.test.sql plan=30 ok=30 not_ok=0 errors=0
+ok rls/21_people.test.sql plan=83 ok=83 not_ok=0 errors=0
+ok rls/22_collab.test.sql plan=53 ok=53 not_ok=0 errors=0
+ok rls/23_platform.test.sql plan=50 ok=50 not_ok=0 errors=0
+ok rls/24_security_r2.test.sql plan=115 ok=115 not_ok=0 errors=0
+ok rls/25_workflow_integrity.test.sql plan=159 ok=159 not_ok=0 errors=0
+ok rls/26_security_r3.test.sql plan=38 ok=38 not_ok=0 errors=0
+ok rls/27_column_guards.test.sql plan=103 ok=103 not_ok=0 errors=0
+ok rls/28_column_guards.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok rls/29_column_guards.test.sql plan=59 ok=59 not_ok=0 errors=0
+ok rls/90_perf.test.sql plan=19 ok=19 not_ok=0 errors=0
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+ok rls/qa_p1t04p_probes.test.sql plan=14 ok=14 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2480 ok=2480 not_ok=0 errors=0
+ok search/search_rpc.test.sql plan=103 ok=103 not_ok=0 errors=0
+ok seed/seed_shape.test.sql plan=24 ok=24 not_ok=0 errors=0
+ok threads/01_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok threads/02_visibility.test.sql plan=26 ok=26 not_ok=0 errors=0
+ok threads/03_policies.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok threads/04_notify.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok threads/05_status.test.sql plan=29 ok=29 not_ok=0 errors=0
+ok threads/06_attachments_realtime.test.sql plan=20 ok=20 not_ok=0 errors=0
+ok threads/07_badges.test.sql plan=14 ok=14 not_ok=0 errors=0
+ok threads/08_claims.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok threads/09_sessions.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok threads/10_security_r2.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok threads/11_qa_r2.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok triggers/audit.test.sql plan=90 ok=90 not_ok=0 errors=0
+ok triggers/audit_hardening.test.sql plan=55 ok=55 not_ok=0 errors=0
+ok triggers/qa_p1t05_probes.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok triggers/qa_p1t14_probes.test.sql plan=75 ok=75 not_ok=0 errors=0
+ok triggers/work_tasks.test.sql plan=118 ok=118 not_ok=0 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=65 tests=5595 failed_files=1
+```
+
+Only auth/session_check #10 fails, as allowed.
+
+```
+$ supabase db reset; supabase gen types typescript --local > web/src/types/database.ts  (shared stack, lock 17:55:28Z-18:02:15Z)
+reset exit=0
+Applying migration 20261223170000_06_triggers_work.sql...
+Applying migration 20261223170100_06b_task_alert_rules.sql...
+Finished supabase db reset on branch p1-t14.
+gen exit=0 lines=5638
+released
+released 18:02:15Z
+
+$ pnpm typecheck; pnpm lint; pnpm format:check
+✓ Types generated successfully
+typecheck exit=0
+lint exit=0
+All matched files use Prettier code style!
+format exit=0
+
+$ pnpm test
+ Test Files  51 passed (51)
+      Tests  790 passed (790)
+test exit=0
+
+$ pnpm build   (.next removed afterwards)
+✓ Compiled successfully in 31.4s
+build exit=0
+
+$ python spec/spec.py
+ok: 113 tables, 1563 columns, 73 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2480 schema tests
+$ git diff --stat -- docs/05-data-model.generated.md spec/schema.json spec/schema.sql   (vs the index: only the deliverable_url description, which comes from my spec.py edit; a rerun changes nothing)
+ 3 files changed, 3 insertions(+), 3 deletions(-)
+```
+
+e2e: not run locally (speed rules). f08-tasks and qa-p1t14-pages are typechecked and linted above; I read both against the changes (sequence keys still match /KG-\d+/, the team lead still sees the value, the real badge has the same "Remarks on ..." name when there are no remarks, the Portal Admin no-access case is unchanged).
+
+### git status --short (round 2 working-tree changes over the staged merge)
+
+```
+MM docs/05-data-model.generated.md
+ M orchestration/reports/P1-T14-build.md
+MM spec/schema.json
+MM spec/schema.sql
+MM spec/spec.py
+ M supabase/migrations/20261223170000_06_triggers_work.sql
+MM supabase/tests/rls/01_grants.test.sql
+MM supabase/tests/rls/03_policy_shape_t04.test.sql
+MM supabase/tests/rls/15_work.test.sql
+MM supabase/tests/rls/22_collab.test.sql
+MM supabase/tests/rls/24_security_r2.test.sql
+MM supabase/tests/rls/25_workflow_integrity.test.sql
+AM supabase/tests/rls/27_column_guards.test.sql
+AM supabase/tests/rls/29_column_guards.test.sql
+AM supabase/tests/rls/qa_p1t04b_probes.test.sql
+ M supabase/tests/triggers/qa_p1t14_probes.test.sql
+ M supabase/tests/triggers/work_tasks.test.sql
+ M web/src/app/(app)/projects/[code]/page.tsx
+ M web/src/app/(app)/projects/_lib/data.ts
+ M web/src/app/(app)/projects/page.tsx
+ M web/src/app/(app)/tasks/[key]/page.tsx
+ M web/src/app/(app)/tasks/_components/TaskList.tsx
+ M web/src/app/(app)/tasks/_lib/access.ts
+ M web/src/app/(app)/tasks/_lib/data.ts
+ M web/src/app/(app)/tasks/_lib/errors.ts
+ M web/src/app/(app)/tasks/_lib/schema.ts
+ M web/src/app/(app)/tasks/_lib/tasks-lib.test.ts
+ M web/src/app/(app)/tasks/new/page.tsx
+ M web/src/app/(app)/tasks/page.test.tsx
+ M web/src/app/(app)/tasks/page.tsx
+MM web/src/types/database.ts
+?? supabase/migrations/20261223170100_06b_task_alert_rules.sql
+?? web/src/app/(app)/tasks/_components/NewTaskShortcut.tsx
+```
+
+Staged by the merges (not listed): the P1-T04b and P1-T13 files, and the removal of `tasks/_shared/ThreadBadge.tsx`. kdb was taken down at the end (`kdb.sh down p1t14`).

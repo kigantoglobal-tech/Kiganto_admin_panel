@@ -747,11 +747,12 @@ select is(pg_temp.matrix($q$ update public.tasks set reviewed_at = now() - inter
   'L-3 (E07): nor its reviewed_at');
 select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000010',
     $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, closed_at, reviewed_at)
-        select 'W25-S9', 'x', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), now() + interval '1 day',
+        select 'W25-S9', 'W25-S9 probe', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), now() + interval '1 day',
                now() - interval '9 days', now() - interval '9 days'
         from public.departments d where d.code = 'social_media' $q$),
   '1', 'L-3 control: the Employee files a task for itself');
-select is((select coalesce(closed_at::text, 'null') || ' ' || coalesce(reviewed_at::text, 'null') from public.tasks where key = 'W25-S9'),
+-- P1-T14 round 2 (M-3/D1): a signed-in caller's key is replaced by the sequence's, so the row is found by title.
+select is((select coalesce(closed_at::text, 'null') || ' ' || coalesce(reviewed_at::text, 'null') from public.tasks where title = 'W25-S9 probe'),
   'null null', 'L-3: closed_at and reviewed_at sent with the new task are not kept (the status is assigned)');
 
 -- ---- L-2: the database writes accepted_at and accepted_by on the move to accepted, and freezes them -----

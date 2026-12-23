@@ -223,3 +223,89 @@ not depend on merge order), three Medium (M-1 insert path, M-2 note events, M-3 
 items. Secrets: none. G-05: met.
 
 FAIL
+
+## Round 2 re-check
+
+Combined re-check (speed rules); the QA half is in `P1-T14-qa.md` "Round 2 re-check", which has the full probe
+output.
+
+- **Head.** The database verdict is on f49b059. The final head is f3ea844 (c983328: edge kinds test; f3ea844:
+  Cancel button variant), which has no SQL, seed or policy change.
+- **How.** Read only, except one QA assertion. Every result comes from my kdb (`kdb-t14rc`), with the probes run
+  as the 14 seed people.
+- **Secrets.** `git diff 01c32d6 f3ea844 -- supabase/migrations web/src supabase/tests/triggers` (this task's
+  side of the merges), grepped for service_role, sk_live, EAAG, ya29., AIza and BEGIN, has only role names in
+  grant and revoke lines and comments, and no key. G-05 holds: the loaders and
+  actions use `createClient()` from `@/lib/supabase/server` and `requireMe()`.
+
+### Round 1 findings
+
+| # | Round 1 | State | Evidence |
+|---|---|---|---|
+| H-1 | High | **closed** | A signed-in insert other than draft or assigned gives 42501 (05c N-1). The assignee side cannot reassign (05c N-3; qa #35). Every step time on insert is nulled. F4 no longer depends on merge order: 05c is on the tree, and work_tasks_flow keeps the same rule for definer paths. |
+| M-1 | Medium | **closed** | TL insert with every system time and first_pass gives `ok:1`, all stored null, status assigned. Inserts as submitted or in_progress give 42501. |
+| M-2 | Medium | **closed** | The policy refuses kind `status`/`Status`/`note `, any from_value or to_value (including `''`), and `at` of -1 day, +1 year or null. The 06b rules filter `kind = 'status'` (M1 killed). The forged history line and the silenced alert are gone. |
+| M-3 | Medium | **closed** | Sent keys are replaced from `private.task_key_seq` (no grants). A 15-digit key is harmless. An existing key is replaced, so the 23505 oracle is gone. Key renames give 42501 for the TL, the BH and the assignee. |
+| L-1 | Low | **closed** | 50 items per occurrence, each template in its own exception block, no advisory lock. Worst case: 400 tasks per template per run. |
+| L-2 | Low | closed as decided | worked_on_task counts earlier assignees on history-less tasks, and deliverable_url authors (audit_log). |
+| L-3 | Low | **closed, residual N-2** | A decision from in_progress gives 42501 (TL, BH; task_move and direct). |
+| L-4 | Low | **closed** | Check `tasks_deliverable_url_http`: `javascript:` in any case, `data:`, `//host`, a leading space, a split scheme and `https:host` give 23514. zod accepts only http(s). The page links only `^https?://`. |
+| I-6 projects.value | Info | **closed** | Enforced in Postgres (below). |
+
+### projects.value: every read path
+
+- **Grants.** No table SELECT for authenticated, and every column but `value` granted (information_schema).
+  anon has nothing.
+- **Through projects_public.** Values only for the Founder, BH, DMH, OH, Team Lead (and the Head of Sales and
+  Finance, who see no project rows today), and only on rows `projects_select` gives them. The AM and the
+  Employee get null.
+- **Refused for all 14 people (42501):**
+  - `select value`, `select *`, a whole-row `select p`, and a correlated sub-select from tasks;
+  - `where value > ...`, `order by value`, and `update ... where value > ...`;
+  - `update ... returning value`, `insert ... returning *`, `on conflict do update ... where projects.value > ...`,
+    and `set value = value + 1`.
+- **Other paths, none of which reads the value:** search_records (no projects), threads.record_facts (name,
+  brand, department, owner, link), alert rules and notification bodies (grep), the Realtime publication (projects
+  is not in it), and other views (none on projects).
+- **audit_log.** Project rows are visible to the Founder only (05d), who may read value. BH, TL and Portal Admin
+  see 0 rows.
+- **The accessor.** `private.projects_hidden` is executable by authenticated, but the Data API exposes only
+  `public` and `graphql_public`. Its `can_see_project` check had no test (mutant M2 survived). QA added one, and
+  it now kills M2.
+
+### New findings
+
+| # | Grade | Finding | Fix |
+|---|---|---|---|
+| N-1 | Low | **Recurring occurrence squatting.** A signed-in caller chooses `tasks.id`. The job's once-only id is the predictable `md5('tasks.create_recurring:'||template||':'||date||':'||n)`, and an employee reads its department's templates. Jai filed a self-task with the id of the occurrence on today+3, item 1, so the job filed 15 of 16. Availability only: no data is exposed, and the squatting task is visible as his. | `new.id := gen_random_uuid()` for signed-in inserts (work_tasks_flow INSERT branch). Or have the job require `source = 'recurring'` on the existing row and use another id otherwise. |
+| N-2 | Low | **The approver submits, then approves.** `task_move(t,'submitted')` by the TL (`ok:1`), then `task_move(t,'approved',...,5)` (`ok:1`), gives first_pass true and a round-1 review in the TL's name. History shows "submitted by Isha T.", so it is auditable. It can still lift TL-02, TL-03 and first-pass counts without the assignee handing anything in. | worked_on_task also counts the actor of a work-step status event. Or only the assignee side moves to submitted. |
+| N-3 | Low | **docs/04 §3 "—" for HR, Talent, Finance (and the Portal Admin) is UI-only.** In Postgres they read the tasks they are on, update them, can be assigned new ones, and find them in search. The exposure is limited to records they are on, so this is a consistency issue (G-04) rather than a leak. | Coordinator decision; QA D9 gives both options. |
+| N-4 | Low | **projects.value written by non-readers.** The AM updates `value` on its brand's project without being able to read it (`ok:1`). The spec says `value` is filled by `@tl/sales_head`. projects_update has no column guard (P1-T04's policy). | A column guard on `projects.value`: only the value roles write it. |
+| N-5 | Info | `tasks.template_id` (spec @sys) can be set on a signed-in insert (`ok:1`). 05c guards source and source_ref but not template_id. Nothing trusts it now. | Add it to 05c's insert check, or null it in work_tasks_flow for signed-in callers. |
+| N-6 | Info | `select *` and `returning *` on projects now fail for authenticated (column grants). Later project forms, imports through the Data API, and PostgREST embeds must name their columns, as the current loaders do. | None now. Note it for P1-T15 and later. |
+
+### Composition
+
+- **05c and 05d (P1-T04b).** guard_tasks runs first. Every probe above ran through both triggers, and the error
+  text shows which one decided. Nothing in 06 changes 05c's or 05d's objects. The three altered policies keep
+  their earlier predicates (round 1 I-3), and task_events_insert is now stricter.
+- **P1-T13.** 06b is the 09 text plus `e.kind = 'status'` in each rule, and nothing else: I diffed each function,
+  one line apiece. No later migration redefines either rule. Execute stays owner-only (authenticated f,
+  service_role f).
+- **Mutants (4).** M1 (06b kind filter), M3 (F7 from in_progress) and M4 (note `at` window) were killed. M2
+  (accessor row check) survived, then was killed by the new QA assertion.
+
+### Open calls
+
+The detail is in the QA section. Security view:
+
+- **AM and project values.** Allowing the brand's AM is no wider than §6 allows for contract fees. A role-wide
+  AM grant would be wider: an AM who is a member of another brand's project would read it.
+- **Head of Sales.** Safe to keep. It reads nothing today, since it sees no project rows.
+- **Sales self-tasks.** Refusing them, as F6 does for HR, Talent and Finance, matches docs/04 §3. Allowing them
+  carries no data risk: the task is in their own department and they read only their own tasks.
+
+No High finding. N-1 to N-4 are Low, and none blocks.
+
+PASS
+

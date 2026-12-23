@@ -642,8 +642,11 @@ select is(array(select e.t || ' ' || e.id || ' ' || u.who || ' rls=' || e.want
                 where pg_temp.content_as(e.u, e.t, e.id) is distinct from e.want
                 order by 1 limit 20),
   '{}'::text[], 'parity pass 2: can_read_record_content (postgres, claims switched) = the table''s RLS and accessor, every record of the 53 types and ''person'', 14 users');
+-- (P1-T04p: the person is read once per statement, `(select ...)`, so each user checks only their own
+-- expected rows; written `e.u = public.current_person_id()`, Postgres could call can_see_record on every
+-- user's rows first, 14 times the work, about 115 s of this file. Same rows, same assertion.)
 select is(pg_temp.matrix($q$ select 1 from pg_temp.expect e
-                             where e.u = public.current_person_id() and public.can_see_record(e.t, e.id) is distinct from e.want $q$),
+                             where e.u = (select public.current_person_id()) and public.can_see_record(e.t, e.id) is distinct from e.want $q$),
   pg_temp.everyone('0'), 'parity pass 3: public.can_see_record as each user = the table''s RLS and accessor, every record of the 53 types and ''person''');
 
 -- =====================================================================================================

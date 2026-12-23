@@ -2,7 +2,7 @@
 -- Remark 1 on task KG-1001 by the TL (readers: Founder, BH, DMH, AM, TL, Employee). Storage uploads are simulated
 -- as storage.objects rows; the function's service-role write is simulated as service_role.
 begin;
-select plan(14);
+select plan(15);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -84,11 +84,16 @@ select is(col_description('public.attachments'::regclass,
 select is(pg_temp.act('a0000000-0000-4000-8000-000000000010', $q$ insert into public.attachments (record_type, record_id, storage_path, name, checked_mime)
     values ('thread', '09000000-0000-4000-8000-000000000001',
             'thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000001/page.png', 'page.png', 'image/png') $q$),
-  'ok', 'the Employee attaches their upload, sending checked_mime themselves');
+  '42501: permission denied for table attachments',
+  'a signed-in insert that sends checked_mime is refused: no INSERT on that column (P1-T07 round 2, security L-1)');
+select is(pg_temp.act('a0000000-0000-4000-8000-000000000010', $q$ insert into public.attachments (record_type, record_id, storage_path, name)
+    values ('thread', '09000000-0000-4000-8000-000000000001',
+            'thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000001/page.png', 'page.png') $q$),
+  'ok', 'the Employee attaches their upload as the panel does (no checked_mime)');
 select results_eq($$ select mime, checked_mime from att $$, $$ values ('image/png'::text, null::text) $$,
-  'the insert guard clears checked_mime sent by a signed-in caller: the declared type is not confirmed');
+  'the declared type is not confirmed: checked_mime is null (the insert guard also clears it, defence in depth)');
 select is(pg_temp.matrix($q$ update public.attachments set checked_mime = mime where name = 'page.png' $q$),
-  pg_temp.everyone('0'), 'nobody signed in can mark a file checked (attachments_update is false)');
+  pg_temp.everyone('42501'), 'nobody signed in can mark a file checked (no UPDATE grant on attachments since P1-T07 round 2, security M-1)');
 
 -- ---- until checked: only the uploader reads it, no message attaches it ---------------------------------
 select is(pg_temp.matrix($q$ select 1 from storage.objects where name like '%/page.png' $q$),

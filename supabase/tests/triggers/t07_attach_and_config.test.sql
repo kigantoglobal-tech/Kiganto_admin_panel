@@ -3,11 +3,13 @@
 --      with created_by / updated_by gets _stamp_actor from audit.attach_all() alone, and _stamp_actor fires
 --      before the table's other BEFORE ROW triggers, so they see the stamped author, never the caller's.
 --      Today a broken attach_all() would fail only at the next schema change; this fails at once.
---   2. No function in public, private, audit, work or auth_hooks switches role through proconfig
---      (`set role = ...` on a function would run its body as another role, past RLS and the grants).
+--   2. No project function switches role, in its configuration (`set role = ...` on a function would run
+--      its body as another role, past RLS and the grants) or in its body (SET ROLE, set_config('role', ...)).
+--      Round 2 (security L-6): every schema but the system and extension ones (alerts, delivery and threads
+--      included), so a schema added later is covered too.
 -- Fixtures are fictional and live in this rolled-back transaction.
 begin;
-select plan(6);
+select plan(9);
 
 update public.people set auth_user_id = id where id = 'a0000000-0000-4000-8000-000000000010';
 
@@ -61,13 +63,38 @@ select is((select seen_by || ' ' || created_by::text || ' ' || updated_by::text 
   'a signed-in insert naming another author: the later BEFORE trigger and the row both hold the signed-in person (stamped first)');
 
 -- ---- 2. no function switches role --------------------------------------------------------------------
+-- Project schemas: every schema with functions except the system ones, the Supabase service schemas and
+-- extension members (their bodies are not ours).
+-- SET [LOCAL | SESSION] ROLE / SESSION AUTHORIZATION, but not "set role = ..." (an UPDATE of a column named role).
+create function pg_temp.set_role_re() returns text language sql immutable as
+  $$ select '\mset\s+(local\s+|session\s+)?(role|session\s+authorization)\M(?!\s*=)' $$;
+create temp view project_fns as
+  select p.oid, p.oid::regprocedure::text as fn, n.nspname, p.proconfig, p.prosrc
+  from pg_proc p join pg_namespace n on n.oid = p.pronamespace
+  where n.nspname not in ('pg_catalog', 'information_schema', 'pg_toast', 'auth', 'storage', 'realtime',
+                          'extensions', 'graphql', 'graphql_public', 'net', 'cron', 'vault', 'pgsodium',
+                          'pgsodium_masks', 'supabase_functions', 'supabase_migrations', 'pgbouncer', 'pgtle')
+    and n.nspname not like 'pg\_temp%' and n.nspname not like 'pg\_toast\_temp%'
+    and not exists (select 1 from pg_depend d where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e');
+select ok(
+  (select array_agg(distinct nspname) from project_fns)
+    @> array['public', 'private', 'audit', 'work', 'auth_hooks', 'alerts', 'delivery', 'threads']::name[],
+  'the scan covers every project schema, alerts, delivery and threads included (security L-6)');
 select is_empty(
-  $$ select p.oid::regprocedure::text || ' ' || c
-     from pg_proc p cross join unnest(p.proconfig) c
-     where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace, 'audit'::regnamespace,
-                              'work'::regnamespace, 'auth_hooks'::regnamespace)
-       and (c ~* '^role=' or c ~* '^session_authorization=') $$,
-  'no function in public, private, audit, work or auth_hooks sets role (or session_authorization) in its configuration');
+  $$ select f.fn || ' ' || c from project_fns f cross join unnest(f.proconfig) c
+     where c ~* '^role=' or c ~* '^session_authorization=' $$,
+  'no project function sets role (or session_authorization) in its configuration');
+select is_empty(
+  $$ select f.fn from project_fns f
+     where f.prosrc ~* pg_temp.set_role_re() or f.prosrc ~* 'set_config\s*\(\s*''(role|session_authorization)''' $$,
+  'no project function switches role in its body (SET ROLE, SET SESSION AUTHORIZATION, set_config(''role'', ...))');
+select is(
+  array['begin; set local role service_role; end' ~* pg_temp.set_role_re(),
+        'execute ''SET ROLE postgres''' ~* pg_temp.set_role_re(),
+        'set session authorization postgres' ~* pg_temp.set_role_re(),
+        'update public.people set role = p_role' ~* pg_temp.set_role_re()],
+  array[true, true, true, false],
+  'the body pattern finds SET [LOCAL] ROLE and SET SESSION AUTHORIZATION, not an UPDATE of a column named role');
 
 select * from finish();
 rollback;

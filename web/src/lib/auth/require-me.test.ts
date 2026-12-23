@@ -132,6 +132,8 @@ describe("pages and Server Functions under (app)", () => {
       "Google sign-in returns here before there is a session to check",
     "app/auth/signout/route.ts":
       "signing out needs no person; it refuses posts from other origins",
+    "app/api/push/subscribe/route.ts":
+      "P1-T11: a JSON API, not a page: it answers 401 signed_out (getMe) instead of redirecting, and RLS on push_subscriptions decides",
   };
   const routes = source.filter(({ path }) => /(^|\/)route\.tsx?$/.test(path));
   const byPath = new Map(source.map((file) => [file.path, file.text]));
@@ -188,6 +190,15 @@ describe("pages and Server Functions under (app)", () => {
       .filter((path) => !path.startsWith("app/(app)/"))
       .sort();
     expect(outside).toEqual(Object.keys(routeExceptions).sort());
+  });
+
+  it("the push subscribe route checks the person itself (getMe, 401 when signed out)", () => {
+    const text = byPath.get("app/api/push/subscribe/route.ts") ?? "";
+    expect(text).toMatch(/await getMe\(/);
+    expect(text).toContain('from "@/lib/auth/me"');
+    expect(text).toMatch(
+      /if \(!me\) return answer\(\{ ok: false, error: "signed_out" \}\)/,
+    );
   });
 
   it("the delegation check is not vacuous: a handler importing nothing is caught", () => {

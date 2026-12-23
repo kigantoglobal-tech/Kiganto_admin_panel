@@ -2,7 +2,7 @@
 -- columns of docs/04 §6 (no table-level SELECT; column grants plus security_invoker views).
 -- Structure only: who may see which value is tested per user in 10_org .. 14_billing.
 begin;
-select plan(31);
+select plan(34);
 
 -- ---- anon: nothing ------------------------------------------------------------------------------------
 select is_empty(
@@ -51,6 +51,39 @@ select is(
         has_column_privilege('authenticated', 'public.notifications', 'read_at', 'UPDATE')],
   array[false, false, true, true],
   'notifications: authenticated has no INSERT, table or column level (P1-T07); it keeps SELECT and UPDATE of read_at');
+
+-- P1-T07 round 2 (security M-1): no write privilege where RLS refuses every write of that kind. Generic: a
+-- table added later whose INSERT (or UPDATE) policies are all false, or that has none, fails here until a
+-- migration revokes the grant (as 20261224203000_07_write_grants does).
+create function pg_temp.all_false(p_table text, p_cmd text) returns boolean language sql stable as $$
+  select coalesce(bool_and(case when p_cmd = 'INSERT' then p.with_check = 'false'
+                                else p.qual = 'false' or p.with_check = 'false' end), true)
+  from pg_policies p
+  where p.schemaname = 'public' and p.tablename = p_table and p.cmd in (p_cmd, 'ALL');
+$$;
+select is_empty(
+  $$ select c.relname || ' ' || r.rolname || ' ' || x.cmd from pg_class c
+     cross join (values ('INSERT'), ('UPDATE')) x(cmd)
+     cross join (select rolname from pg_roles where rolname in ('authenticated', 'anon')) r
+     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+       and pg_temp.all_false(c.relname, x.cmd)
+       and has_any_column_privilege(r.rolname, c.oid, x.cmd) $$,
+  'no table whose INSERT (or UPDATE) policies are all false, or absent, grants INSERT (or UPDATE) to authenticated or anon, table or column level (P1-T07 round 2, security M-1)');
+select is(
+  array[pg_temp.all_false('notifications', 'INSERT'), pg_temp.all_false('alerts', 'INSERT'),
+        pg_temp.all_false('task_events', 'UPDATE'), pg_temp.all_false('tasks', 'INSERT'),
+        pg_temp.all_false('tasks', 'UPDATE'), pg_temp.all_false('push_subscriptions', 'INSERT')],
+  array[true, true, true, false, false, false],
+  'the scan sees refusing policies (notifications and alerts insert, task_events update) and real ones (tasks; P1-T11 push_subscriptions insert)');
+select is(
+  array[has_column_privilege('authenticated', 'public.attachments', 'checked_mime', 'INSERT'),
+        has_column_privilege('authenticated', 'public.attachments', 'checked_mime', 'UPDATE'),
+        has_table_privilege('authenticated', 'public.attachments', 'INSERT')]
+  || array(select has_column_privilege('authenticated', 'public.attachments', a.attname, 'INSERT')
+           from pg_attribute a where a.attrelid = 'public.attachments'::regclass and a.attnum > 0
+             and not a.attisdropped and a.attname <> 'checked_mime' order by a.attnum),
+  array[false, false, false, true, true, true, true, true, true, true, true, true, true, true],
+  'attachments.checked_mime: no INSERT or UPDATE for authenticated (security L-1); every other column is insertable (the panel''s upload)');
 
 -- ---- default privileges for objects created later (by postgres, in public) ---------------------------
 select is_empty(

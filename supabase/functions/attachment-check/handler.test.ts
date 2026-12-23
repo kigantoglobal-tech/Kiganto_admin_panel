@@ -22,6 +22,10 @@ function fakes(opts: { row?: AttachmentRow | null; head?: Uint8Array | null; fai
     },
     readHead: (authorization, path, bytes) => {
       calls.push({ fn: "caller.readHead", authorization, path, bytes });
+      if (opts.fail === "fetch") {
+        // What Deno's fetch throws on a network failure: the full URL, with the remark id and file name.
+        return Promise.reject(new TypeError(`error sending request for url (http://kong:8000/storage/v1/object/authenticated/attachments/${path})`));
+      }
       return Promise.resolve(head);
     },
     markChecked: (path, mime) => {
@@ -110,6 +114,17 @@ Deno.test("refused before any read: not POST 405, no bearer 401, bad body or pat
     const f = fakes();
     assertEquals((await handle(req, f.deps)).status, status);
     assertEquals(f.calls.length, 0);
+  }
+});
+
+Deno.test("a failure is logged as a fixed step code, never the error's message or URL (P1-T07 security L-4)", async () => {
+  for (const [fail, code] of [["read", "read_row"], ["fetch", "read_head"]]) {
+    const f = fakes({ fail });
+    const res = await handle(post({ path: PATH }), f.deps);
+    assertEquals(res.status, 503);
+    const logs = f.calls.filter((c) => c.fn.startsWith("log ")).map((c) => c.fn);
+    assertEquals(logs, [`log [attachment-check] failed: ${code}`]);
+    for (const line of logs) assert(!line.includes("brief") && !line.includes("thread/") && !line.includes("http"), line);
   }
 });
 

@@ -81,6 +81,9 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
     return json(400, { error: "bad_request", message: "Send the path of the uploaded file." }, headers);
   }
 
+  // The step in progress, logged as a fixed code when it fails: never error.message, which can carry the
+  // Storage URL with the remark id and the file name (P1-T07 round 2, security L-4).
+  let step: "read_row" | "read_head" | "mark_checked" | "remove_object" = "read_row";
   try {
     const row = await deps.readAttachment(authorization, path);
     if (!row) return json(404, { error: "not_found", message: "Attach the file to the remark first." }, headers);
@@ -90,24 +93,27 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
         : json(422, { error: "type_mismatch", message: MISMATCH_MESSAGE }, headers);
     }
 
+    step = "read_head";
     const head = await deps.readHead(authorization, path, HEAD_BYTES);
     if (!head) return json(404, { error: "not_found", message: "The uploaded file could not be read." }, headers);
 
     const sniffed = sniffMime(head, row.name);
     if (sniffed.ok && row.mime !== null && sniffed.mime === row.mime) {
+      step = "mark_checked";
       await deps.markChecked(path, sniffed.mime);
       return json(200, { checked_mime: sniffed.mime }, headers);
     }
 
     // Never the path or the file name in the log line (they are the person's words): only what was compared.
     deps.log(`[attachment-check] refused: declared ${row.mime ?? "none"}, read ${sniffed.ok ? sniffed.mime : "not allowed"}`);
+    step = "remove_object";
     await deps.removeObject(path);
     return json(422, {
       error: "type_mismatch",
       message: sniffed.ok ? MISMATCH_MESSAGE : sniffed.reason,
     }, headers);
-  } catch (error) {
-    deps.log(`[attachment-check] failed: ${error instanceof Error ? error.message : "unknown"}`);
+  } catch {
+    deps.log(`[attachment-check] failed: ${step}`);
     return json(503, { error: "unavailable", message: "The file could not be checked. Try again." }, headers);
   }
 }

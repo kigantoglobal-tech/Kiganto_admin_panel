@@ -110,7 +110,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$
                        'notes.pdf', 'application/pdf')
                returning checked_mime)
     select 1 from i where checked_mime is null $q$),
-  '1', 'attachments insert: checked_mime sent by a signed-in caller is cleared (only the check function sets it)');
+  '42501', 'attachments insert: a signed-in caller cannot send checked_mime (no INSERT on the column since P1-T07 round 2, security L-1; only the check function sets it)');
 select is(pg_temp.matrix($q$ select 1 from storage.objects where name like '%/brief.pdf' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 1 0 0 0 0'), 'storage: an attached file not yet checked is read by its uploader only');
 select is(pg_temp.say('a0000000-0000-4000-8000-000000000009',

@@ -363,7 +363,7 @@ select is(pg_temp.matrix($q$ insert into public.task_events (task_id, actor_id, 
   pg_temp.want('42501 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
   'task_events insert: in one''s own name, by those who can update the task');
 select is(pg_temp.matrix($q$ update public.task_events set note = 'Edited' where id = '15300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.everyone('0'), 'task_events update: nobody edits history');
+  pg_temp.everyone('42501'), 'task_events update: nobody edits history (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');
 
 -- ---- task_templates ---------------------------------------------------------------------------------
 -- TT1 (social media): top, dmh (work department), tl, emp (home). TT2 (company-wide): everyone.

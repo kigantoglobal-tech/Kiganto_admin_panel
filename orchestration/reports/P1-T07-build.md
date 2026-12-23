@@ -297,3 +297,123 @@ was measured with six other kdb containers running.
 ?? web/src/components/threads/upload-check.test.ts
 ?? web/src/lib/supabase/config-schemas.test.ts
 ```
+
+## Round 2
+
+Input: `orchestration/reports/P1-T07-security.md` (PASS with M-1 and M-2), and the coordinator's follow-ups: merge P1-T17, and the Portal Admin reach residual (P1-T17 D-1 residual and N-3).
+
+### R2.1 What changed
+
+| Item | Change | Where |
+|---|---|---|
+| Merge | `git merge p1-foundation` (f553daa, P1-T17). Two conflicts, both in generated files (`docs/06-…generated.md`, `supabase/tests/schema/00_spec_columns.test.sql`), resolved by `python spec/spec.py`. `web/src/types/database.ts` merged on its own (union: `checked_mime` and `access_requests` are both there). **The merge is staged, not committed** (MERGE_HEAD = f553daa). My round 2 work is unstaged on top. | — |
+| M-1 | New migration revokes INSERT from authenticated and anon on the 22 tables whose INSERT policies are all false, and UPDATE on the 11 whose UPDATE policies are all false. I recomputed both lists from `pg_policies` on kdb, and they match the security report exactly. anon held no write privilege before. P1-T11's `push_subscriptions` has a real insert policy and is not on either list. After the merge, P1-T17's tables add none. Code paths checked: no invoker `FOR UPDATE` or `ON CONFLICT DO UPDATE` on the 11 tables. The panel's two `upsert`s are on `person_settings` and `notification_preferences`, not on the lists. `imports` cancel (web) and the edge writes use the service role or definer RPCs. | `supabase/migrations/20261224203000_07_write_grants.sql` |
+| M-1 pin | **Generic** pin in `01_grants`: for every table in public and each of authenticated and anon, if all INSERT (or UPDATE) policies are false, or there are none, the role holds no such privilege, table or column level. A sanity check stops the scan from being vacuous: notifications and alerts insert and task_events update count as refusing; tasks and P1-T11's `push_subscriptions` insert count as real. Plan 31 → 34. | `supabase/tests/rls/01_grants.test.sql` |
+| L-1 | `attachments`: table-level INSERT is revoked and re-granted on every column except `checked_mime`. UPDATE goes with M-1. The panel's upload never sends `checked_mime`, so it is unchanged. Pinned in `01_grants` (both privileges false on `checked_mime`, the 11 other columns insertable) and in `threads/12` (a signed-in insert that sends `checked_mime` gets 42501; the panel's insert is ok). | same migration; `threads/12_attachment_check`, `threads/06_attachments_realtime` |
+| L-3 | revoke-sessions accepts only the signed `x-cron-signature` for "revoke-sessions" (shared `isSignedCronCall`: 60 s age, 30 s skew, 32-character minimum secret). A request carrying `x-cron-secret` is refused even when the secret is right. No SQL or CI caller sends the raw header (grep). | `supabase/functions/revoke-sessions/{handler,index,handler.test}.ts` |
+| L-4 | attachment-check logs `[attachment-check] failed: <step>` only (read_row, read_head, mark_checked, remove_object), never the error's message or a URL. A new test makes the fake fetch throw with the full Storage URL in its message and checks that no log line contains it. | `supabase/functions/attachment-check/{handler,handler.test}.ts` |
+| L-6 | The role pin now covers every project schema, not a list: all schemas except system, Supabase-service and extension-owned ones, and extension member functions (`pg_depend 'e'`). A coverage assertion requires public, private, audit, work, auth_hooks, alerts, delivery and threads. A new **body** scan looks for `SET [LOCAL\|SESSION] ROLE`, `SET SESSION AUTHORIZATION` and `set_config('role'\|'session_authorization', …)`. The pattern excludes `set role = …`: the first version matched three UPDATEs of a column named role (`threads.add_participant`, `threads.after_thread_update`, `public.set_person_role`). A self-test pins this. Plan 6 → 9. | `supabase/tests/triggers/t07_attach_and_config.test.sql` |
+| M-2 | Deploy smoke check `scripts/smoke-exposed-schemas.mjs` (Node 18+, no dependency). It reads `SMOKE_SUPABASE_URL` and `SMOKE_SUPABASE_ANON_KEY` (the publishable key) from the environment and never prints either. It requires 200 from `public` first, so a wrong URL or key cannot pass. Then, for private, audit, threads, work, alerts, delivery, auth_hooks, net, cron, vault, extensions and pgsodium, it requires 406 PGRST106 both for GET with `Accept-Profile` and for POST rpc with `Content-Profile`. It exits 1 on any failure and 2 when the environment is missing. Logic tests (fake PostgREST, no network): `scripts/smoke-exposed-schemas.test.mjs`. README line: `scripts/README.md`. **Wiring into deploy-staging.yml is P1-T23's job.** | `scripts/` |
+| Portal Admin reach (P1-T17 D-1 residual, N-3) | `create or replace` of six helpers. Each is p1-foundation's latest body, diffed first; only the exclusion is added: `private.department_ids` and `private.unit_ids` (`me` filtered to role <> portal_admin, which covers home, grants, led or headed, and delegated), `public.can_see_brand_row` (`when me.role = 'portal_admin' then false`), `private.reach_brands` (`me` filtered), `public.delegated_to_me` (false for the Portal Admin), and `access.delegates_of` (never routes to a Portal Admin). Everything built on these follows: work_department_ids, work_unit_ids, my_department_ids, my_unit_ids and reach_delivery_brands. `in_project_team`, `in_project`, `reach_project_teams` and `reach_projects` already require a project role, so they are unchanged. `public.me()` still lists the person's own grant rows; that is a display, not reach. On kdb, as the owner, I added a live brand, department and unit grant, a TL→PA approvals cover and a home department. With the old bodies the Portal Admin read **19 tasks and 1 brand**, and `delegates_of` included them; with the new bodies, **1 task (their own) and 0 brands**, and `delegates_of` excluded them. | same migration; `43_role_portal_admin` §7b (4 assertions) |
+
+**Body diffs against p1-foundation** (all of them; each other line is identical):
+```
+department_ids / unit_ids:
+-  with me as materialized (select * from private.me()),
++  with me as materialized (select * from private.me() m where m.role <> 'portal_admin'),  -- P1-T07 r2: none for the Portal Admin
+can_see_brand_row:
++      when me.role = 'portal_admin' then false  -- P1-T07 r2: no brand reach, whatever rows say
+reach_brands:
+-  with me as materialized (select m.id, m.role from private.me() m),
++  with me as materialized (select m.id, m.role from private.me() m where m.role <> 'portal_admin'),  -- P1-T07 r2
+delegated_to_me:
+-    select exists (
++    select me.role <> 'portal_admin' and exists (  -- P1-T07 r2: no cover reaches the Portal Admin
+delegates_of:
+-    and auth_hooks.person_has_access(d.to_person_id);
++    and auth_hooks.person_has_access(d.to_person_id)
++    -- P1-T07 r2: never route a cover's copies to the Portal Admin (a row written by the owner included).
++    and not exists (select 1 from public.people p where p.id = d.to_person_id and p.role = 'portal_admin');
+```
+
+### R2.2 Pins changed because behaviour changed
+
+- **"update: nobody" moves from 0 rows to 42501**, now that there is no UPDATE grant. Affected: `rls/10_org` access_grants; `15_work` task_events; `16_agency` ad_metrics_daily, ad_spend_intraday, social_metrics_daily and seo_metrics_daily; `20_management` kpi_measurements; `21_people` work_sheet_rows; `22_collab` alert_events; `23_platform` attachments and sync_runs; `access/01_requests` #52 (P1-T17: a grant holder's direct update of access_grants).
+- **`threads/12` and `threads/06`**: sending `checked_mime` is now 42501 (L-1).
+- **Role files 30–43**, regenerated with probe then final on the merged tree.
+  - Generator changes: cause **W** (M-1: grant refused first; no case needed it, since the INSERT refusals were already 42501) and cause **T** (P1-T17 delegations: HR also writes covers, an ended cover cannot be edited (22023), and the guard refuses first) for C05, C14, A18 and C20–C23.
+  - The generator now **stops** when a difference is unexplained. Final run: no unexplained difference.
+  - New §7b only in `43_role_portal_admin` (4 assertions, fixed expectations, not recorded ones).
+- **`web/src/lib/auth/require-me.test.ts`** (my round 1 pin "route handlers outside (app) are exactly the listed exceptions") failed after the P1-T11 merge. P1-T11 added `app/api/push/subscribe/route.ts`, a JSON API that answers 401 `signed_out` itself through `getMe`. I listed it as an exception and pinned that check.
+
+### R2.3 Mutants (4, all caught)
+
+| # | Mutant | Caught by |
+|---|---|---|
+| M1 | `grant insert on public.alerts to authenticated` | `rls/01_grants` #9 (generic pin): `FAIL plan=34 ok=33 not_ok=1` |
+| M2 | `private.department_ids` back to its p1-foundation body (no Portal Admin exclusion) | `43_role_portal_admin` #315, #316, #317: `FAIL plan=321 ok=318 not_ok=3` |
+| M3 | revoke-sessions accepts the right raw secret in `x-cron-secret` | "the raw secret in x-cron-secret is refused, even the right one": `17 passed, 1 failed` |
+| M4 | attachment-check logs `error.message` after the step | the L-4 test and "a failed read answers 503 and writes nothing": `10 passed, 2 failed` |
+
+Control after restoring: `01_grants` 34/34, `43` 321/321, revoke-sessions 18/18, attachment-check 12/12.
+
+### R2.4 Gate output (real)
+
+| Gate | Result |
+|---|---|
+| `kdb.sh up t07` (fresh, merged tree) | `kdb kdb-t07 ready: 48 migrations` |
+| `kdb.sh all t07` (timeout 2700 s) | `kdb summary: files=94 tests=10645 failed_files=2`. One failure is the known `auth/session_check` #10 (sign-out refresh-token stand-in gap, as in round 1 and P1-T17). The other was `access/01_requests` #52 (see R2.2), fixed after the run; re-run: `ok access/01_requests plan=91 ok=91`, `ok access/02_delegations plan=63 ok=63`. |
+| Changed files on kdb | `01_grants` 34/34, `43_role_portal_admin` 321/321, `40_role_hr` 322/322, `threads/12` 15/15, `threads/06` 23/23, `t07_attach_and_config` 9/9, `10_org` 98/98, `23_platform` 50/50 |
+| `python spec/spec.py` | `ok: 113 tables, 1581 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2501 schema tests`. No diff beyond the staged merge. |
+| web | typecheck exit 0; lint exit 0; `All matched files use Prettier code style!`; `Test Files 62 passed (62)`, `Tests 889 passed (889)`; build `✓ Compiled successfully` (the build ran before the one-line test fix; the test change does not affect it) |
+| Edge functions (Node shim) | revoke-sessions 18/18, attachment-check 12/12, dispatch 13/13, digest 6/6, import 30/30, import/csv 5/5, render 7/7, email 4/4, gmail 8/8, webpush 7/7. `_shared/kinds.test.ts` is 0/2 **under the shim only**: it reads `spec/` by a path relative to the copied file, giving ENOENT in the scratch copy. That file is untouched; CI runs it under deno. |
+| `node --test scripts/smoke-exposed-schemas.test.mjs` | `tests 4`, `pass 4`, `fail 0`; with no environment set: exit 2 and the usage line, no secrets |
+| gen types | **Not run.** No column, table or function signature changed (grants, and `create or replace` with the same signatures). The merged `database.ts` typechecks. |
+
+### R2.5 Left, and notes
+
+- L-2, L-5 and L-7 stay as accepted.
+- M-2's smoke check exists, but nothing runs it until P1-T23 wires it in after the deploy, with the URL and publishable key as CI secrets. Its unit test is not in CI yet (`node --test scripts/`); P1-T23 can add it next to the smoke step.
+- `supabase/perf/90_perf_timing.sql` (Founder as AM) is still broken, as reported in round 1, and goes to P1-T04q with the planner-dependent #17. I did not run perf this round. The Portal Admin change adds one filter inside an already materialised CTE.
+- The generator and its scratch inputs (`make_roles.py` and others) stay outside the repository, as in round 1.
+
+### R2.6 git status --short (unstaged, on top of the staged merge)
+```
+ M orchestration/reports/P1-T07-build.md
+ M supabase/functions/attachment-check/handler.test.ts
+ M supabase/functions/attachment-check/handler.ts
+ M supabase/functions/revoke-sessions/handler.test.ts
+ M supabase/functions/revoke-sessions/handler.ts
+ M supabase/functions/revoke-sessions/index.ts
+AM supabase/tests/access/01_requests.test.sql
+ M supabase/tests/rls/01_grants.test.sql
+ M supabase/tests/rls/10_org.test.sql
+ M supabase/tests/rls/15_work.test.sql
+ M supabase/tests/rls/16_agency.test.sql
+ M supabase/tests/rls/20_management.test.sql
+ M supabase/tests/rls/21_people.test.sql
+ M supabase/tests/rls/22_collab.test.sql
+ M supabase/tests/rls/23_platform.test.sql
+ M supabase/tests/rls/30_role_founder.test.sql
+ M supabase/tests/rls/31_role_business_head.test.sql
+ M supabase/tests/rls/32_role_digital_marketing_head.test.sql
+ M supabase/tests/rls/33_role_operations_head.test.sql
+ M supabase/tests/rls/34_role_sales_head.test.sql
+ M supabase/tests/rls/35_role_sales_exec.test.sql
+ M supabase/tests/rls/36_role_sales_ops.test.sql
+ M supabase/tests/rls/37_role_account_manager.test.sql
+ M supabase/tests/rls/38_role_team_lead.test.sql
+ M supabase/tests/rls/39_role_employee.test.sql
+ M supabase/tests/rls/40_role_hr.test.sql
+ M supabase/tests/rls/41_role_talent.test.sql
+ M supabase/tests/rls/42_role_finance.test.sql
+ M supabase/tests/rls/43_role_portal_admin.test.sql
+ M supabase/tests/threads/06_attachments_realtime.test.sql
+ M supabase/tests/threads/12_attachment_check.test.sql
+ M supabase/tests/triggers/t07_attach_and_config.test.sql
+ M web/src/lib/auth/require-me.test.ts
+?? scripts/README.md
+?? scripts/smoke-exposed-schemas.mjs
+?? scripts/smoke-exposed-schemas.test.mjs
+?? supabase/migrations/20261224203000_07_write_grants.sql
+```

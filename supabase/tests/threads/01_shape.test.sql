@@ -69,8 +69,8 @@ select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p join t09_public f on f.fn = p.proname
      where p.pronamespace = 'public'::regnamespace
        and (has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('public', p.oid, 'EXECUTE')
-            or not has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
-  'public functions: EXECUTE revoked from PUBLIC and anon, granted to authenticated');
+            or has_function_privilege('authenticated', p.oid, 'EXECUTE') = (f.fn = 'can_see_thread_audit_row')) $$,
+  'public functions: EXECUTE revoked from PUBLIC and anon, granted to authenticated (can_see_thread_audit_row: not to authenticated since P1-T04b, security R2-L1; it is called from public.can_read_audit_content)');
 select is(
   array[has_schema_privilege('anon', 'threads', 'USAGE'), has_schema_privilege('authenticated', 'threads', 'USAGE'),
         has_schema_privilege('service_role', 'threads', 'USAGE')],

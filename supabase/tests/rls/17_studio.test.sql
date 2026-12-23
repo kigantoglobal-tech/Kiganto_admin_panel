@@ -7,7 +7,7 @@
 --   * the Founder, the BH and the Head of Sales, on every brand;
 --   * the OH, on every brand (the Studio department is one of their work departments, via the unit
 --     grant f..01);
---   * brand readers other than Sales Ops and Finance: am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6.
+--   * brand readers other than Sales Ops and Finance: am b1-b6 (P1-T04b seed); tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6.
 -- Writers (can_edit_brand_work): the DMH, Team Leads and Employees in that scope. The OH reads but does not
 -- write studio items (docs/04 §3 W column; open question).
 -- Every module test ends with the access rule of P1-T06 round 2: a person whose exit_on (last working day)
@@ -133,10 +133,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
---     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
---     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
---   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
+--     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
+--     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
+--   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -160,7 +160,7 @@ insert into public.sow_items (id, sow_id, service_id, deliverable)
 -- ST3 (b3): founder, bh, hos, oh; am (b3); tl (the owner, a delivery role; b3 is not otherwise theirs).
 -- ST4 (b6): founder, bh, hos, oh; dmh, tl, emp (b6 members). HR owns it but is not a delivery role.
 select is(pg_temp.matrix('select 1 from public.studio_items'),
-  pg_temp.want('4 4 1 4 4 0 0 2 3 2 0 0 0 0'), 'studio_items: reads (brand studio readers; the OH everywhere; delivery owners)');
+  pg_temp.want('4 4 1 4 4 0 0 4 3 2 0 0 0 0'), 'studio_items: reads (brand studio readers; the OH everywhere; delivery owners)');
 select is(pg_temp.matrix($q$ insert into public.studio_items (brand_id, type, title, owner_id, due_on)
     values ('b0000000-0000-4000-8000-000000000001', 'photo', 'New', public.current_person_id(), '2027-01-10') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),

@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { RemarksButton } from "@/components/threads/RemarksList";
 import { activeHref, flattenNav, type NavEntry } from "@/lib/nav";
 import { ShortcutHint } from "./CommandPalette";
 import type { ShellPerson } from "./shell-types";
@@ -18,10 +19,13 @@ export function TopBar({
   entries,
   person,
   onOpenSearch,
+  remarks = false,
 }: {
   entries: NavEntry[];
   person: ShellPerson;
   onOpenSearch: () => void;
+  /** The Remarks list button (P1-T10); needs the remarks layer above. */
+  remarks?: boolean;
 }) {
   const pathname = usePathname();
   const current = activeHref(pathname, entries);
@@ -55,6 +59,7 @@ export function TopBar({
         </span>
         <ShortcutHint className="hidden sm:inline" />
       </button>
+      {remarks ? <RemarksButton /> : null}
       <ThemeToggle className="hidden md:inline-flex" />
       <div className="hidden text-right lg:block">
         <p className="max-w-48 truncate text-sm leading-tight font-medium">

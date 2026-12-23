@@ -129,7 +129,7 @@ select is(pg_temp.matrix('select 1 from public.proposal_follow_ups'),
   'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 1 | ops 1 | am 1 | tl 1 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
   'proposal_follow_ups: same as the proposal');
 select is(pg_temp.matrix('select 1 from public.onboarding_items'),
-  'founder 2 | bh 2 | dmh 1 | oh 0 | hos 2 | exec 0 | ops 2 | am 1 | tl 1 | emp 1 | hr 0 | talent 0 | fin 2 | admin 0',
+  'founder 2 | bh 2 | dmh 1 | oh 0 | hos 2 | exec 0 | ops 2 | am 2 | tl 1 | emp 1 | hr 0 | talent 0 | fin 2 | admin 0',
   'onboarding_items: same as the brand');
 
 -- ---- hidden columns are not selectable from the base tables, by anyone ---------------------------------
@@ -149,8 +149,8 @@ select is(pg_temp.matrix($q$ insert into public.opportunities (code, company_nam
   'opportunities insert (a lead owned by the Sales executive): Business Head, Head of Sales, Sales Ops, that executive');
 select is(pg_temp.matrix($q$ insert into public.opportunities (code, company_name, source, account_manager_id)
                              values ('OPP-T03B', 'T03 Upsell Company', 'referral', 'a0000000-0000-4000-8000-000000000008') returning id $q$),
-  'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 1 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
-  'opportunities insert (an upsell assigned to the AM): Business Head, Head of Sales, Sales Ops, that AM');
+  'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
+  'opportunities insert (an upsell assigned to the AM): Business Head, Head of Sales, that AM (Sales Ops refused since P1-T04b: spec account_manager_id @sales_head)');
 select is(pg_temp.matrix($q$ update public.opportunities set next_action = 'T03' where id = 'c0000000-0000-4000-8000-000000000003' $q$),
   'founder 0 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 1 | ops 1 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'opportunities update (OPP-0003): Business Head, Head of Sales, Sales Ops, owner, AM; Founder and Finance read only');
@@ -182,7 +182,9 @@ select is(pg_temp.matrix($q$ insert into public.proposals (opportunity_id, versi
                              values ('c0000000-0000-4000-8000-000000000006', 2, 19000000) returning id $q$),
   'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 1 | ops 1 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
   'proposals insert (OPP-0006): who edits the opportunity');
-select is(pg_temp.matrix($q$ update public.proposals set status = 'approved', approved_at = now()
+-- P1-T04b: approving (status approved, approved_at) is public.approve_proposal()'s; the row's writers
+-- are shown here with an ordinary column (27_column_guards tests the approval).
+select is(pg_temp.matrix($q$ update public.proposals set file_url = 'https://example.test/p1'
                              where id = '76300000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 1 | ops 1 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'proposals update: who edits the opportunity; the Founder reads only');
@@ -194,8 +196,8 @@ select is(pg_temp.matrix($q$ update public.onboarding_items set status = 'done' 
   'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'onboarding_items update (sample-skincare): the brand''s writers');
 select is(pg_temp.matrix($q$ update public.onboarding_items set status = 'done' where id = '76500000-0000-4000-8000-000000000002' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'onboarding_items update (demo-internal-lab): its writers; the DMH named as its AM is not an Account Manager (round 2, H1); the Team Lead cannot (§3 Brands)');
+  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 1 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'onboarding_items update (demo-internal-lab): its writers, its AM included (the DMH until P1-T04b); the Team Lead cannot (§3 Brands)');
 select is(pg_temp.matrix($q$ insert into public.onboarding_items (brand_id, item_code, label)
                              values ('b0000000-0000-4000-8000-000000000003', 't03_extra', 'T03 extra') returning id $q$),
   pg_temp.everyone('42501'), 'onboarding_items insert: nobody signed in (generated when onboarding starts)');
@@ -235,20 +237,20 @@ end $$;
 -- ---- H1: steering account_manager_id, owner_id, prepared_by, presented_by ------------------------------
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set account_manager_id = public.current_person_id() where code = 'OPP-0006' $q$,
                         'a0000000-0000-4000-8000-000000000007', 'select 1 from public.proposals_public where value is not null'),
-  '1 then 0', 'H1 (security H1a): Sales Ops makes itself AM of OPP-0006 and still sees no proposal value');
+  '42501 then 0', 'H1 (security H1a): Sales Ops makes itself AM of OPP-0006 and still sees no proposal value (the write itself is refused since P1-T04b: 42501)');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set account_manager_id = public.current_person_id() where code = 'OPP-0006' $q$,
                         'a0000000-0000-4000-8000-000000000007', 'select 1 from public.proposals pr, private.proposals_hidden(pr.id) h where h.monthly_value is not null'),
-  '1 then 0', 'H1 (security H1a): ... nor through private.proposals_hidden');
+  '42501 then 0', 'H1 (security H1a): ... nor through private.proposals_hidden');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000006', $q$ update public.opportunities set account_manager_id = public.current_person_id() where owner_id = public.current_person_id() $q$,
                         'a0000000-0000-4000-8000-000000000006', 'select 1 from public.proposals_public where value is not null'),
-  '6 then 0', 'H1 (security H1b): the Sales executive makes itself AM of its six leads and still sees no proposal value');
+  '42501 then 0', 'H1 (security H1b): the Sales executive makes itself AM of its six leads and still sees no proposal value (the write itself is refused since P1-T04b: 42501)');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.proposals set prepared_by = public.current_person_id() where id = '76300000-0000-4000-8000-000000000001' $q$,
                         'a0000000-0000-4000-8000-000000000007', 'select 1 from public.proposals_public where value is not null'),
-  '1 then 0', 'H1 (security H1c): Sales Ops names itself preparer of P1 and still sees no value');
+  '42501 then 0', 'H1 (security H1c): Sales Ops names itself preparer of P1 and still sees no value (the write itself is refused since P1-T04b: 42501)');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000006', $q$ update public.proposals set prepared_by = public.current_person_id()
                                    where opportunity_id in (select id from public.opportunities where owner_id = public.current_person_id()) $q$,
                         'a0000000-0000-4000-8000-000000000006', 'select 1 from public.proposals_public where value is not null'),
-  '2 then 0', 'H1 (security H1d): the Sales executive names itself preparer of its proposals and still sees no value');
+  '42501 then 0', 'H1 (security H1d): the Sales executive names itself preparer of its proposals and still sees no value (the write itself is refused since P1-T04b: 42501)');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set owner_id = 'a0000000-0000-4000-8000-000000000005' where code = 'OPP-0002' $q$,
                         'a0000000-0000-4000-8000-000000000006', 'select 1 from public.proposals'),
   '1 then 2', 'H1: the Sales executive who prepared P2 keeps the row after Sales Ops moves OPP-0002 away (spec: prepared_by am/sales)');
@@ -257,13 +259,13 @@ select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update publi
   '1 then 0', 'H1: ... but never the values, which stay with the fee audience and a preparing Team Lead');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set account_manager_id = 'a0000000-0000-4000-8000-000000000014' where code = 'OPP-0006' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.proposals_public where value is not null'),
-  '1 then 0', 'H1 (security B7): Sales Ops names the Portal Admin AM of OPP-0006: no proposal value for the Portal Admin');
+  '42501 then 0', 'H1 (security B7): Sales Ops names the Portal Admin AM of OPP-0006: no proposal value for the Portal Admin (the write itself is refused since P1-T04b: 42501)');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set account_manager_id = 'a0000000-0000-4000-8000-000000000014' where code = 'OPP-0006' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.opportunities_public where contact_email is not null or contact_phone is not null'),
-  '1 then 0', 'H1 (security B7): ... no lead contact for the Portal Admin');
+  '42501 then 0', 'H1 (security B7): ... no lead contact for the Portal Admin');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set account_manager_id = 'a0000000-0000-4000-8000-000000000014' where code = 'OPP-0006' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.opportunities'),
-  '1 then 0', 'H1: ... and not even the opportunity row');
+  '42501 then 0', 'H1: ... and not even the opportunity row');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set owner_id = 'a0000000-0000-4000-8000-000000000014' where code = 'OPP-0006' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.opportunities_public where contact_email is not null'),
   '1 then 0', 'H1: Sales Ops names the Portal Admin owner of OPP-0006: no lead contact (owner counts for a Sales executive only)');
@@ -272,19 +274,19 @@ select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update publi
   '1 then 0', 'H1 (round 3, QA D5): ... and not the opportunity row itself');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.proposals set prepared_by = 'a0000000-0000-4000-8000-000000000014' where id = '76300000-0000-4000-8000-000000000001' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.proposals_public'),
-  '1 then 0', 'H1: Sales Ops names the Portal Admin preparer of P1: no proposal row (preparer counts for a Team Lead, AM or Sales executive only)');
+  '42501 then 0', 'H1: Sales Ops names the Portal Admin preparer of P1: no proposal row (preparer counts for a Team Lead, AM or Sales executive only) (the write itself is refused since P1-T04b: 42501)');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000006', $q$ update public.proposals set prepared_by = 'a0000000-0000-4000-8000-000000000014' where id = '76300000-0000-4000-8000-000000000002' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.proposals_public'),
-  '1 then 0', 'H1: the Sales executive names the Portal Admin preparer of P2: no proposal row');
+  '42501 then 0', 'H1: the Sales executive names the Portal Admin preparer of P2: no proposal row (the write itself is refused since P1-T04b: 42501)');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.growth_plans set presented_by = 'a0000000-0000-4000-8000-000000000014' where id = '76200000-0000-4000-8000-000000000001' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.growth_plans'),
   '1 then 0', 'H1: Sales Ops names the Portal Admin presenter of G1: no growth plan (presenter counts for an AM or Sales executive only)');
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.calls set owner_id = 'a0000000-0000-4000-8000-000000000014' where id = '76100000-0000-4000-8000-000000000001' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.calls'),
   '1 then 0', 'H1: Sales Ops names the Portal Admin owner of CL1: no call (owner counts for a Sales executive or an AM only)');
-select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set account_manager_id = 'a0000000-0000-4000-8000-000000000008' where code = 'OPP-0002' $q$,
+select is(pg_temp.steer('a0000000-0000-4000-8000-000000000005', $q$ update public.opportunities set account_manager_id = 'a0000000-0000-4000-8000-000000000008' where code = 'OPP-0002' $q$,
                         'a0000000-0000-4000-8000-000000000008', 'select 1 from public.proposals_public where value is not null'),
-  '1 then 2', 'control: an Account Manager assigned to OPP-0002 sees its value (P2) besides P1');
+  '1 then 2', 'control: an Account Manager assigned to OPP-0002 (by the Head of Sales: Sales Ops no longer sets the AM, P1-T04b) sees its value (P2) besides P1');
 
 -- ---- L4: an accessor never answers for a row the caller cannot select ---------------------------------
 -- OPP-0002 is linked to demo-foods (the AM's brand) but not assigned to the AM: the AM cannot select P2.

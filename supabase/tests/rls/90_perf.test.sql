@@ -208,10 +208,15 @@ insert into public.tasks (id, key, title, unit_id, department_id, assigned_by, a
 select ('9a070000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'T90-C' || n, 'T90 chain ' || n, d.unit_id, d.id,
        'a0000000-0000-4000-8000-000000000001', ('9a060000-0000-4000-8000-00000000000' || n)::uuid, now() + interval '7 days'
 from generate_series(1, 9) n cross join (select id, unit_id from public.departments where code = 'finance') d;
--- 200 brands hidden from the AM (the Founder is their AM) and 200 tasks on them (Founder to Founder,
--- social media, so the TL's department reaches them).
+-- 200 brands hidden from the AM (their AM is a second, fictional Account Manager: P1-T04b 05c lets
+-- account_manager_id name only an Account Manager) and 200 tasks on them (Founder to Founder, social media,
+-- so the TL's department reaches them).
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status)
+select '9a0a0000-0000-4000-8000-000000000001', 't90.am2@kigantoglobal.test', 'T90 Second AM', 'account_manager',
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000005', 'active'
+from public.departments d where d.code = 'account_management';
 insert into public.brands (id, slug, name, kind, status, account_manager_id)
-select md5('t90-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', 'a0000000-0000-4000-8000-000000000001'
+select md5('t90-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', '9a0a0000-0000-4000-8000-000000000001'
 from generate_series(1, 200) g;
 insert into public.tasks (id, key, title, brand_id, unit_id, department_id, assigned_by, assignee_id, due_at)
 select md5('t90-task-' || g)::uuid, 'ZZT-' || g, 'ZZH hidden task zzh-' || g, md5('t90-brand-' || g)::uuid, d.unit_id, d.id,
@@ -273,10 +278,12 @@ select is_empty(
        'select array_agg(id order by id) from public.projects p where public.can_see_record(''project'', p.id)') $$,
   'projects: can_see_record(''project'', id) gives each user exactly the rows the policy shows');
 -- The fixtures reach what they are meant to (so the parity above is not vacuous).
+-- am=6: the seed's AM (a08) is the AM of all six seed brands since P1-T04b (b5 and b6 moved to a08), so the
+-- AM sees the six T90 tasks on seed brands (T90-1, 2, 4, 5, 6, 7).
 select is(
   (select string_agg(u.who || '=' || cardinality(pg_temp.ids(u.id, 'select array_agg(id) from public.tasks where key like ''T90-%''')), ' ' order by u.n)
    from pg_temp.users u),
-  'founder=16 bh=16 dmh=8 oh=4 hos=0 exec=2 ops=1 am=4 tl=11 emp=10 hr=1 talent=2 fin=0 admin=0 nobody=0',
+  'founder=16 bh=16 dmh=8 oh=4 hos=0 exec=2 ops=1 am=6 tl=11 emp=10 hr=1 talent=2 fin=0 admin=0 nobody=0',
   'the T90 tasks per user: projects, contract brands, line (6 levels), grants, the cycle');
 
 -- =====================================================================================================
@@ -291,7 +298,7 @@ select u.who, u.id,
 from pg_temp.users u where u.n <= 14;
 -- 800 more hidden brands and 800 more hidden tasks
 insert into public.brands (id, slug, name, kind, status, account_manager_id)
-select md5('t90-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', 'a0000000-0000-4000-8000-000000000001'
+select md5('t90-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', '9a0a0000-0000-4000-8000-000000000001'
 from generate_series(201, 1000) g;
 insert into public.tasks (id, key, title, brand_id, unit_id, department_id, assigned_by, assignee_id, due_at)
 select md5('t90-task-' || g)::uuid, 'ZZT-' || g, 'ZZH hidden task zzh-' || g, md5('t90-brand-' || g)::uuid, d.unit_id, d.id,

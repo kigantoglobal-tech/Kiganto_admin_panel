@@ -134,3 +134,42 @@ L1 and L3 to L5 are unchanged; they were accepted as Low in round 1.
 The code fixes hold: D1 to D6, M1, M2, L2, `useUnreadCount` and `kinds.ts`. The merge gate does not: CI e2e fails on N5 and N23 in this task's own spec (R1), and a retry of N5 can never pass as the test is written. R1 needs a builder fix and a green CI run.
 
 FAIL
+
+## Round 2b
+
+Delta checked: 09c0476 → ead154e (`git diff --stat`). It changes `NotificationBell.tsx`, `model.ts` and `model.test.ts`, `NotificationsProvider.tsx` (it exports its context), the new `useUnreadCount.test.tsx`, `n-inbox.spec.ts` and 4 e2e screenshots. No SQL or spec changed, so I did not rerun kdb `all`, as agreed.
+
+**Local results**
+- `pnpm typecheck` passes ("Types generated successfully").
+- `pnpm lint` is clean.
+- `pnpm format:check` gives "All matched files use Prettier code style!".
+- `vitest run model.test.ts useUnreadCount.test.tsx` gives `Test Files 2 passed (2)`, `Tests 27 passed (27)`.
+- No local e2e, per the speed rules.
+
+**The fix (R1)**
+- The bell now follows the dock by `dockSignature(dock)`: the chats it holds and whether each is folded. It no longer follows the array reference.
+- That explains attempt 0. PopoverProvider's first `setDock(readDock(...))` after hydration makes a new, equal `[]`, and the old effect read that as a dock change and closed a window that had just opened. The snapshot matches: a focused bell button and no window.
+- `data-live` is set in the bell's mount effect. That runs in the same passive-effect phase as the provider's dock read, so both land in one render, and e2e waits for it before clicking once.
+- N5 now marks C3 read only when it creates its replies. N23 adds its own unread C3 reply when nothing is unread and matches its reply with `.last()`.
+- These fix both causes I named.
+
+**`useUnreadCount`:** 3 unit cases now cover it: the count, 0 only when all rows are read, and null while loading, after a failed load and outside the shell. This closes N-1.
+
+**New finding: N-3 (Low, UX).** Go to from a chat inside the bell no longer closes the bell in two cases.
+- **Why:** `Conversation`'s Go to calls the threads context's `goTo()` and never calls the bell's `onClose`. The bell closes only on a change of the dock or of the pathname. `addToDock` returns an equal list when the chat is already in the dock, or when the dock is full (`DOCK_LIMIT = 3`).
+- **Case 1:** the chat is already folded in the dock and the Go to target is the current page (`sameLocation`, outline only).
+- **Case 2:** the dock is full and the pathname does not change.
+- **What happens:** before 2b, the new array reference closed the bell. Now it stays open over the item it should be outlining.
+- **Fix (one line):** give the bell's `Conversation` a Go to callback that calls `close()`, or close the bell when `goTo` runs.
+- No test covers either case, and N16 navigates to another pathname, so it still passes.
+
+**Note: N5 is only partly retry-safe.** If an attempt gets past the bell and opens the Inbox (which marks C3 read) and then fails later, a retry finds the replies read. Attempt 0 now passes, so this matters only on a later flake.
+
+**CI run 51447787730 on ead154e: success, all 4 jobs green.**
+- `supabase test db`: `Files=76, Tests=5960`, `Result: PASS`.
+- e2e: `81 passed (3.4m)` and `1 skipped`. The skip is the by-design f1-sign-in one. N5 and N23 passed with no retries.
+- Edge functions, Spec check and key guard, and Web (lint, format, typecheck, unit tests, build) are green.
+
+**Verdict, round 2b:** R1 is fixed and CI is green. Every round 1 and round 2 item holds, and security is unchanged (PASS; S-1 and S-2 Low, S-3 Info). N-3 is Low and does not block; it should be fixed as a one-line follow-up. Note that this report's earlier `# Verdict` line reads FAIL for 09c0476. The verdict for ead154e is the line below.
+
+PASS

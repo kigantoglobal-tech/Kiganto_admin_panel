@@ -90,7 +90,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 **Default:** A, from `notifications@<sign-in domain>`.
 
-**Answer:**
+**Answer:** B, Gmail API, from `admin@kigantoglobal.com` (user, 2026-12-23: the mailbox is created; the Google OAuth verification step is still in progress). Recorded by the coordinator from the user's message, which spelled the domain `kantglobal.com`; confirm the exact address before the staging secrets are set.
 
 ### Q-04 Account owners
 

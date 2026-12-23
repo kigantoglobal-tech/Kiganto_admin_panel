@@ -5054,6 +5054,9 @@ isOneToOne: false
 "can_edit_task":
 { Args: { "p_task_id": string }; Returns: boolean
                            },
+"can_join_person_topic":
+{ Args: { "p_topic": string }; Returns: boolean
+                           },
 "can_lead_department":
 { Args: { "p_department_id": string }; Returns: boolean
                            },

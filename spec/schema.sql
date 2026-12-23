@@ -3503,7 +3503,7 @@ alter table public.push_subscriptions enable row level security;
 comment on table public.push_subscriptions is 'Browser push endpoints (PWA).';
 comment on column public.push_subscriptions.id is 'Primary key [filled by: sys]';
 comment on column public.push_subscriptions.person_id is 'Person [filled by: sys]';
-comment on column public.push_subscriptions.endpoint is 'Push endpoint [filled by: sys]';
+comment on column public.push_subscriptions.endpoint is 'Push endpoint: https on a push service host in PUSH_HOSTS (checked by the database) [filled by: sys]';
 comment on column public.push_subscriptions.p256dh is 'Key [filled by: sys]';
 comment on column public.push_subscriptions.auth is 'Key [filled by: sys]';
 comment on column public.push_subscriptions.user_agent is 'Device [filled by: sys]';

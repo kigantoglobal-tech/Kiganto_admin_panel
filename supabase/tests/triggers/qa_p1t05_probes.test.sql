@@ -93,7 +93,7 @@ insert into public.meeting_participants (id, meeting_id, external_email) values 
 insert into public.opportunities (id, code, company_name, contact_email, contact_phone, source) select 'e3000000-0000-4000-8000-000000000008', 'QA-OPP-1', 'QA visible company', 'qaleak.opp@x.test', 'qaleak-opp-phone', (enum_range(null::public.lead_source))[1];
 insert into public.people_costs (id, person_id, monthly_cost, effective_from) values ('e3000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000010', 987654321, '2027-01-01');
 insert into public.people_private (person_id, personal_email, personal_phone, date_of_birth, emergency_contact) values ('a0000000-0000-4000-8000-000000000012', 'qaleak.pp@x.test', 'qaleak-pp-phone', '1911-11-11', 'qaleak emergency');
-insert into public.push_subscriptions (id, person_id, endpoint, p256dh, auth, user_agent) values ('e3000000-0000-4000-8000-000000000011', 'a0000000-0000-4000-8000-000000000011', 'https://push.example/qa', 'qaleak-p256dh', 'qaleak-auth', 'QA visible agent');
+insert into public.push_subscriptions (id, person_id, endpoint, p256dh, auth, user_agent) values ('e3000000-0000-4000-8000-000000000011', 'a0000000-0000-4000-8000-000000000011', 'https://fcm.googleapis.com/fcm/send/qa', 'qaleak-p256dh', 'qaleak-auth', 'QA visible agent');
 update public.brand_contacts set email = 'qaleak2.bc@x.test', designation = 'QA visible designation' where id = 'e3000000-0000-4000-8000-000000000001';
 update public.candidates set email = 'qaleak2.cand@x.test', source = 'QA visible source' where id = 'e3000000-0000-4000-8000-000000000002';
 update public.creators set contact_phone = 'qaleak2-cr-phone', city = 'QA visible city' where id = 'e3000000-0000-4000-8000-000000000003';

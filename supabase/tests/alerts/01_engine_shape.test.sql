@@ -117,8 +117,8 @@ select is((select count(*)::int from alerts.rules() r where alerts.ladder_proble
              or jsonb_array_length(alerts.ladder(r.code)) = 0), 0,
           'every rule has a valid default ladder, its parameters filled in');
 select is(alerts.ladder('task_overdue'),
-          '[{"to": ["manager"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}]'::jsonb,
-          'task_overdue: the manager after tl_after_days, the Business Head and the Founder after top_after_days');
+          '[{"to": ["team_lead"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}]'::jsonb,
+          'task_overdue: the Team Lead (round 3, QA note 6) after tl_after_days, the Business Head and the Founder after top_after_days');
 select is(alerts.ladder('decision_overdue'),
           '[{"to": ["founder"], "level": 3, "owner_role": "business_head", "after_hours": 24}]'::jsonb,
           'decision_overdue: the Founder when the Business Head decides');
@@ -155,8 +155,8 @@ select is((select array[p.prosecdef::text, p.provolatile::text, array_to_string(
           array['true', 's', 'search_path=public, pg_temp', 'true', 'false'],
           'can_see_alert_reached: definer, stable, search_path set; signed-in users, never anon');
 select is((select qual from pg_policies where schemaname = 'public' and tablename = 'alerts' and policyname = 'alerts_select'),
-          '(( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for) OR ( SELECT can_see_record(alerts.record_type, alerts.record_id) AS can_see_record) OR ( SELECT can_see_alert_reached(alerts.rule_code, alerts.owner_id, alerts.department_id, alerts.escalation_level) AS can_see_alert_reached))',
-          'alerts_select: the owner''s line and top, the record''s readers, and the people its escalation reached');
+          '(( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for) OR ( SELECT can_see_record(alerts.record_type, alerts.record_id) AS can_see_record) OR ((escalation_level > 0) AND ( SELECT can_see_alert_reached(alerts.rule_code, COALESCE(alerts.rule_owner_id, alerts.owner_id), alerts.department_id, alerts.escalation_level) AS can_see_alert_reached)))',
+          'alerts_select: the owner''s line and top, the record''s readers, and (above level 0, round 3 L-4) the people its escalation reached for the rule''s owner (M-1)');
 select is((select qual || ' / ' || with_check from pg_policies where schemaname = 'public' and tablename = 'alerts' and policyname = 'alerts_update'),
           '( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for) / ( SELECT can_see_alert_for(alerts.owner_id, alerts.rule_code) AS can_see_alert_for)',
           'alerts_update: unchanged; acting stays with the owner''s line and top');
@@ -169,7 +169,7 @@ select is((select array_agg(column_name::text order by column_name) from informa
 -- ---------------------------------------------------------------- triggers
 select is((select string_agg(tgname, ', ' order by tgname) from pg_trigger
            where tgrelid = 'public.alerts'::regclass and not tgisinternal),
-          '_stamp_actor, alerts_20_guard, alerts_30_after_update, audit_row_change, audit_truncate', 'alerts: the triggers');
+          '_stamp_actor, alerts_20_guard, alerts_25_handover, alerts_30_after_update, audit_row_change, audit_truncate', 'alerts: the triggers');
 select is((select string_agg(tgname, ', ' order by tgname) from pg_trigger
            where tgrelid = 'public.alert_rules'::regclass and not tgisinternal and tgtype & 2 = 2),
           'guard_alert_rules, values_check', 'alert_rules: P1-T04''s guard, then the values check (BEFORE triggers fire in name order)');

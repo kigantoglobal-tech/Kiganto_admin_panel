@@ -351,14 +351,14 @@ isOneToOne: false
                   ]
                 },"alerts": {
                   Row: {
-                    "ack_note": string | null,"acknowledged_at": string | null,"acknowledged_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"dedupe_key": string,"department_id": string | null,"detail": string,"escalated_at": string | null,"escalation_level": number | null,"first_seen_at": string,"id": string,"last_seen_at": string,"link_path": string,"link_query": string | null,"owner_id": string,"record_id": string | null,"record_type": string,"resolution_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"rule_code": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until": string | null,"state": Database["public"]['Enums']["alert_state"],"task_id": string | null,"title": string,"updated_at": string,"updated_by": string | null
+                    "ack_note": string | null,"acknowledged_at": string | null,"acknowledged_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"dedupe_key": string,"department_id": string | null,"detail": string,"escalated_at": string | null,"escalation_level": number | null,"first_seen_at": string,"id": string,"last_seen_at": string,"link_path": string,"link_query": string | null,"owner_id": string,"record_id": string | null,"record_type": string,"resolution_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"rule_code": string,"rule_owner_id": string | null,"severity": Database["public"]['Enums']["severity"],"snooze_seconds": number,"snoozed_until": string | null,"state": Database["public"]['Enums']["alert_state"],"task_id": string | null,"title": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key": string,"department_id"?: string | null,"detail": string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path": string,"link_query"?: string | null,"owner_id": string,"record_id"?: string | null,"record_type": string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key": string,"department_id"?: string | null,"detail": string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path": string,"link_query"?: string | null,"owner_id": string,"record_id"?: string | null,"record_type": string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code": string,"rule_owner_id"?: string | null,"severity": Database["public"]['Enums']["severity"],"snooze_seconds"?: number,"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key"?: string,"department_id"?: string | null,"detail"?: string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path"?: string,"link_query"?: string | null,"owner_id"?: string,"record_id"?: string | null,"record_type"?: string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code"?: string,"severity"?: Database["public"]['Enums']["severity"],"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key"?: string,"department_id"?: string | null,"detail"?: string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path"?: string,"link_query"?: string | null,"owner_id"?: string,"record_id"?: string | null,"record_type"?: string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code"?: string,"rule_owner_id"?: string | null,"severity"?: Database["public"]['Enums']["severity"],"snooze_seconds"?: number,"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -403,6 +403,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "alert_rules"
       referencedColumns: ["code"]
+    },{
+      foreignKeyName: "alerts_rule_owner_id_fkey"
+      columns: ["rule_owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "alerts_task_id_fkey"
       columns: ["task_id"]
@@ -4914,7 +4920,9 @@ isOneToOne: false
 "resolved_at": string | null,
 "resolved_by": string | null,
 "rule_code": string,
+"rule_owner_id": string | null,
 "severity": Database["public"]['Enums']["severity"],
+"snooze_seconds": number,
 "snoozed_until": string | null,
 "state": Database["public"]['Enums']["alert_state"],
 "task_id": string | null,

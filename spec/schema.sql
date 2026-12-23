@@ -3513,6 +3513,7 @@ create table public.alerts (
   brand_id uuid,
   department_id uuid,
   owner_id uuid not null,
+  rule_owner_id uuid,
   severity public.severity not null,
   title text not null,
   detail text not null,
@@ -3525,6 +3526,7 @@ create table public.alerts (
   acknowledged_at timestamptz,
   ack_note text,
   snoozed_until timestamptz,
+  snooze_seconds int default 0 not null,
   escalation_level int default 0,
   escalated_at timestamptz,
   resolved_at timestamptz,
@@ -3546,6 +3548,7 @@ comment on column public.alerts.record_id is 'Record id [filled by: sys]';
 comment on column public.alerts.brand_id is 'For visibility [filled by: sys]';
 comment on column public.alerts.department_id is 'For visibility [filled by: sys]';
 comment on column public.alerts.owner_id is 'First responsible person [filled by: sys]';
+comment on column public.alerts.rule_owner_id is 'The owner the rule names; escalation targets follow it even after a hand-over [filled by: sys]';
 comment on column public.alerts.severity is 'Current severity [filled by: sys]';
 comment on column public.alerts.title is 'e.g. Urban Threads [filled by: sys]';
 comment on column public.alerts.detail is 'e.g. Over daily cap: 1.09L spent of 1L [filled by: sys]';
@@ -3554,10 +3557,11 @@ comment on column public.alerts.link_query is 'Opens the record panel [filled by
 comment on column public.alerts.state is 'Lifecycle [filled by: sys, emp]';
 comment on column public.alerts.first_seen_at is 'Raised [filled by: sys]';
 comment on column public.alerts.last_seen_at is 'Still true at [filled by: sys]';
-comment on column public.alerts.acknowledged_by is 'I''m on it [filled by: emp]';
-comment on column public.alerts.acknowledged_at is 'When [filled by: sys]';
+comment on column public.alerts.acknowledged_by is 'I''m on it (set by the database from the caller) [filled by: sys]';
+comment on column public.alerts.acknowledged_at is 'First I''m on it of the episode (the 24 hours run from it) [filled by: sys]';
 comment on column public.alerts.ack_note is 'What they are doing [filled by: emp]';
 comment on column public.alerts.snoozed_until is 'Snooze (high and critical: max 24 hours) [filled by: emp]';
+comment on column public.alerts.snooze_seconds is 'Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise) [filled by: sys]';
 comment on column public.alerts.escalation_level is '0 owner, 1 manager, 2 head, 3 Business Head and Founder [filled by: sys]';
 comment on column public.alerts.escalated_at is 'Last escalation [filled by: sys]';
 comment on column public.alerts.resolved_at is 'Cleared [filled by: sys]';
@@ -4222,6 +4226,7 @@ alter table public.alerts add foreign key (rule_code) references public.alert_ru
 alter table public.alerts add foreign key (brand_id) references public.brands(id);
 alter table public.alerts add foreign key (department_id) references public.departments(id);
 alter table public.alerts add foreign key (owner_id) references public.people(id);
+alter table public.alerts add foreign key (rule_owner_id) references public.people(id);
 alter table public.alerts add foreign key (acknowledged_by) references public.people(id);
 alter table public.alerts add foreign key (resolved_by) references public.people(id);
 alter table public.alerts add foreign key (task_id) references public.tasks(id);
@@ -4476,6 +4481,7 @@ create index on public.alerts (rule_code);
 create index on public.alerts (brand_id);
 create index on public.alerts (department_id);
 create index on public.alerts (owner_id);
+create index on public.alerts (rule_owner_id);
 create index on public.alerts (acknowledged_by);
 create index on public.alerts (resolved_by);
 create index on public.alerts (task_id);

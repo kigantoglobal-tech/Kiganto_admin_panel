@@ -428,3 +428,358 @@ Result: PASS
 - **Not re-run after the merge:** the pins of lock period 1 (they passed before the merge) and the files the merge brought in (rls/90_perf, 25_workflow_integrity, threads/11_qa_r2 and others). CI runs them in the full suite.
 - **Web was not checked in round 2:** this worktree has no web/node_modules. The type change only adds one function entry.
 - **Cleanup:** no scratch container was used in round 2, and I hold no lock.
+
+## Round 3
+
+Builder: backend-engineer. Worktree `admin_panel-p1-t13`, branch p1-t13, from head 8809a70. Nothing committed. The three
+migrations are not merged, so they were edited in place and keep their versions (20261223140000, 20261223140100,
+20261223140200). All database results below come from my private kdb database `kdb-be13`, not the shared stack;
+the shared stack was used only for `supabase gen types` (see Gate output).
+
+### What changed
+
+| # | Decision | Where | Tests |
+|---|---|---|---|
+| 1 | **D1, snooze cap per episode.** New column `alerts.snooze_seconds` (spec.py, `int req def:0 @sys`): the snooze time granted in this episode, the current snooze counted to its end. A renewal gives back what is left of the current snooze and may not end later than the rest of the cap allows (24 h high and critical, 7 days otherwise). A snooze after one ran out has only the rest. Waking early, "I'm on it" or resolving gives back the unused part. A new episode starts at 0. | 10 §0 (column), §A guard | 08_round3 #1 to #18: renewal refused past the rest (with "4 h 0 min left"), the cap reached exactly (accepted), +1 s refused, a plain update refused, a snooze after expiry refused for the owner and the Founder, give-back on wake and on "I'm on it", the medium 7-day rest |
+| 2 | **"I'm on it" clock.** Runs from `acknowledged_at`; a note does not reset it; only a new ack (after the alert is open again) does. docs/03 §5: the state diagram line and a new bullet. | 10 §B `alerts.run` step 5 | 08 #19 to #24 (acknowledged 23 h ago plus a note 1 h ago: open at exactly 24 h after the ack, not one second before; a new ack restarts the clock) |
+| 3 | **M-1.** New column `alerts.rule_owner_id` (spec.py, `uuid fk:people @sys`): the owner the rule names, set on every run from the hit. The ladder's targets, its calendar (`step_due`) and `owner_role` use `coalesce(rule_owner_id, owner_id)`; so do `alerts_select`'s reached branch and `can_see_thread_record`. The current (hand-picked) owner is never a target. | 10 §0, §B, §C | 08 #32 to #35: the probe's scenario (task_review_waiting, reviewer TL 09 hands to report 10): level 1 still reaches 09's manager Chitra ("Level 1, owner Jai T., for: Chitra T.; told 1 of 1"), the control alert the same; owner 10, rule owner 09 |
+| 4 | **M-2.** At level 1 or more a snooze is allowed only from `is_top()` or someone `can_see_alert_reached` names, and never from the current owner or anyone with a `handed_over` event on the alert (the top included when they are the owner or the hander). This is checked before the cap. | 10 §A guard | 08 #36 to #39 (hander 09 and owner 10 refused, reached 03 and the BH allowed); QA #520 (below) |
+| 5 | **L-1.** `alerts.record_is_restricted(type, id)`: person, people_private, people_costs, performance_reviews, leave_requests, hr_requests (both spellings), and a remark (`thread`) on one of them. For those, `can_see_thread_record('alert')` leaves out the reached branch. | 10 §0, §C | 08 #43 to #47 (capacity_overload on person 12: OH reached, sees the row, not the remarks; the owner reads them; an unrestricted record's reached person reads them) |
+| 6 | **L-2 (and I-7).** New definer trigger `alerts_25_handover` (`alerts.check_handover`, BEFORE UPDATE OF owner_id, API callers only, after the guard): the new owner must have access and a login, and `threads.person_sees(new owner, record)` must be true. Outside the caller's reach it says nothing and lets the policy refuse (42501), so it is no oracle about that person. `can_see_thread_record` now also answers for the record types an alert lives on that are not remark records (blocker, handoff, decision, access_request: the content check; department: everyone reads departments), so person_sees can answer for them. | 10 §A, §C | 08 #28 to #31 (Talent refused for a social media task, no login refused, out of reach still 42501, the unit head accepted); 06 hand-over (below) |
+| 7 | **L-4.** `alerts_select`'s third branch is `escalation_level > 0 and (select can_see_alert_reached(...))`. | 10 §C | 01 #20 pin; 08 #48 |
+| 8 | **L-3, L-5: accepted, no change.** L-3: "ladder edits rare; P1-T17 or later". L-5: "per-group cap in P1-T12 covers bursts; grouping per recipient and rule later". | none | none |
+| 9 | **Info.** `alert_badges_for` uses a strict uuid regex and skips malformed ids (also QA Low 2). `check (escalation_level between 0 and 3)` (`alerts_escalation_level_check`). `audit.ignored_columns()` left alone. | 08 §G; 10 §0 | 08 #27, #49, #50 |
+| 10 | **QA Lows.** The escalation event names why each person was not told: "has no login yet", "sees the alert but is not notified, as its record is restricted", or "cannot see this alert" (worked out from the notifications the call inserted). `alert_act('wake')` on an open alert raises 22023 "This alert is already open" (after the update, so only someone who may act learns it; the no-op is rolled back). task_overdue level 1 is `team_lead`; the `team_lead` target now falls back to the owner's manager when the department has no lead (for every rule that names it). | 10 §B; 08 `alert_act`, `alerts.targets`; 09 registry | 08 #25, #26 (wake), #40, #41 (event text), #42 (team_lead fallback); QA probes below |
+| 11 | **QA note 4.** remark_overdue `link_path` is `/inbox` with `link_query` `thread=<thread id>`, never the record's page. | 09 | 05 #19, 08 #51 |
+| 12 | **D-3 (P1-T04b QA, added by the coordinator).** Who acknowledged or resolved an alert, and when, is the database's: the guard stamps `acknowledged_by`/`acknowledged_at` (on "I'm on it") and `resolved_by`/`resolved_at` (on a manual resolve) from `public.current_person_id()` and `now()`, and now refuses any hand-typed change to those four columns with 42501 "Who acknowledged or resolved an alert, and when, is recorded by the database", whatever a column grant would allow. (On this branch the grants already left them out, and the generic changed-columns check refused them; D-3 came from 05c's alerts row, which listed `acknowledged_by` as editable because spec.py tagged it `@emp`.) spec.py: `acknowledged_by` is now `@sys`, so the generated role data sheet no longer lists it as editable. There is no `snoozed_by`: who snoozed is the `snoozed` event's actor, written by the after-update trigger (alert_events has no insert policy). The ids are people ids (`current_person_id()`), not `auth.uid()`, as the columns reference people. | 10 §A guard; spec.py | 08 #54 to #65 (numbers as of 3b): no column grant; a plain write refused by the grants; then, with the four columns granted inside the test (rolled back), an ack naming someone else, an ack with a typed time, a rewrite and a clear after the ack, a resolve naming someone else and one with a typed time are all refused; plain ack and resolve record the caller and now() |
+
+### Decisions and consequences for the coordinator
+
+1. **L-1 stops the notification too, not only the remarks.** `threads.notify` decides alert notifications with the same `can_see_thread_record('alert')`, so a person reached on a restricted record is no longer *told*; they still see the row (alerts_select) with its generic text. Today this affects capacity_overload's level 2 (the Operations Head): "told 0 of 1 (Dev T. sees the alert but is not notified, as its record is restricted)". daily_update_missing's level 1 (the manager) is in the owner's line, so it is still told. If the OH should be told, the options are a notify path for alert notifications that does not go through the remark check (a change to P1-T09's notify), or routing that step to someone in the line.
+2. **L-2 calls `threads.person_sees` with a person an API caller named.** P1-T09's rule says its claim switching is used only with people the migration computed; threads/01_shape's call-site pin lists only the public, private, threads, auth_hooks and work schemas, so `alerts.check_handover` does not show up there (and the pin passes). I kept it narrow: the reach check runs first, the person must already be in the caller's line (or the caller is top), and the answer is only "can they open this record".
+3. **M-2 is strict.** The top may not snooze an escalated alert they own or handed over (for example the BH as the decider of an escalated decision_overdue). Who may snooze is checked before the cap.
+4. **"Acknowledge" on an already acknowledged alert** is only a note change (the state does not change), so it does not reset the clock either; the clock is reset by "I'm on it" from open or snoozed.
+5. **L-4 measured** (below): the reached function is no longer called for level 0 rows (300 calls → 0), but the wall time on kdb did not move measurably: the cost is in P1-T04's two branches (can_see_alert_for, can_see_record).
+
+### Tests changed (decided behaviour only)
+
+- **QA probe file `qa_p1t13_probes.test.sql`** (plan unchanged, 199):
+  - line 443 (assertion 99), capacity_overload level 2: "told 1 of 1" → "told 0 of 1 (Dev T. sees the alert but is not notified, as its record is restricted)" (L-1).
+  - line 483 (assertion 107), waking an open alert: "ok open 0" → "22023: This alert is already open open 0" (QA Low).
+  - line 525 (assertion 126), the owner's manager snoozing H at level 3: '1' → '42501' (M-2: task_blocked's level 3 reaches the BH only; H has also used its 24 h, D1).
+  - line 612 (assertion 153), the default ladder in force: `"to": ["manager"]` → `"to": ["team_lead"]` (QA Low, task_overdue level 1).
+- **05_other_rules** (47): remark_overdue link (record page) → `/inbox` `thread=<id>`; capacity_overload event "told 1 of 1" → "told 0 of 1 (...)" and its told list loses `04 alert_escalated`.
+- **06_lifecycle** (51 → 52): the Founder's hand-over to Talent (who cannot read the social media task) is now refused (new assertion); the hand-over goes to the unit head 03 instead, so the owner kept is 03 and the history says "Handed to Chitra T.". The 8-day medium cap check is made by the manager (reached), because the owner now gets M-2's 42501 first.
+- **01_engine_shape** (27): the alerts_select text, the trigger list (`alerts_25_handover`), the task_overdue default ladder.
+- **New `alerts/08_round3.test.sql` (63 assertions in round 3, 65 after 3b; D-3 is #54 to #65).**
+- **schema/00_spec_columns** regenerated by spec.py (2477 → 2480).
+
+### Outside my write paths
+
+- `spec/spec.py` (the two columns; `acknowledged_by` tag `@emp` → `@sys` for D-3) and what `python spec/spec.py` regenerates: `spec/schema.json`, `spec/schema.sql`, `docs/05-data-model.generated.md`, `docs/06-role-data-sheets-and-kpis.generated.md`, `supabase/tests/schema/00_spec_columns.test.sql`.
+- `docs/03-remarks-alerts-notifications.md` §5 (the coordinator allowed it): the "I'm on it" clock and the snooze cap per episode.
+- `public.can_see_thread_record` (P1-T09) again: the 'alert' branch and the five alert record types (decision 2 above).
+- `web/src/types/database.ts`: regenerated (two alerts columns).
+
+### Gate output (kdb-be13, rebuilt from the worktree, then the files run)
+
+Files run: every file in `supabase/tests/alerts/` (01_engine_shape, 02_task_rules, 03_audit_ignore, 04_update_rules, 05_other_rules, 06_lifecycle, 07_rule_values, 08_round3, 90_no_hidden_text, qa_p1t13_probes), threads/01_shape, 02_visibility, 04_notify, rls/01_grants, 02_policy_shape, 03_policy_shape_t04, 24_security_r2, schema/00_spec_columns. Final run (after the D-3 change, on a fresh kdb build), verbatim:
+
+```
+kdb kdb-be13 ready: 34 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t13
+ok alerts/01_engine_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok alerts/02_task_rules.test.sql plan=35 ok=35 not_ok=0 errors=0
+ok alerts/03_audit_ignore.test.sql plan=13 ok=13 not_ok=0 errors=0
+ok alerts/04_update_rules.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok alerts/05_other_rules.test.sql plan=47 ok=47 not_ok=0 errors=0
+ok alerts/06_lifecycle.test.sql plan=52 ok=52 not_ok=0 errors=0
+ok alerts/07_rule_values.test.sql plan=44 ok=44 not_ok=0 errors=0
+ok alerts/08_round3.test.sql plan=63 ok=63 not_ok=0 errors=0
+ok alerts/90_no_hidden_text.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok alerts/qa_p1t13_probes.test.sql plan=199 ok=199 not_ok=0 errors=0
+ok threads/01_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok threads/02_visibility.test.sql plan=26 ok=26 not_ok=0 errors=0
+ok threads/04_notify.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok rls/01_grants.test.sql plan=30 ok=30 not_ok=0 errors=0
+ok rls/02_policy_shape.test.sql plan=16 ok=16 not_ok=0 errors=0
+ok rls/03_policy_shape_t04.test.sql plan=42 ok=42 not_ok=0 errors=0
+ok rls/24_security_r2.test.sql plan=115 ok=115 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2480 ok=2480 not_ok=0 errors=0
+kdb summary: files=18 tests=3288 failed_files=0
+```
+
+An earlier run on the same build found 4 failures, all fixed before the final run above: 01 #20 (the alerts_select pin) and #24 (the trigger list) were pins to update; 06 #22 (the owner's 8-day snooze now gets M-2's 42501 first, so the cap is shown by the manager); 08 #29 (`person_has_access` is true for a person with no login, so the hand-over check also requires `auth_user_id is not null`).
+
+### L-4 measurement (kdb-be13)
+
+The probe: 3,000 resolved blocker_unowned alerts owned by TL 09 (social media), which employee 06 cannot see; `select count(*) from public.alerts` as 06 (and as OH 04). Wall times on kdb are noisy (the same query varies by up to 70% between runs), so I also ran an A/B on one database and a call count.
+
+Before (head 8809a70, round 2 policy):
+```
+ level 2, employee 06: 0 rows in 53846 ms
+ level 2, employee 06: 0 rows in 49113 ms
+ level 2, employee 06: 0 rows in 39723 ms
+ level 2, OH 04 (reached): 3000 rows in 52307 ms
+ level 0, employee 06: 0 rows in 24506 ms
+ level 0, employee 06: 0 rows in 28783 ms
+ level 0, employee 06: 0 rows in 27836 ms
+ (level 0, OH 04: not printed, the psql call hit its 300 s timeout)
+```
+After (round 3 build, same probe):
+```
+ level 2, employee 06: 0 rows in 54646 ms
+ level 2, employee 06: 0 rows in 42641 ms
+ level 2, employee 06: 0 rows in 72213 ms
+ level 2, OH 04 (reached): 3000 rows in 91380 ms
+ level 0, employee 06: 0 rows in 49772 ms
+ level 0, employee 06: 0 rows in 42314 ms
+ level 0, employee 06: 0 rows in 45441 ms
+ level 0, OH 04: 0 rows in 43539 ms
+```
+A/B, one database and one load, the two policies swapped in turn (`alter policy` inside the probe's transaction):
+```
+ level 0 OLD (round 2): 0 rows in 24777 ms
+ level 0 NEW (round 3): 0 rows in 24301 ms
+ level 0 OLD (round 2): 0 rows in 35056 ms
+ level 0 NEW (round 3): 0 rows in 28234 ms
+ level 2 OLD (round 2): 0 rows in 64604 ms
+ level 2 NEW (round 3): 0 rows in 71061 ms
+```
+Call count, 300 invisible level-0 alerts (`pg_stat_xact_user_functions`, track_functions = all):
+```
+ round 3 policy, level 0: 0 rows seen, can_see_alert_reached called 0 times
+ round 2 policy, level 0: 0 rows seen, can_see_alert_reached called 300 times
+```
+Reading: the short circuit works (no reached-branch call for a level-0 row), but on kdb the wall time is dominated by the other two branches (`can_see_alert_for`, `can_see_record`, P1-T04's), about 8 ms a row either way; the L-4 change does not move it measurably. Making the hidden-alerts case fast is P1-T04's helpers, not this policy.
+
+### Types, typecheck, spec
+
+- `web/src/types/database.ts` regenerated under the shared lock (held 15:41:24 to 15:43:54Z: `supabase db reset` from this worktree, exit 0, then `supabase gen types typescript --local`, exit 0, released). The diff is only `alerts.rule_owner_id` and `alerts.snooze_seconds` (Row, Insert, Update, the new foreign key, and the row type `alert_act` returns).
+- Web typecheck in a scratch copy (`git archive HEAD web` + `pnpm install --offline --frozen-lockfile`, the new database.ts copied in): `next typegen && tsc --noEmit`, exit 0.
+- `python spec/spec.py`: "ok: 113 tables, 1563 columns, 73 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2480 schema tests"; the md5 of `git diff` was the same before and after the run (no diff left).
+- kdb-be13 taken down (`removed kdb-be13`).
+
+### git status --short
+
+```
+ M docs/03-remarks-alerts-notifications.md
+ M docs/05-data-model.generated.md
+ M docs/06-role-data-sheets-and-kpis.generated.md
+ M orchestration/reports/P1-T13-build.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/migrations/20261223140000_08_alerts_engine.sql
+ M supabase/migrations/20261223140100_09_alert_rules_work.sql
+ M supabase/migrations/20261223140200_10_alerts_round2.sql
+ M supabase/tests/alerts/01_engine_shape.test.sql
+ M supabase/tests/alerts/05_other_rules.test.sql
+ M supabase/tests/alerts/06_lifecycle.test.sql
+ M supabase/tests/alerts/qa_p1t13_probes.test.sql
+ M supabase/tests/schema/00_spec_columns.test.sql
+ M web/src/types/database.ts
+?? supabase/tests/alerts/08_round3.test.sql
+```
+
+### Round 3b
+
+Coordinator decision 1 on L-1: people the ladder reached are told, generically, even when the alert's record is restricted. Decisions 2 and 3 accepted as they were.
+
+**What changed** (migration 10, edited in place, version kept):
+- `public.can_see_thread_record` (P1-T09) answers a new pseudo type `'alert_row'`: may the person see the alert row itself, by alerts_select's three branches (owner's line and top, the record's readers, the people the escalation reached). It is not a remark type: no remark can carry it (`threads.record_types()` is checked when a remark is written). The `'alert'` remark branch is unchanged, so reached people still cannot read the remarks on a restricted alert.
+- `threads.notify` (P1-T09) is redefined with P1-T09's text and one change: an alert notification (`p_alert_id` given, no thread) is checked against `'alert_row'` instead of the remark check. Thread and remark notifications (`p_thread_id`, or a record) keep the remark check. The claim switching is still only in `threads.person_sees`, which is not touched. threads/01_shape's function count and person_sees caller pins still pass.
+- `alerts.tell` (08) is redefined in 10, because it needs `alerts.record_is_restricted`. An `alert_escalated` notification on a restricted record carries the alert's own (generic) title and detail, no record (`record_type`/`record_id` null), and the link `/inbox` with `alert=<id>`. Every other alert notification is as before.
+- The escalation event no longer has the "sees the alert but is not notified" reason. What remains: "has no login yet" and "cannot see this alert".
+- docs/03 §6 Fan-out, step 2: an alert notification goes to whoever can see the alert; on a restricted record the reached people get the generic text and `/inbox?alert=<id>`.
+
+**Tests changed back or added:**
+- QA probe line 443: back to its original "Level 2, owner Kavya T., for: Dev T.; told 1 of 1" ("the Operations Head told").
+- 05_other_rules capacity_overload: back to "told 1 of 1", and the told list back to `04 alert_escalated escalated high, 09 alert_raised owner low`.
+- 08_round3 (63 → 65):
+  - #43 is now "told 1 of 1".
+  - New #44: the OH's notification is `/inbox alert=<id>`, with no record, and the alert's own title and detail.
+  - New #48: `threads.notify` for a remark on that alert (record 'alert', the remark check) still tells the OH nobody (0).
+  - Because of the two new assertions, the 08 numbers in the Round 3 table from #44 on are one higher, and from #47 on two higher. For example, L-4 is now #50, I-5 #51 and #52, QA note 4 #53, and D-3 #54 to #65.
+
+**Gates** (fresh kdb-be13 build, 34 migrations, then the same 18 files as above), verbatim:
+```
+ok alerts/01_engine_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok alerts/02_task_rules.test.sql plan=35 ok=35 not_ok=0 errors=0
+ok alerts/03_audit_ignore.test.sql plan=13 ok=13 not_ok=0 errors=0
+ok alerts/04_update_rules.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok alerts/05_other_rules.test.sql plan=47 ok=47 not_ok=0 errors=0
+ok alerts/06_lifecycle.test.sql plan=52 ok=52 not_ok=0 errors=0
+ok alerts/07_rule_values.test.sql plan=44 ok=44 not_ok=0 errors=0
+ok alerts/08_round3.test.sql plan=65 ok=65 not_ok=0 errors=0
+ok alerts/90_no_hidden_text.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok alerts/qa_p1t13_probes.test.sql plan=199 ok=199 not_ok=0 errors=0
+ok threads/01_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok threads/02_visibility.test.sql plan=26 ok=26 not_ok=0 errors=0
+ok threads/04_notify.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok rls/01_grants.test.sql plan=30 ok=30 not_ok=0 errors=0
+ok rls/02_policy_shape.test.sql plan=16 ok=16 not_ok=0 errors=0
+ok rls/03_policy_shape_t04.test.sql plan=42 ok=42 not_ok=0 errors=0
+ok rls/24_security_r2.test.sql plan=115 ok=115 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2480 ok=2480 not_ok=0 errors=0
+kdb summary: files=18 tests=3290 failed_files=0
+```
+
+The first attempt at this run is not counted. Two builds of kdb-be13 raced, because a stray background start of mine overlapped the real one, and every file failed before any test ran (`MIGRATION FAIL 00_core_schema: duplicate key ... pg_extension_name_index`). I took kdb down and rebuilt it ("ready: 34 migrations") before the run above.
+
+- `python spec/spec.py`: the same "ok: ..." line as before, and the md5 of `git diff` is unchanged by the run (no diff).
+- Types: no table or function signature changed in 3b, so `database.ts` was not regenerated, and the round 3 types and typecheck still stand.
+- kdb-be13 is down.
+
+`git status --short`:
+```
+ M docs/03-remarks-alerts-notifications.md
+ M docs/05-data-model.generated.md
+ M docs/06-role-data-sheets-and-kpis.generated.md
+ M orchestration/reports/P1-T13-build.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/migrations/20261223140000_08_alerts_engine.sql
+ M supabase/migrations/20261223140100_09_alert_rules_work.sql
+ M supabase/migrations/20261223140200_10_alerts_round2.sql
+ M supabase/tests/alerts/01_engine_shape.test.sql
+ M supabase/tests/alerts/05_other_rules.test.sql
+ M supabase/tests/alerts/06_lifecycle.test.sql
+ M supabase/tests/alerts/qa_p1t13_probes.test.sql
+ M supabase/tests/schema/00_spec_columns.test.sql
+ M web/src/types/database.ts
+?? supabase/tests/alerts/08_round3.test.sql
+```
+
+### Round 3c
+
+CI on fbf177a failed in `rls/22_collab` test 32, "R2: handing AL1 to someone outside one's line: only top": have founder 22023, bh 22023; want 1 and 1. My round 3 gates did not include rls/22, so I missed it.
+
+**Why:** the test hands AL1 (task_overdue on task 1, KG-1001, a social media task, owner the Employee) to Talent (person 12). Talent has a login in that test (`auth_user_id = id`) and has access, but cannot read task 1. So `threads.person_sees(Talent, 'task', task 1)` is false, and L-2's hand-over check refuses it with 22023, as decided. The trigger is right, so the test changes. No migration changed in 3c.
+
+**Test change** (`supabase/tests/rls/22_collab.test.sql`, plan 52 → 53; outside my own paths, as the coordinator asked):
+- Test 32 now hands AL1 to the Account Manager (08). The AM is outside the owner's line (the AM reports to the Head of Sales) but reads task 1 and has a login, so the hand-over check passes. The expected result is unchanged: `1 1 42501 0 0 0 0 0 42501 42501 0 0 0 0` (only the top may hand outside the line).
+- New test 33 hands AL1 to Talent again: `22023 22023 42501 0 0 0 0 0 42501 42501 0 0 0 0`. Nobody can do it. The top gets the hand-over check's 22023. The owner's line (DMH, TL, Employee) is refused first by the policy with 42501, because Talent is outside their reach and the check says nothing about a person the caller cannot reach (the round 3 L-2 design). Everyone else cannot act on AL1, so 0 rows. "22023 for everyone" holds only for those who could otherwise hand the alert over at all, that is, the top.
+
+**Gate:** a fresh kdb-be13 build ("kdb kdb-be13 ready: 34 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t13"), then `kdb.sh all be13 <worktree>` (every test file, the same set CI runs). Every line that is not `ok`, then the summary:
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+kdb summary: files=58 tests=5148 failed_files=1
+```
+
+rls/22_collab in that run: `ok rls/22_collab.test.sql plan=53 ok=53 not_ok=0 errors=0`.
+
+The one failure, `auth/session_check` #10 (the refresh tokens after sign-out), is the known kdb stand-in gap that kdb.sh itself lists ("stand-in gaps: auth/session_check #10"). It does not touch this task. Every other file passed: all 23 rls files (rls/90_perf included), alerts/*, threads/*, schema/00_spec_columns and the rest.
+
+kdb-be13 is down. Nothing committed.
+
+`git status --short`:
+```
+ M orchestration/reports/P1-T13-build.md
+ M orchestration/reports/P1-T13-qa.md
+ M supabase/tests/rls/22_collab.test.sql
+```
+
+### Round 3c/3d
+
+Round 3c (the 22_collab fix) is above, unchanged. Round 3d adds the security reviewer's D2 and one Low, in the same uncommitted change. The branch is not merged, so migration 10 (20261223140200) was edited in place again and keeps its version.
+
+**D2 (a): the 24 hours of "I'm on it" are per episode.** I picked **keep the first `acknowledged_at` of the episode**, not counting the ack-hold time like snooze_seconds. One timestamp already answers the question, the engine's check (`coalesce(acknowledged_at, first_seen_at) <= p_now - 24 h`) stays as it is, and no column is added.
+- **Guard:** on "I'm on it", `acknowledged_at := coalesce(old.acknowledged_at, now())` and `acknowledged_by := caller`. So `acknowledged_by` is the latest person who said it, and `acknowledged_at` is when the window opened. A hand-typed value is still refused (D-3).
+- **Episode boundaries:** nothing clears `acknowledged_at` within an episode (wake, the engine's reopen and snooze all leave it). A new episode is a new alert row, so it starts with null.
+- **Consequence:** once the first window has run out, a later "I'm on it" in the same episode, by anyone, holds the ladder for nothing.
+- **Docs and spec:** docs/03 §5 (the state line and the bullet) now say so. The spec comment for `acknowledged_at` is now "First I'm on it of the episode (the 24 hours run from it)", and spec.py was re-run.
+- **One leftover:** the database's column comment, from P1-T02's 00_core_schema, still reads "When". I did not add a `comment on column`; the schema tests do not check comments.
+
+**D2 (b): once escalated, "I'm on it" follows M-2.** The guard now works out one `v_may_decide` value. It is true at level 0. At level 1 or more it is true only for the top or someone the ladder reached, and never for the current owner or anyone with a `handed_over` event. Both snooze and the move to acknowledged use it. The new refusal is 42501 "This alert was escalated, so the person it was escalated to (or above) says who is on it". The snooze message is unchanged. Note edits on an alert that is already acknowledged are not a state change, so this check does not apply to them.
+
+**Low: the severity rises during a snooze.** In `alerts.run`, when a snoozed alert goes from low or medium to high or critical and has been granted more than 24 hours in the episode:
+- `snoozed_until` moves back by the excess and `snooze_seconds` becomes 86400.
+- A `snoozed` event with no actor records it: "Now high: the snooze is cut to the 24 hours in all that high alerts allow".
+- If nothing is left, step 5 of the same run reopens the alert ("Snooze ended and it is still true.").
+
+**The reviewer's probe** `scratchpad/t13r2/ack_bypass.sql`, rolled back, before and after. Before is a kdb build of HEAD fbf177a (`git archive HEAD supabase`, `kdb-be13h`, 34 migrations); after is the worktree:
+```
+BEFORE (fbf177a)                                   AFTER (round 3d)
+ ack1 ok                                            ack1 ok
+ ack2 ok                                            ack2 ok
+ wake2 ok                                           wake2 ok
+ reack2 ok                                          reack2 ok
+ level3before 1                                     level3before 1
+ ack3 ok                                            ack3 42501: This alert was escalated, so the person it was escalated to (or above) says who is on it
+ snooze3 42501: ... decides on a snooze             snooze3 42501: ... decides on a snooze
+ after 1 open L3                                    after 1 open L3
+ after 2 acknowledged L0                            after 2 open L3
+ after 3 acknowledged L1                            after 3 open L3
+ wake2b ok                                          wake2b 22023: This alert is already open
+ reack2b ok                                         reack2b 42501: This alert was escalated, so the person it was escalated to (or above) says who is on it
+ wake3b ok                                          wake3b 22023: This alert is already open
+ reack3b ok                                         reack3b 42501: This alert was escalated, so the person it was escalated to (or above) says who is on it
+ after2 1 open L3                                   after2 1 open L3
+ after2 2 acknowledged L0                           after2 2 open L3
+ after2 3 acknowledged L1                           after2 3 open L3
+ events 2 raised,acknowledged(10),reopened(10),     events 2 raised,acknowledged(10),reopened(10),acknowledged(10),reopened,escalated
+   acknowledged(10),acknowledged(10),reopened(10)
+ events 3 raised,escalated,reopened(10),            events 3 raised,escalated,escalated
+   acknowledged(10),acknowledged(10)
+```
+Before the fix, alerts 2 and 3 were held at L0 and L1 for good. After it, all three escalate to L3, like the control.
+
+**Tests:**
+- **08_round3** (65 → 82):
+  - Round 3 #24 ("a new I'm on it restarts the clock") now expects `open`: a later ack does not restart the clock (D2 (a)).
+  - New D2 (b) checks on the M-1/M-2 alerts:
+    - The owner, the hander and the owner of an alert nobody handed over are refused.
+    - The reached unit head 03 and the Founder are allowed.
+  - New D2 (a), the reviewer's scenario on KG-9409:
+    - The owner acks, and the ack is set back 23 h.
+    - Wake, ack, wake, ack: `ok ok ok ok`.
+    - `acknowledged_at` is still the first one, and the alert is still acknowledged.
+    - Still on hold 1 s before 24 h, open at 24 h.
+    - Another ack is allowed but holds nothing (open one second later).
+  - New Low checks on KG-9407 and KG-9408:
+    - A 2-day snooze cut to `high snoozed 86400` ending now() + 1 day, with the history note.
+    - The other alert, still medium, keeps its 5 days.
+    - Three days on, that one is cut with nothing left: `high open 86400`.
+- **03_audit_ignore** #10: the alert is at level 1 when acknowledged, so the Team Lead (reached) acknowledges it, not the owner. The audit counts it checks are unchanged. This is a decided-behaviour change (D2 (b)).
+- **22_collab** (3c): unchanged since 3c.
+
+**Gate:** a fresh kdb-be13 build, then `kdb.sh all be13 <worktree>`. Every line that is not `ok`, then the summary:
+```
+kdb kdb-be13 ready: 34 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t13
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+kdb summary: files=58 tests=5165 failed_files=1
+```
+The only failure is the known kdb stand-in gap, `auth/session_check` #10. Every other file passed, including alerts/03_audit_ignore (13), alerts/08_round3 (82) and rls/22_collab (53).
+
+An earlier `all` run in 3d found one more file to update: alerts/03_audit_ignore #10, where the owner acknowledged an alert at level 1 (decided behaviour, changed as described above). After that fix I rebuilt kdb, and the run above is from the fresh build.
+
+- `python spec/spec.py` leaves no diff: the md5 of `git diff` was the same before and after the run.
+- There are no web or type changes in 3c/3d (no table or function signature changed), so the round 3 `database.ts` and typecheck stand.
+- No mutants were run in 3d (the speed rules allow at most 4; the new rules are covered by the tests above).
+- kdb-be13 and kdb-be13h are both down. Nothing committed.
+
+`git status --short`:
+```
+ M docs/03-remarks-alerts-notifications.md
+ M docs/05-data-model.generated.md
+ M orchestration/reports/P1-T13-build.md
+ M orchestration/reports/P1-T13-qa.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/migrations/20261223140200_10_alerts_round2.sql
+ M supabase/tests/alerts/03_audit_ignore.test.sql
+ M supabase/tests/alerts/08_round3.test.sql
+ M supabase/tests/rls/22_collab.test.sql
+```

@@ -42,8 +42,10 @@ create or replace function alerts.registry_work()
   returns table (code text, bucket text, first_also text[], ladder jsonb, cleared text)
   language sql immutable set search_path = public, pg_temp as $$
   values
+    -- Spec: level 1 the Team Lead (the department's lead; the owner's manager when the owner leads it or
+    -- there is no lead).
     ('task_overdue', '15m', '{}'::text[],
-     '[{"level": 1, "to": ["manager"], "after_hours": {"param": "tl_after_days", "times": 24}},
+     '[{"level": 1, "to": ["team_lead"], "after_hours": {"param": "tl_after_days", "times": 24}},
        {"level": 3, "to": ["business_head", "founder"], "after_hours": {"param": "top_after_days", "times": 24}}]'::jsonb,
      'Cleared: the task was approved, closed or cancelled, or its due date moved.'),
     -- Spec: "Business Head", no time given: after another `days` days.
@@ -298,7 +300,8 @@ $$;
 -- remark_overdue: a remark with an owner past due_at while open or reopened (spec; docs/03 §1 Overdue;
 -- notes never go overdue). Medium; high for an escalation. Record: the remark ('thread'), so the alert is
 -- read by the remark's readers and through the owner path. The text never repeats the remark's label or
--- message: a remark on a person record is HR's content.
+-- message: a remark on a person record is HR's content. The link is the generic /inbox?thread=<id>, not
+-- the record's page, so no record slug (a brand slug is the brand's name) reaches the alert (QA note 4).
 create or replace function alerts.rule_remark_overdue(p_now timestamptz default now()) returns setof alerts.hit
   language sql stable security definer set search_path = public, pg_temp as $$
   select ('remark_overdue:' || t.id)::text, 'thread'::text, t.id, t.assignee_id,
@@ -307,8 +310,7 @@ create or replace function alerts.rule_remark_overdue(p_now timestamptz default 
          'Remark not answered',
          initcap(left(threads.type_phrase(t.type), 1)) || substr(threads.type_phrase(t.type), 2) || ' for '
            || alerts.name_of(t.assignee_id) || ' was due ' || alerts.at_text(t.due_at) || '.',
-         coalesce((threads.record_facts(t.record_type, t.record_id, t.page_key, t.anchor)).o_link_path, '/inbox'),
-         'thread=' || t.id, t.brand_id, t.department_id
+         '/inbox'::text, 'thread=' || t.id, t.brand_id, t.department_id
   from public.threads t
   where t.type <> 'note' and t.assignee_id is not null and t.due_at < p_now and t.status in ('open', 'reopened');
 $$;

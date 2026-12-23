@@ -269,7 +269,7 @@ select is(pg_temp.matrix($q$ update public.alerts set ack_note = 'On it' where i
 select is(pg_temp.matrix($q$ update public.alerts set ack_note = 'Checking' where id = '22300000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 1'), 'alerts update (AL2): owner HR, top, the Portal Admin');
 select is(pg_temp.matrix($q$ update public.alerts set owner_id = 'a0000000-0000-4000-8000-000000000012' where id = '22300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('42501 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: handing AL1 to someone outside one''s line: nobody (owner_id is the alert engine''s since P1-T04b, the top included; people change only the state columns)');
+  pg_temp.want('1 1 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: handing AL1 to someone outside one''s line: the top only (P1-T04b round 3 dropped its alerts column rule; QA D-3 and the alert columns are P1-T13''s guard)');
 select is(pg_temp.matrix('select 1 from public.alert_events'),
   pg_temp.want('2 2 1 0 0 0 0 1 1 1 1 0 0 1'), 'alert_events: as the alert');
 select is(pg_temp.matrix($q$ insert into public.alert_events (alert_id, kind) values ('22300000-0000-4000-8000-000000000001', 'note') $q$),

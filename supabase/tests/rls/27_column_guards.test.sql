@@ -8,7 +8,7 @@
 --   3  performance reviews (completed_at, kpi_snapshot)
 --   4  brands, opportunities, proposals, contracts (P1-T03 H1, Finance, approvals through RPCs)
 --   5  departments, people (Team Lead fields, own avatar, manager, role RPCs)
---   6  requests (decided requests, setup approver), imports, settings.timezone, alerts
+--   6  requests (decided requests, setup approver), imports, settings.timezone (alerts: P1-T13, round 3)
 --   7  audit_log (P1-T09 I-2 row awareness; P1-T05b L2 insert columns; L1 extension pin)
 -- Fixtures are fictional, inserted as postgres in this rolled-back transaction.
 begin;
@@ -129,74 +129,113 @@ select is(
         where not tg.tgisinternal and tg.tgname like 'guard\_%' and c.relnamespace = 'public'::regnamespace
         order by 1),
   array['access_requests.guard_request_decisions -> guard_request_decisions 19',
+        'ad_accounts.guard_columns -> guard_columns 23',
+        'ad_campaigns.guard_columns -> guard_columns 23',
+        'ad_creatives.guard_columns -> guard_columns 23',
         'alert_rules.guard_alert_rules -> guard_alert_rules 19',
-        'alerts.guard_columns -> guard_columns 23',
         'brands.guard_account_manager -> guard_account_manager 23',
         'brands.guard_columns -> guard_columns 23',
+        'brands.guard_stamp_health -> guard_stamp_health 23',
         'budget_plans.guard_columns -> guard_columns 23',
         'business_units.guard_head_person_id -> guard_top_only_columns 23',
         'campaign_creators.guard_columns -> guard_columns 23',
         'candidates.guard_columns -> guard_columns 23',
+        'candidates.guard_stamp_stage -> guard_stamp_stage 23',
+        'competitor_snapshots.guard_columns -> guard_columns 23',
         'content_items.guard_columns -> guard_columns 23',
+        'content_items.guard_content_items -> guard_content_items 23',
         'contracts.guard_columns -> guard_columns 23',
+        'contracts.guard_contracts -> guard_contracts 23',
         'daily_updates.guard_daily_updates -> guard_daily_updates 23',
         'decisions.guard_columns -> guard_columns 23',
+        'decisions.guard_decisions -> guard_decisions 23',
         'departments.guard_columns -> guard_columns 23',
         'departments.guard_lead_person_id -> guard_top_only_columns 23',
         'handoffs.guard_handoffs -> guard_handoffs 19',
         'hr_requests.guard_request_decisions -> guard_request_decisions 19',
         'imports.guard_columns -> guard_columns 23',
         'imports.guard_imports -> guard_imports 23',
+        'invoices.guard_columns -> guard_columns 23',
         'leave_requests.guard_request_decisions -> guard_request_decisions 19',
+        'meeting_participants.guard_columns -> guard_columns 23',
         'meetings.guard_columns -> guard_columns 23',
+        'monthly_deliverables.guard_columns -> guard_columns 23',
         'opportunities.guard_account_manager -> guard_account_manager 23',
+        'payments.guard_columns -> guard_columns 23',
         'people.guard_people -> guard_people 23',
         'people.guard_people_self -> guard_people_self 19',
         'performance_reviews.guard_performance_reviews -> guard_performance_reviews 19',
         'proposals.guard_columns -> guard_columns 23',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer 7',
+        'proposals.guard_proposals -> guard_proposals 23',
+        'role_profiles.guard_columns -> guard_columns 23',
         'saved_views.guard_columns -> guard_columns 23',
+        'seo_keywords.guard_columns -> guard_columns 23',
         'services.guard_service_reach -> guard_top_only_columns 19',
         'settings.guard_settings -> guard_settings 23',
         'setup_requests.guard_columns -> guard_columns 23',
         'setup_requests.guard_request_decisions -> guard_request_decisions 19',
         'setup_requests.guard_setup_approver -> guard_setup_approver 7',
+        'social_accounts.guard_columns -> guard_columns 23',
         'tasks.guard_tasks -> guard_tasks 23'],
-  'the guard triggers (BEFORE ROW; 7 insert, 19 update, 23 insert or update): the list in the 05c header');
+  'the guard triggers (BEFORE ROW; 7 insert, 19 update, 23 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in)');
 select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),
-  array['alerts only * state,acknowledged_by,acknowledged_at,ack_note,snoozed_until,resolution_note',
+  array['ad_accounts frozen - name,currency,connection_status',
+        'ad_accounts system - last_synced_at,last_error',
+        'ad_campaigns only * planned_launch_on,priority',
+        'ad_creatives only * studio_item_id',
         'brands only account_manager slug,name,legal_name,status,health,health_reason,sector_id,industry,city,website,gstin,client_since,drive_folder_url,review_cadence_months,notes',
         'brands only finance legal_name,gstin',
+        'brands system - health_updated_at,next_review_on',
         'budget_plans roles digital_marketing_head,account_manager approved_by',
         'budget_plans unset digital_marketing_head,account_manager approved_by',
         'campaign_creators roles team_lead fee,disclosure_ok,approved',
         'campaign_creators unset team_lead fee,disclosure_ok,approved',
         'candidates only team_lead stage',
+        'candidates system - stage_at',
+        'competitor_snapshots frozen - captured_on,active_ads_meta,active_ads_google',
         'content_items roles account_manager client_approved_at',
         'content_items roles team_lead owner_id,designer_id,qc_passed_by,publish_correct',
-        'content_items system - reach,engagements',
+        'content_items system - reach,engagements,qc_passed_at',
         'content_items unset account_manager client_approved_at',
-        'content_items unset team_lead qc_passed_by',
+        'content_items unset team_lead designer_id,qc_passed_by',
         'contracts only finance number,gst_rate,payment_terms_days',
+        'contracts roles finance gst_rate,payment_terms_days',
         'contracts system - approved_by',
         'decisions frozen - owner_id',
-        'decisions roles founder,business_head status,decision,decided_at',
-        'decisions unset founder,business_head decision,decided_at',
+        'decisions roles founder,business_head status,decision',
+        'decisions system - decided_at',
+        'decisions unset founder,business_head decision',
         'departments only team_lead daily_update_fields',
         'imports frozen - sheet,file_name',
         'imports system - rows_total,rows_ok,rows_error,errors,applied_at',
+        'invoices only account_manager brand_id,contract_id,kind,period_month,status,sent_on',
+        'invoices system - external_id',
+        'meeting_participants frozen - response',
         'meetings frozen - organizer_id',
+        'meetings system - gcal_event_id,meet_url',
+        'monthly_deliverables roles team_lead delivered_qty,note',
+        'monthly_deliverables system - brand_id,sow_item_id,month,planned_qty',
+        'payments writers finance *',
         'proposals frozen - prepared_by',
         'proposals system - approved_at,approver_id',
+        'role_profiles frozen - role',
+        'role_profiles only portal_admin home_page',
+        'role_profiles roles portal_admin home_page',
         'saved_views roles team_lead shared',
         'saved_views unset team_lead shared',
-        'setup_requests frozen - person_id,kind,scope_id,approver_id'],
+        'seo_keywords system - current_position,last_checked_on',
+        'setup_requests frozen - person_id,kind,scope_id,approver_id',
+        'setup_requests system - joiner_setup_id',
+        'social_accounts frozen - external_id,connection_status',
+        'social_accounts system - last_synced_at'],
   'private.column_guard_rules(): the column table, pinned');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
-     where not exists (select 1 from information_schema.columns ic
+     where col <> '*'
+       and not exists (select 1 from information_schema.columns ic
                        where ic.table_schema = 'public' and ic.table_name = c.table_name and ic.column_name = col) $$,
   'every column the column table names exists on its table');
 select is_empty(
@@ -205,7 +244,8 @@ select is_empty(
        and p.proname in ('guard_tasks', 'guard_handoffs', 'guard_performance_reviews', 'guard_columns', 'guard_account_manager',
                          'guard_proposal_preparer', 'guard_people', 'guard_people_self', 'guard_top_only_columns',
                          'guard_request_decisions', 'guard_setup_approver', 'guard_imports', 'guard_settings', 'guard_daily_updates',
-                         'column_guard_rules')
+                         'guard_proposals', 'guard_contracts', 'guard_decisions', 'guard_stamp_health', 'guard_stamp_stage',
+                         'guard_content_items', 'column_guard_rules')
        and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
             or has_function_privilege('public', p.oid, 'EXECUTE')
             or has_function_privilege('anon', p.oid, 'EXECUTE')
@@ -304,8 +344,8 @@ select is(
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set deliverable_url = 'https://example.test/d' where id = '27e10000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'blocked', blocked_reason = 'waiting', blocked_needed_from = 'a0000000-0000-4000-8000-000000000009' where id = '27e10000-0000-4000-8000-000000000001' $q$)
-  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'submitted', submitted_at = now(), meet_url = 'https://meet.example.test/x' where id = '27e10000-0000-4000-8000-000000000001' $q$),
-  '1 1 1', 'assignee column list, control: the deliverable, blocking, submitting and the Meet link pass');
+  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'submitted', meet_url = 'https://meet.example.test/x' where id = '27e10000-0000-4000-8000-000000000001' $q$),
+  '1 1 1', 'assignee column list, control: the deliverable, blocking, submitting and the Meet link pass (submitted_at is the database''s, round 3)');
 -- N-3: the assignee side never reassigns (E16, and the delegate variant).
 select is(pg_temp.matrix($q$ update public.tasks set assignee_id = 'a0000000-0000-4000-8000-000000000017' where id = '27e10000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
@@ -396,12 +436,12 @@ select is(
   'N-1 (X-4): the Employee files its own task as draft or assigned only');
 insert into kept select 'N1TL', pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
     $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at, status, reviewed_at)
-        select 'W27-N1-TL', 'Filed in review', d.id, d.unit_id, public.current_person_id(), 'a0000000-0000-4000-8000-000000000010',
-               public.current_person_id(), now() + interval '2 days', 'changes_requested', now() - interval '1 day'
+        select 'W27-N1-TL', 'Filed with a review time', d.id, d.unit_id, public.current_person_id(), 'a0000000-0000-4000-8000-000000000010',
+               public.current_person_id(), now() + interval '2 days', 'assigned', now() - interval '1 day'
         from public.departments d where d.code = 'social_media' $q$);
 select is((select v from kept where k = 'N1TL')
   || ' ' || (select coalesce(reviewed_at::text, 'null') from public.tasks where key = 'W27-N1-TL'),
-  '1 null', 'N-1 (C-08): a task filed as changes_requested gets no reviewed_at (nobody reviewed it)');
+  '1 null', 'N-1 (C-08): a task filed with a review time gets none (nobody reviewed it; round 3: approvers too file only draft or assigned, 29_column_guards)');
 -- R2-L6: the write and review helpers answer false for a task the caller cannot read.
 select is(
   pg_temp.val_as('a0000000-0000-4000-8000-000000000009', $q$ select public.can_review('task', '27e10000-0000-4000-8000-000000000007')::text $q$)
@@ -510,8 +550,8 @@ select is(pg_temp.matrix($q$ update public.brands set kind = 'internal' where id
   pg_temp.want('1 1 0 0 1 0 0 42501 0 0 0 0 42501 0'),
   'brands: kind is the Head of Sales''s and the top''s, never the AM''s (spec sales_head/bh)');
 select is(pg_temp.matrix($q$ update public.brands set health_updated_at = now() - interval '9 days' where id = 'b0000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 0 0 1 0 0 42501 0 0 0 0 42501 0'),
-  'brands: the AM does not backdate the system''s health_updated_at');
+  pg_temp.want('42501 42501 0 0 42501 0 0 42501 0 0 0 0 42501 0'),
+  'brands: nobody backdates the system''s health_updated_at (round 3, QA O-1: the top and the Head of Sales too)');
 select is(pg_temp.matrix($q$ update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000016' where id = 'b0000000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('1 1 0 0 1 0 0 42501 0 0 0 0 42501 0'),
   'H1: only the Founder, the BH and the Head of Sales hand b1 to another Account Manager');
@@ -572,8 +612,8 @@ select is((select v from kept where k = 'PROP')
 insert into public.contracts (id, brand_id, pricing_model, status, start_on, monthly_fee) values
   ('27e60000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'retainer', 'draft', current_date, 5000000);
 select is(pg_temp.matrix($q$ update public.contracts set gst_rate = 12 where id = '27e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 1 0 0 0 0 0 0 0 1 0'),
-  'contracts: the GST rate is written by its writers, Finance included (spec finance)');
+  pg_temp.want('0 42501 0 0 42501 0 0 0 0 0 0 0 1 0'),
+  'contracts: the GST rate is Finance''s only (spec @finance; round 3, QA O-3: pin changed, the BH and the Head of Sales are refused)');
 select is(pg_temp.matrix($q$ update public.contracts set monthly_fee = 6000000 where id = '27e60000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 1 0 0 1 0 0 0 0 0 0 0 42501 0'),
   'contracts: the fee is the Head of Sales''s and the BH''s, never Finance''s (spec sales_head)');
@@ -754,16 +794,15 @@ select is(
 select throws_ok($$ update public.settings set value = '"Not/AZone"' where key = 'timezone' $$, '22023',
   'settings.timezone: must be a time zone name such as "Asia/Kolkata" (pg_timezone_names)',
   'settings.timezone: the rule holds for every caller');
--- Alerts: the owner changes only the state columns (P1-T04 security L-5).
+-- Alerts: round 3, the alert columns moved to P1-T13's guard (QA D-3).
 insert into public.alerts (id, rule_code, dedupe_key, record_type, record_id, owner_id, severity, title, detail, link_path)
 select '27e90000-0000-4000-8000-000000000001', r.code, 'w27:task:K1', 'task', '27e10000-0000-4000-8000-000000000001',
        'a0000000-0000-4000-8000-000000000010', 'medium', 'Fixture', 'Fixture alert (fictional)', '/tasks'
 from public.alert_rules r where r.code = 'task_overdue';
 select is(
-  pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.alerts set record_id = '27e10000-0000-4000-8000-000000000007' where id = '27e90000-0000-4000-8000-000000000001' $q$)
-  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.alerts set owner_id = 'a0000000-0000-4000-8000-000000000009', detail = 'x' where id = '27e90000-0000-4000-8000-000000000001' $q$)
-  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000010', $q$ update public.alerts set state = 'acknowledged', acknowledged_by = public.current_person_id(), acknowledged_at = now(), ack_note = 'On it' where id = '27e90000-0000-4000-8000-000000000001' $q$),
-  '42501 42501 1', 'L-5: the alert''s owner never re-points its record or owner; it acknowledges it');
+  (select count(*)::int from pg_trigger where tgrelid = 'public.alerts'::regclass and tgname = 'guard_columns')
+  + (select count(*)::int from private.column_guard_rules() g where g.table_name = 'alerts'),
+  0, 'round 3 (QA D-3): 05c has no alerts rule; the alert columns are P1-T13''s own guard''s (L-5 routed there)');
 
 -- =====================================================================================================
 -- 7. audit_log

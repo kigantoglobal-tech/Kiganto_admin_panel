@@ -264,8 +264,8 @@ select is(pg_temp.matrix('select 1 from public.ad_creatives'),
   pg_temp.want('2 2 2 1 2 0 0 2 1 1 0 0 0 0'), 'ad_creatives: as the account, plus readers of the linked studio item');
 select is(pg_temp.matrix($q$ insert into public.ad_creatives (ad_account_id, external_ad_id) values ('16100000-0000-4000-8000-000000000001', 't04-ad-9') $q$),
   pg_temp.everyone('42501'), 'ad_creatives insert: synced only');
-select is(pg_temp.matrix($q$ update public.ad_creatives set status = 'paused' where id = '16120000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_creatives update (AD1): the account''s writers');
+select is(pg_temp.matrix($q$ update public.ad_creatives set studio_item_id = null where id = '16120000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'ad_creatives update (AD1): the account''s writers, on the local studio link (P1-T04b round 3, QA D-4: the synced columns are the sync''s, 29_column_guards)');
 select is(pg_temp.matrix($q$ update public.ad_creatives set studio_item_id = '16000000-0000-4000-8000-0000000000b1'
                              where id = '16120000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 42501 0 0 0 0 0 42501 42501 0 0 0 0'),

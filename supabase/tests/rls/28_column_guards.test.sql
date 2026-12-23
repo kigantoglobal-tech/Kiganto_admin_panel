@@ -142,15 +142,15 @@ select is((select v from kept where k = 'DU2') || ' ' ||
   '1 Posted two reels true true', 'the author edits the text; submitted_at and is_late keep the database''s values');
 insert into kept select 'DU3', pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
   $q$ insert into public.daily_updates (id, person_id, work_date, completed, is_late)
-     values ('28e10000-0000-4000-8000-000000000002', public.current_person_id(), current_date + 1, 'Draft', true) $q$);
+     values ('28e10000-0000-4000-8000-000000000002', public.current_person_id(), (now() at time zone 'Asia/Kolkata')::date + 1, 'Draft', true) $q$);
 select is((select v from kept where k = 'DU3') || ' ' ||
           (select coalesce(submitted_at::text, 'null') || ' ' || coalesce(is_late::text, 'null') from public.daily_updates where id = '28e10000-0000-4000-8000-000000000002'),
   '1 null null', 'an unsubmitted draft is not late (is_late is not the author''s to set)');
 insert into kept select 'DU4', pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
   $q$ update public.daily_updates set submitted_at = '2000-01-01' where id = '28e10000-0000-4000-8000-000000000002' $q$);
 select is((select v from kept where k = 'DU4') || ' ' ||
-          (select (submitted_at = now())::text || ' ' || is_late::text from public.daily_updates where id = '28e10000-0000-4000-8000-000000000002'),
-  '1 true false', 'submitting tomorrow''s update today: submitted now, on time');
+          (select coalesce(submitted_at::text, 'null') || ' ' || coalesce(is_late::text, 'null') from public.daily_updates where id = '28e10000-0000-4000-8000-000000000002'),
+  '42501 null null', 'submitting tomorrow''s (IST) update today is refused (P1-T04b round 3, security L-4); the draft stays unsubmitted');
 
 -- =====================================================================================================
 -- 2. candidates (L-6)

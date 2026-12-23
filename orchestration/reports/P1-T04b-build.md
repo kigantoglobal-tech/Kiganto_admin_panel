@@ -394,3 +394,418 @@ the full `supabase test db` and e2e (CI at merge).
 Staged edits by this task on top of the clean merge (10 files): 05c (P1-T18 alignment, 3 lines), 05d (the
 header line, decision 2), 27 (imports), rls/03_policy_shape_t04 (#19 exception), 25 (approved patch), 90_perf
 (fixture), threads/01_shape, 02_visibility, 10_security_r2, and web/src/types/database.ts (regenerated).
+
+## Round 3 (column write guards: QA D-1..D-4, O-1..O-6; security L-1..L-5, I-1..I-4; P1-T14 H-1, M-1, M-3)
+
+**State at hand-back: nothing committed.** HEAD 8051701. `git merge --no-commit p1-foundation` was run at
+the start, when p1-foundation was **efd1e2f** (it contains a13272a, P1-T10). The merge was automatic, with no
+supabase changes, and only docs/web/P1-T10 files are staged. My round 3 edits are unstaged. p1-foundation has
+since moved to a47288e (P1-T06g Google sign-in: config.jsonc, an auth test, the login button, reports; no
+migrations). I did not re-merge, because a merge is already in progress. CI on the PR will see it.
+
+### What changed (05c and 05d edited in place, PR #11 not merged; versions kept)
+
+`supabase/migrations/20261223120000_05c_column_guards.sql`
+- **Tasks (QA D-2, O-4; security L-3; P1-T14 H-1, M-1, M-3).** `guard_tasks` INSERT: every signed-in insert
+  is `draft` or `assigned` (42501 otherwise). `source` must be `manual` and `source_ref` null (jobs and
+  definer RPCs file the others). `acknowledged_at`, `started_at`, `submitted_at`, `reviewed_at`,
+  `approved_at`, `closed_at` and `first_pass` are nulled. UPDATE: `key`, `source` and `source_ref` are frozen.
+  A hand change of `acknowledged_at`, `started_at` or `submitted_at` is refused, with or without the move,
+  and the three are out of the assignee's column list. The guard stamps them on the move, using F2's rules:
+  acknowledged on the first move to acknowledged, in_progress on the first start, submitted on every
+  submission.
+- **Proposals (QA D-1, security M-1, QA O-5).** New `guard_proposals`:
+  - Insert never `approved`, `sent` or `accepted`.
+  - No update moves a proposal to `approved`. Only `approve_proposal()` does, and it now also sets `approver_id = me`.
+  - `sent` and `accepted` are refused while `approved_at` is null.
+  - A change of `value`, `monthly_value` or `term_months` after approval clears `approved_at` and `approver_id`
+    and moves the status to **`revised`**. That is the spec's state for a reworked proposal, and
+    `approve_proposal` accepts it. Moving an approved proposal back to drafting, in_review or revised clears
+    the approval the same way.
+- **Contracts (security L-1, QA O-3).** New `guard_contracts`:
+  - A pricing change (pricing_model, monthly_fee, one_time_fee, term_months, performance_terms) clears
+    `approved_by`.
+  - `active` is refused while `approved_by` is null.
+  - Insert is only `draft` or `cancelled`.
+  - Callers other than Finance file `gst_rate` 18 and `payment_terms_days` 7. These are the spec defaults,
+    and 29 pins the column defaults.
+  - Column table: `roles finance gst_rate,payment_terms_days`, so the BH and Head of Sales are now refused
+    (O-3).
+- **Decisions (security L-2, QA O-1, O-2).** `decisions_insert` now also requires `status = 'open'` unless
+  the caller is the Founder or BH. New `guard_decisions`: `decider_id` must name a Founder or BH person, on
+  insert and on change. `decided_at` is stamped on the move to decided and cleared on a move away. Column
+  table: `system decided_at`.
+- **Daily updates (security L-4).** `work_date` is frozen once submitted. An update is not *submitted* for
+  a day after today (IST, `work.time_zone()`), whether by insert or update. A draft may still be started
+  ahead, which keeps 28 DU3.
+- **People (security L-5, I-4, QA O-1).**
+  - `guard_people` stamps `role_changed_at` on a role or department change and refuses any other write to it.
+  - `first_sign_in_at`, `welcome_sent_at` and `setup_completed_at` are refused on signed-in insert and update
+    (definer RPCs and auth hooks write them).
+  - The trigger is re-created (`create or replace trigger`) to fire also on `employment_status` and the four
+    system columns.
+  - `set_person_role` re-checks the manager rule (an active person below the top needs a manager). It also
+    refuses to change the role of a department's Team Lead (`lead_person_id`) or a unit head
+    (`head_person_id`) until the post is handed on.
+- **Other system columns (QA O-1).**
+  - `brands.health_updated_at` is stamped by the new `guard_stamp_health` on a health or reason change.
+    `brands.next_review_on` is @sys, so it is refused for everyone, the AM included.
+  - `candidates.stage_at` is stamped by `guard_stamp_stage`.
+  - `content_items.qc_passed_at` is stamped by `guard_content_items` when `qc_passed_by` is set, and cleared
+    when it is cleared.
+  - `setup_requests.joiner_setup_id` is a system column.
+  - Tasks `source` and `source_ref`: see above.
+  - Every stamping guard is named to sort after `guard_columns` (I renamed guard_brand_health and
+    guard_candidates, which sorted before it).
+- **Content inserts (security I-3).** Anyone but a TL files content with themselves as `owner_id`, no
+  `designer_id` or `qc_passed_by` (`unset team_lead designer_id,qc_passed_by`), and `publish_correct` not
+  false.
+- **"Left" list delivered (QA D-4).**
+  - invoices: the AM writes only brand_id, contract_id, kind, period_month, status and sent_on;
+    `external_id` is system.
+  - payments: a new `writers` kind (`writers finance *`) means only Finance inserts or updates.
+  - monthly_deliverables: brand_id, sow_item_id, month and planned_qty are system; the TL writes
+    delivered_qty and note.
+  - role_profiles: the Portal Admin writes `home_page` only, `role_profiles_update` now admits portal_admin,
+    and `role` is frozen.
+  - Synced tables: ad_accounts (last_synced_at and last_error system; name, currency and connection_status
+    frozen), ad_campaigns (only planned_launch_on and priority), ad_creatives (only studio_item_id),
+    social_accounts, seo_keywords, competitor_snapshots, `meeting_participants.response`, and meetings
+    `gcal_event_id` and `meet_url`.
+  - The residual guard_people gap (employment_status) is fixed above.
+- **QA D-3:** the alerts row and its `guard_columns` trigger are dropped. P1-T13 owns the alert columns.
+  On p1-foundation, alert `owner_id` and the ack columns stay unguarded until P1-T13 merges, so the
+  coordinator should keep that order in mind.
+
+`supabase/migrations/20261223160000_05d_audit_policy.sql`
+- **I-2:** `can_read_audit_content` checks the role (Founder or Portal Admin) before it reads the audit row.
+- **I-1:** for attachments, an image with `record_type = 'thread'` is now checked with
+  `can_see_thread(uuid)` (regex-validated). Before, it was skipped. A mixed row (hidden remark in one image,
+  readable brand in the other) is therefore unreadable.
+
+### Tests
+
+- **New `supabase/tests/rls/29_column_guards.test.sql` (59):** the rules above, each beside its legitimate
+  flow, as the 14 seeded users. This covers the 05d I-1 planted mixed attachment row (planted with
+  `session_replication_role = replica`, because audit_log refuses direct inserts) and the I-2 order.
+- **27:** the section-0 pins were regenerated from kdb (trigger list and column table, now 50 and 50 rows).
+  The column-existence check skips `*`. The definer/search_path check lists the six new guards.
+  - submit control: no longer sends submitted_at.
+  - N1TL: now files `assigned` and expects reviewed_at null.
+  - brands health_updated_at matrix: now refused for the writers.
+  - **gst_rate pin changed (O-3): BH and HoS now 42501, Finance 1.**
+  - alerts L-5 assertion: replaced by "no alerts guard_columns trigger and no alerts rule".
+- **28:** DU3 is now filed for IST tomorrow, which avoids a UTC-date flake. DU4 "submitting tomorrow's
+  update today" now expects `42501 null null`.
+- **Files that pinned changed behaviour, updated this round:**
+  - 02_policy_shape #14: the guard trigger list.
+  - 12_catalogue #21: contracts payment_terms_days, BH and HoS now 42501.
+  - 12_catalogue #30 and #31: monthly_deliverables, AM 42501.
+  - 14_billing #6: AM marking an invoice paid, now 42501.
+  - 14_billing #9: AM editing a payment, now 42501.
+  - 16_agency #18: ad_creatives update now on studio_item_id, since status is synced.
+  - 21_people #48: role_profiles, the Portal Admin now 1.
+  - 22_collab #32: reverted to `1 1 42501 ...` (the top only), because the alerts rule is gone.
+- **QA probe file (O-6):** the `todo` markers for D-1 and D-2 are removed and both now pass. I **dropped the
+  D-3 assertion**, because it moves to P1-T13 (plan 37 -> 36). Section 3's comment says so. I re-pinned the
+  matrices that round 3 changes on purpose from kdb output:
+  - brands: health_updated_at and next_review_on G for Founder, BH and HoS.
+  - contracts: gst_rate and payment_terms_days G for BH and HoS.
+  - setup_requests: HR's joiner_setup_id G.
+  - candidates: stage_at G.
+  - meetings: AM meet_url and gcal_event_id G.
+  - decisions: decider_id and decided_at G.
+  - content_items: qc_passed_at G.
+  - Mixed statements: the alert owner's 8th statement now passes here (the alert column guard is P1-T13's).
+- I did **not** take p1-t14's edits to `rls/15_work.test.sql` #44/#45.
+
+### Deferred (owners)
+
+- Task transition RPC: **P1-T14 round 2** (`task_move` exists there). guard_tasks still checks moves
+  column-wise.
+- Approval RPCs for setup, access, requisitions, budgets and connecting accounts: **P1-T17, P1-T20** and the
+  phase tasks that own those tables.
+- R2-L4 alert rule param keys: **P1-T13** (done there).
+- R2-L5 delegation to approvers: **P1-T17**.
+- The general write-helper L-1 oracles beyond can_write_task: **P1-T07**.
+
+### For P1-T14 (seen in the composed run below)
+
+- `work_tasks.test.sql` #25 sends `submitted_at` with the submit move and expects success. Round 3 refuses
+  a hand-typed `submitted_at` even with the move (QA D-2: never typeable). The test should not send it.
+  #26, #30 and #40 fail as a consequence.
+- `qa_p1t14_probes` #15/#16 (a task filed blocked or cancelled needs its reason) now get 42501, because no
+  task is filed blocked or cancelled at all (O-4/H-1). #24 is the same: its fixture files a task submitted.
+  #35 (an AM hands on a task it files for itself and started) is refused by the round-1 rule N-3, which
+  says the assignee side never reassigns. The file's 27 errors are `schema "alerts" does not exist`,
+  because P1-T13's engine is not on this branch.
+- P1-T14's own `rls/15_work` #4/#10/#24 differ by the AM's reach (b5 and b6 moved to a08 in P1-T04b
+  round 1's seed). Whichever branch merges second reconciles that file.
+- P1-T14's reviews policy change makes my 15_work #44/#45 and 25 #93 fail on the composed DB. The new F1
+  note rule makes 25 #122/#123 fail. Those are P1-T14's changes, and p1-t14 updates 15 and 25 itself.
+
+### Gates and evidence (real output; all database results from **kdb**, container kdb-t04b)
+
+`kdb up` (first build this round; rebuilt fresh for `all` below):
+```
+kdb kdb-t04b ready: 33 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t04b
+```
+
+Brief's gate list (rls/* except 90_perf, threads/*, search, triggers/audit*, imports, schema/00_spec_columns,
+qa_p1t04b_probes), first pass:
+```
+ok imports/imports.test.sql plan=89 ok=89 not_ok=0 errors=0
+ok rls/00_rls_guard.test.sql plan=2 ok=2 not_ok=0 errors=0
+ok rls/01_grants.test.sql plan=30 ok=30 not_ok=0 errors=0
+FAIL rls/02_policy_shape.test.sql plan=16 ok=15 not_ok=1 errors=0
+ok rls/03_policy_shape_t04.test.sql plan=42 ok=42 not_ok=0 errors=0
+ok rls/10_org.test.sql plan=98 ok=98 not_ok=0 errors=0
+ok rls/11_clients.test.sql plan=31 ok=31 not_ok=0 errors=0
+FAIL rls/12_catalogue.test.sql plan=54 ok=51 not_ok=3 errors=0
+ok rls/13_sales.test.sql plan=60 ok=60 not_ok=0 errors=0
+FAIL rls/14_billing.test.sql plan=15 ok=13 not_ok=2 errors=0
+ok rls/15_work.test.sql plan=78 ok=78 not_ok=0 errors=0
+FAIL rls/16_agency.test.sql plan=78 ok=77 not_ok=1 errors=0
+ok rls/17_studio.test.sql plan=13 ok=13 not_ok=0 errors=0
+ok rls/18_tech.test.sql plan=22 ok=22 not_ok=0 errors=0
+ok rls/19_insight.test.sql plan=22 ok=22 not_ok=0 errors=0
+ok rls/20_management.test.sql plan=30 ok=30 not_ok=0 errors=0
+FAIL rls/21_people.test.sql plan=83 ok=82 not_ok=1 errors=0
+FAIL rls/22_collab.test.sql plan=52 ok=51 not_ok=1 errors=0
+ok rls/23_platform.test.sql plan=50 ok=50 not_ok=0 errors=0
+ok rls/24_security_r2.test.sql plan=114 ok=114 not_ok=0 errors=0
+ok rls/25_workflow_integrity.test.sql plan=159 ok=159 not_ok=0 errors=0
+ok rls/26_security_r3.test.sql plan=38 ok=38 not_ok=0 errors=0
+ok rls/27_column_guards.test.sql plan=103 ok=103 not_ok=0 errors=0
+ok rls/28_column_guards.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok rls/29_column_guards.test.sql plan=59 ok=59 not_ok=0 errors=0
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+ok rls/qa_p1t04p_probes.test.sql plan=14 ok=14 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2477 ok=2477 not_ok=0 errors=0
+ok search/search_rpc.test.sql plan=103 ok=103 not_ok=0 errors=0
+ok threads/01_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok threads/02_visibility.test.sql plan=26 ok=26 not_ok=0 errors=0
+ok threads/03_policies.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok threads/04_notify.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok threads/05_status.test.sql plan=29 ok=29 not_ok=0 errors=0
+ok threads/06_attachments_realtime.test.sql plan=20 ok=20 not_ok=0 errors=0
+ok threads/07_badges.test.sql plan=14 ok=14 not_ok=0 errors=0
+ok threads/08_claims.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok threads/09_sessions.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok threads/10_security_r2.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok threads/11_qa_r2.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok triggers/audit.test.sql plan=90 ok=90 not_ok=0 errors=0
+ok triggers/audit_hardening.test.sql plan=55 ok=55 not_ok=0 errors=0
+kdb summary: files=42 tests=4394 failed_files=6
+```
+The six failing files were pins of behaviour changed on purpose (listed under Tests). After updating them:
+```
+ok rls/02_policy_shape.test.sql plan=16 ok=16 not_ok=0 errors=0
+ok rls/12_catalogue.test.sql plan=54 ok=54 not_ok=0 errors=0
+ok rls/14_billing.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok rls/16_agency.test.sql plan=78 ok=78 not_ok=0 errors=0
+ok rls/21_people.test.sql plan=83 ok=83 not_ok=0 errors=0
+ok rls/22_collab.test.sql plan=52 ok=52 not_ok=0 errors=0
+kdb summary: files=6 tests=298 failed_files=0
+```
+
+Mutants (each applied with `create or replace` on kdb, run against 29 and the QA probes, then restored. 29
+passes 59/59 after the last restore):
+```
+== M1_proposal_approved_by_hand
+FAIL rls/29_column_guards.test.sql plan=59 ok=58 not_ok=1 errors=0
+not ok 10 - D-1, M-1: no writer sets status approved by hand (only approve_proposal)
+FAIL rls/qa_p1t04b_probes.test.sql plan=36 ok=35 not_ok=1 errors=0
+not ok 34 - QA D-1: a proposal reaches status approved only through approve_proposal()
+== M2_proposal_reprice_keeps_approval
+FAIL rls/29_column_guards.test.sql plan=59 ok=56 not_ok=3 errors=0
+not ok 15 - M-1: the AM re-prices the approved proposal: the approval is cleared and the proposal is revised
+not ok 16 - M-1: so the re-priced proposal is not sent until approved again
+not ok 17 - D-1: moving an approved proposal back to drafting clears its approval
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+== M3_task_times_typeable
+FAIL rls/29_column_guards.test.sql plan=59 ok=57 not_ok=2 errors=0
+not ok 5 - D-2: nobody types submitted_at (K1's writers: BH, DMH, TL, the assignee)
+not ok 6 - D-2: not with the move either, and not acknowledged_at or started_at (the assignee and the TL)
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+== M4_task_insert_any_status
+FAIL rls/29_column_guards.test.sql plan=59 ok=57 not_ok=2 errors=0
+not ok 1 - O-4, L-3: the TL files the Employee's task only as draft or assigned (no task is filed approved, closed or submitted)
+not ok 2 - O-4: nor does the Business Head (P1-T14 H-1: no task starts submitted, so none is handed on and self-approved)
+FAIL rls/qa_p1t04b_probes.test.sql plan=36 ok=34 not_ok=2 errors=0
+not ok 28 - QA N-1: the Employee files its own task only as draft or assigned
+not ok 29 - QA N-1: the TL files its own task only as draft or assigned
+== M5_contract_reprice_keeps_approval
+FAIL rls/29_column_guards.test.sql plan=59 ok=57 not_ok=2 errors=0
+not ok 23 - L-1: the draft contract re-priced: approved_by is cleared
+not ok 24 - L-1: an active contract is not re-priced without a new approval; its other fields change
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+== M6_writers_kind_off
+FAIL rls/29_column_guards.test.sql plan=59 ok=58 not_ok=1 errors=0
+not ok 51 - D-4: payments are Finance's (spec @finance): the AM neither records nor edits one
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+== M7_daily_update_day_movable
+FAIL rls/29_column_guards.test.sql plan=59 ok=58 not_ok=1 errors=0
+not ok 32 - L-4: a submitted update keeps its day (no move onto a missed day); its text still changes
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+== M8_decider_any_person
+FAIL rls/29_column_guards.test.sql plan=59 ok=57 not_ok=2 errors=0
+not ok 28 - L-2: the decider is the Founder or the Business Head (the DMH named: refused for everyone, the DMH itself included)
+not ok 29 - L-2: nor re-pointed at someone else afterwards
+FAIL rls/qa_p1t04b_probes.test.sql plan=36 ok=35 not_ok=1 errors=0
+not ok 11 - QA column matrix decisions: every column, every seeded user (+ changed, 0 no row, G guard 42501, P policy 42501, C constraint after the guards, D co
+(M6: the first apply printed a non-zero exit, so I re-applied it by hand (CREATE FUNCTION) and re-ran:
+ FAIL rls/29_column_guards.test.sql plan=59 ok=58 not_ok=1; not ok 51 - D-4: payments are Finance's. Restored: ok rls/29_column_guards.test.sql plan=59 ok=59.)
+M3 is not caught by the QA probes but is by 29 #5/#6. M2, M5, M6 and M7 are caught by 29 only.
+```
+
+Composed run with P1-T14 (`20261223170000_06_triggers_work.sql`, byte-identical to the p1-t14 worktree's,
+applied on top on kdb; throwaway, the container was rebuilt afterwards). The throwaway probe (scratch
+`composed.test.sql`, 9 tests):
+1. work_tasks_flow is present and sorts after guard_tasks.
+2. A task filed submitted is refused, and one filed assigned passes (key from next_task_key).
+3. task_move runs acknowledged, in_progress, submitted, and the three times are stamped.
+4. Hand edits of the times and the key are refused.
+5. The reviewer approves through task_move, and approved_at, first_pass and reviewed_at are stamped.
+6. task_events records four status moves.
+```
+ok composed.test.sql plan=9 ok=9 not_ok=0 errors=0
+kdb summary: files=1 tests=9 failed_files=0
+-- p1-t04b tests on the composed DB
+FAIL rls/15_work.test.sql plan=78 ok=76 not_ok=2 errors=0
+not ok 44 - reviews insert (task 1): reviewer roles who read the task (the OH reviews but cannot read task 1)
+not ok 45 - reviews update: the reviewer only
+FAIL rls/25_workflow_integrity.test.sql plan=159 ok=155 not_ok=4 errors=0
+not ok 93 - M-1 control: and records its review of T4
+not ok 122 - L-3 flow: the reviewer (TL) requests changes on T11
+not ok 123 - L-3: the first review decision writes reviewed_at (the database's time, not the one sent)
+ok rls/27_column_guards.test.sql plan=103 ok=103 not_ok=0 errors=0
+ok rls/28_column_guards.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok rls/29_column_guards.test.sql plan=59 ok=59 not_ok=0 errors=0
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+kdb summary: files=6 tests=466 failed_files=2
+-- p1-t14 tests (read from its worktree) on the composed DB
+FAIL triggers/work_tasks.test.sql plan=77 ok=73 not_ok=4 errors=0
+not ok 25 - F8: the Employee submits with the evidence link (a direct update works too, a submitted_at sent with it included)
+not ok 26 - F2: submitted_at is the database's time, not the one sent
+not ok 30 - reviews: round 1, changes requested, by the Team Lead, with the note and the submission time
+not ok 40 - history: every status move, in order
+FAIL triggers/qa_p1t14_probes.test.sql plan=74 ok=48 not_ok=9 errors=27
+not ok 10 - reasons: the reason cannot be cleared while the task stays blocked # TODO D6: the reasons are checked only on the move
+not ok 15 - reasons: a task filed straight into blocked needs its reason
+not ok 16 - reasons: a task filed straight into cancelled needs its reason
+FAIL rls/15_work.test.sql plan=78 ok=73 not_ok=5 errors=0
+not ok 4 - tasks: reads of the 40 seeded tasks (counted in the comment above)
+not ok 10 - R2: moving P1 to a brand the writer does not reach (b5): only the Business Head
+not ok 24 - round 2: no AM powers on b6 for the DMH (account_manager_id, but not an AM): only the Business Head
+kdb summary: files=3 tests=212 failed_files=3
+```
+
+Full suite on a fresh `up` of the final tree (the coordinator's new rule, 90_perf included):
+`bash $K up t04b <worktree>` then `bash $K all t04b <worktree>`. My wrapper's `timeout 1500` cut `all` off after 35 of
+the 52 files, so it printed no summary line. I ran the 17 files it had not reached with `bash $K test` on the same fresh DB.
+Every file passes except the known stand-in gap **auth/session_check #10** ("sign-out: the session's refresh tokens went with it", have 1).
+
+```
+kdb kdb-t04b ready: 33 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t04b
+ok auth/auth_hook.test.sql plan=172 ok=172 not_ok=0 errors=0
+ok auth/ban_check.test.sql plan=29 ok=29 not_ok=0 errors=0
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+ok helpers/00_search_path.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok helpers/01_identity.test.sql plan=45 ok=45 not_ok=0 errors=0
+ok helpers/02_working_time.test.sql plan=39 ok=39 not_ok=0 errors=0
+ok helpers/qa_p1t02_probes.test.sql plan=46 ok=46 not_ok=0 errors=0
+ok imports/imports.test.sql plan=89 ok=89 not_ok=0 errors=0
+ok rls/00_rls_guard.test.sql plan=2 ok=2 not_ok=0 errors=0
+ok rls/01_grants.test.sql plan=30 ok=30 not_ok=0 errors=0
+ok rls/02_policy_shape.test.sql plan=16 ok=16 not_ok=0 errors=0
+ok rls/03_policy_shape_t04.test.sql plan=42 ok=42 not_ok=0 errors=0
+ok rls/10_org.test.sql plan=98 ok=98 not_ok=0 errors=0
+ok rls/11_clients.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok rls/12_catalogue.test.sql plan=54 ok=54 not_ok=0 errors=0
+ok rls/13_sales.test.sql plan=60 ok=60 not_ok=0 errors=0
+ok rls/14_billing.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok rls/15_work.test.sql plan=78 ok=78 not_ok=0 errors=0
+ok rls/16_agency.test.sql plan=78 ok=78 not_ok=0 errors=0
+ok rls/17_studio.test.sql plan=13 ok=13 not_ok=0 errors=0
+ok rls/18_tech.test.sql plan=22 ok=22 not_ok=0 errors=0
+ok rls/19_insight.test.sql plan=22 ok=22 not_ok=0 errors=0
+ok rls/20_management.test.sql plan=30 ok=30 not_ok=0 errors=0
+ok rls/21_people.test.sql plan=83 ok=83 not_ok=0 errors=0
+ok rls/22_collab.test.sql plan=52 ok=52 not_ok=0 errors=0
+ok rls/23_platform.test.sql plan=50 ok=50 not_ok=0 errors=0
+ok rls/24_security_r2.test.sql plan=114 ok=114 not_ok=0 errors=0
+ok rls/25_workflow_integrity.test.sql plan=159 ok=159 not_ok=0 errors=0
+ok rls/26_security_r3.test.sql plan=38 ok=38 not_ok=0 errors=0
+ok rls/27_column_guards.test.sql plan=103 ok=103 not_ok=0 errors=0
+ok rls/28_column_guards.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok rls/29_column_guards.test.sql plan=59 ok=59 not_ok=0 errors=0
+ok rls/90_perf.test.sql plan=19 ok=19 not_ok=0 errors=0
+ok rls/qa_p1t04b_probes.test.sql plan=36 ok=36 not_ok=0 errors=0
+ok rls/qa_p1t04p_probes.test.sql plan=14 ok=14 not_ok=0 errors=0
+(part 1 total, counted from the lines above: files=35 tests=1819 failed_files=1, auth/session_check #10 only)
+
+ok schema/00_spec_columns.test.sql plan=2477 ok=2477 not_ok=0 errors=0
+ok search/search_rpc.test.sql plan=103 ok=103 not_ok=0 errors=0
+ok seed/seed_shape.test.sql plan=24 ok=24 not_ok=0 errors=0
+ok threads/01_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok threads/02_visibility.test.sql plan=26 ok=26 not_ok=0 errors=0
+ok threads/03_policies.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok threads/04_notify.test.sql plan=32 ok=32 not_ok=0 errors=0
+ok threads/05_status.test.sql plan=29 ok=29 not_ok=0 errors=0
+ok threads/06_attachments_realtime.test.sql plan=20 ok=20 not_ok=0 errors=0
+ok threads/07_badges.test.sql plan=14 ok=14 not_ok=0 errors=0
+ok threads/08_claims.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok threads/09_sessions.test.sql plan=9 ok=9 not_ok=0 errors=0
+ok threads/10_security_r2.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok threads/11_qa_r2.test.sql plan=15 ok=15 not_ok=0 errors=0
+ok triggers/audit.test.sql plan=90 ok=90 not_ok=0 errors=0
+ok triggers/audit_hardening.test.sql plan=55 ok=55 not_ok=0 errors=0
+ok triggers/qa_p1t05_probes.test.sql plan=32 ok=32 not_ok=0 errors=0
+kdb summary: files=17 tests=3031 failed_files=0
+
+Combined: 52 files, 4850 tests, the only failure auth/session_check #10.
+```
+
+Types (shared lock, `supabase db reset` from this worktree, then `supabase gen types typescript --local`):
+```
+took lock 16:27:43Z
+reset exit 0
+Applying migration 20261223160000_05d_audit_policy.sql...
+Seeding data from supabase/seed/reference.sql...
+Seeding data from supabase/seed.sql...
+Finished supabase db reset on branch p1-t04b.
+gen exit 0
+released 16:34:57Z
+$ git status --short -- web/src/types/database.ts   (empty: regenerated file identical; round 3 changes no table, column or RPC signature)
+```
+
+Web typecheck (`pnpm -C web typecheck`):
+```
+$ next typegen && tsc --noEmit
+Generating route types...
+✓ Types generated successfully
+[exited with code 0]
+```
+
+Spec (`python spec/spec.py`, then `git status`: no change outside my edits):
+```
+ok: 113 tables, 1561 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2477 schema tests
+```
+
+`git status --short` (unstaged lines; the rest is the staged foundation merge):
+```
+ M supabase/migrations/20261223120000_05c_column_guards.sql
+ M supabase/migrations/20261223160000_05d_audit_policy.sql
+ M supabase/tests/rls/02_policy_shape.test.sql
+ M supabase/tests/rls/12_catalogue.test.sql
+ M supabase/tests/rls/14_billing.test.sql
+ M supabase/tests/rls/16_agency.test.sql
+ M supabase/tests/rls/21_people.test.sql
+ M supabase/tests/rls/22_collab.test.sql
+ M supabase/tests/rls/27_column_guards.test.sql
+ M supabase/tests/rls/28_column_guards.test.sql
+ M supabase/tests/rls/qa_p1t04b_probes.test.sql
+?? supabase/tests/rls/29_column_guards.test.sql
+ M orchestration/reports/P1-T04b-build.md  (this section)
+```

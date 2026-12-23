@@ -340,7 +340,7 @@ select is(pg_temp.matrix($q$ insert into public.role_profiles (role, home_page, 
     values ('employee', '/x', '[]', '[]') $q$),
   pg_temp.everyone('42501'), 'role_profiles insert: nobody (one row per role is seeded)');
 select is(pg_temp.matrix($q$ update public.role_profiles set home_page = home_page where role = 'employee' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 0'), 'role_profiles update: Founder, BH, HR');
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 1'), 'role_profiles update: Founder, BH, HR; the Portal Admin (home_page only, spec @admin; P1-T04b round 3, QA D-4)');
 
 -- JS1 draft: top, hr. JS2 created, manager TL: top, hr, tl. JS3 created, manager the Employee (not a
 -- manager role, R1): top, hr.

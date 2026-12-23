@@ -41,7 +41,8 @@
 --                                       other record type passes it and is decided below);
 --   reviews, attachments                every non-null image must name a record whose content I read
 --                                       (private.can_read_record_content on record_type and record_id;
---                                       a remark attachment's image is the remark check's); no image: false;
+--                                       an image of a remark attachment: a remark I read, can_see_thread,
+--                                       round 3 security I-1); no image: false;
 --   any other table                     true.
 -- The policy calls it only for the rows of those six tables, so the rows of every other table never pay
 -- for it (R2-L2: the Founder's audit reads stay as cheap as 02c's for them).
@@ -52,11 +53,15 @@ declare
   my public.app_role := public.my_role();
   img jsonb;
 begin
+  -- Round 3 (security I-2): the role part first, so a caller who reads no audit row never reads one here.
+  if my is null or my not in ('founder', 'portal_admin') then
+    return false;
+  end if;
   select l.table_name, l.record_id, l.before, l.after into a from public.audit_log l where l.id = p_audit_id;
   if not found then
     return false;
   end if;
-  if my is null or not (my = 'founder' or (my = 'portal_admin' and public.can_see_audit_row(a.table_name))) then
+  if my = 'portal_admin' and not public.can_see_audit_row(a.table_name) then
     return false;
   end if;
   if a.table_name in ('threads', 'thread_messages', 'thread_participants', 'message_reactions', 'attachments')
@@ -69,7 +74,15 @@ begin
     end if;
     foreach img in array array[a.before, a.after] loop
       continue when img is null;
-      continue when a.table_name = 'attachments' and img ->> 'record_type' = 'thread';  -- the remark check's
+      -- Round 3 (security I-1): an image of a remark attachment is checked on its own remark too (P1-T09's
+      -- check reads the live row, else one image only), so a row whose images name two records needs both.
+      if a.table_name = 'attachments' and img ->> 'record_type' = 'thread' then
+        if (img ->> 'record_id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+           or not coalesce(public.can_see_thread((img ->> 'record_id')::uuid), false) then
+          return false;
+        end if;
+        continue;
+      end if;
       if (img ->> 'record_id') !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
          or not coalesce(private.can_read_record_content(img ->> 'record_type', (img ->> 'record_id')::uuid), false) then
         return false;

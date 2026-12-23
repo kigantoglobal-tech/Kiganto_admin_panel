@@ -74,7 +74,7 @@
 | `participant_role` | raiser, assignee, mentioned, watcher |  |
 | `notif_priority` | low, normal, high, critical |  |
 | `alert_state` | open, acknowledged, snoozed, resolved, auto_resolved |  |
-| `access_status` | pending, approved, declined, expired, revoked |  |
+| `access_status` | pending, approved, declined, expired, revoked, withdrawn |  |
 | `scope_type` | unit, department, brand, project |  |
 | `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend, web_push |  |
 | `run_status` | running, ok, partial, failed |  |
@@ -228,6 +228,7 @@ Extra reach beyond a role's default, e.g. the Operations Head's units or an empl
 | `reason` | text |  | Portal Admin (IT), Team Lead (department head) | Why |
 | `expires_at` | timestamptz |  | Portal Admin (IT), Team Lead (department head) | Optional end |
 | `granted_by` | uuid | → `people` | System (computed or set automatically) | Approver |
+| `request_id` | uuid | → `access_requests` | System (computed or set automatically) | The approved access request it came from, if any (F17) |
 
 ### delegations
 
@@ -2163,6 +2164,7 @@ One row per person per event. The in-app inbox, bell and toasts read this; email
 | `push_sent_at` | timestamptz |  | System (computed or set automatically) | Web push sent |
 | `email_sent_at` | timestamptz |  | System (computed or set automatically) | Email sent |
 | `whatsapp_sent_at` | timestamptz |  | System (computed or set automatically) | WhatsApp sent |
+| `on_behalf_of` | uuid | → `people` | System (computed or set automatically) | The person away, when a delegate gets it in their place (F17) |
 | `push_state` | enum delivery_state |  | System (computed or set automatically) | Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) |
 | `push_attempts` | int | required, default `0` | System (computed or set automatically) | Web push tries so far (at most 4: one try and 3 retries) |
 | `push_next_at` | timestamptz |  | System (computed or set automatically) | Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) |
@@ -2220,7 +2222,7 @@ Browser push endpoints (PWA).
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `person_id` | uuid | required, → `people` | System (computed or set automatically) | Person |
-| `endpoint` | text | required, unique | System (computed or set automatically) | Push endpoint |
+| `endpoint` | text | required, unique | System (computed or set automatically) | Push endpoint: https on a push service host in PUSH_HOSTS (checked by the database) |
 | `p256dh` | text | required | System (computed or set automatically) | Key |
 | `auth` | text | required | System (computed or set automatically) | Key |
 | `user_agent` | text |  | System (computed or set automatically) | Device |
@@ -2315,6 +2317,7 @@ Employee asks for a brand or project; the Team Lead decides.
 | `decider_id` | uuid | → `people` | System (computed or set automatically) | Who decided |
 | `decided_at` | timestamptz |  | System (computed or set automatically) | When |
 | `decision_note` | text |  | Team Lead (department head) | Note |
+| `grant_until` | timestamptz |  | Team Lead (department head) | When the access ends if approved: 30 days by default, at most 90 (F17) |
 
 ## Platform
 

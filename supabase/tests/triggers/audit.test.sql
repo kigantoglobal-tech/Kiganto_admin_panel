@@ -140,7 +140,7 @@ select is((pg_temp.last_audit()).after ->> 'documents_complete', 'false', 'peopl
 
 insert into public.push_subscriptions (id, person_id, endpoint, p256dh, auth, user_agent)
 values ('e1000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000008',
-        'https://push.example/test-endpoint', 'test-p256dh-value', 'test-auth-value', 'Test browser');
+        'https://fcm.googleapis.com/fcm/send/test-endpoint', 'test-p256dh-value', 'test-auth-value', 'Test browser');
 select is((pg_temp.last_audit()).after ->> 'p256dh', '[masked]', 'push_subscriptions: p256dh masked');
 select is((pg_temp.last_audit()).after ->> 'auth', '[masked]', 'push_subscriptions: auth masked');
 select is((pg_temp.last_audit()).after ->> 'user_agent', 'Test browser', 'push_subscriptions: other columns kept');

@@ -278,6 +278,33 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
     ).toBe("Paused");
   });
 
+  it("words the round 2c Founder refusals plainly (D13)", () => {
+    expect(
+      taskErrorMessage({
+        code: "22023",
+        message:
+          "tasks: the Founder reads tasks only, so no task is assigned to the Founder (docs/04 §3)",
+      }),
+    ).toBe(
+      "The Founder reads tasks only, so a task cannot be assigned to the Founder.",
+    );
+    expect(
+      taskErrorMessage({
+        code: "22023",
+        message:
+          "tasks: the Founder reads tasks only, so no task is reviewed by the Founder (docs/04 §3)",
+      }),
+    ).toBe(
+      "The Founder reads tasks only, so the Founder cannot be a task's reviewer.",
+    );
+    expect(
+      taskErrorMessage({
+        code: "42501",
+        message: "tasks: the Founder reads tasks only (docs/04 §3)",
+      }),
+    ).toBe("The Founder reads tasks only.");
+  });
+
   it("words the round 2 refusals plainly", () => {
     expect(
       taskErrorMessage({

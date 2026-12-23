@@ -8567,8 +8567,11 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl",
-      "sales_head"
+      "sales_head",
+      "am",
+      "bh",
+      "founder",
+      "finance"
      ],
      "desc": "Project value (paise)",
      "imp": true,

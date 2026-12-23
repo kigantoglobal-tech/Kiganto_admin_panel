@@ -299,12 +299,13 @@ select is(pg_temp.matrix(format($q$ insert into public.tasks (key, title, due_at
 -- Everyone with task access may create a task for themself in their home department (docs/02 F8). The DMH
 -- and the Portal Admin have no home department in the seed (open question). P1-T14 round 2 (QA decision 2,
 -- docs/04 §3): the Founder reads tasks only, and HR, Talent and Finance have no task access, so their
--- self-tasks are refused by private.work_tasks_flow.
+-- self-tasks are refused by private.work_tasks_flow. Round 2b (decision D9 (a)): only the roles docs/04 §3
+-- gives W file tasks, so the Head of Sales, Sales exec and Sales Ops are refused too.
 select is(pg_temp.matrix($q$ insert into public.tasks (key, title, due_at, department_id, assigned_by, assignee_id)
     values ('T04-K2', 'Own task', now() + interval '3 days', (select p.department_id from public.people p where p.id = public.current_person_id()),
             public.current_person_id(), public.current_person_id()) returning id $q$),
-  pg_temp.want('42501 1 42501 1 1 1 1 1 1 1 42501 42501 42501 42501'),
-  'tasks insert (a task for oneself, own department): everyone with task access and a home department');
+  pg_temp.want('42501 1 42501 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'tasks insert (a task for oneself, own department): the docs/04 §3 writers with a home department (round 2b: the Head of Sales, Sales exec and Sales Ops file none)');
 select is(pg_temp.matrix($q$ insert into public.tasks (key, title, due_at, department_id, assigned_by, assignee_id)
     values ('T04-K3', 'Forged', now() + interval '3 days', (select p.department_id from public.people p where p.id = public.current_person_id()),
             'a0000000-0000-4000-8000-000000000002', public.current_person_id()) returning id $q$),

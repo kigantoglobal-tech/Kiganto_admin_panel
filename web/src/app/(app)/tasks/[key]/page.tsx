@@ -96,15 +96,6 @@ export default async function TaskPage({ params }: { params: Params }) {
       Go to tasks
     </Link>
   );
-  if (access === "none") {
-    return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Task</h1>
-        <NoAccess actions={back} />
-      </div>
-    );
-  }
-
   const load = await loadTask(key);
   if (load.state === "error") {
     return (
@@ -140,15 +131,17 @@ export default async function TaskPage({ params }: { params: Params }) {
     ),
     loadAlertBadges("task", [task.id]),
   ]);
-  // The Founder reads tasks and moves none (docs/04 §3 "R").
+  // The Founder reads tasks and moves none (docs/04 §3 "R"); the roles that
+  // file no task make only the assignee's moves on their own (D9 (a)).
+  const isAssignee = task.assignee_id === me.person.id;
   const moves =
-    access !== "work"
+    access === "read" || (access === "own" && !isAssignee)
       ? []
       : availableMoves({
           status: task.status,
-          isAssignee: task.assignee_id === me.person.id,
-          isAssigner: task.assigned_by === me.person.id,
-          isReviewer: task.reviewer_id === me.person.id,
+          isAssignee,
+          isAssigner: access === "work" && task.assigned_by === me.person.id,
+          isReviewer: access === "work" && task.reviewer_id === me.person.id,
           role: me.role,
         });
   const overdue =

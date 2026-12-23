@@ -778,7 +778,7 @@ Any piece of delivery larger than a task: a retainer, campaign, website, AI agen
 | `start_on` | date | imp | Team Lead (department head) | Start |
 | `target_end_on` | date | imp | Team Lead (department head) | Target end |
 | `next_milestone_id` | uuid | → `milestones` | System (computed or set automatically) | Earliest open milestone |
-| `value` | money (paise) | imp | Team Lead (department head), Head of Sales | Project value (paise) |
+| `value` | money (paise) | imp | Head of Sales, Account Manager, Business Head, Founder, Finance / accounts | Project value (paise) |
 | `approver_id` | uuid | → `people` | Team Lead (department head) | Internal approver of the proposal (AI and Tech) |
 | `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval |
 | `docs_complete` | boolean | default `false` | Team Lead (department head) | Architecture, runbook, configuration, handover notes done (AI and Tech) |

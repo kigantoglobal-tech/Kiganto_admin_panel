@@ -21,9 +21,10 @@ function defaultDue(now: Date): string {
  * /tasks/new (docs/02 F8 "assign"; docs/09 §3 "N" new task). Who may assign
  * whom is the database's rule (can_write_task: Team Leads, the AM on their
  * brands, the Business Head, DMH and OH in scope; everyone else for
- * themselves); the Founder, HR, Talent, Finance and the Portal Admin file no
- * task (docs/04 §3) and get the no-access panel. A refused task is reported
- * in plain words.
+ * themselves); the roles without W in docs/04 §3 (the Founder, Head of
+ * Sales, Sales executive, Sales Ops, HR, Talent, Finance, the Portal Admin)
+ * file no task and get the no-access panel; they work on the tasks assigned
+ * to them from My tasks. A refused task is reported in plain words.
  */
 export default async function NewTaskPage() {
   const me = await requireMe();
@@ -37,7 +38,10 @@ export default async function NewTaskPage() {
               Go to home
             </Link>
           }
-        />
+        >
+          Your role does not file tasks. Your own tasks are in My tasks; ask
+          your lead to add one for you.
+        </NoAccess>
       </div>
     );
   }

@@ -55,26 +55,41 @@ const params = (value: Record<string, string> = {}) => ({
 });
 
 describe("/tasks", () => {
-  it("shows the no-access panel to the Portal Admin and reads nothing", async () => {
-    requireMe.mockResolvedValue(meFor("portal_admin"));
-    render(await TasksPage(params()));
-    expect(
-      screen.getByRole("heading", { name: "You do not have access to this" }),
-    ).toBeInTheDocument();
-    expect(loadTaskList).not.toHaveBeenCalled();
-  });
-
-  it.each(["hr", "talent", "finance"] as const)(
-    "shows the no-access panel to %s (docs/04 §3: no task access)",
+  it.each([
+    "hr",
+    "talent",
+    "finance",
+    "sales_head",
+    "sales_exec",
+    "sales_ops",
+    "portal_admin",
+  ] as const)(
+    "shows %s its own tasks only, with no New task (D9 (a))",
     async (role) => {
       requireMe.mockResolvedValue(meFor(role));
-      render(await TasksPage(params()));
-      expect(
-        screen.getByRole("heading", { name: "You do not have access to this" }),
-      ).toBeInTheDocument();
-      expect(loadTaskList).not.toHaveBeenCalled();
+      loadTaskList.mockResolvedValue([ROW]);
+      render(await TasksPage(params({ view: "team" })));
+      expect(loadTaskList).toHaveBeenCalledWith("mine", false);
+      expect(screen.getByRole("link", { name: "KG-1001" })).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "My tasks" })).toHaveAttribute(
+        "aria-current",
+        "page",
+      );
+      expect(screen.queryByRole("link", { name: "Team tasks" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "Review queue" })).toBeNull();
+      expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
     },
   );
+
+  it("tells a role that files no task where its tasks show, without a New task link", async () => {
+    requireMe.mockResolvedValue(meFor("hr", "hr"));
+    loadTaskList.mockResolvedValue([]);
+    render(await TasksPage(params()));
+    expect(
+      screen.getByText("Tasks assigned to you show here, nearest due first."),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "New task" })).toBeNull();
+  });
 
   it("lets the Founder read tasks without a New task link", async () => {
     requireMe.mockResolvedValue(meFor("founder"));
@@ -173,8 +188,8 @@ describe("/projects", () => {
     expect(loadProjects).not.toHaveBeenCalled();
   });
 
-  it("shows value in rupees with Indian grouping to the Team Lead", async () => {
-    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
+  it("shows value in rupees with Indian grouping to the Business Head", async () => {
+    requireMe.mockResolvedValue(meFor("business_head"));
     loadProjects.mockResolvedValue([
       {
         id: "p1",
@@ -187,6 +202,7 @@ describe("/projects", () => {
         start_on: "2027-01-04",
         target_end_on: null,
         value: 12500000,
+        valueVisible: true,
         brand_id: "b0000000-0000-4000-8000-000000000001",
         brand: "Demo Foods",
         owner: "Isha T.",
@@ -207,8 +223,8 @@ describe("/projects", () => {
     ).toBeInTheDocument();
   });
 
-  it("hides the value column from the Account Manager, and names a hidden brand", async () => {
-    requireMe.mockResolvedValue(meFor("account_manager"));
+  it("hides the value column from the Team Lead, and names a hidden brand (docs/04 §6)", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "social_media"));
     loadProjects.mockResolvedValue([
       {
         id: "p1",
@@ -221,6 +237,7 @@ describe("/projects", () => {
         start_on: null,
         target_end_on: null,
         value: null,
+        valueVisible: false,
         brand_id: "b0000000-0000-4000-8000-000000000005",
         brand: null,
         owner: "Isha T.",
@@ -231,6 +248,49 @@ describe("/projects", () => {
     render(await ProjectsPage());
     expect(screen.queryByRole("columnheader", { name: "Value" })).toBeNull();
     expect(screen.getByText("Brand hidden")).toBeInTheDocument();
+  });
+
+  it("shows the Account Manager the value of its brand's project only", async () => {
+    requireMe.mockResolvedValue(meFor("account_manager"));
+    const base = {
+      kind: "campaign",
+      status: "build",
+      health: "green",
+      health_reason: null,
+      start_on: null,
+      target_end_on: null,
+      owner: "Isha T.",
+      unit: "Agency",
+      department: "Social media",
+    };
+    loadProjects.mockResolvedValue([
+      {
+        ...base,
+        id: "p1",
+        code: "PRJ-0001",
+        name: "Snack launch",
+        value: 12500000,
+        valueVisible: true,
+        brand_id: "b0000000-0000-4000-8000-000000000001",
+        brand: "Demo Foods",
+      },
+      {
+        ...base,
+        id: "p2",
+        code: "PRJ-0002",
+        name: "Other brand launch",
+        value: null,
+        valueVisible: false,
+        brand_id: "b0000000-0000-4000-8000-000000000002",
+        brand: "Other Brand",
+      },
+    ]);
+    render(await ProjectsPage());
+    expect(
+      screen.getByRole("columnheader", { name: "Value" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("₹1,25,000")).toBeInTheDocument();
+    expect(screen.getByText("Not shown")).toBeInTheDocument();
   });
 
   it("says what will appear when there is no project", async () => {

@@ -1171,7 +1171,7 @@ comment on column public.projects.health_reason is 'Required when amber or red [
 comment on column public.projects.start_on is 'Start [filled by: tl]';
 comment on column public.projects.target_end_on is 'Target end [filled by: tl]';
 comment on column public.projects.next_milestone_id is 'Earliest open milestone [filled by: sys]';
-comment on column public.projects.value is 'Project value (paise) [filled by: tl, sales_head]';
+comment on column public.projects.value is 'Project value (paise) [filled by: sales_head, am, bh, founder, finance]';
 comment on column public.projects.approver_id is 'Internal approver of the proposal (AI and Tech) [filled by: tl]';
 comment on column public.projects.waiting_since is 'Entered awaiting_approval [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';

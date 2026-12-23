@@ -296,13 +296,16 @@ select is(pg_temp.matrix(format($q$ insert into public.tasks (key, title, due_at
             'a0000000-0000-4000-8000-000000000010') returning id $q$, pg_temp.unit('agency'), pg_temp.dept('social_media'))),
   pg_temp.want('42501 1 42501 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
   'tasks insert (b1, social media, for the Employee): BH, AM, TL, the Employee');
--- Everyone may create a task for themself in their home department (docs/02 F8). The DMH and the Portal
--- Admin have no home department in the seed (open question).
+-- Everyone with task access may create a task for themself in their home department (docs/02 F8). The DMH
+-- and the Portal Admin have no home department in the seed (open question). P1-T14 round 2 (QA decision 2,
+-- docs/04 §3): the Founder reads tasks only, and HR, Talent and Finance have no task access, so their
+-- self-tasks are refused by private.work_tasks_flow. Round 2b (decision D9 (a)): only the roles docs/04 §3
+-- gives W file tasks, so the Head of Sales, Sales exec and Sales Ops are refused too.
 select is(pg_temp.matrix($q$ insert into public.tasks (key, title, due_at, department_id, assigned_by, assignee_id)
     values ('T04-K2', 'Own task', now() + interval '3 days', (select p.department_id from public.people p where p.id = public.current_person_id()),
             public.current_person_id(), public.current_person_id()) returning id $q$),
-  pg_temp.want('1 1 42501 1 1 1 1 1 1 1 1 1 1 42501'),
-  'tasks insert (a task for oneself, own department): everyone with a home department');
+  pg_temp.want('42501 1 42501 1 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'tasks insert (a task for oneself, own department): the docs/04 §3 writers with a home department (round 2b: the Head of Sales, Sales exec and Sales Ops file none)');
 select is(pg_temp.matrix($q$ insert into public.tasks (key, title, due_at, department_id, assigned_by, assignee_id)
     values ('T04-K3', 'Forged', now() + interval '3 days', (select p.department_id from public.people p where p.id = public.current_person_id()),
             'a0000000-0000-4000-8000-000000000002', public.current_person_id()) returning id $q$),
@@ -419,10 +422,10 @@ select is(pg_temp.matrix('select 1 from public.reviews'),
   pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'reviews: as task 1 (can_see_record, as the caller)');
 select is(pg_temp.matrix($q$ insert into public.reviews (record_type, record_id, round, reviewer_id, decision)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 2, public.current_person_id(), 'changes_requested') returning id $q$),
-  pg_temp.want('42501 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
-  'reviews insert (task 1): reviewer roles who read the task (the OH reviews but cannot read task 1)');
+  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
+  'reviews insert (task 1): nobody by hand; a task review is written by the status move (P1-T14, 06_triggers_work)');
 select is(pg_temp.matrix($q$ update public.reviews set note = 'Better' where id = '15700000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'reviews update: the reviewer only');
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 0'), 'reviews update: a task review is never edited, the reviewer included (P1-T14)');
 
 -- ---- daily_updates and items ------------------------------------------------------------------------
 -- DU1 emp, DU2 tl, DU3 hos, DU4 exec. Rows: top 4; dmh 2 (tl, emp); hos 2 (self, exec); exec 1; tl 2;

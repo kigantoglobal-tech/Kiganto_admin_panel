@@ -134,7 +134,7 @@ insert into kept select 'TINS', pg_temp.keep_as('a0000000-0000-4000-8000-0000000
             now() + interval '2 days', 'assigned', '2020-01-01', '2020-01-01', '2020-01-01', '2020-01-01', '2020-01-01', '2020-01-01', true
      from public.departments d where d.code = 'social_media' $q$);
 select is((select v from kept where k = 'TINS') || ' ' ||
-          (select concat_ws(',', acknowledged_at, started_at, submitted_at, reviewed_at, approved_at, closed_at, first_pass) from public.tasks where key = 'W29-TIMES'),
+          (select concat_ws(',', acknowledged_at, started_at, submitted_at, reviewed_at, approved_at, closed_at, first_pass) from public.tasks where title = 'Filed with times'),  -- by title: P1-T14 round 2 replaces a sent key
   '1 ', 'P1-T14 M-1: a task filed with work-step, review and approval times keeps none of them (all null)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, source)

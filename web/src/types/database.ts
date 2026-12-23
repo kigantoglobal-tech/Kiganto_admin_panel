@@ -544,6 +544,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "blockers_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "blockers_raised_by_fkey"
       columns: ["raised_by"]
 isOneToOne: false
@@ -1476,6 +1482,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "defects_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "defects_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -1658,6 +1670,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "evaluations_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "evaluations_release_id_fkey"
@@ -1892,6 +1910,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "incidents_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "incidents_release_id_fkey"
@@ -2286,6 +2310,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "meetings_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "meetings_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -2348,6 +2378,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "milestones_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "milestones_updated_by_fkey"
@@ -2908,6 +2944,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "project_members_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "project_members_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -3178,6 +3220,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "releases_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "releases_updated_by_fkey"
@@ -4044,6 +4092,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "tasks_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "tasks_reviewer_id_fkey"
       columns: ["reviewer_id"]
 isOneToOne: false
@@ -4828,6 +4882,62 @@ isOneToOne: true
       referencedColumns: ["id"]
     }
                   ]
+                },"projects_public": {
+                  Row: {
+                    "approver_id": string | null,"brand_id": string | null,"code": string,"created_at": string,"created_by": string | null,"department_id": string | null,"description": string | null,"docs_complete": boolean | null,"health": Database["public"]['Enums']["health"] | null,"health_reason": string | null,"id": string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id": string | null,"owner_id": string,"start_on": string | null,"status": Database["public"]['Enums']["project_status"],"target_end_on": string | null,"unit_id": string,"updated_at": string,"updated_by": string | null,"value": number | null,"waiting_since": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "projects_approver_id_fkey"
+      columns: ["approver_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_next_milestone_id_fkey"
+      columns: ["next_milestone_id"]
+isOneToOne: false
+      referencedRelation: "milestones"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "business_units"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"proposals_public": {
                   Row: {
                     "approved_at": string | null,"approver_id": string | null,"brief_sent_at": string | null,"created_at": string,"created_by": string | null,"decision_due_on": string | null,"file_url": string | null,"follow_up_due_on": string | null,"id": string,"last_follow_up_at": string | null,"monthly_value": number | null,"opportunity_id": string,"prepared_by": string | null,"sent_at": string | null,"status": Database["public"]['Enums']["proposal_status"],"term_months": number | null,"updated_at": string,"updated_by": string | null,"valid_until": string | null,"value": number | null,"version": number
@@ -5451,6 +5561,11 @@ isOneToOne: false
                            },
 "start_thread":
 { Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
+                           },
+"task_move":
+{ Args: { "p_needed_from"?: string,"p_note"?: string,"p_score"?: number,"p_status": Database["public"]['Enums']["task_status"],"p_task_id": string }; Returns: {
+              "id": string,"key": string,"status": Database["public"]['Enums']["task_status"]
+            }[]
                            },
 "thread_badges_for":
 { Args: { "p_keys": Json }; Returns: {

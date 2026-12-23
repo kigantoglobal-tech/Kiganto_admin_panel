@@ -1,0 +1,330 @@
+import { requireMe } from "@/lib/auth/require-me";
+import type { EnumValue } from "@/lib/enums";
+import { createClient } from "@/lib/supabase/server";
+import type { TaskStatus } from "./moves";
+
+/**
+ * Task reads for /tasks and /tasks/[key], as the signed-in person: RLS
+ * (tasks_select, task_events_select, reviews_select) decides every row, so
+ * a task the person may not see is simply not found (G-04). Null means the
+ * database could not answer (the page shows the error state).
+ */
+
+export type TaskView = "mine" | "team" | "review";
+
+export interface PersonRef {
+  id: string;
+  name: string;
+}
+
+export interface TaskListRow {
+  id: string;
+  key: string;
+  title: string;
+  status: TaskStatus;
+  priority: EnumValue<"priority">;
+  effort: EnumValue<"effort">;
+  due_at: string;
+  assignee: PersonRef | null;
+  reviewer: PersonRef | null;
+  /** The brand's id; set while its name is null means the viewer may not read the brand (G-10). */
+  brand_id: string | null;
+  brand: string | null;
+  department: string | null;
+}
+
+export interface TaskDetail extends TaskListRow {
+  description: string | null;
+  acceptance_criteria: string | null;
+  assigned_by: string;
+  assigner: PersonRef | null;
+  assignee_id: string;
+  reviewer_id: string | null;
+  acknowledged_at: string | null;
+  started_at: string | null;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  approved_at: string | null;
+  closed_at: string | null;
+  first_pass: boolean | null;
+  deliverable_url: string | null;
+  blocked_reason: string | null;
+  blocked_needed_from: PersonRef | null;
+  cancelled_reason: string | null;
+  source: EnumValue<"task_source"> | null;
+  project: { code: string; name: string } | null;
+  created_at: string;
+}
+
+export interface TaskEventRow {
+  id: string;
+  kind: string;
+  from_value: string | null;
+  to_value: string | null;
+  at: string;
+  note: string | null;
+  actor: PersonRef | null;
+}
+
+export interface TaskReviewRow {
+  id: string;
+  round: number;
+  decision: EnumValue<"review_decision">;
+  score: number | null;
+  note: string | null;
+  decided_at: string;
+  reviewer: PersonRef | null;
+}
+
+interface PersonEmbed {
+  id: string;
+  full_name: string;
+  display_name: string | null;
+}
+
+function person(value: PersonEmbed | null | undefined): PersonRef | null {
+  if (!value) return null;
+  return { id: value.id, name: value.display_name || value.full_name };
+}
+
+const LIST_COLUMNS =
+  "id, key, title, status, priority, effort, due_at, assignee_id, reviewer_id, brand_id, " +
+  "assignee:people!tasks_assignee_id_fkey(id, full_name, display_name), " +
+  "reviewer:people!tasks_reviewer_id_fkey(id, full_name, display_name), " +
+  "brand:brands(name), department:departments(name)";
+
+/** How many tasks a list shows (nearest due first). */
+export const LIST_LIMIT = 200;
+
+const FINISHED: readonly TaskStatus[] = ["closed", "cancelled"];
+
+/**
+ * - mine: tasks assigned to me;
+ * - team: tasks I can see that are someone else's (Team Leads and above see their scope);
+ * - review: submitted or under review, someone else's (the review queue).
+ * Closed and cancelled tasks are left out unless `finished` is set.
+ */
+export async function loadTaskList(
+  view: TaskView,
+  finished: boolean,
+): Promise<TaskListRow[] | null> {
+  const me = await requireMe();
+  const supabase = await createClient();
+  let query = supabase.from("tasks").select(LIST_COLUMNS);
+  if (view === "mine") query = query.eq("assignee_id", me.person.id);
+  else query = query.neq("assignee_id", me.person.id);
+  if (view === "review") {
+    query = query.in("status", ["submitted", "under_review"]);
+  } else if (!finished) {
+    query = query.not("status", "in", `(${FINISHED.join(",")})`);
+  }
+  const { data, error } = await query
+    .order("due_at", { ascending: true })
+    .order("key", { ascending: true })
+    .limit(LIST_LIMIT);
+  if (error || !data) return null;
+  return (data as unknown as ListRowRaw[]).map(toListRow);
+}
+
+interface ListRowRaw {
+  id: string;
+  key: string;
+  title: string;
+  status: TaskStatus;
+  priority: EnumValue<"priority">;
+  effort: EnumValue<"effort">;
+  due_at: string;
+  assignee: PersonEmbed | null;
+  reviewer: PersonEmbed | null;
+  brand_id: string | null;
+  brand: { name: string } | null;
+  department: { name: string } | null;
+}
+
+function toListRow(row: ListRowRaw): TaskListRow {
+  return {
+    id: row.id,
+    key: row.key,
+    title: row.title,
+    status: row.status,
+    priority: row.priority,
+    effort: row.effort,
+    due_at: row.due_at,
+    assignee: person(row.assignee),
+    reviewer: person(row.reviewer),
+    brand_id: row.brand_id ?? null,
+    brand: row.brand?.name ?? null,
+    department: row.department?.name ?? null,
+  };
+}
+
+interface DetailRaw extends ListRowRaw {
+  description: string | null;
+  acceptance_criteria: string | null;
+  assigned_by: string;
+  assigner: PersonEmbed | null;
+  assignee_id: string;
+  reviewer_id: string | null;
+  acknowledged_at: string | null;
+  started_at: string | null;
+  submitted_at: string | null;
+  reviewed_at: string | null;
+  approved_at: string | null;
+  closed_at: string | null;
+  first_pass: boolean | null;
+  deliverable_url: string | null;
+  blocked_reason: string | null;
+  blocked_by: PersonEmbed | null;
+  cancelled_reason: string | null;
+  source: EnumValue<"task_source"> | null;
+  project: { code: string; name: string } | null;
+  created_at: string;
+}
+
+export type TaskLoad =
+  | {
+      state: "found";
+      task: TaskDetail;
+      events: TaskEventRow[];
+      reviews: TaskReviewRow[];
+    }
+  | { state: "missing" }
+  | { state: "error" };
+
+/** A task by key with its history and reviews. "missing" covers both "no such task" and "not yours to see". */
+export async function loadTask(key: string): Promise<TaskLoad> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("tasks")
+    .select(
+      `${LIST_COLUMNS}, description, acceptance_criteria, assigned_by, acknowledged_at, started_at, ` +
+        "submitted_at, reviewed_at, approved_at, closed_at, first_pass, deliverable_url, blocked_reason, " +
+        "cancelled_reason, source, created_at, " +
+        "assigner:people!tasks_assigned_by_fkey(id, full_name, display_name), " +
+        "blocked_by:people!tasks_blocked_needed_from_fkey(id, full_name, display_name), " +
+        "project:projects(code, name)",
+    )
+    .eq("key", key)
+    .maybeSingle();
+  if (error) return { state: "error" };
+  if (!data) return { state: "missing" };
+  const raw = data as unknown as DetailRaw;
+
+  const [events, reviews] = await Promise.all([
+    supabase
+      .from("task_events")
+      .select(
+        "id, kind, from_value, to_value, at, note, actor:people!task_events_actor_id_fkey(id, full_name, display_name)",
+      )
+      .eq("task_id", raw.id)
+      .order("at", { ascending: true })
+      .limit(500),
+    supabase
+      .from("reviews")
+      .select(
+        "id, round, decision, score, note, decided_at, reviewer:people!reviews_reviewer_id_fkey(id, full_name, display_name)",
+      )
+      .eq("record_type", "task")
+      .eq("record_id", raw.id)
+      .order("round", { ascending: true }),
+  ]);
+  if (events.error || reviews.error) return { state: "error" };
+
+  return {
+    state: "found",
+    task: {
+      ...toListRow(raw),
+      description: raw.description,
+      acceptance_criteria: raw.acceptance_criteria,
+      assigned_by: raw.assigned_by,
+      assigner: person(raw.assigner),
+      assignee_id: raw.assignee_id,
+      reviewer_id: raw.reviewer_id,
+      acknowledged_at: raw.acknowledged_at,
+      started_at: raw.started_at,
+      submitted_at: raw.submitted_at,
+      reviewed_at: raw.reviewed_at,
+      approved_at: raw.approved_at,
+      closed_at: raw.closed_at,
+      first_pass: raw.first_pass,
+      deliverable_url: raw.deliverable_url,
+      blocked_reason: raw.blocked_reason,
+      blocked_needed_from: person(raw.blocked_by),
+      cancelled_reason: raw.cancelled_reason,
+      source: raw.source,
+      project: raw.project,
+      created_at: raw.created_at,
+    },
+    events: (
+      (events.data ?? []) as unknown as (Omit<TaskEventRow, "actor"> & {
+        actor: PersonEmbed | null;
+      })[]
+    ).map((row) => ({ ...row, actor: person(row.actor) })),
+    reviews: (
+      (reviews.data ?? []) as unknown as (Omit<TaskReviewRow, "reviewer"> & {
+        reviewer: PersonEmbed | null;
+      })[]
+    ).map((row) => ({ ...row, reviewer: person(row.reviewer) })),
+  };
+}
+
+export interface Option {
+  id: string;
+  label: string;
+}
+
+export interface FormOptions {
+  departments: Option[];
+  people: Option[];
+  brands: Option[];
+}
+
+/** Choices for the new-task form and the blocked prompt, as RLS shows them. */
+export async function loadFormOptions(): Promise<FormOptions | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const [departments, people, brands] = await Promise.all([
+    supabase.from("departments").select("id, name").order("name"),
+    supabase
+      .from("people")
+      .select("id, full_name, display_name")
+      .in("employment_status", ["active", "onboarding", "notice"])
+      .order("full_name")
+      .limit(1000),
+    supabase.from("brands").select("id, name").order("name").limit(1000),
+  ]);
+  if (departments.error || people.error || brands.error) return null;
+  return {
+    departments: (departments.data ?? []).map((row) => ({
+      id: row.id,
+      label: row.name,
+    })),
+    people: (people.data ?? []).map((row) => ({
+      id: row.id,
+      label: row.display_name || row.full_name,
+    })),
+    brands: (brands.data ?? []).map((row) => ({ id: row.id, label: row.name })),
+  };
+}
+
+/** Names for the person ids in assignee and reviewer events (people the reader can see). */
+export async function loadPeopleNames(
+  ids: readonly string[],
+): Promise<Map<string, string>> {
+  await requireMe();
+  const unique = [...new Set(ids)].filter((value) =>
+    /^[0-9a-f-]{36}$/i.test(value),
+  );
+  const names = new Map<string, string>();
+  if (unique.length === 0) return names;
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("people")
+    .select("id, full_name, display_name")
+    .in("id", unique);
+  for (const row of data ?? []) {
+    names.set(row.id, row.display_name || row.full_name);
+  }
+  return names;
+}

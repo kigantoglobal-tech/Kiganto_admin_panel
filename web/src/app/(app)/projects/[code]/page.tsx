@@ -1,0 +1,311 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { ErrorState } from "@/components/data/ErrorState";
+import { NoAccess } from "@/components/data/NoAccess";
+import { StatusChip } from "@/components/data/StatusChip";
+import { buttonVariants } from "@/components/ui/button";
+import { ThreadBadge } from "@/components/threads/ThreadBadge";
+import { requireMe } from "@/lib/auth/require-me";
+import { enumLabel } from "@/lib/enums";
+import {
+  formatDate,
+  formatDateTime,
+  formatRupees,
+  MISSING,
+} from "@/lib/format";
+import { brandText, projectsAccess } from "../../tasks/_lib/access";
+import { AlertBadge } from "../../tasks/_shared/AlertBadge";
+import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
+import { loadProject } from "../_lib/data";
+
+type Params = Promise<{ code: string }>;
+
+export async function generateMetadata({
+  params,
+}: {
+  params: Params;
+}): Promise<Metadata> {
+  const { code } = await params;
+  return {
+    title: `${decodeURIComponent(code).slice(0, 40)} · Projects · Kiganto OS`,
+  };
+}
+
+function Fact({
+  label,
+  children,
+}: {
+  label: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-0.5">
+      <dt className="text-muted-foreground text-xs">{label}</dt>
+      <dd className="text-sm">{children}</dd>
+    </div>
+  );
+}
+
+/**
+ * /projects/[code] (docs/09 §4): the project, its milestones, its members
+ * and its tasks (each with its thread badge). A project that does not exist
+ * and one the person may not see look the same.
+ */
+export default async function ProjectPage({ params }: { params: Params }) {
+  const me = await requireMe();
+  const { code: rawCode } = await params;
+  const code = decodeURIComponent(rawCode);
+  const back = (
+    <Link href="/projects" className={buttonVariants({ variant: "outline" })}>
+      Go to projects
+    </Link>
+  );
+  if (!projectsAccess(me.role)) {
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="text-2xl font-semibold">Project</h1>
+        <NoAccess actions={back} />
+      </div>
+    );
+  }
+  const load = await loadProject(code);
+  if (load.state === "error") {
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="text-2xl font-semibold">Project {code}</h1>
+        <ErrorState description="This project could not be loaded. Try again in a moment." />
+      </div>
+    );
+  }
+  if (load.state === "missing") {
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="text-2xl font-semibold">Project {code}</h1>
+        <NoAccess title="Project not found" actions={back}>
+          There is no project {code} that you can see. Ask the project owner or
+          your team lead.
+        </NoAccess>
+      </div>
+    );
+  }
+  const { project, milestones, members, tasks } = load;
+  const now = new Date();
+  const alerts = await loadAlertBadges("project", [project.id]);
+
+  return (
+    <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-2">
+        <Link
+          href="/projects"
+          className="text-link text-sm underline-offset-4 hover:underline"
+        >
+          Back to projects
+        </Link>
+        <div className="group/badge flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold">
+            <span className="tabular-nums">{project.code}</span> {project.name}
+          </h1>
+          <StatusChip enumName="project_status" value={project.status} />
+          <ThreadBadge
+            recordType="project"
+            recordId={project.id}
+            label={`${project.code} · ${project.name}`}
+            startPageKey={`project:${project.code}`}
+            goTo={`/projects/${encodeURIComponent(project.code)}`}
+          />
+          <AlertBadge label={project.code} count={alerts.get(project.id)} />
+        </div>
+      </div>
+
+      <section
+        aria-labelledby="project-facts"
+        className="bg-card rounded-xl border p-4"
+      >
+        <h2 id="project-facts" className="mb-3 text-base font-semibold">
+          Details
+        </h2>
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Fact label="Kind">{enumLabel("project_kind", project.kind)}</Fact>
+          <Fact label="Health">
+            {project.health ? (
+              <StatusChip enumName="health" value={project.health} />
+            ) : (
+              "not reviewed"
+            )}
+            {project.health_reason ? (
+              <span className="text-muted-foreground">
+                {" "}
+                · {project.health_reason}
+              </span>
+            ) : null}
+          </Fact>
+          <Fact label="Owner">{project.owner ?? MISSING}</Fact>
+          <Fact label="Brand">
+            {brandText(project.brand_id, project.brand)}
+          </Fact>
+          <Fact label="Unit">{project.unit ?? MISSING}</Fact>
+          <Fact label="Department">{project.department ?? MISSING}</Fact>
+          <Fact label="Start">{formatDate(project.start_on, { now })}</Fact>
+          <Fact label="Target end">
+            {formatDate(project.target_end_on, { now })}
+          </Fact>
+          {project.valueVisible ? (
+            <Fact label="Value">
+              {formatRupees(project.value, {
+                paise: "never",
+                missing: "No value recorded",
+              })}
+            </Fact>
+          ) : null}
+          <Fact label="Internal approver">{project.approver ?? MISSING}</Fact>
+          <Fact label="Waiting for approval since">
+            {formatDateTime(project.waiting_since, { now })}
+          </Fact>
+          <Fact label="Docs complete">
+            {project.docs_complete === null
+              ? MISSING
+              : project.docs_complete
+                ? "Yes"
+                : "Not yet"}
+          </Fact>
+        </dl>
+        {project.description ? (
+          <p className="mt-4 text-sm whitespace-pre-line">
+            {project.description}
+          </p>
+        ) : null}
+      </section>
+
+      <section
+        aria-labelledby="project-milestones"
+        className="flex flex-col gap-2"
+      >
+        <h2 id="project-milestones" className="text-base font-semibold">
+          Milestones
+        </h2>
+        {milestones.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            No milestones yet. The project owner adds them at planning.
+          </p>
+        ) : (
+          <div className="overflow-x-auto rounded-xl border">
+            <table
+              className="w-full text-[13px]"
+              aria-label="Milestones, earliest first"
+            >
+              <thead className="bg-muted/40 text-muted-foreground text-left">
+                <tr>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Milestone
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Due
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Status
+                  </th>
+                  <th scope="col" className="px-3 py-2 font-medium">
+                    Accepted
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {milestones.map((row) => (
+                  <tr key={row.id} className="h-9 border-t">
+                    <td className="px-3 py-1.5">{row.name}</td>
+                    <td className="px-3 py-1.5 whitespace-nowrap">
+                      {formatDate(row.due_on, { now })}
+                    </td>
+                    <td className="px-3 py-1.5">
+                      <StatusChip
+                        enumName="milestone_status"
+                        value={row.status}
+                      />
+                    </td>
+                    <td className="px-3 py-1.5">
+                      {formatDateTime(row.accepted_at, {
+                        now,
+                        missing: "Not yet",
+                      })}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="project-tasks" className="flex flex-col gap-2">
+        <h2 id="project-tasks" className="text-base font-semibold">
+          Tasks
+        </h2>
+        {tasks.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            No tasks you can see on this project yet.
+          </p>
+        ) : (
+          <ul
+            className="flex flex-col gap-1"
+            aria-label="Project tasks, nearest due first"
+          >
+            {tasks.map((task) => (
+              <li
+                key={task.id}
+                className="group/badge flex flex-wrap items-center gap-2 text-sm"
+              >
+                <Link
+                  href={`/tasks/${encodeURIComponent(task.key)}`}
+                  className="text-link font-medium tabular-nums underline-offset-4 hover:underline"
+                >
+                  {task.key}
+                </Link>
+                <span>{task.title}</span>
+                <StatusChip enumName="task_status" value={task.status} />
+                <span className="text-muted-foreground">
+                  {task.assignee ?? MISSING} · due{" "}
+                  {formatDateTime(task.due_at, { now })}
+                </span>
+                <ThreadBadge
+                  recordType="task"
+                  recordId={task.id}
+                  label={`${task.key} · ${task.title}`}
+                  startPageKey={`project:${project.code}`}
+                  goTo={`/tasks/${encodeURIComponent(task.key)}`}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section
+        aria-labelledby="project-members"
+        className="flex flex-col gap-2"
+      >
+        <h2 id="project-members" className="text-base font-semibold">
+          Members
+        </h2>
+        {members.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            No members listed. Brand and department access still applies.
+          </p>
+        ) : (
+          <ul className="flex flex-col gap-1 text-sm">
+            {members.map((member) => (
+              <li key={member.id}>
+                {member.name}
+                {member.role ? (
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {member.role}
+                  </span>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}

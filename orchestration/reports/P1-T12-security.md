@@ -159,3 +159,148 @@ Fix: require `^https://`, allowing http only for a local host such as `kong` or 
 | L-5 | Require `https://` for `kiganto_functions_url` |
 
 PASS
+
+## Round 2
+
+Scope: `git diff 5cba01f 76b9a47` and the "## Round 2" section of P1-T12-build.md. The diff covers:
+- 14_cron: provider_off, the send caps, `can_receive`, the person_sees filters in the digest, the digest mute, the https functions URL, and `schedule_kiganto_jobs` limited to postgres;
+- the new `14b_send_caps` (the mention cap trigger and escalation grouping);
+- config.ts, render.ts (`isPlainPath`), and the dispatch and digest handlers.
+
+I made no commits and changed no code. I appended this section only.
+
+### How I probed
+
+I took one lock period on the shared DB, from 14:03:33Z to 14:06:30Z:
+- `supabase db reset` from this worktree at head 76b9a47: exit 0, "Finished supabase db reset on branch p1-t12";
+- then one probe script, run as postgres with `set local role` per probe.
+
+The fixtures were 14 fictional people, `b7000000-...`, each with a push device. Everything ran in one transaction that was rolled back. After the run there were 0 `kiganto-*` jobs. The probe file was removed from the container and the lock was released.
+
+The probes call `delivery.claim(<fixed IST time>, 500, array['push','email'])` the way dispatch does, then report every claimed send as a mock success. Real output:
+
+```
+S1 one actor (p12) raises 10 critical escalations on 10 distinct threads (distinct groups) to p01
+   claimed: email 5, push 5; the other 5: rate_limited/rate_limited
+S2 10 minutes later, a system critical (alert_raised, actor null) to p01
+   claimed: 0 rows; alert_raised push skipped/rate_limited, email skipped/rate_limited
+S2b p12 sends 25 high remark_mention to p02; another actor (p11) sends 1; claim at +31.5 min
+   p12: email 20, push 25; p11: push 1, email rate_limited
+S3 p14 sends 6 critical to each of 11 people (66 items)
+   claimed: email 55, push 55 (5 per recipient); 11 rate_limited
+S4 trigger thread_messages_mention_cap enabled (O); notifications_10_group_escalations present;
+   authenticated UPDATE on thread_messages.mentions = f (INSERT = t, through the guard and the cap)
+   (the seed has no thread_messages, so the 21-mention update itself was not exercised here;
+    04_caps_and_providers covers it, and its mutant fails)
+S5 execute: dispatch_claim(text[],int), dispatch_report, digest_claim -> service_role only;
+   delivery.* (new caps, can_receive, digest_muted, claim, report), private.call_edge_function,
+   schedule_kiganto_jobs, cap_message_mentions, group_escalations -> anon, authenticated and service_role all false
+S6 as authenticated: dispatch_claim and dispatch_report refused 42501; public.dispatch_claim(integer) no longer exists
+S7 strict delivery.report on 3 claimed emails, with providers mock, web_push and gmail:
+   sent/gmail stamped 1; provider_off/provider_off unstamped 2; 0 sync_runs rows
+S8 call_edge_function: http:// refused (null), https:/// refused (null), https://host queued
+S9 service_role with set_config('app.environment','staging') -> schedule_kiganto_jobs refused 42501
+```
+
+### Previous findings
+
+| ID | Status | Evidence |
+|---|---|---|
+| M-1 send volume | **Fixed** (with residuals, see M-2 and L-6) | S1 to S3; mutants in the build report |
+| L-1 secret in the pg_net queue | **Accepted as Low** (see below) | Builder: the PUBLIC grant is supabase_admin's, so a migration cannot revoke it |
+| L-2 schedule guard | **Fixed** | S5, S9: postgres only |
+| L-3 send-time recheck | **Fixed** | `can_receive` (access rule plus Auth ban) in plan and in digest_claim, for new digests and retries; `person_sees` on both digest thread sections and on held_back; tests and the ban mutant |
+| L-4 link guard | **Fixed** | `isPlainPath` rejects a leading `//`, backslashes, `\u0000-\u001f` and `\u007f`. The URL parser strips only ASCII tab and newline inside a string (and C0 or space at the ends, which the leading `/` excludes), so no remaining character can leave the origin. Used by both `safePath` and `deepLink` |
+| L-5 https functions URL | **Fixed** | S8 |
+
+### Can the M-1 caps be got around?
+
+- **Many short threads: no.** Each thread gets its own `escalation:<thread>` group, so the group rule does not stop them, but the per-recipient caps do: 5 critical, or 20 email and 30 push, per hour (S1, S3). The per-actor cap (60 email, 120 push, 10 WhatsApp an hour) bounds the total.
+- **Edits that add mentions: no.**
+  - Authenticated users can update only `body` and `removed_at` on thread_messages (S4).
+  - The after-update trigger fires only on `removed_at` and never notifies.
+  - The 14b trigger also caps `update of mentions` for every role.
+- **Another role: no.**
+  - The caps are in `delivery.plan`, whatever role caused the notification.
+  - The mention trigger fires for every role, including the owner and the service role. Only `session_replication_role = replica` would skip it, and that needs a superuser.
+  - The actor is the message author, which P1-T09's guard enforces.
+  - Today `threads.notify` is the only writer of notifications.
+- **Two runs at once:** the caps count `sending` rows, which are visible once the other run commits its claim. Overlapping runs (skip locked) could each claim up to the cap, so at worst twice the cap for a single minute. Negligible.
+
+### New and residual findings
+
+#### Medium
+
+**M-2. One user can use up the shared critical allowance, which suppresses genuine critical alerts to the same person.**
+- The critical allowance (5 an hour) and the normal recipient cap (20 email an hour) count everything a person received, whoever caused it.
+- S2 shows the effect. A user who raises 5 escalations to the founder within an hour turns the next real critical item off for push and email: here a system `alert_raised` with no actor, `rate_limited` on both. Other people's escalations to that person are suppressed too.
+- The items stay in-app and in the next digest. But the outward delivery of critical alerts, which docs/03 §6 promises ("push, ignores quiet hours; email at once"), can be switched off for a chosen target, hour after hour, by one insider.
+- The caps introduced this in round 2: in round 1, critical items always went out.
+- It is not High: it exposes no data, the actor is recorded on every row, and the in-app alert, bell and toast still arrive.
+- S2b shows the same effect for normal items: p11's one mention email was `rate_limited` because p12 had filled p02's hour.
+
+Fix:
+- Count the critical allowance and the recipient cap per (recipient, actor) for items with an actor. That is `recent_to(..., p_actor)`, adding `and m.actor_id is not distinct from p_actor` when the row has an actor.
+- Exempt items with no actor (the alert engine and system kinds) from the user-caused counts, or give them a separate, higher ceiling.
+- Keep the per-actor cap as it is.
+
+#### Low
+
+**L-6. One actor can still use a large share of the Gmail daily quota.**
+- The per-actor cap is hourly only: 60 emails an hour, so in theory 1,440 a day, against a Workspace limit of about 2,000 a day per mailbox. The critical allowance does not lower this, because one actor can spread items across many recipients.
+- Two users acting together, or one actor plus normal traffic, could use up the mailbox. It is slow and leaves a trail on every row (actor_id), so it is Low.
+
+Fix: add a daily per-actor email cap (for example 200 a day), or a mailbox budget that keeps room for critical items. Revisit when Q-03 is answered: Resend's limits differ.
+
+**L-7. A configuration gap stops sends for good, critical ones included, and the function stays quiet about it.**
+- If production runs dispatch while LIVE_CALLS, an https APP_URL or a channel's secrets are missing (a cold start during secret rotation, a typo), every send due on that channel becomes `provider_off` permanently. That includes critical escalations and alerts. That day's digest is also not written.
+- The design is intentional (no late bursts), and only someone with the service role or the deploy can cause it. But today nothing warns: the function logs only counts.
+- On the question you asked: only service_role can execute `dispatch_claim(p_channels, ...)` (S5, S6), so no user can mark rows `provider_off` to suppress someone's email. The edge function is the only caller, and with the service key it could already change anything.
+
+Fix:
+- Make dispatch and digest log a warning, and write one `sync_runs` row, when a run has fewer live channels than expected. For example, compare against an `EXPECTED_CHANNELS` secret, or treat an empty list on production as an error.
+- Optionally leave critical items `waiting` instead of `provider_off`, for a short grace period.
+
+#### Info
+
+- **The strict `dispatch_report` is correct (S7).**
+  - A success is stamped only when `provider` names a live provider of the channel: push `web_push`, email `gmail` or `resend`. WhatsApp has none until P3.
+  - A mock success, or a provider from the wrong channel, becomes `provider_off`, unstamped and with no sync_runs row.
+  - The provider string must match `^[a-z_]{1,20}$` before it is used as the detail.
+  - The value is self-reported by a service-role caller, which is the trust boundary in any case.
+  - The provider is now also the detail on success, which shows who sent it.
+- **The digest's new `held_back` section** lists notification titles the recipient can already read in-app. Thread items are filtered by `person_sees`.
+- **TypeScript:**
+  - config.ts no longer imports the mocks; a channel without a live provider is null.
+  - APP_URL must be https with no user or password.
+  - `EMAIL_PROVIDER=mock` now means off.
+  - WhatsApp is always null, so no input can make it live.
+
+### L-1: do I agree?
+
+Yes, keep it Low and accept it.
+- Schema `net` is not in `api.schemas` (public and graphql_public).
+- pg_graphql only reflects schemas on the request's search_path.
+- A queued row lives for under a second.
+- `vault.decrypted_secrets` stays closed to anon and authenticated.
+- The signed, short-lived token (`x-cron-ts` plus an HMAC) moving to P1-T07 is the right long-term fix. It also removes the long-lived secret from the queue, from `net._http_response` timing, and from any future log of that table.
+
+### Hosted-side steps that need the user (staging, then production)
+
+1. **Dashboard → Settings → API → Exposed schemas:** confirm the list is exactly `public` and `graphql_public`. L-1 depends on `net`, `vault`, `cron`, `private` and `delivery` never being exposed.
+2. **Set every function secret before scheduling the jobs:** `LIVE_CALLS=1`, an https `APP_URL`, `EMAIL_PROVIDER` with its secrets, `VAPID_*`, `CRON_SECRET`. Then set the Vault values `kiganto_functions_url` (https) and `kiganto_cron_secret`. Only then run `select private.schedule_kiganto_jobs();` as postgres. Anything that falls due before the secrets exist becomes `provider_off` for good (L-7).
+3. **Rotate `CRON_SECRET` and Vault `kiganto_cron_secret` together.** The same value is also used by revoke-sessions. In between, calls get 401 and nothing is sent; nothing is lost, because 401 happens before any claim.
+4. **Check that `alter database postgres set app.environment = 'staging'` works for the hosted `postgres` role (P1-T23).** If it does not, the jobs cannot be scheduled through the guard.
+5. **Gmail (if Q-03 is B):** the mailbox, a Workspace-internal consent screen, the scope `gmail.send` only, SPF, DKIM and DMARC, as in the build report. Also watch the mailbox's daily sending total in its first week (L-6).
+
+### One-line fixes (round 2)
+
+| ID | Fix |
+|---|---|
+| M-2 | Count the critical allowance and the recipient cap per (recipient, actor); exempt items with no actor from user-caused counts |
+| L-6 | Add a daily per-actor email cap, or a mailbox budget that keeps room for critical items |
+| L-7 | Warn and write a sync_runs row when a production run has fewer live channels than expected; consider a grace period for critical items |
+
+No High findings.
+
+PASS

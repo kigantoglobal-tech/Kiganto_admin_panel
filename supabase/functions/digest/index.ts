@@ -5,7 +5,8 @@
 // Secrets (never in code, G-06): SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (provided by Supabase),
 // CRON_SECRET (as for dispatch), and LIVE_CALLS, APP_URL, EMAIL_PROVIDER, EMAIL_FROM, GMAIL_* or
 // RESEND_API_KEY (../_shared/config.ts).
-// Without them email is off: the function claims nothing and nothing leaves it.
+// Without them email is off: the function claims nothing and nothing leaves it; the digests due now are
+// recorded as provider_off, with a sync_runs row and a warning in the log.
 
 import { createClient } from "@supabase/supabase-js";
 import { json } from "../_shared/auth.ts";
@@ -32,8 +33,9 @@ Deno.serve((req) => {
     email,
     appUrl,
     // Not repeated on failure: a lost answer leaves the day's digest claimed until the lease ends.
-    claim: async (limit) => {
-      const { data, error } = await db.rpc("digest_claim", { p_limit: limit }).abortSignal(AbortSignal.timeout(15_000));
+    claim: async (limit, emailLive) => {
+      const { data, error } = await db.rpc("digest_claim", { p_limit: limit, p_email_live: emailLive })
+        .abortSignal(AbortSignal.timeout(15_000));
       if (error) throw new Error(`digest_claim failed (${error.code ?? "?"})`);
       return (Array.isArray(data) ? data : []) as ClaimedDigest[];
     },

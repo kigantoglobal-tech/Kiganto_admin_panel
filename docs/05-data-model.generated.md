@@ -2174,6 +2174,7 @@ One row per person per event. The in-app inbox, bell and toasts read this; email
 | `whatsapp_attempts` | int | required, default `0` | System (computed or set automatically) | WhatsApp tries so far (at most 4: one try and 3 retries) |
 | `whatsapp_next_at` | timestamptz |  | System (computed or set automatically) | WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) |
 | `whatsapp_detail` | text |  | System (computed or set automatically) | WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data |
+| `held_back_digest_id` | uuid | → `notifications` | System (computed or set automatically) | A send cap held it back: the digest that listed it; listed again until a digest with it is sent |
 
 ### notification_preferences
 

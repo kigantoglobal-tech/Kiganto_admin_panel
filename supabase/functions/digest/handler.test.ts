@@ -22,11 +22,17 @@ const SECTIONS = [
 function fakeStore(digests: Omit<ClaimedDigest, "attempt">[]) {
   const rows = new Map<string, { state: string; attempts: number }>();
   const reports: DigestReport[][] = [];
-  const claim = (limit: number): Promise<ClaimedDigest[]> => {
+  // Same rule as public.digest_claim: with email not live nothing is claimed; due digests end provider_off.
+  const claim = (limit: number, emailLive: boolean): Promise<ClaimedDigest[]> => {
     const out: ClaimedDigest[] = [];
     for (const d of digests) {
       const r = rows.get(d.notification_id) ?? { state: "new", attempts: 0 };
       if (!(r.state === "new" || r.state === "waiting") || out.length >= limit) continue;
+      if (!emailLive) {
+        r.state = "provider_off";
+        rows.set(d.notification_id, r);
+        continue;
+      }
       r.state = "sending";
       r.attempts += 1;
       rows.set(d.notification_id, r);
@@ -92,18 +98,26 @@ Deno.test("digest twice: one email, stamped; the second run sends nothing", asyn
   ]);
 });
 
-Deno.test("digest with email off (QA D1): nothing is claimed, written or sent", async () => {
-  let claims = 0;
+Deno.test("digest with email off (QA D1, security L-7): claims with email not live, sends nothing, warns", async () => {
+  const flags: boolean[] = [];
   const s = setup({ email: null });
-  s.deps.claim = (limit) => {
-    claims += 1;
-    return s.store.claim(limit);
+  s.deps.claim = (limit, emailLive) => {
+    flags.push(emailLive);
+    return s.store.claim(limit, emailLive);
   };
   assertEquals(await (await handle(cron(), s.deps)).json(), { ok: true, claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0 });
-  assertEquals(claims, 0);
+  assertEquals(flags, [false], "one claim, telling the database email is not live");
+  assertEquals([...s.store.rows.values()].map((r) => r.state), ["provider_off"], "the due digest is recorded provider_off");
+  assertEquals(s.store.reports.length, 0);
+  assertEquals(s.logs[0], "[digest] warning: no live email provider; due digests are recorded as provider_off, see sync_runs");
   const noApp = setup({ appUrl: null });
   assertEquals((await runDigest(noApp.deps)).claimed, 0);
   assertEquals(noApp.email.sent.length, 0);
+  assertEquals(noApp.logs.length, 1, "the warning");
+  // a live run logs no warning
+  const live = setup();
+  await handle(cron(), live.deps);
+  assertEquals(live.logs.some((l) => l.includes("warning")), false);
 });
 
 Deno.test("digest email: subject, sections and absolute links; key per digest", async () => {

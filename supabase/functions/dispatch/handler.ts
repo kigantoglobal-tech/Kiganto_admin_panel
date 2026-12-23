@@ -110,8 +110,10 @@ export async function runDispatch(deps: Deps): Promise<Summary> {
   const budget = deps.budgetMs ?? 45_000;
   const started = now();
   const summary: Summary = { claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0, rounds: 0 };
-  // With no adapter at all the claim still runs: it records what fell due as provider_off.
+  // With no adapter at all the claim still runs: it records what fell due as provider_off (critical items
+  // first wait 30 minutes for a provider set late) and writes a sync_runs row per channel (security L-7).
   const channels = deps.appUrl === null ? [] : liveChannels(deps);
+  warnProviderOff("dispatch", channels, deps.log);
   while (now() - started < budget && summary.rounds < 20) {
     const items = await deps.claim(batch, channels);
     summary.rounds += 1;
@@ -127,6 +129,16 @@ export async function runDispatch(deps: Deps): Promise<Summary> {
     if (items.length < batch) break;
   }
   return summary;
+}
+
+/** Push and email are expected live on staging and production; say so in the log when one is not.
+ * WhatsApp is off by design until P3 (TODO(Q-27)); the database still records its due sends. */
+export function warnProviderOff(job: string, live: Channel[], log: (line: string) => void): void {
+  for (const ch of ["push", "email"] as const) {
+    if (!live.includes(ch)) {
+      log(`[${job}] warning: no live ${ch} provider; ${ch} sends that fall due are recorded as provider_off (critical items wait 30 minutes), see sync_runs`);
+    }
+  }
 }
 
 export function pushOptions(item: ClaimedItem): PushOptions {

@@ -9,9 +9,10 @@
 // reports through public.dispatch_report(results, 'digest'): sent stamps email_sent_at; failures retry
 // (1, 4, 16 minutes) on later runs, then fail with a sync_runs row. Running it twice never sends twice:
 // a stamped digest is never claimed again, and the day's row exists only once.
-// Email off (no live provider, config.ts): the run claims nothing, so no digest is written or sent,
-// and none is sent later for that day either (digest_claim only starts digests inside the day's
-// window). A report from any adapter that is not a live provider is recorded as provider_off (QA D1).
+// Email off (no live provider, config.ts): the run calls digest_claim with p_email_live false, which
+// claims nothing; the digests due now are written in-app with email provider_off (none is sent later
+// for that day) and a sync_runs row says so; the run logs a warning (security L-7). A report from any
+// adapter that is not a live provider is recorded as provider_off (QA D1).
 //
 // Pure module: no Deno globals and no network; index.ts wires Supabase and the email adapter.
 
@@ -44,7 +45,8 @@ export interface DigestReport {
 
 export interface Deps {
   cronSecret: string | undefined;
-  claim(limit: number): Promise<ClaimedDigest[]>;
+  /** emailLive false: the database claims nothing and records the due digests as provider_off. */
+  claim(limit: number, emailLive: boolean): Promise<ClaimedDigest[]>;
   report(results: DigestReport[]): Promise<number>;
   /** null = email off. */
   email: EmailProvider | null;
@@ -82,9 +84,13 @@ export async function runDigest(deps: Deps): Promise<Summary> {
   const budget = deps.budgetMs ?? 45_000;
   const started = now();
   const summary: Summary = { claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0 };
-  if (!deps.email || deps.appUrl === null) return summary;
+  if (!deps.email || deps.appUrl === null) {
+    deps.log("[digest] warning: no live email provider; due digests are recorded as provider_off, see sync_runs");
+    await deps.claim(batch, false);
+    return summary;
+  }
   for (let round = 0; round < 20 && now() - started < budget; round += 1) {
-    const digests = await deps.claim(batch);
+    const digests = await deps.claim(batch, true);
     if (digests.length === 0) break;
     summary.claimed += digests.length;
     const results: DigestReport[] = [];

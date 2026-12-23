@@ -24312,6 +24312,20 @@
      "pii": false
     },
     {
+     "name": "held_back_digest_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "notifications",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "A send cap held it back: the digest that listed it; listed again until a digest with it is sent",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",

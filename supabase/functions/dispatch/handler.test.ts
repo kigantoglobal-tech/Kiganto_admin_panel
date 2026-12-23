@@ -296,6 +296,10 @@ Deno.test("provider off (QA D1): channels without an adapter are not claimed and
   const r = await runDispatch(s.deps);
   assertEquals(s.store.calls.channels, [[]], "the claim still runs, with no live channel");
   assertEquals([r.claimed, r.sent], [0, 0]);
+  assertEquals(s.logs, [
+    "[dispatch] warning: no live push provider; push sends that fall due are recorded as provider_off (critical items wait 30 minutes), see sync_runs",
+    "[dispatch] warning: no live email provider; email sends that fall due are recorded as provider_off (critical items wait 30 minutes), see sync_runs",
+  ], "security L-7: a warning per expected channel that is off (WhatsApp is off by design until P3)");
   for (const ch of ["push", "email", "whatsapp"] as const) {
     assertEquals(s.store.rows.get(s.store.key(N1, ch))?.state, "provider_off", ch);
     assertEquals(s.store.rows.get(s.store.key(N1, ch))?.sentAt, null, ch);
@@ -309,6 +313,7 @@ Deno.test("provider off (QA D1): channels without an adapter are not claimed and
   const e = setup(items, { push: null, whatsapp: null });
   await runDispatch(e.deps);
   assertEquals(e.store.calls.channels[0], ["email"]);
+  assertEquals(e.logs.filter((l) => l.includes("warning")).length, 1, "only push is warned about");
   assertEquals(e.store.rows.get(e.store.key(N1, "email"))?.state, "sent");
   assertEquals(e.store.rows.get(e.store.key(N1, "push"))?.state, "provider_off");
 

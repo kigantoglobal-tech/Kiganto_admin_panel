@@ -1435,6 +1435,7 @@ whatsapp_state: enum:delivery_state @sys -- WhatsApp delivery: waiting, sending,
 whatsapp_attempts: int req def:0 @sys -- WhatsApp tries so far (at most 4: one try and 3 retries)
 whatsapp_next_at: timestamptz @sys -- WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
 whatsapp_detail: text @sys -- WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+held_back_digest_id: uuid fk:notifications @sys -- A send cap held it back: the digest that listed it; listed again until a digest with it is sent
 """, when="Automatic", rls="Recipient only.")
 
 T("notification_preferences", "Collaboration", "Per person and kind: which channels. Critical items cannot be switched off.", """

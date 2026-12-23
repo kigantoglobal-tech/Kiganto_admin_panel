@@ -642,8 +642,11 @@ select is(array(select e.t || ' ' || e.id || ' ' || u.who || ' rls=' || e.want
                 where pg_temp.content_as(e.u, e.t, e.id) is distinct from e.want
                 order by 1 limit 20),
   '{}'::text[], 'parity pass 2: can_read_record_content (postgres, claims switched) = the table''s RLS and accessor, every record of the 53 types and ''person'', 14 users');
+-- (P1-T04p: the person is read once per statement, `(select ...)`, so each user checks only their own
+-- expected rows; written `e.u = public.current_person_id()`, Postgres could call can_see_record on every
+-- user's rows first, 14 times the work, about 115 s of this file. Same rows, same assertion.)
 select is(pg_temp.matrix($q$ select 1 from pg_temp.expect e
-                             where e.u = public.current_person_id() and public.can_see_record(e.t, e.id) is distinct from e.want $q$),
+                             where e.u = (select public.current_person_id()) and public.can_see_record(e.t, e.id) is distinct from e.want $q$),
   pg_temp.everyone('0'), 'parity pass 3: public.can_see_record as each user = the table''s RLS and accessor, every record of the 53 types and ''person''');
 
 -- =====================================================================================================
@@ -693,7 +696,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
   '42501', 'M-2: the TL cannot approve task 9, assigned to them, although they lead its department');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
     $q$ update public.tasks set status = 'approved' where id = 'd0000000-0000-4000-8000-000000000009' $q$),
-  '1', 'M-2 control: the DMH (assigner and reviewer of task 9) approves it');
+  '42501', 'M-2: the DMH (assigner and reviewer of task 9) holds the TL''s approvals delegation here (24b...002), so it is on the TL''s side of task 9 and does not approve it (P1-T04m round 2, M-1; 25_workflow_integrity has the DMH approving the TL''s task without one)');
 -- Reviews: only on the record types with a review flow (task, content_item, studio_item, milestone,
 -- campaign_creator, ad_creative), never by the subject of the work.
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
@@ -703,7 +706,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
     $q$ insert into public.reviews (record_type, record_id, reviewer_id, decision)
         values ('task', 'd0000000-0000-4000-8000-000000000009', public.current_person_id(), 'approved') $q$),
-  '1', 'M-2 control: the DMH reviews task 9');
+  '42501', 'M-2: nor, holding the TL''s approvals delegation, does the DMH review task 9 (P1-T04m round 2, M-1; 25_workflow_integrity has the DMH reviewing without one)');
 select is(pg_temp.matrix($q$ insert into public.reviews (record_type, record_id, reviewer_id, decision)
     values ('leave_request', '24a00000-0000-4000-8000-000000000010', public.current_person_id(), 'approved') $q$),
   pg_temp.everyone('42501'), 'M-2 (W1): nobody reviews a leave request (no review flow)');
@@ -717,11 +720,12 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 -- requester (and holds a grant on performance ads here).
 select is(pg_temp.matrix($q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
                              where id = '24d00000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 42501 0 0 0 0 42501 0 0 0 0 0'), 'M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH');
+  pg_temp.want('0 1 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
+  'M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH; not the DMH, who holds the TL''s delegation (P1-T04m R2-L2)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
     $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()
         where id = '24d00000-0000-4000-8000-000000000001' $q$),
-  '1', 'M-2 control: tl2, the receiving Team Lead, accepts HO1');
+  '42501', 'M-2: tl2 leads performance ads but holds the TL''s delegation, so it does not accept the TL''s HO1 (P1-T04m R2-L2; 25_workflow_integrity has tl2 accepting without one)');
 select is(pg_temp.matrix(format($q$ insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on, status)
     values (%L, %L, public.current_person_id(), '2027-01-09', 'accepted') $q$, pg_temp.dept('social_media'), pg_temp.dept('seo'))),
   pg_temp.everyone('42501'), 'M-2: nobody files a handoff already accepted');

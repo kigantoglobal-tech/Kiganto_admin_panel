@@ -240,7 +240,10 @@ select is_empty(
             or has_function_privilege('anon', p.oid, 'EXECUTE')
             or has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
   'guard_performance_reviews, guard_alert_rules and the replaced guard_people (H-1): invoker, search_path set, not executable by anon or authenticated');
--- Threads, realtime and storage belong to P1-T09; until then the four thread tables refuse everything.
+-- The four thread tables: P1-T09's 12 policies (07_threads), which replaced P1-T04's deny-all placeholders
+-- (updated at P1-T09 apply, coordinator-approved). Reading goes through can_see_thread_record /
+-- can_see_thread / can_see_message (the record's content, P1-T04's private.can_read_record_content);
+-- writing is in one's own name only. No delete policy.
 -- (pg_policies gives tablename as name and qual as text in collation "C"; both sides are compared in the
 -- default collation.)
 select results_eq(
@@ -249,14 +252,43 @@ select results_eq(
      from pg_policies p
      where p.schemaname = 'public' and p.tablename in ('threads', 'thread_messages', 'thread_participants', 'message_reactions')
      order by 1, 2 $$,
-  $$ values ('message_reactions', 'INSERT', '-', 'false'), ('message_reactions', 'SELECT', 'false', '-'),
-            ('message_reactions', 'UPDATE', 'false', 'false'),
-            ('thread_messages', 'INSERT', '-', 'false'), ('thread_messages', 'SELECT', 'false', '-'),
-            ('thread_messages', 'UPDATE', 'false', 'false'),
-            ('thread_participants', 'INSERT', '-', 'false'), ('thread_participants', 'SELECT', 'false', '-'),
-            ('thread_participants', 'UPDATE', 'false', 'false'),
-            ('threads', 'INSERT', '-', 'false'), ('threads', 'SELECT', 'false', '-'), ('threads', 'UPDATE', 'false', 'false') $$,
-  'threads: deny-all placeholder until P1-T09');
+  $$ values ('message_reactions', 'INSERT',
+             '-',
+             '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (emoji = ANY (ARRAY[''ack''::text, ''thumbs_up''::text, ''eyes''::text])) AND ( SELECT can_react_to(message_reactions.message_id) AS can_react_to))'),
+            ('message_reactions', 'SELECT',
+             '( SELECT can_see_message(message_reactions.message_id) AS can_see_message)',
+             '-'),
+            ('message_reactions', 'UPDATE',
+             '(person_id = ( SELECT current_person_id() AS current_person_id))',
+             '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (emoji = ANY (ARRAY[''ack''::text, ''thumbs_up''::text, ''eyes''::text])) AND ( SELECT can_react_to(message_reactions.message_id) AS can_react_to))'),
+            ('thread_messages', 'INSERT',
+             '-',
+             '((author_id = ( SELECT current_person_id() AS current_person_id)) AND (kind = ''message''::message_kind) AND (system_event IS NULL) AND ( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread))'),
+            ('thread_messages', 'SELECT',
+             '( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread)',
+             '-'),
+            ('thread_messages', 'UPDATE',
+             '((author_id = ( SELECT current_person_id() AS current_person_id)) AND (kind = ''message''::message_kind) AND ( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread))',
+             '((author_id = ( SELECT current_person_id() AS current_person_id)) AND (kind = ''message''::message_kind) AND ( SELECT can_see_thread(thread_messages.thread_id) AS can_see_thread))'),
+            ('thread_participants', 'INSERT',
+             '-',
+             '((person_id = ( SELECT current_person_id() AS current_person_id)) AND (role = ''watcher''::participant_role) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))'),
+            ('thread_participants', 'SELECT',
+             '( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread)',
+             '-'),
+            ('thread_participants', 'UPDATE',
+             '((person_id = ( SELECT current_person_id() AS current_person_id)) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))',
+             '((person_id = ( SELECT current_person_id() AS current_person_id)) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))'),
+            ('threads', 'INSERT',
+             '-',
+             '(( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record) AND ( SELECT can_start_remark(threads.type) AS can_start_remark))'),
+            ('threads', 'SELECT',
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)',
+             '-'),
+            ('threads', 'UPDATE',
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)',
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)') $$,
+  'threads: P1-T09''s select, insert and update policies on the four thread tables (no delete policy)');
 
 -- =====================================================================================================
 -- Hidden and personal-data columns (BUILD_PLAN P1-T04 criteria)

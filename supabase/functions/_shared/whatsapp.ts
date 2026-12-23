@@ -1,6 +1,7 @@
 // WhatsApp (docs/08 WhatsApp Cloud API): critical items to staff who opted in, with approved utility
-// templates. Mock only until P3 (Q-27: the number and templates are not approved yet), so nothing is
-// ever sent; the dispatch run stamps whatsapp_sent_at with detail 'mock'.
+// templates. Off until P3 (Q-27: the number and templates are not approved yet): config.ts gives no
+// WhatsApp adapter, so dispatch never claims WhatsApp and the database records due WhatsApp sends as
+// provider_off. The mock below is for tests only.
 // TODO(Q-27): P3-T09 adds the Cloud API sender behind this interface.
 
 import type { SendResult } from "./http.ts";

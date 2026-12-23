@@ -2,12 +2,14 @@
 //
 // pg_cron calls it every minute through pg_net with the shared secret (x-cron-secret = CRON_SECRET);
 // every other caller gets 401. One run:
-//   1. claim  public.dispatch_claim(n): the database decides what is due on which channel (kind
-//             defaults, preferences, quiet hours, the email delay, grouping, snoozes, expiry) and
-//             claims it: state 'sending', attempt + 1, a 5-minute lease. Skips and holds stay there.
-//   2. send   each claimed item through its channel adapter (config.ts: live or mock).
-//   3. report public.dispatch_report(results): sent items get *_sent_at; failures wait for a retry
-//             (1, 4, 16 minutes) or, after the 4th try, fail with a sync_runs row.
+//   1. claim  public.dispatch_claim(channels, n): the database decides what is due on which channel
+//             (kind defaults, preferences, quiet hours, the email delay, grouping, snoozes, expiry, send
+//             caps) and claims it on the channels this run has a live adapter for: state 'sending',
+//             attempt + 1, a 5-minute lease. Due sends on the other channels become provider_off there.
+//   2. send   each claimed item through its channel adapter (config.ts; null = provider off).
+//   3. report public.dispatch_report(results): sent items get *_sent_at only when a live provider sent
+//             them (the report names it); failures wait for a retry (1, 4, 16 minutes) or, after the
+//             4th try, fail with a sync_runs row.
 // Repeats while there is more and the run is under its time budget (45 s, well inside the lease).
 //
 // Idempotency: the database never claims a channel whose *_sent_at is stamped, and a report applies
@@ -20,9 +22,10 @@
 import { json, refuseUnlessCron } from "../_shared/auth.ts";
 import type { EmailProvider } from "../_shared/email.ts";
 import type { SendResult } from "../_shared/http.ts";
-import { deepLink, notificationEmail } from "../_shared/render.ts";
+import { deepLink, isPlainPath, notificationEmail } from "../_shared/render.ts";
 import type { PushOptions, PushSender, PushSubscription } from "../_shared/webpush.ts";
 import type { WhatsAppSender } from "../_shared/whatsapp.ts";
+import { liveChannels } from "../_shared/config.ts";
 
 export type Channel = "push" | "email" | "whatsapp";
 export type Priority = "low" | "normal" | "high" | "critical";
@@ -52,18 +55,22 @@ export interface SendReport {
   retry: boolean;
   detail: string | null;
   gone?: string[];
-  /** The email provider that answered (gmail, resend), for sync_runs.provider when it fails. */
+  /** The adapter that answered (web_push, gmail, resend; mock in tests). The database stamps a send only
+   * when this names a live provider of the channel, and uses it for sync_runs.provider on failure. */
   provider?: string;
 }
 
 export interface Deps {
   cronSecret: string | undefined;
-  claim(limit: number): Promise<ClaimedItem[]>;
+  /** channels: the ones with an adapter; the database claims nothing on the others. */
+  claim(limit: number, channels: Channel[]): Promise<ClaimedItem[]>;
   report(results: SendReport[]): Promise<number>;
-  push: PushSender;
-  email: EmailProvider;
-  whatsapp: WhatsAppSender;
-  appUrl: string;
+  /** null = no live provider for that channel (provider off). */
+  push: PushSender | null;
+  email: EmailProvider | null;
+  whatsapp: WhatsAppSender | null;
+  /** The panel's https origin, for absolute links; null only when every channel is off. */
+  appUrl: string | null;
   /** One line, no addresses, tokens or titles. */
   log(line: string): void;
   /** Milliseconds, for the time budget. */
@@ -103,8 +110,10 @@ export async function runDispatch(deps: Deps): Promise<Summary> {
   const budget = deps.budgetMs ?? 45_000;
   const started = now();
   const summary: Summary = { claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0, rounds: 0 };
+  // With no adapter at all the claim still runs: it records what fell due as provider_off.
+  const channels = deps.appUrl === null ? [] : liveChannels(deps);
   while (now() - started < budget && summary.rounds < 20) {
-    const items = await deps.claim(batch);
+    const items = await deps.claim(batch, channels);
     summary.rounds += 1;
     if (items.length === 0) break;
     summary.claimed += items.length;
@@ -131,14 +140,21 @@ export function pushOptions(item: ClaimedItem): PushOptions {
 export async function sendOne(item: ClaimedItem, deps: Deps): Promise<SendReport> {
   const base = { notification_id: item.notification_id, channel: item.channel, attempt: item.attempt };
   let result: SendResult & { gone?: string[] };
+  let provider: string | undefined;
   try {
     if (item.channel === "push") {
       const subscriptions = item.subscriptions ?? [];
-      result = subscriptions.length === 0
+      provider = deps.push?.name;
+      result = !deps.push
+        ? { ok: false, retry: false, detail: "provider_off" }
+        : subscriptions.length === 0
         ? { ok: false, retry: false, detail: "no_device" }
         : await deps.push.send(subscriptions, { title: item.title, url: safePath(item.link) }, pushOptions(item));
     } else if (item.channel === "email") {
-      if (!item.email) {
+      provider = deps.email?.name;
+      if (!deps.email || deps.appUrl === null) {
+        result = { ok: false, retry: false, detail: "provider_off" };
+      } else if (!item.email) {
         result = { ok: false, retry: false, detail: "no_address" };
       } else {
         const mail = notificationEmail({
@@ -153,7 +169,10 @@ export async function sendOne(item: ClaimedItem, deps: Deps): Promise<SendReport
         });
       }
     } else if (item.channel === "whatsapp") {
-      result = item.phone
+      provider = deps.whatsapp?.name;
+      result = !deps.whatsapp || deps.appUrl === null
+        ? { ok: false, retry: false, detail: "provider_off" }
+        : item.phone
         ? await deps.whatsapp.send({ to: item.phone, title: item.title, url: deepLink(deps.appUrl, item.link) })
         : { ok: false, retry: false, detail: "no_address" };
     } else {
@@ -164,15 +183,14 @@ export async function sendOne(item: ClaimedItem, deps: Deps): Promise<SendReport
   }
   const report: SendReport = { ...base, ok: result.ok, retry: result.ok ? false : result.retry, detail: result.detail };
   if (result.gone && result.gone.length > 0) report.gone = result.gone;
-  if (item.channel === "email" && deps.email.name !== "mock") report.provider = deps.email.name;
+  if (provider) report.provider = provider;
   return report;
 }
 
-/** The deep link as a path (push payloads are opened by the service worker on the panel's origin). */
+/** The deep link as a path (push payloads are opened by the service worker on the panel's origin).
+ * Same rule as render.ts deepLink: a plain path, no control characters or backslashes (security L-4). */
 export function safePath(link: string | null | undefined): string {
-  return typeof link === "string" && link.startsWith("/") && !link.startsWith("//") && !link.includes("\\")
-    ? link
-    : "/inbox";
+  return isPlainPath(link) ? link : "/inbox";
 }
 
 async function mapLimited<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {

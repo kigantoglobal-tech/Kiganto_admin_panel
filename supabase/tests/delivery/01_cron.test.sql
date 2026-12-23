@@ -3,7 +3,7 @@
 -- staging jobs are made inside this transaction and rolled back, so pg_net never sees a request (its
 -- worker reads committed rows only) and pg_cron never runs a job: no network, no data changed.
 begin;
-select plan(31);
+select plan(33);
 
 select has_extension('pg_cron', 'pg_cron is created (first user: P1-T12)');
 select has_extension('pg_net', 'pg_net is created');
@@ -71,6 +71,10 @@ select is(private.call_edge_function('dispatch'), null, 'a secret under 32 chara
 select vault.update_secret((select id from vault.secrets where name = 'kiganto_cron_secret'), 'fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx');
 select vault.update_secret((select id from vault.secrets where name = 'kiganto_functions_url'), 'ftp://fixture.functions.test');
 select is(private.call_edge_function('dispatch'), null, 'a URL that is not http(s): nothing is sent');
+select vault.update_secret((select id from vault.secrets where name = 'kiganto_functions_url'), 'http://fixture.functions.test/functions/v1');
+select is(private.call_edge_function('dispatch'), null, 'an http:// URL: nothing is sent (the request carries the secret; https only, security L-5)');
+select vault.update_secret((select id from vault.secrets where name = 'kiganto_functions_url'), 'https:///functions/v1');
+select is(private.call_edge_function('dispatch'), null, 'an https URL without a host: nothing is sent');
 
 -- ---- who may call what --------------------------------------------------------------------------------
 select is_empty(
@@ -83,7 +87,7 @@ select is_empty(
   'schema delivery: no function is executable by anyone but its owner');
 select is(
   array(select r || '=' || has_function_privilege(r, f, 'EXECUTE')
-        from unnest(array['public.dispatch_claim(int)', 'public.dispatch_report(jsonb, text)', 'public.digest_claim(int)']) f
+        from unnest(array['public.dispatch_claim(text[], int)', 'public.dispatch_report(jsonb, text)', 'public.digest_claim(int)']) f
         cross join unnest(array['anon', 'authenticated', 'service_role']) r order by f, r),
   array['anon=false', 'authenticated=false', 'service_role=true', 'anon=false', 'authenticated=false', 'service_role=true',
         'anon=false', 'authenticated=false', 'service_role=true'],
@@ -91,8 +95,8 @@ select is(
 select is(
   array(select r || '=' || has_function_privilege(r, 'private.schedule_kiganto_jobs()', 'EXECUTE')
         from unnest(array['anon', 'authenticated', 'service_role']) r order by r),
-  array['anon=false', 'authenticated=false', 'service_role=true'],
-  'private.schedule_kiganto_jobs: postgres and service_role only');
+  array['anon=false', 'authenticated=false', 'service_role=false'],
+  'private.schedule_kiganto_jobs: postgres only (security L-2: the environment check is a guard, not a boundary)');
 select ok(not has_function_privilege('anon', 'private.call_edge_function(text)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.call_edge_function(text)', 'EXECUTE')
           and not has_function_privilege('service_role', 'private.call_edge_function(text)', 'EXECUTE'),
@@ -109,7 +113,7 @@ select is_empty(
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"sub": "a0000000-0000-4000-8000-000000000010", "role": "authenticated"}', true);
-select throws_ok($$ select * from public.dispatch_claim(10) $$, '42501', null, 'a signed-in person cannot claim sends');
+select throws_ok($$ select * from public.dispatch_claim(array['email'], 10) $$, '42501', null, 'a signed-in person cannot claim sends');
 select throws_ok($$ select public.dispatch_report('[]'::jsonb) $$, '42501', null, 'nor report results');
 reset role;
 

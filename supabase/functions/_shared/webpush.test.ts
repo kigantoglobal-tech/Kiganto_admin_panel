@@ -114,6 +114,12 @@ Deno.test("only https endpoints on known push services are called", () => {
   assert(!endpointAllowed("http://fcm.googleapis.com/fcm/send/x"));
   assert(!endpointAllowed("https://fcm.googleapis.com.evil.test/x"));
   assert(!endpointAllowed("https://evilfcm.googleapis.com.test/x"));
+  // the suffix match needs the dot: a host that only ends with a push host's name is not that host
+  assert(!endpointAllowed("https://xfcm.googleapis.com/x"));
+  assert(!endpointAllowed("https://evilpush.apple.com/x"));
+  assert(!endpointAllowed("https://xnotify.windows.com/x"));
+  assert(!endpointAllowed("https://evil-push.services.mozilla.com/x"));
+  assert(endpointAllowed("https://a.b.push.apple.com/x"), "a real subdomain is fine");
   assert(!endpointAllowed("https://user:pw@fcm.googleapis.com/x"));
   assert(!endpointAllowed("https://fcm.googleapis.com:8443/x"));
   assert(!endpointAllowed("https://127.0.0.1/x"));

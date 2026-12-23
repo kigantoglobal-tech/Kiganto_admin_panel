@@ -9,6 +9,9 @@
 // reports through public.dispatch_report(results, 'digest'): sent stamps email_sent_at; failures retry
 // (1, 4, 16 minutes) on later runs, then fail with a sync_runs row. Running it twice never sends twice:
 // a stamped digest is never claimed again, and the day's row exists only once.
+// Email off (no live provider, config.ts): the run claims nothing, so no digest is written or sent,
+// and none is sent later for that day either (digest_claim only starts digests inside the day's
+// window). A report from any adapter that is not a live provider is recorded as provider_off (QA D1).
 //
 // Pure module: no Deno globals and no network; index.ts wires Supabase and the email adapter.
 
@@ -35,7 +38,7 @@ export interface DigestReport {
   ok: boolean;
   retry: boolean;
   detail: string | null;
-  /** The email provider that answered (gmail, resend), for sync_runs.provider when it fails. */
+  /** The adapter that answered (gmail, resend; mock in tests): only a live provider's success is stamped. */
   provider?: string;
 }
 
@@ -43,8 +46,9 @@ export interface Deps {
   cronSecret: string | undefined;
   claim(limit: number): Promise<ClaimedDigest[]>;
   report(results: DigestReport[]): Promise<number>;
-  email: EmailProvider;
-  appUrl: string;
+  /** null = email off. */
+  email: EmailProvider | null;
+  appUrl: string | null;
   log(line: string): void;
   now?: () => number;
   batchSize?: number;
@@ -78,6 +82,7 @@ export async function runDigest(deps: Deps): Promise<Summary> {
   const budget = deps.budgetMs ?? 45_000;
   const started = now();
   const summary: Summary = { claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0 };
+  if (!deps.email || deps.appUrl === null) return summary;
   for (let round = 0; round < 20 && now() - started < budget; round += 1) {
     const digests = await deps.claim(batch);
     if (digests.length === 0) break;
@@ -98,6 +103,7 @@ export async function runDigest(deps: Deps): Promise<Summary> {
 
 export async function sendDigest(d: ClaimedDigest, deps: Deps): Promise<DigestReport> {
   const base = { notification_id: d.notification_id, channel: "email" as const, attempt: d.attempt };
+  if (!deps.email || deps.appUrl === null) return { ...base, ok: false, retry: false, detail: "provider_off" };
   if (!d.email) return { ...base, ok: false, retry: false, detail: "no_address" };
   const sections = Array.isArray(d.sections) ? d.sections : [];
   if (sections.length === 0) return { ...base, ok: false, retry: false, detail: "nothing" };
@@ -108,9 +114,7 @@ export async function sendDigest(d: ClaimedDigest, deps: Deps): Promise<DigestRe
       ...mail,
       idempotencyKey: `digest-${d.notification_id}-email`,
     });
-    const report: DigestReport = { ...base, ok: result.ok, retry: result.ok ? false : result.retry, detail: result.detail };
-    if (deps.email.name !== "mock") report.provider = deps.email.name;
-    return report;
+    return { ...base, ok: result.ok, retry: result.ok ? false : result.retry, detail: result.detail, provider: deps.email.name };
   } catch {
     return { ...base, ok: false, retry: true, detail: "adapter_error" };
   }

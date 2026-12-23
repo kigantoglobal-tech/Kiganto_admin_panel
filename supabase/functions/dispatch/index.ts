@@ -7,8 +7,8 @@
 //   CRON_SECRET  shared secret pg_cron sends in x-cron-secret (32+ characters); the same value is in the
 //                Vault secret kiganto_cron_secret. Unset: every call gets 401.
 //   LIVE_CALLS, APP_URL, EMAIL_PROVIDER, EMAIL_FROM, GMAIL_*, RESEND_API_KEY, VAPID_*: see
-//                ../_shared/config.ts. Without them
-//                every channel is the mock adapter: nothing leaves the function.
+//                ../_shared/config.ts. Without them every channel is off: nothing leaves the
+//                function, and what falls due is recorded as provider_off (never sent later).
 
 import { createClient } from "@supabase/supabase-js";
 import { json } from "../_shared/auth.ts";
@@ -34,8 +34,8 @@ Deno.serve((req) => {
     cronSecret: Deno.env.get("CRON_SECRET"),
     ...channels,
     // A claim is not repeated on failure: a lost answer leaves its rows claimed until the lease ends.
-    claim: async (limit) => {
-      const { data, error } = await db.rpc("dispatch_claim", { p_limit: limit }).abortSignal(AbortSignal.timeout(15_000));
+    claim: async (limit, live) => {
+      const { data, error } = await db.rpc("dispatch_claim", { p_channels: live, p_limit: limit }).abortSignal(AbortSignal.timeout(15_000));
       if (error) throw new Error(`dispatch_claim failed (${error.code ?? "?"})`);
       return (Array.isArray(data) ? data : []) as ClaimedItem[];
     },

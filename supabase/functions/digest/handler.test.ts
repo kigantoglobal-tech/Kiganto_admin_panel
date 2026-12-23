@@ -87,7 +87,23 @@ Deno.test("digest twice: one email, stamped; the second run sends nothing", asyn
   assertEquals(await b.json(), { ok: true, claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0 });
   assertEquals(s.email.sent.length, 1);
   assertEquals(s.store.rows.get(D1)?.state, "sent");
-  assertEquals(s.store.reports[0], [{ notification_id: D1, channel: "email", attempt: 1, ok: true, retry: false, detail: "mock" }]);
+  assertEquals(s.store.reports[0], [
+    { notification_id: D1, channel: "email", attempt: 1, ok: true, retry: false, detail: "mock", provider: "mock" },
+  ]);
+});
+
+Deno.test("digest with email off (QA D1): nothing is claimed, written or sent", async () => {
+  let claims = 0;
+  const s = setup({ email: null });
+  s.deps.claim = (limit) => {
+    claims += 1;
+    return s.store.claim(limit);
+  };
+  assertEquals(await (await handle(cron(), s.deps)).json(), { ok: true, claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0 });
+  assertEquals(claims, 0);
+  const noApp = setup({ appUrl: null });
+  assertEquals((await runDigest(noApp.deps)).claimed, 0);
+  assertEquals(noApp.email.sent.length, 0);
 });
 
 Deno.test("digest email: subject, sections and absolute links; key per digest", async () => {

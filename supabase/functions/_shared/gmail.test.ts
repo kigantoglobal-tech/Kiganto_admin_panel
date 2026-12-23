@@ -227,16 +227,16 @@ const GMAIL_ENV: Record<string, string> = {
   RESEND_API_KEY: "fixture-resend-key",
 };
 
-Deno.test("EMAIL_PROVIDER picks gmail, resend or mock; mock unless live and every secret of it is set", () => {
-  const pick = (env: Record<string, string>) => channelsFromEnv((k) => env[k], noFetch).email.name;
+Deno.test("EMAIL_PROVIDER picks gmail or resend; email is off (null) unless live and every secret of it is set", () => {
+  const pick = (env: Record<string, string>) => channelsFromEnv((k) => env[k], noFetch).email?.name ?? "off";
   assertEquals(pick(GMAIL_ENV), "gmail");
   assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "resend" }), "resend");
-  assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "mock" }), "mock");
-  assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "" }), "mock", "unset: mock");
-  assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "GMAIL" }), "mock", "unknown value: mock");
+  assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "mock" }), "off", "the mock is never picked from the environment");
+  assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "" }), "off", "unset: off");
+  assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "GMAIL" }), "off", "unknown value: off");
   for (const missing of ["GMAIL_CLIENT_ID", "GMAIL_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN", "EMAIL_FROM", "APP_URL"]) {
-    assertEquals(pick({ ...GMAIL_ENV, [missing]: "" }), "mock", `without ${missing}: mock`);
+    assertEquals(pick({ ...GMAIL_ENV, [missing]: "" }), "off", `without ${missing}: off`);
   }
-  assertEquals(pick({ ...GMAIL_ENV, LIVE_CALLS: "" }), "mock", "never live without LIVE_CALLS=1");
-  assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "resend", RESEND_API_KEY: "" }), "mock");
+  assertEquals(pick({ ...GMAIL_ENV, LIVE_CALLS: "" }), "off", "never live without LIVE_CALLS=1");
+  assertEquals(pick({ ...GMAIL_ENV, EMAIL_PROVIDER: "resend", RESEND_API_KEY: "" }), "off");
 });

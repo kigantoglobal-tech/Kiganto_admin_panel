@@ -739,9 +739,10 @@
     "sending",
     "sent",
     "skipped",
-    "failed"
+    "failed",
+    "provider_off"
    ],
-   "note": "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at."
+   "note": "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be."
   },
   "import_status": {
    "values": [
@@ -24146,7 +24147,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Web push delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides)",
+     "desc": "Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)",
      "imp": false,
      "pii": false
     },
@@ -24190,7 +24191,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Web push: why it was skipped or failed, or mock; a short code, never personal data",
+     "desc": "Web push: why it was skipped or failed, or the provider that sent it; a short code, never personal data",
      "imp": false,
      "pii": false
     },
@@ -24204,7 +24205,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Email delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides)",
+     "desc": "Email delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)",
      "imp": false,
      "pii": false
     },
@@ -24248,7 +24249,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Email: why it was skipped or failed, or mock; a short code, never personal data",
+     "desc": "Email: why it was skipped or failed, or the provider that sent it; a short code, never personal data",
      "imp": false,
      "pii": false
     },
@@ -24262,7 +24263,7 @@
      "by": [
       "sys"
      ],
-     "desc": "WhatsApp delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides)",
+     "desc": "WhatsApp delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)",
      "imp": false,
      "pii": false
     },
@@ -24306,7 +24307,7 @@
      "by": [
       "sys"
      ],
-     "desc": "WhatsApp: why it was skipped or failed, or mock; a short code, never personal data",
+     "desc": "WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data",
      "imp": false,
      "pii": false
     },

@@ -130,8 +130,8 @@ E("access_status", "pending approved declined expired revoked")
 E("scope_type", "unit department brand project")
 E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push")
 E("run_status", "running ok partial failed")
-E("delivery_state", "waiting sending sent skipped failed",
-  "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at.")
+E("delivery_state", "waiting sending sent skipped failed provider_off",
+  "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be.")
 E("import_status", "validating ready applied failed cancelled")
 E("issue_status", "open responded resolved cancelled")
 E("joiner_setup_status", "draft created cancelled")
@@ -1423,18 +1423,18 @@ snoozed_until: timestamptz @emp -- Snoozed
 push_sent_at: timestamptz @sys -- Web push sent
 email_sent_at: timestamptz @sys -- Email sent
 whatsapp_sent_at: timestamptz @sys -- WhatsApp sent
-push_state: enum:delivery_state @sys -- Web push delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides)
+push_state: enum:delivery_state @sys -- Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
 push_attempts: int req def:0 @sys -- Web push tries so far (at most 4: one try and 3 retries)
 push_next_at: timestamptz @sys -- Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
-push_detail: text @sys -- Web push: why it was skipped or failed, or mock; a short code, never personal data
-email_state: enum:delivery_state @sys -- Email delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides)
+push_detail: text @sys -- Web push: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+email_state: enum:delivery_state @sys -- Email delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
 email_attempts: int req def:0 @sys -- Email tries so far (at most 4: one try and 3 retries)
 email_next_at: timestamptz @sys -- Email: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
-email_detail: text @sys -- Email: why it was skipped or failed, or mock; a short code, never personal data
-whatsapp_state: enum:delivery_state @sys -- WhatsApp delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides)
+email_detail: text @sys -- Email: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+whatsapp_state: enum:delivery_state @sys -- WhatsApp delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
 whatsapp_attempts: int req def:0 @sys -- WhatsApp tries so far (at most 4: one try and 3 retries)
 whatsapp_next_at: timestamptz @sys -- WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
-whatsapp_detail: text @sys -- WhatsApp: why it was skipped or failed, or mock; a short code, never personal data
+whatsapp_detail: text @sys -- WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data
 """, when="Automatic", rls="Recipient only.")
 
 T("notification_preferences", "Collaboration", "Per person and kind: which channels. Critical items cannot be switched off.", """

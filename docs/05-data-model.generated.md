@@ -78,7 +78,7 @@
 | `scope_type` | unit, department, brand, project |  |
 | `provider` | meta, google_ads, ga4, search_console, google_calendar, google_drive, google_sheets, gmail, whatsapp, youtube, linkedin, kiganto_crm, finance_invoice, resend, web_push |  |
 | `run_status` | running, ok, partial, failed |  |
-| `delivery_state` | waiting, sending, sent, skipped, failed | One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at. |
+| `delivery_state` | waiting, sending, sent, skipped, failed, provider_off | One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be. |
 | `import_status` | validating, ready, applied, failed, cancelled |  |
 | `issue_status` | open, responded, resolved, cancelled |  |
 | `joiner_setup_status` | draft, created, cancelled |  |
@@ -2162,18 +2162,18 @@ One row per person per event. The in-app inbox, bell and toasts read this; email
 | `push_sent_at` | timestamptz |  | System (computed or set automatically) | Web push sent |
 | `email_sent_at` | timestamptz |  | System (computed or set automatically) | Email sent |
 | `whatsapp_sent_at` | timestamptz |  | System (computed or set automatically) | WhatsApp sent |
-| `push_state` | enum delivery_state |  | System (computed or set automatically) | Web push delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides) |
+| `push_state` | enum delivery_state |  | System (computed or set automatically) | Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) |
 | `push_attempts` | int | required, default `0` | System (computed or set automatically) | Web push tries so far (at most 4: one try and 3 retries) |
 | `push_next_at` | timestamptz |  | System (computed or set automatically) | Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) |
-| `push_detail` | text |  | System (computed or set automatically) | Web push: why it was skipped or failed, or mock; a short code, never personal data |
-| `email_state` | enum delivery_state |  | System (computed or set automatically) | Email delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides) |
+| `push_detail` | text |  | System (computed or set automatically) | Web push: why it was skipped or failed, or the provider that sent it; a short code, never personal data |
+| `email_state` | enum delivery_state |  | System (computed or set automatically) | Email delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) |
 | `email_attempts` | int | required, default `0` | System (computed or set automatically) | Email tries so far (at most 4: one try and 3 retries) |
 | `email_next_at` | timestamptz |  | System (computed or set automatically) | Email: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) |
-| `email_detail` | text |  | System (computed or set automatically) | Email: why it was skipped or failed, or mock; a short code, never personal data |
-| `whatsapp_state` | enum delivery_state |  | System (computed or set automatically) | WhatsApp delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides) |
+| `email_detail` | text |  | System (computed or set automatically) | Email: why it was skipped or failed, or the provider that sent it; a short code, never personal data |
+| `whatsapp_state` | enum delivery_state |  | System (computed or set automatically) | WhatsApp delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) |
 | `whatsapp_attempts` | int | required, default `0` | System (computed or set automatically) | WhatsApp tries so far (at most 4: one try and 3 retries) |
 | `whatsapp_next_at` | timestamptz |  | System (computed or set automatically) | WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) |
-| `whatsapp_detail` | text |  | System (computed or set automatically) | WhatsApp: why it was skipped or failed, or mock; a short code, never personal data |
+| `whatsapp_detail` | text |  | System (computed or set automatically) | WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data |
 
 ### notification_preferences
 

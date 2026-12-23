@@ -4,13 +4,18 @@
 
 export const APP_NAME = "Kiganto OS";
 
+/** A path on the panel's own origin: starts with one "/", and has no control character (tab, CR, LF,
+ * NUL, DEL...) or backslash, which URL parsers drop or turn into "/" so that "/\t/evil.example" would
+ * leave the origin (security L-4). */
+export function isPlainPath(link: string | null | undefined): link is string {
+  return typeof link === "string" && link.startsWith("/") && !link.startsWith("//") &&
+    !/[\u0000-\u001f\u007f\\]/.test(link);
+}
+
 /** An absolute link into the panel. Anything that is not a plain path falls back to the inbox. */
 export function deepLink(appUrl: string, link: string | null | undefined): string {
   const origin = new URL(appUrl).origin;
-  const path = typeof link === "string" && link.startsWith("/") && !link.startsWith("//") && !link.includes("\\")
-    ? link
-    : "/inbox";
-  return origin + path;
+  return origin + (isPlainPath(link) ? link : "/inbox");
 }
 
 export function escapeHtml(text: string): string {
@@ -92,6 +97,7 @@ export const DIGEST_HEADINGS: Record<string, string> = {
   tasks_overdue: "Your overdue tasks",
   alerts: "Alerts you own",
   reviews_waiting: "Work waiting for your review",
+  held_back: "Notifications held back (too many in an hour)",
 };
 
 /** The morning digest (docs/03 §6): one section per kind of item, each item a link. */

@@ -1,6 +1,6 @@
 // deno test (from supabase/functions/_shared). No network: Resend is called through a fake fetch (G-12).
 import { assert, assertEquals } from "@std/assert";
-import { channelsFromEnv, PLACEHOLDER_APP_URL } from "./config.ts";
+import { channelsFromEnv, liveChannels } from "./config.ts";
 import { createMockEmailProvider, createResendProvider, RESEND_URL } from "./email.ts";
 
 const KEY = "fixture-resend-key"; // made-up value, not a credential
@@ -75,19 +75,24 @@ const LIVE_ENV: Record<string, string> = {
 };
 const noFetch = () => Promise.reject(new Error("no network in tests"));
 
-Deno.test("adapters: mocks unless LIVE_CALLS=1 and every secret of the channel is set", () => {
+Deno.test("adapters: none (provider off) unless LIVE_CALLS=1, an https APP_URL and every secret of the channel; never a mock", () => {
   const pick = (env: Record<string, string>) => {
     const c = channelsFromEnv((k) => env[k], noFetch);
-    return [c.push.name, c.email.name, c.whatsapp.name, c.appUrl];
+    return [c.push?.name ?? "off", c.email?.name ?? "off", c.whatsapp?.name ?? "off", c.appUrl];
   };
-  assertEquals(pick({}), ["mock", "mock", "mock", PLACEHOLDER_APP_URL]);
-  assertEquals(pick({ ...LIVE_ENV, LIVE_CALLS: "" }), ["mock", "mock", "mock", "https://os.kigantoglobal.test"]);
-  assertEquals(pick({ ...LIVE_ENV, LIVE_CALLS: "true" }), ["mock", "mock", "mock", "https://os.kigantoglobal.test"]);
-  assertEquals(pick(LIVE_ENV), ["web_push", "resend", "mock", "https://os.kigantoglobal.test"]);
-  assertEquals(pick({ ...LIVE_ENV, RESEND_API_KEY: "" }), ["web_push", "mock", "mock", "https://os.kigantoglobal.test"]);
-  assertEquals(pick({ ...LIVE_ENV, EMAIL_FROM: "" }), ["web_push", "mock", "mock", "https://os.kigantoglobal.test"]);
-  assertEquals(pick({ ...LIVE_ENV, APP_URL: "" })[1], "mock");
-  assertEquals(pick({ ...LIVE_ENV, APP_URL: "javascript:alert(1)" })[1], "mock");
-  assertEquals(pick({ ...LIVE_ENV, VAPID_PRIVATE_KEY: "" })[0], "mock");
-  assertEquals(pick({ ...LIVE_ENV, VAPID_SUBJECT: "it@kigantoglobal.test" })[0], "mock");
+  const app = "https://os.kigantoglobal.test";
+  assertEquals(pick({}), ["off", "off", "off", null]);
+  assertEquals(pick({ ...LIVE_ENV, LIVE_CALLS: "" }), ["off", "off", "off", app]);
+  assertEquals(pick({ ...LIVE_ENV, LIVE_CALLS: "true" }), ["off", "off", "off", app]);
+  assertEquals(pick(LIVE_ENV), ["web_push", "resend", "off", app]);
+  assertEquals(pick({ ...LIVE_ENV, RESEND_API_KEY: "" }), ["web_push", "off", "off", app]);
+  assertEquals(pick({ ...LIVE_ENV, EMAIL_FROM: "" }), ["web_push", "off", "off", app]);
+  assertEquals(pick({ ...LIVE_ENV, EMAIL_PROVIDER: "mock" }), ["web_push", "off", "off", app]);
+  assertEquals(pick({ ...LIVE_ENV, APP_URL: "" }), ["off", "off", "off", null]);
+  assertEquals(pick({ ...LIVE_ENV, APP_URL: "http://os.kigantoglobal.test" }), ["off", "off", "off", null], "https only");
+  assertEquals(pick({ ...LIVE_ENV, APP_URL: "javascript:alert(1)" }), ["off", "off", "off", null]);
+  assertEquals(pick({ ...LIVE_ENV, VAPID_PRIVATE_KEY: "" })[0], "off");
+  assertEquals(pick({ ...LIVE_ENV, VAPID_SUBJECT: "it@kigantoglobal.test" })[0], "off");
+  assertEquals(liveChannels(channelsFromEnv((k) => LIVE_ENV[k], noFetch)), ["push", "email"]);
+  assertEquals(liveChannels(channelsFromEnv(() => undefined, noFetch)), []);
 });

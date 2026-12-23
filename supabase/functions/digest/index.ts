@@ -5,7 +5,7 @@
 // Secrets (never in code, G-06): SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (provided by Supabase),
 // CRON_SECRET (as for dispatch), and LIVE_CALLS, APP_URL, EMAIL_PROVIDER, EMAIL_FROM, GMAIL_* or
 // RESEND_API_KEY (../_shared/config.ts).
-// Without them the email adapter is the mock: nothing leaves the function.
+// Without them email is off: the function claims nothing and nothing leaves it.
 
 import { createClient } from "@supabase/supabase-js";
 import { json } from "../_shared/auth.ts";

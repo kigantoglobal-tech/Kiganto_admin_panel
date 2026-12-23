@@ -14,21 +14,33 @@ const SECRET = "fixture-cron-secret-".padEnd(MIN_SECRET_LENGTH + 8, "x"); // mad
 const APP = "https://os.kigantoglobal.test";
 const SUB = { endpoint: "https://fcm.googleapis.com/fcm/send/device-a", p256dh: "BCVx", auth: "BTBZ" };
 
-type Row = { state: "sending" | "waiting" | "sent" | "failed" | null; attempts: number; sentAt: number | null; nextAt: number };
+type Row = {
+  state: "sending" | "waiting" | "sent" | "failed" | "provider_off" | null;
+  attempts: number;
+  sentAt: number | null;
+  nextAt: number;
+};
 
-/** In-memory stand-in for the delivery functions, keeping their idempotency rules. */
-function fakeStore(items: Omit<ClaimedItem, "attempt">[], clock: { t: number }) {
+/** In-memory stand-in for the delivery functions, keeping their idempotency rules and the provider-off
+ * rule: a channel not in the claim's list becomes provider_off. strict = public.dispatch_report: a success
+ * counts only when the report names a live provider of the channel. */
+function fakeStore(items: Omit<ClaimedItem, "attempt">[], clock: { t: number }, strict = false) {
   const rows = new Map<string, Row>();
   const key = (id: string, ch: Channel) => `${id}/${ch}`;
   for (const it of items) rows.set(key(it.notification_id, it.channel), { state: null, attempts: 0, sentAt: null, nextAt: 0 });
-  const calls = { claims: 0, reports: [] as SendReport[][] };
-  const claim = (limit: number): Promise<ClaimedItem[]> => {
+  const calls = { claims: 0, channels: [] as Channel[][], reports: [] as SendReport[][] };
+  const claim = (limit: number, channels: Channel[]): Promise<ClaimedItem[]> => {
     calls.claims += 1;
+    calls.channels.push(channels);
     const out: ClaimedItem[] = [];
     for (const it of items) {
       const r = rows.get(key(it.notification_id, it.channel))!;
       const open = r.sentAt === null && (r.state === null || r.state === "waiting" || r.state === "sending") && r.nextAt <= clock.t;
       if (!open || out.length >= limit) continue;
+      if (!channels.includes(it.channel)) {
+        r.state = "provider_off";
+        continue;
+      }
       r.state = "sending";
       r.attempts += 1;
       r.nextAt = clock.t + 5 * 60_000;
@@ -43,7 +55,10 @@ function fakeStore(items: Omit<ClaimedItem, "attempt">[], clock: { t: number }) 
       const r = rows.get(key(res.notification_id, res.channel));
       if (!r || r.state !== "sending" || r.attempts !== res.attempt || r.sentAt !== null) continue;
       n += 1;
-      if (res.ok) {
+      const live = res.channel === "push" ? res.provider === "web_push" : res.channel === "email" && (res.provider === "gmail" || res.provider === "resend");
+      if (res.ok && strict && !live) {
+        r.state = "provider_off";
+      } else if (res.ok) {
         r.state = "sent";
         r.sentAt = clock.t;
       } else if (res.retry && res.attempt < 4) {
@@ -78,9 +93,9 @@ function item(id: string, channel: Channel, extra: Partial<ClaimedItem> = {}): O
 const N1 = "a1000000-0000-4000-8000-000000000001";
 const N2 = "a1000000-0000-4000-8000-000000000002";
 
-function setup(items: Omit<ClaimedItem, "attempt">[], over: Partial<Deps> = {}) {
+function setup(items: Omit<ClaimedItem, "attempt">[], over: Partial<Deps> = {}, strict = false) {
   const clock = { t: 1_000_000 };
-  const store = fakeStore(items, clock);
+  const store = fakeStore(items, clock, strict);
   const push = createMockPushSender();
   const email = createMockEmailProvider();
   const whatsapp = createMockWhatsAppSender();
@@ -264,7 +279,66 @@ Deno.test("push endpoints that are gone are reported for expiry; an adapter that
   const throwing: PushSender = { name: "web_push", send: () => Promise.reject(new Error("boom")) };
   const t = setup([item(N1, "push")], { push: throwing });
   await runDispatch(t.deps);
-  assertEquals(t.store.calls.reports[0][0], { notification_id: N1, channel: "push", attempt: 1, ok: false, retry: true, detail: "adapter_error" });
+  assertEquals(t.store.calls.reports[0][0], {
+    notification_id: N1,
+    channel: "push",
+    attempt: 1,
+    ok: false,
+    retry: true,
+    detail: "adapter_error",
+    provider: "web_push",
+  });
+});
+
+Deno.test("provider off (QA D1): channels without an adapter are not claimed and end provider_off, never sent", async () => {
+  const items = [item(N1, "push"), item(N1, "email"), item(N1, "whatsapp")];
+  const s = setup(items, { push: null, email: null, whatsapp: null });
+  const r = await runDispatch(s.deps);
+  assertEquals(s.store.calls.channels, [[]], "the claim still runs, with no live channel");
+  assertEquals([r.claimed, r.sent], [0, 0]);
+  for (const ch of ["push", "email", "whatsapp"] as const) {
+    assertEquals(s.store.rows.get(s.store.key(N1, ch))?.state, "provider_off", ch);
+    assertEquals(s.store.rows.get(s.store.key(N1, ch))?.sentAt, null, ch);
+  }
+  // switching a provider on later does not send the old item: provider_off is final
+  const pushNow = createMockPushSender();
+  assertEquals((await runDispatch({ ...s.deps, push: pushNow })).claimed, 0);
+  assertEquals(pushNow.sent.length, 0);
+
+  // only email live: push and WhatsApp off, email claimed
+  const e = setup(items, { push: null, whatsapp: null });
+  await runDispatch(e.deps);
+  assertEquals(e.store.calls.channels[0], ["email"]);
+  assertEquals(e.store.rows.get(e.store.key(N1, "email"))?.state, "sent");
+  assertEquals(e.store.rows.get(e.store.key(N1, "push"))?.state, "provider_off");
+
+  // no APP_URL: nothing is live even with adapters
+  const noApp = setup(items, { appUrl: null });
+  await runDispatch(noApp.deps);
+  assertEquals(noApp.store.calls.channels, [[]]);
+});
+
+Deno.test("strict report (public.dispatch_report): a mock's success is provider_off; each report names its adapter", async () => {
+  const items = [item(N1, "push"), item(N1, "email"), item(N1, "whatsapp")];
+  const s = setup(items, {}, true);
+  await runDispatch(s.deps);
+  assertEquals(s.store.calls.reports[0].map((x) => [x.channel, x.ok, x.provider]), [
+    ["push", true, "mock"],
+    ["email", true, "mock"],
+    ["whatsapp", true, "mock"],
+  ]);
+  for (const ch of ["push", "email", "whatsapp"] as const) {
+    assertEquals(s.store.rows.get(s.store.key(N1, ch))?.state, "provider_off", ch);
+  }
+  const resend = createResendProvider({
+    apiKey: "fixture-resend-key",
+    from: "Kiganto OS <notifications@kigantoglobal.test>",
+    fetch: () => Promise.resolve(new Response(JSON.stringify({ id: "re_fixture" }), { status: 200 })),
+  });
+  const live = setup([item(N2, "email")], { email: resend }, true);
+  await runDispatch(live.deps);
+  assertEquals(live.store.calls.reports[0][0].provider, "resend");
+  assertEquals(live.store.rows.get(live.store.key(N2, "email"))?.state, "sent");
 });
 
 Deno.test("batches: claims again while full, stops at the time budget; a database error is a 500", async () => {

@@ -1161,3 +1161,362 @@ release exit=0
    - Nothing remote was contacted: the guard proof uses `remote.example` with `--list`, which makes no request.
    - The logs are in `C:/Users/ADMIN/AppData/Local/Temp/claude/s/665062145251/scratchpad/p1t08c/`: `e2e-r2.log`, `e2e-r2-axe.log`, `e2e-r2-final.log`, `cleanup-r2.log`, `testdb-r2.log`, `restore-r2.log` and `final-*.log`.
 8. **No commit.** All round 2 changes are uncommitted on `p1-t08`: 19 modified files and 4 new ones.
+
+## After P1-T04
+
+`p1-t08` at `4639af9` (merge of `p1-foundation`: P1-T04, P1-T06r, P1-T06s). This pass waited for P1-T04's tasks policy: the task-search criterion, the 4 KG-1017 pgTAP cases (61, 62, 65, 68), the KG-1017 palette e2e, and the Team Lead (Isha) decision.
+
+### What changed
+
+One file: `supabase/tests/search/search_rpc.test.sql` (in round 1's write paths, `supabase/tests/search/`).
+- `plan(102)` becomes `plan(103)`, and the header says tests 33 to 103.
+- The "Team Lead left out on purpose" comment is replaced by Isha's row, with its own `why` and a comment that cites the rule (below).
+- No test was weakened: every other expectation is unchanged.
+- No seed or fixture row was needed. Isha is already a fictional brand member of Mock Motors in `supabase/seed.sql` (`brand_members` e..09, `team_lead`, social media).
+
+```diff
+-select plan(102);
++select plan(103);
+...
+--- The Team Lead is left out on purpose: they are a member of the brand but not of the department, and
+--- docs/04 does not say whether brand membership shows a TL other departments' tasks (P1-T04 decides).
+ insert into expected select 'KG-1017', 'task', w.who, w.finds, 'docs/04 §3 Tasks and projects (P1-T04)'
+ ...
++-- The Team Lead (Isha) finds it, though she is not in account_management: she is a member of the brand
++-- Mock Motors (brand_members, social media). docs/04 §3 gives a TL S on tasks, and S includes own
++-- brands. P1-T04's can_see_task_row counts tasks on a delivery brand: one that can_see_brand gives a role
++-- outside the all-brands readers (Founder, BH, Head of Sales, Sales Ops, Finance), here as a member
++-- (private.delivery_brand). supabase/tests/rls/15_work.test.sql counts task 17 for the TL the same way.
++insert into expected values ('KG-1017', 'task', 'tl', true,
++  'docs/04 §3 Tasks and projects S: a brand she is a member of, P1-T04 delivery_brand');
+```
+
+### Isha and KG-1017: she finds it
+
+- **The task.** KG-1017 ("Escalation call with Mock Motors on return on ad spend", seed row 17):
+  - brand Mock Motors (b..04), department `account_management`;
+  - assigned by the Head of Sales to the Account Manager, no reviewer.
+- **Isha.** `team_lead`, home and led department `social_media`. She is a `brand_members` row on Mock Motors. She is not the assignee, reviewer or assigner. She is not above the AM in the manager chain, and `account_management` is not one of her work departments.
+- **docs/04 §3.** Under "Tasks and projects" the TL cell is `S W`, where S = scoped: "own brands, own department, granted units". Mock Motors is one of her brands: `can_see_brand` gives it to her as a member, and docs/04 §4 lists "or member".
+- **P1-T04's policy.** `tasks_select` uses `can_see_task_row(...)`. That has a branch `or private.delivery_brand(p_brand_id)`. A delivery brand is one I am the AM of, or one that `can_see_brand` gives me while my role is not one of the all-brands readers (Founder, Business Head, Head of Sales, Sales Ops, Finance). A team lead who is a member passes.
+- **P1-T04's own test agrees.** `supabase/tests/rls/15_work.test.sql` line 159: "tl 20: 1-13 (...), plus delivery brands: 15 16 17 18 26 28 36". Task 17 is KG-1017.
+- **The row is load-bearing.** With the expectation flipped to "does not find", the file fails test 69 (`have: found`, below).
+
+### pgTAP
+
+**Full suite on a clean reset from `p1-t08`, before the Isha row** (lock period A):
+
+```
+$ supabase db reset
+Finished supabase db reset on branch p1-t08.
+auth health 200
+$ supabase test db
+...
+supabase/tests/search/search_rpc.test.sql ......... ok
+Files=33, Tests=4087, 624 wallclock secs ( 0.90 usr  0.18 sys +  0.68 cusr  0.88 csys =  2.64 CPU)
+Result: PASS
+test db exit=0
+```
+
+This is the 102/102 run: the four KG-1017 cases that waited for P1-T04 now pass. Most of the 624 s is `rls/24_security_r2.test.sql`, P1-T04p's known runtime item.
+
+**The search file with the Isha row**, as TAP through `psql` (pgTAP created inside the file's own rolled-back transaction, so nothing stays):
+
+```
+1..103
+ok 61 - founder finds the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 62 - bh finds the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 63 - dmh does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 64 - oh does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 65 - hos finds the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 66 - exec does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 67 - ops does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 68 - am finds the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 69 - tl finds the task "KG-1017" (docs/04 §3 Tasks and projects S: a brand she is a member of, P1-T04 delivery_brand)
+ok 70 - emp does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 71 - hr does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 72 - talent does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 73 - fin does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok 74 - admin does not find the task "KG-1017" (docs/04 §3 Tasks and projects (P1-T04))
+ok lines: 103
+```
+
+```
+$ supabase test db supabase/tests/search
+supabase/tests/search/search_rpc.test.sql .. ok
+Files=1, Tests=103, 52 wallclock secs ( 0.03 usr  0.01 sys +  0.02 cusr  0.00 csys =  0.06 CPU)
+Result: PASS
+```
+
+**Control.** I flipped Isha's expectation to false in a piped copy (the file was not changed) and ran it the same way:
+
+```
+not ok 69 - tl does not find the task "KG-1017" (docs/04 §3 Tasks and projects S: a brand she is a member of, P1-T04 delivery_brand)
+# Looks like you failed 1 test of 103
+#         have: found
+```
+
+**Full suite on a clean reset, with the Isha row** (lock period D, the final run):
+
+```
+$ supabase db reset
+Finished supabase db reset on branch p1-t08.
+auth health 200
+$ supabase test db
+test db exit=0
+supabase/tests/search/search_rpc.test.sql ......... ok
+Files=33, Tests=4088, 568 wallclock secs ( 0.81 usr  0.18 sys +  0.78 cusr  0.88 csys =  2.65 CPU)
+Result: PASS
+```
+
+4088 is 4087 plus Isha's row.
+
+### e2e, CI-like, on a freshly reset database
+
+- Lock period C, then `supabase db reset` from `p1-t08` (auth health 200). The stack was not stopped or started: the test sign-in worked on the running stack, whose `supabase/config.jsonc` matches `admin_panel-p1`'s byte for byte. So no restore from `admin_panel-p1` was needed.
+- Environment as in round 2:
+  - `CI=1`, `KIGANTO_TEST_SIGN_IN=on`, a fresh random `E2E_TEST_PASSWORD`, `E2E_PSQL` through `docker exec`;
+  - the URL and publishable key from `supabase status -o json`, read with `python -I` and never printed;
+  - lengths only: `url=22 pub=46 db=54 pw=35`, with the URL `http://127.0.0.1:54321`.
+- `.next` was deleted first, so Playwright built the app and ran `pnpm start`.
+
+```
+$ supabase db reset
+Finished supabase db reset on branch p1-t08.
+$ pnpm e2e
+  ✓   1 [chromium] › e2e\f1-sign-in.spec.ts:83:3 › the sign-in hook refuses › a wrong domain, with the hook's refusal (258ms)
+  ✓   2 [chromium] › e2e\f1-sign-in.spec.ts:89:3 › the sign-in hook refuses › an unknown person on an allowed domain (243ms)
+  ✓   3 [chromium] › e2e\f1-sign-in.spec.ts:99:3 › the sign-in hook refuses › an unknown person on the company domain (173ms)
+  ✓   4 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test@sub.kigantoglobal.test (244ms)
+  ✓   5 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test@kigantoglobal.test.example.com (147ms)
+  ✓   6 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test@evilkigantoglobal.test (93ms)
+  ✓   8 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test@kigantoglobal.test. (11ms)
+  ✓   7 [chromium] › e2e\f1-sign-in.spec.ts:115:5 › the sign-in hook refuses › the domain edge case asha.test+e2e@kigantoglobal.test (95ms)
+  -  10 [chromium] › e2e\f1-sign-in.spec.ts:154:3 › the test sign-in › is a 404 page where it is switched off
+  ✓   9 [chromium] › e2e\f1-sign-in.spec.ts:128:1 › a refused Google sign-in shows the not-allowed message (2.3s)
+  ✓  12 [chromium] › e2e\f1-sign-in.spec.ts:184:5 › the test sign-in › where it is switched on › refuses an address that is not on the test domain (564ms)
+  ✓  11 [chromium] › e2e\f1-sign-in.spec.ts:167:5 › the test sign-in › where it is switched on › signs a test account in and goes to the deep link (1.8s)
+  ✓  13 [chromium] › e2e\f1-sign-in.spec.ts:203:5 › the test sign-in › where it is switched on › gives one plain answer for a wrong password (500ms)
+  ✓  14 [chromium] › e2e\f1-sign-in.spec.ts:264:3 › an exited person › loses access within one minute (3.4s)
+  ✓  16 [chromium] › e2e\helpers\axe.spec.ts:7:3 › the axe check › finds known violations and fails on them (1.2s)
+  ✓  17 [chromium] › e2e\helpers\axe.spec.ts:37:3 › the axe check › passes a page with none (435ms)
+  ✓  18 [chromium] › e2e\helpers\local-db.spec.ts:12:3 › the local database guard › accepts a plain local URL (1ms)
+  ✓  19 [chromium] › e2e\helpers\local-db.spec.ts:19:3 › the local database guard › refuses any query string or fragment (3ms)
+  ✓  20 [chromium] › e2e\helpers\local-db.spec.ts:32:3 › the local database guard › refuses other hosts, schemes and connection strings (5ms)
+  ✓  21 [chromium] › e2e\helpers\local-db.spec.ts:50:3 › the local database guard › refuses when PGHOST, PGHOSTADDR or PGSERVICE is set (3ms)
+  ✓  22 [chromium] › e2e\helpers\local-db.spec.ts:62:3 › the local Supabase URL guard › accepts plain http on 127.0.0.1 or localhost, any port (5ms)
+  ✓  23 [chromium] › e2e\helpers\local-db.spec.ts:74:3 › the local Supabase URL guard › refuses other hosts, schemes, user info, paths, queries and fragments (9ms)
+  ✓  24 [chromium] › e2e\helpers\local-db.spec.ts:106:3 › the local Supabase URL guard › fails a spec for a set URL that is not local, and lets an unset one skip (411ms)
+  ✓  15 [chromium] › e2e\f1-sign-in.spec.ts:373:3 › a person whose exit_on has passed › loses access after the last working day and gets it back when exit_on moves (6.3s)
+  ✓  26 [chromium] › e2e\smoke.spec.ts:21:1 › a signed-out visit to / lands on the sign-in page (251ms)
+  ✓  27 [chromium] › e2e\smoke.spec.ts:41:1 › /login is reachable signed out (208ms)
+  ✓  28 [chromium] › e2e\smoke.spec.ts:47:1 › a signed-out deep link keeps its path for after sign-in (571ms)
+  ✓  29 [chromium] › e2e\smoke.spec.ts:58:1 › the auth callback without a code shows a plain error (667ms)
+[WebServer] [auth] callback: code exchange failed (pkce_code_verifier_not_found).
+  ✓  30 [chromium] › e2e\smoke.spec.ts:79:1 › the auth callback with a bad code shows a plain error (344ms)
+  ✓  31 [chromium] › e2e\smoke.spec.ts:137:1 › the sign-out form works from a page of the app (759ms)
+  ✓  32 [chromium] › e2e\smoke.spec.ts:176:3 › sign-out refuses a form posted from another site (319ms)
+  ✓  33 [chromium] › e2e\smoke.spec.ts:176:3 › sign-out refuses a form posted from another port on the same host (192ms)
+  ✓  34 [chromium] › e2e\smoke.spec.ts:204:1 › sign-out refuses a POST without Origin or Sec-Fetch-Site (186ms)
+  ✓  25 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a founder sees only their modules (5.4s)
+  ✓  35 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a account_manager sees only their modules (3.0s)
+  ✓  36 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a team_lead sees only their modules (3.1s)
+  ✓  37 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a finance sees only their modules (2.7s)
+  ✓  38 [chromium] › e2e\shell.spec.ts:244:5 › the app shell › a portal_admin sees only their modules (2.7s)
+axe incomplete, for a person to check: / at 1280 px by day: color-contrast (15: a[href$="studio"] > .sidebar-collapsed\:sr-only.truncate | …)
+axe incomplete, for a person to check: / at 1280 px by night: color-contrast (15: a[href$="studio"] > .sidebar-collapsed\:sr-only.truncate | …)
+  ✓  39 [chromium] › e2e\shell.spec.ts:295:5 › the app shell › accessibility › / passes axe (WCAG 2.0 to 2.2, A and AA) at desktop and 375 px, by day and by night (4.8s)
+  ✓  40 [chromium] › e2e\shell.spec.ts:331:3 › the app shell › the account menu signs out (2.4s)
+  ✓  41 [chromium] › e2e\shell.spec.ts:349:5 › the app shell › the command palette › opens with Ctrl+K and lists only the person's pages (3.7s)
+  ✓  42 [chromium] › e2e\shell.spec.ts:395:7 › the app shell › the command palette › finds the brands record "Mock Motors" within the Account Manager's scope (4.8s)
+  ✓  43 [chromium] › e2e\shell.spec.ts:395:7 › the app shell › the command palette › finds the tasks record "KG-1017" within the Account Manager's scope (4.8s)
+  ✓  44 [chromium] › e2e\shell.spec.ts:395:7 › the app shell › the command palette › finds the people record "Nikhil Test" within the Account Manager's scope (3.7s)
+  ✓  45 [chromium] › e2e\shell.spec.ts:421:5 › the app shell › the command palette › does not find a brand outside the person's scope (4.8s)
+  1 skipped
+  44 passed (1.7m)
+e2e exit=0
+```
+
+- **44 passed, 1 skipped** (round 2: 43 and 2). The KG-1017 palette case (43) ran and passed. Its skip guard `hasSelectPolicy('tasks')` is now false.
+- The one skip is F1's "is a 404 page where it is switched off", by design: it needs `KIGANTO_TEST_SIGN_IN` off.
+- **axe:** no violations. The incomplete items are the same 15 sidebar nodes at 1280 px, by day and by night ("partially obscured"), as in round 2. Nothing at 375 px.
+- No retries and no flaky tests.
+- **The palette's KG-1017 e2e is the Account Manager's,** as written in round 1. The Team Lead's KG-1017 case is pgTAP test 69 above. No TL palette e2e was added, because the brief named no e2e change.
+
+**Cleanup after the e2e** (as postgres):
+
+```
+linked people: 0
+e2e08/fin08 identities: 0
+shell or probe test users: 0
+all auth users: 1
+sign_in audit rows: 0
+```
+
+The one auth user left is `jai.test@kigantoglobal.test` (fictional, 1 identity, not linked to a person). P1-T06's F1 test "signs a test account in and goes to the deep link" leaves it; it is not P1-T08 code. The reset at the end of the lock period removed it (`auth users after reset: 0`).
+
+### requireMe end to end with P1-T06r
+
+**The probe.** A scratch Node script with Playwright, never in the repository, run against `pnpm start` on the e2e build with the test sign-in on:
+- sign up `harish.test@kigantoglobal.test` (the seeded Account Manager, fictional) and sign in at `/login/test`;
+- link it with a Google-shaped identity, as the shell e2e does (provider id `fin08-…`);
+- sign it out with `POST /auth/v1/logout` and the access token (global scope);
+- use the old cookies and the old token as below;
+- remove the account.
+
+It printed booleans, counts, statuses and paths, never a token, cookie or key. Real output:
+
+| Step | Result |
+|---|---|
+| Sign-in through the local test path, before linking | `/no-access` |
+| Linked to the person | `true` |
+| Signed in: `/`, Main nav, name shown | `/`, 1, `true` |
+| Signed in: Ctrl+K "Mock Motors" | palette opened, 1 Brands option |
+| Signed in: `rpc/search_records` "Mock Motors" with the token | 200, 4 rows |
+| The access token carries a `session_id` | `true` |
+| `auth.sessions` for the user before logout | 2 (the sign-up's session and the browser's) |
+| `POST /auth/v1/logout` | **204** |
+| `auth.sessions` after | **0** |
+| Seconds left on the old access token | 3594 |
+| **Old cookies, fresh browser, `GET /`** | lands on **`/no-access`**, h1 "This account has no access yet", Main nav 0; the document has no name, no `aria-label="Main"`, no account menu, no brand name |
+| Old cookies, `GET /` without following redirects | 200 with the redirect inside the document (`NEXT_REDIRECT` to `/no-access`), no name, nav, menu or brand |
+| Old cookies, deep link `/?thread=…` | `/no-access`, the same 4 checks clean |
+| **Ctrl+K in the tab opened before sign-out**, "Mock Motors" | palette opened, **0 Brands options**. The Server Action answered 200 with `x-action-redirect: /no-access;push`, and its body had no brand and no name. The tab then moved to `/no-access`. |
+| That tab afterwards | visible h1 only "This account has no access yet"; Main nav visible 0, account menu 0; no visible name or brand |
+| **Old token, `rpc/search_records` "Mock Motors"** | **200, 0 rows** |
+| Old token, `rpc/search_records` "te" | **200, 0 rows** |
+| Old token, `rpc/me` | 200, `null` |
+| Old refresh token, `/auth/v1/token?grant_type=refresh_token` | 400 |
+| Cleanup | `0 users, 0 identities, 0 linked people` |
+
+The probe ran three times in lock period C: the first two stopped on my own waits for navigation, and each run cleaned up after itself. The table is the third run.
+
+**One observation, not a defect.** The tab opened before sign-out keeps the old Home page's DOM in the document after the client redirect: the h1 "Home" and `nav[aria-label="Main"]`, under a `div` with `display: none`. This is the client router keeping the previous route; it was rendered while the session was valid and nothing new arrived.
+- A sign-out from the app's own menu is a form POST with a full page load, so this happens only when the session ends elsewhere (another device, `revoke-sessions`, a ban).
+- If this matters for P5 (shared machines), sign-out elsewhere could force a full reload on the next redirect to `/no-access`.
+
+### Search timing under P1-T04's policies (security L-2)
+
+**The script.** `timing-a.sql` and `timing-b.sql` run in the db container as postgres, each in one transaction that is rolled back:
+- seeded people linked to fake auth ids, as in the pgTAP search test;
+- `public.search_records` called as `authenticated` with each person's claims;
+- the median, min and max of the stated number of calls, after warm-up calls.
+
+Worst case 1 is the security reviewer's round 1 script (`sec-p1t08/probes/sql08.sql`, S8) with the same fixture and needles. Worst case 2 adds P1-T04's tasks. Fixture rows left afterwards: 0 brands, 0 tasks, 0 linked people.
+
+**Seed** (6 brands, 40 tasks, 14 people, 8 opportunities), `p_limit` 5 as the palette sends, median of 15:
+
+| Who | Query | Median | Min | Max | Rows |
+|---|---|---|---|---|---|
+| founder | te | 22.2 ms | 21.1 | 28.1 | 14 |
+| founder | KG-1017 | 21.4 ms | 20.8 | 22.3 | 1 |
+| hos | te | 225.0 ms | 217.4 | 529.0 | 14 |
+| am | kg-1017 | 298.9 ms | 289.3 | 534.0 | 1 |
+| am | te | 297.4 ms | 286.7 | 426.9 | 11 |
+| am | Mock Motors | 300.7 ms | 287.4 | 458.0 | 4 |
+| am | qqnomatchqq | 306.0 ms | 291.6 | 478.8 | 0 |
+| tl | KG-1017 | 244.8 ms | 235.1 | 322.5 | 1 |
+| tl | te | 242.1 ms | 233.2 | 387.3 | 12 |
+| emp | te | 369.5 ms | 286.6 | 448.5 | 12 |
+| admin | te | 369.1 ms | 346.2 | 904.2 | 6 |
+
+QA round 1 measured, with P1-T04 applied inline (unmerged then): founder `te` 160 ms, AM `kg-1017` 1014 ms, TL 708 ms. Single calls, not medians.
+
+**Where the time goes** (seed, the AM reading each table whole, `select count(*)`, median of 10):
+
+| Table | Median | Rows the AM sees |
+|---|---|---|
+| brands | 4.0 ms | 4 |
+| tasks | **290.1 ms** | 18 of 40 |
+| people | 0.2 ms | 14 |
+| opportunities | 2.8 ms | 5 |
+
+Nearly all of the AM's search is the tasks policy: about 7 ms a task row on the seed.
+
+**Worst case 1, the security L-2 replica.** 4,000 brands hidden from the AM (the Founder is their AM); AM, `p_limit` 10, median of 15, needles alternating:
+
+| Needle | Median | Min | Max | Rows |
+|---|---|---|---|---|
+| `zzh hidden` (hits hidden rows only) | 1,949.4 ms | 1,871.8 | 2,735.8 | 0 |
+| `qqnomatchqq` (hits nothing) | 1,903.7 ms | 1,845.1 | 1,989.6 | 0 |
+| `zzh hidden` again | 1,902.7 ms | 1,833.4 | 2,034.1 | 0 |
+| `qqnomatchqq` again | 1,906.1 ms | 1,849.5 | 1,992.9 | 0 |
+
+- Security round 1, before P1-T04, measured 1,577 to 1,681 ms. The tasks policy adds about 300 ms here.
+- There is still no timing oracle: the two needles are within noise in both orders.
+
+**Worst case 2, P1-T04's tasks.** The same 4,000 hidden brands plus 1,000 tasks on them (Founder to Founder, social media, hidden from the AM), so 1,040 tasks. `p_limit` 10, median of 5:
+
+| Who | Needle | Median | Min | Max | Rows |
+|---|---|---|---|---|---|
+| am (first call) | qqnomatchqq | 12,223.0 ms | | | 0 |
+| am | zzh hidden | 11,872.4 ms | 11,745.1 | 12,510.0 | 0 |
+| am | qqnomatchqq | 11,809.5 ms | 11,691.9 | 11,863.7 | 0 |
+| am | zzh hidden | 11,732.4 ms | 11,628.0 | 11,814.8 | 0 |
+| am | qqnomatchqq | 11,794.3 ms | 11,744.3 | 11,958.0 | 0 |
+| am, `select count(*) from tasks` | | 10,304.3 ms | | | 18 |
+| founder | qqnomatchqq | 1,927.1 ms | 1,879.2 | 1,947.3 | 0 |
+| tl | qqnomatchqq | 9,271.4 ms | 9,187.5 | 9,706.6 | 0 |
+
+- **About 10 ms a hidden task row for the AM, and 12 s a search.** That is over Supabase's default 8 s `statement_timeout` for `authenticated`. At this volume an AM's palette search through PostgREST would fail with a timeout, not return slowly. It is still no oracle (hidden-only and nothing are within noise).
+- The Founder pays 1.9 s too: the top short-cut sits inside the per-row helper, so every row still calls it.
+- **This goes to P1-T04p** (set-based or per-statement reach, as security's L-2 fix suggests). Its acceptance criteria may want a search case such as "the AM's `search_records` with 4,000 brands and 1,000 tasks stays under N ms". P1-T08's `search_records` adds nothing to the cost: it is one `LIKE` per table after RLS.
+
+### Web gates
+
+Run in `web/` on `4639af9` with `node_modules` present (no install needed). The build ran with `env -u NEXT_PUBLIC_SUPABASE_URL -u NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY -u KIGANTO_TEST_SIGN_IN NEXT_TELEMETRY_DISABLED=1`, with `.next` deleted before and after.
+
+```
+lint exit=0
+$ eslint
+format:check exit=0
+Checking formatting...
+All matched files use Prettier code style!
+typecheck exit=0
+$ next typegen && tsc --noEmit
+✓ Types generated successfully
+test exit=0
+ Test Files  34 passed (34)
+      Tests  525 passed (525)
+build exit=0
+▲ Next.js 16.5.3 (Turbopack)
+✓ Compiled successfully in 22.4s
+✓ Generating static pages using 3 workers (9/9) in 518ms
+Route (app)
+┌ ◐ /
+├ ○ /_not-found
+├ ƒ /auth/callback
+├ ƒ /auth/signout
+├ ◐ /login
+├ ○ /login/test
+└ ◐ /no-access
+ƒ Proxy (Middleware)
+```
+
+The gates ran before the Isha edit, which touches only a SQL test file outside `web/`.
+
+### Lock periods
+
+Every database, API and e2e command ran through `dblock.sh run <token>`. Each period started with `supabase db reset` from `p1-t08` and ended with one, then the release:
+
+| Period | Held | What |
+|---|---|---|
+| A | 00:46:49Z to about 01:00Z | full pgTAP before the Isha row (624 s of it), the Isha edit, the search file as TAP and through the CLI, the control |
+| B | about 01:11Z to 01:22Z | timing A and B |
+| C | 01:36:24Z to about 01:42Z | full e2e, cleanup, requireMe probe |
+| D | 01:52:11Z to about 02:03Z | full pgTAP with the Isha row (568 s) |
+
+Periods A and D ran about 11 to 13 minutes, near or over the 12-minute guide, because the full suite now takes 10 minutes.
+
+### Notes
+
+1. **No commit.** One file changed, `supabase/tests/search/search_rpc.test.sql`, plus this report section. LOG.md and BUILD_PLAN.md were not touched.
+2. **No secrets.** No key, token or cookie was printed or written. A case-insensitive grep for `eyJ`, `sb_secret`, `service_role` and `secret` found 0 lines in each of the e2e, probe, pgTAP, timing and server logs. No `.env*` file was read, and nothing remote was contacted.
+3. **Scratch.** Everything is in `C:/Users/ADMIN/AppData/Local/Temp/claude/s/665062145251/scratchpad/p1t08-finish/`:
+   - scripts: `timing-a.sql`, `timing-b.sql`, `probe.cjs`, the `*.sh` runners;
+   - logs: `testdb-pre.log`, `testdb-post.log`, `search-tap-post.log`, `search-tap-mutant.log`, `e2e-c.log`, `probe.log`, `timing-a.out`, `timing-b.out`, `gate-*.log`.
+4. **For the coordinator.** The P1-T08 criteria that waited for P1-T04 are now met:
+   - task search in pgTAP 61, 62, 65, 68, plus Isha's 69;
+   - the KG-1017 palette e2e.
+
+   The open item that carries forward is the search cost (P1-T04p), now measured above.

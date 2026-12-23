@@ -5,7 +5,7 @@
 -- authenticated only, and the limits: query length, LIKE wildcards escaped, the per-kind cap, the order.
 -- The limits are checked as postgres, the owner of the tables, which RLS does not apply to.
 --
--- Part 2, scope (tests 33 to 102): what each of the 14 seeded people finds, signed in as them. RLS
+-- Part 2, scope (tests 33 to 103): what each of the 14 seeded people finds, signed in as them. RLS
 -- decides; the function adds nothing. The expectations follow docs/04 §1 and §3 and the P1-T03 and
 -- P1-T04 policies (brands and opportunities from their own columns, members and grants; people for every
 -- person with access; tasks by docs/04 §3 "Tasks and projects"). Until those policies are merged, RLS is
@@ -15,7 +15,7 @@
 -- Fictional seed rows only (supabase/seed.sql), inside a rolled-back transaction. The seed has no
 -- contracts, so no brand is reached through a department's contract service here.
 begin;
-select plan(102);
+select plan(103);
 
 -- =====================================================================================================
 -- Part 1: shape
@@ -153,12 +153,17 @@ from (values ('founder', true), ('bh', true), ('dmh', false), ('oh', false), ('h
 -- Founder R, Business Head RW, Head of Sales S (sales, sales ops and AM people), AM own and S, Sales exec
 -- and Sales Ops own only, Employee own only, HR, Talent, Finance and Portal Admin none; the Digital
 -- Marketing Head (Agency) and the Operations Head (Studio and Tech grants) are outside this department.
--- The Team Lead is left out on purpose: they are a member of the brand but not of the department, and
--- docs/04 does not say whether brand membership shows a TL other departments' tasks (P1-T04 decides).
 insert into expected select 'KG-1017', 'task', w.who, w.finds, 'docs/04 §3 Tasks and projects (P1-T04)'
 from (values ('founder', true), ('bh', true), ('dmh', false), ('oh', false), ('hos', true), ('exec', false),
              ('ops', false), ('am', true), ('emp', false), ('hr', false), ('talent', false),
              ('fin', false), ('admin', false)) w(who, finds);
+-- The Team Lead (Isha) finds it, though she is not in account_management: she is a member of the brand
+-- Mock Motors (brand_members, social media). docs/04 §3 gives a TL S on tasks, and S includes own
+-- brands. P1-T04's can_see_task_row counts tasks on a delivery brand: one that can_see_brand gives a role
+-- outside the all-brands readers (Founder, BH, Head of Sales, Sales Ops, Finance), here as a member
+-- (private.delivery_brand). supabase/tests/rls/15_work.test.sql counts task 17 for the TL the same way.
+insert into expected values ('KG-1017', 'task', 'tl', true,
+  'docs/04 §3 Tasks and projects S: a brand she is a member of, P1-T04 delivery_brand');
 
 -- Person "Nikhil Test" (Portal Admin): the people directory is readable by every role (docs/04 §3).
 insert into expected select 'Nikhil Test', 'person', w.who, true, 'docs/04 §3 People directory: R for every role'

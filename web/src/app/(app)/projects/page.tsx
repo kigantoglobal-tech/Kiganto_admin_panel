@@ -13,7 +13,7 @@ import { formatDate, formatRupees, MISSING } from "@/lib/format";
 import {
   brandText,
   projectsAccess,
-  projectValueAccess,
+  projectValueColumn,
 } from "../tasks/_lib/access";
 import { AlertBadge } from "../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../tasks/_shared/alert-badges";
@@ -24,9 +24,11 @@ export const metadata: Metadata = { title: "Projects · Kiganto OS" };
 /**
  * /projects (docs/09 §4): projects the person can see (RLS: brand
  * visibility, project members, internal projects by unit and department).
- * Values are paise shown as rupees with Indian grouping (G-08), to the Team
- * Lead and above only (the database returns them to no one else); a missing
- * value or date is shown as missing (G-10).
+ * Values are paise shown as rupees with Indian grouping (G-08), to the
+ * Founder, Business Head, Finance and Head of Sales, and to the Account
+ * Manager on the brands they manage (docs/04 §6; the database returns them to
+ * no one else); another brand's value is "Not shown", and a missing value or
+ * date is shown as missing (G-10).
  */
 export default async function ProjectsPage() {
   const me = await requireMe();
@@ -47,7 +49,7 @@ export default async function ProjectsPage() {
       </div>
     );
   }
-  const showValue = projectValueAccess(me.role);
+  const showValue = projectValueColumn(me.role);
   const rows = await loadProjects();
   const alerts = rows
     ? await loadAlertBadges(
@@ -144,7 +146,9 @@ export default async function ProjectsPage() {
                   </td>
                   {showValue ? (
                     <td className="px-3 py-1.5 text-right tabular-nums">
-                      {formatRupees(row.value, { paise: "never" })}
+                      {row.valueVisible
+                        ? formatRupees(row.value, { paise: "never" })
+                        : "Not shown"}
                     </td>
                   ) : null}
                   <td className="px-3 py-1.5">

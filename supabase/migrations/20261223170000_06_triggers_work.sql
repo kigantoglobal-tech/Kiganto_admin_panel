@@ -77,9 +77,25 @@
 --   L-1 / D5  tasks.create_recurring: at most 50 items per template, one exception block per
 --       template, keys from the sequence, no lock held; once-only by template, period and item (the
 --       task id is derived from them), never by title.
---   projects.value is read only by the Team Lead and above (DMH, Operations Head, Head of Sales,
---       Business Head, Founder) and Finance: column grants on projects without value, plus the
---       security_invoker view public.projects_public (docs/04 §6 pattern).
+--   projects.value: column grants on projects without value, plus the security_invoker view
+--       public.projects_public (docs/04 §6 pattern). Readers and writers: see round 2b.
+--
+-- Round 2b (QA D9, security N-1, N-2, N-4; coordinator decisions):
+--   F6  D9 option (a): every role sees and works on the tasks assigned to it, but only the roles
+--       docs/04 §3 gives W file tasks (self-tasks included): the Business Head, DMH, Operations Head,
+--       Account Managers, Team Leads and employees. The Founder, Head of Sales, Sales executive,
+--       Sales Ops, HR, Talent, Finance and the Portal Admin get 42501 on insert. The Founder reads only
+--       (RLS gives it no update). F8: the other seven change a task only while they are its assignee
+--       (the assignee-side moves; guard_tasks keeps them to the assignee side), 42501 otherwise.
+--   N-1 a signed-in insert never chooses tasks.id or tasks.template_id (spec @sys): the id is a new
+--       gen_random_uuid() and template_id is null, so nobody can squat a recurring occurrence's
+--       once-only id (tasks.create_recurring derives it from template, date and item).
+--   N-2 F4: the person who made the move to submitted does not approve the task (42501), so an
+--       approver cannot submit on the assignee's behalf and then approve.
+--   N-4 projects.value follows docs/04 §6 strictly: read and written only by the Founder, the Business
+--       Head, Finance, the Head of Sales and the Account Manager of the project's brand
+--       (private.can_hold_project_value). Team Leads, the DMH and the Operations Head see the project
+--       without its value. private.work_projects_value refuses a value written by anyone else (42501).
 --
 -- work_tasks_log (AFTER UPDATE, definer; rows are written as the table owner, so the
 -- task_events and reviews policies do not apply to it; _stamp_actor still records the signed-in caller):
@@ -218,11 +234,18 @@ begin
   end if;
 
   if tg_op = 'INSERT' then
-    -- F6 (round 2, QA decision 2; docs/04 §3 "Tasks and projects"): HR, Talent and Finance have no task
-    -- access and the Founder reads only, so none of them files a task, for themselves or anyone.
-    if v_signed_in and public.my_role() in ('founder', 'hr', 'talent', 'finance') then
+    -- F6 (round 2b, QA D9 option (a); docs/04 §3 "Tasks and projects" W): only the Business Head, DMH,
+    -- Operations Head, Account Managers, Team Leads and employees file tasks, for themselves or anyone.
+    if v_signed_in and public.my_role() in ('founder', 'sales_head', 'sales_exec', 'sales_ops', 'hr', 'talent',
+                                            'finance', 'portal_admin') then
       raise exception using errcode = '42501',
-        message = 'tasks: the Founder, HR, Talent and Finance do not file tasks (docs/04 §3)';
+        message = 'tasks: this role does not file tasks; the Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do (docs/04 §3)';
+    end if;
+    -- N-1 (round 2b): the id and the template are the system's (spec @sys). A sent id could squat the
+    -- once-only id of a future recurring occurrence; a sent template_id would claim a template.
+    if v_signed_in then
+      new.id := gen_random_uuid();
+      new.template_id := null;
     end if;
     -- F5: signed-in callers never choose the key (round 2, QA D1, security M-3).
     if v_signed_in or new.key is null or btrim(new.key) = '' then
@@ -243,6 +266,15 @@ begin
   end if;
 
   v_moved := new.status is distinct from old.status;
+
+  -- F8 (round 2b, QA D9 option (a)): the roles that do not file tasks work only on their own: they change
+  -- a task while they are its assignee, and no other (guard_tasks keeps the assignee to the assignee side).
+  if v_signed_in and public.my_role() in ('sales_head', 'sales_exec', 'sales_ops', 'hr', 'talent', 'finance',
+                                          'portal_admin')
+     and old.assignee_id is distinct from v_me then
+    raise exception using errcode = '42501',
+      message = 'tasks: this role changes only the tasks assigned to it (docs/04 §3)';
+  end if;
   -- Signed-in callers only, as the guards: trusted code (migrations, seeds, the recurring job, definer
   -- RPCs, fixtures) is not held to the reasons, and a time it sets itself is kept; a time it leaves
   -- unchanged is still written on the move.
@@ -280,6 +312,15 @@ begin
      and private.worked_on_task(old.id, v_me) then
     raise exception using errcode = '42501',
       message = 'tasks: someone who worked on the task as its assignee does not decide its review (docs/02 F8)';
+  end if;
+  -- N-2 (round 2b): nor does the person who submitted it approve it (an approver who submits on the
+  -- assignee's behalf). The status events come only from work_tasks_log, with the caller as actor.
+  if v_signed_in and v_moved and new.status = 'approved'
+     and exists (select 1 from public.task_events e
+                 where e.task_id = old.id and e.kind = 'status' and e.to_value = 'submitted'
+                   and e.actor_id = v_me) then
+    raise exception using errcode = '42501',
+      message = 'tasks: the person who submitted the task does not approve it (docs/02 F8)';
   end if;
 
   -- F2: the work-step times are the database's. P1-T04b's guard_tasks (which fires first for the Data
@@ -325,7 +366,7 @@ begin
   return new;
 end $$;
 comment on function private.work_tasks_flow() is
-  'P1-T14 BEFORE INSERT OR UPDATE on tasks, after guard_tasks: required reasons (blocked, cancelled, changes requested; trimmed, not cleared while blocked or cancelled), decisions only after submission, no task filed by the Founder, HR, Talent or Finance, acknowledged_at, started_at, submitted_at written on the move, approved_at and first_pass on approval, reviewed_at at the first decision, no review decision by someone who worked on the task, task keys from the sequence.';
+  'P1-T14 BEFORE INSERT OR UPDATE on tasks, after guard_tasks: required reasons (blocked, cancelled, changes requested; trimmed, not cleared while blocked or cancelled), decisions only after submission, tasks filed only by the docs/04 §3 writers (others change only tasks assigned to them), no sent id or template_id, acknowledged_at, started_at, submitted_at written on the move, approved_at and first_pass on approval, reviewed_at at the first decision, no review decision by someone who worked on the task, no approval by the person who submitted it, task keys from the sequence.';
 revoke all on function private.work_tasks_flow() from public, anon, authenticated;
 
 create trigger work_tasks_flow before insert or update on public.tasks
@@ -638,14 +679,15 @@ alter table public.tasks add constraint tasks_deliverable_url_http
 comment on column public.tasks.deliverable_url is 'Evidence link (http or https address only) [filled by: emp]';
 
 -- =====================================================================================================
--- I. Round 2: projects.value for the Team Lead and above and Finance (coordinator decision)
+-- I. Round 2 and 2b: projects.value for the Founder, BH, Finance, Head of Sales and the brand's AM
 -- =====================================================================================================
 -- The docs/04 §6 pattern (02_rls_helpers, 04_views): no table-level SELECT on projects for
 -- authenticated, a column grant of every column but value, and a security_invoker view whose value
--- comes from a definer accessor. Who reads value: the Founder, the Business Head, the Digital Marketing
--- Head, the Operations Head, the Head of Sales (who files it, spec @tl/sales_head), Team Leads and
--- Finance, on a project they can see (projects_select, can_see_project). The Account Manager, the
--- Employee and everyone else read the project without its value. INSERT and UPDATE stay table-level
+-- comes from a definer accessor. Who reads value (round 2b, coordinator decision, docs/04 §6 "fees"):
+-- the Founder, the Business Head, Finance, the Head of Sales, and the Account Manager of the project's
+-- brand, on a project they can see (projects_select, can_see_project). Delivery (Team Leads, the DMH,
+-- the Operations Head, employees) and everyone else read the project without its value; the same set
+-- writes it (private.work_projects_value). INSERT and UPDATE stay table-level
 -- (rows are decided by projects_insert and projects_update); a write that returns rows returns only
 -- granted columns. A column added to projects later stays hidden until a migration grants it, and
 -- rls/01_grants pins the list.
@@ -655,18 +697,30 @@ grant select (id, code, brand_id, unit_id, department_id, name, kind, owner_id, 
               description, created_at, created_by, updated_at, updated_by)
   on public.projects to authenticated;
 
+-- Who holds a project's value (reads and writes it): by role, or as the AM of the project's brand.
+create or replace function private.can_hold_project_value(p_brand_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(public.my_role() in ('founder', 'business_head', 'finance', 'sales_head'), false)
+      or (p_brand_id is not null
+          and exists (select 1 from public.brands b
+                      where b.id = p_brand_id and b.account_manager_id = public.current_person_id()));
+$$;
+comment on function private.can_hold_project_value(uuid) is
+  'P1-T14 round 2b (docs/04 §6): the signed-in person reads and writes projects.value: the Founder, Business Head, Finance, Head of Sales, or the Account Manager of the brand.';
+revoke all on function private.can_hold_project_value(uuid) from public, anon, authenticated;
+
 create or replace function private.projects_hidden(p_id uuid)
   returns table (value bigint)
   language sql stable security definer set search_path = public, pg_temp as $$
-  select p.value
+  -- One row for every project the caller can see (as the other *_hidden accessors: a row means "you read
+  -- this record", rls/24 parity), with the value only for its holders.
+  select case when private.can_hold_project_value(p.brand_id) then p.value end
   from public.projects p
   where p.id = p_id
-    and public.can_see_project(p.id)                              -- row: projects_select
-    and public.my_role() in ('founder', 'business_head', 'digital_marketing_head', 'operations_head',
-                             'sales_head', 'team_lead', 'finance');  -- column: value
+    and public.can_see_project(p.id);                             -- row: projects_select
 $$;
 comment on function private.projects_hidden(uuid) is
-  'P1-T14 round 2: projects.value for the Founder, Business Head, DMH, Operations Head, Head of Sales, Team Leads and Finance, on a project they can see.';
+  'P1-T14 round 2b: a row for a project the caller can see; its value only for the Founder, Business Head, Finance, Head of Sales and the brand''s Account Manager (null for everyone else).';
 revoke all on function private.projects_hidden(uuid) from public, anon;
 grant execute on function private.projects_hidden(uuid) to authenticated, service_role;
 
@@ -677,6 +731,38 @@ select p.id, p.code, p.brand_id, p.unit_id, p.department_id, p.name, p.kind, p.o
 from public.projects p
 left join lateral private.projects_hidden(p.id) h on true;
 comment on view public.projects_public is
-  'projects with value for the Team Lead and above (DMH, Operations Head, Head of Sales, Business Head, Founder) and Finance. P1-T14 round 2.';
+  'projects with value for the Founder, Business Head, Finance, Head of Sales and the brand''s Account Manager (docs/04 §6). P1-T14 round 2b.';
 revoke all on public.projects_public from public, anon, authenticated;
 grant select on public.projects_public to authenticated;
+
+-- N-4 (round 2b): nobody writes a value they cannot read. Signed-in callers only (imports, seeds and
+-- definer code are trusted). On update the caller must hold the value of the project as it was and as
+-- it will be (so a brand move cannot carry a value past its readers).
+create or replace function private.work_projects_value() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if coalesce(current_setting('role', true), '') <> 'authenticated' then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.value is not null and not private.can_hold_project_value(new.brand_id) then
+      raise exception using errcode = '42501',
+        message = 'projects: the value is set by the Founder, Business Head, Finance, Head of Sales or the brand''s Account Manager (docs/04 §6)';
+    end if;
+  elsif new.value is distinct from old.value
+        and not (private.can_hold_project_value(old.brand_id) and private.can_hold_project_value(new.brand_id)) then
+    raise exception using errcode = '42501',
+      message = 'projects: the value is set by the Founder, Business Head, Finance, Head of Sales or the brand''s Account Manager (docs/04 §6)';
+  end if;
+  return new;
+end $$;
+comment on function private.work_projects_value() is
+  'P1-T14 round 2b BEFORE INSERT OR UPDATE on projects: only the readers of projects.value write it (docs/04 §6; security N-4).';
+revoke all on function private.work_projects_value() from public, anon, authenticated;
+-- Named work_*, as this file's other triggers: the guard_* triggers are P1-T04b's list (rls/27 pins it).
+create trigger work_projects_value before insert or update on public.projects
+  for each row execute function private.work_projects_value();
+
+-- spec/spec.py projects.value @sales_head/am/bh/founder/finance (round 2b); the comment is the spec's
+-- generated text (spec/schema.sql).
+comment on column public.projects.value is 'Project value (paise) [filled by: sales_head, am, bh, founder, finance]';

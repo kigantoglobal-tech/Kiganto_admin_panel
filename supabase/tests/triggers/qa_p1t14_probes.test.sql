@@ -32,6 +32,10 @@ begin
 end $$;
 create function pg_temp.pid(p int) returns uuid language sql as $$ select ('a0000000-0000-4000-8000-0000000000' || lpad(p::text, 2, '0'))::uuid $$;
 create function pg_temp.t(n int) returns uuid language sql as $$ select ('99140000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
+-- P1-T14 round 2b (security N-1): a signed-in insert gets a new id; the owner moves the fixture to t(n).
+create function pg_temp.rekey(n int, ttl text) returns text language sql as $$
+  update public.tasks set id = pg_temp.t(n) where title = ttl and id <> pg_temp.t(n);
+  select '' $$;
 create function pg_temp.mk(n int, st text default 'assigned', asg int default 10, by_ int default 9) returns void language sql as $$
   insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, due_at, status, brand_id)
   select pg_temp.t(n), 'QA14-' || n, 'QA probe ' || n, d.id, d.unit_id, pg_temp.pid(by_), pg_temp.pid(asg),
@@ -159,14 +163,18 @@ select is(pg_temp.as_(9, pg_temp.mv(7, 'approved')) || ' ' || pg_temp.as_(9, for
 select is(pg_temp.as_(8, format($q$ insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, due_at, brand_id)
   select %L, '', 'AM own', d.id, d.unit_id, %L, %L, now() + interval '2 days', 'b0000000-0000-4000-8000-000000000001'
   from public.departments d where d.code = 'social_media' $q$, pg_temp.t(8), pg_temp.pid(8), pg_temp.pid(8)))
+  -- P1-T14 round 2b (security N-1): the sent id is replaced, so the task is moved to t(8) as the owner first.
+  || pg_temp.rekey(8, 'AM own')
   || pg_temp.as_(8, pg_temp.mv(8, 'in_progress')) || pg_temp.as_(8, format('update public.tasks set assignee_id = %L where id = %L', pg_temp.pid(10), pg_temp.t(8)))
   || pg_temp.as_(2, format('update public.tasks set assignee_id = %L where id = %L', pg_temp.pid(10), pg_temp.t(8)))
   || pg_temp.as_(10, pg_temp.mv(8, 'submitted')), '114250111',
   'F4: the AM files a brand task for itself and starts it; it cannot hand it on itself (P1-T04b N-3: the assignee side never reassigns; round 2, was 1), so the BH does');
 select is(pg_temp.as_(8, pg_temp.mv(8, 'approved')) || ' ' || pg_temp.as_(9, pg_temp.mv(8, 'approved')), '42501 1', 'F4: the AM does not approve; the TL does');
 select pg_temp.mk(9);
-select is(pg_temp.as_(9, pg_temp.mv(9, 'in_progress')) || pg_temp.as_(9, pg_temp.mv(9, 'submitted')) || pg_temp.as_(9, pg_temp.mv(9, 'approved')), '111',
-  'F4: an approver who moved the steps on the assignee''s behalf was never the assignee, and decides');
+-- P1-T14 round 2b (security N-2, coordinator decision 3): the person who made the submit move does not
+-- approve, so the TL's approval after submitting on the assignee's behalf is now refused (was 1).
+select is(pg_temp.as_(9, pg_temp.mv(9, 'in_progress')) || pg_temp.as_(9, pg_temp.mv(9, 'submitted')) || pg_temp.as_(9, pg_temp.mv(9, 'approved')), '1142501',
+  'F4, N-2: an approver who moved the steps on the assignee''s behalf was never the assignee, but having submitted it, does not approve it (round 2b; was 111)');
 
 -- ---- history and reviews only from status moves ------------------------------------------------------
 select pg_temp.mk(10, 'in_progress');
@@ -271,14 +279,15 @@ select is(pg_temp.as_(9, format($q$ update public.tasks set key = 'KG-1' where i
 select is(pg_temp.job('2027-03-03'), '4', 'job: after such a key the daily job still files (the occurrences that entered the window)');
 
 -- ---- round 2 re-check: projects.value accessor keeps its row check (mutant: can_see_project dropped) ---
--- A Tech project: the Social media Team Lead (a value role) cannot see it, so the accessor gives no row;
--- the Business Head (sees every project) gets its value.
+-- A Tech project: Finance (a value role, round 2b) sees no project, so the accessor gives no row; the
+-- Business Head (sees every project) gets its value. (Round 2b: the Team Lead is no longer a value role,
+-- so Finance replaces it here and the assertion still kills the mutant.)
 insert into public.projects (id, code, unit_id, department_id, name, kind, owner_id, value)
 select '99140000-0000-4000-8000-00000000f001', 'QA14V-1', d.unit_id, d.id, 'QA value tech', 'internal', pg_temp.pid(2), 777
 from public.departments d where d.code = 'tech';
-select is(pg_temp.as_(9, $q$ select * from private.projects_hidden('99140000-0000-4000-8000-00000000f001') $q$) || ' '
+select is(pg_temp.as_(13, $q$ select * from private.projects_hidden('99140000-0000-4000-8000-00000000f001') $q$) || ' '
           || pg_temp.as_(2, $q$ select * from private.projects_hidden('99140000-0000-4000-8000-00000000f001') $q$),
-  '0 1', 'projects.value: the accessor answers only on a project the caller can see (TL of another department: no row; BH: one)');
+  '0 1', 'projects.value: the accessor answers only on a project the caller can see (Finance, which sees no project: no row; BH: one)');
 
 select * from finish();
 rollback;

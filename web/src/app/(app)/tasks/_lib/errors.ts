@@ -43,8 +43,16 @@ const KNOWN: readonly [RegExp, string][] = [
     "A task is approved or sent back for changes only after it is submitted.",
   ],
   [
-    /do not file tasks/,
-    "Your role does not file tasks. Ask the person's lead to add it.",
+    /does not file tasks/,
+    "Your role does not file tasks. Ask your lead to add it.",
+  ],
+  [
+    /changes only the tasks assigned to it/,
+    "You can change only the tasks assigned to you.",
+  ],
+  [
+    /submitted the task does not approve it/,
+    "You submitted this task, so someone else approves it.",
   ],
   [/tasks_deliverable_url_http/, "Add a full link, starting with https://"],
 ];

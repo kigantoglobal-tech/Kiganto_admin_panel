@@ -197,20 +197,33 @@ test.describe("QA P1-T14 pages", () => {
     for (const who of [LEAD, ADMIN]) unlink(who);
   });
 
-  test("Portal Admin: no access to tasks and projects", async ({
+  // P1-T14 round 2b (decision D9 (a)): every role sees the tasks assigned to it, but only the docs/04 §3
+  // writers file tasks. The Portal Admin gets My tasks (none of the QA14 fixtures is theirs), no New task,
+  // the no-access panel on /tasks/new, "Task not found" on a task it cannot see, and no projects.
+  test("Portal Admin: own tasks only, files none, no projects", async ({
     browser,
     request,
   }) => {
     test.setTimeout(180_000);
     const page = await newPage(browser);
     await signIn(page, request, ADMIN);
-    for (const path of [
-      "/tasks",
-      "/tasks/new",
-      "/tasks/QAK-1",
-      "/projects",
-      `/projects/${PROJECT}`,
-    ]) {
+    await page.goto("/tasks");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Tasks" }),
+    ).toBeVisible();
+    await expect(page.getByRole("link", { name: "My tasks" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    await expect(page.getByRole("link", { name: "Team tasks" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "New task" })).toHaveCount(0);
+    await expect(page.getByText("QA14 submitted caption set")).toHaveCount(0);
+    await page.goto("/tasks/QAK-1");
+    await expect(
+      page.getByRole("heading", { level: 2, name: "Task not found" }),
+    ).toBeVisible();
+    await expect(page.getByText("QA14 submitted caption set")).toHaveCount(0);
+    for (const path of ["/tasks/new", "/projects", `/projects/${PROJECT}`]) {
       await page.goto(path);
       await expect(
         page.getByRole("heading", {
@@ -224,7 +237,7 @@ test.describe("QA P1-T14 pages", () => {
     }
     await page.goto("/tasks");
     await expectNoAxeViolations(page, "/tasks as Portal Admin");
-    await shot(page, "admin-tasks-no-access");
+    await shot(page, "admin-tasks-own");
     await page.goto(`/projects/${PROJECT}`);
     await shot(page, "admin-project-no-access");
     await page.context().close();
@@ -323,11 +336,15 @@ test.describe("QA P1-T14 pages", () => {
     await expectNoAxeViolations(page, "/tasks/new");
     await shot(page, "lead-new-task");
 
-    // Projects: the list shows rupees with Indian grouping; the page lists its tasks.
+    // Projects: the list (no value column for a Team Lead, docs/04 §6); the page lists its tasks.
     await page.goto("/projects");
     const projects = page.getByRole("table", { name: "Projects" });
     await expect(projects).toContainText("QA14 launch campaign");
-    await expect(projects).toContainText("₹1,25,000");
+    // P1-T14 round 2b (docs/04 §6): a Team Lead sees the project without its value.
+    await expect(
+      projects.getByRole("columnheader", { name: "Value" }),
+    ).toHaveCount(0);
+    await expect(projects).not.toContainText("₹1,25,000");
     await expectNoAxeViolations(page, "/projects");
     await shot(page, "lead-projects");
     await page

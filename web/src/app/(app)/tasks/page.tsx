@@ -3,7 +3,6 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
-import { NoAccess } from "@/components/data/NoAccess";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { cn } from "@/lib/utils";
@@ -57,9 +56,10 @@ function href(view: TaskView, layout: string, finished: boolean) {
 /**
  * /tasks (docs/09 §4): my tasks, team tasks, the review queue; table or
  * board. Filters live in the URL so every view is shareable (docs/09 §3).
- * The Portal Admin, HR, Talent and Finance get the no-access panel (docs/04
- * §3: no task access); the Founder reads and files no task. RLS decides
- * every row for everyone else. N opens a new task (docs/09 §3).
+ * Who files tasks (docs/04 §3 W) gets New task and N (docs/09 §3); everyone
+ * else sees My tasks only, the tasks assigned to them (decision D9 (a), P1-T14
+ * round 2b), and the Founder reads every view and files no task. RLS decides
+ * every row.
  */
 export default async function TasksPage({
   searchParams,
@@ -68,31 +68,20 @@ export default async function TasksPage({
 }) {
   const me = await requireMe();
   const access = tasksAccess(me.role);
-  if (access === "none") {
-    return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">Tasks</h1>
-        <NoAccess
-          actions={
-            <Link href="/" className={buttonVariants({ variant: "outline" })}>
-              Go to home
-            </Link>
-          }
-        >
-          Tasks are for the people who deliver the work and their leads. HR,
-          Talent, Finance and the Portal Admin have their own pages instead.
-        </NoAccess>
-      </div>
-    );
-  }
+  // "own": the tasks assigned to them only (no team view, no review queue).
+  const views = access === "own" ? VIEWS.filter((v) => v.id === "mine") : VIEWS;
 
   const params = await searchParams;
-  const view: TaskView = VIEWS.some((item) => item.id === one(params.view))
+  const view: TaskView = views.some((item) => item.id === one(params.view))
     ? (one(params.view) as TaskView)
     : "mine";
   const layout = one(params.layout) === "board" ? "board" : "table";
   const finished = one(params.finished) === "1";
-  const current = VIEWS.find((item) => item.id === view) ?? VIEWS[0];
+  const current = views.find((item) => item.id === view) ?? views[0];
+  const hint =
+    access === "work"
+      ? current.hint
+      : "Tasks assigned to you show here, nearest due first.";
 
   const rows = await loadTaskList(view, finished);
   const alerts = rows
@@ -126,7 +115,7 @@ export default async function TasksPage({
         aria-label="Task views"
         className="flex flex-wrap items-center gap-2"
       >
-        {VIEWS.map((item) => (
+        {views.map((item) => (
           <Link
             key={item.id}
             href={href(item.id, layout, finished)}
@@ -177,7 +166,7 @@ export default async function TasksPage({
             ) : undefined
           }
         >
-          {current.hint}
+          {hint}
         </EmptyState>
       ) : layout === "board" ? (
         <TaskBoard

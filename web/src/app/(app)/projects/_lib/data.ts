@@ -1,16 +1,22 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
-import { projectValueAccess } from "../../tasks/_lib/access";
+import type { Me } from "@/lib/auth/me";
+import {
+  projectValueAccess,
+  projectValueColumn,
+} from "../../tasks/_lib/access";
 
 /**
  * Project reads for /projects and /projects/[code], as the signed-in person
  * (RLS: projects_select, milestones_select, project_members_select,
  * tasks_select). Null means the database could not answer.
  *
- * projects.value is not readable from the table (P1-T14 round 2): the Team
- * Lead and above and Finance read it from public.projects_public; for
- * everyone else it stays null and the pages do not show it.
+ * projects.value is not readable from the table (P1-T14 round 2): the
+ * Founder, Business Head, Finance and Head of Sales, and the Account Manager
+ * of the project's brand, read it from public.projects_public (round 2b,
+ * docs/04 §6); for everyone else it is not asked for, and valueVisible says
+ * so (the page shows "Not shown", never a missing value).
  */
 
 export interface ProjectRow {
@@ -25,6 +31,8 @@ export interface ProjectRow {
   target_end_on: string | null;
   /** Paise (G-08); null when no value is recorded, or when the viewer may not read it. */
   value: number | null;
+  /** The viewer may read this project's value (then a null value is "No value recorded"). */
+  valueVisible: boolean;
   /** The brand's id; set while its name is null means the viewer may not read the brand (G-10). */
   brand_id: string | null;
   brand: string | null;
@@ -94,7 +102,7 @@ interface RowRaw {
   department: { name: string } | null;
 }
 
-function toRow(raw: RowRaw, values: Map<string, number | null>): ProjectRow {
+function toRow(raw: RowRaw, values: ValueMap): ProjectRow {
   return {
     id: raw.id,
     code: raw.code,
@@ -106,6 +114,7 @@ function toRow(raw: RowRaw, values: Map<string, number | null>): ProjectRow {
     start_on: raw.start_on,
     target_end_on: raw.target_end_on,
     value: values.get(raw.id) ?? null,
+    valueVisible: values.has(raw.id),
     brand_id: raw.brand_id ?? null,
     brand: raw.brand?.name ?? null,
     owner: nameOf(raw.owner),
@@ -116,14 +125,39 @@ function toRow(raw: RowRaw, values: Map<string, number | null>): ProjectRow {
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
-/** Values (paise) for the roles that may read them; an empty map for everyone else (nothing is asked). */
+/** Project id to value (paise), for the projects whose value the viewer may read; absent otherwise. */
+type ValueMap = Map<string, number | null>;
+
+/**
+ * Values for the rows the viewer may read (docs/04 §6): every row for the
+ * value roles, the rows of the brands they manage for an Account Manager,
+ * none for everyone else (nothing is asked).
+ */
 async function loadValues(
   supabase: Client,
-  allowed: boolean,
-  ids: string[],
-): Promise<Map<string, number | null> | null> {
-  const values = new Map<string, number | null>();
-  if (!allowed || ids.length === 0) return values;
+  me: Me,
+  rows: readonly { id: string; brand_id: string | null }[],
+): Promise<ValueMap | null> {
+  const values: ValueMap = new Map();
+  if (!projectValueColumn(me.role) || rows.length === 0) return values;
+  let ids = rows.map((row) => row.id);
+  if (!projectValueAccess(me.role)) {
+    const brandIds = [
+      ...new Set(rows.flatMap((row) => (row.brand_id ? [row.brand_id] : []))),
+    ];
+    if (brandIds.length === 0) return values;
+    const { data: brands, error: brandError } = await supabase
+      .from("brands")
+      .select("id")
+      .eq("account_manager_id", me.person.id)
+      .in("id", brandIds);
+    if (brandError) return null;
+    const mine = new Set((brands ?? []).map((brand) => brand.id));
+    ids = rows
+      .filter((row) => row.brand_id && mine.has(row.brand_id))
+      .map((row) => row.id);
+    if (ids.length === 0) return values;
+  }
   const { data, error } = await supabase
     .from("projects_public")
     .select("id, value")
@@ -145,11 +179,7 @@ export async function loadProjects(): Promise<ProjectRow[] | null> {
     .limit(500);
   if (error || !data) return null;
   const rows = data as unknown as RowRaw[];
-  const values = await loadValues(
-    supabase,
-    projectValueAccess(me.role),
-    rows.map((row) => row.id),
-  );
+  const values = await loadValues(supabase, me, rows);
   if (!values) return null;
   return rows.map((row) => toRow(row, values));
 }
@@ -184,7 +214,7 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
     approver: Named | null;
   };
   const [values, milestones, members, tasks] = await Promise.all([
-    loadValues(supabase, projectValueAccess(me.role), [raw.id]),
+    loadValues(supabase, me, [raw]),
     supabase
       .from("milestones")
       .select("id, name, due_on, status, acceptance_criteria, accepted_at")

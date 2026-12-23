@@ -238,9 +238,9 @@ create table public.people_costs (
 alter table public.people_costs enable row level security;
 comment on table public.people_costs is 'Monthly cost per person for brand profitability. Optional; Phase 4.';
 comment on column public.people_costs.id is 'Primary key [filled by: sys]';
-comment on column public.people_costs.person_id is 'Person [filled by: finance]';
-comment on column public.people_costs.monthly_cost is 'Fully loaded monthly cost in paise [filled by: finance] [restricted personal data]';
-comment on column public.people_costs.effective_from is 'Start of this cost [filled by: finance]';
+comment on column public.people_costs.person_id is 'Person [filled by: finance, hr]';
+comment on column public.people_costs.monthly_cost is 'Fully loaded monthly cost in paise [filled by: finance, hr] [restricted personal data]';
+comment on column public.people_costs.effective_from is 'Start of this cost [filled by: finance, hr]';
 comment on column public.people_costs.created_at is 'Created [filled by: sys]';
 comment on column public.people_costs.created_by is 'Creator [filled by: sys]';
 comment on column public.people_costs.updated_at is 'Last change [filled by: sys]';
@@ -3754,6 +3754,7 @@ create table public.imports (
   rows_error int,
   errors jsonb,
   applied_at timestamptz,
+  file_sha256 text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3770,6 +3771,7 @@ comment on column public.imports.rows_ok is 'Valid rows [filled by: sys]';
 comment on column public.imports.rows_error is 'Rows with errors [filled by: sys]';
 comment on column public.imports.errors is '[{row, column, message}] [filled by: sys]';
 comment on column public.imports.applied_at is 'Applied [filled by: sys]';
+comment on column public.imports.file_sha256 is 'SHA-256 of the checked file (apply must send the same file) [filled by: sys]';
 comment on column public.imports.created_at is 'Created [filled by: sys]';
 comment on column public.imports.created_by is 'Creator [filled by: sys]';
 comment on column public.imports.updated_at is 'Last change [filled by: sys]';

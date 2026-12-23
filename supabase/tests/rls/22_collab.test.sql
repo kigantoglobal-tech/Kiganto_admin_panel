@@ -178,9 +178,12 @@ select is(pg_temp.matrix($q$ insert into public.thread_participants (thread_id, 
     values ('22000000-0000-4000-8000-000000000001', public.current_person_id(), 'watcher') $q$),
   pg_temp.want('1 1 1 42501 42501 42501 42501 1 23505 1 42501 42501 42501 42501'),
   'thread_participants insert (oneself as watcher): the remark''s readers; the TL is in already as the raiser (P1-T09)');
-select is(pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
-    values ('22010000-0000-4000-8000-000000000001', public.current_person_id(), 'up') $q$),
-  pg_temp.everyone('42501'), 'message_reactions insert: nobody yet');
+select is(array[pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
+                    values ('22010000-0000-4000-8000-000000000001', public.current_person_id(), 'ack') $q$),
+                 pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
+                    values ('22010000-0000-4000-8000-000000000001', public.current_person_id(), 'up') $q$)],
+  array[pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'), pg_temp.everyone('42501')],
+  'message_reactions insert (one''s own ''ack''): the remark''s readers; an emoji outside ack, thumbs_up, eyes: nobody (P1-T09 round 2, QA I-2)');
 select is(array(select t || ': ' || pg_temp.matrix(format('update public.%I set person_id = person_id', t))
                 from threads_t where t in ('thread_participants', 'message_reactions') order by t)
           || array(select 'threads: ' || pg_temp.matrix('update public.threads set anchor = anchor'))

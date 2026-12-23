@@ -109,6 +109,11 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test import (mocked, no network calls from the tests; reads the templates and migrations)
+        working-directory: supabase/functions/import
+        run: |
+          deno check index.ts handler.ts csv.ts templates.ts templates.gen.ts handler.test.ts csv.test.ts templates.test.ts
+          deno test --allow-read=../../../templates,../../migrations,. handler.test.ts csv.test.ts templates.test.ts
 
   local:
     name: Database tests and e2e against local Supabase

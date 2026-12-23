@@ -4,34 +4,91 @@ import { meFor } from "@/components/layout/testing";
 import HomePage from "./page";
 
 const requireMe = vi.fn();
+const loadHomePage = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({
   requireMe: () => requireMe(),
 }));
-// The Overview KPI tiles (P1-T10) read the database; none here.
-vi.mock("./kpis/_components/scorecard-data", () => ({
-  loadScorecard: async () => null,
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: () => undefined }),
+}));
+vi.mock("@/components/home/data", () => ({
+  loadHomePage: (role: string) => loadHomePage(role),
+}));
+// The homes read the database; here each stands in as a marker.
+vi.mock("@/components/home/LeadershipHome", () => ({
+  LeadershipHome: () => <div data-testid="home">leadership</div>,
+}));
+vi.mock("@/components/home/ManagerHome", () => ({
+  ManagerHome: () => <div data-testid="home">manager</div>,
+}));
+vi.mock("@/components/home/PersonalHome", () => ({
+  PersonalHome: () => <div data-testid="home">personal</div>,
+}));
+vi.mock("@/components/home/AdminHome", () => ({
+  AdminHome: () => <div data-testid="home">admin</div>,
 }));
 
 beforeEach(() => {
   requireMe.mockReset();
+  loadHomePage.mockReset();
 });
 afterEach(cleanup);
 
-// Moved from app/page.test.tsx (P0-T04) when the home page moved into the
-// (app) shell (P1-T08).
-describe("home page", () => {
-  it("shows the page heading and what will appear there", async () => {
-    requireMe.mockResolvedValue(meFor("account_manager"));
-    render(await HomePage());
+async function renderPage() {
+  render(await HomePage());
+}
+
+describe("home page (P1-T19 role home router)", () => {
+  it.each([
+    ["founder", "home/founder", "leadership"],
+    ["business_head", "home/business_head", "leadership"],
+    ["team_lead", "home/team_lead", "manager"],
+    ["operations_head", "home/operations_head", "manager"],
+    ["employee", "home/employee", "personal"],
+    ["hr", "home/hr", "personal"],
+    ["portal_admin", "home/portal_admin", "admin"],
+  ] as const)(
+    "%s with home_page %s opens the %s home",
+    async (role, homePage, layout) => {
+      requireMe.mockResolvedValue(meFor(role));
+      loadHomePage.mockResolvedValue({ ok: true, value: homePage });
+      await renderPage();
+      expect(loadHomePage).toHaveBeenCalledWith(role);
+      expect(screen.getByTestId("home")).toHaveTextContent(layout);
+      expect(
+        document.querySelector(`[data-home-page="${homePage}"]`),
+      ).not.toBeNull();
+      expect(document.querySelector("[data-home-fallback]")).toBeNull();
+    },
+  );
+
+  it("follows home_page, not the role: an admin can point a role at another layout", async () => {
+    requireMe.mockResolvedValue(meFor("employee"));
+    loadHomePage.mockResolvedValue({ ok: true, value: "home/manager" });
+    await renderPage();
+    expect(screen.getByTestId("home")).toHaveTextContent("manager");
+  });
+
+  it("shows the heading and, for an unset or unknown home_page, the own-work home with a note", async () => {
+    requireMe.mockResolvedValue(meFor("finance"));
+    loadHomePage.mockResolvedValue({ ok: true, value: undefined });
+    await renderPage();
     expect(
       screen.getByRole("heading", { level: 1, name: "Home" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("heading", {
-        level: 2,
-        name: "Your home page is on its way",
-      }),
+      screen.getByText(/home layout is not set, so this shows your own work/),
     ).toBeInTheDocument();
+  });
+
+  it("says so when role_profiles cannot be read, and shows no numbers", async () => {
+    requireMe.mockResolvedValue(meFor("employee"));
+    loadHomePage.mockResolvedValue({ ok: false });
+    await renderPage();
+    expect(
+      screen.getByText(/Your home page could not be loaded/),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId("home")).toBeNull();
   });
 
   it("renders nothing when requireMe() redirects (P1-T08 security L-1)", async () => {
@@ -40,5 +97,6 @@ describe("home page", () => {
     });
     await expect(HomePage()).rejects.toThrow("NEXT_REDIRECT /no-access");
     expect(requireMe).toHaveBeenCalledTimes(1);
+    expect(loadHomePage).not.toHaveBeenCalled();
   });
 });

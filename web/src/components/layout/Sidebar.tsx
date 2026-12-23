@@ -4,6 +4,7 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useId, useSyncExternalStore } from "react";
+import { useUnreadCount } from "@/components/notifications";
 import { activeHref, isNavGroup, type NavEntry, type NavLink } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "./nav-icons";
@@ -39,23 +40,59 @@ export function Brand({ className }: { className?: string }) {
   );
 }
 
+/**
+ * The Inbox unread dot (docs/09 §2 "Inbox •3"; P1-T19 with P1-T11's
+ * useUnreadCount). Shown only when the count is above 0. While the count is
+ * loading, after a failed load or outside the provider it is null and nothing
+ * shows, never a 0 (G-10). The hook counts at most 100 rows, so 100 reads
+ * "100+". The link is named "Inbox 3 unread": its visible text first.
+ */
+export function unreadText(count: number): string {
+  return count >= 100 ? "100+" : String(count);
+}
+
+function UnreadDot({ count }: { count: number }) {
+  const text = unreadText(count);
+  return (
+    <span
+      data-unread={text}
+      className="bg-primary text-primary-foreground sidebar-collapsed:absolute sidebar-collapsed:top-1 sidebar-collapsed:right-1 sidebar-collapsed:size-2 sidebar-collapsed:min-w-0 sidebar-collapsed:p-0 ml-auto inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-xs font-medium tabular-nums"
+    >
+      <span aria-hidden="true" className="sidebar-collapsed:sr-only">
+        {text}
+      </span>
+      <span className="sr-only">{`${text} unread`}</span>
+    </span>
+  );
+}
+
 function SidebarLink({
   link,
   current,
   collapsed,
+  unread = null,
 }: {
   link: NavLink;
   current: boolean;
   collapsed: boolean;
+  /** Inbox only: the unread count, or null when it is not known. */
+  unread?: number | null;
 }) {
   const Icon = NAV_ICONS[link.icon];
+  const dot = unread !== null && unread > 0;
   return (
     <Link
       href={link.href}
       aria-current={current ? "page" : undefined}
-      title={collapsed ? link.label : undefined}
+      title={
+        collapsed
+          ? dot
+            ? `${link.label}, ${unreadText(unread)} unread`
+            : link.label
+          : undefined
+      }
       className={cn(
-        "flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
+        "relative flex h-9 items-center gap-2.5 rounded-md px-2.5 text-sm transition-colors",
         "sidebar-collapsed:justify-center sidebar-collapsed:px-0",
         current
           ? "bg-sidebar-accent text-sidebar-accent-foreground font-medium"
@@ -64,6 +101,12 @@ function SidebarLink({
     >
       <Icon aria-hidden="true" className="size-4 shrink-0" />
       <span className="sidebar-collapsed:sr-only truncate">{link.label}</span>
+      {dot ? (
+        <>
+          {" "}
+          <UnreadDot count={unread} />
+        </>
+      ) : null}
     </Link>
   );
 }
@@ -72,10 +115,12 @@ function SidebarGroup({
   entry,
   current,
   collapsed,
+  unread,
 }: {
   entry: Extract<NavEntry, { items: NavLink[] }>;
   current: string | null;
   collapsed: boolean;
+  unread: number | null;
 }) {
   const headingId = useId();
   return (
@@ -93,6 +138,7 @@ function SidebarGroup({
               link={link}
               current={link.href === current}
               collapsed={collapsed}
+              unread={link.id === "inbox" ? unread : null}
             />
           </li>
         ))}
@@ -115,6 +161,7 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
     isSidebarCollapsed,
     notCollapsedOnServer,
   );
+  const unread = useUnreadCount();
 
   return (
     <aside className="bg-sidebar sidebar-collapsed:w-14 sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r transition-[width] md:flex">
@@ -133,6 +180,7 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
                 entry={entry}
                 current={current}
                 collapsed={collapsed}
+                unread={unread}
               />
             ) : (
               <li key={entry.id}>
@@ -140,6 +188,7 @@ export function Sidebar({ entries }: { entries: NavEntry[] }) {
                   link={entry}
                   current={entry.href === current}
                   collapsed={collapsed}
+                  unread={entry.id === "inbox" ? unread : null}
                 />
               </li>
             ),

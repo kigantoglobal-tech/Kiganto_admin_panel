@@ -206,3 +206,71 @@ It is right.
 - The worktree has no change other than this report.
 
 FAIL
+
+## Round 2 re-check
+
+- **Head:** a17ecfb. That is P1-T19 round 2 on top of merge 6d3efe5 (p1-foundation with P1-T11).
+- **Reviewer:** one combined QA and security agent.
+- **What I read:** `## Round 2` in `P1-T19-build.md` and the diff 4589758..a17ecfb (19 files).
+- **Decided by the coordinator, not re-raised here:**
+  - HR and Talent get no page remarks on `/tasks` (`threads.pages()`).
+  - The unit "Overdue tasks" tile stays unlinked until `/tasks?unit=` exists (P1-T14 follow-up).
+
+### Evidence
+
+| Check | Result |
+|---|---|
+| **CI on a17ecfb** (run 51453626569) | **success**, all 4 jobs. `supabase test db`: Files=82, Tests=6355, Result: PASS. e2e: 105 passed, 1 skipped, including all 17 `f19-homes` tests, which now check every role's `my-open` against SQL and the team-work, handoff and blocker gating. Web: Test Files 69, Tests 1027 passed. |
+| `kdb.sh all t19r` on a fresh `up t19r` (48 migrations, a17ecfb) | `kdb summary: files=82 tests=6355 failed_files=1`. The one failure is `auth/session_check.test.sql`, 40 of 41: the known stand-in gap. These pass: rls/21_people 83/83, rls/28 31/31, rls/29 59/59, schema/19_home_page_check 31/31, triggers/work_tasks 134/134. |
+| `pnpm typecheck`, `pnpm lint`, `pnpm format:check` (local) | clean |
+| vitest: `components/home`, `(app)/page.test.tsx`, `components/layout`, `lib/nav.test.ts` (local) | 17 files, 221 tests passed |
+| Mutants (mine: 2, both one-line, restored, `git status` clean) | M5: `ManagerHome` `handoffs = true` → **killed** (`homes.test.tsx`, "a role pointed at another layout still gets only what it can open"). M6: `Sidebar` dot shown at `unread >= 0` → **killed** (`Sidebar.test.tsx`, "shows nothing when the count is 0"). The builder's 4 were not repeated. |
+
+### Round 1 items
+
+| Item | Status |
+|---|---|
+| **M-1** Head of Sales team work | **Fixed.** `ManagerHome` and `LeadershipHome` render `TeamWorkSection` only when `tasksAccess(role) !== "own"`. The Founder (read), BH, DMH, OH and TL keep it. Pinned by `homes.test.tsx` and the CI e2e. |
+| **M-2** blockers and handoffs on HR, Talent and Finance homes | **Fixed.** `PersonalHome` shows them only when `handoffsAccess(role)` is true. `ManagerHome` and `LeadershipHome` gate them too, in case a Portal Admin points a role at another layout (my M5 kills that gate). |
+| **L-1** alerts owner filter unpinned | **Fixed.** `data.test.ts` records the query: `alerts`, `eq owner_id = me`, the 3 open states, no other `eq`, and null on error. The builder's mutant 2 was killed. |
+| **L-2** section states untested | **Fixed.** `sections.test.tsx` adds 16 tests for the "could not be loaded" and empty states of blockers, handoffs, decisions, team updates and team work, and for the KPIs. |
+| **I-1** KPIs vanished on failure | **Fixed.** The KPI section always renders. A null scorecard says "Your KPIs could not be loaded"; no definitions gives an empty sentence (G-10). |
+| **I-2** sidebar Tasks for the D9 "own" roles | **Fixed** (coordinator decision). `nav.ts` shows Tasks to `ALL` roles; every role now has a `tasksAccess` value, and "own" opens My tasks only. Projects stays on `WORK_ROLES`. The sidebar, nav and MobileNav tests are updated. |
+| **I-3** | **Fixed.** The Portal Admin home lists their own tasks: D9 "own", seed 1, CI e2e `my-open` matches SQL. The unit overdue tile is no longer a link, with a `TODO(P1-T14)`. The test-file name in the `data.ts` comment is corrected. |
+| Sidebar unread dot (P1-T11 `useUnreadCount`) | **Done.** Details below. |
+
+The unread dot:
+- It shows only when the count is above 0; null and 0 show nothing (G-10). The hook's 100 cap reads "100+".
+- The accessible name is "Inbox 3 unread": the visible number is aria-hidden and followed by sr-only text. When the sidebar is folded, it is a dot on the icon and the title reads "Inbox, 3 unread".
+- `Sidebar.test.tsx` covers null, 0, 3, 100 and folded.
+- The count comes from P1-T11's `NotificationsProvider` rows, which already passed review there. P1-T19 only reads the hook.
+
+### D9 checks, again
+
+- No home has "New task" or N.
+- The home reads no projects, so no project value appears for the TL, DMH or OH.
+- No P1-T19 code compares `tasksAccess` with `"none"`. The home now uses `tasksAccess(...) !== "own"` and `handoffsAccess(...)`, both from `tasks/_lib/access.ts`.
+
+### Security (round 2)
+
+- No SQL, migration or policy changed in round 2: the diff is web only, plus the spec check with no diff.
+- **New UI gates are cosmetic, and RLS still decides.** This applies to the sections and to Tasks in the sidebar for every role, the Portal Admin included. Round 1 probes showed the Portal Admin reads only their own task and no alerts beyond their own, and `/tasks` "own" shows My tasks only.
+- **No new data paths:**
+  - `AdminHome` reuses `MyTasksSection` (`assignee_id = me`, user client, `requireMe()` first; the source-scan test still covers every loader).
+  - The sidebar dot reads a client hook with no new query.
+  - No service role, no new RPC, no new link built from data.
+- **Redirects:** `alertHref`, `safeNextPath` and `home_page` handling are unchanged.
+
+### New findings
+
+None at Low or above.
+
+- **I-6 (Info).** On a narrow screen the unread count shows only in the sidebar, not in MobileNav's bottom bar. docs/09 §2 shows the dot on the sidebar, so the coordinator asked only for that. Optional later.
+
+### Verdict
+
+- QA: all round 1 findings are fixed and pinned. CI is green on a17ecfb, and the full kdb suite passes apart from the known stand-in gap.
+- Security: no change to the round 1 verdict.
+- `kdb.sh down t19r` was run, and no review container is left. Nothing was committed; this report is the only working-tree change.
+
+PASS

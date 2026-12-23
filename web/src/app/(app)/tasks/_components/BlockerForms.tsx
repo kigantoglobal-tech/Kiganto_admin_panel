@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
+import {
+  cloneElement,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+  useActionState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import {
@@ -16,6 +22,21 @@ export interface Option {
 
 export const INPUT = "bg-background rounded-lg border px-3 py-2 text-sm";
 
+/** The ids that describe a control: its hint, then its error (WCAG 1.3.1, 3.3.1). */
+export function describedBy(
+  id: string,
+  error?: string,
+  hint?: string,
+): string | undefined {
+  const ids = [hint ? `${id}-hint` : null, error ? `${id}-error` : null];
+  const joined = ids.filter(Boolean).join(" ");
+  return joined === "" ? undefined : joined;
+}
+
+/**
+ * A labelled field. Its one control gets aria-describedby (hint and error)
+ * and aria-invalid from here, so no form has to wire them by hand (QA D5).
+ */
 export function Field({
   id,
   label,
@@ -27,15 +48,25 @@ export function Field({
   label: string;
   error?: string;
   hint?: string;
-  children: React.ReactNode;
+  children: ReactNode;
 }) {
+  const control = isValidElement(children)
+    ? cloneElement(children as ReactElement<Record<string, unknown>>, {
+        "aria-describedby": describedBy(id, error, hint),
+        "aria-invalid": error ? true : undefined,
+      })
+    : children;
   return (
     <div className="flex flex-col gap-1">
       <label htmlFor={id} className="text-sm font-medium">
         {label}
       </label>
-      {children}
-      {hint ? <p className="text-muted-foreground text-xs">{hint}</p> : null}
+      {control}
+      {hint ? (
+        <p id={`${id}-hint`} className="text-muted-foreground text-xs">
+          {hint}
+        </p>
+      ) : null}
       {error ? (
         <p id={`${id}-error`} className="text-status-critical text-sm">
           {error}
@@ -92,8 +123,6 @@ export function BlockerRaiseForm({
           defaultValue={v.task_id ?? defaultTask ?? ""}
           required
           className={INPUT}
-          aria-invalid={f.task_id ? true : undefined}
-          aria-describedby={f.task_id ? "blocker-task-error" : undefined}
         >
           <option value="">Choose a task</option>
           {tasks.map((task) => (
@@ -112,8 +141,6 @@ export function BlockerRaiseForm({
           maxLength={1000}
           rows={3}
           className={INPUT}
-          aria-invalid={f.impact ? true : undefined}
-          aria-describedby={f.impact ? "blocker-impact-error" : undefined}
         />
       </Field>
       <Field

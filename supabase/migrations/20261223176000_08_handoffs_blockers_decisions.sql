@@ -3,10 +3,11 @@
 --   Section A  public.promote_thread(): a message of a remark becomes a task or a decision.
 --   Section B  blockers.resolved_at is the database's (spec @sys).
 --   Section C  Grants.
+--   Section D  handoffs.decline_reason (round 2, QA D4): a decline says why (docs/02 F9 step 2).
 --
 -- It sorts after P1-T14's 06_triggers_work (20261223170000) and after P1-T04b's 05c (20261223120000) and
--- 05d (20261223160000). It changes no table, no policy and no function of theirs; it adds three functions
--- and one trigger.
+-- 05d (20261223160000). It changes no policy and no function of theirs; it adds four functions, two
+-- triggers, and one column with its check (handoffs.decline_reason, spec first, G-03).
 --
 -- =====================================================================================================
 -- HOW PROMOTE COMPOSES WITH THE TASK AND DECISION RULES (P1-T14, P1-T04b)
@@ -41,8 +42,10 @@
 --       row; decision: the Founder and Business Head people, plus the caller, per can_see_decision_row)
 --       must all be among the remark's readers (threads.record_readers on the remark's record or page,
 --       the same answer as can_see_thread_record). Otherwise 42501 and the whole call is undone, so
---       nothing was written. Like P1-T09's record_readers, people who have never signed in (no auth
---       user) are not evaluated; they reach nothing until their first sign-in.
+--       nothing was written. Everyone with access counts, signed in or not (round 2, security M-1):
+--       record_readers evaluates people who have a login, so inside a block that is always rolled back
+--       each person with access and no login gets a stand-in people.auth_user_id (a random id, no auth
+--       user, nothing else changed), both lists are taken, and the rollback removes the stand-ins.
 --       LINK. A task gets source = 'remark' and source_ref = the remark's id (docs/03 §3); a decision has
 --       no such column (spec), so its context ends with a link to the remark. The remark gets a system
 --       line (kind 'system', system_event 'promoted_task' or 'promoted_decision', author = the caller)
@@ -176,15 +179,28 @@ begin
     raise exception using errcode = '42501', message = 'promote: only a record filed by this promotion is linked';
   end if;
 
-  -- Leak check: whoever can read the new record already reads the remark.
-  v_thread_readers := threads.record_readers(t.record_type, t.record_id, t.page_key);
-  if p_kind = 'task' then
-    v_record_readers := threads.record_readers('task', p_record_id, null);
-  else
-    select coalesce(array_agg(p.id), '{}') || array[me] into v_record_readers
-    from public.people p
-    where p.role in ('founder', 'business_head') and p.auth_user_id is not null
-      and auth_hooks.person_has_access(p.id);
+  -- Leak check: whoever can read the new record already reads the remark. Everyone with access is
+  -- evaluated, including people who have never signed in (security M-1): they get a stand-in login id
+  -- for the length of a block that always ends in a rollback (only the two lists survive it).
+  begin
+    update public.people x set auth_user_id = gen_random_uuid()
+    where x.auth_user_id is null and auth_hooks.person_has_access(x.id);
+    v_thread_readers := threads.record_readers(t.record_type, t.record_id, t.page_key);
+    if p_kind = 'task' then
+      v_record_readers := threads.record_readers('task', p_record_id, null);
+    else
+      select coalesce(array_agg(p.id), '{}') || array[me] into v_record_readers
+      from public.people p
+      where p.role in ('founder', 'business_head') and auth_hooks.person_has_access(p.id);
+    end if;
+    raise exception using errcode = 'P0001', message = 'promote: undo the stand-in logins';
+  exception when raise_exception then
+    if sqlerrm is distinct from 'promote: undo the stand-in logins' then
+      raise;
+    end if;
+  end;
+  if v_thread_readers is null or v_record_readers is null then
+    raise exception using errcode = 'XX000', message = 'promote: the readers could not be worked out';
   end if;
   if exists (select r from unnest(v_record_readers) r where r is not null and r <> all (v_thread_readers)) then
     raise exception using errcode = '42501',
@@ -235,9 +251,9 @@ begin
   end if;
 
   -- The title: what the caller typed, else the message's first line.
-  v_title := nullif(btrim(coalesce(p_title, '')), '');
+  v_title := nullif(btrim(coalesce(p_title, ''), E' \t\r\n'), '');
   if v_title is null then
-    v_title := left(btrim(split_part(o.body, E'\n', 1)), 120);
+    v_title := left(btrim(split_part(replace(o.body, E'\r', ''), E'\n', 1), E' \t'), 120);
   end if;
   if v_title is null or v_title = '' or length(v_title) > 200 then
     raise exception using errcode = '22023', message = 'promote: a title has 1 to 200 characters';
@@ -317,3 +333,41 @@ revoke all on function public.promote_thread(uuid, text, text, uuid, timestamptz
   from public, anon;
 grant execute on function public.promote_thread(uuid, text, text, uuid, timestamptz, uuid, public.priority, uuid, date)
   to authenticated;
+
+-- =====================================================================================================
+-- D. handoffs.decline_reason (round 2, QA D4; spec handoffs.decline_reason @tl)
+-- =====================================================================================================
+-- docs/02 F9 step 2: the receiving Team Lead "declines with a reason". The check holds for every writer
+-- (no declined handoff exists before this migration: the column is new and seeds file none). Who may
+-- decline stays the policy's and guard_handoffs' (the receiving side, from requested). The reason is
+-- written in the same write as the decline and frozen afterwards (signed-in callers; the trigger below).
+alter table public.handoffs add column decline_reason text;
+comment on column public.handoffs.decline_reason is
+  'Why the receiving side declined; required when declined (docs/02 F9) [filled by: tl]';
+alter table public.handoffs add constraint handoffs_decline_reason_given
+  check (status is distinct from 'declined'
+         or nullif(btrim(coalesce(decline_reason, ''), E' \t\r\n'), '') is not null);
+
+create or replace function private.work_handoffs_decline() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    if new.decline_reason is not null then
+      raise exception using errcode = '42501',
+        message = 'handoffs: a reason is given only when the receiving side declines (docs/02 F9)';
+    end if;
+  elsif new.decline_reason is distinct from old.decline_reason
+        and not (old.status = 'requested' and new.status = 'declined') then
+    raise exception using errcode = '42501',
+      message = 'handoffs: a reason is given only when the receiving side declines (docs/02 F9)';
+  end if;
+  return new;
+end $$;
+comment on function private.work_handoffs_decline() is
+  'P1-T16 round 2: handoffs.decline_reason is written only with the move from requested to declined (signed-in callers); the check handoffs_decline_reason_given makes it required then.';
+revoke all on function private.work_handoffs_decline() from public, anon, authenticated;
+create trigger work_handoffs_decline before insert or update on public.handoffs
+  for each row execute function private.work_handoffs_decline();

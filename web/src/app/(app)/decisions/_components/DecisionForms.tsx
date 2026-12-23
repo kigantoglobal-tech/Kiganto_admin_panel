@@ -50,8 +50,6 @@ export function DecisionRaiseForm({
           maxLength={200}
           defaultValue={v.title ?? ""}
           className={INPUT}
-          aria-invalid={f.title ? true : undefined}
-          aria-describedby={f.title ? "decision-title-error" : undefined}
         />
       </Field>
       {area("context", "Context (optional)")}
@@ -138,8 +136,6 @@ export function DecideForm({
           rows={3}
           defaultValue={v.decision ?? decision ?? ""}
           className={INPUT}
-          aria-invalid={f.decision ? true : undefined}
-          aria-describedby={f.decision ? "decide-text-error" : undefined}
         />
       </Field>
       <FormMessage state={state} />

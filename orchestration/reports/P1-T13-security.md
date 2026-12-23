@@ -235,3 +235,96 @@ The reset applied 08, 09, 10 and 07c (`Finished supabase db reset on branch p1-t
 The script is `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\p1t13_sec_probe.sql`, and its output is `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\p1t13_sec_probe.out`. No scratch container was used. The lock was released at 14:08:38 UTC. No test files were run, because this review only probes.
 
 PASS
+
+## Round 3 re-check
+
+Combined QA and security re-check (speed rules) of build rounds 3, 3b, 3c and 3d. The verdict is on head
+**f9c8bd0**. The given head was b81f663. During the review the coordinator moved it three times:
+- to 0913792 (two test pins);
+- to 01c32d6 (merge of p1-foundation with P1-T12; new migrations 14_cron, 14b_send_caps and 10c_notification_kinds);
+- to f9c8bd0 (the edge kinds test expects 29 kinds; test only, and the database is unchanged from 01c32d6). Every database result is from my private kdb `kdb-t13rc`, rebuilt at 01c32d6
+(39 migrations). The probes, the new test file and the full suite are described in `P1-T13-qa.md`,
+"Round 3 re-check". Nothing committed.
+
+### Round 1 findings: state
+
+| # | State | Evidence |
+|---|---|---|
+| M-1 hand-over diverts the ladder | **Closed** | `rule_owner_id`; the ladder, `can_see_alert_reached`, `alerts_select` and `can_see_thread_record` use `coalesce(rule_owner_id, owner_id)`. r2 probe: "Level 1, owner Jai T., for: Chitra T.; told 1 of 1". With a grant opened, the guard refuses `rule_owner_id`, and the engine rewrites it from the rule |
+| M-2 escalated snooze bypassed through hand-over | **Closed** | `v_may_decide`: at level 1 or above, only the top or a reached person, never the owner or a hander. r2 probes M-2 c0 to c7 pass, and my A16 to A18 add the hander's combined "take back and snooze" |
+| D2 (round 2, the same class as M-2): wake + "I'm on it" | **Closed** | D2 (a): `acknowledged_at` is the first ack of the episode. D2 (b): "I'm on it" uses `v_may_decide`. `ack_bypass.sql`: all three alerts end open L3 |
+| L-1 reached people read remarks on restricted records | **Closed** (coordinator decision 3b) | The `'alert'` remark branch leaves out reached people on restricted records. `'alert_row'` is used for alert notifications only. A reached OH is told generically (`/inbox?alert=<id>`, no record) and cannot read or start remarks. See R3-L1 for the notes on the row |
+| L-2 hand-over to someone who cannot read the record | **Closed** | `alerts_25_handover` requires access, a login and `person_sees`. rls/22_collab #32 and #33 pass, and so do 08 #28 to #31 |
+| L-3 reach worked out again on every read | **Deferred**, accepted by the coordinator ("ladder edits rare"). Owner: P1-T17 or later | No change |
+| L-4 per-row cost of the reached branch | **Closed** | `escalation_level > 0 and ...`. Call count: level 0 = 2 calls (from earlier statements), level 2 = 204 for 200 rows |
+| L-5 escalation notification volume | **Deferred**. Partly covered by P1-T12's send caps, now merged. Grouping `alert_escalated` per recipient and rule has **no named owner**: the coordinator should route it | `alerts.tell` groups per alert (`alert:<id>`). 14b groups only `remark_escalation` |
+| I-1 `can_see_alert_reached` callable with any arguments | Accepted | Unchanged |
+| I-2 hand-over error order as an oracle | Accepted | Unknown and exited both give 22023. Active but outside the line gives 42501 from the policy, and `check_handover` says nothing first. The directory shows the same |
+| I-3 badge uuid regex | **Closed** | Strict regex. Malformed keys are skipped |
+| I-4 `audit.ignored_columns()` matches on table name only | Accepted | Left alone |
+| I-5 `escalation_level` check | **Closed** | `alerts_escalation_level_check` (0 to 3) |
+| I-6 merge coordination | **Closed** | P1-T04b dropped its alerts row: 05c has no alerts rule and no trigger on alerts. P1-T12: `10c_notification_kinds` sorts after 10 and leaves one source for the list. schema/01_notification_kinds passes |
+| I-7 hand-over to someone with no login or access | **Closed** | 08 #29 |
+
+### What I tried against the new may-decide check (all held)
+
+The details are in qa_r3_recheck A1 to A24 and C1 to C12.
+- **The owner after escalation**: `alert_act` acknowledge and snooze, plain UPDATEs to acknowledged and to snoozed, and `owner_id` rewritten to itself together with an ack. All are refused with 42501.
+- **Typed stamps**: `acknowledged_at`, `acknowledged_by` (acking in the reached TL's name), `snooze_seconds` and `escalation_level` are all refused by the column grants. With a grant opened, the guard still refuses them (D-3, r2 #38).
+- **The hander**, who is reached as the TL, is refused for ack, snooze, and "take it back and snooze in one statement".
+- **Delegations** (`covers` includes alerts):
+  - the reached TL's delegation to the owner does not let the owner decide;
+  - the TL's delegate outside the owner's line cannot act at all, because the update policy is the owner's line.
+  - No policy or check reads an alerts delegation, so a delegate gains nothing.
+- **The other actions**:
+  - note: allowed, holds nothing;
+  - wake: 22023 on an open alert; on a snoozed one it only shortens the hold and gives back the unused time;
+  - resolve: 42501 for a rule without manual resolve;
+  - hand_over: up the line, 42501;
+  - an unknown action: 22023.
+- **snooze_seconds arithmetic**:
+  - refused: now(), the past, null, `'infinity'`, and `snoozed_until` without the state;
+  - exactly 24 h is accepted, and 24 h + 1 s is refused;
+  - a renewal at the same instant stays at 86400;
+  - with under a minute left, the message is "used all its snooze time";
+  - the exact rest is accepted;
+  - give-back uses floor, so it never returns more than was left.
+- **Severity rise**:
+  - a snooze of exactly 24 h is not cut;
+  - 24 h + 1 s is cut by 1 s;
+  - an acknowledged alert has nothing to cut;
+  - the cut end is exact to the second;
+  - with nothing left, the alert opens in the same run (08_round3).
+- **Mutants** (4, all killed; see the QA section): ack not gated, re-ack restarting the window, the hander check dropped, and the cut boundary off by one.
+
+### Restricted records (3b): what leaks
+
+- **Text.** Title and detail are generic, for example "Person overloaded: Lokesh T." and "Open work has been above 120% of the weekly capacity for 2 weeks.". The daily_update_missing text is a name and a date. The OH's notification has no `record_type` or `record_id`, and its link is `/inbox` with `alert=<id>`.
+- **Who sees nothing.** Someone not reached sees no row and no history, and `can_see_thread_record('alert_row', ...)` is false for them. Across 98 person-alert pairs, `alert_row` equals `alerts_select` exactly. An unknown id is false.
+- **Remarks.** `'alert_row'` cannot carry a remark: `threads.record_types()` refuses it, and `threads.notify` is not executable by API roles. `thread_mention_check` and `thread_defaults` on `'alert_row'` answer only to a caller who already sees the alert.
+
+### New findings
+
+**No High, no Medium.** 1 Low, 4 Info.
+
+| # | Grade | Finding | Fix |
+|---|---|---|---|
+| R3-L1 | Low | On a restricted record, a person reached only through the ladder reads the owner's free-text `ack_note` and `resolution_note` on the row. The `acknowledged` event in `alert_events` repeats the same note. E6 pins this as built: the OH reads "PRIVATE-ACK-NOTE" on a capacity_overload alert about person 12. The remark channel is closed to them, so a note written for the HR line reaches the Operations Head | For reached-only readers of a restricted alert, serve the row without the two notes and the event notes (a definer read RPC or a view), or decide it is accepted and have the UI say "people the alert was escalated to see this note". Coordinator's decision. If it is accepted, keep E6; if it is changed, flip E6 |
+| R3-I1 | Info | The rule is strict: at level 1, 03 (the unit head, above the reached TL) is not on the ladder, so cannot ack or snooze (A20). The message says "the person it was escalated to (or above)", but "above" means only the top | Reword to "(or the Founder or Business Head)", or allow `in_line_of(reached person)` |
+| R3-I2 | Info | D2 (a) consequence: once the episode's 24 hours of "I'm on it" have run out, a reached person's ack holds nothing. The next run reopens the alert and tells the owner "Still open". The reached person's remaining lever is a snooze, within what is left of the cap | UI copy: "I'm on it" shows the time left in the episode |
+| R3-I3 | Info | A rule owner who is top (the BH as decider) is neither owner nor hander after the Founder hands their alert to someone else. So the BH may snooze it once escalated, although the ladder escalates above them (analysis only, needs the Founder's own hand-over) | Exclude `rule_owner_id` as well as the owner in `v_may_decide` |
+| R3-I4 | Info | 0913792's pin comment in rls/qa_p1t04b_probes #27 says P1-T13's guard refuses `ack_note` + `severity`. It is the column grant ("permission denied") that refuses it first. The result, 42501, is right | Wording only |
+
+### 10c_notification_kinds (asked by the coordinator)
+
+- `threads.notification_kinds()` and `delivery.kind_channels()`:
+  - owner `postgres`, ACL `{postgres=X/postgres}`, not security definer, stable;
+  - only `create or replace`, no grant, so the ACL from 14_cron and 10 is kept.
+- Schemas `threads` and `delivery`: `{postgres=UC/postgres}`. authenticated, anon and service_role have neither USAGE nor CREATE on either.
+- `delivery` has no tables. The kinds and channels are code, so they change only by migration. **No user can change a kind or a channel.**
+- Both lists have 29 rows, and a full join on `kind` finds no kind missing from either. alert_auto_resolved is `normal`, mutable, with push and email `if_unread`. schema/01_notification_kinds and delivery/* pass.
+- `threads.notify` is not redefined by 14_cron, 14b or 10c, so 10's `'alert_row'` version is the one in force.
+
+No High finding. R3-L1 (Low) and L-5's missing owner are for the coordinator to route; neither blocks the merge.
+
+PASS

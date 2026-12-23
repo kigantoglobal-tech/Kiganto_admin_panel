@@ -3,7 +3,7 @@
 -- Seed people a0..01 Founder, 02 BH, 08 AM, 09 TL social media, 10 employee, 11 HR, 06 sales executive.
 -- Seed task KG-1001 (d0..01): social media, assignee the employee, brand Demo Foods.
 begin;
-select plan(42);
+select plan(53);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -172,9 +172,42 @@ select is(
   + (select count(*)::int from public.thread_messages
      where thread_id = '16000000-0000-4000-8000-000000000001' and kind = 'system'),
   1, 'the refused promotion wrote nothing (no task, no new system line)');
+-- Round 2, security M-1: a reader who has never signed in (no login) counts as much as one who has.
+-- Only the Founder, the BH (the caller) and the TL keep a login, and all three read the remark, so the
+-- only people who would read the new Sales task without reading the remark have never signed in.
+update public.people set auth_user_id = null
+where id::text like 'a0000000-%' and id not in ('a0000000-0000-4000-8000-000000000001',
+  'a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000009');
+select is(pg_temp.promote('a0000000-0000-4000-8000-000000000002', '16100000-0000-4000-8000-000000000004', 'task',
+                          ', p_assignee_id => ''a0000000-0000-4000-8000-000000000006''::uuid, p_department_id => (select id from public.departments where code = ''sales'')'),
+  '42501', 'security M-1: the same refusal when the sales executive has never signed in');
+select is(
+  (select count(*)::int from public.people where auth_user_id is null and id = 'a0000000-0000-4000-8000-000000000006')
+  + (select count(*)::int from public.people where auth_user_id is not null and auth_user_id <> id
+       and id::text like 'a0000000-%'),
+  1, 'the stand-in logins of the check were undone (the sales executive still has none; no seeded person got one)');
+select is(
+  (select count(*)::int from public.tasks where title = 'Also book the shoot'),
+  0, 'and nothing was filed');
+update public.people set auth_user_id = id
+where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 select matches(pg_temp.promote('a0000000-0000-4000-8000-000000000009', '16100000-0000-4000-8000-000000000004', 'task',
                                ', p_title => ''Book the March shoot'''),
   '^task KG-[0-9]+ true$', 'the same message as a task inside the department: made, with the typed title');
+
+-- Round 2, QA D6: a CRLF message gives a title without the carriage return.
+select is(pg_temp.act('a0000000-0000-4000-8000-000000000009', $q$
+  insert into public.thread_messages (id, thread_id, author_id, body)
+  values ('16100000-0000-4000-8000-000000000005', '16000000-0000-4000-8000-000000000001', public.current_person_id(),
+          E'Send the deck  \r\nby Friday') $q$), 'ok', 'fixture: a message written with CRLF');
+select matches(pg_temp.promote('a0000000-0000-4000-8000-000000000009', '16100000-0000-4000-8000-000000000005', 'task'),
+  '^task KG-[0-9]+ true$', 'the CRLF message becomes a task');
+select is(
+  (select '[' || t.title || ']' from public.tasks t
+   where t.id = (select (m.attachments -> 0 ->> 'record_id')::uuid from public.thread_messages m
+                 where m.thread_id = '16000000-0000-4000-8000-000000000001' and m.kind = 'system'
+                   and m.attachments -> 0 ->> 'message_id' = '16100000-0000-4000-8000-000000000005')),
+  '[Send the deck]', 'its title is the first line with no CR and no trailing spaces (QA D6)');
 
 -- The closing step only links a record filed by this promotion.
 select matches(pg_temp.act('a0000000-0000-4000-8000-000000000009', $q$
@@ -248,6 +281,30 @@ select is(pg_temp.act('a0000000-0000-4000-8000-000000000009', $q$
   'ok', 'the Team Lead re-opens it');
 select is((select resolved_at from public.blockers where id = '16200000-0000-4000-8000-000000000001'),
   null, 're-opened, it has no resolved_at');
+
+-- ---- Handoffs: a decline says why (round 2, QA D4; docs/02 F9 step 2) -------------------------------
+insert into public.handoffs (id, from_department_id, to_department_id, requested_by, due_on)
+select '16300000-0000-4000-8000-000000000001', f.id, t.id, 'a0000000-0000-4000-8000-000000000009', current_date + 3
+from public.departments f, public.departments t where f.code = 'social_media' and t.code = 'studio';
+select is(pg_temp.act('a0000000-0000-4000-8000-000000000002', $q$
+  update public.handoffs set status = 'declined' where id = '16300000-0000-4000-8000-000000000001' $q$),
+  '23514: new row for relation "handoffs" violates check constraint "handoffs_decline_reason_given"',
+  'a decline with no reason is refused');
+select matches(pg_temp.act('a0000000-0000-4000-8000-000000000002', $q$
+  update public.handoffs set status = 'declined', decline_reason = E' \r\n ' where id = '16300000-0000-4000-8000-000000000001' $q$),
+  '^23514', 'nor with a blank one');
+select is(pg_temp.act('a0000000-0000-4000-8000-000000000002', $q$
+  update public.handoffs set status = 'declined', decline_reason = 'Studio is booked until April'
+  where id = '16300000-0000-4000-8000-000000000001' $q$),
+  'ok', 'the receiving side declines with a reason');
+select matches(pg_temp.act('a0000000-0000-4000-8000-000000000002', $q$
+  update public.handoffs set decline_reason = 'Something else' where id = '16300000-0000-4000-8000-000000000001' $q$),
+  '^42501: handoffs: a reason is given only when', 'the reason is not rewritten later');
+select matches(pg_temp.act('a0000000-0000-4000-8000-000000000009', $q$
+  insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on, decline_reason)
+  select f.id, t.id, public.current_person_id(), current_date + 3, 'pre-declined'
+  from public.departments f, public.departments t where f.code = 'social_media' and t.code = 'studio' $q$),
+  '^42501', 'a request carries no reason');
 
 select * from finish();
 rollback;

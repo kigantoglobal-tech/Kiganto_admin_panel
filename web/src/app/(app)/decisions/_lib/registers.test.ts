@@ -266,3 +266,21 @@ describe("the register Server Function files", () => {
     }
   });
 });
+
+describe("the blocker next-action rule matches alerts.rule_blocker_unowned (btrim, QA D6)", () => {
+  it("counts spaces-only as missing and leaves other text alone", () => {
+    const row = {
+      status: "open" as const,
+      owner: { id: "a", name: "Isha T." },
+      next_action: "   ",
+      review_on: "2026-12-30",
+      required_by: null,
+      created_at: "2026-12-20T05:00:00Z",
+      resolved_at: null,
+    };
+    expect(blockerState(row, "2026-12-23").missing).toEqual(["next action"]);
+    expect(
+      blockerState({ ...row, next_action: "\n" }, "2026-12-23").missing,
+    ).toEqual([]);
+  });
+});

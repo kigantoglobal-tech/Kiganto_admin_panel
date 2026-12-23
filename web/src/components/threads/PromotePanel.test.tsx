@@ -15,6 +15,13 @@ describe("promoteKinds (UI only; the database decides)", () => {
     expect(promoteKinds("account_manager", "note")).toEqual(["task"]);
     expect(promoteKinds("portal_admin", "decision")).toEqual([]);
   });
+  it("offers no task to the roles the database always refuses (QA D3)", () => {
+    for (const role of ["founder", "hr", "talent", "finance"] as const) {
+      expect(promoteKinds(role, "note"), role).toEqual([]);
+    }
+    expect(promoteKinds("founder", "decision")).toEqual(["decision"]);
+    expect(promoteKinds("business_head", "note")).toEqual(["task"]);
+  });
 });
 
 describe("defaultTitle and recordHref", () => {
@@ -94,5 +101,11 @@ describe("systemLinkOf (the promoted_* line's link)", () => {
     expect(systemLinkOf([{ name: "x", url: "//evil.test" }])).toBeNull();
     expect(systemLinkOf(null)).toBeNull();
     expect(systemLinkOf([{ name: 1, url: "/tasks/KG-1" }])).toBeNull();
+  });
+});
+
+describe("defaultTitle with CRLF (QA D6)", () => {
+  it("drops the carriage return and edge spaces", () => {
+    expect(defaultTitle("Send the deck  \r\nby Friday")).toBe("Send the deck");
   });
 });

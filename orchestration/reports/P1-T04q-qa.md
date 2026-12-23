@@ -1,0 +1,305 @@
+# P1-T04q QA report (round 1)
+
+Reviewer: qa-tester. Branch `p1-t04q`, head `5aea3b3` (draft PR #18). That head merges p1-foundation at `9cb652a` (P1-T12, P1-T13, the alerts cron) and carries the audit-ignore pin fix (security L-3). Only this report was written. No repository file was changed and nothing was committed.
+
+Where each result came from:
+- Everything I ran used my own database, `kdb-t4qq`, built from this worktree with 41 migrations. It has since been removed (`kdb.sh down t4qq`).
+- I did not use the shared stack and ran no local e2e.
+- Other agents' kdb containers ran at about 100% CPU throughout, so the wall-clock numbers are loaded-machine numbers. Where a result does not depend on the clock (plans, call counts, row parity), I say so.
+- CI is from GitHub run 51442770635 on `5aea3b3`.
+
+## Verdict summary
+
+The rewrite gives the same answers as before:
+- 0 differences on the seed for badges, readers and child tables;
+- the full suite and CI are green.
+
+Three defects remain:
+- **Defect 1:** a page of 50 audit rows still takes seconds for the Founder.
+- **Defect 2:** the Portal Admin's audit branch is still checked row by row, against the acceptance row.
+- **Defect 3:** four reach-rule mutants survive the current tests (L-1 is real, and wider than reported).
+
+## 0. Gates
+
+| Gate | Result |
+|---|---|
+| CI on `5aea3b3` (run 51442770635) | all 4 jobs success. `supabase test db`: `Files=74, Tests=5923 ... Result: PASS`; e2e `75 passed`; web `49 files, 756 tests passed`; edge functions pass |
+| `kdb.sh all t4qq` on a fresh `up` of the head | `kdb summary: files=74 tests=5923 failed_files=1`. The only failure is the known stand-in gap `auth/session_check.test.sql` #10 ("sign-out: the session's refresh tokens went with it"). Same file and test counts as CI. |
+| `python spec/spec.py` | `ok: 113 tables, 1577 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2497 schema tests`; `git status --short` still empty afterwards |
+| Paths | `git diff --stat 9cb652a HEAD`: 02d, `90_perf.test.sql`, `supabase/perf/{90,91,92}`, `scripts/perf.sh`, two reports, and `alerts/03_audit_ignore.test.sql`. The last is the agreed D-2/L-3 pin change. Nothing else changed. |
+
+## 1. Acceptance criteria, with numbers
+
+| Criterion (BUILD_PLAN P1-T04q) | Result | Evidence |
+|---|---|---|
+| Child tables of the rebuilt parents read through the parent's reach sets | **Met** | 21 policies (90_perf #20). Seed parity: 0 of 294 (table, user) pairs differ (§2). 92 on the large fixture, worst user: brand_members 16.9 ms, calls 27.0 ms, task_events 60.6 ms (bound 100) |
+| Badges for 50 task keys with remarks on every key, under 50 ms for every seeded user | **Not decided on this machine; likely met** | The call count does not grow from 10 to 50 keys (90_perf #36, deterministic). Three runs of 91, worst user per run: 44.3, 80.5 and 58.7 ms. Most medians are 5 to 40 ms, and the user over the bound changes from run to run (HR: 40.8, 80.5, 24.7 ms), so this is load noise, not a regression. The seed phase (worst 78.9, 62.9, 35.5 ms) and the 86-remark phase (52.3, 56.4, 59.5 ms) also crossed 50 ms in some runs. Needs one quiet run (builder F-1) |
+| Content check as a set; record_readers needs no claim switching | **Met** for task, brand, project, page and person | 0 person_sees calls (90_perf #33). Other types still loop (D-4) |
+| record_readers for 200 people under 50 ms | **Met** | 92: task 6.9, brand 3.6, project 8.0, page people 3.4, page tasks 2.8, person 2.6 ms. Opportunity, still the loop: 415.1 ms (no bound) |
+| audit_log volume review with a proposal; stop auditing last_read_at-only updates | **Met** | 90_perf #44 and #45; build report §6 (D-3) |
+| audit_log index on at, so the Founder's reads stop checking every row | **Not met on the merged tree** | Defect 1. Founder latest 50: 3,523.6 ms; next 50 (keyset): 5,997.7 ms (bound 100). The plan is a sequential scan with 1,500 content checks |
+| Portal Admin's audit_log branch made set-based | **Not met** | Defect 2. On the seed: 560 current_person_id calls and 214.7 ms now, against 3 calls and 4.6 ms with the builder's D-1 text, with identical rows. 92 "latest 50 of its tables": 166.6 ms (bound 100) |
+| Remark-table audit check (about 2.2x per row) | **Partly met** | The cost hint is pinned (#40), but the planner still checks every remark row (Defect 1) |
+| 90_perf parity speed-up (200 hidden rows after the parity section) | **Met** | Diff §4 |
+| perf.sh hygiene | **Met** | DOCKER_HOST, DOCKER_CONTEXT, local-engine and label checks; `analyze` limited to brands, tasks and people (diff read) |
+| No timing oracle in search | **Met** | 02d touches no search function or parent policy; 90_perf #17 and #18 pass |
+| Same RLS results before and after | **Met** | Seed parity in §2; 90_perf sections 4 to 6; the full suite is green |
+| Each bound met in `bash scripts/perf.sh` | **Not met** | 90_perf_timing passes. 91 fails on load noise. 92 fails on the audit bounds (Defects 1 and 2) |
+
+### 1a. `bash scripts/perf.sh` once on my kdb (`PERF_DB_CONTAINER=kdb-t4qq`), pasted
+
+The other kdb containers were at 64 to 106% CPU; kdb-t4qq was idle.
+
+```
+== 90_perf_timing.sql on kdb-t4qq
+ brands 4006 (hidden 4000), tasks 1040 (hidden 1000)
+== Bounds
+ seed  | list               |  100 | 64.3 | am      | ok
+ seed  | search qqnomatchqq |  100 | 47.6 | tl      | ok
+ seed  | search te          |  100 | 63.9 | am      | ok
+ seed  | search zzh hidden  |  100 | 65.4 | emp     | ok
+ large | list               |  500 | 56.1 | fin     | ok
+ large | search qqnomatchqq | 1000 | 62.3 | dmh     | ok
+ large | search te          | 1000 | 77.7 | dmh     | ok
+ large | search zzh hidden  | 1000 | 54.3 | founder | ok
+NOTICE:  PERF PASS: all 112 timings within their bounds (rolled back, nothing kept)
+== 90_perf_timing.sql: ok in 25 s
+== 91_thread_badges.sql on kdb-t4qq
+ 50 task keys, remarks on every key | founder 5.32, bh 5.85, dmh 21.30, oh 20.92, hos 29.34, exec 32.35, ops 19.30, am 20.44, tl 22.90, emp 32.55, hr 40.84, talent 38.29, fin 22.63, admin 44.26 | 44.26 | 50
+ seed                               | founder 4.35, bh 14.13, dmh 16.22, oh 24.97, hos 35.21, exec 64.44, ops 18.09, am 53.62, tl 11.18, emp 15.43, hr 78.94, talent 23.89, fin 18.34, admin 19.42 | 78.94 | 50
+ worst case (86 remarks)            | founder 7.97, bh 15.84, dmh 45.00, oh 51.61, hos 46.50, exec 34.98, ops 30.64, am 48.53, tl 52.29, emp 39.53, hr 22.12, talent 23.27, fin 24.59, admin 21.11 | 52.29 | 50
+ERROR:  thread_badges_for over its bound: seed exec 64.44 ms (bound 50); seed am 53.62 ms (bound 50); seed hr 78.94 ms (bound 50); worst case (86 remarks) oh 51.61 ms (bound 50); worst case (86 remarks) tl 52.29 ms (bound 50)
+== 91_thread_badges.sql: FAILED after 10 s
+== 92_readers_audit.sql on kdb-t4qq
+ audit_rows 10266 | remark_table_rows 1500 | portal_admin_rows 133
+== record_readers (median ms of 5, as the owner)
+ brand Demo Foods 3.6 | page people 3.4 | page tasks 2.8 | person (the Employee) 2.6 | project PERF-P1 8.0 | task KG-1001 6.9   (bound 50 each)
+ opportunity (person by person) 415.1 (no bound)
+== audit_log (median ms of 5)
+ founder | count (whole table)         | 9453.6 |
+ founder | latest 50                   | 3523.6 | 100
+ founder | next 50 (keyset)            | 5997.7 | 100
+ admin   | count (whole table)         | 8850.4 |
+ admin   | latest 50 (no table filter) | 4770.2 |
+ admin   | latest 50 of its tables     |  166.6 | 100
+== child tables, large fixture: brand_members worst 16.9, calls worst 27.0, task_events worst 60.6 (bound 100)
+ERROR:  PERF FAIL: 3 of 51 timings over their bound: audit founder latest 50 3523.6 ms (bound 100); audit founder next 50 (keyset) 5997.7 ms (bound 100); audit admin latest 50 of its tables 166.6 ms (bound 100)
+== 92_readers_audit.sql: FAILED after 220 s
+perf rc=1
+```
+
+I reran 91 twice more. The worst users were 80.5, 62.9 and 56.4 ms in one run, and 58.7, 35.5 and 59.5 ms in the other. Each run went over the bound on different users, which is noise.
+
+### 1b. 90_perf_timing on the foundation tree (P1-T07's report): confirmed
+
+I ran p1-foundation's `supabase/perf/90_perf_timing.sql` (last changed in `69a3ffb`) on this kdb, which has P1-T04b's 05c:
+
+```
+rc=3
+ERROR:  brands.account_manager_id: names only an Account Manager (docs/04 §1)
+CONTEXT:  PL/pgSQL function private.guard_account_manager() line 9 at RAISE
+```
+
+The 4,000 hidden brands name the Founder (`a0000000-...0001`) as AM, and `guard_account_manager` refuses that.
+
+**The minimal fix is already on this branch.** It inserts one fictional Account Manager before the brands and points the 4,000 brands at that person:
+- the person: `f9200000-0000-4000-8000-0000000000a2`, "Perf Second AM", account_management, manager the Head of Sales;
+- the brands: `account_manager_id = 'f9200000-...00a2'`.
+
+The tasks stay Founder to Founder. With that change, the file passes on this tree: `PERF PASS: all 112 timings`, as pasted above.
+
+So `perf.sh` on p1-foundation stays broken until P1-T04q merges. If P1-T07 needs it before then, it can make the same 7-line change; the two will merge cleanly if the text is identical.
+
+## 2. The same behaviour on the seed, for each role
+
+**Probe.** `scratchpad/t4qq/seedparity.sql`. The seed only, no 90_perf fixture, one rolled-back transaction. The 14 seeded users are linked.
+
+**Remarks.** 84 remarks were raised through `start_thread`, on:
+- every task (note, instruction, escalation and question in turn);
+- every brand, project, opportunity and seeded person;
+- every page.
+
+Then a reply from the Business Head on the task and brand remarks, all 14 users as watchers on the task and project remarks, and due dates moved into the past.
+
+**Comparisons.**
+- **Badges:** P1-T09's `thread_badges_for`, copied verbatim from 07_threads into `pg_temp`, against 02d's, per user, comparing every column.
+- **Readers:** P1-T09's person_sees loop against `threads.record_readers`, for every seeded record and page.
+- **Child tables:** the 21 child tables per user, under 02d's policy (as authenticated) against the old policy text (as postgres with the user's claims).
+
+```
+ BADGES |    14 users | differ 0 | distinct_outputs 14 | chars 54474 | nonzero_open 384 | nonzero_unread 189 | overdue 0 | escal 0
+ visible keys with open remarks: founder 70, bh 70, dmh 25, oh 12, hos 38, exec 14, ops 22, am 39, tl 30, emp 23, hr 22, talent 5, fin 12, admin 2
+ READERS | brand       |  6 | differ 0 | distinct_lists  4 | readers  44
+ READERS | opportunity |  8 | differ 0 | distinct_lists  4 | readers  43
+ READERS | page        | 16 | differ 0 | distinct_lists 13 | readers 100
+ READERS | person      | 14 | differ 0 | distinct_lists  1 | readers  14
+ READERS | task        | 40 | differ 0 | distinct_lists 17 | readers 183
+ CHILD TOTAL | 294 pairs | differ 0 | rows_seen 101
+```
+
+**Limits of this probe:**
+- The seed has child rows only in `brand_members`, so the other 20 tables compare empty sets on the seed. Rows on every child table are covered by 90_perf #22 to #24 and by security §1(b) (861 pairs, 0 differences).
+- Overdue and escalation stayed false in both forms here. 90_perf #34 and security §1(d) cover those columns on their fixtures.
+
+## 3. L-1: a real gap, and wider than reported
+
+The fixture is weaker than its comments say:
+- Its only expired brand grant is held by Finance, which reads every brand and is excluded from delivery reach, so that grant can never change an answer.
+- It has no unit grant.
+- Its only delegation from someone without access (the exited TL to HR) comes from a TL who leads no department, so the access check on the lead is never exercised.
+
+**Mutants.** Four one-line mutants (the cap), each inserted at the top of 90_perf's transaction (`scratchpad/t4qq/mut.sh`, `M*.sql`):
+
+| Mutant | Current 90_perf (45) | With the proposed rows (46) |
+|---|---|---|
+| M1 `department_holders`: department grants never expire (security's M1) | **survived** 45/45 | killed by #28, #30 and #34 |
+| M2 `unit_holders`: unit grants never expire | **survived** 45/45 | killed by #28 and #34 |
+| M3 `brand_reach_holders`: brand grants never expire | **survived** 45/45 | killed by #28 and #34 |
+| M4 `department_holders`: a delegation counts even when the lead has no access | **survived** 45/45 | killed by #28 and #34 |
+
+The proposed file passes unmutated on the head: `plan=1..46 ok=46`.
+
+**Proposed fixture rows.** In `supabase/tests/rls/90_perf.test.sql` §5, insert them right after the `insert into public.delegations ...` statement and before `-- loop_readers:`:
+
+```sql
+-- Lapsed grants and a lead without access (QA P1-T04q, security L-1), each held by someone no other path
+-- reaches the record by: HR's department grant on tech (expired a minute ago) and the Sales executive's
+-- unit grant on tech (expired an hour ago) would reach T90-3 and T90-P2; the Employee's brand grant on b4
+-- (expired an hour ago) would reach b4 and T90-6; the exited TL leads SEO and still delegates approvals to
+-- HR, which must not reach T90-2 (department_ids counts a delegation only from a lead with access).
+insert into public.access_grants (id, person_id, scope_type, scope_id, expires_at) values
+  ('9a020000-0000-4000-8000-000000000021', 'a0000000-0000-4000-8000-000000000011', 'department',
+   (select id from public.departments where code = 'tech'), now() - interval '1 minute'),
+  ('9a020000-0000-4000-8000-000000000022', 'a0000000-0000-4000-8000-000000000006', 'unit',
+   (select id from public.business_units where code = 'tech'), now() - interval '1 hour'),
+  ('9a020000-0000-4000-8000-000000000023', 'a0000000-0000-4000-8000-000000000010', 'brand',
+   'b0000000-0000-4000-8000-000000000004', now() - interval '1 hour');
+update public.departments set lead_person_id = '9a080000-0000-4000-8000-000000000003' where code = 'seo';
+```
+
+**Proposed spot test.** Add it after #33 and change `plan(45)` to `plan(46)`:
+
+```sql
+select is(
+  (select array[
+     'a0000000-0000-4000-8000-000000000011' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000003', null)),
+     'a0000000-0000-4000-8000-000000000006' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000003', null)),
+     'a0000000-0000-4000-8000-000000000006' = any (threads.record_readers('project', '9a040000-0000-4000-8000-000000000002', null)),
+     'a0000000-0000-4000-8000-000000000010' = any (threads.record_readers('brand', 'b0000000-0000-4000-8000-000000000004', null)),
+     'a0000000-0000-4000-8000-000000000010' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000006', null)),
+     'a0000000-0000-4000-8000-000000000011' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000002', null)),
+     'a0000000-0000-4000-8000-000000000004' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000003', null))]),
+  array[false, false, false, false, false, false, true],
+  'lapsed department, unit and brand grants and a delegation from a lead without access give no reader; the OH''s live unit grant on tech does');
+```
+
+The whole patched file is at `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t4qq\90_perf_qa_proposed.test.sql`. I did not apply it to the repository; the builder or the coordinator decides.
+
+**Still open, not run here (mutant cap):**
+- the same lead-access check in `unit_holders`' delegation branch, which needs a unit head without access;
+- builder F-4: M8, `project_holders` with any role.
+
+L-2 (no md5 drift pin) and I-2 (no check that definer code never calls `private.visible_*`) still stand as security wrote them. These rows only close the coverage half.
+
+## 4. No test was weakened (diff against foundation `9cb652a`)
+
+**`rls/90_perf.test.sql`.** The only removed lines are:
+- the header;
+- `plan(19)`, now `plan(45)`;
+- the 200-hidden-rows block, which moved verbatim to the start of §3. The second AM is unchanged, and `analyze` now covers brands and tasks there.
+
+Tests #1 to #19 are unchanged. The added `update brands set account_manager_id = a08` for b5 and b6 matches zero rows on this seed: all six seed brands already have a08 (seed query on kdb). So it changes nothing here.
+
+**`alerts/03_audit_ignore.test.sql`.** One pin changed: `'{alerts.last_seen_at}'` became `'{alerts.last_seen_at,thread_participants.last_read_at}'`. That is exactly the one intended row (D-2/L-3). Its other 12 tests are unchanged and pass (13/13).
+
+**Other test files.** No other test file changed. The perf files only tighten: 91's worst case gained a bound, and 91 and 92 gained new bounded phases.
+
+## Defects
+
+### Defect 1: the Founder's latest-50 audit page still checks every remark row (seconds, bound 100 ms)
+
+**Steps.**
+1. On a fresh `up` of the head, run `PERF_DB_CONTAINER=kdb-t4qq bash scripts/perf.sh supabase/perf/92_readers_audit.sql`.
+2. To see the plan, run 92's fixture, then as the Founder: `explain analyze select id, at, table_name, action from public.audit_log order by at desc, id desc limit 50` (`scratchpad/t4qq/explain92.sql`).
+
+**Expected.** Under 100 ms. An index walk on `audit_log_at_id_idx` that stops after 50 visible rows. That was the builder's result on the pre-05d tree: 1.2 ms.
+
+**Actual.** Founder latest 50: 3,523.6 ms; next 50 (keyset): 5,997.7 ms. The plan:
+
+```
+Limit (actual rows=50)
+  -> Sort  Sort Key: at DESC, id DESC  Sort Method: top-N heapsort
+     -> Seq Scan on audit_log (cost=0.00..29107.33 rows=4) (actual rows=10266)
+          Filter: (((InitPlan 1).col1 = 'founder' OR ((InitPlan 2).col1 = 'portal_admin' AND (SubPlan 3)))
+                   AND (COALESCE(table_name, '') <> ALL ('{threads,...,reviews}') OR (SubPlan 4)))
+          SubPlan 4 -> Result (actual rows=1 loops=1500)
+Execution Time: 4102.525 ms
+```
+
+All three audit checks do carry `procost` 10000.
+
+**Why.**
+- 05d's final `audit_log_select` (P1-T04b) compares roles through InitPlans, and the planner estimates that only 4 of the 10,266 rows qualify.
+- To the planner, then, a LIMIT 50 walk of the index looks like a full scan. It reads the whole table instead and runs `can_read_audit_content` on all 1,500 remark rows.
+- The 200 newest rows are all `calls` rows, so an index walk would have made no content check at all.
+- This is not timing noise: SubPlan 4 is called 1,500 times for a 50-row page.
+- The cost hint that 02d relies on does not survive composition with 05d. #40 pins the cost, not the plan. CI cannot see this, because perf is not in CI.
+
+**Fix (for the builder).**
+- Get the index walk on the composed tree, checked with EXPLAIN.
+- Add a deterministic pin: on a fixture whose 50 newest rows are not remark rows, the Founder's latest-50 page makes 0 `can_read_audit_content` calls (`pg_stat_xact_user_functions`).
+
+**Files.** `supabase/migrations/20261223190000_02d_rls_perf.sql` Section D; `supabase/tests/rls/90_perf.test.sql` #40.
+
+### Defect 2: the Portal Admin's audit branch is not set-based (BUILD_PLAN row item)
+
+**Steps.** `scratchpad/t4qq/audit_d1.sql` on the seed, rolled back. As the user, run `select count(*), md5(ids) from audit_log` under:
+- the current policy;
+- the builder's D-1 text: `table_name in (select private.reach_audit_tables())` in place of `(select can_see_audit_row(table_name))`.
+
+**Expected.** The row asks for "the Portal Admin's audit_log branch made set-based", with a constant number of current_person_id calls.
+
+**Actual.**
+
+```
+ current 05d policy | portal_admin | rows=133:cb0a7432 current_person_id_calls=560 ms=214.7
+ D-1 policy         | portal_admin | rows=133:cb0a7432 current_person_id_calls=3   ms=4.6
+ current / D-1      | founder      | rows=558:5be99459 calls=1 / 1
+ current / D-1      | employee     | rows=0 calls=2 / 2
+```
+
+The rows are the same in both forms; the 90_perf test of `reach_audit_tables()` against `can_see_audit_row` also holds that for every user. On 92 the Admin's own-tables page takes 166.6 ms (bound 100).
+
+The reason given for deferring this (05d not merged) no longer holds:
+- 05d (`20261223160000`) is on this branch;
+- 02d sorts after it.
+
+So 02d, or a new migration after it, can apply the D-1 text now. The coordinator should confirm with P1-T04b's owner; the text was already offered in the build report.
+
+**Files.** 02d Section D (3); the `audit_log_select` policy.
+
+### Defect 3: four reach-rule mutants survive the readers parity (security L-1, wider)
+
+Steps, expected and actual are in §3.
+
+**Fix.** Add the proposed rows and the spot test. They are verified to kill all four mutants and to pass on the head.
+
+**Files.** `supabase/tests/rls/90_perf.test.sql` §5.
+
+## Notes (not defects)
+
+- **91 badge bounds (builder F-1/F-2).** Three loaded runs gave worst users of 44 to 81 ms; the median users were 20 to 40 ms. The user over the bound changed every run. The bound still needs one quiet run. The seed phase, with few keys, was over 50 ms in two of the three runs, which fits the builder's F-2 note about a fixed per-statement cost. Worth the interleaved A/B (`scratchpad/p1t04q/ab_mix.sql`) when the machine is quiet.
+- **Audit `count(*)`.** 9.5 s for the Founder and 8.9 s for the Admin, on 10,266 rows, close to the 8 s statement timeout. That is D-6: the audit page must not show an exact count.
+- **Opportunity readers.** 415 ms for 200 people, still the loop (D-4).
+
+## Housekeeping
+
+- `kdb-t4qq` was removed (`removed kdb-t4qq`). No other container was used. No shared stack, no e2e, nothing remote.
+- Scratch files are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t4qq\`:
+  - the probes: `seedparity.sql`, `old_badges.sql`, `audit_d1.sql` and `explain92.sql`;
+  - the mutants: `M1..M4*.sql` and `mut.sh`;
+  - the proposal: `90_perf_qa_proposed.test.sql`;
+  - the logs: `all.log`, `perf.out`, `mut.out`, `seedparity.out` and `explain92.out`.
+- `git status --short` before this report: empty.
+
+FAIL

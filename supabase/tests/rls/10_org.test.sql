@@ -429,14 +429,14 @@ select is(pg_temp.chain(array[
     'a0000000-0000-4000-8000-000000000011|update public.people set manager_id = ''a0000000-0000-4000-8000-000000000012'' where id = ''a0000000-0000-4000-8000-000000000009''',
     'a0000000-0000-4000-8000-000000000012|insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (''a0000000-0000-4000-8000-000000000009'', ''a0000000-0000-4000-8000-000000000011'', work.local_date(now()), work.local_date(now()) + 1, ''{approvals}'')',
     'a0000000-0000-4000-8000-000000000011|select 1 from public.departments d where d.code = ''social_media'' and d.id = any (public.my_department_ids())']),
-  '1 42501 0',
-  'M-R2-1 (QA C15): HR puts the Team Lead under Talent; Talent''s delegation of the Team Lead''s approvals to HR is refused; HR reaches no department (brands: 12_catalogue)');
+  '42501 42501 0',
+  'M-R2-1 (QA C15): HR puts the Team Lead under Talent (refused since P1-T04 round 2, H-1: a post holder''s manager is the top''s); Talent''s delegation of the Team Lead''s approvals to HR is refused; HR reaches no department (brands: 12_catalogue)');
 select is(pg_temp.chain(array[
     'a0000000-0000-4000-8000-000000000011|update public.people set manager_id = ''a0000000-0000-4000-8000-000000000006'' where id = ''a0000000-0000-4000-8000-000000000009''',
     'a0000000-0000-4000-8000-000000000006|insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (''a0000000-0000-4000-8000-000000000009'', ''a0000000-0000-4000-8000-000000000014'', work.local_date(now()), work.local_date(now()) + 1, ''{approvals}'')',
     'a0000000-0000-4000-8000-000000000014|select 1 from public.departments d where d.code = ''social_media'' and d.id = any (public.my_department_ids())']),
-  '1 42501 0',
-  'M-R2-1 (security A4b): HR puts the Team Lead under the Sales executive; its delegation to the Portal Admin is refused; the Portal Admin reaches no department');
+  '42501 42501 0',
+  'M-R2-1 (security A4b): HR puts the Team Lead under the Sales executive (refused since P1-T04 round 2, H-1); its delegation to the Portal Admin is refused; the Portal Admin reaches no department');
 select is(pg_temp.chain(array[
     'a0000000-0000-4000-8000-000000000014|select 1 from public.departments d where d.code = ''social_media'' and d.id = any (public.my_department_ids())',
     'a0000000-0000-4000-8000-000000000009|insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (''a0000000-0000-4000-8000-000000000009'', ''a0000000-0000-4000-8000-000000000014'', work.local_date(now()), work.local_date(now()) + 1, ''{approvals}'')',

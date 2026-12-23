@@ -317,8 +317,8 @@ select is(pg_temp.chain(array[
     'a0000000-0000-4000-8000-000000000011|update public.people set manager_id = ''a0000000-0000-4000-8000-000000000012'' where id = ''a0000000-0000-4000-8000-000000000009''',
     'a0000000-0000-4000-8000-000000000012|insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values (''a0000000-0000-4000-8000-000000000009'', ''a0000000-0000-4000-8000-000000000011'', work.local_date(now()), work.local_date(now()) + 1, ''{approvals}'')',
     'a0000000-0000-4000-8000-000000000011|select 1 from public.brands']),
-  '1 42501 0',
-  'M-R2-1 (QA C15): HR puts the Team Lead under Talent; Talent''s delegation of the Team Lead''s approvals to HR is refused; HR reads 0 brands (round 2: 1 1 2)');
+  '42501 42501 0',
+  'M-R2-1 (QA C15): HR puts the Team Lead under Talent (refused since P1-T04 round 2, H-1); Talent''s delegation of the Team Lead''s approvals to HR is refused; HR reads 0 brands (round 2: 1 1 2)');
 
 -- ---- M1: a SOW's brand, opportunity and contract must agree ----------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.sows (brand_id, opportunity_id, version)

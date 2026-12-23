@@ -74,18 +74,19 @@ create policy milestones_update on public.milestones for update to authenticated
 -- whole new row: unit, project and milestone agree with department and brand, and the caller reaches the
 -- scope (or the task is for themself, inside their departments).
 -- Update: the scope writers, the assignee and the reviewer. The new row passes can_write_task again: the
--- assignee and the reviewer may change nothing that sets the task's scope or its people.
+-- assignee and the reviewer may change nothing that sets the task's scope or its people, and the assignee
+-- never sets the outcome (approved, first_pass, approved_at; round 2, security M-2).
 create policy tasks_select on public.tasks for select to authenticated
   using ((select public.can_see_task_row(assignee_id, reviewer_id, assigned_by, department_id, brand_id, project_id)));
 create policy tasks_insert on public.tasks for insert to authenticated
   with check (
     assigned_by = (select public.current_person_id())
     and (select public.can_write_task(null, department_id, brand_id, project_id, milestone_id, unit_id,
-                                      assignee_id, reviewer_id)));
+                                      assignee_id, reviewer_id, status, first_pass, approved_at)));
 create policy tasks_update on public.tasks for update to authenticated
   using ((select public.can_edit_task(id)))
   with check ((select public.can_write_task(id, department_id, brand_id, project_id, milestone_id, unit_id,
-                                            assignee_id, reviewer_id)));
+                                            assignee_id, reviewer_id, status, first_pass, approved_at)));
 
 -- ---- task_events: the same audience as the task; history is append-only ----------------------------
 -- Status events come from the task workflow (definer code, later tasks). A person who can update the task
@@ -125,18 +126,24 @@ create policy blockers_update on public.blockers for update to authenticated
               and (select public.can_edit_blocker_for(task_id, project_id, brand_id, raised_by, owner_id)));
 
 -- ---- handoffs: both departments, their managers, OH, Founder, Business Head (spec; Q-35 default) ----
+-- Writes (can_write_handoff): filed in the caller's own name, the requester never changes (round 2, L-3);
+-- accepted or declined only by the receiving side, never by the requester (round 2, M-2; docs/02 F9).
 create policy handoffs_select on public.handoffs for select to authenticated
   using ((select public.can_see_handoff_for(from_department_id, to_department_id, requested_by)));
 create policy handoffs_insert on public.handoffs for insert to authenticated
-  with check ((select public.can_write_handoff(null, from_department_id, to_department_id, brand_id, task_id, requested_by)));
+  with check ((select public.can_write_handoff(null, from_department_id, to_department_id, brand_id, task_id, requested_by,
+                                               status, accepted_by, accepted_at)));
 create policy handoffs_update on public.handoffs for update to authenticated
   using ((select public.can_edit_handoff_for(from_department_id, to_department_id, requested_by)))
-  with check ((select public.can_write_handoff(id, from_department_id, to_department_id, brand_id, task_id, requested_by)));
+  with check ((select public.can_write_handoff(id, from_department_id, to_department_id, brand_id, task_id, requested_by,
+                                               status, accepted_by, accepted_at)));
 
--- ---- reviews: the same audience as the reviewed record (spec) ----------------------------------------
--- can_see_record runs as the caller, so its answer is exactly the reviewed table's own RLS. A review is
--- recorded by a reviewer role (or the reviewer named on the task), in their own name, on a record they can
--- read. Only the reviewer edits their review, and it must stay on a record they can read (the note and
+-- ---- reviews: the same audience as the reviewed record's content (spec) -----------------------------
+-- can_see_record (private.can_read_record_content) answers with the reviewed table's select rule on the
+-- record's row, plus its hidden columns where it has any (round 2, security H-2: HR reads daily update
+-- rows but not their content, so not the reviews of them either). A review is recorded by a reviewer (can_review: a record
+-- type with a review flow, never by the subject of the work; round 2, M-2), in their own name, on a
+-- record whose content they can read. Only the reviewer edits their review, and it must stay on a record they can read (the note and
 -- score columns belong to P1-T04b).
 create policy reviews_select on public.reviews for select to authenticated
   using ((select public.can_see_record(record_type, record_id))

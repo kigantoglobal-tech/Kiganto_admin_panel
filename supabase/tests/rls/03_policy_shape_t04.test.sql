@@ -3,7 +3,7 @@
 -- Management, People, Collaboration, Platform), plus the whole-schema checks of the P1-T04 criteria.
 -- Behaviour per user is in 15_work .. 23_platform.
 begin;
-select plan(36);
+select plan(42);
 
 create temp table t04_helpers (fn text) on commit drop;
 insert into t04_helpers values
@@ -22,7 +22,7 @@ insert into t04_helpers values
   ('can_write_performance_review'), ('can_manage_person'), ('can_see_onboarding_item'), ('can_see_joiner_setup_row'), ('can_see_setup_request_row'),
   ('can_see_requisition'), ('can_edit_requisition'), ('can_see_candidates_of'), ('can_edit_candidates_of'), ('can_see_candidate_contacts'),
   ('can_see_work_sheet'), ('can_see_alert_for'), ('can_decide_access_request'), ('can_see_record'), ('can_see_audit_row'),
-  ('can_edit_setting'), ('can_see_saved_view');
+  ('can_edit_setting'), ('can_see_saved_view'), ('can_decide_request_of'), ('can_edit_alert_rule');
 
 create temp table t04_tables (t text, module text) on commit drop;
 insert into t04_tables values
@@ -61,17 +61,21 @@ select is(
 -- =====================================================================================================
 select is(
   (select count(*)::int from pg_proc p join t04_helpers h on h.fn = p.proname where p.pronamespace = 'public'::regnamespace),
-  77, 'the 77 P1-T04 helpers exist in public, one signature each');
+  79, 'the 79 P1-T04 helpers exist in public, one signature each (round 2: can_decide_request_of, M-1; can_edit_alert_rule, QA D-6)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p join t04_helpers h on h.fn = p.proname
-     where p.pronamespace = 'public'::regnamespace and p.proname <> 'can_see_record'
+     where p.pronamespace = 'public'::regnamespace
        and (not p.prosecdef or p.provolatile <> 's' or p.proconfig is distinct from array['search_path=public, pg_temp']) $$,
-  'helpers (all but can_see_record): security definer, stable, search_path = public, pg_temp');
+  'helpers (can_see_record included since round 2): security definer, stable, search_path = public, pg_temp');
+-- Round 2 (security H-2, P1-T09 requirement): the record content check is a private definer function
+-- that decides from current_person_id() and the record's own data, never from the caller's RLS.
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
-     where p.pronamespace = 'public'::regnamespace and p.proname = 'can_see_record'
-       and (p.prosecdef or p.provolatile <> 's' or p.proconfig is distinct from array['search_path=public, pg_temp']) $$,
-  'can_see_record is security INVOKER on purpose (reads the record''s table under the caller''s RLS), stable, search_path set');
+     where p.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
+       and (not p.prosecdef or p.provolatile <> 's' or p.proconfig is distinct from array['search_path=public, pg_temp']
+            or has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('public', p.oid, 'EXECUTE')
+            or has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
+  'private.can_read_record_content: security definer, stable, search_path set; not executable by anon or authenticated (policies reach it through can_see_record)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p join t04_helpers h on h.fn = p.proname
      where p.pronamespace = 'public'::regnamespace
@@ -179,9 +183,63 @@ select is_empty(
 select is_empty(
   $$ select p.tablename::text from pg_policies p, pg_proc f
      where p.schemaname = 'public' and p.cmd = 'SELECT' and p.qual ~ 'can_see_record'
-       and f.oid = 'public.can_see_record(text, uuid)'::regprocedure
-       and f.prosrc ~ ('then ''' || p.tablename || '''') $$,
-  'can_see_record maps no table whose select policy calls it (no recursion; record_type alert refused)');
+       and f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
+       and (f.prosrc ~ ('from public\.' || p.tablename || ' x\M') or f.prosrc ~ ('private\.' || p.tablename || '_hidden\(')) $$,
+  'can_read_record_content maps no table whose select policy calls it (no circular rule; record_type alert refused)');
+-- Round 2 (security H-2): the content check follows each mapped table's select policy by hand (it is a
+-- definer function), and checks hidden columns through the table's accessor.
+-- (a) A mapped table that hides columns from authenticated is checked through its accessor, never by
+--     its row alone.
+select is_empty(
+  $$ select c.relname::text from pg_class c, pg_proc f
+     where f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
+       and c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+       and f.prosrc ~ ('from public\.' || c.relname || ' x\M')
+       and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
+                   and not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')) $$,
+  'H-2: no record table that hides columns is checked by its row alone');
+select is(
+  array(select c.relname::text from pg_class c, pg_proc f
+        where f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
+          and c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
+          and f.prosrc ~ ('private\.' || c.relname || '_hidden\(')
+          and to_regprocedure('private.' || c.relname || '_hidden(uuid)') is not null
+        order by 1),
+  '{candidates,contracts,creators,daily_updates,hr_requests,joiner_setups,leave_requests,opportunities,proposals,work_sheets}'::text[],
+  'H-2: the ten record types checked at content level, through their accessors');
+-- (b) Every helper a row-checked table's select policy calls appears in the content check, so a policy
+--     that starts using a new rule fails here until the content check follows it. (24_security_r2
+--     compares the answers row by row for the 14 users.)
+select is_empty(
+  $$ select distinct p.tablename::text || ': ' || m[1]
+     from pg_policies p, pg_proc f, regexp_matches(p.qual, 'public\.([a-z_]+)\(', 'g') m
+     where f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
+       and p.schemaname = 'public' and p.cmd = 'SELECT'
+       and f.prosrc ~ ('from public\.' || p.tablename || ' x\M')
+       and m[1] <> 'current_person_id'
+       and position('public.' || m[1] || '(' in f.prosrc) = 0 $$,
+  'H-2: every helper in the select policy of a row-checked record table is used by can_read_record_content');
+-- Round 2 (security M-3): the performance review column guard, as P1-T03's guards (02_policy_shape).
+select is(
+  array(select tg.tgname::text || ' -> ' || pr.proname::text || ' ' || tg.tgtype
+        from pg_trigger tg join pg_proc pr on pr.oid = tg.tgfoid
+        where tg.tgrelid = 'public.performance_reviews'::regclass and tg.tgname like 'guard\_%'),
+  array['guard_performance_reviews -> guard_performance_reviews 19'],
+  'performance_reviews: the before-update row guard exists');
+-- Round 2 (QA D-6): the alert_rules column guard (the Portal Admin changes enabled and params only).
+select is(
+  array(select tg.tgname::text || ' -> ' || pr.proname::text || ' ' || tg.tgtype
+        from pg_trigger tg join pg_proc pr on pr.oid = tg.tgfoid
+        where tg.tgrelid = 'public.alert_rules'::regclass and tg.tgname like 'guard\_%'),
+  array['guard_alert_rules -> guard_alert_rules 19'],
+  'alert_rules: the before-update row guard exists');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p
+     where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_performance_reviews', 'guard_people', 'guard_alert_rules')
+       and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
+            or has_function_privilege('anon', p.oid, 'EXECUTE')
+            or has_function_privilege('authenticated', p.oid, 'EXECUTE')) $$,
+  'guard_performance_reviews, guard_alert_rules and the replaced guard_people (H-1): invoker, search_path set, not executable by anon or authenticated');
 -- Threads, realtime and storage belong to P1-T09; until then the four thread tables refuse everything.
 -- (pg_policies gives tablename as name and qual as text in collation "C"; both sides are compared in the
 -- default collation.)

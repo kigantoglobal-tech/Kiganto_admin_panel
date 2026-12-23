@@ -4895,8 +4895,14 @@ isOneToOne: false
 "can_decide_access_request":
 { Args: { "p_person_id": string }; Returns: boolean
                            },
+"can_decide_request_of":
+{ Args: { "p_person_id": string }; Returns: boolean
+                           },
 "can_edit_ad_account":
 { Args: { "p_ad_account_id": string }; Returns: boolean
+                           },
+"can_edit_alert_rule":
+{ Args: { "p_code": string }; Returns: boolean
                            },
 "can_edit_blocker_for":
 { Args: { "p_brand_id": string,"p_owner_id": string,"p_project_id": string,"p_raised_by": string,"p_task_id": string }; Returns: boolean
@@ -5181,7 +5187,7 @@ isOneToOne: false
 { Args: { "p_project_id": string }; Returns: boolean
                            },
 "can_write_handoff":
-{ Args: { "p_brand_id": string,"p_from": string,"p_id": string,"p_requested_by": string,"p_task_id": string,"p_to": string }; Returns: boolean
+{ Args: { "p_accepted_at": string,"p_accepted_by": string,"p_brand_id": string,"p_from": string,"p_id": string,"p_requested_by": string,"p_status": Database["public"]['Enums']["handoff_status"],"p_task_id": string,"p_to": string }; Returns: boolean
                            },
 "can_write_performance_review":
 { Args: { "p_id": string,"p_person_id": string,"p_reviewer_id": string,"p_status": Database["public"]['Enums']["perf_review_status"] }; Returns: boolean
@@ -5190,7 +5196,7 @@ isOneToOne: false
 { Args: { "p_brand_id": string,"p_department_id": string,"p_id": string,"p_unit_id": string }; Returns: boolean
                            },
 "can_write_task":
-{ Args: { "p_assignee_id": string,"p_brand_id": string,"p_department_id": string,"p_id": string,"p_milestone_id": string,"p_project_id": string,"p_reviewer_id": string,"p_unit_id": string }; Returns: boolean
+{ Args: { "p_approved_at": string,"p_assignee_id": string,"p_brand_id": string,"p_department_id": string,"p_first_pass": boolean,"p_id": string,"p_milestone_id": string,"p_project_id": string,"p_reviewer_id": string,"p_status": Database["public"]['Enums']["task_status"],"p_unit_id": string }; Returns: boolean
                            },
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string

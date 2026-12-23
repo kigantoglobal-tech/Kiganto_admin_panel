@@ -285,7 +285,8 @@ select is(pg_temp.matrix($q$ select 1 from public.alert_events where alert_id = 
 -- =====================================================================================================
 -- Access requests
 -- =====================================================================================================
--- AR1 (emp): emp; deciders top, tl, dmh (line), tl (social media TL); the Portal Admin.
+-- AR1 (emp): emp; deciders top, tl, dmh (line), tl (social media TL); the Portal Admin. The Founder reads
+-- AR1 but decides only as direct manager or Q-19 cover (round 2, QA D-4), so updates no row of it.
 -- AR2 (exec): exec; deciders top, hos (line); the Portal Admin.
 insert into public.access_requests (id, person_id, scope_type, scope_id, reason) values
   ('22400000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', 'brand', 'b0000000-0000-4000-8000-000000000003', 'Cover for a colleague'),
@@ -299,7 +300,7 @@ select is(pg_temp.matrix($q$ insert into public.access_requests (person_id, scop
     values ('a0000000-0000-4000-8000-000000000010', 'brand', 'b0000000-0000-4000-8000-000000000001', 'x') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'), 'access_requests insert for the Employee: only the Employee');
 select is(pg_temp.matrix($q$ update public.access_requests set status = 'approved' where id = '22400000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'access_requests update (AR1): deciders; not the requester, not the Portal Admin');
+  pg_temp.want('0 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'access_requests update (AR1): deciders; not the requester, not the Portal Admin, not the Founder (D-4)');
 -- No self-approval (LOG P1-T04 decision 10): a request is filed only as pending, and a decider's own request
 -- stays pending. AR3 (inserted here, after the reads above) is the Business Head's own request: the BH
 -- decides other people's requests (can_decide_access_request) but not this one; the Founder (above the

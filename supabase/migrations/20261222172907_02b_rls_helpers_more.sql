@@ -7,8 +7,8 @@
 --   Section A  Private building blocks (schema private). They run only inside the public definer helpers.
 --   Section B  Public helpers, called from the policies as (select public.fn(...)). They are security
 --              definer, stable, set search_path = public, pg_temp (pg_temp last, P1-T02 round 2), and
---              anon cannot execute them. One exception: can_see_record is security INVOKER on purpose
---              (see its comment).
+--              anon cannot execute them. can_see_record is the public alias of the record content
+--              check private.can_read_record_content (round 2, H-2; see its comment).
 --
 -- Rules from the P1-T03 security review (round 1, FAIL), applied throughout:
 --   R1  A column the writer controls gives reach only to the roles that may hold it. These person columns
@@ -404,12 +404,27 @@ comment on function public.can_edit_task(uuid) is 'Task writers: BH; DMH, OH, TL
 --     * a task for oneself, on insert only: one of my departments and a null or delivery brand (F8);
 --     * the assignee or reviewer moving the task along: department, brand, project, milestone, unit,
 --       assignee and reviewer all unchanged.
+--   And the outcome is never the assignee's (round 2, security M-2; docs/02 F8: the work is approved by
+--   its reviewer, the assigner or a lead above, never by the person who did it). Whoever is the
+--   assignee, before or after the write, whatever other branch they pass (a Team Lead over the
+--   department included):
+--     * does not move the task to approved, nor to closed unless it was approved;
+--     * does not change first_pass or approved_at (on insert: leaves them empty).
+--   Due dates and the other column rules are P1-T04b's (column guards).
 create or replace function public.can_write_task(p_id uuid, p_department_id uuid, p_brand_id uuid,
                                                  p_project_id uuid, p_milestone_id uuid, p_unit_id uuid,
-                                                 p_assignee_id uuid, p_reviewer_id uuid) returns boolean
+                                                 p_assignee_id uuid, p_reviewer_id uuid,
+                                                 p_status public.task_status, p_first_pass boolean,
+                                                 p_approved_at timestamptz) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
-    select (p_unit_id is null
+    select (me.id is distinct from p_assignee_id and me.id is distinct from old.assignee_id
+            or (not (p_status = 'approved' and old.status is distinct from 'approved')
+                and not (p_status = 'closed' and old.status is distinct from 'closed'
+                         and old.status is distinct from 'approved')
+                and p_first_pass is not distinct from old.first_pass
+                and p_approved_at is not distinct from old.approved_at))
+       and (p_unit_id is null
             or exists (select 1 from public.departments d where d.id = p_department_id and d.unit_id = p_unit_id))
        and (p_project_id is null
             or (public.can_see_project(p_project_id)
@@ -437,7 +452,7 @@ create or replace function public.can_write_task(p_id uuid, p_department_id uuid
     from private.me() me
     left join public.tasks old on old.id = p_id), false);
 $$;
-comment on function public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid) is
+comment on function public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz) is
   'New task row: parents agree; BH; DMH, OH, TL in scope; the brand''s AM; own task; assignee or reviewer with scope unchanged.';
 
 -- ---- work: blockers ----------------------------------------------------------------------------------
@@ -683,11 +698,45 @@ comment on function public.can_edit_handoff_for(uuid, uuid, uuid) is
 --   * a new request: I am the requester and the from-department is mine;
 --   * an existing handoff (the requester, or the DMH or a TL over either department): departments,
 --     brand, task and requester are all unchanged.
+-- Round 2 (security L-3 and M-2):
+--   * the requester is the real one, for every role (the Operations Head and the Business Head
+--     included): a request is filed in my own name (requested_by = me), and requested_by never changes.
+--     The Operations Head still files and re-points handoffs between any departments (Q-35), in its own
+--     name;
+--   * a request is filed requested, never already accepted or declined, and without accepted_by or
+--     accepted_at;
+--   * accepting or declining (status to accepted or declined, or a change of accepted_by or
+--     accepted_at) is the receiving side's (docs/02 F9: "the receiving Team Lead accepts"): the Business
+--     Head, a Team Lead whose departments (home, granted, led, delegated) include the to-department,
+--     or the DMH, OH or a Team Lead overseeing it (work departments). Never the requester, and
+--     accepted_by, when it changes, is the caller.
+-- Round 2 (QA D-3): filing a handoff is a write on Tasks and projects (docs/04 §3: BH RW, DMH, OH, AM
+-- and TL S W, Employee O W), so only those roles file one, within the department rules below. The
+-- Founder (R), the Head of Sales (S), the Sales executive and Sales Ops (O, read), HR, Talent, Finance and
+-- the Portal Admin (none) do not.
 create or replace function public.can_write_handoff(p_id uuid, p_from uuid, p_to uuid, p_brand_id uuid,
-                                                    p_task_id uuid, p_requested_by uuid) returns boolean
+                                                    p_task_id uuid, p_requested_by uuid,
+                                                    p_status public.handoff_status, p_accepted_by uuid,
+                                                    p_accepted_at timestamptz) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
-    select ((old.id is not null and (old.task_id, old.brand_id) is not distinct from (p_task_id, p_brand_id))
+    select ((old.id is null and p_requested_by = me.id)
+            or (old.id is not null and p_requested_by is not distinct from old.requested_by))
+       and (old.id is not null
+            or (coalesce(p_status, 'requested') = 'requested' and p_accepted_by is null and p_accepted_at is null
+                and me.role in ('business_head', 'digital_marketing_head', 'operations_head', 'account_manager',
+                                'team_lead', 'employee')))
+       and (old.id is null
+            or not ((p_status in ('accepted', 'declined') and p_status is distinct from old.status)
+                    or p_accepted_by is distinct from old.accepted_by
+                    or p_accepted_at is distinct from old.accepted_at)
+            or (old.requested_by is distinct from me.id
+                and (p_accepted_by is not distinct from old.accepted_by or p_accepted_by = me.id)
+                and (me.role = 'business_head'
+                     or (me.role = 'team_lead' and p_to = any (private.department_ids(true)))
+                     or (me.role in ('digital_marketing_head', 'operations_head', 'team_lead')
+                         and p_to = any (private.work_department_ids())))))
+       and ((old.id is not null and (old.task_id, old.brand_id) is not distinct from (p_task_id, p_brand_id))
             or ((p_task_id is null or public.can_see_task(p_task_id))
                 and (p_brand_id is null
                      or exists (select 1 from public.tasks t where t.id = p_task_id and t.brand_id = p_brand_id)
@@ -702,24 +751,50 @@ create or replace function public.can_write_handoff(p_id uuid, p_from uuid, p_to
     from private.me() me
     left join public.handoffs old on old.id = p_id), false);
 $$;
-comment on function public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid) is
-  'New handoff row: readable task, agreeing brand; BH, OH; a request from my department; others keep the scope unchanged.';
+comment on function public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid, public.handoff_status, uuid, timestamptz) is
+  'New handoff row: filed by a Tasks-and-projects writer role (BH, DMH, OH, AM, TL, Employee); readable task, agreeing brand; requester = me, frozen; BH, OH; a request from my department; others keep the scope unchanged; accept or decline only by the receiving side, never the requester.';
 
 -- ---- work: reviews -----------------------------------------------------------------------------------
 
--- Who may record a review decision: the reviewer roles (reviews.reviewer_id and decision are filled by tl
--- and am; docs/04 §3 S W roles), or the reviewer named on the task. The policy also requires
--- can_see_record on the reviewed record, checked as the caller (see can_see_record).
+-- Who may record a review decision (round 2, security M-2):
+--   * only on the record types that have a review flow (spec reviews.record_type; docs/02 F8, F11, F13):
+--     task, content_item, studio_item, milestone, campaign_creator, ad_creative. Leave, HR, access and
+--     setup requests are decided, not reviewed; daily updates are read, not reviewed;
+--   * never by the subject of the work: the task's assignee, the content item's owner or designer, the
+--     studio item's owner, the owner of the milestone's project, the owner of the creator's influencer
+--     campaign, the owner of the ad creative's studio item;
+--   * and by one of: the reviewer roles of the spec (reviews.reviewer_id and decision are filled by tl
+--     and am), a unit head or the Business Head above a subject (in_line_of; for a record with no
+--     person subject, by role), or the reviewer named on the task.
+-- The policy also requires can_see_record (the record's content) on the reviewed record.
 create or replace function public.can_review(p_record_type text, p_record_id uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
+  with subject (person_id) as (
+    select unnest(case p_record_type
+      when 'task' then (select array[t.assignee_id] from public.tasks t where t.id = p_record_id)
+      when 'content_item' then (select array[c.owner_id, c.designer_id] from public.content_items c where c.id = p_record_id)
+      when 'studio_item' then (select array[si.owner_id] from public.studio_items si where si.id = p_record_id)
+      when 'milestone' then (select array[pr.owner_id] from public.milestones m
+                             join public.projects pr on pr.id = m.project_id where m.id = p_record_id)
+      when 'campaign_creator' then (select array[ic.owner_id] from public.campaign_creators cc
+                                    join public.influencer_campaigns ic on ic.id = cc.campaign_id where cc.id = p_record_id)
+      when 'ad_creative' then (select array[si.owner_id] from public.ad_creatives ac
+                               join public.studio_items si on si.id = ac.studio_item_id where ac.id = p_record_id)
+    end)
+  )
   select coalesce((
-    select me.role in ('business_head', 'digital_marketing_head', 'operations_head', 'account_manager', 'team_lead')
-        or (p_record_type = 'task'
-            and exists (select 1 from public.tasks t where t.id = p_record_id and t.reviewer_id = me.id))
+    select p_record_type in ('task', 'content_item', 'studio_item', 'milestone', 'campaign_creator', 'ad_creative')
+       and not exists (select 1 from subject s where s.person_id = me.id)
+       and (me.role in ('account_manager', 'team_lead')
+            or (me.role in ('business_head', 'digital_marketing_head', 'operations_head')
+                and (not exists (select 1 from subject s where s.person_id is not null)
+                     or exists (select 1 from subject s where s.person_id is not null and public.in_line_of(s.person_id))))
+            or (p_record_type = 'task'
+                and exists (select 1 from public.tasks t where t.id = p_record_id and t.reviewer_id = me.id)))
     from private.me() me), false);
 $$;
 comment on function public.can_review(text, uuid) is
-  'Reviewers: BH, DMH, OH, AM, TL, or the reviewer named on the task.';
+  'Reviews: record types with a review flow; never the subject of the work; TL, AM, a unit head or BH above the subject, or the reviewer named on the task.';
 
 -- ---- studio ------------------------------------------------------------------------------------------
 
@@ -993,17 +1068,26 @@ comment on function public.can_raise_decision(uuid, uuid) is
 -- the Founder, Business Head and HR read everything. scope_type is person, department or unit. The role
 -- and company scopes are read by the Founder, the Business Head and HR only (people see their targets in
 -- their measurements).
+-- Round 2 (QA D-5; docs/04 §3 KPIs and targets: DMH, Ops and Sales head S): a head also reads the
+-- department they lead (departments.lead_person_id, which only the Founder and the Business Head set,
+-- P1-T03 guard_lead_person_id). This counts for the three head roles only, and only here: it does not
+-- widen private.department_ids or work_department_ids, where led departments stay a Team Lead's reach
+-- (P1-T03 H2). Team Leads already read their led departments through work_department_ids. Editing
+-- targets is unchanged (can_edit_kpi_scope).
 create or replace function public.can_see_kpi_scope(p_scope_type text, p_scope_id uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
     select me.role in ('founder', 'business_head', 'hr')
         or (p_scope_type = 'person' and p_scope_id is not null and public.in_line_of(p_scope_id))
         or (p_scope_type = 'department' and p_scope_id = any (private.work_department_ids()))
+        or (p_scope_type = 'department' and p_scope_id is not null
+            and me.role in ('digital_marketing_head', 'operations_head', 'sales_head')
+            and exists (select 1 from public.departments d where d.id = p_scope_id and d.lead_person_id = me.id))
         or (p_scope_type = 'unit' and p_scope_id = any (private.work_unit_ids()))
     from private.me() me), false);
 $$;
 comment on function public.can_see_kpi_scope(text, uuid) is
-  'KPI scope: top and HR all; a person and their line; departments and units I oversee.';
+  'KPI scope: top and HR all; a person and their line; departments and units I oversee; the department a DMH, OH or Head of Sales leads.';
 
 -- Targets (docs/04 §3 KPIs and targets: Founder RW, BH RW, TL "S W targets"). A Team Lead sets targets
 -- for people below them (not for themself) and for the departments they oversee.
@@ -1026,19 +1110,21 @@ create or replace function public.can_see_performance_review_row(p_person_id uui
   returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
-    select me.role in ('founder', 'business_head', 'hr')
-        or (p_reviewer_id = me.id
-            and me.role in ('digital_marketing_head', 'operations_head', 'sales_head', 'team_lead'))
-        or (p_person_id <> me.id and public.in_line_of(p_person_id))
-        or (p_person_id = me.id and p_status in ('submitted', 'acknowledged'))
+    select (p_person_id = me.id and p_status in ('submitted', 'acknowledged'))
+        or (p_person_id is distinct from me.id
+            and (me.role in ('founder', 'business_head', 'hr')
+                 or (p_reviewer_id = me.id
+                     and me.role in ('digital_marketing_head', 'operations_head', 'sales_head', 'team_lead'))
+                 or public.in_line_of(p_person_id)))
     from private.me() me), false);
 $$;
 comment on function public.can_see_performance_review_row(uuid, uuid, public.perf_review_status) is
-  'docs/04 §6 performance review: employee after submit, reviewer, line managers, HR, Founder, BH.';
+  'docs/04 §6 performance review: employee after submit (every role, HR included), reviewer, line managers, HR, Founder, BH.';
 
 -- Writes (docs/04 §3 Performance reviews: HR RW, Team Lead S W). Used both as USING (stored values) and
--- as WITH CHECK (new values), compared with the stored row (R2):
---   * HR: anything;
+-- as WITH CHECK (new values), compared with the stored row (R2). Nobody writes a review of themselves
+-- except to acknowledge it, and nobody reviews themselves (round 2, security M-3):
+--   * HR: any review of someone else, before and after the write, whose reviewer is not its person;
 --   * the named reviewer (reviewer roles), or a Team Lead above the person: person and reviewer
 --     unchanged;
 --   * the employee, on a submitted or acknowledged review: person and reviewer unchanged, and the status
@@ -1048,7 +1134,9 @@ create or replace function public.can_write_performance_review(p_id uuid, p_pers
                                                                p_status public.perf_review_status) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
-    select me.role = 'hr'
+    select (me.role = 'hr'
+            and p_person_id is distinct from me.id and old.person_id is distinct from me.id
+            and p_reviewer_id is distinct from p_person_id)
         or (old.id is not null
             and old.person_id = p_person_id and old.reviewer_id is not distinct from p_reviewer_id
             and ((p_reviewer_id = me.id
@@ -1060,7 +1148,7 @@ create or replace function public.can_write_performance_review(p_id uuid, p_pers
     left join public.performance_reviews old on old.id = p_id), false);
 $$;
 comment on function public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status) is
-  'HR; the reviewer or a TL above the person (person and reviewer unchanged); the employee acknowledging.';
+  'HR (not on its own review); the reviewer or a TL above the person (person and reviewer unchanged); the employee acknowledging. Columns after submission: trigger guard_performance_reviews.';
 
 -- ---- people ------------------------------------------------------------------------------------------
 
@@ -1073,6 +1161,32 @@ create or replace function public.can_manage_person(p_person_id uuid) returns bo
     from private.me() me), false);
 $$;
 comment on function public.can_manage_person(uuid) is 'I am above the person in the manager chain (not the person).';
+
+-- May I decide a request (leave, HR, access) filed by this person, as far as the requester goes? (round
+-- 2, security M-1). Never my own; and never one of someone who has delegated to me and whose
+-- delegation is running, whatever it covers and whatever other power I hold (a manager who is also the
+-- delegate included), so nobody picks who approves their own request. The Founder and the Business Head
+-- decide without a delegation, so a delegation never blocks them (Q-19: the manager, then the Business
+-- Head). The request policies add who decides (line, HR, Team Lead).
+-- Round 2 (QA D-4; docs/04 §3 Leave, HR requests: Founder R): the Founder is at the top of every line,
+-- but decides a request only where the Founder is the requester's direct manager, or is reached in the
+-- Q-19 cover chain (TODO(Q-19) default: the Team Lead's manager, then the Business Head), that is, the
+-- requester's manager is a Team Lead whose manager is the Founder. Everywhere else the Founder only reads.
+-- The Business Head and the DMH (and every other manager) keep the line rule of the policies.
+create or replace function public.can_decide_request_of(p_person_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select p_person_id is not null and p_person_id <> me.id
+       and (me.role in ('founder', 'business_head') or not public.delegated_to_me(p_person_id))
+       and (me.role <> 'founder'
+            or exists (select 1 from public.people p
+                       left join public.people m on m.id = p.manager_id
+                       where p.id = p_person_id
+                         and (p.manager_id = me.id or (m.role = 'team_lead' and m.manager_id = me.id))))
+    from private.me() me), false);
+$$;
+comment on function public.can_decide_request_of(uuid) is
+  'Request decisions: never one''s own, never the requests of whoever has a running delegation to me (except the Founder and the Business Head); the Founder only as the direct manager or the manager of the requester''s Team Lead (Q-19 cover).';
 
 -- Joiner checklist items (spec: HR, the joiner, their manager, and the Portal Admin for access items):
 -- the joiner, their line, HR, the item's owner (set by HR only), and the Portal Admin for category it.
@@ -1174,7 +1288,7 @@ comment on function public.can_see_work_sheet(uuid) is 'docs/04 §7: the person,
 -- The owner-based part of alert visibility (spec: the owner, people up the owner's line, the Founder and
 -- the Business Head; docs/04 §3 Alerts: Portal Admin "integration only"). owner_id is written only by
 -- the alert engine and by people above the owner (alerts_update). The record-based part ("anyone who can
--- see the record") is in the policy itself, through can_see_record run as the caller.
+-- see the record") is in the policy itself, through can_see_record (the record's content, round 2 H-2).
 create or replace function public.can_see_alert_for(p_owner_id uuid, p_rule_code text) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
@@ -1188,8 +1302,10 @@ comment on function public.can_see_alert_for(uuid, text) is
 
 -- Access requests (spec: the requester, their Team Lead and delegates, the Founder, the Business Head and
 -- the Portal Admin). Deciders: the requester's line, and a Team Lead whose departments (home, granted,
--- led, delegated) include the requester's home department. Decisions themselves go through a definer RPC
--- (a later task).
+-- led, delegated) include the requester's home department, for requesters who hold no managing post
+-- (round 2, security M-1: a Team Lead's own request, or a peer's, goes up their line, Q-19). Decisions
+-- themselves go through a definer RPC (a later task). The update policy adds can_decide_request_of (no
+-- decision on a delegator's request).
 create or replace function public.can_decide_access_request(p_person_id uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
@@ -1198,75 +1314,210 @@ create or replace function public.can_decide_access_request(p_person_id uuid) re
         or (me.role = 'team_lead'
             and exists (select 1 from public.people p
                         where p.id = p_person_id and p.id <> me.id
+                          and p.role not in ('founder', 'business_head', 'digital_marketing_head',
+                                             'operations_head', 'sales_head', 'team_lead')
                           and p.department_id = any (private.department_ids(true))))
     from private.me() me), false);
 $$;
 comment on function public.can_decide_access_request(uuid) is
-  'Founder, BH, the requester''s line, and the Team Lead of the requester''s department.';
+  'Founder, BH, the requester''s line, and the Team Lead of the requester''s department (requesters without a managing post).';
 
--- The dispatcher used by alerts, alert_events, attachments and reviews (and by threads in P1-T09): can
--- the caller see this record?
--- It is SECURITY INVOKER on purpose. It reads the record's own table as the caller, so the answer is
--- exactly that table's RLS and can never drift from it. Do not call it from a security definer function:
--- it would then run as the owner and see everything. Policies call it directly.
--- 'person' means records about the person (can_see_person: self, line, HR, top), not the directory, so
--- person-level records never reach everyone (docs/03 §1 restricted records). Unknown record types are
--- refused, including 'page' and 'kpi', which P1-T09 adds.
--- 'alert' is refused (LOG P1-T04 decision 9). alerts_select calls this function, so reading alerts here
--- would recurse without end. An alert about another alert is read through its owner (can_see_alert_for)
--- only, and alert_events reads alerts directly (03_rls_collab). The rule holds for every table whose
--- select policy calls this function (alerts, reviews, attachments; threads in P1-T09): none of them is
--- in the map below.
-create or replace function public.can_see_record(p_record_type text, p_record_id uuid) returns boolean
-  language plpgsql stable set search_path = public, pg_temp as $$
+-- ---- the record content check (round 2, security H-2; P1-T09 builds on it) --------------------------
+-- private.can_read_record_content(record_type, record_id): may the signed-in person read this record's
+-- CONTENT? Reviews, attachments and alerts (and P1-T09's threads, notify(), default owner and mentions)
+-- go to exactly these people.
+-- Round 1 answered row visibility: a reader of a row whose content columns are hidden from them (HR on
+-- a daily update, the Founder on an HR request, the Portal Admin on a work sheet) read the reviews,
+-- attachments and alerts about that content. A review note, an attached file or an alert detail can
+-- repeat anything the record holds, so they go only to the people who may read the whole record:
+--   * a table that hides columns (column grants, docs/04 §6): its accessor private.<table>_hidden(id)
+--     must return the row. Each accessor returns a row only to callers who may read both the row and
+--     its hidden columns (P1-T03 04_views, R3). Ten record types: daily_update (content: the author,
+--     their line, top; not HR), hr_request (summary: the person, HR), joiner_setup (private step: HR),
+--     work_sheet (link: the person, their line, HR, top; not the Portal Admin), leave_request (reason:
+--     as its row), candidate (email: top, HR, Talent; not the hiring Team Lead), creator (contacts),
+--     opportunity (lead contacts), proposal (values), contract (fees: as its row);
+--   * every other type hides nothing, so its content readers are its row readers: the table's select
+--     policy, evaluated here on the record's own row with the same helpers (tasks, meetings,
+--     performance reviews, setup requests and the rest);
+--   * 'person': records about a person (attachments on a person are personal documents: offer
+--     letters, IDs, certificates), not the directory. Round 2 (coordinator's decision on H-2): they follow
+--     people_private's content readers, not can_see_person (self, line, HR, top). people_private rows
+--     are read by HR and the Founder, its columns by HR only (03_rls_org people_private_select, 04_views
+--     private.people_private_hidden), so the content readers are HR, for a person who exists; the
+--     Founder ("flag only"), the person and their line are not;
+--   * unknown types are refused, and so is 'alert' (LOG P1-T04 decision 9: an alert about an alert is
+--     read through its owner only, can_see_alert_for). 'thread', 'page' and 'kpi' come with P1-T09.
+-- It is SECURITY DEFINER and decides only from current_person_id() and the record's own data, never
+-- from the caller's RLS on the base table (P1-T09 requirement): P1-T09's definer functions evaluate it
+-- for another person by setting request.jwt.claims locally, and a check that ran a query under RLS
+-- would then answer for the function's owner. Because it does not read through RLS, it must follow
+-- the select policies by hand: when a select policy of a mapped table changes, change its branch
+-- here. Two tests hold it to them: 24_security_r2 compares it with each table's RLS (and accessor) for
+-- every seeded and fixture row and each of the 14 users, and 03_policy_shape_t04 checks that every
+-- helper a mapped table's select policy calls appears in this function.
+-- Like the other private building blocks it is not executable by authenticated. Policies call it
+-- through public.can_see_record; definer code (P1-T09) calls it directly.
+create or replace function private.can_read_record_content(p_record_type text, p_record_id uuid)
+  returns boolean
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
-  v_table text;
-  v_ok boolean;
+  me uuid := public.current_person_id();
+  v boolean;
 begin
-  if p_record_id is null or public.current_person_id() is null or p_record_type = 'alert' then
+  if p_record_id is null or me is null or p_record_type is null then
     return false;
   end if;
-  if p_record_type = 'person' then
-    return public.can_see_person(p_record_id);
-  end if;
-  v_table := case p_record_type
-    when 'task' then 'tasks'                         when 'project' then 'projects'
-    when 'milestone' then 'milestones'               when 'blocker' then 'blockers'
-    when 'handoff' then 'handoffs'                   when 'meeting' then 'meetings'
-    when 'daily_update' then 'daily_updates'         when 'department_summary' then 'department_summaries'
-    when 'brand' then 'brands'                       when 'client_issue' then 'client_issues'
-    when 'contract' then 'contracts'                 when 'sow' then 'sows'
-    when 'sow_item' then 'sow_items'                 when 'monthly_deliverable' then 'monthly_deliverables'
-    when 'onboarding_item' then 'onboarding_items'   when 'opportunity' then 'opportunities'
-    when 'call' then 'calls'                         when 'growth_plan' then 'growth_plans'
-    when 'proposal' then 'proposals'                 when 'invoice' then 'invoices'
-    when 'payment' then 'payments'                   when 'ad_account' then 'ad_accounts'
-    when 'ad_campaign' then 'ad_campaigns'           when 'ad_creative' then 'ad_creatives'
-    when 'social_account' then 'social_accounts'     when 'content_item' then 'content_items'
-    when 'seo_site' then 'seo_sites'                 when 'seo_issue' then 'seo_issues'
-    when 'creator' then 'creators'                   when 'influencer_campaign' then 'influencer_campaigns'
-    when 'campaign_creator' then 'campaign_creators' when 'studio_item' then 'studio_items'
-    when 'defect' then 'defects'                     when 'release' then 'releases'
-    when 'incident' then 'incidents'                 when 'evaluation' then 'evaluations'
-    when 'competitor' then 'competitors'             when 'recommendation' then 'recommendations'
-    when 'budget_plan' then 'budget_plans'           when 'client_report' then 'client_reports'
-    when 'decision' then 'decisions'                 when 'performance_review' then 'performance_reviews'
-    when 'requisition' then 'requisitions'           when 'candidate' then 'candidates'
-    when 'leave_request' then 'leave_requests'       when 'hr_request' then 'hr_requests'
-    when 'joiner_setup' then 'joiner_setups'         when 'setup_request' then 'setup_requests'
-    when 'work_sheet' then 'work_sheets'             when 'access_request' then 'access_requests'
-    when 'integration_connection' then 'integration_connections'
-    when 'sync_run' then 'sync_runs'                 when 'import' then 'imports'
-    else null
-  end;
-  if v_table is null then
-    return false;
-  end if;
-  execute format('select exists (select 1 from public.%I where id = $1)', v_table) into v_ok using p_record_id;
-  return coalesce(v_ok, false);
+  case p_record_type
+    -- records about a person
+    when 'person' then
+      v := public.my_role() = 'hr' and exists (select 1 from public.people p where p.id = p_record_id);
+    -- work
+    when 'task' then
+      select public.can_see_task_row(x.assignee_id, x.reviewer_id, x.assigned_by, x.department_id, x.brand_id, x.project_id)
+      into v from public.tasks x where x.id = p_record_id;
+    when 'project' then
+      select public.can_see_project_row(x.id, x.owner_id, x.brand_id, x.department_id, x.unit_id)
+      into v from public.projects x where x.id = p_record_id;
+    when 'milestone' then
+      select public.can_see_project(x.project_id) into v from public.milestones x where x.id = p_record_id;
+    when 'blocker' then
+      select public.can_see_blocker_for(x.task_id, x.project_id, x.brand_id, x.raised_by, x.owner_id)
+      into v from public.blockers x where x.id = p_record_id;
+    when 'handoff' then
+      select public.can_see_handoff_for(x.from_department_id, x.to_department_id, x.requested_by)
+      into v from public.handoffs x where x.id = p_record_id;
+    when 'meeting' then
+      select public.can_see_meeting_row(x.id, x.kind, x.organizer_id) into v from public.meetings x where x.id = p_record_id;
+    when 'daily_update' then
+      v := exists (select 1 from private.daily_updates_hidden(p_record_id));
+    when 'department_summary' then
+      select public.can_see_department_summary(x.department_id)
+      into v from public.department_summaries x where x.id = p_record_id;
+    -- clients and sales
+    when 'brand' then
+      select public.can_see_brand_row(x.id, x.account_manager_id) into v from public.brands x where x.id = p_record_id;
+    when 'client_issue' then
+      select public.can_see_brand(x.brand_id) into v from public.client_issues x where x.id = p_record_id;
+    when 'contract' then
+      v := exists (select 1 from private.contracts_hidden(p_record_id));
+    when 'sow' then
+      select public.can_see_sow_row(x.id, x.brand_id, x.opportunity_id) into v from public.sows x where x.id = p_record_id;
+    when 'sow_item' then
+      select public.can_see_sow(x.sow_id) into v from public.sow_items x where x.id = p_record_id;
+    when 'monthly_deliverable' then
+      select public.my_role() <> 'sales_ops' and public.can_see_brand(x.brand_id)
+      into v from public.monthly_deliverables x where x.id = p_record_id;
+    when 'onboarding_item' then
+      select public.can_see_brand(x.brand_id) into v from public.onboarding_items x where x.id = p_record_id;
+    when 'opportunity' then
+      v := exists (select 1 from private.opportunities_hidden(p_record_id));
+    when 'call' then
+      select public.can_see_opportunity(x.opportunity_id) or public.can_see_brand(x.brand_id)
+             or (public.my_role() in ('sales_exec', 'account_manager') and x.owner_id = me)
+      into v from public.calls x where x.id = p_record_id;
+    when 'growth_plan' then
+      select public.can_see_opportunity(x.opportunity_id)
+             or (public.my_role() in ('team_lead', 'account_manager') and x.prepared_by = me)
+             or (public.my_role() in ('account_manager', 'sales_exec') and x.presented_by = me)
+      into v from public.growth_plans x where x.id = p_record_id;
+    when 'proposal' then
+      v := exists (select 1 from private.proposals_hidden(p_record_id));
+    when 'invoice' then
+      select public.can_see_brand_fees(x.brand_id) into v from public.invoices x where x.id = p_record_id;
+    when 'payment' then
+      select public.can_see_invoice(x.invoice_id) into v from public.payments x where x.id = p_record_id;
+    -- agency
+    when 'ad_account' then
+      select public.can_see_brand_work(x.brand_id, 'performance_ads') into v from public.ad_accounts x where x.id = p_record_id;
+    when 'ad_campaign' then
+      select public.can_see_ad_account(x.ad_account_id) into v from public.ad_campaigns x where x.id = p_record_id;
+    when 'ad_creative' then
+      select public.can_see_ad_account(x.ad_account_id)
+             or (x.studio_item_id is not null and public.can_see_studio_item(x.studio_item_id))
+      into v from public.ad_creatives x where x.id = p_record_id;
+    when 'social_account' then
+      select public.can_see_brand_work(x.brand_id, 'social_media') into v from public.social_accounts x where x.id = p_record_id;
+    when 'content_item' then
+      select public.can_see_content_item_row(x.brand_id, x.studio_item_id, x.owner_id, x.designer_id)
+      into v from public.content_items x where x.id = p_record_id;
+    when 'seo_site' then
+      select public.can_see_brand_work(x.brand_id, 'seo') into v from public.seo_sites x where x.id = p_record_id;
+    when 'seo_issue' then
+      select public.can_see_seo_site(x.site_id) into v from public.seo_issues x where x.id = p_record_id;
+    when 'creator' then
+      v := exists (select 1 from private.creators_hidden(p_record_id));
+    when 'influencer_campaign' then
+      select public.can_see_brand_work(x.brand_id, 'influencer') into v from public.influencer_campaigns x where x.id = p_record_id;
+    when 'campaign_creator' then
+      select public.can_see_influencer_campaign(x.campaign_id) into v from public.campaign_creators x where x.id = p_record_id;
+    -- studio, tech, insight
+    when 'studio_item' then
+      select public.can_see_studio_item_row(x.brand_id, x.owner_id) into v from public.studio_items x where x.id = p_record_id;
+    when 'defect' then
+      select public.can_see_project(x.project_id) into v from public.defects x where x.id = p_record_id;
+    when 'release' then
+      select public.can_see_project(x.project_id) into v from public.releases x where x.id = p_record_id;
+    when 'incident' then
+      select public.can_see_project(x.project_id) into v from public.incidents x where x.id = p_record_id;
+    when 'evaluation' then
+      select public.can_see_project(x.project_id) into v from public.evaluations x where x.id = p_record_id;
+    when 'competitor' then
+      select public.can_see_brand(x.brand_id) into v from public.competitors x where x.id = p_record_id;
+    when 'recommendation' then
+      select public.can_see_brand(x.brand_id) into v from public.recommendations x where x.id = p_record_id;
+    when 'budget_plan' then
+      select public.can_see_brand(x.brand_id) into v from public.budget_plans x where x.id = p_record_id;
+    when 'client_report' then
+      select public.can_see_brand(x.brand_id) into v from public.client_reports x where x.id = p_record_id;
+    -- management and people
+    when 'decision' then
+      select public.can_see_decision_row(x.owner_id) into v from public.decisions x where x.id = p_record_id;
+    when 'performance_review' then
+      select public.can_see_performance_review_row(x.person_id, x.reviewer_id, x.status)
+      into v from public.performance_reviews x where x.id = p_record_id;
+    when 'requisition' then
+      select public.can_see_requisition(x.department_id) into v from public.requisitions x where x.id = p_record_id;
+    when 'candidate' then
+      v := exists (select 1 from private.candidates_hidden(p_record_id));
+    when 'leave_request' then
+      v := exists (select 1 from private.leave_requests_hidden(p_record_id));
+    when 'hr_request' then
+      v := exists (select 1 from private.hr_requests_hidden(p_record_id));
+    when 'joiner_setup' then
+      v := exists (select 1 from private.joiner_setups_hidden(p_record_id));
+    when 'setup_request' then
+      select public.can_see_setup_request_row(x.person_id, x.approver_id) into v from public.setup_requests x where x.id = p_record_id;
+    when 'work_sheet' then
+      v := exists (select 1 from private.work_sheets_hidden(p_record_id));
+    -- collaboration and platform
+    when 'access_request' then
+      select x.person_id = me or public.can_decide_access_request(x.person_id) or public.my_role() = 'portal_admin'
+      into v from public.access_requests x where x.id = p_record_id;
+    when 'integration_connection' then
+      select public.my_role() in ('founder', 'portal_admin') into v from public.integration_connections x where x.id = p_record_id;
+    when 'sync_run' then
+      select public.my_role() in ('founder', 'business_head', 'portal_admin') into v from public.sync_runs x where x.id = p_record_id;
+    when 'import' then
+      select x.created_by = me or public.my_role() in ('founder', 'business_head', 'portal_admin')
+      into v from public.imports x where x.id = p_record_id;
+    else
+      v := false;   -- unknown types, and 'alert' (decision 9)
+  end case;
+  return coalesce(v, false);
 end $$;
+comment on function private.can_read_record_content(text, uuid) is
+  'Record content check (docs/04 §4, §6; P1-T04 round 2, H-2): the select policy of the record''s table, evaluated on the record''s own row, plus its hidden columns (private.<table>_hidden) where it has any. Security definer: decides from current_person_id() and the record only. Reviews, attachments, alerts; P1-T09 threads and notify().';
+
+-- The public entry point, for policies (reviews, attachments, alerts) and the app ("can I open this
+-- record's thread?"). Same answer as private.can_read_record_content.
+create or replace function public.can_see_record(p_record_type text, p_record_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select private.can_read_record_content(p_record_type, p_record_id);
+$$;
 comment on function public.can_see_record(text, uuid) is
-  'Dispatcher (docs/04 §4): true when the caller can select the record under its table''s RLS. Security invoker; person = can_see_person.';
+  'May I read this record''s content? Alias of private.can_read_record_content (definer). Used by the reviews, attachments and alerts policies.';
+
 
 -- ---- platform ----------------------------------------------------------------------------------------
 
@@ -1298,6 +1549,22 @@ $$;
 comment on function public.can_edit_setting(text) is
   'settings: Founder and Business Head every key; Portal Admin the platform keys only (never working_hours or timezone).';
 
+-- alert_rules writes (round 2, QA D-6; docs/04 §3 "Settings, alert thresholds": Founder RW, BH RW, Admin
+-- "RW (no business thresholds)"): the Founder and the Business Head change every rule; the Portal Admin
+-- only the non-business rules, private.integration_alert_rules() (ad_account_disconnected,
+-- integration_stale, work_sheet_sync_failed), the same list as the alerts it reads. Which columns the
+-- Portal Admin may change (enabled and the thresholds in params) is the trigger guard_alert_rules
+-- (03_rls_collab).
+create or replace function public.can_edit_alert_rule(p_code text) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select me.role in ('founder', 'business_head')
+        or (me.role = 'portal_admin' and p_code = any (private.integration_alert_rules()))
+    from private.me() me), false);
+$$;
+comment on function public.can_edit_alert_rule(text) is
+  'alert_rules: Founder and Business Head every rule; Portal Admin the integration rules only (columns: guard_alert_rules).';
+
 -- saved_views (spec: the owner, and the department when shared): the owner, or, when the view is shared,
 -- people whose departments (home, granted, led, delegated) include the owner's home department. The
 -- policies pin person_id to the writer, so nobody can share a view in someone else's name.
@@ -1322,7 +1589,7 @@ revoke all on function
   private.delivery_brand(uuid), private.in_project_team(uuid), private.in_project(uuid), private.work_unit_ids(),
   private.work_department_ids(),
   private.in_department(text), private.portal_admin_audit_tables(), private.portal_admin_setting_keys(),
-  private.integration_alert_rules()
+  private.integration_alert_rules(), private.can_read_record_content(text, uuid)
   from public, anon, authenticated;
 
 -- The public helpers are called from policies by signed-in users, never by anon (01_grants).
@@ -1333,7 +1600,7 @@ revoke all on function
   public.can_edit_project(uuid), public.can_write_project(uuid, uuid, uuid, uuid),
   public.can_work_on_project(uuid), public.can_link_release(uuid, uuid),
   public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid), public.can_see_task(uuid),
-  public.can_edit_task(uuid), public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid),
+  public.can_edit_task(uuid), public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz),
   public.can_see_blocker_for(uuid, uuid, uuid, uuid, uuid),
   public.can_raise_blocker_for(uuid, uuid, uuid, uuid),
   public.can_edit_blocker_for(uuid, uuid, uuid, uuid, uuid), public.can_see_department_summary(uuid),
@@ -1342,7 +1609,7 @@ revoke all on function
   public.can_see_meeting(uuid), public.can_edit_meeting(uuid), public.can_see_meeting_guests(uuid),
   public.can_link_meeting(uuid, uuid, uuid), public.can_see_handoff_for(uuid, uuid, uuid),
   public.can_edit_handoff_for(uuid, uuid, uuid),
-  public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid), public.can_review(text, uuid),
+  public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid, public.handoff_status, uuid, timestamptz), public.can_review(text, uuid),
   public.can_see_studio_item_row(uuid, uuid), public.can_see_studio_item(uuid),
   public.can_link_studio_item(uuid, uuid), public.can_see_ad_account(uuid), public.can_edit_ad_account(uuid),
   public.can_link_ad_campaign(uuid, uuid), public.can_link_ad_creative(uuid, uuid),
@@ -1356,13 +1623,13 @@ revoke all on function
   public.can_see_kpi_scope(text, uuid), public.can_edit_kpi_scope(text, uuid),
   public.can_see_performance_review_row(uuid, uuid, public.perf_review_status),
   public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status),
-  public.can_manage_person(uuid), public.can_see_onboarding_item(uuid, uuid, text),
+  public.can_manage_person(uuid), public.can_decide_request_of(uuid), public.can_see_onboarding_item(uuid, uuid, text),
   public.can_see_joiner_setup_row(public.joiner_setup_status, uuid),
   public.can_see_setup_request_row(uuid, uuid), public.can_see_requisition(uuid),
   public.can_edit_requisition(uuid), public.can_see_candidates_of(uuid), public.can_edit_candidates_of(uuid),
   public.can_see_candidate_contacts(), public.can_see_work_sheet(uuid), public.can_see_alert_for(uuid, text),
   public.can_decide_access_request(uuid), public.can_see_record(text, uuid), public.can_see_audit_row(text),
-  public.can_edit_setting(text), public.can_see_saved_view(uuid, boolean)
+  public.can_edit_setting(text), public.can_edit_alert_rule(text), public.can_see_saved_view(uuid, boolean)
   from public, anon;
 
 grant execute on function
@@ -1372,7 +1639,7 @@ grant execute on function
   public.can_edit_project(uuid), public.can_write_project(uuid, uuid, uuid, uuid),
   public.can_work_on_project(uuid), public.can_link_release(uuid, uuid),
   public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid), public.can_see_task(uuid),
-  public.can_edit_task(uuid), public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid),
+  public.can_edit_task(uuid), public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz),
   public.can_see_blocker_for(uuid, uuid, uuid, uuid, uuid),
   public.can_raise_blocker_for(uuid, uuid, uuid, uuid),
   public.can_edit_blocker_for(uuid, uuid, uuid, uuid, uuid), public.can_see_department_summary(uuid),
@@ -1381,7 +1648,7 @@ grant execute on function
   public.can_see_meeting(uuid), public.can_edit_meeting(uuid), public.can_see_meeting_guests(uuid),
   public.can_link_meeting(uuid, uuid, uuid), public.can_see_handoff_for(uuid, uuid, uuid),
   public.can_edit_handoff_for(uuid, uuid, uuid),
-  public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid), public.can_review(text, uuid),
+  public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid, public.handoff_status, uuid, timestamptz), public.can_review(text, uuid),
   public.can_see_studio_item_row(uuid, uuid), public.can_see_studio_item(uuid),
   public.can_link_studio_item(uuid, uuid), public.can_see_ad_account(uuid), public.can_edit_ad_account(uuid),
   public.can_link_ad_campaign(uuid, uuid), public.can_link_ad_creative(uuid, uuid),
@@ -1395,11 +1662,11 @@ grant execute on function
   public.can_see_kpi_scope(text, uuid), public.can_edit_kpi_scope(text, uuid),
   public.can_see_performance_review_row(uuid, uuid, public.perf_review_status),
   public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status),
-  public.can_manage_person(uuid), public.can_see_onboarding_item(uuid, uuid, text),
+  public.can_manage_person(uuid), public.can_decide_request_of(uuid), public.can_see_onboarding_item(uuid, uuid, text),
   public.can_see_joiner_setup_row(public.joiner_setup_status, uuid),
   public.can_see_setup_request_row(uuid, uuid), public.can_see_requisition(uuid),
   public.can_edit_requisition(uuid), public.can_see_candidates_of(uuid), public.can_edit_candidates_of(uuid),
   public.can_see_candidate_contacts(), public.can_see_work_sheet(uuid), public.can_see_alert_for(uuid, text),
   public.can_decide_access_request(uuid), public.can_see_record(text, uuid), public.can_see_audit_row(text),
-  public.can_edit_setting(text), public.can_see_saved_view(uuid, boolean)
+  public.can_edit_setting(text), public.can_edit_alert_rule(text), public.can_see_saved_view(uuid, boolean)
   to authenticated, service_role;

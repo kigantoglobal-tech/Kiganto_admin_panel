@@ -1419,6 +1419,7 @@ create table public.handoffs (
   accepted_by uuid,
   accepted_at timestamptz,
   notes_complete boolean default false,
+  decline_reason text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1437,6 +1438,7 @@ comment on column public.handoffs.status is 'requested, accepted, declined, done
 comment on column public.handoffs.accepted_by is 'Receiving Team Lead [filled by: tl]';
 comment on column public.handoffs.accepted_at is 'When accepted [filled by: sys]';
 comment on column public.handoffs.notes_complete is 'Handed over with notes, links and next action [filled by: emp]';
+comment on column public.handoffs.decline_reason is 'Why the receiving side declined; required when declined (docs/02 F9) [filled by: tl]';
 comment on column public.handoffs.created_at is 'Created [filled by: sys]';
 comment on column public.handoffs.created_by is 'Creator [filled by: sys]';
 comment on column public.handoffs.updated_at is 'Last change [filled by: sys]';

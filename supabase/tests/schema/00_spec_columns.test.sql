@@ -892,6 +892,7 @@ select has_column('public', 'handoffs', 'status', 'handoffs.status exists');
 select has_column('public', 'handoffs', 'accepted_by', 'handoffs.accepted_by exists');
 select has_column('public', 'handoffs', 'accepted_at', 'handoffs.accepted_at exists');
 select has_column('public', 'handoffs', 'notes_complete', 'handoffs.notes_complete exists');
+select has_column('public', 'handoffs', 'decline_reason', 'handoffs.decline_reason exists');
 select has_column('public', 'handoffs', 'created_at', 'handoffs.created_at exists');
 select col_not_null('public', 'handoffs', 'created_at', 'handoffs.created_at not null');
 select has_column('public', 'handoffs', 'created_by', 'handoffs.created_by exists');

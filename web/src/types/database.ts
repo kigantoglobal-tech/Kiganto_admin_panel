@@ -1743,14 +1743,14 @@ isOneToOne: false
                   ]
                 },"handoffs": {
                   Row: {
-                    "accepted_at": string | null,"accepted_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"due_on": string,"from_department_id": string,"id": string,"notes_complete": boolean | null,"requested_by": string | null,"status": Database["public"]['Enums']["handoff_status"] | null,"task_id": string | null,"to_department_id": string,"updated_at": string,"updated_by": string | null
+                    "accepted_at": string | null,"accepted_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"decline_reason": string | null,"due_on": string,"from_department_id": string,"id": string,"notes_complete": boolean | null,"requested_by": string | null,"status": Database["public"]['Enums']["handoff_status"] | null,"task_id": string | null,"to_department_id": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on": string,"from_department_id": string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"task_id"?: string | null,"to_department_id": string,"updated_at"?: string,"updated_by"?: string | null
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decline_reason"?: string | null,"due_on": string,"from_department_id": string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"task_id"?: string | null,"to_department_id": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string,"from_department_id"?: string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"task_id"?: string | null,"to_department_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decline_reason"?: string | null,"due_on"?: string,"from_department_id"?: string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"task_id"?: string | null,"to_department_id"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5450,6 +5450,11 @@ isOneToOne: false
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"daily_update_board":
+{ Args: { "p_department_id"?: string,"p_from": string,"p_to": string }; Returns: {
+              "day": string,"department_id": string,"department_name": string,"is_late": boolean,"note": string,"person_id": string,"person_name": string,"status": string,"submitted_at": string,"update_id": string
+            }[]
+                           },
 "decide_access_request":
 { Args: { "p_approve": boolean,"p_note"?: string,"p_request_id": string,"p_until"?: string }; Returns: {
               "created_at": string,
@@ -5537,6 +5542,11 @@ isOneToOne: false
 "my_unit_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
                            },
+"promote_thread":
+{ Args: { "p_assignee_id"?: string,"p_decider_id"?: string,"p_department_id"?: string,"p_due_at"?: string,"p_kind": string,"p_message_id": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_required_by"?: string,"p_title"?: string }; Returns: {
+              "created": boolean,"record_id": string,"record_key": string,"record_type": string
+            }[]
+                           },
 "request_access":
 { Args: { "p_reason": string,"p_scope_id": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: string
                            },
@@ -5590,6 +5600,11 @@ isOneToOne: false
 "thread_rights":
 { Args: { "p_thread_id": string }; Returns: {
               "can_cancel": boolean,"can_mark_done": boolean,"can_reassign": boolean,"can_reopen": boolean,"can_reply": boolean,"can_resolve": boolean,"can_watch": boolean,"is_assignee": boolean,"is_participant": boolean,"is_raiser": boolean
+            }[]
+                           },
+"weekly_summary_board":
+{ Args: { "p_weeks"?: number }; Returns: {
+              "can_write": boolean,"department_id": string,"department_name": string,"due_at": string,"is_late": boolean,"lead_id": string,"lead_name": string,"status": string,"submitted_at": string,"summary_id": string,"week_start": string
             }[]
                            },
 "withdraw_access_request":

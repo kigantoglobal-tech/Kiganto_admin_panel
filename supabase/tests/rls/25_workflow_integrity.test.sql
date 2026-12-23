@@ -454,8 +454,9 @@ select is(pg_temp.matrix($q$ update public.handoffs set status = 'done', notes_c
   pg_temp.want('0 1 1 42501 0 0 0 0 42501 0 0 0 0 0'),
   'R2-L2: the accepted HD is recorded done by its receiving side only; not the requester (TL), not the OH');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
-    $q$ update public.handoffs set status = 'declined' where id = '25e20000-0000-4000-8000-000000000002' $q$),
-  '1', 'R2-L2 control: tl2, the receiving Team Lead, may decline HB');
+    $q$ update public.handoffs set status = 'declined', decline_reason = 'No capacity this week'
+        where id = '25e20000-0000-4000-8000-000000000002' $q$),
+  '1', 'R2-L2 control: tl2, the receiving Team Lead, may decline HB (with a reason since P1-T16 round 2, QA D4)');
 -- The legitimate flow, kept: the receiving Team Lead accepts HA, then records it done.
 select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000015',
     $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now()

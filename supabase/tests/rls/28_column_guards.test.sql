@@ -130,10 +130,13 @@ select is(pg_temp.matrix($q$ insert into public.daily_updates (person_id, work_d
   pg_temp.want('1 1 1 1 1 1 1 1 1 1 1 1 1 1'), 'control: everyone files their own daily update');
 insert into kept select 'DU1', pg_temp.keep_as('a0000000-0000-4000-8000-000000000010',
   $q$ insert into public.daily_updates (id, person_id, work_date, completed, submitted_at, is_late)
-     values ('28e10000-0000-4000-8000-000000000001', public.current_person_id(), current_date - 3, 'Posted', now() - interval '4 days', false) $q$);
+     values ('28e10000-0000-4000-8000-000000000001', public.current_person_id(),
+             (select max(g)::date from generate_series(current_date - 12, current_date - 3, interval '1 day') g
+              where work.is_working_day(g::date, public.current_person_id())),
+             'Posted', now() - interval '4 days', false) $q$);
 select is((select v from kept where k = 'DU1') || ' ' ||
           (select (submitted_at = now())::text || ' ' || is_late::text from public.daily_updates where id = '28e10000-0000-4000-8000-000000000001'),
-  '1 true true', 'the Employee''s backdated submission three days late: the database records now() and is_late true');
+  '1 true true', 'the Employee''s backdated submission for a working day at least three days back: the database records now() and is_late true (P1-T15: a day not owed is never late, so the day is a working day)');
 insert into kept select 'DU2', pg_temp.keep_as('a0000000-0000-4000-8000-000000000010',
   $q$ update public.daily_updates set completed = 'Posted two reels', submitted_at = now() - interval '9 days', is_late = false
      where id = '28e10000-0000-4000-8000-000000000001' $q$);

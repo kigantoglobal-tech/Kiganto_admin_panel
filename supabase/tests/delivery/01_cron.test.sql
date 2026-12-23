@@ -19,9 +19,9 @@ select is((select count(*)::int from cron.job where jobname like 'kiganto-%'), 0
 
 -- As on staging (P1-T23 sets the database setting; here only for this transaction).
 select set_config('app.environment', 'staging', true);
-select is(private.schedule_kiganto_jobs(), 7, 'staging: the deploy step schedules the 7 jobs (P1-T13 added the three alert runs)');
+select is(private.schedule_kiganto_jobs(), 8, 'staging: the deploy step schedules the 8 jobs (P1-T13 added the three alert runs, P1-T15 the daily update reminder)');
 create temp table jobs_first as select jobid, jobname from cron.job where jobname like 'kiganto-%';
-select is(private.schedule_kiganto_jobs(), 7, 'a second call: still 7 jobs');
+select is(private.schedule_kiganto_jobs(), 8, 'a second call: still 8 jobs');
 select results_eq(
   $$ select jobid, jobname::text from cron.job where jobname like 'kiganto-%' order by jobname $$,
   $$ select jobid, jobname::text from jobs_first order by jobname $$,
@@ -31,11 +31,12 @@ select results_eq(
   $$ values ('kiganto-alerts-15m', '*/15 * * * *', 'select alerts.run(''15m'')', true),
             ('kiganto-alerts-daily', '30 2,3,4 * * *', 'select alerts.run(''daily'')', true),
             ('kiganto-alerts-hourly', '5 * * * *', 'select alerts.run(''hourly'')', true),
+            ('kiganto-daily-update-reminder', '*/15 10-13 * * *', 'select private.send_update_reminders()', true),
             ('kiganto-digest', '*/15 * * * *', 'select private.call_edge_function(''digest'')', true),
             ('kiganto-dispatch', '* * * * *', 'select private.call_edge_function(''dispatch'')', true),
             ('kiganto-revoke-exited-sessions', '32 * * * *', 'select count(*) from public.revoke_exited_sessions()', true),
             ('kiganto-threads-auto-resolve', '7 * * * *', 'select threads.auto_resolve()', true) $$,
-  'seven jobs: the alert runs every 15 minutes, hourly and daily at 08:00, 09:00 and 10:00 IST, dispatch every minute, digest every 15 minutes, auto-resolve hourly, the exit sweep hourly at 00:02 IST');
+  'eight jobs: the alert runs every 15 minutes, hourly and daily at 08:00, 09:00 and 10:00 IST, the daily update reminder every 15 minutes 15:30 to 19:15 IST, dispatch every minute, digest every 15 minutes, auto-resolve hourly, the exit sweep hourly at 00:02 IST');
 select is((select count(*)::int from cron.job where jobname like 'kiganto-%' and username <> 'postgres'), 0,
   'the jobs run as postgres, the owner of the functions they call');
 select is((select count(*)::int from cron.job where command ~* 'secret|bearer|https?://'), 0,

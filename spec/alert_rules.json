@@ -72,10 +72,7 @@
    "people.working_days",
    "holidays.day"
   ],
-  "params": {
-   "remind": "18:00",
-   "cutoff": "19:00"
-  }
+  "params": {}
  },
  {
   "code": "weekly_summary_missing",
@@ -91,9 +88,7 @@
    "department_summaries.week_start",
    "department_summaries.submitted_at"
   ],
-  "params": {
-   "due": "Mon 11:00"
-  }
+  "params": {}
  },
  {
   "code": "blocker_unowned",

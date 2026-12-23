@@ -207,3 +207,82 @@ PASS
 Fix D-1 (and preferably D-2) for re-review. The review spec `web/e2e/q-threads-review.spec.ts` keeps Q3 and Q8 as regression tests.
 
 FAIL
+
+---
+
+## Round 2
+
+Scope: branch `p1-t10` at `62bfb65`. That is the merge `eaa6d8e` of p1-foundation `0a5843c`, which brings in P1-T09 round 2, P1-T04p and P1-T18, plus the round 2 commit `62bfb65`. I reviewed `git diff 18fa796..62bfb65 -- web` with `62bfb65` as the main change: 17 files, in threads, `nav.ts` and their tests. The other web changes in the merge (P1-T18 imports) are outside this review.
+
+### What was run
+
+- **Before the lock** (no database needed), at 62bfb65 plus my spec edits:
+  - `pnpm typecheck`: `typecheck=0`
+  - `pnpm lint`: `lint=0`
+  - `prettier --check .`: `fmt=0`
+  - `pnpm test`: 49 files, 755 tests passed
+- **Lock period r2, 13:38Z to 13:48Z,** in this order:
+  1. `supabase db reset` from this worktree: "Finished supabase db reset on branch p1-t10."
+  2. `pnpm test`: `vitest exit=0`, **49 files, 755 tests passed**.
+  3. `CI=1 pnpm e2e e2e/n-threads.spec.ts e2e/q-threads-review.spec.ts --retries=0 --workers=1`: **27 passed, 1 failed** (4.6 min).
+     - n-threads: **14/14**.
+     - q-threads-review: 13/14. The one failure was Q14, from my own seeding: I made Bharat the owner, and the start was refused with "Bharat T. can't see this record (docs/03 §1)". I fixed the test (Asha owns her own question).
+- **Lock period q14, 13:54Z to 13:59Z:** reset, then Q14 only: **1 passed**.
+- **Cleanup check after both periods:** 0 linked people, 0 test identities, 0 test users, 0 sign_in audit rows.
+- **No scratch container** was used.
+- **CI on PR #9:** run 51343724414, head `62bfb65`, **success**. All four jobs passed: spec check and key guard; database tests and e2e; web; edge functions.
+
+### New cases in `web/e2e/q-threads-review.spec.ts` (uncommitted edit; the coordinator commits it)
+
+**Q13 (L-1): one browser, two people.**
+1. Asha signs in by cookies and types a draft on Mock Motors.
+2. A pre-round-2 draft key with no person in it is planted.
+3. The cookies are cleared, so the session ends without the sign-out form.
+4. Harish's cookies are added and `/brands` is opened.
+
+Expected: no draft key except Harish's is left, neither draft's text is anywhere in `localStorage`, Harish's composer on Mock Motors is empty, and no other person's dock key is in `sessionStorage`. **pass**
+
+**Q14 (Reopen).**
+1. Asha raises a question on Mock Motors, owned by herself.
+2. She resolves it.
+3. Harish only watches it.
+
+`thread_rights` for Harish returns `is_raiser=false`, `is_assignee=false`, `can_reopen=true`, and `?thread=` shows him **Reopen**. **pass**
+
+Q3 (Go to) and Q8 (focus), which failed in round 1, are unchanged and now pass.
+
+### Round 1 items
+
+| Item | Fix in 62bfb65 | Verified | Result |
+|---|---|---|---|
+| D-1 Go to outlines the old page | `goTo` keeps `pendingOutline` and polls every 50 ms. It outlines only when `window.location` matches the target (without thread, msg or alert) and the shell's rendered pathname (`usePathname`, committed in an effect) is the target's path. It gives up after `GO_TO_WAIT_MS = 5_000`. On the same page it outlines at once. | Q3: `/brands` → Go to brand → `header[data-remark-anchor]` on `/brands/mock-motors` gets `data-outlined`, the outline clears within 4 s, and the chat is docked folded. N20 (Go to KPI) still passes. The unit tests cover "never the row on the page being left" and "gives up quietly". | **closed** |
+| D-2 focus not in the composer | RemarkWindow's `initialFocus` callback returns the composer textarea when it is enabled, else the popup. Composer focuses the textarea once per mode, as soon as it is enabled (`preventScroll`). | Q8: after Tab to the badge and Enter, the "Message" textarea has focus. The focus trap held for 45 Tab and Shift+Tab presses, and Esc returned focus to the badge. Q1 and N1 (page never moves) still pass. | **closed** |
+| L-1 drafts and dock outlive the session | Drafts are keyed `kiganto.remarks.draft.<person>:<conversation>`, and the dock `kiganto.remarks.dock.<person>`. On mount and on any person change, the shell keeps only the viewer's drafts (unkeyed legacy drafts go too) and drops other docks. `onAuthStateChange('SIGNED_OUT')` clears all drafts and docks and tears down Realtime; the sign-out form does the same. | Q13 (above). Q10: no draft keys after the account-menu sign-out. The `SIGNED_OUT` path itself is covered by `PopoverProvider.test.tsx` ("clears drafts, the dock and Realtime when the session ends without the sign-out form"), not by e2e. | **closed** |
+| Reopen narrowing (decision 1) | `actionsFor(thread, rights)`: `reopen = status === 'resolved' && can_reopen`. The extra participant and poster narrowing is gone, matching docs/03 §1 and the database. | Q14; `model.test.ts`. | **done** |
+| nav.ts against docs/04 §3 (decision 2) | Tasks: `WORK_ROLES` (Founder, BH, DMH, Ops, Sales head, Sales, Sales ops, AM, TL, Emp), with no HR, Talent, Finance or Admin. Updates: every role except Portal Admin and HR (HR sees only "submitted or missing"). | Checked by hand against the docs/04 §3 rows "Tasks and projects" and "Daily updates", and against `threads.pages()` after round 2 (tasks and updates: the same role sets). `nav.test.ts` adds "follows the docs/04 §3 module matrix" and "keeps Tasks and Updates to the roles docs/04 §3 gives them". | **done** |
+| The opening bubble comes only from the raiser | `buildTimeline(…, raiserOf)` takes the first `kind='message'` by the remark's raiser participant. A remark with no raiser (a job's) uses its first message, matching round 2's `v_first` in the database. Conversation passes the raiser map from the participants it already reads. | `model.test.ts` "takes the opening only from the raiser's message when the raiser is known"; N18 and Q2 still pass. | **done** |
+
+### Security, round 2
+
+- **No new finding.** The round 2 code adds:
+  - an auth listener on the existing browser client (publishable key);
+  - per-person storage keys, which hold person ids only and no names or text beyond the existing draft;
+  - a same-origin URL comparison (`new URL(href, window.location.origin)`) for Go to.
+
+  There is no new sink, request or dependency. The G-05 grep of `web/` is still clean.
+- **Round 1 findings:**
+  - L-1 is **closed** (above).
+  - L-2 is open and routed as before: browser-only file-type sniffing, mitigated by a private bucket and 60 s signed links with `download: true`.
+  - L-3 is open: presence can name another reader as typing, with no content. Cosmetic.
+  - The Info items still hold. Q4, Q5, Q9 and Q10 passed again: deep links, no text for a refused person, XSS, Realtime joins private with the user's token, and read receipts never selected.
+- **P1-T09 round 2 is now in the branch,** and the UI works on it. n-threads and the review spec pass on the round 2 database: the raiser resolves a reopened remark through `can_resolve`, page reach follows `can_see_page`, and the UI reads notifications only.
+
+### Open, not blocking
+
+- The `/updates` steer (talk about one person's update goes on that update's own remark) and the optional reason when reopening belong to the task that builds `/updates`.
+- `?alert=` belongs to P1-T13.
+
+QA verdict, round 2: PASS
+Security verdict, round 2: PASS
+
+PASS

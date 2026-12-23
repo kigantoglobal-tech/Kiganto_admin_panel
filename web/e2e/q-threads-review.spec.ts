@@ -865,6 +865,119 @@ test.describe("remarks review (P1-T10 QA)", () => {
     await context.close();
   });
 
+  test("Q13 round 2 L-1: A's draft, the session ends without the sign-out form, B signs in on the same browser and never sees it", async ({
+    browser,
+  }) => {
+    const { readFileSync } = await import("node:fs");
+    const cookiesOf = (who: Person) =>
+      (
+        JSON.parse(readFileSync(sessions.get(who.id)!, "utf8")) as {
+          cookies: Parameters<BrowserContext["addCookies"]>[0];
+        }
+      ).cookies;
+    const context = await browser.newContext({
+      viewport: { width: 1280, height: 800 },
+    });
+    await context.addCookies(cookiesOf(ASHA));
+    const page = await context.newPage();
+    await page.goto("/brands");
+    await badgesLoaded(page);
+    // A draft from before round 2 (no person in the key) must go too.
+    await page.evaluate(() =>
+      localStorage.setItem(
+        "kiganto.remarks.draft.brand|legacy||",
+        "QA10 legacy draft",
+      ),
+    );
+    await badge(page, "brand", MOTORS.id).click();
+    const chat = page.getByRole("dialog", { name: MOTORS.name });
+    await chat
+      .getByRole("textbox", { name: "Message" })
+      .fill("QA10 Asha's private draft");
+    await page.keyboard.press("Escape");
+    const draftKeys = () =>
+      page.evaluate(() =>
+        Object.keys(localStorage).filter((k) =>
+          k.startsWith("kiganto.remarks.draft."),
+        ),
+      );
+    expect(
+      (await draftKeys()).some((k) => k.includes(`${ASHA.id}:`)),
+      "A's draft is stored under A",
+    ).toBe(true);
+
+    // The session ends without the sign-out form: the cookies just go.
+    await context.clearCookies();
+    await context.addCookies(cookiesOf(HARISH));
+    await page.goto("/brands");
+    await badgesLoaded(page);
+    const left = await draftKeys();
+    expect(left.filter((k) => !k.includes(`${HARISH.id}:`))).toEqual([]);
+    const all = await page.evaluate(() => JSON.stringify(localStorage));
+    expect(all).not.toContain("QA10 Asha's private draft");
+    expect(all).not.toContain("QA10 legacy draft");
+    await badge(page, "brand", MOTORS.id).click();
+    await expect(
+      page
+        .getByRole("dialog", { name: MOTORS.name })
+        .getByRole("textbox", { name: "Message" }),
+    ).toHaveValue("");
+    const dock = await page.evaluate(() =>
+      Object.keys(sessionStorage).filter((k) =>
+        k.startsWith("kiganto.remarks.dock"),
+      ),
+    );
+    expect(dock.filter((k) => !k.endsWith(HARISH.id))).toEqual([]);
+    await context.close();
+  });
+
+  test("Q14 round 2: Reopen shows whenever thread_rights.can_reopen is true, for a watcher too", async ({
+    browser,
+  }) => {
+    const body = "QA10 question to reopen";
+    let id = localSql(
+      `select t.id from public.threads t join public.thread_messages m on m.thread_id = t.id
+       where m.body = :'body' limit 1;`,
+      { body },
+    );
+    if (!UUID.test(id)) {
+      id = sqlAs(
+        ASHA,
+        `select public.start_thread(
+           p_record_type => 'brand', p_record_id => :'b'::uuid, p_page_key => 'brands',
+           p_anchor => null, p_type => 'question'::public.thread_type, p_body => :'body',
+           p_assignee_id => :'owner'::uuid);`,
+        // Asha owns it herself, so Harish is only a watcher.
+        { b: MOTORS.id, body, owner: ASHA.id },
+      );
+    }
+    expect(id).toMatch(UUID);
+    sqlAs(
+      ASHA,
+      `update public.threads set status = 'resolved' where id = :'t'::uuid and status <> 'resolved';`,
+      { t: id },
+    );
+    sqlAs(
+      HARISH,
+      `insert into public.thread_participants (thread_id, person_id, role)
+       values (:'t'::uuid, :'p'::uuid, 'watcher') on conflict do nothing;`,
+      { t: id, p: HARISH.id },
+    );
+    expect(
+      sqlAs(
+        HARISH,
+        `select is_raiser::text || is_assignee::text || can_reopen::text from public.thread_rights(:'t'::uuid);`,
+        { t: id },
+      ),
+      "a watch-only person: not raiser, not owner, may reopen",
+    ).toBe("falsefalsetrue");
+    const { context, page } = await as(browser, HARISH);
+    await page.goto(`/brands?thread=${id}`);
+    const chat = page.getByRole("dialog", { name: MOTORS.name });
+    await expect(chat.getByRole("button", { name: "Reopen" })).toBeVisible();
+    await context.close();
+  });
+
   test("Q10 security: Realtime joins private thread topics with the user's token; read receipts never selected; sign-out leaves every channel", async ({
     browser,
   }) => {

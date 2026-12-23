@@ -127,7 +127,7 @@ E("message_kind", "message system")
 E("participant_role", "raiser assignee mentioned watcher")
 E("notif_priority", "low normal high critical")
 E("alert_state", "open acknowledged snoozed resolved auto_resolved")
-E("access_status", "pending approved declined expired revoked")
+E("access_status", "pending approved declined expired revoked withdrawn")
 E("scope_type", "unit department brand project")
 E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push")
 E("run_status", "running ok partial failed")
@@ -229,6 +229,7 @@ scope_id: uuid req @admin/tl/sys -- Id of the unit, department, brand or project
 reason: text @admin/tl -- Why
 expires_at: timestamptz @admin/tl -- Optional end
 granted_by: uuid fk:people @sys -- Approver
+request_id: uuid fk:access_requests @sys -- The approved access request it came from, if any (F17)
 """, when="On an approved access request or a remit change", rls="Person reads own. Founder, Business Head, Portal Admin read all. Writes through approved access requests only.")
 
 T("delegations", "Organisation", "Cover while someone is away: approvals, remark replies and alerts route to the delegate.", """
@@ -1424,6 +1425,7 @@ snoozed_until: timestamptz @emp -- Snoozed
 push_sent_at: timestamptz @sys -- Web push sent
 email_sent_at: timestamptz @sys -- Email sent
 whatsapp_sent_at: timestamptz @sys -- WhatsApp sent
+on_behalf_of: uuid fk:people @sys -- The person away, when a delegate gets it in their place (F17)
 push_state: enum:delivery_state @sys -- Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
 push_attempts: int req def:0 @sys -- Web push tries so far (at most 4: one try and 3 retries)
 push_next_at: timestamptz @sys -- Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
@@ -1532,6 +1534,7 @@ status: enum:access_status def:'pending' @tl/founder/bh -- Decision
 decider_id: uuid fk:people @sys -- Who decided
 decided_at: timestamptz @sys -- When
 decision_note: text @tl -- Note
+grant_until: timestamptz @tl -- When the access ends if approved: 30 days by default, at most 90 (F17)
 """, when="As requested", rls="Requester, their Team Lead and delegates, Founder, Business Head, Portal Admin.")
 
 # ---------------- Platform ----------------

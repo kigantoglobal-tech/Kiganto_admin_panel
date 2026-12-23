@@ -204,7 +204,7 @@ role_changed_at: timestamptz @sys -- Last role or department change (re-runs set
 """, nk="work_email", when="When someone joins, moves or leaves", rls="Everyone reads name, role, unit, department, manager. HR, Founder and Business Head write. Nobody else sees exit reasons.")
 
 T("people_private", "Organisation", "Restricted HR fields. Kept apart so a mistake in another table cannot expose them. No salary, bank or ID numbers are stored: those stay in payroll / HRMS.", """
-person_id: uuid pk fk:people @hr -- One row per person
+person_id: uuid pk fk:people imp @hr -- One row per person
 personal_email: citext pii imp @hr -- Personal address
 personal_phone: text pii imp @hr -- Personal number
 date_of_birth: date pii imp @hr -- For HR only

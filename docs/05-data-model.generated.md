@@ -189,7 +189,7 @@ Restricted HR fields. Kept apart so a mistake in another table cannot expose the
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
-| `person_id` | uuid | primary key, → `people` | HR | One row per person |
+| `person_id` | uuid | primary key, imp, → `people` | HR | One row per person |
 | `personal_email` | citext | pii, imp | HR | Personal address |
 | `personal_phone` | text | pii, imp | HR | Personal number |
 | `date_of_birth` | date | pii, imp | HR | For HR only |

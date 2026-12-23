@@ -1744,7 +1744,8 @@
      "type": "uuid",
      "sql": "uuid",
      "flags": [
-      "pk"
+      "pk",
+      "imp"
      ],
      "fk": "people",
      "default": null,
@@ -1752,7 +1753,7 @@
       "hr"
      ],
      "desc": "One row per person",
-     "imp": false,
+     "imp": true,
      "pii": false
     },
     {

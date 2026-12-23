@@ -5204,6 +5204,15 @@ isOneToOne: false
 "delegated_to_me":
 { Args: { "p_person_id": string,"p_what"?: string }; Returns: boolean
                            },
+"import_rows":
+{ Args: { "p_apply"?: boolean,"p_headers": (string)[],"p_import_id": string,"p_rows": Json }; Returns: Json
+                           },
+"import_sheets":
+{ Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"import_start":
+{ Args: { "p_file_name": string,"p_sheet": string }; Returns: Json
+                           },
 "in_line_of":
 { Args: { "p_person_id": string }; Returns: boolean
                            },

@@ -809,3 +809,9 @@ ok: 113 tables, 1561 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notificatio
 ?? supabase/tests/rls/29_column_guards.test.sql
  M orchestration/reports/P1-T04b-build.md  (this section)
 ```
+
+## Coordinator decision after QA round 2
+
+- **D-5** (delegation reads no longer following manager_id): deferred to **P1-T17** (access requests, grants and delegations), recorded in its BUILD_PLAN row and LOG.md. No code change in P1-T04b.
+- **O-10** (active needs approved_by for every contract, docs/02 F4 needs it only below the billing rule): the stricter rule stays for now; P2-T03 aligns it with F4.
+- O-7 to O-13 routed: file_url and proposal_approval_waiting routing to P2-T03; invoice paid without paid_on and Finance typing sent_by/source to P2-T06; ad_campaigns.priority and seo_keywords.current_position spec mismatches to P1-T07; O-11 department lead demotion to P1-T20.

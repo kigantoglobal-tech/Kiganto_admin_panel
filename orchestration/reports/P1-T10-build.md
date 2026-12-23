@@ -187,3 +187,118 @@ AM web/src/components/layout/app-layout.test.tsx
 ?? web/src/components/threads/
 ```
 
+## Round 2
+
+The combined review (`P1-T10-review.md`) found D-1 and D-2 (QA) and L-1 (security); L-2 and L-3 were accepted as Low. The coordinator also ruled on reopen and `nav.ts` and asked for the p1-foundation merge (P1-T09 done, 0a5843c). Nothing is committed.
+
+### What changed
+
+| Item | Fix | Files |
+|---|---|---|
+| **D-1** Go to outlined the old page's row | `goTo` keeps a pending outline and draws it only after the new route has rendered: the browser URL must match the target (with `thread`, `msg` and `alert` ignored), and the shell's rendered `usePathname()` must equal the target path. It waits at most 5 s, then gives up silently, and `outlineOnPage` then waits up to 5 s for the anchor. A same-page Go to still outlines at once. | `PopoverProvider.tsx` |
+| **D-2** Focus did not start in the composer | `RemarkWindow` passes `initialFocus`: the composer textarea when it is enabled, otherwise the popup itself. The textarea is disabled until the remark's rights load, so the composer focuses it once it becomes enabled (once per mode, never pulled back later). The ref goes RemarkWindow → Conversation `composerRef` → Composer `inputRef`. | `RemarkWindow.tsx`, `Conversation.tsx`, `Composer.tsx` |
+| **L-1** Drafts and the dock outlived the session | Drafts are keyed `kiganto.remarks.draft.<person>:<conversation>`, and the dock is `kiganto.remarks.dock.<person>`. When the shell mounts or the person changes, every other person's drafts and dock are removed (older unkeyed drafts too). `onAuthStateChange('SIGNED_OUT')` clears all drafts and docks and tears down Realtime, which covers expiry, revocation, sign-out in another tab and the `/no-access` sign-out. The sign-out form path does the same as before. | `drafts.ts`, `PopoverProvider.tsx`, `Composer.tsx` |
+| **Reopen rule** | `actionsFor(thread, rights)`: Reopen shows on a resolved remark whenever `thread_rights.can_reopen` is true. The UI no longer narrows it (docs/03 §1 and the DB). | `model.ts`, `Conversation.tsx` |
+| **nav.ts** (authorised this round) | Tasks: `WORK_ROLES`, so HR, Talent and Finance no longer see it. Updates: everyone but HR and Portal Admin. Both now equal `threads.pages()` for `tasks` and `updates` in the merged P1-T09 round 2 migration, plus the top roles. | `web/src/lib/nav.ts`, `nav.test.ts` |
+| **P1-T09 round 2: opening message** | `buildTimeline` takes the raiser of each remark (from `thread_participants` role `raiser`). The opening bubble is the raiser's first message, so a reply by someone else is never shown with the opening chips. | `model.ts`, `Conversation.tsx` |
+
+### New tests
+
+- `PopoverProvider.test.tsx`:
+  - **Go to never outlines the row on the page being left, and outlines the destination header after the route commits** (fails on round 1's code);
+  - Go to gives up quietly when the destination never arrives;
+  - **a second person on the same browser does not see the first person's drafts or dock**;
+  - `SIGNED_OUT` from Supabase Auth clears drafts, the dock and Realtime.
+- `drafts.test.ts`: per-person keys, and `keepOnlyDraftsOf` removes other people's drafts and the older unkeyed ones.
+- `model.test.ts`: Reopen follows `can_reopen` (including for a watcher); the opening comes only from the raiser.
+- `nav.test.ts`: who sees `/tasks` and `/updates`.
+
+### Merge
+
+I ran `git merge --no-commit --no-ff p1-foundation` (0a5843c). It merged cleanly, with `web/src/types/database.ts` auto-merged, and is left staged (102 staged entries; MERGE_HEAD present). None of my working-tree edits overlap it. `supabase gen types typescript --local` after the reset prints **"types: same"**: the regenerated file (5439 lines) equals the merged `database.ts`, so no change was needed.
+
+### One lock period (13:16Z to 13:21Z), after `supabase db reset` from this worktree
+
+```
+reset exit=0
+Finished supabase db reset on branch p1-t10.
+gen exit=0
+types: same
+vitest exit=0   (src/components/threads + src/lib/nav.test.ts)
+ Test Files  8 passed (8)
+      Tests  92 passed (92)
+$ CI=1 pnpm e2e e2e/n-threads.spec.ts e2e/q-threads-review.spec.ts --retries=0 --workers=1
+✓   1 [chromium] › e2e\n-threads.spec.ts:441:3 › remarks (P1-T10) › N1: a row's badge opens the chat in the middle; path, scroll and typed input stay; Esc and the backdrop close it; focus retu
+✓   2 [chromium] › e2e\n-threads.spec.ts:487:3 › remarks (P1-T10) › N14: every brand row has a badge with the right count, from one thread_badges_for call (2.1s)
+✓   3 [chromium] › e2e\n-threads.spec.ts:525:3 › remarks (P1-T10) › N17: a half-written reply survives closing the chat (2.9s)
+✓   4 [chromium] › e2e\n-threads.spec.ts:552:3 › remarks (P1-T10) › N18: two remarks from three people show as one chat in time order, with day separators, own messages on the right (1.3s)
+✓   5 [chromium] › e2e\n-threads.spec.ts:581:3 › remarks (P1-T10) › N2: /brands/<slug>?thread=<id> outlines the record and opens its chat (1.2s)
+✓   6 [chromium] › e2e\n-threads.spec.ts:603:3 › remarks (P1-T10) › N3: from a deep link, someone who cannot see the record gets the no-access panel and never the text (1.5s)
+✓   7 [chromium] › e2e\n-threads.spec.ts:647:3 › remarks (P1-T10) › N6: an overdue remark has a red badge; a reply moves it to answered and clears overdue (1.6s)
+✓   8 [chromium] › e2e\n-threads.spec.ts:682:3 › remarks (P1-T10) › N13: mentioning someone who cannot see the record is blocked with the reason (2.2s)
+✓   9 [chromium] › e2e\n-threads.spec.ts:714:3 › remarks (P1-T10) › N15: pinned chats stay open and live on another page; 3 fit, a 4th asks to close one (5.4s)
+✓  10 [chromium] › e2e\n-threads.spec.ts:777:3 › remarks (P1-T10) › N19: a KPI tile's speech bubble opens that KPI's chat, the same on the scorecard and the Overview; the tile opens How it is 
+✓  11 [chromium] › e2e\n-threads.spec.ts:822:3 › remarks (P1-T10) › N21: a page remark with no chosen person goes to the page owner, named with their notification preview; they get one notific
+✓  12 [chromium] › e2e\n-threads.spec.ts:893:3 › remarks (P1-T10) › N20: the Remarks list shows every conversation the person can see and no others, its filters work, and Go to KPI docks the c
+✓  13 [chromium] › e2e\n-threads.spec.ts:978:3 › remarks (P1-T10) › N22: a role that cannot raise typed remarks replies and becomes a watcher, but cannot start one with an owner (2.0s)
+✓  14 [chromium] › e2e\n-threads.spec.ts:1033:5 › remarks (P1-T10) › accessibility › the brands, brand and scorecard pages and the open window pass axe at desktop and 375 px, by day and by n
+✓  15 [chromium] › e2e\q-threads-review.spec.ts:360:3 › remarks review (P1-T10 QA) › Q1 window: 540 px and centred at 1280, a 90% sheet at 375; the page never moves and typed input stays (1.8s
+✓  16 [chromium] › e2e\q-threads-review.spec.ts:473:3 › remarks review (P1-T10 QA) › Q2 own messages on the right, others on the left with a name (1.1s)
+✓  17 [chromium] › e2e\q-threads-review.spec.ts:506:3 › remarks review (P1-T10 QA) › Q3 Go to closes the window, docks the chat folded, navigates and outlines the record (3.5s)
+✓  18 [chromium] › e2e\q-threads-review.spec.ts:540:3 › remarks review (P1-T10 QA) › Q4 deep links: ?thread= and &msg= open the chat; bad, doubled or foreign ids open nothing or the no-access 
+✓  19 [chromium] › e2e\q-threads-review.spec.ts:592:3 › remarks review (P1-T10 QA) › Q5 a refused person: no-access panel from a link and on the pages, and no remark text or label in any respo
+✓  20 [chromium] › e2e\q-threads-review.spec.ts:655:3 › remarks review (P1-T10 QA) › Q6 badges on every brand row, the brand header and every KPI tile (scorecard and Overview) (1.9s)
+✓  21 [chromium] › e2e\q-threads-review.spec.ts:706:3 › remarks review (P1-T10 QA) › Q7 empty and error states (1.7s)
+✓  22 [chromium] › e2e\q-threads-review.spec.ts:751:3 › remarks review (P1-T10 QA) › Q8 keyboard only: Tab to a badge, Enter opens, focus stays in the window, Esc closes and focus returns (1.8
+✓  23 [chromium] › e2e\q-threads-review.spec.ts:812:3 › remarks review (P1-T10 QA) › Q9 security: message bodies and file names render as text, links are https only (2.0s)
+✓  24 [chromium] › e2e\q-threads-review.spec.ts:868:3 › remarks review (P1-T10 QA) › Q10 security: Realtime joins private thread topics with the user's token; read receipts never selected; sig
+✓  25 [chromium] › e2e\q-threads-review.spec.ts:976:3 › remarks review (P1-T10 QA) › Q12 malformed slugs and codes on the thin pages answer without a server error (604ms)
+✓  26 [chromium] › e2e\q-threads-review.spec.ts:994:5 › remarks review (P1-T10 QA) › accessibility › Q11 axe: the no-access window, an empty chat and the dock at 1280 and 375 px, light and d
+26 passed (2.8m)
+linked people: 0
+e2e08/e2e10/e2eq10 identities: 0
+test users of shell and n-threads: 0
+sign_in audit rows: 0
+```
+
+Q8's console line reads `Q8 focus after opening with Enter: DIV`. That is sampled while the chat is still loading: focus is on the window, and it moves to the "Message" textbox as soon as the textbox is enabled, which the soft `toBeFocused` check then confirmed (Q8 passed). Only these two e2e files were run; the build ran as the Playwright web server (`pnpm build && pnpm start`) on the merged tree.
+
+### Gates after the lock (merged tree, final code)
+
+```
+$ pnpm typecheck
+✓ Types generated successfully
+typecheck=0
+$ pnpm lint
+lint=0
+$ pnpm exec prettier --check .
+All matched files use Prettier code style!
+fmt=0
+$ pnpm test
+ Test Files  49 passed (49)
+      Tests  755 passed (755)
+test=0
+```
+
+No new dependency, SQL or migration. No scratch container was started.
+
+### `git status --short` (excluding the 102 entries staged by the merge)
+
+```
+ M orchestration/reports/P1-T10/n1-window.png
+ M orchestration/reports/P1-T10/n15-dock.png
+ M orchestration/reports/P1-T10/n18-one-chat.png
+ M orchestration/reports/P1-T10/n21-remarks-list.png
+ M orchestration/reports/P1-T10/n3-no-access.png
+ M web/src/components/threads/Composer.tsx
+ M web/src/components/threads/Conversation.tsx
+ M web/src/components/threads/PopoverProvider.test.tsx
+ M web/src/components/threads/PopoverProvider.tsx
+ M web/src/components/threads/RemarkWindow.tsx
+ M web/src/components/threads/drafts.test.ts
+ M web/src/components/threads/drafts.ts
+ M web/src/components/threads/model.test.ts
+ M web/src/components/threads/model.ts
+ M web/src/lib/nav.test.ts
+ M web/src/lib/nav.ts
+```

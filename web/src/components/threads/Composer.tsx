@@ -4,6 +4,7 @@ import { Loader2, Paperclip, Plus, SendHorizontal, X } from "lucide-react";
 import {
   type ChangeEvent,
   type KeyboardEvent,
+  type RefObject,
   useEffect,
   useId,
   useMemo,
@@ -82,6 +83,7 @@ export function Composer({
   onAction,
   busyAction,
   autoFocus,
+  inputRef,
 }: {
   chat: ChatTarget;
   viewer: Viewer;
@@ -103,10 +105,12 @@ export function Composer({
   onAction: (action: StatusAction) => void;
   busyAction: StatusAction | null;
   autoFocus: boolean;
+  /** The window's initialFocus target: focus starts in the composer (docs/03 §2). */
+  inputRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   const id = useId();
   const draftKey = keyId(chat.key);
-  const [text, setText] = useState(() => readDraft(draftKey));
+  const [text, setText] = useState(() => readDraft(viewer.personId, draftKey));
   const [picked, setPicked] = useState<Map<string, string>>(new Map());
   const [error, setError] = useState<string | null>(null);
   const [sending, setSending] = useState(false);
@@ -140,12 +144,8 @@ export function Composer({
       : null;
 
   useEffect(() => {
-    writeDraft(draftKey, text);
-  }, [draftKey, text]);
-
-  useEffect(() => {
-    if (autoFocus) textarea.current?.focus({ preventScroll: true });
-  }, [autoFocus, mode]);
+    writeDraft(viewer.personId, draftKey, text);
+  }, [viewer.personId, draftKey, text]);
 
   // Typing presence on the remark being replied to, never its text.
   const typingOn = mode === "reply" ? (replyThread?.id ?? null) : null;
@@ -369,7 +369,7 @@ export function Composer({
         setHigh(false);
       }
       setText("");
-      clearDraft(draftKey);
+      clearDraft(viewer.personId, draftKey);
       setPicked(new Map());
       setAttachments([]);
       if (typingOn) setTyping(typingOn, false);
@@ -444,6 +444,16 @@ export function Composer({
   }
 
   const closed = mode === "reply" && replyThread !== null && !actions?.reply;
+
+  // Focus starts in the composer (docs/03 §2, review D-2). The textarea is
+  // disabled until the remark's rights arrive, so focus it once it is
+  // enabled, once per mode, and never pull focus back after that.
+  const focusedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!autoFocus || closed || focusedFor.current === mode) return;
+    focusedFor.current = mode;
+    textarea.current?.focus({ preventScroll: true });
+  }, [autoFocus, closed, mode]);
   const listId = `${id}-mentions`;
   const hint =
     mode === "new"
@@ -703,7 +713,10 @@ export function Composer({
           </>
         ) : null}
         <textarea
-          ref={textarea}
+          ref={(el) => {
+            textarea.current = el;
+            if (inputRef) inputRef.current = el;
+          }}
           value={text}
           onChange={onChange}
           onKeyDown={onKeyDown}

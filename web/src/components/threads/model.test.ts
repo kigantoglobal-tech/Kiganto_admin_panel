@@ -212,6 +212,22 @@ describe("the timeline (N18)", () => {
     ]);
   });
 
+  it("takes the opening only from the raiser's message when the raiser is known (P1-T09 round 2)", () => {
+    // t1 raised by OTHER: ME's m1 (the first message) is a reply, not the opening.
+    const raised = buildTimeline(
+      [t1, t2],
+      messages,
+      ME,
+      new Date("2026-12-22T10:00:00Z"),
+      new Map([["t1", OTHER]]),
+    );
+    const openings = raised
+      .filter((i) => i.kind === "message" && i.opening)
+      .map((i) => i.id);
+    expect(openings).toContain("m2");
+    expect(openings).not.toContain("m1");
+  });
+
   it("marks own messages, each remark's opening and a quote when switching remarks", () => {
     const byId = new Map(
       items.filter((i) => i.kind === "message").map((i) => [i.id, i]),
@@ -300,51 +316,31 @@ describe("buttons from thread_rights (P1-T09 round 2)", () => {
   const resolved = thread({ status: "resolved" });
 
   it("shows nothing without rights", () => {
-    expect(
-      Object.values(actionsFor(resolved, null, [], [], ME)).some(Boolean),
-    ).toBe(false);
+    expect(Object.values(actionsFor(resolved, null)).some(Boolean)).toBe(false);
   });
 
-  it("offers Reopen only to the raiser, owner, mentioned people and posters", () => {
+  it("offers Reopen on a resolved remark whenever the database allows it (docs/03 §1)", () => {
     const rights = { ...RIGHTS, can_reopen: true };
-    const watcher: ParticipantRow[] = [
-      { thread_id: "t1", person_id: ME, role: "watcher" },
-    ];
-    expect(actionsFor(resolved, rights, watcher, [], ME).reopen).toBe(false);
-    expect(actionsFor(resolved, rights, watcher, [message()], ME).reopen).toBe(
-      true,
-    );
-    const mentioned: ParticipantRow[] = [
-      { thread_id: "t1", person_id: ME, role: "mentioned" },
-    ];
-    expect(actionsFor(resolved, rights, mentioned, [], ME).reopen).toBe(true);
-    expect(
-      actionsFor(resolved, { ...rights, is_raiser: true }, [], [], ME).reopen,
-    ).toBe(true);
+    // A watcher who never posted may reopen too: the database decides.
+    expect(actionsFor(resolved, rights).reopen).toBe(true);
+    expect(actionsFor(resolved, RIGHTS).reopen).toBe(false);
+    expect(actionsFor(thread({ status: "open" }), rights).reopen).toBe(false);
   });
 
   it("offers Not done to the raiser on done, to check, and Resolve as the database says", () => {
     const check = thread({ status: "done_check" });
     expect(
-      actionsFor(
-        check,
-        { ...RIGHTS, can_reopen: true, is_raiser: true },
-        [],
-        [],
-        ME,
-      ).notDone,
+      actionsFor(check, { ...RIGHTS, can_reopen: true, is_raiser: true })
+        .notDone,
     ).toBe(true);
+    expect(actionsFor(check, { ...RIGHTS, can_reopen: true }).notDone).toBe(
+      false,
+    );
     expect(
-      actionsFor(check, { ...RIGHTS, can_reopen: true }, [], [], ME).notDone,
-    ).toBe(false);
-    expect(
-      actionsFor(
-        thread({ status: "reopened" }),
-        { ...RIGHTS, can_resolve: true },
-        [],
-        [],
-        ME,
-      ).resolve,
+      actionsFor(thread({ status: "reopened" }), {
+        ...RIGHTS,
+        can_resolve: true,
+      }).resolve,
     ).toBe(true);
   });
 });

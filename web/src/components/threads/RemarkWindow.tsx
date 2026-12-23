@@ -2,7 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, LockKeyhole, X } from "lucide-react";
-import type { RefObject } from "react";
+import { type RefObject, useRef } from "react";
 import { Conversation } from "./Conversation";
 import type { ChatTarget } from "./PopoverProvider";
 import { RemarksList } from "./RemarksList";
@@ -37,6 +37,8 @@ export function RemarkWindow({
   onOpenFromList: (threadId: string) => void;
 }) {
   const open = state !== null;
+  const composerRef = useRef<HTMLTextAreaElement | null>(null);
+  const popupRef = useRef<HTMLDivElement | null>(null);
   const title =
     state?.view === "list"
       ? "Remarks"
@@ -55,9 +57,20 @@ export function RemarkWindow({
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/20 transition-opacity data-ending-style:opacity-0 data-starting-style:opacity-0" />
         <Dialog.Popup
+          ref={popupRef}
           data-remark-window=""
           finalFocus={opener}
-          initialFocus={state?.view === "chat" ? undefined : true}
+          initialFocus={
+            state?.view === "chat"
+              ? () => {
+                  // Focus starts in the composer (docs/03 §2). While it is
+                  // still loading or disabled, the popup holds focus and the
+                  // composer takes it as soon as it is enabled.
+                  const input = composerRef.current;
+                  return input && !input.disabled ? input : popupRef.current;
+                }
+              : true
+          }
           className="bg-card text-card-foreground fixed inset-x-0 bottom-0 z-50 flex h-[90vh] flex-col overflow-hidden rounded-t-2xl border shadow-2xl transition-[opacity,translate] outline-none data-ending-style:opacity-0 data-starting-style:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(700px,calc(100vh-2rem))] sm:w-[540px] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl"
         >
           {state?.view === "chat" && state.chat ? (
@@ -70,6 +83,7 @@ export function RemarkWindow({
               onBack={state.fromList ? onBackToList : undefined}
               onClose={onClose}
               TitleAs={Dialog.Title}
+              composerRef={composerRef}
             />
           ) : state?.view === "list" ? (
             <RemarksList

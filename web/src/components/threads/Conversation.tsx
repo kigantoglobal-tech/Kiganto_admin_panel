@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   type ElementType,
+  type RefObject,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -107,6 +108,7 @@ export function Conversation({
   TitleAs = "h2",
   onNewMessage,
   passive = false,
+  composerRef,
 }: {
   chat: ChatTarget;
   variant: "window" | "dock" | "pane";
@@ -119,6 +121,8 @@ export function Conversation({
   onNewMessage?: (fromOthers: number) => void;
   /** A folded dock chat: live, but not marked read until it is opened. */
   passive?: boolean;
+  /** Handed to the composer's textarea: the window's initial focus. */
+  composerRef?: RefObject<HTMLTextAreaElement | null>;
 }) {
   const { viewer, pin, goTo, bump } = useThreads();
   const { refresh: refreshBadges } = useBadges();
@@ -228,18 +232,23 @@ export function Conversation({
 
   const effectiveMode = data && threads.length === 0 ? "new" : mode;
   const actions: Actions | null = target
-    ? actionsFor(
-        target,
-        rights.get(target.id) ?? null,
-        participants,
-        messages,
-        viewer.personId,
-      )
+    ? actionsFor(target, rights.get(target.id) ?? null)
     : null;
 
   const timeline = useMemo(
-    () => buildTimeline(threads, messages, viewer.personId),
-    [threads, messages, viewer.personId],
+    () =>
+      buildTimeline(
+        threads,
+        messages,
+        viewer.personId,
+        new Date(),
+        new Map(
+          participants
+            .filter((p) => p.role === "raiser")
+            .map((p) => [p.thread_id, p.person_id]),
+        ),
+      ),
+    [threads, messages, participants, viewer.personId],
   );
 
   // Keep the chat scrolled to the newest message, or to the linked one. Only
@@ -548,6 +557,7 @@ export function Conversation({
           onAction={(a) => void onAction(a)}
           busyAction={busy}
           autoFocus={variant !== "dock"}
+          inputRef={composerRef}
         />
       ) : null}
     </div>

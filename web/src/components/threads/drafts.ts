@@ -1,8 +1,12 @@
 /**
- * Half-written messages are kept per conversation in local storage until
- * they are sent (docs/03 §2 Drafts, N17), so closing the chat, a reload or
- * moving to another page loses nothing. Only the text is kept: never names,
- * links or files.
+ * Half-written messages are kept per person and conversation in local
+ * storage until they are sent (docs/03 §2 Drafts, N17), so closing the chat,
+ * a reload or moving to another page loses nothing. Only the text is kept:
+ * never names, links or files.
+ *
+ * Keys carry the person id, and the shell drops every other person's drafts
+ * when it mounts and whenever the session ends (P1-T10 review L-1), so the
+ * next person on a shared browser never sees someone else's text.
  */
 
 const PREFIX = "kiganto.remarks.draft.";
@@ -16,35 +20,45 @@ function storage(): Storage | null {
   }
 }
 
-export function readDraft(id: string): string {
-  return (
-    storage()
-      ?.getItem(PREFIX + id)
-      ?.slice(0, MAX) ?? ""
-  );
+function keyOf(personId: string, id: string): string {
+  return `${PREFIX}${personId}:${id}`;
 }
 
-export function writeDraft(id: string, text: string): void {
+export function readDraft(personId: string, id: string): string {
+  return storage()?.getItem(keyOf(personId, id))?.slice(0, MAX) ?? "";
+}
+
+export function writeDraft(personId: string, id: string, text: string): void {
   const store = storage();
   if (!store) return;
   try {
-    if (text.trim() === "") store.removeItem(PREFIX + id);
-    else store.setItem(PREFIX + id, text.slice(0, MAX));
+    if (text.trim() === "") store.removeItem(keyOf(personId, id));
+    else store.setItem(keyOf(personId, id), text.slice(0, MAX));
   } catch {
     // Storage full or blocked: the draft lives only while the chat is open.
   }
 }
 
-export function clearDraft(id: string): void {
-  storage()?.removeItem(PREFIX + id);
+export function clearDraft(personId: string, id: string): void {
+  storage()?.removeItem(keyOf(personId, id));
 }
 
-/** Drafts are removed on sign-out, so the next person on this device does not see them. */
-export function clearAllDrafts(): void {
+function removeDrafts(keep: (key: string) => boolean): void {
   const store = storage();
   if (!store) return;
   for (let i = store.length - 1; i >= 0; i -= 1) {
     const k = store.key(i);
-    if (k?.startsWith(PREFIX)) store.removeItem(k);
+    if (k?.startsWith(PREFIX) && !keep(k)) store.removeItem(k);
   }
+}
+
+/** Removes every draft on this device: on sign-out and when the session ends. */
+export function clearAllDrafts(): void {
+  removeDrafts(() => false);
+}
+
+/** Keeps only this person's drafts; older unkeyed drafts go too. */
+export function keepOnlyDraftsOf(personId: string): void {
+  const own = `${PREFIX}${personId}:`;
+  removeDrafts((k) => k.startsWith(own));
 }

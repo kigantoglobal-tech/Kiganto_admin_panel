@@ -16,7 +16,7 @@ import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import { BadgeProvider, useBadges } from "./BadgeProvider";
 import { brandSlug, loadThread } from "./data";
 import { DeepLinkOpener } from "./DeepLinkOpener";
-import { clearAllDrafts } from "./drafts";
+import { clearAllDrafts, keepOnlyDraftsOf } from "./drafts";
 import { MiniWindowDock } from "./MiniWindowDock";
 import {
   addToDock,
@@ -33,6 +33,7 @@ import {
 } from "./model";
 import { RemarkWindow } from "./RemarkWindow";
 import { setRealtimePerson, teardownRealtime } from "./realtime";
+import { createClient } from "@/lib/supabase/browser";
 
 /**
  * The threads layer of the signed-in shell (docs/03 §2, docs/09 §5): one
@@ -121,9 +122,33 @@ export function useThreadsOptional(): ThreadsContextValue | null {
 
 const DOCK_STORAGE = "kiganto.remarks.dock";
 
-function readDock(): DockItem[] {
+/** The dock is kept per person, like drafts (review L-1). */
+function dockKey(personId: string): string {
+  return `${DOCK_STORAGE}.${personId}`;
+}
+
+/** Removes the dock of everyone but `personId` (everyone when null). */
+function dropDocks(personId: string | null): void {
   try {
-    const raw = sessionStorage.getItem(DOCK_STORAGE);
+    for (let i = sessionStorage.length - 1; i >= 0; i -= 1) {
+      const k = sessionStorage.key(i);
+      if (k?.startsWith(DOCK_STORAGE) && (!personId || k !== dockKey(personId)))
+        sessionStorage.removeItem(k);
+    }
+  } catch {
+    // nothing to clear
+  }
+}
+
+/** Everything the remarks layer keeps on this device, gone: on sign-out or when the session ends. */
+function forgetDevice(): void {
+  dropDocks(null);
+  clearAllDrafts();
+}
+
+function readDock(personId: string): DockItem[] {
+  try {
+    const raw = sessionStorage.getItem(dockKey(personId));
     const parsed: unknown = raw ? JSON.parse(raw) : [];
     if (!Array.isArray(parsed)) return [];
     return parsed
@@ -160,6 +185,21 @@ export async function chatForThread(thread: ThreadRow): Promise<ChatTarget> {
 }
 
 const OUTLINE_MS = 2_000;
+/** How long Go to waits for the destination page before it gives up on the outline. */
+const GO_TO_WAIT_MS = 5_000;
+
+/** The link's own parameters (?thread=, &msg=, ?alert=) do not make it another page. */
+function withoutLinkParams(href: string): string {
+  const url = new URL(href, window.location.origin);
+  for (const p of ["thread", "msg", "alert"]) url.searchParams.delete(p);
+  url.searchParams.sort();
+  return `${url.pathname}?${url.searchParams.toString()}`;
+}
+
+/** Is the browser already at this href? */
+function sameLocation(href: string): boolean {
+  return withoutLinkParams(href) === withoutLinkParams(window.location.href);
+}
 
 /** Scrolls to the first element found for these anchors and outlines it for 2 seconds. */
 function outlineOnPage(targets: readonly string[]) {
@@ -220,6 +260,12 @@ function ThreadsLayer({
 }) {
   const router = useRouter();
   const pathname = usePathname();
+  // The path the shell has rendered: set after the new route's commit, so
+  // anchors found once it matches belong to the destination page.
+  const renderedPath = useRef(pathname);
+  useEffect(() => {
+    renderedPath.current = pathname;
+  }, [pathname]);
   const { refresh: refreshBadges } = useBadges();
   const [active, setActive] = useState<ActiveWindow | null>(null);
   const [dock, setDock] = useState<DockItem[]>([]);
@@ -227,6 +273,12 @@ function ThreadsLayer({
   const [version, setVersion] = useState(0);
   const opener = useRef<HTMLElement | null>(null);
   const dockLoaded = useRef(false);
+  /** Go to's outline, kept until the destination page has rendered (review D-1). */
+  const pendingOutline = useRef<{
+    href: string;
+    targets: readonly string[];
+    until: number;
+  } | null>(null);
 
   useEffect(() => {
     setRealtimePerson(viewer.personId);
@@ -234,19 +286,41 @@ function ThreadsLayer({
 
   // The dock survives a reload of the tab (sessionStorage), not other tabs.
   // Read after hydration, so the server and the first client render agree.
+  // Another person's drafts and dock never reach this one (review L-1).
   useEffect(() => {
+    keepOnlyDraftsOf(viewer.personId);
+    dropDocks(viewer.personId);
+    dockLoaded.current = false;
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setDock(readDock());
+    setDock(readDock(viewer.personId));
     dockLoaded.current = true;
-  }, []);
+  }, [viewer.personId]);
   useEffect(() => {
     if (!dockLoaded.current) return;
     try {
-      sessionStorage.setItem(DOCK_STORAGE, JSON.stringify(dock));
+      sessionStorage.setItem(dockKey(viewer.personId), JSON.stringify(dock));
     } catch {
       // Storage full or blocked: the dock still works for this page.
     }
-  }, [dock]);
+  }, [dock, viewer.personId]);
+
+  // A session that ends any other way (expiry, revocation, sign-out in
+  // another tab or from a page outside the shell) clears the same things.
+  useEffect(() => {
+    let unsubscribe: (() => void) | null = null;
+    try {
+      const { data } = createClient().auth.onAuthStateChange((event) => {
+        if (event === "SIGNED_OUT") {
+          forgetDevice();
+          void teardownRealtime();
+        }
+      });
+      unsubscribe = () => data.subscription.unsubscribe();
+    } catch {
+      // No client (unit tests without env): the sign-out form still clears.
+    }
+    return () => unsubscribe?.();
+  }, []);
 
   // Sign-out: every Realtime channel removed and the socket closed before the
   // form posts (P1-T06r security I-2), and again when the shell unmounts.
@@ -254,12 +328,7 @@ function ThreadsLayer({
     const onSubmit = (event: SubmitEvent) => {
       const form = event.target as HTMLFormElement | null;
       if (form?.getAttribute("action") === SIGNOUT_PATH) {
-        try {
-          sessionStorage.removeItem(DOCK_STORAGE);
-        } catch {
-          // nothing to clear
-        }
-        clearAllDrafts();
+        forgetDevice();
         void teardownRealtime();
       }
     };
@@ -395,9 +464,38 @@ function ThreadsLayer({
       setActive(null);
       const targets = thread ? outlineTargets(thread) : [keyId(chat.key)];
       const target = chat.meta.goToHref.split("#")[0];
-      if (target !== `${window.location.pathname}${window.location.search}`)
-        router.push(target);
-      outlineOnPage(targets);
+      if (sameLocation(target)) {
+        pendingOutline.current = null;
+        outlineOnPage(targets);
+        return;
+      }
+      // Outline on the destination only: the page being left may show the
+      // same record (a list row), and that must never be the one outlined.
+      pendingOutline.current = {
+        href: target,
+        targets,
+        until: Date.now() + GO_TO_WAIT_MS,
+      };
+      router.push(target);
+      const check = () => {
+        const pending = pendingOutline.current;
+        if (!pending || pending.href !== target) return;
+        if (Date.now() > pending.until) {
+          pendingOutline.current = null; // navigation never finished: give up
+          return;
+        }
+        if (
+          sameLocation(pending.href) &&
+          renderedPath.current ===
+            new URL(pending.href, window.location.origin).pathname
+        ) {
+          pendingOutline.current = null;
+          outlineOnPage(pending.targets);
+          return;
+        }
+        setTimeout(check, 50);
+      };
+      setTimeout(check, 50);
     },
     [router],
   );

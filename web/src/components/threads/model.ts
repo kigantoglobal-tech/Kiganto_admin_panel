@@ -425,6 +425,8 @@ export function buildTimeline(
   messages: readonly MessageRow[],
   meId: string,
   now: Date = new Date(),
+  /** thread id -> raiser: the opening message is the raiser's (P1-T09 round 2). */
+  raiserOf?: ReadonlyMap<string, string>,
 ): TimelineItem[] {
   const byId = new Map(threads.map((t) => [t.id, t]));
   const sorted = [...messages]
@@ -435,7 +437,12 @@ export function buildTimeline(
     );
   const firstOf = new Map<string, MessageRow>();
   for (const m of sorted) {
-    if (m.kind === "message" && !firstOf.has(m.thread_id)) {
+    const raiser = raiserOf?.get(m.thread_id);
+    if (
+      m.kind === "message" &&
+      !firstOf.has(m.thread_id) &&
+      (!raiser || m.author_id === raiser)
+    ) {
       firstOf.set(m.thread_id, m);
     }
   }
@@ -623,18 +630,15 @@ export interface Actions {
 }
 
 /**
- * The buttons for one remark. The database's thread_rights decides; the UI
- * only narrows it to P1-T09 round 2 (security L-2): a resolved remark is
- * reopened by its raiser, its owner, people mentioned in it or people who
- * posted in it, not by someone who only clicked Watch; and the raiser may
- * resolve a reopened remark again.
+ * The buttons for one remark, as the database's thread_rights says
+ * (docs/03 §1): anyone in the thread may reopen a resolved remark, and the
+ * raiser may resolve a reopened one again (P1-T09 round 2, through
+ * can_resolve). "Not done" is the raiser's reopen while a remark waits for
+ * their check.
  */
 export function actionsFor(
   thread: Pick<ThreadRow, "id" | "status" | "type">,
   rights: DbRights | null,
-  participants: readonly ParticipantRow[],
-  messages: readonly MessageRow[],
-  meId: string,
 ): Actions {
   const none: Actions = {
     reply: false,
@@ -646,18 +650,6 @@ export function actionsFor(
     watch: false,
   };
   if (!rights) return none;
-  const mine = participants.find(
-    (p) => p.thread_id === thread.id && p.person_id === meId,
-  );
-  const posted = messages.some(
-    (m) =>
-      m.thread_id === thread.id && m.author_id === meId && m.kind === "message",
-  );
-  const inIt =
-    rights.is_raiser ||
-    rights.is_assignee ||
-    mine?.role === "mentioned" ||
-    posted;
   const resolvedNow = thread.status === "resolved";
   return {
     reply: rights.can_reply,
@@ -665,7 +657,7 @@ export function actionsFor(
     // reopened -> resolved by the raiser arrives with round 2 through
     // thread_rights itself, so the button follows can_resolve.
     resolve: rights.can_resolve,
-    reopen: resolvedNow && rights.can_reopen && inIt,
+    reopen: resolvedNow && rights.can_reopen,
     notDone:
       thread.status === "done_check" && rights.can_reopen && rights.is_raiser,
     cancel: rights.can_cancel,

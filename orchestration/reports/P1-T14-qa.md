@@ -332,3 +332,228 @@ Scratch (outside the repo): probes `probe1.sql`..`probe6.sql`, `mutate.py`, and 
 `scratchpad/qa14/`.
 
 FAIL
+
+## Round 2 re-check
+
+Combined QA and security re-check (speed rules). Tester: qa-tester. The database verdict is on **f49b059**. The
+branch has since moved to **f3ea844**: c983328 (edge kinds test expects 29) and f3ea844 (the Cancel move uses the
+outline Button; contrast guard widened). Neither touches migrations, seeds or pgTAP files, so every database
+result below also holds for f3ea844. I read the f3ea844 diff. CI has not re-run on it yet. Nothing is committed.
+
+### Where the results came from
+
+- **kdb** = my own database `kdb-t14rc` (`kdb.sh up t14rc` from this worktree: 41 migrations and the seed).
+  - Probes ran as the 14 seed people (`set local role authenticated`, with the claims sub set), one rolled-back
+    transaction per probe file.
+  - Mutants were committed one at a time, tested, then restored.
+  - The final `all` ran on a fresh `up`.
+- **CI** = GitHub run 51411421818 on f49b059.
+- No local e2e (speed rules).
+
+### CI on f49b059 (run 51411421818)
+
+```
+Web (lint, format, typecheck, unit tests, build)      success
+Spec check and key guard                              success
+Database tests and e2e :: supabase test db            success
+Database tests and e2e :: End-to-end tests            failure   1 failed, 1 skipped, 77 passed
+  qa-p1t14-pages.spec.ts:233 Team Lead ... axe on /tasks/QAK-2: color-contrast 4.04 (#d32535 on #f1e0e4), target .bg-destructive/10
+Edge functions (deno check and test)                  failure   kinds.test.ts: Actual 29 / Expected 28
+```
+
+- **Edge failure.** Not this task. The spec has 29 notification kinds (alert_auto_resolved, P1-T13), but P1-T12's
+  test still expected 28. Fixed by c983328 (p1-t13 f9c8bd0).
+- **e2e failure.** A real WCAG 2.2 AA defect on a P1-T14 page (G-14), and my spec caught it: the Cancel move
+  used the destructive variant, red on a red tint. f3ea844 switches it to the outline variant. Its
+  theme-contrast guard now flags any `"destructive"` string outside `components/ui/button.tsx`. I read the
+  diff; it is correct.
+- **Owed:** a green CI run on f3ea844.
+
+### Round 1 findings: state
+
+| Finding | State | Evidence (kdb unless noted) |
+|---|---|---|
+| D1 keys | **closed** | Sent keys are replaced: `KG-1` gives KG-1442, `KG-999999999999999` gives KG-1443, and an existing key gives KG-1444 (no 23505, no oracle). Renaming a key gives 42501 for the TL, the BH and the assignee ("key, source and source_ref ... never change"). Recurring keys all match `^KG-[0-9]+$`. |
+| D2 step times on insert | **closed** | TL insert with acknowledged/started/submitted/approved_at and first_pass gives `ok:1`, all stored null, status assigned. Insert as submitted or in_progress gives 42501. A typed acknowledged_at with the move gives 42501, and so does a typed started_at with the move. The real move stamps now(). A retyped acknowledged_at gives 42501 for the assignee and the TL. |
+| D3 note events | **closed** | Refused (42501): kind `status`, `Status` and `note ` (trailing space); a note with to_value `blocked`, with to_value `''`, or with from_value `x`; a note dated -1 day, +1 year or null; a note in someone else's name; a note from HR. Allowed: plain `note` and `comment_link`. Editing an event: 0 rows. 06b is live (`pg_get_functiondef` holds `e.kind = 'status'` in both rules). Mutants M1 and M4 are killed (below). |
+| D4 whitespace reasons | **closed** | qa_p1t14_probes #54 (TODO removed) passes in `all`. `private.clean_reason` trims `[[:space:]]`. |
+| D5 recurring once-only | **closed** | Run twice: 16 then 0. After renaming every filed task and moving its due date by 20 days: 0. qa #69 passes. A new low issue in the same job is D11 below. |
+| D6 reasons cleared while blocked | **closed** | qa #10 passes (cleared on the blocked task gives 23514). |
+| D7 `aria-keyshortcuts="N"` | **closed** | `NewTaskShortcut.tsx` handles N. It skips modifier keys, repeat, IME composition, inputs, textareas, selects, contenteditable, textbox, combobox and dialog. It is rendered only for people who file tasks. Code read only. |
+| D8 hidden brand shown as "Internal" | **closed** | `brandText(brandId, name)`: "Brand hidden" when the id is set and the name is hidden. Code read; unit tests in CI are green. |
+| O1 approval without submission | **closed, with a residual** | From in_progress, a TL or BH approval or change request gives 42501 ("only after it is submitted"), by task_move or a direct update. Residual D12 below. |
+| O2 self-tasks for the Founder, HR, Talent, Finance | **closed for filing**, see D9 | Inserts by 01, 11, 12 and 13 give 42501 ("do not file tasks (docs/04 §3)"). |
+| O3 reviewer rule | accepted (coordinator), widened | worked_on_task also counts earlier assignees on tasks with no history, and deliverable_url authors (audit_log). |
+| O4 open until 04b merged | **closed** | 05c is on the tree. Inserts other than draft or assigned give 42501. Key, source and source_ref are frozen. |
+| O5 evidence link not atomic with the move | open (Low, unchanged) | `actions.ts` line 114 still writes deliverable_url before task_move. |
+| O6 header comment | closed | The header now says AFTER UPDATE. |
+| O7, O8 | unchanged observations | |
+| O9 javascript: links (= L-4) | **closed** | See the deliverable_url row of the bypass table below. |
+| Self-tasks, docs/04 §3 | decided for the Founder, HR, Talent and Finance; open for Sales (open call 2 below) | |
+| projects.value in Postgres | **closed** | See the matrix below. |
+
+### Bypass attempts (kdb)
+
+| Attempt | Result |
+|---|---|
+| Forge step times (insert, with the move, retype) | refused or nulled (see D2) |
+| Forge key, source, source_ref | key replaced; `source = 'recurring'` and any source_ref on insert give 42501 (05c) |
+| Forge template_id on insert | **allowed** (`ok:1`; spec @sys). Nothing reads it for dedupe now (Info) |
+| Forge task_events kinds and values | refused (see D3) |
+| Approve without submission | refused from in_progress. **The approver can submit it on the assignee's behalf, then approve** (D12) |
+| Recurring: run twice, rename, move the due date | 16, 0, then 0 after the rename and move |
+| Recurring cap | 70 items: 384 filed over the 8-day window (50 per occurrence, minus the 16 already filed at positions 1 and 2). Run again: 0 |
+| Recurring: squat a future occurrence's id | **works** (D11): Jai inserted a self-task with `id = md5('tasks.create_recurring:<template>:<today+3>:1')`, and the job then filed 15, not 16 (item A 7, B 8) |
+| deliverable_url | 23514 for `javascript:`, `JavaScript:`, `data:text/html,...`, `//evil.test/x`, `' https://...'`, `java\nscript:`, `https:evil.test`, and a TL insert with `javascript:`. Allowed: `https://ok.test/a` and `HTTPS://ok.test/a`. The page links only `^https?://` (`[key]/page.tsx` lines 259-270), and zod uses `protocol: /^https?$/` |
+| The Founder moving a task | task_move 42501; direct update of title or priority 0 rows; insert (self or for Jai) 42501; note event 42501. Reads 445 tasks |
+| HR, Talent, Finance reaching tasks | **They can still read, change and be assigned tasks** (D9) |
+
+projects.value. Three fixture projects: QAV-1 (Social media, internal), QAV-2 (the AM's brand, Social media) and
+QAV-3 (Tech). Columns: role, rows seen, values through projects_public, then the table-path probes.
+
+```
+role                    rows view values                                table value|select *|where value|order by value|whole row|update where value|update returning value|projects_hidden() direct QAV-1/QAV-3|audit rows|sub-select|view where value>1000
+founder                 3 QAV-1=1234600,QAV-2=9900000,QAV-3=777        42501 x10                                                                                          1234600/777   4  42501 2
+business_head           3 QAV-1=1234600,QAV-2=9900000,QAV-3=777        42501 ...                                                                                          1234600/777   0  42501 2
+digital_marketing_head  2 QAV-1=1234600,QAV-2=9900000                  42501 ...                                                                                          1234600/none  0  42501 2
+operations_head         1 QAV-3=777                                    42501 ...                                                                                          none/777      0  42501 0
+sales_head              0 -                                            42501 ...                                                                                          none/none     0  42501 0
+sales_exec, sales_ops   0 -                                            42501 ...                                                                                          none/none     0  42501 0
+account_manager         1 QAV-2=null                                   42501 ...                                                                                          none/none     0  42501 0
+team_lead               2 QAV-1=1234600,QAV-2=9900000                  42501 ...                                                                                          1234600/none  0  42501 2
+employee                1 QAV-2=null                                   42501 ...                                                                                          none/none     0  42501 0
+hr, talent, finance, portal_admin  0 -                                 42501 ...                                                                                          none/none     0  42501 0
+TL upsert ... do update ... where projects.value > 1000   42501
+TL update set value = value + 1                           42501
+TL insert ... returning *                                 42501      (returning id: ok:1)
+privs: authenticated table select f, value column f; anon value f, anon projects_public f, anon projects_hidden f
+granted columns = every column of projects but value; projects, tasks and task_events are not in a realtime publication
+```
+
+- Search (`search_records`) has no projects. `threads.record_facts` for a project returns the name, brand,
+  department, owner and link, never the value.
+- No alert rule, notification body or view reads `projects.value`: I grepped every migration.
+- Only the Founder reads project audit rows (05d: Founder, or Portal Admin on configuration tables). The Founder
+  may read value.
+- `private.projects_hidden` is not reachable through the Data API: the exposed schemas are `public` and
+  `graphql_public` (`supabase/config.jsonc`). Only the security_invoker view calls it.
+- No ORDER BY or WHERE oracle: the table refuses both, and the view's value is null for other roles.
+
+### Composition with P1-T04b (05c, 05d) and P1-T13 (alerts)
+
+- **05c guard_tasks.** It fires before work_tasks_flow. On insert it refuses non-draft/assigned, source and
+  source_ref, and nulls the system times. On update it freezes key, source, source_ref and assigned_by, refuses
+  typed step times, and stamps them on the move. work_tasks_flow then adds the reasons, F4, F6 and F7. The probes
+  above ran with both triggers, and the messages show which one refused each step.
+- **05d.** It is unchanged by this task, and project audit rows stay Founder-only.
+- **P1-T13.** 06b's two functions differ from 09's text only by `e.kind = 'status'`. I checked this with a
+  per-function diff: one changed line in each function, with the same headers, language, volatility, security
+  and search_path. No migration after 09 redefines them (grep). Grants hold: authenticated and service_role
+  cannot execute either rule. A blocked seed task assigned to HR (KG-1031) raises task_blocked with owner HR and
+  link `/tasks/KG-1031` (see D9).
+
+### New defects
+
+**D9. Medium (blocks; needs a coordinator decision). HR, Talent and Finance hold tasks the database lets them
+read and change, but the app shows them "no access".**
+
+- **Database.**
+  - HR reads 4 tasks: KG-1031 (blocked) and KG-1032 (closed), both assigned to it, and KG-1033/1034, which it
+    filed for Talent. Talent reads 2 and Finance reads 2 (KG-1035 in_progress, KG-1036 under_review).
+  - `search_records('KG-10')` returns these tasks to each of them.
+  - HR updates its own task's title (`ok:1`).
+  - A TL assigns a task to HR (`ok:1`), and the BH assigns one to Finance (`ok:1`).
+  - task_blocked for KG-1031 goes to HR with link `/tasks/KG-1031`.
+- **App.** `tasksAccess('hr' | 'talent' | 'finance')` is `"none"`: /tasks, /tasks/new and /tasks/[key] show the
+  no-access panel. Those people cannot open their own tasks, nor the alerts and search hits that point to them.
+- **Why it matters.** The round 2 claim "no task access for HR, Talent, Finance" holds only in the UI (G-04).
+  docs/04 §3 ("—") is not what Postgres does.
+- **Fix: choose one.**
+  - (a) Recommended: give these roles "own" access in the UI: My tasks only, assignee-side moves, no New task and
+    no N. That matches the database, the seed and docs/02 F8 "everyone".
+  - (b) Enforce "—" in Postgres. That means no reading tasks and never being an assignee or reviewer, and it moves
+    the seed's KG-1031 to KG-1036 (a seed change, outside this task's paths).
+- **Portal Admin.** The same holds for it, with KG-1040, accepted in round 1. Decide it the same way.
+
+**D10. Fixed at f3ea844, CI re-run owed (Medium, G-14).** The axe color-contrast failure on /tasks/QAK-2 (CI
+above).
+
+**D11. Low. An employee can stop a recurring occurrence from being filed.**
+
+- **How.** The job's once-only id is `md5('tasks.create_recurring:'||template||':'||date||':'||n)::uuid`, and a
+  signed-in caller may choose `tasks.id`. Jai reads his department's templates (`count = 1`). He filed a self-task
+  with that id for today+3, item 1, and the job then skipped it (15 filed, not 16).
+- **Fix.** Ignore a sent `id` on signed-in inserts (`new.id := gen_random_uuid()` in work_tasks_flow's INSERT
+  branch). Or make the job's check `exists (... where id = v_id and source = 'recurring')` and file under another
+  id when a non-recurring row holds it.
+
+**D12. Low (residual of L-3 / O1). An approver can create the submission they then approve.**
+
+- **How.** On t1, Jai acknowledged it and Isha (TL) started it. Isha then ran `task_move(t1, 'submitted')` (`ok:1`)
+  and `task_move(t1, 'approved', ..., 5)` (`ok:1`). The task ends approved with `first_pass = t`, and the history
+  reads "acknowledged by Jai T., submitted by Isha T., approved by Isha T.".
+- **Why F4 lets it through.** It looks only at who was assignee at each work step, not who made the move.
+- **Mitigation.** It is visible in history.
+- **Fix.** Either worked_on_task also counts the actor of an acknowledged, in_progress, blocked or submitted event,
+  or the move to submitted belongs to the assignee side only.
+
+**O10. Info. Items are deduped by position.** If a template's items are edited while occurrences are still in the
+7-day window, a new item at a position already filed is not filed for those periods. run4: "QA big 1" and "QA big
+2" were not filed where A and B already were. Acceptable, but worth a line in the template editor's help.
+
+### Builder's open calls (recommendations)
+
+1. **projects.value readers.**
+   - The Head of Sales: **yes.** docs/04 §6 lists the Head of Sales for fees, and the spec gives value to
+     `@tl/sales_head`. But `can_see_project` gives the Head of Sales no project rows today (0 of 3 above), and so
+     no values either. The same holds for Finance. Their place in the list only matters once project reach is
+     decided for them.
+   - The AM: **yes, but only the brand's AM** (`brands.account_manager_id = me` on the project's brand), as §6
+     says "the brand's AM". It should not be role-wide. The AM can already overwrite value without reading it
+     (security N-4).
+   - Record in QUESTIONS.md that §6 says "Delivery teams see service names only" for fees. The coordinator's "TL
+     and above" gives delivery leads (TL, DMH, OH) project values, which goes beyond §6 if a project value counts
+     as a fee.
+2. **Sales, Sales Ops and Head of Sales self-tasks.** Today all three insert self-tasks (`ok:1`).
+   - Recommendation: **refuse them, for consistency with decision 2.** docs/04 §3 gives Sales head S, Sales O and
+     Sales ops O, with no W. Add the three roles to F6, and keep their assignee-side moves on tasks someone files
+     for them (O).
+   - If the user prefers docs/02 F8 ("everyone"), record that instead. Then decision 2 is the outlier.
+   - docs/02 F8 also lists the Founder among those who assign, which conflicts with docs/04 §3 "R". Note that in
+     QUESTIONS.md too.
+
+### Mutants (4, kdb; files: triggers/work_tasks, triggers/qa_p1t14_probes, alerts/02_task_rules, rls/15_work)
+
+| # | Mutation | Result |
+|---|---|---|
+| M1 | 06b `rule_task_blocked` without `e.kind = 'status'` | killed: work_tasks #105, qa #67 |
+| M2 | `private.projects_hidden` without `can_see_project(p.id)` | **survived** at first: no test called the accessor for an unseen project. I added qa assertion #76 (TL on a Tech project: no row; BH: one row). Then **killed** (`have: 1 1, want: 0 1`). Not reachable through the API (above), so this was a test gap only. |
+| M3 | F7 also allows approval from `in_progress` | killed: work_tasks #90, #91 |
+| M4 | task_events_insert without the `at` window | killed: work_tasks #102, qa #42 |
+
+Every mutant was restored. After restore: `ok triggers/qa_p1t14_probes.test.sql plan=76 ok=76`.
+
+### Full suite (`kdb.sh all`, fresh up, f49b059 database = f3ea844 database plus my one assertion)
+
+```
+$ kdb.sh up t14rc <wt>      (tree f3ea844 + my qa assertion)
+kdb kdb-t14rc ready: 41 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t14
+$ kdb.sh all t14rc <wt>     (timeout 2700)
+74 files ok
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it      <- the known kdb stand-in gap
+kdb summary: files=75 tests=6026 failed_files=1
+```
+
+The total is 6026: CI's 6025 on f49b059, plus my one new assertion. Every file passes except the allowed
+stand-in gap. CI's `supabase test db` on f49b059 was green.
+
+### Files I changed
+
+- `supabase/tests/triggers/qa_p1t14_probes.test.sql`: plan 75 to 76, with one assertion (projects_hidden row
+  check, kills M2).
+- This section, and the security section in `P1-T14-security.md`.
+- Scratch (outside the repo): `scratchpad/t14rc/p1.sql`, `p2.sql`, `p3.sql`, `mut/`. kdb-t14rc removed at the end.
+
+FAIL
+

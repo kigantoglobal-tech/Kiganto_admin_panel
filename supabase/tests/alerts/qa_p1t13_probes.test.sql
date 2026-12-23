@@ -477,7 +477,7 @@ select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%
 select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''wake'')', 'M'))
           || ' ' || (select state || ' ' || count(e.*) filter (where e.actor_id is not null) from public.alerts a left join public.alert_events e on e.alert_id = a.id
                      where a.id = (select id from qa_ids where n = 'M') group by a.state),
-          'ok open 0', 'guard: waking an open alert changes nothing and logs nothing');
+          '22023: This alert is already open open 0', 'guard: waking an open alert is refused with a clear message (round 3) and logs nothing');
 select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''acknowledge'', ''  '')', 'M')),
           '22023: Say what you are doing about it (a note is required)', 'guard: "I''m on it" needs a note');
 select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''acknowledge'', ''Fixing it'')', 'M')), 'ok', 'guard: acknowledged with a note');
@@ -512,13 +512,15 @@ select pg_temp.run('task_blocked', now() + interval '24 hours');
 select is((select state::text from public.alerts where id = (select id from qa_ids where n = 'H')), 'open', 'reopen: open again when the snooze ends');
 select is((select e.note from public.alert_events e where e.alert_id = (select id from qa_ids where n = 'H') and e.kind = 'reopened'),
           'Snooze ended and it is still true.', 'reopen: the history says why');
--- Escalated: the owner may not snooze; the manager and the Founder may.
+-- Escalated: the owner may not snooze. Round 3 (security M-2): only the top or someone the ladder reached
+-- may; task_blocked's level 3 reaches the Business Head only, so the owner's manager may not. H has also
+-- used its 24 hours of snooze in this episode (QA D1), so even the Founder gets the cap.
 select pg_temp.run('task_blocked', now() + interval '72 hours');
 select is((select escalation_level from public.alerts where id = (select id from qa_ids where n = 'H')), 3, 'H escalated to level 3');
 select is(pg_temp.try(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''snooze'', null, now() + interval ''1 hour'')', 'H')), '42501',
           'N10: once escalated, the owner cannot snooze');
-select is(pg_temp.try(pg_temp.p(9), pg_temp.q('select * from public.alert_act(%L, ''snooze'', null, now() + interval ''1 hour'')', 'H')), '1',
-          'N10: the owner''s manager can');
+select is(pg_temp.try(pg_temp.p(9), pg_temp.q('select * from public.alert_act(%L, ''snooze'', null, now() + interval ''1 hour'')', 'H')), '42501',
+          'N10 / M-2: the owner''s manager, whom level 3 did not reach, cannot either');
 select is(pg_temp.try(pg_temp.p(1), pg_temp.q('select * from public.alert_act(%L, ''snooze'', null, now() + interval ''25 hours'')', 'H')), '22023',
           'N10: the cap holds for the Founder too');
 -- manual_resolve.
@@ -604,7 +606,7 @@ select is(pg_temp.ov(14, 'string_agg(code || '' '' || editable_columns::text, ''
 select is(pg_temp.ov(10, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where editable_columns <> ''{}'')'), '45 0 0',
           'overview: an employee reads the rules and may change none');
 select is(pg_temp.ov(1, 'escalation_in_force::text || '' '' || run_bucket from (select * from public.alert_rules_overview()) o where code = ''task_overdue'' --'),
-          '[{"to": ["manager"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}] 15m',
+          '[{"to": ["team_lead"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}] 15m',
           'overview: the default ladder in force, with the parameters applied');
 select is(pg_temp.see('c0ffee00-0000-4000-8000-000000000000'::uuid, 'select count(*) from public.alert_rules_overview()'), '0',
           'overview: a signed-in caller who is no person gets nothing');

@@ -2244,6 +2244,7 @@ One row per alert episode. Raised by rules, never by people; clears itself when 
 | `brand_id` | uuid | → `brands` | System (computed or set automatically) | For visibility |
 | `department_id` | uuid | → `departments` | System (computed or set automatically) | For visibility |
 | `owner_id` | uuid | required, → `people` | System (computed or set automatically) | First responsible person |
+| `rule_owner_id` | uuid | → `people` | System (computed or set automatically) | The owner the rule names; escalation targets follow it even after a hand-over |
 | `severity` | enum severity | required | System (computed or set automatically) | Current severity |
 | `title` | text | required | System (computed or set automatically) | e.g. Urban Threads |
 | `detail` | text | required | System (computed or set automatically) | e.g. Over daily cap: 1.09L spent of 1L |
@@ -2252,10 +2253,11 @@ One row per alert episode. Raised by rules, never by people; clears itself when 
 | `state` | enum alert_state | required, default `'open'` | System (computed or set automatically), Employee | Lifecycle |
 | `first_seen_at` | timestamptz | required, default `now()` | System (computed or set automatically) | Raised |
 | `last_seen_at` | timestamptz | required, default `now()` | System (computed or set automatically) | Still true at |
-| `acknowledged_by` | uuid | → `people` | Employee | I'm on it |
+| `acknowledged_by` | uuid | → `people` | System (computed or set automatically) | I'm on it (set by the database from the caller) |
 | `acknowledged_at` | timestamptz |  | System (computed or set automatically) | When |
 | `ack_note` | text |  | Employee | What they are doing |
 | `snoozed_until` | timestamptz |  | Employee | Snooze (high and critical: max 24 hours) |
+| `snooze_seconds` | int | required, default `0` | System (computed or set automatically) | Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise) |
 | `escalation_level` | int | default `0` | System (computed or set automatically) | 0 owner, 1 manager, 2 head, 3 Business Head and Founder |
 | `escalated_at` | timestamptz |  | System (computed or set automatically) | Last escalation |
 | `resolved_at` | timestamptz |  | System (computed or set automatically) | Cleared |

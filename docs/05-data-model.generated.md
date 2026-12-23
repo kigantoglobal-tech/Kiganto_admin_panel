@@ -2219,7 +2219,7 @@ Browser push endpoints (PWA).
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `person_id` | uuid | required, → `people` | System (computed or set automatically) | Person |
-| `endpoint` | text | required, unique | System (computed or set automatically) | Push endpoint |
+| `endpoint` | text | required, unique | System (computed or set automatically) | Push endpoint: https on a push service host in PUSH_HOSTS (checked by the database) |
 | `p256dh` | text | required | System (computed or set automatically) | Key |
 | `auth` | text | required | System (computed or set automatically) | Key |
 | `user_agent` | text |  | System (computed or set automatically) | Device |

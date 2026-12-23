@@ -24656,7 +24656,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Push endpoint",
+     "desc": "Push endpoint: https on a push service host in PUSH_HOSTS (checked by the database)",
      "imp": false,
      "pii": false
     },

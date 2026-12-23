@@ -3,6 +3,7 @@
 import { Search } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { NotificationBell } from "@/components/notifications/NotificationBell";
 import { RemarksButton } from "@/components/threads/RemarksList";
 import { activeHref, flattenNav, type NavEntry } from "@/lib/nav";
 import { ShortcutHint } from "./CommandPalette";
@@ -60,6 +61,7 @@ export function TopBar({
         <ShortcutHint className="hidden sm:inline" />
       </button>
       {remarks ? <RemarksButton /> : null}
+      {remarks ? <NotificationBell /> : null}
       <ThemeToggle className="hidden md:inline-flex" />
       <div className="hidden text-right lg:block">
         <p className="max-w-48 truncate text-sm leading-tight font-medium">

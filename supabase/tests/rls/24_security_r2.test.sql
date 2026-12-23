@@ -16,6 +16,9 @@
 -- department they lead; D-6 the Portal Admin edits the integration alert rules (enabled, params).
 -- Users: the 14 seeded people (harness below), plus tl2, a fictional second Team Lead who leads
 -- performance ads (a0000000-...-015), for the delegation cases.
+-- Round 3 (QA round 2, D-9): the setup adds one fictional row to every mapped table the seed leaves
+-- empty, so the content parity (#47 to #50) covers all 53 record types and 'person'. The six round 2
+-- rules QA found untested (D-8) are in 26_security_r3.
 begin;
 select plan(114);
 
@@ -282,6 +285,110 @@ insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_o
   ('24f00000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000010', '2026-H2', 'a0000000-0000-4000-8000-000000000009', '2026-12-31', 2.0, 'PR-R2-E2', 'submitted'),
   ('24f00000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000011', '2027-H1', 'a0000000-0000-4000-8000-000000000002', '2027-06-30', 2.0, 'PR-R2-H1', 'draft');
 
+-- Round 3 (QA round 2, D-9): one row in each of the 39 mapped tables that the seed and the fixtures above
+-- leave empty, so that the row-by-row parity below (#47 to #50) and the hidden-column checks (#29, #30)
+-- see every record type; and a people_private row (no column filled) for every person, so that the
+-- parity covers 'person' too. None of these rows gives anyone reach (no contract service, brand member,
+-- grant, project member, delegation or task), so no count or matrix elsewhere in this file changes.
+-- Rows that hold a content branch to its rule (QA's surviving mutants N09, N10, N12, N14):
+--   d9..13 a proposal on OPP-0006, whose values the Sales executive and Sales Ops do not read;
+--   d9..23 a creator, whose contacts the Head of Sales, the AM, the TL and the Employee do not read;
+--   d9..06 a contract on placeholder-fitness (b5), whose fees the AM does not read (b5's AM column names
+--          the Head of Sales);
+--   d9..14 an invoice on demo-foods (b1), whose brand Sales Ops, the TL and the Employee read but whose
+--          fees they do not.
+insert into public.sectors (id, code, name) values ('d9000000-0000-4000-8000-000000000100', 'r3_food', 'R3 food (fictional)');
+insert into public.projects (id, code, brand_id, unit_id, department_id, name, kind, owner_id)
+select 'd9000000-0000-4000-8000-000000000001', 'R3-TECH', null, d.unit_id, d.id, 'R3 internal tool', 'internal',
+       'a0000000-0000-4000-8000-000000000002'
+from public.departments d where d.code = 'tech';
+insert into public.milestones (id, project_id, name, due_on) values
+  ('d9000000-0000-4000-8000-000000000002', 'd9000000-0000-4000-8000-000000000001', 'R3 milestone', '2027-01-15');
+insert into public.blockers (id, task_id, brand_id, raised_by, owner_id, impact) values
+  ('d9000000-0000-4000-8000-000000000003', 'd0000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001',
+   'a0000000-0000-4000-8000-000000000010', 'a0000000-0000-4000-8000-000000000009', 'R3 impact');
+insert into public.department_summaries (id, department_id, week_start)
+select 'd9000000-0000-4000-8000-000000000004', id, '2026-12-14' from public.departments where code = 'social_media';
+insert into public.client_issues (id, brand_id, raised_on, summary) values
+  ('d9000000-0000-4000-8000-000000000005', 'b0000000-0000-4000-8000-000000000001', '2026-12-18 11:00+05:30', 'R3 client issue');
+insert into public.contracts (id, brand_id, pricing_model, start_on, monthly_fee) values
+  ('d9000000-0000-4000-8000-000000000006', 'b0000000-0000-4000-8000-000000000005', 'retainer', '2026-12-01', 10000000);
+insert into public.sows (id, brand_id) values ('d9000000-0000-4000-8000-000000000007', 'b0000000-0000-4000-8000-000000000001');
+insert into public.sow_items (id, sow_id, service_id, deliverable)
+select 'd9000000-0000-4000-8000-000000000008', 'd9000000-0000-4000-8000-000000000007', s.id, 'R3 posts'
+from public.services s where s.code = 'social_media';
+insert into public.monthly_deliverables (id, brand_id, sow_item_id, month) values
+  ('d9000000-0000-4000-8000-000000000009', 'b0000000-0000-4000-8000-000000000001', 'd9000000-0000-4000-8000-000000000008', '2026-12-01');
+insert into public.onboarding_items (id, brand_id, item_code, label) values
+  ('d9000000-0000-4000-8000-000000000010', 'b0000000-0000-4000-8000-000000000001', 'r3_item', 'R3 item');
+insert into public.calls (id, kind, scheduled_at, opportunity_id, owner_id) values
+  ('d9000000-0000-4000-8000-000000000011', 'c1', '2027-01-06 11:00+05:30', 'c0000000-0000-4000-8000-000000000003',
+   'a0000000-0000-4000-8000-000000000006');
+insert into public.growth_plans (id, opportunity_id, prepared_by) values
+  ('d9000000-0000-4000-8000-000000000012', 'c0000000-0000-4000-8000-000000000005', 'a0000000-0000-4000-8000-000000000008');
+insert into public.proposals (id, opportunity_id, prepared_by, value, monthly_value) values
+  ('d9000000-0000-4000-8000-000000000013', 'c0000000-0000-4000-8000-000000000006', 'a0000000-0000-4000-8000-000000000008',
+   50000000, 10000000);
+insert into public.invoices (id, brand_id, kind, amount) values
+  ('d9000000-0000-4000-8000-000000000014', 'b0000000-0000-4000-8000-000000000001', 'tax_invoice', 10000000);
+insert into public.payments (id, invoice_id, amount, received_on) values
+  ('d9000000-0000-4000-8000-000000000015', 'd9000000-0000-4000-8000-000000000014', 10000000, '2026-12-20');
+insert into public.ad_accounts (id, brand_id, platform, external_id, name) values
+  ('d9000000-0000-4000-8000-000000000016', 'b0000000-0000-4000-8000-000000000004', 'meta', 'act_r3', 'R3 motors ads');
+insert into public.ad_campaigns (id, ad_account_id, external_id) values
+  ('d9000000-0000-4000-8000-000000000017', 'd9000000-0000-4000-8000-000000000016', 'r3_campaign');
+insert into public.ad_creatives (id, ad_account_id, external_ad_id) values
+  ('d9000000-0000-4000-8000-000000000018', 'd9000000-0000-4000-8000-000000000016', 'r3_ad');
+insert into public.social_accounts (id, brand_id, platform, handle) values
+  ('d9000000-0000-4000-8000-000000000019', 'b0000000-0000-4000-8000-000000000001', 'instagram', '@r3_demo_foods');
+insert into public.content_items (id, brand_id, social_account_id, format, title, planned_publish_at, owner_id) values
+  ('d9000000-0000-4000-8000-000000000020', 'b0000000-0000-4000-8000-000000000001', 'd9000000-0000-4000-8000-000000000019',
+   'post', 'R3 post', '2027-01-07 11:00+05:30', 'a0000000-0000-4000-8000-000000000010');
+insert into public.seo_sites (id, brand_id, domain) values
+  ('d9000000-0000-4000-8000-000000000021', 'b0000000-0000-4000-8000-000000000001', 'r3-demo-foods.test');
+insert into public.seo_issues (id, site_id, title) values
+  ('d9000000-0000-4000-8000-000000000022', 'd9000000-0000-4000-8000-000000000021', 'R3 issue');
+insert into public.creators (id, name, handle, platform, sector_id, contact_email, contact_phone) values
+  ('d9000000-0000-4000-8000-000000000023', 'R3 Creator', '@r3_creator', 'instagram', 'd9000000-0000-4000-8000-000000000100',
+   'r3.creator@kigantoglobal.test', '+91-00000-26023');
+insert into public.influencer_campaigns (id, brand_id, name, budget) values
+  ('d9000000-0000-4000-8000-000000000024', 'b0000000-0000-4000-8000-000000000001', 'R3 campaign', 5000000);
+insert into public.campaign_creators (id, campaign_id, creator_id, fee) values
+  ('d9000000-0000-4000-8000-000000000025', 'd9000000-0000-4000-8000-000000000024', 'd9000000-0000-4000-8000-000000000023', 1000000);
+insert into public.studio_items (id, brand_id, type, title, owner_id, due_on) values
+  ('d9000000-0000-4000-8000-000000000026', 'b0000000-0000-4000-8000-000000000001', 'photo', 'R3 flat-lays',
+   'a0000000-0000-4000-8000-000000000009', '2027-01-08');
+insert into public.defects (id, project_id, title, severity, reported_on) values
+  ('d9000000-0000-4000-8000-000000000027', 'd9000000-0000-4000-8000-000000000001', 'R3 defect', 'high', '2026-12-19');
+insert into public.releases (id, project_id, version, released_at) values
+  ('d9000000-0000-4000-8000-000000000028', 'd9000000-0000-4000-8000-000000000001', '1.0.0', '2026-12-19 11:00+05:30');
+insert into public.incidents (id, project_id, severity, started_at) values
+  ('d9000000-0000-4000-8000-000000000029', 'd9000000-0000-4000-8000-000000000001', 'medium', '2026-12-19 11:00+05:30');
+insert into public.evaluations (id, project_id, metric, value) values
+  ('d9000000-0000-4000-8000-000000000030', 'd9000000-0000-4000-8000-000000000001', 'accuracy', 0.9);
+insert into public.competitors (id, brand_id, name) values
+  ('d9000000-0000-4000-8000-000000000031', 'b0000000-0000-4000-8000-000000000001', 'R3 rival snacks');
+insert into public.recommendations (id, brand_id, text) values
+  ('d9000000-0000-4000-8000-000000000032', 'b0000000-0000-4000-8000-000000000001', 'R3 recommendation');
+insert into public.budget_plans (id, brand_id, month, total, splits) values
+  ('d9000000-0000-4000-8000-000000000033', 'b0000000-0000-4000-8000-000000000001', '2026-12-01', 10000000, '{"meta": 60, "google": 40}');
+insert into public.client_reports (id, brand_id, kind, period_start, period_end, due_at) values
+  ('d9000000-0000-4000-8000-000000000034', 'b0000000-0000-4000-8000-000000000001', 'monthly', '2026-11-01', '2026-11-30',
+   '2026-12-05 18:30+05:30');
+insert into public.decisions (id, title, owner_id, decider_id, required_by) values
+  ('d9000000-0000-4000-8000-000000000035', 'R3 decision', 'a0000000-0000-4000-8000-000000000009',
+   'a0000000-0000-4000-8000-000000000002', '2027-01-10');
+insert into public.setup_requests (id, person_id, kind, scope_id, approver_id) values
+  ('d9000000-0000-4000-8000-000000000036', 'a0000000-0000-4000-8000-000000000006', 'brand_member',
+   'b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000008');
+insert into public.integration_connections (id, provider, account_ref, secret_ref) values
+  ('d9000000-0000-4000-8000-000000000037', 'meta', 'r3-business', 'vault:r3-placeholder');
+insert into public.sync_runs (id, provider, job) values ('d9000000-0000-4000-8000-000000000038', 'meta', 'r3_sync');
+insert into public.imports (id, sheet, file_name, created_by) values
+  ('d9000000-0000-4000-8000-000000000039', 'people', 'r3_people.csv', 'a0000000-0000-4000-8000-000000000011');
+insert into public.people_private (person_id)
+select p.id from public.people p where not exists (select 1 from public.people_private pp where pp.person_id = p.id);
+
 -- =====================================================================================================
 -- H-1: manager_id. A caller who is not the Founder or the Business Head (in practice HR, the only other
 -- writer of people) changes a manager only for a person in a base role (employee, sales_exec, talent),
@@ -466,7 +573,9 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 -- users, the definer answer must equal what the table's own RLS gives that user (the row), and, for a
 -- table with hidden columns, its accessor (the content). Pass 1 records the RLS answers as each user
 -- (keep_as); pass 2 asks can_read_record_content as postgres with the claims switched; pass 3 asks
--- public.can_see_record as each user.
+-- public.can_see_record as each user. Round 3 (QA round 2, D-9): 'person' is mapped too, to the people
+-- directory row and people_private's content readers (the coordinator's H-2 decision: records about a
+-- person follow people_private, whose columns HR alone reads; private.people_private_hidden).
 create temp table rmap (t text, tbl text) on commit drop;
 insert into rmap values
   ('task', 'tasks'), ('project', 'projects'), ('milestone', 'milestones'), ('blocker', 'blockers'),
@@ -485,7 +594,7 @@ insert into rmap values
   ('candidate', 'candidates'), ('leave_request', 'leave_requests'), ('hr_request', 'hr_requests'),
   ('joiner_setup', 'joiner_setups'), ('setup_request', 'setup_requests'), ('work_sheet', 'work_sheets'),
   ('access_request', 'access_requests'), ('integration_connection', 'integration_connections'),
-  ('sync_run', 'sync_runs'), ('import', 'imports');
+  ('sync_run', 'sync_runs'), ('import', 'imports'), ('person', 'people');
 create temp table recs (t text, tbl text, id uuid) on commit drop;
 do $$
 declare m record;
@@ -498,6 +607,7 @@ create temp table expect (u uuid, t text, id uuid, want boolean) on commit drop;
 grant select on pg_temp.recs to authenticated;
 grant select, insert on pg_temp.expect to authenticated;
 -- Row under the caller's RLS; content through the table's accessor, if it has one (both as the caller).
+-- A person's content is people_private's (its accessor is keyed by person_id).
 create function pg_temp.row_visible(tbl text, r uuid) returns boolean language plpgsql as $$
 declare v boolean;
 begin
@@ -507,20 +617,21 @@ end $$;
 create function pg_temp.content_visible(tbl text, r uuid) returns boolean language plpgsql as $$
 declare v boolean := true;
 begin
-  if to_regprocedure(format('private.%I(uuid)', tbl || '_hidden')) is not null then
+  if tbl = 'people' then
+    execute 'select exists (select 1 from private.people_private_hidden($1))' into v using r;
+  elsif to_regprocedure(format('private.%I(uuid)', tbl || '_hidden')) is not null then
     execute format('select exists (select 1 from private.%I($1))', tbl || '_hidden') into v using r;
   end if;
   return v;
 end $$;
--- Coverage, counted from the real data (round 2 finisher; the earlier hand estimate was 28 with rows and
--- 25 empty): the seed fills only 3 of the 53 mapped tables (brands, opportunities, tasks), and this file's
--- fixtures above fill 11 more (daily_updates, hr_requests, joiner_setups, work_sheets, requisitions,
--- candidates, access_requests, leave_requests, handoffs, meetings, performance_reviews). The other 39 have
--- no row here: for them only 03_policy_shape_t04 holds the branch (every helper of the table's select
--- policy appears in the content check), not this row-by-row parity.
-select is((select count(*)::int from pg_temp.rmap r
-           where not exists (select 1 from pg_temp.recs c where c.t = r.t)), 39,
-  'parity coverage: 14 of the 53 mapped tables hold rows (3 seeded, 11 from this file''s fixtures); the other 39 are empty here');
+-- Coverage, counted from the real data. Round 2 had 39 of the 53 mapped tables empty here (the seed
+-- fills brands, opportunities and tasks; the fixtures above 11 more), so the parity held only 14 types
+-- (QA round 2, D-9). Round 3 adds the D-9 rows above: every mapped type, and 'person', now has records,
+-- and the list of empty types must stay empty.
+select is(array(select r.t from pg_temp.rmap r
+                where not exists (select 1 from pg_temp.recs c where c.t = r.t) order by r.t),
+  '{}'::text[],
+  'parity coverage: every one of the 53 mapped types and ''person'' has records here (round 2: 39 types empty)');
 select is(array(select pg_temp.keep_as(u.id, $q$ insert into pg_temp.expect
                   select public.current_person_id(), r.t, r.id, pg_temp.row_visible(r.tbl, r.id) and pg_temp.content_visible(r.tbl, r.id)
                   from pg_temp.recs r $q$) from pg_temp.users u order by u.n),
@@ -530,10 +641,10 @@ select is(array(select e.t || ' ' || e.id || ' ' || u.who || ' rls=' || e.want
                 from pg_temp.expect e join pg_temp.users u on u.id = e.u
                 where pg_temp.content_as(e.u, e.t, e.id) is distinct from e.want
                 order by 1 limit 20),
-  '{}'::text[], 'parity pass 2: can_read_record_content (postgres, claims switched) = the table''s RLS and accessor, every record, 14 users');
+  '{}'::text[], 'parity pass 2: can_read_record_content (postgres, claims switched) = the table''s RLS and accessor, every record of the 53 types and ''person'', 14 users');
 select is(pg_temp.matrix($q$ select 1 from pg_temp.expect e
                              where e.u = public.current_person_id() and public.can_see_record(e.t, e.id) is distinct from e.want $q$),
-  pg_temp.everyone('0'), 'parity pass 3: public.can_see_record as each user = the table''s RLS and accessor, every record');
+  pg_temp.everyone('0'), 'parity pass 3: public.can_see_record as each user = the table''s RLS and accessor, every record of the 53 types and ''person''');
 
 -- =====================================================================================================
 -- M-1: a delegate never decides a request of whoever delegated approvals to them, on any request table.

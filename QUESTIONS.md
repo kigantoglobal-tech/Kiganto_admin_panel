@@ -77,7 +77,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 - approve calendar access (Q-20);
 - add DNS records for the email sender (Q-03).
 
-**Answer:**
+**Answer:** Partly answered (user, 2026-12-23): the user has created the Google OAuth clients and configured Supabase client auth themselves, so the user acts as the Workspace admin for sign-in. The super admin's name, calendar access (Q-20) and DNS records for the sender (Q-03) are still open.
 
 ### Q-03 Notification sender address and email service
 

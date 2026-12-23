@@ -132,10 +132,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
---     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
---     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
---   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
+--     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
+--     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
+--   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -271,24 +271,31 @@ select is(pg_temp.matrix($q$ update public.saved_views set person_id = 'a0000000
 -- audit_log (BUILD_PLAN P1-T04)
 -- =====================================================================================================
 -- Every row, seeded or new: the Founder all of them, the Portal Admin those of its table list, nobody
--- else any (computed as postgres, below the signed-in calls).
+-- else any (computed as postgres, below the signed-in calls). P1-T04b (P1-T09 security I-2): the rows of
+-- an attachment whose record content the Founder does not read on its own table (AT2 on a person: HR's;
+-- AT3 of an unknown record type: nobody's) are not readable in the trail either.
 select is(pg_temp.matrix('select 1 from public.audit_log'),
   pg_temp.want(format('%s 0 0 0 0 0 0 0 0 0 0 0 0 %s',
-    (select count(*) from public.audit_log),
+    (select count(*) from public.audit_log)
+      - (select count(*) from public.audit_log where table_name = 'attachments'
+         and record_id in ('23300000-0000-4000-8000-000000000002', '23300000-0000-4000-8000-000000000003')),
     (select count(*) from public.audit_log
      where table_name in ('alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'imports',
                           'integration_connections', 'role_profiles', 'sectors', 'services', 'settings')))),
   'audit_log: the Founder reads every row; the Portal Admin only its configuration tables; nobody else');
 -- This test's rows, counted from the fixtures above (at = now()):
 --   settings 2, integration_connections 1, imports 2 (Portal Admin tables: 5);
---   attachments 3, saved_views 3, people_private 2 (not the Portal Admin's).
+--   attachments 3, saved_views 3, people_private 2 (not the Portal Admin's). The Founder reads 11: not
+--   the rows of AT2 and AT3 (P1-T04b, see above).
 select is(pg_temp.matrix($q$ select 1 from public.audit_log where at = now()
                              and table_name in ('settings', 'integration_connections', 'imports', 'attachments', 'saved_views', 'people_private') $q$),
-  pg_temp.want('13 0 0 0 0 0 0 0 0 0 0 0 0 5'), 'audit_log: this test''s fixture rows (13), of which the Portal Admin reads 5');
+  pg_temp.want('11 0 0 0 0 0 0 0 0 0 0 0 0 5'), 'audit_log: this test''s fixture rows (13), of which the Founder reads 11 and the Portal Admin 5');
 select is(pg_temp.matrix($q$ select 1 from public.audit_log where table_name in ('attachments', 'saved_views') $q$),
   pg_temp.want(format('%s 0 0 0 0 0 0 0 0 0 0 0 0 0',
-    (select count(*) from public.audit_log where table_name in ('attachments', 'saved_views')))),
-  'audit_log: the Portal Admin never reads attachments or saved_views rows');
+    (select count(*) from public.audit_log where table_name in ('attachments', 'saved_views'))
+      - (select count(*) from public.audit_log where table_name = 'attachments'
+         and record_id in ('23300000-0000-4000-8000-000000000002', '23300000-0000-4000-8000-000000000003')))),
+  'audit_log: the Portal Admin never reads attachments or saved_views rows (the Founder: all but AT2''s and AT3''s)');
 select is(pg_temp.matrix($q$ select 1 from public.audit_log where action = 'sign_in' and at = now() $q$),
   pg_temp.want('1 0 0 0 0 0 0 0 0 0 0 0 0 0'), 'audit_log: events without a table go to the Founder only (not even the person who signed in)');
 select is(pg_temp.matrix($q$ insert into public.audit_log (action) values ('sign_in') $q$),

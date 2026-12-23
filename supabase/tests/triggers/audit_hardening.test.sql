@@ -86,9 +86,11 @@ select is((select count(*)::int from pg_trigger where tgname = 't05b_planted'), 
 -- 2. audit_log: events carry no images; the triggers still log every action
 -- =====================================================================================================
 set local role service_role;
+-- P1-T04b (P1-T05b security L2): service_role inserts only actor_id, actor_role, action, table_name,
+-- record_id and ip, so an image is now refused by the column privilege before the trigger runs.
 select throws_ok($$ insert into public.audit_log (action, table_name, before) values ('export', 'brands', '{"name": "x"}') $$,
-  '42501', 'audit_log: an event (export) carries no before or after image',
-  'service_role: an export event with a before image is refused');
+  '42501', 'permission denied for table audit_log',
+  'service_role: an export event with a before image is refused (no INSERT privilege on before since P1-T04b)');
 select throws_ok($$ insert into public.audit_log (action, after) values ('sign_in', '{"role": "founder"}') $$,
   '42501', null, 'service_role: a sign_in event with an after image is refused');
 select throws_ok($$ insert into public.audit_log (action, table_name, record_id, before, after)
@@ -103,7 +105,7 @@ select lives_ok($$ insert into public.audit_log (action) values ('sign_in') $$,
 select lives_ok($$ insert into public.audit_log (action, table_name, record_id)
                    values ('impersonate_view', 'people', 'a0000000-0000-4000-8000-000000000008') $$,
   'service_role: an impersonate_view event without images still goes in');
-select throws_ok($$ insert into public.audit_log (action, table_name, before, after) values ('update', 'brands', '{}', '{}') $$,
+select throws_ok($$ insert into public.audit_log (action, table_name) values ('update', 'brands') $$,
   '42501', 'audit_log: a direct insert may only record sign_in, export or impersonate_view, not update',
   'service_role: a change-history row is still refused, with P1-T05''s message');
 reset role;
@@ -310,9 +312,11 @@ select pg_temp.set('request.jwt.claims', '');
 create policy t05b_people on public.people for all to authenticated using (true) with check (true);
 select pg_temp.sign_in(pg_temp.hr());
 set local role authenticated;
-insert into public.people (id, work_email, full_name, role, unit_id, employment_status, created_by, created_at, updated_by, updated_at)
+-- (P1-T04b: an active person below the top always has a manager; the Business Head here.)
+insert into public.people (id, work_email, full_name, role, unit_id, employment_status, manager_id, created_by, created_at, updated_by, updated_at)
   values ('c5b00000-0000-4000-8000-000000000001', 't05b.person@kigantoglobal.test', 'T05b Person', 'employee',
           (select unit_id from public.people where id = 'a0000000-0000-4000-8000-000000000011'), 'active',
+          'a0000000-0000-4000-8000-000000000002',
           pg_temp.founder(), pg_temp.t_forged(), pg_temp.founder(), pg_temp.t_forged());
 reset role;
 select is((select pg_temp.plabel(created_by) || ' ' || pg_temp.tlabel(created_at) || ' / ' || pg_temp.plabel(updated_by) || ' ' || pg_temp.tlabel(updated_at)

@@ -18,6 +18,7 @@ export const metadata: Metadata = {
   title: "Kiganto OS",
   description: "Internal admin panel of Kiganto Global",
   robots: { index: false, follow: false },
+  manifest: "/manifest.webmanifest",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

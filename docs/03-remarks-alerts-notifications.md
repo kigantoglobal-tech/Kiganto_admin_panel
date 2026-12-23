@@ -402,7 +402,7 @@ The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.gener
 
 - **In-app is the record.** The other channels are copies and can fail without losing the notification.
 - **Failed sends** retry 3 times with backoff, then get a `sync_runs` row with the error and show on the Admin page.
-- **Push subscriptions** that return 404 or 410 are deleted.
+- **Push subscriptions** that return 404 or 410 are marked expired (`push_subscriptions.expired_at`) and never used again. They are not deleted (G-17).
 
 ---
 

@@ -1,0 +1,17 @@
+{
+  "name": "Kiganto OS",
+  "short_name": "Kiganto OS",
+  "description": "Internal admin panel of Kiganto Global",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "icons": [
+    {
+      "src": "/favicon.ico",
+      "sizes": "any",
+      "type": "image/x-icon"
+    }
+  ]
+}

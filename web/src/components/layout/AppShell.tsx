@@ -1,6 +1,8 @@
 "use client";
 
+import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { NotificationsProvider } from "@/components/notifications/NotificationsProvider";
 import {
   PopoverProvider,
   type Viewer,
@@ -40,6 +42,8 @@ export function AppShell({
   children: ReactNode;
 }) {
   const [paletteOpen, setPaletteOpen] = useState(false);
+  // The Inbox is a messenger over the whole content area (docs/03 §4): no page padding.
+  const fullBleed = usePathname() === "/inbox";
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -70,7 +74,11 @@ export function AppShell({
         <main
           id="main"
           tabIndex={-1}
-          className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 outline-none md:px-6 md:pb-10"
+          className={
+            fullBleed
+              ? "flex min-h-0 w-full flex-1 flex-col pb-16 outline-none md:pb-0"
+              : "mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-24 outline-none md:px-6 md:pb-10"
+          }
         >
           {children}
         </main>
@@ -84,7 +92,9 @@ export function AppShell({
     </div>
   );
   return viewer ? (
-    <PopoverProvider viewer={viewer}>{frame}</PopoverProvider>
+    <PopoverProvider viewer={viewer}>
+      <NotificationsProvider>{frame}</NotificationsProvider>
+    </PopoverProvider>
   ) : (
     frame
   );

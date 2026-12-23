@@ -1,0 +1,161 @@
+# P1-T12 security review (dispatch, digest, cron, email, push, WhatsApp mock)
+
+Reviewer: security-reviewer. Worktree `admin_panel-p1-t12`, branch p1-t12, head a8cfbd0. I made no commits and changed no code; this file is the only one I wrote.
+
+Scope: `git diff 734940a 9bcc73b` (round 1) plus 537eeb7 (round 1b). That covers `supabase/functions/{_shared,dispatch,digest}`, `supabase/migrations/20261223130000_14_cron.sql`, `supabase/config.jsonc` (verify_jwt), `supabase/tests/delivery/*` and the CI steps. I also read: AGENT_RULES.md, `.claude/agents/security-reviewer.md`, CLAUDE.md, `P1-T12-build.md` (including Round 1b), docs/03 §6 and docs/08 (Email and WhatsApp), and `threads.notify` and `threads.record_facts` in 07_threads, which produce the titles and links.
+
+## Result
+
+No High findings. There is 1 Medium, 5 Low and several Info items.
+
+## How I probed
+
+I used the shared DB under the lock, from 12:11:36Z to 12:14:32Z:
+- `supabase db reset` from this worktree (head a8cfbd0), exit 0, "Finished supabase db reset on branch p1-t12";
+- then one probe script, run as postgres with `set local role` per probe. Every write was rolled back.
+
+After the run there were 0 `kiganto-*` jobs, 0 `kiganto_*` Vault secrets and 0 pg_net queue rows. The probe file was removed from the container and the lock was released. I used no scratch container. I ran no Deno and no live calls.
+
+Key probe output (real):
+
+```
+P1  public.dispatch_claim / dispatch_report / digest_claim: anon=false authenticated=false service_role=true
+    delivery.* (19 functions): anon=false authenticated=false service_role=false
+    private.call_edge_function: proacl {postgres=X/postgres}
+    private.schedule_kiganto_jobs: proacl {postgres=X/postgres,service_role=X/postgres}
+P2  schema usage: delivery none; vault service_role only; cron none; net anon/authenticated/service_role = t
+P3  vault.decrypted_secrets select: anon=false authenticated=false service_role=true
+    net.http_request_queue select:  anon=true authenticated=true service_role=true
+P4  notifications: table UPDATE for authenticated = f; updatable cols = seen_at,read_at,done_at,snoozed_until
+    (table INSERT = t, but the policy notifications_insert is WITH CHECK (false), so RLS refuses it; this predates the task)
+P5  push_subscriptions.expired_at updatable by authenticated (own rows) = t
+P7  as authenticated: dispatch_claim, dispatch_report, digest_claim, schedule_kiganto_jobs,
+    call_edge_function, delivery.claim -> all refused 42501
+P8  as service_role: schedule_kiganto_jobs() -> refused 55000; after set_config('app.environment','staging',true)
+    -> "scheduled 4 jobs"; commands: select private.call_edge_function('dispatch'|'digest'),
+    select threads.auto_resolve(), select count(*) from public.revoke_exited_sessions() (no secret, no URL); rolled back
+P9  with fixture Vault secrets: call_edge_function queues POST https://example.invalid/functions/v1/dispatch,
+    headers contain x-cron-secret, timeout 60000; "authenticated CAN read net.http_request_queue";
+    "authenticated cannot read vault.decrypted_secrets"; service_role can read both; rolled back
+P10 every new security definer function has a search_path ending in pg_temp (0 rows missing)
+P11 owner of all new functions: postgres
+```
+
+I also checked how URLs resolve, under Node:
+
+```
+"/\t/evil.example" -> new URL(p, origin) = https://evil.example/   | deepLink (origin + p) = https://os.kigantoglobal.test//evil.example
+```
+
+## Findings
+
+### Medium
+
+**M-1. Users can make the system send a large volume of email and push to other people.** Nothing in dispatch, or in the notify paths it amplifies, caps volume per recipient or per actor.
+
+Any signed-in user who can see a record can:
+- **Mention many people in one message.** Each mention creates a `remark_mention` (high, `if_unread`), which is emailed after 30 clock minutes.
+- **Raise escalations again and again.** Each one creates a `remark_escalation`, which is critical:
+  - email at once;
+  - push that ignores quiet hours;
+  - WhatsApp once P3 turns it on.
+
+  No `group_key` is set, so each escalation is a separate notification.
+
+The consequences:
+- With Gmail (Q-03 option B), the mailbox allows about 2,000 messages a day. A few such messages could use up the quota, and then every email fails for the rest of the day, critical ones included (`http_403_rate` or 429, retried, then `failed`).
+- Escalations can be used to push people at night.
+
+The rows are audited (actor_id), so this is an insider defence gap, not an external exploit.
+
+Fix: in `delivery.plan`, cap outward sends per recipient per hour, for example 20 emails. Beyond the cap, mark the channel `rate_limited` or fold it into the digest. Also give escalations a per-thread `group_key`, and add a per-message mention cap in threads (a P1-T09 follow-up).
+
+### Low
+
+**L-1. The cron secret passes through `net.http_request_queue`, which anon and authenticated can SELECT** (P2, P3, P9).
+- pg_net stores the `x-cron-secret` header in the queue row until its worker sends the request, usually under a second.
+- The grants are Supabase's pg_net defaults.
+- The `net` schema is not exposed through PostgREST (`api.schemas` is public and graphql_public), so no API path reaches it today.
+- `vault.decrypted_secrets` itself is correctly closed to anon and authenticated.
+
+Fix: in a migration, `revoke select on net.http_request_queue, net._http_response from anon, authenticated;` (or revoke usage on schema net), and pin it in `rls/01_grants`.
+
+**L-2. The 55000 refusal in `private.schedule_kiganto_jobs()` is a safety guard, not a security boundary** (P8).
+- Anyone who may execute the function can run `set_config('app.environment','staging',true)` first and schedule the jobs.
+- Only postgres and service_role can execute it, and `private` is not exposed through the API, so the impact is nil today.
+
+Fix: drop the `grant execute ... to service_role`, so only postgres can run it. Describe the environment check as a guard in the comment.
+
+**L-3. The send-time recheck only tests `auth_hooks.person_has_access`, that is, exited or `exit_on` passed.**
+- The build report says "exited or locked-out", but an auth-banned person who has not exited still gets push and email.
+- Record visibility is not rechecked at send time. For push and email titles this costs nothing new: the recipient keeps the in-app row, and notify checked `person_sees`.
+- `delivery.digest_items` is different. It lists the `record_label` of every open thread assigned to the person, every day, with no visibility check. On restricted record types (`person`, `leave_requests`, `hr_requests`, `performance_reviews`), being a participant does not widen visibility (docs/03 §2). So a person who has lost access to such a record keeps receiving its label in the digest.
+
+Fix: treat `auth.users.banned_until > now()` as `no_access` in `delivery.plan` and `digest_claim`. In `digest_items`, filter thread rows with `threads.person_sees(p_person, t.record_type, t.record_id, t.page_key)`.
+
+**L-4. The push URL guard `safePath` lets control characters through.**
+- `"/\t/evil.example"` passes `safePath`, but resolves to `https://evil.example/` once a service worker does `new URL(url, origin)` (node check above).
+- The email `deepLink` is safe: it prepends the APP_URL origin, so the host stays.
+- Today every `link_path` starts with a fixed system prefix (`/brands/`, `/tasks/`, `/sales/`, page links), so this cannot be exploited now. It would matter if a path ever became free text, such as alert `link_path` from a later rule.
+
+Fix: reject `/[\u0000- \\]/` and a leading `//` in `safePath` and `deepLink`. The future service worker should also check `url.origin === self.location.origin`.
+
+**L-5. `private.call_edge_function` accepts an `http://` functions URL.** A misconfigured Vault value would send the cron secret in clear text.
+
+Fix: require `^https://`, allowing http only for a local host such as `kong` or `127.0.0.1` if tests need it.
+
+### Info (checked, no action needed)
+
+- **verify_jwt = false and the cron check (`_shared/auth.ts`).**
+  - The request is refused unless it is a POST (405) carrying the header (401).
+  - An unset secret, or one under 32 characters, refuses every caller (fails closed).
+  - The compare is constant-time: SHA-256 of both values, then an XOR over 32 bytes.
+  - The secret is never logged; the logs hold counts only.
+  - The request body is never read. A caller holding the secret can only run early what SQL already considers due, and cannot change the recipient, channel, provider or content.
+  - Nit: `index.ts` returns 500 `not_configured` before the auth check when SUPABASE_URL or the service key is missing. That reveals nothing sensitive.
+- **Vault and cron.**
+  - `kiganto_functions_url` and `kiganto_cron_secret` are read inside the owner-only `call_edge_function` at run time.
+  - The `cron.job.command` values hold no secret or URL (P8, and `01_cron` checks the regex).
+  - Vault is readable only by postgres and service_role (Supabase default), not by anon or authenticated (P3, P9).
+  - The `cron` schema has no usage for API roles.
+- **Service role inside the functions.** It is used only for the three RPCs: `dispatch_claim`, `dispatch_report` and `digest_claim`.
+  - `dispatch_report` is safe against bad input. A report changes nothing unless the channel is still `sending` with the same attempt and no `*_sent_at`. `detail` is limited to `[a-z0-9_:.-]` and 60 characters.
+  - `gone` expiry is limited to the recipient's own subscriptions.
+  - The `delivery` schema has no usage for any API role (P2).
+- **Header and body injection.**
+  - Gmail: the To header must be one plain address (no display name) matching the regex. CR, LF or NUL is refused (`bad_address`). The Subject is RFC 2047 base64 words, and both bodies are base64, so no boundary can be injected. The Message-ID and boundary are built from a key sanitised to `[A-Za-z0-9._-]`. From comes from the operator's secret.
+  - Resend: the request is JSON (`to: [addr]`).
+  - The titles carry the actor name and the record label only. The `body` preview (message text) is never placed in an email or push.
+  - HTML: `escapeHtml` is applied to the greeting, the title, the digest labels and every href. Text parts go through `oneLine`.
+  - Links are always the APP_URL origin plus a path, falling back to `/inbox`.
+- **Push payload.** It is `{title, url}` only, encrypted with RFC 8291.
+  - Endpoints must be https on an allowlisted push-service host (an SSRF guard).
+  - The VAPID private key is imported non-extractable.
+  - Subscriptions are taken only from the recipient's own unexpired rows.
+  - A user can clear `expired_at` on their own subscription (P5). That is harmless: the next push 410s and expires it again.
+- **Gmail OAuth.** The refresh token and access token are kept in memory only.
+  - The token-call error code is echoed only if it matches `^[a-z_]{1,40}$` (`token_invalid_grant`).
+  - Response bodies are never logged or stored.
+  - The scope is `gmail.send` only, and the build does not ask for `gmail.readonly`.
+  - The Resend key appears only in the Authorization header.
+- **WhatsApp and LIVE_CALLS.**
+  - WhatsApp is always `createMockWhatsAppSender()`; no input reaches a live sender.
+  - Live adapters need `LIVE_CALLS=1` from the environment plus every secret of the channel.
+  - The CI `deno test` runs without `--allow-net`.
+  - Operational note: a mock send stamps the channel `sent` (`mock`), so a staging environment without LIVE_CALLS marks everything delivered.
+- **Grants on notifications.** Authenticated can update only `read_at`, `seen_at`, `done_at` and `snoozed_until` (P4), so a recipient cannot forge delivery state. There are no new grants to anon. The only new grants to authenticated are those column grants. The new grants to service_role are the three RPCs and `schedule_kiganto_jobs` (L-2).
+- **search_path.** Every new security definer function sets one that ends in `pg_temp`, and all are owned by postgres (P10, P11).
+- **Secret scan of the diff.** `git diff 734940a 537eeb7 -- supabase spec .github` grepped for `service_role_key|sk_live|re_...|EAAG|ya29.|AIza|-----BEGIN|1//0...`: no matches.
+
+## One-line fixes
+
+| ID | Fix |
+|---|---|
+| M-1 | Cap outward sends per recipient per hour in `delivery.plan` (over the cap: `rate_limited` or the digest); give escalations a per-thread group_key; cap mentions per message |
+| L-1 | `revoke select on net.http_request_queue, net._http_response from anon, authenticated;` and pin it in 01_grants |
+| L-2 | Drop service_role execute on `private.schedule_kiganto_jobs()`, so only postgres can run it |
+| L-3 | Treat banned auth users as `no_access`; filter digest thread items with `threads.person_sees` |
+| L-4 | Reject control characters and backslashes in `safePath` and `deepLink`; the service worker checks the origin |
+| L-5 | Require `https://` for `kiganto_functions_url` |
+
+PASS

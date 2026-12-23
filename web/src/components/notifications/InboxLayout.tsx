@@ -1,0 +1,692 @@
+"use client";
+
+import { Info, MessagesSquare } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { EmptyState } from "@/components/data/EmptyState";
+import { ErrorState } from "@/components/data/ErrorState";
+import { Conversation } from "@/components/threads/Conversation";
+import { type ListData, loadRemarksList } from "@/components/threads/data";
+import {
+  OPEN_STATUSES,
+  placeOf,
+  type ThreadRow,
+} from "@/components/threads/model";
+import {
+  type ChatTarget,
+  chatForThread,
+  useThreads,
+} from "@/components/threads/PopoverProvider";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { ConversationDetails } from "./ConversationDetails";
+import { ConversationList } from "./ConversationList";
+import {
+  markAllRead,
+  namesOf,
+  newestForThreads,
+  searchMessages,
+  unreadByThread,
+} from "./data";
+import {
+  buildInboxRows,
+  filterCounts,
+  ilikePattern,
+  type InboxFilter,
+  type InboxRow,
+  isShortcutTarget,
+  matchesSearch,
+  passesInboxFilter,
+  sortInboxRows,
+  step,
+} from "./inbox-model";
+import {
+  groupNotifications,
+  type NotificationLine,
+  type NotificationRow,
+} from "./model";
+import { useNotifications } from "./NotificationsProvider";
+import { SnoozeDialog, UpdatesList } from "./UpdatesList";
+
+const DETAILS_STORAGE = "kiganto.inbox.details";
+
+function useMedia(query: string): boolean {
+  const [matches, setMatches] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const update = () => setMatches(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [query]);
+  return matches;
+}
+
+/** The remark the chat starts on: the newest unread one, else the most pressing open one, else the newest. */
+function startThread(
+  row: InboxRow,
+  unread: ReadonlyMap<string, readonly NotificationRow[]>,
+): ThreadRow {
+  const threads = row.conversation.threads;
+  const withUnread = threads.find((t) => (unread.get(t.id)?.length ?? 0) > 0);
+  return (
+    withUnread ??
+    threads.find((t) => OPEN_STATUSES.includes(t.status)) ??
+    [...threads].sort((a, b) =>
+      (b.last_message_at ?? b.created_at).localeCompare(
+        a.last_message_at ?? a.created_at,
+      ),
+    )[0]
+  );
+}
+
+/**
+ * The Inbox (docs/03 §4, G-15): a messenger. The conversation list (340 px)
+ * beside the same chat the RemarkWindow shows, as a pane, and on screens
+ * 1200 px and wider a details panel (290 px). Updates holds everything that is
+ * not a remark. On a phone the list and the chat take turns, with a back arrow.
+ */
+export function InboxLayout() {
+  const { viewer, version: threadsVersion } = useThreads();
+  const notifications = useNotifications();
+  const me = viewer.personId;
+
+  const [tab, setTab] = useState<"chats" | "updates">("chats");
+  const [data, setData] = useState<ListData | null>(null);
+  const [unread, setUnread] = useState<Map<string, NotificationRow[]>>(
+    new Map(),
+  );
+  const [names, setNames] = useState<Map<string, string>>(new Map());
+  const [failed, setFailed] = useState(false);
+  const [filter, setFilter] = useState<InboxFilter>("all");
+  const [query, setQuery] = useState("");
+  const [messageHits, setMessageHits] = useState<Set<string>>(new Set());
+  const [searching, setSearching] = useState(false);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [cursor, setCursor] = useState<string | null>(null);
+  const [chat, setChat] = useState<ChatTarget | null>(null);
+  const [focusThreadId, setFocusThreadId] = useState<string | null>(null);
+  const [details, setDetails] = useState(true);
+  const [snoozing, setSnoozing] = useState<NotificationLine | null>(null);
+  const [updateCursor, setUpdateCursor] = useState<string | null>(null);
+  const [readLocally, setReadLocally] = useState<Set<string>>(new Set());
+  const searchRef = useRef<HTMLInputElement | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const wide = useMedia("(min-width: 1200px)");
+  const phone = !useMedia("(min-width: 768px)");
+
+  // Details shown or hidden: the choice is kept.
+  useEffect(() => {
+    try {
+      // Reading the kept choice once, after hydration.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setDetails(window.localStorage.getItem(DETAILS_STORAGE) !== "hidden");
+    } catch {
+      // Private mode: shown.
+    }
+  }, []);
+  function toggleDetails() {
+    setDetails((d) => {
+      try {
+        window.localStorage.setItem(DETAILS_STORAGE, d ? "hidden" : "shown");
+      } catch {
+        // Not kept.
+      }
+      return !d;
+    });
+  }
+
+  // Read the list again when remarks or notifications change (sends, hints, focus, the 60 s timer).
+  const loadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const load = useCallback(async () => {
+    try {
+      const [list, byThread] = await Promise.all([
+        loadRemarksList(me),
+        unreadByThread(),
+      ]);
+      const ids = new Set<string>();
+      for (const m of list.latest.values()) ids.add(m.author_id);
+      for (const t of list.threads) if (t.assignee_id) ids.add(t.assignee_id);
+      const nameMap = await namesOf(ids);
+      setData(list);
+      setUnread(byThread);
+      setNames(nameMap);
+      setReadLocally(new Set());
+      setFailed(false);
+    } catch {
+      setFailed(true);
+    }
+  }, [me]);
+  // One read at a time: a change while one is waiting joins it (a burst of
+  // changes can never keep pushing the read back), and a change while one is
+  // running asks for one more after it.
+  const loading = useRef(false);
+  const again = useRef(false);
+  const run = useCallback(async () => {
+    loadTimer.current = null;
+    if (loading.current) {
+      again.current = true;
+      return;
+    }
+    loading.current = true;
+    try {
+      await load();
+    } finally {
+      loading.current = false;
+      if (again.current) {
+        again.current = false;
+        loadTimer.current = setTimeout(() => void run(), 150);
+      }
+    }
+  }, [load]);
+  useEffect(() => {
+    if (!loadTimer.current)
+      loadTimer.current = setTimeout(() => void run(), 100);
+  }, [run, threadsVersion, notifications.version]);
+  useEffect(
+    () => () => {
+      if (loadTimer.current) clearTimeout(loadTimer.current);
+    },
+    [],
+  );
+
+  // Message text is searched in the database (RLS), a moment after typing stops.
+  useEffect(() => {
+    const text = query.trim();
+    if (text.length < 2) {
+      // Clearing the hits follows the search box.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setMessageHits(new Set());
+      setSearching(false);
+      return;
+    }
+    setSearching(true);
+    let live = true;
+    const t = setTimeout(() => {
+      searchMessages(ilikePattern(text.slice(0, 100)))
+        .then((hits) => {
+          if (live) setMessageHits(hits);
+        })
+        .catch(() => {
+          if (live) setMessageHits(new Set());
+        })
+        .finally(() => {
+          if (live) setSearching(false);
+        });
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [query]);
+
+  const allRows = useMemo(() => {
+    if (!data) return [];
+    const effective = new Map(unread);
+    for (const tid of readLocally) effective.delete(tid);
+    return sortInboxRows(
+      buildInboxRows({
+        threads: data.threads,
+        raised: data.raised,
+        latest: data.latest,
+        unreadByThread: effective,
+        meId: me,
+      }),
+    );
+  }, [data, unread, readLocally, me]);
+
+  const searched = useMemo(
+    () =>
+      allRows.filter((row) =>
+        matchesSearch(row, query, {
+          place: placeOf(row.key, row.label),
+          names: [
+            ...(row.latest ? [names.get(row.latest.author_id) ?? ""] : []),
+            ...row.conversation.threads.map((t) =>
+              t.assignee_id ? (names.get(t.assignee_id) ?? "") : "",
+            ),
+          ],
+          messageHits,
+        }),
+      ),
+    [allRows, query, names, messageHits],
+  );
+  const counts = useMemo(() => filterCounts(searched), [searched]);
+  const rows = useMemo(
+    () => searched.filter((row) => passesInboxFilter(row, filter)),
+    [searched, filter],
+  );
+  const openRow = allRows.find((r) => r.id === openId) ?? null;
+
+  const updates = useMemo(
+    () =>
+      groupNotifications(
+        notifications.rows.filter((r) => !r.thread_id),
+        notifications.names,
+      ),
+    [notifications.rows, notifications.names],
+  );
+  const unreadChats = allRows.filter((r) => r.unread > 0).length;
+  const unreadUpdates = updates.filter((l) => l.unread).length;
+  const waiting = allRows.filter((r) => r.waiting).length;
+
+  async function openConversation(row: InboxRow) {
+    setOpenId(row.id);
+    setCursor(row.id);
+    const thread = startThread(row, unread);
+    setFocusThreadId(thread.id);
+    // Opening marks it read (the chat calls mark_threads_read); the row shows it at once.
+    setReadLocally(
+      (s) => new Set([...s, ...row.conversation.threads.map((t) => t.id)]),
+    );
+    setChat(null);
+    try {
+      setChat(await chatForThread(thread));
+    } catch {
+      setChat(null);
+    }
+  }
+
+  function backToList() {
+    setOpenId(null);
+    setChat(null);
+    window.requestAnimationFrame(() => {
+      const el = listRef.current?.querySelector<HTMLElement>(
+        `[data-conversation-row="${CSS.escape(cursor ?? "")}"]`,
+      );
+      el?.focus();
+    });
+  }
+
+  async function markConversationUnread(row: InboxRow) {
+    const id = await newestForThreads(
+      row.conversation.threads.map((t) => t.id),
+    );
+    if (!id) return;
+    await notifications.patch([id], { read_at: null });
+    if (openId === row.id) {
+      setOpenId(null);
+      setChat(null);
+    }
+    void load();
+  }
+
+  function focusRow(selector: string) {
+    window.requestAnimationFrame(() => {
+      listRef.current?.querySelector<HTMLElement>(selector)?.focus();
+    });
+  }
+
+  // Keys (docs/03 §4): J/K, Enter, /, Esc on a phone, U; in Updates E and H.
+  const keyState = useRef<{
+    rows: readonly InboxRow[];
+    updates: readonly NotificationLine[];
+    cursor: string | null;
+    updateCursor: string | null;
+    tab: "chats" | "updates";
+    openRow: InboxRow | null;
+    phone: boolean;
+    act: {
+      openConversation: (row: InboxRow) => Promise<void>;
+      markConversationUnread: (row: InboxRow) => Promise<void>;
+      backToList: () => void;
+      openUpdate: (line: NotificationLine) => void;
+      doneUpdate: (line: NotificationLine) => void;
+      markUpdateUnread: (line: NotificationLine) => void;
+    } | null;
+  }>({
+    rows: [],
+    updates: [],
+    cursor: null,
+    updateCursor: null,
+    tab: "chats",
+    openRow: null,
+    phone: false,
+    act: null,
+  });
+  // The handler is added once; it reads this render's state and functions here.
+  useEffect(() => {
+    keyState.current = {
+      rows,
+      updates,
+      cursor,
+      updateCursor,
+      tab,
+      openRow,
+      phone,
+      act: {
+        openConversation,
+        markConversationUnread,
+        backToList,
+        openUpdate,
+        doneUpdate,
+        markUpdateUnread: (line) =>
+          void notifications.patch(
+            line.rows.map((r) => r.id),
+            { read_at: null },
+          ),
+      },
+    };
+  });
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      if (!isShortcutTarget(event)) return;
+      const s = keyState.current;
+      const act = s.act;
+      if (!act) return;
+      const key = event.key;
+      if (key === "/") {
+        event.preventDefault();
+        setTab("chats");
+        searchRef.current?.focus();
+        return;
+      }
+      if (key === "Escape" && s.phone && s.openRow) {
+        event.preventDefault();
+        act.backToList();
+        return;
+      }
+      const lower = key.length === 1 ? key.toLowerCase() : key;
+      if (s.tab === "chats") {
+        const ids = s.rows.map((r) => r.id);
+        const at = s.cursor ? ids.indexOf(s.cursor) : -1;
+        if (lower === "j" || lower === "k") {
+          event.preventDefault();
+          const next = step(at, lower === "j" ? 1 : -1, ids.length);
+          if (next < 0) return;
+          setCursor(ids[next]);
+          focusRow(`[data-conversation-row="${CSS.escape(ids[next])}"]`);
+        } else if (
+          key === "Enter" &&
+          at >= 0 &&
+          !(event.target instanceof HTMLButtonElement)
+        ) {
+          event.preventDefault();
+          void act.openConversation(s.rows[at]);
+        } else if (lower === "u") {
+          const row = (at >= 0 ? s.rows[at] : null) ?? s.openRow;
+          if (row) {
+            event.preventDefault();
+            void act.markConversationUnread(row);
+          }
+        }
+      } else {
+        const keys = s.updates.map((l) => l.key);
+        const at = s.updateCursor ? keys.indexOf(s.updateCursor) : -1;
+        const line = at >= 0 ? s.updates[at] : null;
+        if (lower === "j" || lower === "k") {
+          event.preventDefault();
+          const next = step(at, lower === "j" ? 1 : -1, keys.length);
+          if (next < 0) return;
+          setUpdateCursor(keys[next]);
+          focusRow(`[data-update-row="${CSS.escape(keys[next])}"]`);
+        } else if (!line) {
+          return;
+        } else if (
+          key === "Enter" &&
+          !(event.target instanceof HTMLButtonElement)
+        ) {
+          event.preventDefault();
+          act.openUpdate(line);
+        } else if (lower === "e") {
+          event.preventDefault();
+          act.doneUpdate(line);
+        } else if (lower === "h") {
+          event.preventDefault();
+          setSnoozing(line);
+        } else if (lower === "u") {
+          event.preventDefault();
+          act.markUpdateUnread(line);
+        }
+      }
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function openUpdate(line: NotificationLine) {
+    setUpdateCursor(line.key);
+    const others = line.rows
+      .filter((r) => r.id !== line.newest.id && !r.read_at)
+      .map((r) => r.id);
+    if (others.length > 0) {
+      const now = new Date().toISOString();
+      void notifications
+        .patch(others, { read_at: now, seen_at: now })
+        .catch(() => {});
+    }
+    notifications.openUpdate(line.newest);
+  }
+  function doneUpdate(line: NotificationLine) {
+    const keys = updates.map((l) => l.key);
+    const at = keys.indexOf(line.key);
+    const next = keys[at + 1] ?? keys[at - 1] ?? null;
+    setUpdateCursor(next);
+    void notifications
+      .patch(
+        line.rows.map((r) => r.id),
+        { done_at: new Date().toISOString() },
+      )
+      .catch(() => {});
+    if (next) focusRow(`[data-update-row="${CSS.escape(next)}"]`);
+  }
+
+  const showDetails = wide && details && openRow !== null && tab === "chats";
+  const showList = !phone || !openRow || tab === "updates";
+  const showPane = !phone || (openRow !== null && tab === "chats");
+
+  return (
+    <div className="flex h-[calc(100dvh-3.5rem-4rem)] min-h-[420px] flex-col md:h-[calc(100dvh-3.5rem)]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
+        <h1 className="text-lg font-semibold">Inbox</h1>
+        <p className="text-muted-foreground text-sm" data-inbox-summary="">
+          {unreadChats + unreadUpdates} unread · {waiting} waiting for you
+        </p>
+        <div className="ml-auto flex items-center gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={unreadChats + unreadUpdates === 0}
+            onClick={() => {
+              void markAllRead()
+                .catch(() => {})
+                .finally(() => {
+                  notifications.refresh();
+                  void load();
+                });
+            }}
+          >
+            Mark all read
+          </Button>
+          {wide && tab === "chats" ? (
+            <button
+              type="button"
+              aria-pressed={details}
+              onClick={toggleDetails}
+              className="hover:bg-accent flex size-8 items-center justify-center rounded-lg"
+            >
+              <Info aria-hidden="true" className="size-4" />
+              <span className="sr-only">Details</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <div className="flex min-h-0 flex-1">
+        {showList ? (
+          <div
+            ref={listRef}
+            className="flex min-h-0 w-full flex-col border-r md:w-[340px] md:shrink-0"
+          >
+            <div
+              role="tablist"
+              aria-label="Inbox"
+              className="flex gap-1 px-3 pt-3"
+            >
+              {(
+                [
+                  ["chats", "Chats", unreadChats],
+                  ["updates", "Updates", unreadUpdates],
+                ] as const
+              ).map(([id, label, count]) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  id={`inbox-tab-${id}`}
+                  aria-selected={tab === id}
+                  aria-controls={`inbox-panel-${id}`}
+                  onClick={() => setTab(id)}
+                  className={cn(
+                    "h-8 rounded-lg px-3 text-sm font-medium",
+                    tab === id
+                      ? "bg-selected text-foreground"
+                      : "text-muted-foreground hover:bg-accent",
+                  )}
+                >
+                  {label}
+                  {count > 0 ? (
+                    <span className="ml-1.5 tabular-nums">{count}</span>
+                  ) : null}
+                </button>
+              ))}
+            </div>
+            <div
+              role="tabpanel"
+              id={`inbox-panel-${tab}`}
+              aria-labelledby={`inbox-tab-${tab}`}
+              className="flex min-h-0 flex-1 flex-col"
+            >
+              {tab === "updates" ? (
+                notifications.failed && !notifications.loaded ? (
+                  <ErrorState
+                    title="Updates could not be loaded"
+                    description="Your updates are safe. Try again in a moment."
+                    retry={notifications.refresh}
+                  />
+                ) : (
+                  <UpdatesList
+                    lines={updates}
+                    cursorKey={updateCursor}
+                    onOpen={openUpdate}
+                    onDone={doneUpdate}
+                    onSnooze={setSnoozing}
+                  />
+                )
+              ) : failed && !data ? (
+                <div className="p-3">
+                  <ErrorState
+                    title="Your conversations could not be loaded"
+                    description="Your remarks are safe. Try again in a moment."
+                    retry={() => void load()}
+                  />
+                </div>
+              ) : !data ? (
+                <p className="text-muted-foreground p-4 text-sm" role="status">
+                  Loading conversations…
+                </p>
+              ) : allRows.length === 0 ? (
+                <div className="p-3">
+                  <EmptyState
+                    title="No conversations yet"
+                    icon={MessagesSquare}
+                    headingLevel={2}
+                  >
+                    Remarks on records you can open show here as chats. Start
+                    one from any record with the remarks button.
+                  </EmptyState>
+                </div>
+              ) : (
+                <ConversationList
+                  rows={rows}
+                  counts={counts}
+                  filter={filter}
+                  onFilter={setFilter}
+                  query={query}
+                  onQuery={setQuery}
+                  searchRef={searchRef}
+                  openId={openId}
+                  cursorId={cursor}
+                  onOpen={(row) => void openConversation(row)}
+                  names={names}
+                  searching={searching}
+                />
+              )}
+            </div>
+          </div>
+        ) : null}
+        {showPane ? (
+          <section
+            aria-label="Chat"
+            className={cn(
+              "flex min-h-0 min-w-0 flex-1 flex-col",
+              tab === "updates" && phone && "hidden",
+            )}
+          >
+            {openRow && chat && tab === "chats" ? (
+              <Conversation
+                // The chat takes its reply target when it opens: a remark picked in Details opens it again on that one.
+                key={`${openRow.id}|${focusThreadId ?? ""}`}
+                chat={chat}
+                variant="pane"
+                focusThreadId={focusThreadId}
+                onBack={phone ? backToList : undefined}
+              />
+            ) : openRow && tab === "chats" ? (
+              <p className="text-muted-foreground p-6 text-sm" role="status">
+                Opening the conversation…
+              </p>
+            ) : (
+              <div className="flex flex-1 items-center justify-center p-6">
+                <EmptyState
+                  title="Pick a conversation"
+                  icon={MessagesSquare}
+                  headingLevel={2}
+                  action={
+                    waiting > 0 ? (
+                      <Button
+                        variant="outline"
+                        onClick={() => {
+                          setTab("chats");
+                          setFilter("waiting");
+                        }}
+                      >
+                        Show the ones waiting for you
+                      </Button>
+                    ) : undefined
+                  }
+                >
+                  The chat opens here, beside the list. Use J and K to move and
+                  Enter to open.
+                </EmptyState>
+              </div>
+            )}
+          </section>
+        ) : null}
+        {showDetails && openRow ? (
+          <div className="w-[290px] shrink-0 border-l">
+            <ConversationDetails
+              key={openRow.id}
+              row={openRow}
+              chat={chat}
+              focusThreadId={focusThreadId}
+              onFocusThread={setFocusThreadId}
+              names={names}
+            />
+          </div>
+        ) : null}
+      </div>
+      <SnoozeDialog
+        line={snoozing}
+        onClose={() => setSnoozing(null)}
+        onSnooze={(line, until) => {
+          setSnoozing(null);
+          void notifications
+            .patch(
+              line.rows.map((r) => r.id),
+              { snoozed_until: until.toISOString() },
+            )
+            .catch(() => {});
+        }}
+      />
+    </div>
+  );
+}

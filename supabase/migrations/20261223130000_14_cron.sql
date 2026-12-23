@@ -58,7 +58,8 @@ alter table public.notifications
   add column whatsapp_state public.delivery_state,
   add column whatsapp_attempts int not null default 0,
   add column whatsapp_next_at timestamptz,
-  add column whatsapp_detail text;
+  add column whatsapp_detail text,
+  add column held_back_digest_id uuid references public.notifications (id);
 comment on column public.notifications.push_state is 'Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) [filled by: sys]';
 comment on column public.notifications.push_attempts is 'Web push tries so far (at most 4: one try and 3 retries) [filled by: sys]';
 comment on column public.notifications.push_next_at is 'Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
@@ -71,6 +72,15 @@ comment on column public.notifications.whatsapp_state is 'WhatsApp delivery: wai
 comment on column public.notifications.whatsapp_attempts is 'WhatsApp tries so far (at most 4: one try and 3 retries) [filled by: sys]';
 comment on column public.notifications.whatsapp_next_at is 'WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
 comment on column public.notifications.whatsapp_detail is 'WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data [filled by: sys]';
+comment on column public.notifications.held_back_digest_id is 'A send cap held it back: the digest that listed it; listed again until a digest with it is sent [filled by: sys]';
+-- The held-back marker (QA D5, round 3): which digest listed the item. Indexed like every foreign key.
+create index notifications_held_back_digest_idx on public.notifications (held_back_digest_id)
+  where held_back_digest_id is not null;
+-- What delivery.held_back reads: unread items a send cap skipped, per recipient, at any age.
+create index notifications_held_back_idx on public.notifications (recipient_id, created_at desc)
+  where read_at is null and done_at is null
+    and (push_detail in ('rate_limited', 'actor_limited') or email_detail in ('rate_limited', 'actor_limited')
+         or whatsapp_detail in ('rate_limited', 'actor_limited'));
 
 alter table public.push_subscriptions add column expired_at timestamptz;
 comment on column public.push_subscriptions.expired_at is 'The push service answered 404 or 410: never used again [filled by: sys]';
@@ -205,22 +215,42 @@ create or replace function delivery.horizon() returns interval
 create or replace function delivery.digest_window() returns interval
   language sql immutable set search_path = public, pg_temp as $$ select interval '3 hours' $$;
 
--- Send caps (security M-1): what one person can receive, and one actor can cause, per channel in a rolling
--- hour. Over a cap the channel is skipped (rate_limited, actor_limited) and the notification is listed in
--- the person's next digest (held_back). Critical items have their own allowance instead of the cap.
+-- Send caps (security M-1, round 3 M-2 and L-6). Over a cap the channel is skipped (rate_limited,
+-- actor_limited) and the notification is listed in the person's next digest (held_back). Per channel:
+--   recipient_cap        what one actor can make one recipient receive in a rolling hour (push 30,
+--                        email 20, WhatsApp 5). Counted per (recipient, actor), so one person cannot use up
+--                        what everyone else may send to that recipient (M-2).
+--   critical_allowance   the same for that actor's critical items, instead of recipient_cap: 5 an hour per
+--                        (recipient, actor).
+--   recipient_ceiling    everything one recipient receives in a rolling hour, from all actors and the
+--                        system together (push 60, email 40, WhatsApp 10): a safety ceiling.
+--   actor_cap            what one actor causes across all recipients in a rolling hour (push 120, email 60,
+--   actor_daily_cap      WhatsApp 10) and in a rolling 24 hours (push 600, email 300, WhatsApp 30; L-6).
+-- Items with no actor (system kinds, the alert engine) are not counted per actor and use only the ceiling.
+-- System critical items (no actor, critical) are never rate-limited: no cap, ceiling or hourly group limit.
 create or replace function delivery.recipient_cap(p_channel text) returns int
   language sql immutable set search_path = public, pg_temp as $$
   select case p_channel when 'push' then 30 when 'email' then 20 else 5 end $$;
 create or replace function delivery.critical_allowance() returns int
   language sql immutable set search_path = public, pg_temp as $$ select 5 $$;
+create or replace function delivery.recipient_ceiling(p_channel text) returns int
+  language sql immutable set search_path = public, pg_temp as $$
+  select case p_channel when 'push' then 60 when 'email' then 40 else 10 end $$;
 create or replace function delivery.actor_cap(p_channel text) returns int
   language sql immutable set search_path = public, pg_temp as $$
   select case p_channel when 'push' then 120 when 'email' then 60 else 10 end $$;
--- What a channel sent in the hour before p_now (or is sending now), other than p_self. All caps use this
--- rolling hour: to one recipient
--- (optionally one group, optionally critical only), or caused by one actor.
+create or replace function delivery.actor_daily_cap(p_channel text) returns int
+  language sql immutable set search_path = public, pg_temp as $$
+  select case p_channel when 'push' then 600 when 'email' then 300 else 30 end $$;
+-- A critical item due on a channel whose provider is off waits this long for it (a secret set late, a
+-- cold start) before it is recorded as provider_off (security L-7).
+create or replace function delivery.provider_grace() returns interval
+  language sql immutable set search_path = public, pg_temp as $$ select interval '30 minutes' $$;
+-- What a channel sent in the hour before p_now (or is sending now), other than p_self, to one recipient:
+-- optionally one group, optionally critical only, optionally caused by one actor (p_actor).
 create or replace function delivery.recent_to(p_channel text, p_recipient uuid, p_self uuid, p_now timestamptz,
-                                              p_group text default null, p_critical_only boolean default false)
+                                              p_group text default null, p_critical_only boolean default false,
+                                              p_actor uuid default null)
   returns int
   language sql stable security definer set search_path = public, pg_temp as $$
   select count(*)::int from public.notifications m
@@ -228,20 +258,23 @@ create or replace function delivery.recent_to(p_channel text, p_recipient uuid, 
     and m.created_at > p_now - interval '8 days' and m.created_at <= p_now
     and (p_group is null or m.group_key = p_group)
     and (not p_critical_only or m.priority = 'critical')
+    and (p_actor is null or m.actor_id = p_actor)
     and case p_channel
           when 'push' then m.push_state = 'sending' or m.push_sent_at > p_now - interval '1 hour'
           when 'email' then m.email_state = 'sending' or m.email_sent_at > p_now - interval '1 hour'
           else m.whatsapp_state = 'sending' or m.whatsapp_sent_at > p_now - interval '1 hour' end $$;
-create or replace function delivery.recent_by(p_channel text, p_actor uuid, p_self uuid, p_now timestamptz)
+-- What one actor caused on a channel in the p_window before p_now (or is sending now), other than p_self.
+create or replace function delivery.recent_by(p_channel text, p_actor uuid, p_self uuid, p_now timestamptz,
+                                              p_window interval default interval '1 hour')
   returns int
   language sql stable security definer set search_path = public, pg_temp as $$
   select count(*)::int from public.notifications m
   where m.actor_id = p_actor and m.id <> p_self
-    and m.created_at > p_now - interval '8 days' and m.created_at <= p_now
+    and m.created_at > p_now - p_window - interval '8 days' and m.created_at <= p_now
     and case p_channel
-          when 'push' then m.push_state = 'sending' or m.push_sent_at > p_now - interval '1 hour'
-          when 'email' then m.email_state = 'sending' or m.email_sent_at > p_now - interval '1 hour'
-          else m.whatsapp_state = 'sending' or m.whatsapp_sent_at > p_now - interval '1 hour' end $$;
+          when 'push' then m.push_state = 'sending' or m.push_sent_at > p_now - p_window
+          when 'email' then m.email_state = 'sending' or m.email_sent_at > p_now - p_window
+          else m.whatsapp_state = 'sending' or m.whatsapp_sent_at > p_now - p_window end $$;
 
 -- Who may receive anything outside the app: the access rule (not exited, exit_on not passed) and no
 -- Supabase Auth ban in force (security L-3: a ban outside the exit flow, 13c).
@@ -343,10 +376,13 @@ $$;
 --   all       read or done before it went out: skipped (in-app did its job); a newer notification in
 --             the same group (docs/03 §6: repeats collapse) replaces it; snoozed: held; more than
 --             horizon() past due: expired; recipient without access (exited, or banned in Auth): skipped.
---   caps      checked last, only for what would go out now (security M-1): one message per group (an
---             escalation thread, a run of replies) per channel per hour (grouped); per recipient per channel per hour recipient_cap(),
---             critical items critical_allowance() of their own instead (rate_limited); per actor per
---             channel per hour actor_cap() (actor_limited). Capped items are listed in the next digest.
+--   caps      checked last, only for what would go out now (security M-1, M-2, L-6; numbers in C2): one
+--             message per group (an escalation thread, a run of replies) per channel per hour (grouped);
+--             the recipient's hourly ceiling over everything (rate_limited); for items with an actor,
+--             per (recipient, actor) per hour recipient_cap(), critical items critical_allowance()
+--             instead (rate_limited), and per actor actor_cap() an hour and actor_daily_cap() a day
+--             (actor_limited). System critical items (no actor) skip every cap. Capped items are listed
+--             in the next digest (held_back).
 create or replace function delivery.plan(p_n public.notifications, p_channel text, p_now timestamptz,
   out o_action text, out o_detail text, out o_due timestamptz)
   language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -466,26 +502,41 @@ begin
     return;
   end if;
 
-  -- Caps (security M-1): skips, so a capped item never goes out later in a burst.
+  -- Caps (security M-1; per (recipient, actor) since round 3, M-2): skips, so a capped item never goes out
+  -- later in a burst. System critical items (no actor) are never rate-limited.
+  o_action := 'send';
+  o_detail := null;
+  if v_critical and p_n.actor_id is null then
+    return;
+  end if;
   o_action := 'skip';
   if p_n.group_key is not null
      and delivery.recent_to(p_channel, p_n.recipient_id, p_n.id, p_now, p_n.group_key) > 0 then
     o_detail := 'grouped';
     return;
   end if;
-  if v_critical then
-    if delivery.recent_to(p_channel, p_n.recipient_id, p_n.id, p_now, null, true) >= delivery.critical_allowance() then
-      o_detail := 'rate_limited';
-      return;
-    end if;
-  elsif delivery.recent_to(p_channel, p_n.recipient_id, p_n.id, p_now) >= delivery.recipient_cap(p_channel) then
+  if delivery.recent_to(p_channel, p_n.recipient_id, p_n.id, p_now) >= delivery.recipient_ceiling(p_channel) then
     o_detail := 'rate_limited';
     return;
   end if;
-  if p_n.actor_id is not null
-     and delivery.recent_by(p_channel, p_n.actor_id, p_n.id, p_now) >= delivery.actor_cap(p_channel) then
-    o_detail := 'actor_limited';
-    return;
+  if p_n.actor_id is not null then
+    if v_critical then
+      if delivery.recent_to(p_channel, p_n.recipient_id, p_n.id, p_now, null, true, p_n.actor_id)
+           >= delivery.critical_allowance() then
+        o_detail := 'rate_limited';
+        return;
+      end if;
+    elsif delivery.recent_to(p_channel, p_n.recipient_id, p_n.id, p_now, null, false, p_n.actor_id)
+            >= delivery.recipient_cap(p_channel) then
+      o_detail := 'rate_limited';
+      return;
+    end if;
+    if delivery.recent_by(p_channel, p_n.actor_id, p_n.id, p_now) >= delivery.actor_cap(p_channel)
+       or delivery.recent_by(p_channel, p_n.actor_id, p_n.id, p_now, interval '24 hours')
+            >= delivery.actor_daily_cap(p_channel) then
+      o_detail := 'actor_limited';
+      return;
+    end if;
   end if;
   o_action := 'send';
   o_detail := null;
@@ -507,6 +558,43 @@ begin
           left(format('%s notification %s: %s', p_channel, p_notification, coalesce(p_detail, 'failed')), 500));
 end $$;
 
+-- A run found sends due on a channel whose provider is off (security L-7): one sync_runs row per channel
+-- and job per hour, status failed, shown on the Admin page. p_off: recorded as provider_off in this run
+-- (added to rows_in); p_waiting: critical items waiting out provider_grace(). The first row of the hour
+-- also raises a WARNING in the database log. No notification ids, titles or addresses in the note.
+create or replace function delivery.note_provider_off(p_channel text, p_job text, p_off int, p_waiting int,
+                                                      p_now timestamptz)
+  returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_provider public.provider := (case p_channel when 'push' then 'web_push' when 'whatsapp' then 'whatsapp'
+                                                else 'resend' end)::public.provider;   -- TODO(Q-03): email
+  v_id uuid;
+begin
+  if coalesce(p_off, 0) + coalesce(p_waiting, 0) <= 0 then
+    return;
+  end if;
+  select s.id into v_id from public.sync_runs s
+  where s.provider = v_provider and s.job = p_job and s.status = 'failed' and s.error like 'provider_off:%'
+    and s.started_at > p_now - interval '1 hour' and s.started_at <= p_now
+  order by s.started_at desc
+  limit 1
+  for update;
+  if v_id is not null then
+    update public.sync_runs set finished_at = p_now, rows_in = coalesce(rows_in, 0) + coalesce(p_off, 0)
+    where id = v_id;
+    return;
+  end if;
+  insert into public.sync_runs (provider, job, started_at, finished_at, status, rows_in, rows_upserted, error)
+  values (v_provider, p_job, p_now, p_now, 'failed', coalesce(p_off, 0), 0,
+          format('provider_off: %s sends fell due but the %s function has no live provider for %s (it needs '
+                 'LIVE_CALLS=1, an https APP_URL and the channel''s secrets). Critical items wait %s minutes, '
+                 'then they and all others are recorded as provider_off and never sent. rows_in counts them.',
+                 p_channel, p_job, p_channel, extract(epoch from delivery.provider_grace())::int / 60));
+  raise warning 'delivery: % sends are due but the % function has no live % provider (sync_runs row written)',
+    p_channel, p_job, p_channel;
+end $$;
+
 -- ---- C6. Claim: what dispatch sends now -----------------------------------------------------------------
 -- Looks at notifications from the last 7 days with a channel still open and due, decides each channel
 -- (C4): skips are written at once, holds get *_next_at = when to look again, sends are claimed
@@ -514,9 +602,12 @@ end $$;
 -- two runs never claim the same row. A claim whose lease ran out on the last attempt becomes failed.
 -- p_live: the channels the calling function has a live provider for (QA D1). A send that is due on any
 -- other channel is never claimed: it becomes provider_off for good (never stamped, and never sent later
--- when a provider is switched on, so nobody gets a burst of old messages). Tests call this with the
--- default, every channel, and report mock results themselves; the edge function passes its real list
--- through public.dispatch_claim.
+-- when a provider is switched on, so nobody gets a burst of old messages). Critical items first wait
+-- provider_grace() (30 minutes from when they fell due) for a provider set late, looked at again every
+-- minute, then become provider_off too (security L-7). A run that meets either writes one sync_runs row
+-- per channel per hour (delivery.note_provider_off). Tests call this with the default, every channel,
+-- and report mock results themselves; the edge function passes its real list through
+-- public.dispatch_claim.
 create or replace function delivery.claim(p_now timestamptz, p_limit int,
                                           p_live text[] default array['push', 'email', 'whatsapp'])
   returns table (notification_id uuid, channel text, attempt int, recipient_id uuid, kind text,
@@ -533,6 +624,9 @@ declare
   v_attempts int;
   p record;
   v_rows int := 0;
+  v_live boolean;
+  v_off jsonb := '{}'::jsonb;    -- channel -> sends recorded provider_off in this run
+  v_wait jsonb := '{}'::jsonb;   -- channel -> critical sends waiting for a provider
 begin
   for n in
     select x.* from public.notifications x
@@ -564,7 +658,23 @@ begin
         select * into p from delivery.plan(n, c, p_now);
       end if;
 
-      if p.o_action = 'send' and not (c = any (coalesce(p_live, '{}'::text[]))) then
+      v_live := coalesce(c = any (p_live), false);
+      if p.o_action = 'send' and not v_live and n.priority = 'critical'
+         and p_now < coalesce(p.o_due, n.created_at) + delivery.provider_grace() then
+        -- Wait for a provider set late: look again in a minute (state unchanged).
+        if c = 'push' then
+          update public.notifications set push_detail = 'provider_wait', push_next_at = p_now + interval '1 minute'
+          where id = n.id;
+        elsif c = 'email' then
+          update public.notifications set email_detail = 'provider_wait', email_next_at = p_now + interval '1 minute'
+          where id = n.id;
+        else
+          update public.notifications set whatsapp_detail = 'provider_wait', whatsapp_next_at = p_now + interval '1 minute'
+          where id = n.id;
+        end if;
+        v_wait := jsonb_set(v_wait, array[c], to_jsonb(coalesce((v_wait ->> c)::int, 0) + 1));
+      elsif p.o_action = 'send' and not v_live then
+        v_off := jsonb_set(v_off, array[c], to_jsonb(coalesce((v_off ->> c)::int, 0) + 1));
         if c = 'push' then
           update public.notifications set push_state = 'provider_off', push_detail = 'provider_off',
                  push_next_at = null where id = n.id;
@@ -633,6 +743,9 @@ begin
       end if;
     end loop;
   end loop;
+  foreach c in array array['push', 'email', 'whatsapp'] loop
+    perform delivery.note_provider_off(c, 'dispatch', (v_off ->> c)::int, (v_wait ->> c)::int, p_now);
+  end loop;
 end $$;
 
 -- ---- C7. Report: the result of each claimed send ----------------------------------------------------
@@ -679,12 +792,16 @@ begin
     exception when others then
       continue;   -- a malformed entry changes nothing
     end;
-    continue when v_id is null or v_attempt is null or v_channel not in ('push', 'email', 'whatsapp');
+    -- Every test below is null-safe (QA D4): a missing or malformed value never counts as a match.
+    continue when v_id is null or v_attempt is null or v_channel is null
+                  or v_channel not in ('push', 'email', 'whatsapp');
     v_detail := left(nullif(regexp_replace(coalesce(r ->> 'detail', ''), '[^a-z0-9_:.-]', '', 'g'), ''), 60);
     v_provider := r ->> 'provider';
-    v_provider := case when v_provider ~ '^[a-z_]{1,20}$' then v_provider end;
-    if v_ok and p_strict and not ((v_channel = 'push' and v_provider is not distinct from 'web_push')
-                                  or (v_channel = 'email' and v_provider in ('gmail', 'resend'))) then
+    v_provider := case when coalesce(v_provider ~ '^[a-z_]{1,20}$', false) then v_provider end;
+    if v_ok and p_strict and not (case v_channel
+                                    when 'push' then coalesce(v_provider = 'web_push', false)
+                                    when 'email' then coalesce(v_provider in ('gmail', 'resend'), false)
+                                    else false end) then
       v_ok := false;
       v_retry := false;
       v_detail := 'provider_off';
@@ -708,12 +825,14 @@ begin
              email_next_at = case when v_state = 'waiting' then p_now + delivery.backoff(v_attempt) end
       where id = v_id and email_state = 'sending' and email_attempts = v_attempt and email_sent_at is null
       returning recipient_id into v_recipient;
-    else
+    elsif v_channel = 'whatsapp' then
       update public.notifications set whatsapp_state = v_state, whatsapp_detail = v_detail,
              whatsapp_sent_at = case when v_ok then p_now end,
              whatsapp_next_at = case when v_state = 'waiting' then p_now + delivery.backoff(v_attempt) end
       where id = v_id and whatsapp_state = 'sending' and whatsapp_attempts = v_attempt and whatsapp_sent_at is null
       returning recipient_id into v_recipient;
+    else
+      continue;
     end if;
     get diagnostics v_hit = row_count;
     continue when v_hit = 0;
@@ -737,6 +856,29 @@ end $$;
 -- same labels their notifications carry; alerts show the rule's name and the record (alerts.title),
 -- never alerts.detail, which may hold figures (docs/08 Email: no fees or figures in email). At most 10
 -- items per section; each section has its full count.
+-- Held back (QA D5): notifications a send cap skipped (rate_limited, actor_limited) that are still unread
+-- and that no sent digest has listed yet, whatever their age (a Friday afternoon burst reaches Monday's
+-- digest, or the one after a holiday or leave). digest_claim marks the items it lists with the digest
+-- (held_back_digest_id); an item counts as listed once that digest's email is sent, so a digest that
+-- failed or was never sent lists them again next time. Newest first; the 10 listed are the 10 marked.
+create or replace function delivery.held_back(p_person uuid, p_now timestamptz)
+  returns table (id uuid, created_at timestamptz, label text, link text, rn bigint, total bigint)
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select m.id, m.created_at, m.title, m.link_path || coalesce('?' || nullif(m.link_query, ''), ''),
+         row_number() over (order by m.created_at desc, m.id), count(*) over ()
+  from public.notifications m
+  where m.recipient_id = p_person and m.kind <> 'digest' and m.created_at <= p_now
+    -- (in a where clause a null test excludes the row; written as in the partial index below)
+    and m.read_at is null and m.done_at is null
+    and (m.push_detail in ('rate_limited', 'actor_limited') or m.email_detail in ('rate_limited', 'actor_limited')
+         or m.whatsapp_detail in ('rate_limited', 'actor_limited'))
+    and not exists (select 1 from public.notifications d
+                    where d.id = m.held_back_digest_id and d.email_sent_at <= p_now)
+    and (m.thread_id is null or exists (
+          select 1 from public.threads t
+          where t.id = m.thread_id and threads.person_sees(p_person, t.record_type, t.record_id, t.page_key)))
+$$;
+
 create or replace function delivery.digest_items(p_person uuid, p_now timestamptz) returns jsonb
   language plpgsql stable security definer set search_path = public, pg_temp as $$
 declare
@@ -820,24 +962,12 @@ begin
     v_sections := v_sections || jsonb_build_object('key', 'reviews_waiting', 'count', v_count, 'items', v_items);
   end if;
 
-  -- notifications of the last day that a send cap held back (rate_limited, actor_limited) and that are
-  -- still unread: the digest is where they fold in (security M-1)
-  select count(*)::int,
-         coalesce(jsonb_agg(jsonb_build_object('label', x.label, 'link', x.link, 'overdue', false)
-                            order by x.created_at desc, x.id) filter (where x.rn <= 10), '[]')
+  -- notifications a send cap held back, not yet in a sent digest (delivery.held_back: security M-1, QA D5)
+  select coalesce(max(h.total), 0)::int,
+         coalesce(jsonb_agg(jsonb_build_object('label', h.label, 'link', h.link, 'overdue', false)
+                            order by h.rn) filter (where h.rn <= 10), '[]')
     into v_count, v_items
-  from (select m.id, m.created_at, m.title as label,
-               m.link_path || coalesce('?' || nullif(m.link_query, ''), '') as link,
-               row_number() over (order by m.created_at desc, m.id) as rn
-        from public.notifications m
-        where m.recipient_id = p_person and m.kind <> 'digest'
-          and m.created_at > p_now - interval '1 day' and m.created_at <= p_now
-          and m.read_at is null and m.done_at is null
-          and (m.push_detail in ('rate_limited', 'actor_limited') or m.email_detail in ('rate_limited', 'actor_limited')
-               or m.whatsapp_detail in ('rate_limited', 'actor_limited'))
-          and (m.thread_id is null or exists (
-                select 1 from public.threads t
-                where t.id = m.thread_id and threads.person_sees(p_person, t.record_type, t.record_id, t.page_key)))) x;
+  from delivery.held_back(p_person, p_now) h;
   if v_count > 0 then
     v_sections := v_sections || jsonb_build_object('key', 'held_back', 'count', v_count, 'items', v_items);
   end if;
@@ -867,13 +997,25 @@ create or replace function delivery.digest_muted(p_person uuid) returns boolean
   select exists (select 1 from public.notification_preferences np
                  where np.person_id = p_person and np.kind = 'digest' and np.email is false) $$;
 
+-- Marks the held-back items a digest lists (the same 10 as digest_items shows) with that digest (QA D5).
+create or replace function delivery.mark_held_back(p_person uuid, p_digest uuid, p_now timestamptz) returns void
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  update public.notifications m set held_back_digest_id = p_digest
+  from delivery.held_back(p_person, p_now) h
+  where m.id = h.id and h.rn <= 10 and m.held_back_digest_id is distinct from p_digest $$;
+
 -- Claim the digests due now: retries of today's digests first, then new ones. A new digest is due for a
--- person who can receive (delivery.can_receive), has not muted it, has a work email, on their working day (work.is_working_day), from their digest
--- time until digest_window() later, once per IST day, when there is something to list (docs/03 §6: it is
--- skipped when there is nothing). The digest notification is written at once (in-app record, one per day
--- by notifications_digest_once_idx) with its email claimed; the edge function sends it and reports
--- through dispatch_report. Items are computed now, also for a retry.
-create or replace function delivery.digest_claim(p_now timestamptz, p_limit int)
+-- person who can receive (delivery.can_receive), has not muted it, has a work email, on their working
+-- day (work.is_working_day), from their digest time until digest_window() later, once per IST day, when
+-- there is something to list (docs/03 §6: it is skipped when there is nothing). The digest notification
+-- is written at once (in-app record, one per day by notifications_digest_once_idx) with its email
+-- claimed, and the held-back items it lists are marked with it (QA D5); the edge function sends it and
+-- reports through dispatch_report. Items are computed now, also for a retry.
+-- p_email_live false (the function has no live email provider, security L-7): nothing is claimed. Due
+-- retries become provider_off; due new digests are written in-app with email provider_off (so a person
+-- is counted once a day, and their held-back items wait for the next sent digest); a sync_runs row
+-- says so (delivery.note_provider_off).
+create or replace function delivery.digest_claim(p_now timestamptz, p_limit int, p_email_live boolean default true)
   returns table (notification_id uuid, attempt int, recipient_id uuid, email text, display_name text,
                  digest_date date, title text, sections jsonb)
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -883,6 +1025,8 @@ declare
   v_day date := (p_now at time zone v_tz)::date;
   v_time time := (p_now at time zone v_tz)::time;
   v_limit int := greatest(coalesce(p_limit, 50), 1);
+  v_live boolean := coalesce(p_email_live, false);
+  v_off int := 0;
   v_sections jsonb;
   v_id uuid;
   n record;
@@ -915,9 +1059,16 @@ begin
       where id = n.id;
       continue;
     end if;
+    if not v_live then
+      update public.notifications set email_state = 'provider_off', email_detail = 'provider_off', email_next_at = null
+      where id = n.id;
+      v_off := v_off + 1;
+      continue;
+    end if;
     update public.notifications set email_state = 'sending', email_attempts = n.email_attempts + 1,
            email_next_at = p_now + delivery.lease()
     where id = n.id;
+    perform delivery.mark_held_back(n.recipient_id, n.id, p_now);
     notification_id := n.id;
     attempt := n.email_attempts + 1;
     recipient_id := n.recipient_id;
@@ -948,12 +1099,22 @@ begin
     v_sections := delivery.digest_items(p.id, p_now);
     continue when jsonb_array_length(v_sections) = 0;
     insert into public.notifications as d (recipient_id, kind, reason, title, link_path, priority, group_key,
-                                           email_state, email_attempts, email_next_at, created_at)
+                                           email_state, email_attempts, email_next_at, email_detail, created_at)
     values (p.id, 'digest', 'digest', left(delivery.digest_title(v_sections), 200), '/inbox', 'low',
-            'digest:' || v_day, 'sending', 1, p_now + delivery.lease(), p_now)
+            'digest:' || v_day,
+            case when v_live then 'sending' else 'provider_off' end::public.delivery_state,
+            case when v_live then 1 else 0 end,
+            case when v_live then p_now + delivery.lease() end,
+            case when v_live then null else 'provider_off' end,
+            p_now)
     on conflict (recipient_id, group_key) where kind = 'digest' do nothing
     returning d.id into v_id;
     continue when v_id is null;   -- another run wrote it first
+    if not v_live then
+      v_off := v_off + 1;
+      continue;
+    end if;
+    perform delivery.mark_held_back(p.id, v_id, p_now);
     notification_id := v_id;
     attempt := 1;
     recipient_id := p.id;
@@ -965,6 +1126,7 @@ begin
     v_limit := v_limit - 1;
     return next;
   end loop;
+  perform delivery.note_provider_off('email', 'digest', v_off, 0, p_now);
 end $$;
 
 revoke all on all functions in schema delivery from public, anon, authenticated, service_role;
@@ -994,18 +1156,21 @@ $$;
 comment on function public.dispatch_report(jsonb, text) is
   'P1-T12 dispatch and digest: applies send results to the claims they answer (stamps *_sent_at only for a live provider, schedules a retry, or fails with a sync_runs row). service_role only.';
 
-create or replace function public.digest_claim(p_limit int default 50)
+-- p_email_live: whether the function has a live email provider. False: nothing is claimed; the digests
+-- due now are recorded provider_off with a sync_runs row (security L-7).
+create or replace function public.digest_claim(p_limit int default 50, p_email_live boolean default true)
   returns table (notification_id uuid, attempt int, recipient_id uuid, email text, display_name text,
                  digest_date date, title text, sections jsonb)
   language sql volatile security definer set search_path = public, pg_temp as $$
-  select * from delivery.digest_claim(now(), least(greatest(coalesce(p_limit, 50), 1), 200));
+  select * from delivery.digest_claim(now(), least(greatest(coalesce(p_limit, 50), 1), 200),
+                                      coalesce(p_email_live, false));
 $$;
-comment on function public.digest_claim(int) is
-  'P1-T12 digest: writes and claims the morning digests due now (one a day per person, skipped when there is nothing). service_role only.';
+comment on function public.digest_claim(int, boolean) is
+  'P1-T12 digest: writes and claims the morning digests due now (one a day per person, skipped when there is nothing). With p_email_live false nothing is claimed and the due digests are recorded provider_off. service_role only.';
 
-revoke all on function public.dispatch_claim(text[], int), public.dispatch_report(jsonb, text), public.digest_claim(int)
+revoke all on function public.dispatch_claim(text[], int), public.dispatch_report(jsonb, text), public.digest_claim(int, boolean)
   from public, anon, authenticated;
-grant execute on function public.dispatch_claim(text[], int), public.dispatch_report(jsonb, text), public.digest_claim(int)
+grant execute on function public.dispatch_claim(text[], int), public.dispatch_report(jsonb, text), public.digest_claim(int, boolean)
   to service_role;
 
 -- =====================================================================================================

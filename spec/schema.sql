@@ -3402,6 +3402,7 @@ create table public.notifications (
   whatsapp_attempts int default 0 not null,
   whatsapp_next_at timestamptz,
   whatsapp_detail text,
+  held_back_digest_id uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3443,6 +3444,7 @@ comment on column public.notifications.whatsapp_state is 'WhatsApp delivery: wai
 comment on column public.notifications.whatsapp_attempts is 'WhatsApp tries so far (at most 4: one try and 3 retries) [filled by: sys]';
 comment on column public.notifications.whatsapp_next_at is 'WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
 comment on column public.notifications.whatsapp_detail is 'WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data [filled by: sys]';
+comment on column public.notifications.held_back_digest_id is 'A send cap held it back: the digest that listed it; listed again until a digest with it is sent [filled by: sys]';
 comment on column public.notifications.created_at is 'Created [filled by: sys]';
 comment on column public.notifications.created_by is 'Creator [filled by: sys]';
 comment on column public.notifications.updated_at is 'Last change [filled by: sys]';
@@ -4239,6 +4241,7 @@ alter table public.notifications add foreign key (recipient_id) references publi
 alter table public.notifications add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (alert_id) references public.alerts(id);
 alter table public.notifications add foreign key (actor_id) references public.people(id);
+alter table public.notifications add foreign key (held_back_digest_id) references public.notifications(id);
 alter table public.notifications add foreign key (created_by) references public.people(id);
 alter table public.notifications add foreign key (updated_by) references public.people(id);
 alter table public.notification_preferences add foreign key (person_id) references public.people(id);
@@ -4498,6 +4501,7 @@ create index on public.notifications (recipient_id);
 create index on public.notifications (thread_id);
 create index on public.notifications (alert_id);
 create index on public.notifications (actor_id);
+create index on public.notifications (held_back_digest_id);
 create index on public.notification_preferences (person_id);
 create index on public.push_subscriptions (person_id);
 create index on public.alerts (rule_code);

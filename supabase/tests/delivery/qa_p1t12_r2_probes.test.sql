@@ -112,22 +112,25 @@ select is((select push_state::text || ' ' || email_state::text || ' ' || (push_s
   'provider_off provider_off true', 'public.dispatch_report is strict: a mock success is provider_off, never stamped');
 
 -- ======== B. caps ========
-select pg_temp.mk('05', 'task_assigned', 'normal', '2027-01-13 10:00', 32);
+-- Round 3 (builder, security M-2): the recipient caps count per (recipient, actor) and items with no actor
+-- use only the recipient ceiling (60 push, 40 email an hour), so the recipient-cap items below (05, 06, 10)
+-- now come from one actor, 04. Expected values are unchanged.
+select pg_temp.mk('05', 'task_assigned', 'normal', '2027-01-13 10:00', 32, pg_temp.p('04'));
 select is(pg_temp.run('2027-01-13 10:00'), '05:push:30', 'recipient cap: 30 pushes an hour');
 select is(pg_temp.states('05', 'push'), 'sent/web_push=30 skipped/rate_limited=2', 'the other 2 skipped as rate_limited');
 select is(pg_temp.run('2027-01-13 10:31'), '05:email:20', 'their if_unread emails fall due: 20 an hour');
 select is(pg_temp.states('05', 'email'), 'sent/resend=20 skipped/rate_limited=12', '12 emails rate_limited');
-select pg_temp.mk('05', 'task_assigned', 'normal', '2027-01-13 10:40');
+select pg_temp.mk('05', 'task_assigned', 'normal', '2027-01-13 10:40', 1, pg_temp.p('04'));
 select is(pg_temp.run('2027-01-13 10:40'), '-', 'still inside the rolling hour: capped');
-select pg_temp.mk('05', 'task_assigned', 'normal', '2027-01-13 11:01');
+select pg_temp.mk('05', 'task_assigned', 'normal', '2027-01-13 11:01', 1, pg_temp.p('04'));
 select is(pg_temp.run('2027-01-13 11:01'), '05:push:1', 'an hour after the burst: one more goes');
 select is(pg_temp.run('2027-01-13 12:00') || ' ' ||
           (select count(*)::text from public.notifications where recipient_id = pg_temp.p('05') and push_sent_at is not null),
   '05:email:2 31', 'capped pushes never go out later (31 = 30 + the 11:01 one); only the emails of 10:40 and 11:01 follow');
 
-select pg_temp.mk('06', 'task_assigned', 'normal', '2027-01-13 10:00', 30);
+select pg_temp.mk('06', 'task_assigned', 'normal', '2027-01-13 10:00', 30, pg_temp.p('04'));
 select is(pg_temp.run('2027-01-13 10:00'), '06:push:30', 'person 06 at the push cap');
-select pg_temp.mk('06', 'remark_escalation', 'critical', '2027-01-13 10:10', 6);
+select pg_temp.mk('06', 'remark_escalation', 'critical', '2027-01-13 10:10', 6, pg_temp.p('04'));
 select is(pg_temp.run('2027-01-13 10:10'), '06:email:5 06:push:5', 'critical has its own allowance of 5, also over the normal cap');
 select is(pg_temp.states('06', 'whatsapp'), 'skipped/not_opted_in=6 skipped/off=30', 'no WhatsApp without opt-in');
 
@@ -163,7 +166,7 @@ where id = (select id from public.notifications where recipient_id = pg_temp.p('
 select is(pg_temp.held('05', '2027-01-14 09:00'), '12/10', 'one read since: no longer listed');
 select ok(delivery.digest_title(delivery.digest_items(pg_temp.p('05'), pg_temp.ist('2027-01-14 09:00'))) ~ '12 notifications held back',
   'the digest title names them');
-select pg_temp.mk('10', 'task_assigned', 'normal', '2027-01-15 15:00', 31);
+select pg_temp.mk('10', 'task_assigned', 'normal', '2027-01-15 15:00', 31, pg_temp.p('04'));
 select is(pg_temp.run('2027-01-15 15:00'), '10:push:30', 'Friday: 10 (Mon-Fri) at the push cap');
 select is(pg_temp.held('10', '2027-01-18 09:00'), '1/1',
   'Monday 09:00, the next digest of a Mon-Fri person: Friday''s capped push is held back');

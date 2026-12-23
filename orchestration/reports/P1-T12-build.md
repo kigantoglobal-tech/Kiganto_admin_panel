@@ -680,3 +680,233 @@ $ prettier --check src/lib/enums.ts -> All matched files use Prettier code style
 ```
 
 Coordinator note (2026-12-23): renamed to `20261223161000_14b_send_caps.sql` because P1-T04b's `20261223160000_05d_audit_policy.sql` has the same version; the two do not touch the same objects, so the order between them does not matter.
+
+## Round 3
+
+Inputs:
+- QA round 2 FAIL (D4, D5).
+- Security round 2 PASS with M-2, L-6 and L-7.
+- The coordinator's decisions 1-6.
+
+Worktree `admin_panel-p1-t12`, branch p1-t12, head a180f5f. Nothing is committed. Migrations from other tasks are untouched. The order is unchanged: `14_cron` (20261223130000) < `07c` (20261223150000) < `14b_send_caps` (20261223161000). 14b is not changed this round.
+
+### What changed
+
+**D4: the report path is null-safe** (`delivery.report`, 14_cron C7).
+- The email check is now `coalesce(v_provider in ('gmail', 'resend'), false)`.
+- The push check is `coalesce(v_provider = 'web_push', false)`.
+- Any other channel is `false`, in one `case`.
+- The provider regex test is wrapped in `coalesce(..., false)`.
+
+I audited every other `in (...)` and `=` test in the report path and found one more hole:
+- `continue when ... or v_channel not in (...)` was null when `channel` was missing.
+- The `if push / elsif email / else` then sent such a result to the **WhatsApp** branch.
+- So a success with no channel, whose attempt matched a WhatsApp claim, was stamped `whatsapp_sent_at`, and that included strict mode.
+- Now `v_channel is null` skips the entry, the branch is `elsif v_channel = 'whatsapp'`, and any other value hits `else continue`.
+
+The remaining tests are already safe:
+- `v_detail = 'provider_off'` and the retry test sit inside a `case` that falls through on null.
+- `log_failure`'s `p_provider in (...)` falls back to resend.
+- `dispatch_report`'s `p_job = 'digest'` falls back to dispatch.
+
+On the claim side, `c = any(p_live)` is now `coalesce(..., false)`, so a null element in `p_live` can no longer make a channel live.
+
+**D5: held back until a sent digest lists it, whatever its age.** This is the marker option.
+- New column `notifications.held_back_digest_id` (fk notifications).
+  - It went through spec.py, then `python spec/spec.py`, then the 14_cron `add column`.
+  - Two new partial indexes: the fk one, and `(recipient_id, created_at desc)` over unread capped rows.
+- New function `delivery.held_back(person, now)`. It returns unread, not-done items that a cap skipped (`rate_limited` / `actor_limited` on any channel) and that no sent digest has listed. "Listed" means the marked digest has `email_sent_at <= now`. There is no age window.
+- `digest_items` uses it. `digest_claim` (new digests and retries) marks the listed items with the digest through `delivery.mark_held_back`.
+- These are the same 10 items the email shows, newest first. The count still covers all of them, and the rest come in the next sent digest.
+- A digest that fails or is never sent lists its items again next time.
+
+**M-2: caps per (recipient, actor)** (`delivery.plan`, C2/C4).
+
+| Cap | Push | Email | WhatsApp | Counts | Over it |
+|---|---|---|---|---|---|
+| `recipient_cap`, per (recipient, actor), per hour | 30 | 20 | 5 | items from that actor | rate_limited |
+| `critical_allowance`, per (recipient, actor), per hour, instead of the cap above | 5 | 5 | 5 | that actor's critical items | rate_limited |
+| `recipient_ceiling` (new), per recipient, per hour | 60 | 40 | 10 | everything, from all actors and the system | rate_limited |
+| `actor_cap`, per actor, per hour | 120 | 60 | 10 | across recipients | actor_limited |
+| `actor_daily_cap` (new, **L-6**), per actor, rolling 24 h | 600 | 300 | 30 | across recipients | actor_limited |
+
+- Items with no actor count only toward the ceiling.
+- **System critical items** (no actor, critical) return `send` before every cap, so they are never rate-limited. That also covers the hourly group limit; the "a newer one in the same group replaces it" rule still applies.
+- The WhatsApp ceiling of 10 is my choice, because the decision did not name one.
+- `recent_to` gained `p_actor`, and `recent_by` gained `p_window`. Both are delivery-only, owner only.
+- docs/03 §6 "Delivery guarantees" had no cap lines yet. I added lines for:
+  - the caps;
+  - "held back in the digest";
+  - provider off.
+
+**L-7: provider off is reported, and critical items wait.**
+- New function `delivery.note_provider_off(channel, job, off, waiting, now)`.
+  - It writes one `sync_runs` row per (channel, job) per hour: provider web_push, whatsapp or resend (TODO(Q-03) for email), status `failed`, error `provider_off: ...`, with what to check.
+  - Later runs in the same hour add to `rows_in`.
+  - The first row of the hour also raises a WARNING in the database log.
+  - The note has no notification ids, titles or addresses.
+- `delivery.claim` calls it per channel at the end of the run.
+- Critical items:
+  - A critical send due on a channel that is not live is held, not marked `provider_off`. Its detail becomes `provider_wait` and it is looked at again a minute later.
+  - The hold lasts until `provider_grace()`, 30 minutes from when the item fell due. After that it becomes `provider_off`.
+  - A provider switched on inside the 30 minutes sends it.
+- Digest:
+  - `public.digest_claim(p_limit int default 50, p_email_live boolean default true)`. This signature changed, so I regenerated the types.
+  - With `p_email_live` false it claims nothing.
+  - Due retries become provider_off.
+  - Due new digests are written in-app with email `provider_off`, so each person is counted once a day and their held-back items wait for the next sent digest.
+  - It writes the sync_runs row.
+- TypeScript:
+  - `dispatch` logs `[dispatch] warning: no live <push|email> provider; ... see sync_runs` for each expected channel that is off. WhatsApp is off by design until P3, TODO(Q-27); its due sends are still recorded and noted in SQL.
+  - `digest` with email off logs a warning, then calls `digest_claim(batch, false)` once.
+  - The function cannot see how many items were due without changing dispatch_claim's return type, so the warning is per run while a channel is off. The count is in sync_runs.
+- One thing to know: once P3 or Q-27 lets people opt in to WhatsApp, every critical item with a WhatsApp opt-in will write a whatsapp provider_off note until a WhatsApp provider exists.
+
+**L-1:** nothing, as decided (routed to P1-T07).
+
+**Tests changed where the decided behaviour changed:**
+- `delivery/01_cron`: the pin `public.digest_claim(int)` became `(int, boolean)`.
+- `delivery/04_caps_and_providers`:
+  - The recipient-cap, critical and escalation-group fixtures now have an actor (14). With no actor they would now be system items: uncapped below the ceiling, and never limited when critical.
+  - The `b6200000` critical push with push off now waits (`waiting/provider_wait`) instead of `provider_off`.
+  - The expected counts are otherwise unchanged.
+- **QA probe `qa_p1t12_r2_probes`** (QA path, changed by me):
+  - Section B and section C's Friday case: the recipient-cap fixtures for 05, 06 and 10 now pass actor `pg_temp.p('04')`. The reason is the same as for 04.
+  - A comment in the file says so.
+  - Expected values are unchanged. Probes 9-12 (D4) and 40 (D5) now pass.
+- **`qa_p1t12_probes`** (round 1) is not changed.
+- New: `delivery/05_round3.test.sql`, 59 tests:
+  - D4: no provider, `'Resend'`, `''`, no channel, and a no-channel success against a WhatsApp claim.
+  - M-2: the security probe (5 escalations from one user, then a system critical alert goes out by push and email); another user's allowance; the S2b normal case; the ceiling with three actors plus a system push; system critical over the ceiling; system normal under it.
+  - L-6: 600 pushes and 300 emails in 24 h, then actor_limited, then free again a day later.
+  - D5:
+    - A Mon-Fri person: Friday 5 Feb 15:00 burst, no Saturday digest, listed on Monday 8 Feb and marked, not listed on Tuesday.
+    - A Mon-Fri person with Monday 15 Feb a holiday: Friday burst, no digest on the holiday, listed on Tuesday (that email fails), listed again on Wednesday, gone on Thursday.
+    - 13 held back: 10 listed and marked, then the other 3, and nothing once read.
+  - L-7: sync_runs row and hourly roll-up; critical wait, then sent when the provider comes on, or provider_off after 30 minutes; digest with email off.
+- Functions:
+  - `dispatch/handler.test.ts` asserts the warnings.
+  - `digest/handler.test.ts`: "email off" now expects one claim with `emailLive=false`, the digest recorded provider_off, and the warning. A live run logs no warning.
+
+### Commands and real output (round 3)
+
+**kdb** (`kdb-t12b3`, a fresh `up` of this tree: "kdb kdb-t12b3 ready: 33 migrations"). These are the affected files and the files that pin shapes I touched:
+
+```
+ok delivery/01_cron.test.sql plan=33 ok=33 not_ok=0 errors=0
+ok delivery/02_dispatch.test.sql plan=48 ok=48 not_ok=0 errors=0
+ok delivery/03_digest.test.sql plan=24 ok=24 not_ok=0 errors=0
+ok delivery/04_caps_and_providers.test.sql plan=39 ok=39 not_ok=0 errors=0
+ok delivery/05_round3.test.sql plan=59 ok=59 not_ok=0 errors=0
+ok delivery/qa_p1t12_probes.test.sql plan=71 ok=71 not_ok=0 errors=0
+ok delivery/qa_p1t12_r2_probes.test.sql plan=46 ok=46 not_ok=0 errors=0
+ok rls/01_grants.test.sql plan=30 ok=30 not_ok=0 errors=0
+ok rls/02_policy_shape.test.sql plan=16 ok=16 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2494 ok=2494 not_ok=0 errors=0
+ok threads/04_notify.test.sql plan=32 ok=32 not_ok=0 errors=0
+kdb summary: files=11 tests=2892 failed_files=0
+```
+
+First run, before the probe updates: 05_round3 failed test 11 (leftover claims from the D4 section; I added a lease-expiry step) and qa_p1t12_r2_probes failed 12 (the actorless recipient-cap fixtures, fixed as above).
+
+**Mutation check.** Each mutant was put at the top of a copy of the test file, inside its transaction, so it was rolled back. The copies have been deleted.
+
+```
+d4_email_null   (email check without coalesce)          05_round3 1 failed, qa r2 4 failed
+d5_one_day      (held_back back to a 1-day window)      05_round3 6 failed, qa r2 1 failed
+d5_marker_any   (any marker counts as listed)           05_round3 2 failed
+m2_pair_any     (recipient cap not per actor)           05_round3 8 failed
+m2_sys_crit     (system critical not exempt)            05_round3 4 failed
+m2_ceiling_off  (ceiling 6000)                          05_round3 6 failed
+l6_daily_off    (daily cap 60000)                       05_round3 3 failed
+l7_grace_off    (no 30-minute wait)                     05_round3 5 failed, 04 1 failed
+l7_note_off     (no sync_runs note)                     05_round3 6 failed
+l7_digest_live  (digest ignores p_email_live)           05_round3 4 failed
+d4_channel_null (no null-channel skip)                  survived alone: the else-continue branch also stops it
+d4_wa_else      (no else-continue)                      survived alone: the null-channel skip also stops it
+both removed, WhatsApp fall-through restored            05_round3 3 failed (8, 9, 11)
+the round-2 delivery.report as a whole                  05_round3 4 failed (5, 8, 9 ...)
+```
+
+The two single D4 survivors are two layers of the same guard. Each layer alone is enough, and the test kills the code once both are gone.
+
+**Functions** (Node shim, `node deno-shim/run.mjs`), plus tsc over the 21 files (strict, noUnused):
+
+```
+_shared: 27 passed, 0 failed (27 tests)
+dispatch: 13 passed, 0 failed (13 tests)
+digest: 6 passed, 0 failed (6 tests)
+tsc exit 0
+```
+
+**Types** (shared stack, under the lock).
+- The first two attempts did not produce types:
+  - 14:45Z: `supabase db reset` failed on `HealthCheckTimeoutError` (machine load; the container was not ready in time), and gen produced 1 line.
+  - 15:08Z: the reset failed the same way, and gen ran against the part-built database and produced 158 lines.
+- Each time I released the lock straight away and did not copy anything.
+- Third attempt:
+
+```
+lock taken 16:00:30Z
+reset start 16:00:33Z branch p1-t12 head a180f5f
+reset exit 0 16:03:29Z
+Finished supabase db reset on branch p1-t12.
+gen exit 0 lines 5458
+released 16:03:38Z
+```
+
+The diff from the previous `web/src/types/database.ts` is only `held_back_digest_id` (Row, Insert, Update), its fk `notifications_held_back_digest_id_fkey`, and `digest_claim` Args `p_email_live?: boolean`.
+
+**Web and spec:**
+
+```
+$ pnpm typecheck      -> next typegen && tsc --noEmit ... typecheck exit 0
+$ pnpm test           -> Test Files 41 passed (41) / Tests 702 passed (702)
+$ python spec/spec.py -> ok: 113 tables, 1575 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2494 schema tests
+  (a second run leaves the same git diff --stat: no further diff)
+```
+
+Round 2 reported 42 files and 704 tests. This tree has 41 and 702 with no web change except database.ts. I did not trace the difference; it comes from the tree at a180f5f, not from this round.
+
+**Full pgTAP suite** (`kdb.sh all`, coordinator rule). Run on a fresh `up` of the final tree: "16:52:54Z kdb kdb-t12b3 ready: 33 migrations".
+- Under the machine's load, `all` hit my 25-minute `timeout` (exit 124) after 37 of the 56 files, before it printed its summary line.
+- Those 37: 36 ok, and `auth/session_check.test.sql` FAIL with the known stand-in gap only (`not ok 10 - sign-out: the session's refresh tokens went with it`, have 1, want 0; 40/41).
+- I then ran the 19 files it had not reached, on the same database, with `kdb.sh test`:
+
+```
+ok rls/qa_p1t04p_probes 14/14, schema/00_spec_columns 2494/2494, schema/01_notification_kinds 3/3, search/search_rpc 103/103,
+seed/seed_shape 24/24, threads/01_shape 27, 02_visibility 26, 03_policies 32, 04_notify 32, 05_status 29,
+06_attachments_realtime 20, 07_badges 14, 08_claims 15, 09_sessions 9, 10_security_r2 31, 11_qa_r2 15,
+triggers/audit 90, audit_hardening 55, qa_p1t05_probes 32 (all ok)
+kdb summary: files=19 tests=3065 failed_files=0
+```
+
+Together: all 56 files ran. 55 pass, and auth/session_check fails only on #10, the known stand-in gap. There is no single `all` summary line because of the timeout. All database results in this round come from kdb, not the shared stack; the shared stack was used only for gen types. kdb-t12b3 has been brought down.
+
+### Files (round 3)
+
+```
+ M docs/03-remarks-alerts-notifications.md
+ M docs/05-data-model.generated.md
+ M docs/06-role-data-sheets-and-kpis.generated.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/functions/digest/handler.test.ts
+ M supabase/functions/digest/handler.ts
+ M supabase/functions/digest/index.ts
+ M supabase/functions/dispatch/handler.test.ts
+ M supabase/functions/dispatch/handler.ts
+ M supabase/migrations/20261223130000_14_cron.sql
+ M supabase/tests/delivery/01_cron.test.sql
+ M supabase/tests/delivery/04_caps_and_providers.test.sql
+ M supabase/tests/delivery/qa_p1t12_r2_probes.test.sql
+ M supabase/tests/schema/00_spec_columns.test.sql
+ M web/src/types/database.ts
+ M orchestration/reports/P1-T12-build.md (this section)
+?? supabase/tests/delivery/05_round3.test.sql
+```
+
+Outside the earlier write paths:
+- `qa_p1t12_r2_probes` (QA's file; fixtures only, as described).
+- `docs/05` and `docs/06` (generated).

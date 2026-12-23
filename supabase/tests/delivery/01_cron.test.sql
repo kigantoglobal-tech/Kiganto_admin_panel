@@ -87,7 +87,7 @@ select is_empty(
   'schema delivery: no function is executable by anyone but its owner');
 select is(
   array(select r || '=' || has_function_privilege(r, f, 'EXECUTE')
-        from unnest(array['public.dispatch_claim(text[], int)', 'public.dispatch_report(jsonb, text)', 'public.digest_claim(int)']) f
+        from unnest(array['public.dispatch_claim(text[], int)', 'public.dispatch_report(jsonb, text)', 'public.digest_claim(int, boolean)']) f
         cross join unnest(array['anon', 'authenticated', 'service_role']) r order by f, r),
   array['anon=false', 'authenticated=false', 'service_role=true', 'anon=false', 'authenticated=false', 'service_role=true',
         'anon=false', 'authenticated=false', 'service_role=true'],

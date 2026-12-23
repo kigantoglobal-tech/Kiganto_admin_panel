@@ -76,23 +76,25 @@ select is(array[delivery.recipient_cap('push'), delivery.recipient_cap('email'),
   'caps per hour: recipient push 30, email 20, WhatsApp 5; critical 5; actor push 120, email 60, WhatsApp 10');
 
 -- ---- per recipient (Tuesday 5 January 2027, 11:00 IST: a working day, outside quiet hours) -----------
+-- Since round 3 (security M-2) the recipient caps count per (recipient, actor), so these items come from
+-- one actor, 14. Items with no actor are in 05_round3.
 -- 01: 31 meeting invites (push only, normal). 02: 21 decisions needed (push and email now, high).
-select pg_temp.mk('01', 'meeting_invite', 'normal', '2027-01-05 11:00', 31);
-select pg_temp.mk('02', 'decision_needed', 'high', '2027-01-05 11:00', 21);
+select pg_temp.mk('01', 'meeting_invite', 'normal', '2027-01-05 11:00', 31, pg_temp.p('14'));
+select pg_temp.mk('02', 'decision_needed', 'high', '2027-01-05 11:00', 21, pg_temp.p('14'));
 select is(pg_temp.run('2027-01-05 11:00'), '01:push:30 02:email:20 02:push:21',
   'one run: 30 pushes to 01 and 20 emails to 02 go out; the 31st push and the 21st email do not');
 select is(pg_temp.details('01', 'push'), 'sent/mock:30 skipped/rate_limited:1', '01: the 31st push is skipped, rate_limited');
 select is(pg_temp.details('02', 'email'), 'sent/mock:20 skipped/rate_limited:1', '02: the 21st email is skipped, rate_limited');
 select is(pg_temp.run('2027-01-05 11:30'), '-', 'a capped item is never sent later (no burst when the hour ends)');
 -- Critical items have their own allowance: 01 is over the cap, a critical push still goes out.
-select pg_temp.mk('01', 'remark_escalation', 'critical', '2027-01-05 11:40');
+select pg_temp.mk('01', 'remark_escalation', 'critical', '2027-01-05 11:40', 1, pg_temp.p('14'));
 select is(pg_temp.run('2027-01-05 11:40'), '01:email:1 01:push:1', 'over the cap, a critical item still goes out (its own allowance)');
 -- An hour later the window has moved on.
-select pg_temp.mk('01', 'meeting_invite', 'normal', '2027-01-05 12:05');
+select pg_temp.mk('01', 'meeting_invite', 'normal', '2027-01-05 12:05', 1, pg_temp.p('14'));
 select is(pg_temp.run('2027-01-05 12:05'), '01:push:1', 'an hour after the burst: sends again');
 
--- Critical: 6 escalations (no thread) to 03 in one minute: 5 go out on each channel, the 6th does not.
-select pg_temp.mk('03', 'remark_escalation', 'critical', '2027-01-05 23:00', 6);
+-- Critical: 6 escalations from 14 (no thread) to 03 in one minute: 5 go out on each channel, the 6th does not.
+select pg_temp.mk('03', 'remark_escalation', 'critical', '2027-01-05 23:00', 6, pg_temp.p('14'));
 select is(pg_temp.run('2027-01-05 23:00'), '03:email:5 03:push:5', 'critical (night, quiet hours ignored): 5 per channel per hour');
 select is(pg_temp.details('03', 'push'), 'sent/mock:5 skipped/rate_limited:1', '03: the 6th critical push is rate_limited');
 
@@ -112,22 +114,23 @@ select is((select count(*)::int from public.notifications where actor_id = pg_te
 insert into public.threads (id, record_type, record_id, page_key, record_label, type, assignee_id, status)
 values ('b6100000-0000-4000-8000-000000000001', 'person', pg_temp.p('01'), 'people', 'Cap 01', 'instruction',
         pg_temp.p('10'), 'open');
-select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:00', 1, null, 'b6100000-0000-4000-8000-000000000001');
-select pg_temp.mk('09', 'remark_mention', 'high', '2027-01-05 15:00', 1, null, 'b6100000-0000-4000-8000-000000000001');
+-- From actor 14: system critical items (no actor) are never rate-limited, not even per group (round 3).
+select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:00', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
+select pg_temp.mk('09', 'remark_mention', 'high', '2027-01-05 15:00', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
 select is(array(select coalesce(group_key, '-') from public.notifications where recipient_id = pg_temp.p('09') order by kind),
           array['escalation:b6100000-0000-4000-8000-000000000001', '-'],
   'an escalation gets group_key escalation:<thread>; other kinds keep theirs');
 update public.notifications set read_at = pg_temp.ist('2027-01-05 15:00') where recipient_id = pg_temp.p('09') and kind = 'remark_mention';
-select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:00:30', 1, null, 'b6100000-0000-4000-8000-000000000001');
+select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:00:30', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
 select is(pg_temp.run('2027-01-05 15:01', array['push', 'email']), '09:email:1 09:push:1',
   'two escalations on one thread: one goes out (the newest)');
 select is((select string_agg(coalesce(push_detail, '-'), ' ' order by created_at) from public.notifications
            where recipient_id = pg_temp.p('09') and kind = 'remark_escalation'),
           'grouped mock', 'the older one is grouped into it');
-select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:20', 1, null, 'b6100000-0000-4000-8000-000000000001');
+select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 15:20', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
 select is(pg_temp.run('2027-01-05 15:21', array['push', 'email']), '-',
   'another escalation on the thread 20 minutes later: grouped (one per thread per channel per hour)');
-select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 16:05', 1, null, 'b6100000-0000-4000-8000-000000000001');
+select pg_temp.mk('09', 'remark_escalation', 'critical', '2027-01-05 16:05', 1, pg_temp.p('14'), 'b6100000-0000-4000-8000-000000000001');
 select is(pg_temp.run('2027-01-05 16:06', array['push', 'email']), '09:email:1 09:push:1', 'after the hour: one goes out again');
 
 -- ---- provider off (QA D1) -----------------------------------------------------------------------------
@@ -164,9 +167,11 @@ select is((select string_agg(channel, ' ') from rpc), 'email', 'dispatch_claim(c
 select is(public.dispatch_report((select jsonb_agg(jsonb_build_object('notification_id', notification_id, 'channel', channel,
             'attempt', attempt, 'ok', true, 'detail', 'mock', 'provider', 'mock')) from rpc)), 1, 'dispatch_report applies it');
 reset role;
-select is((select push_state::text || ' ' || email_state::text || ' ' || coalesce(email_sent_at::text, 'unstamped')
+select is((select coalesce(push_state::text, 'waiting') || '/' || push_detail || ' ' || email_state::text || ' '
+                  || coalesce(email_sent_at::text, 'unstamped')
            from public.notifications where id = 'b6200000-0000-4000-8000-000000000001'),
-          'provider_off provider_off unstamped', 'the push (not live) and the mock email are both provider_off, unstamped');
+          'waiting/provider_wait provider_off unstamped',
+  'the mock email is provider_off, unstamped; the critical push (not live) waits for a provider (round 3, L-7)');
 
 -- ---- L-3: banned in Auth, and what the digest may list ---------------------------------------------------
 insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data,

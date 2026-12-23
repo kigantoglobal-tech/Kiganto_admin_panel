@@ -242,6 +242,8 @@ const RECORD_NOUNS: Readonly<Record<string, string>> = {
   kpi: "KPI",
   alert: "alert",
   page: "page",
+  daily_update: "daily update",
+  department_summary: "weekly summary",
 };
 
 /** "Go to brand", "Go to KPI", "Go to page" (docs/03 §2 Go to). */
@@ -274,6 +276,10 @@ export function placeOf(key: ConversationKey, label: string): string {
       return "Lead · Sales";
     case "person":
       return "Person · People";
+    case "daily_update":
+      return "Daily update · Updates";
+    case "department_summary":
+      return "Weekly summary · Updates";
     default: {
       const noun = RECORD_NOUNS[key.recordType] ?? "Record";
       return noun.charAt(0).toUpperCase() + noun.slice(1);
@@ -320,6 +326,13 @@ export function goToHref(
       return "/projects";
     case "meeting":
       return "/calendar";
+    // P1-T15: an update's own remark leads to that update on /updates.
+    case "daily_update":
+      return key.recordId ? `/updates?update=${key.recordId}` : "/updates";
+    case "department_summary":
+      return key.recordId
+        ? `/updates/weekly?summary=${key.recordId}`
+        : "/updates/weekly";
     default:
       return "/";
   }
@@ -386,7 +399,14 @@ export function badgeName(counts: BadgeCounts, label: string): string {
 
 export type TimelineItem =
   | { kind: "day"; id: string; label: string }
-  | { kind: "system"; id: string; text: string; time: string }
+  | {
+      kind: "system";
+      id: string;
+      text: string;
+      time: string;
+      /** P1-T16: a promoted_task or promoted_decision line links the record it made. */
+      link?: { name: string; url: string };
+    }
   | {
       kind: "message";
       id: string;
@@ -463,11 +483,13 @@ export function buildTimeline(
     }
     const thread = byId.get(m.thread_id)!;
     if (m.kind === "system") {
+      const link = systemLinkOf(m.attachments);
       items.push({
         kind: "system",
         id: m.id,
         text: m.body,
         time: formatTime(m.created_at),
+        ...(link ? { link } : {}),
       });
       lastAuthor = null;
       continue;
@@ -828,6 +850,23 @@ export function attachmentsOf(value: unknown): Attachment[] {
     }
   }
   return out.slice(0, 3);
+}
+
+/**
+ * The record a system line links to (P1-T16 promote_thread writes
+ * [{name, url}] with an in-app path): only paths inside the app, never a
+ * full URL, so a system line can never send anyone off-site.
+ */
+export function systemLinkOf(
+  value: unknown,
+): { name: string; url: string } | null {
+  if (!Array.isArray(value)) return null;
+  const first: unknown = value[0];
+  if (!first || typeof first !== "object") return null;
+  const { name, url } = first as Record<string, unknown>;
+  if (typeof name !== "string" || typeof url !== "string") return null;
+  if (!/^\/(tasks|decisions)\/[A-Za-z0-9-]{1,64}$/.test(url)) return null;
+  return { name: name.slice(0, 40), url };
 }
 
 /** Soft limit and counter (docs/03 §2 Short messages). */

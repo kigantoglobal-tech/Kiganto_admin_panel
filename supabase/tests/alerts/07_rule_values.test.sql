@@ -106,10 +106,13 @@ select is(pg_temp.run_as(pg_temp.p(2), 'update public.alert_rules set params = n
           'params: not null');
 select is(pg_temp.act(pg_temp.p(2), 'update public.alert_rules set params = ''{"hours": 1}'' where code = ''task_blocked'''),
           '22023: params of task_blocked take exactly these keys: days', 'params: the message names the keys');
-select is(pg_temp.rp(2, 'daily_update_missing', '{"remind": "17:30", "cutoff": "19:30"}'), '1', 'params: times HH:MM');
-select is(pg_temp.rp(2, 'daily_update_missing', '{"remind": "17:30", "cutoff": "25:00"}'), '22023', 'params: not a time');
-select is(pg_temp.rp(2, 'weekly_summary_missing', '{"due": "Tue 10:00"}'), '1', 'params: a day and a time');
-select is(pg_temp.rp(2, 'weekly_summary_missing', '{"due": "Monday 11"}'), '22023', 'params: "Mon 11:00" style');
+select is(pg_temp.rp(2, 'task_review_waiting', '{"working_days": 2}'), '1', 'params: another threshold is fine');
+select is(pg_temp.rp(2, 'daily_update_missing', '{"remind": "17:30"}'), '22023',
+          'params: the reminder time is settings.daily_update_reminder, not a param (P1-T15 round 2: one source)');
+select is(pg_temp.rp(2, 'daily_update_missing', '{"remind": "17:30", "cutoff": "19:30"}'), '22023',
+          'params: the cut-off is settings.daily_update_cutoff, not a param (P1-T15 round 2: one source)');
+select is(pg_temp.rp(2, 'weekly_summary_missing', '{"due": "Tue 10:00"}'), '22023',
+          'params: the due time is settings.weekly_summary_due, not a param (P1-T15 round 2: one source)');
 select is(pg_temp.rp(2, 'decision_overdue', '{}'), '1', 'params: a rule without thresholds keeps {}');
 select is(pg_temp.rp(2, 'decision_overdue', '{"days": 1}'), '22023', 'params: and takes none');
 select is(pg_temp.rp(2, 'params_unknown_rule', '{}'), '0', 'params: no such rule, nothing changes');

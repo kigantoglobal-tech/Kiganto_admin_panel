@@ -55,6 +55,12 @@ import {
   type ThreadRow,
 } from "./model";
 import { type ChatTarget, useThreads } from "./PopoverProvider";
+import {
+  PromoteButtons,
+  type PromoteKind,
+  PromotePanel,
+  promoteKinds,
+} from "./PromotePanel";
 import { listenToThread } from "./realtime";
 
 /** The icon of a record type, for the chat header, the dock and the Remarks list. */
@@ -147,6 +153,11 @@ export function Conversation({
   const [typing, setTypingIds] = useState<string[]>([]);
   const [busy, setBusy] = useState<StatusAction | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // P1-T16: the message being turned into a task or a decision (one at a time).
+  const [promoting, setPromoting] = useState<{
+    messageId: string;
+    kind: PromoteKind;
+  } | null>(null);
   const scroller = useRef<HTMLDivElement>(null);
   const seen = useRef<Set<string> | null>(null);
   const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -308,26 +319,46 @@ export function Conversation({
   );
 
   const onAction = useCallback(
-    async (action: StatusAction) => {
-      if (!target) return;
+    async (action: StatusAction, reason?: string): Promise<boolean> => {
+      if (!target) return false;
       setBusy(action);
       setNotice(null);
       try {
         if (action === "watch") await watchThread(target.id, viewer.personId);
         else await moveThread(target.id, action);
-        await reload();
-        bump();
       } catch (e) {
         setNotice(
           e instanceof ThreadsError
             ? e.message
             : "That did not work. Nothing was changed.",
         );
+        setBusy(null);
+        return false;
+      }
+      try {
+        await reload();
+        bump();
+      } catch {
+        setNotice(
+          "Saved. The remark could not be refreshed; close and open it again.",
+        );
       } finally {
         setBusy(null);
       }
+      // Reopen may carry a reason (P1-T15): posted once the remark is open
+      // again, as an ordinary message. If that fails it stays in the chat as
+      // "Not sent" with Retry, so the typed reason is not lost (G-15).
+      if (action === "reopened" && reason) {
+        await send({
+          threadId: target.id,
+          body: `Reason for reopening: ${reason}`,
+          mentions: [],
+          attachments: [],
+        });
+      }
+      return true;
     },
-    [target, viewer.personId, reload, bump],
+    [target, viewer.personId, reload, bump, send],
   );
 
   const nameOf = (id: string | null) =>
@@ -451,6 +482,23 @@ export function Conversation({
                   >
                     {item.text}{" "}
                     <span className="text-tertiary">{item.time}</span>
+                    {item.link ? (
+                      <>
+                        {" "}
+                        <button
+                          type="button"
+                          onClick={() =>
+                            goTo({
+                              ...chat,
+                              meta: { ...chat.meta, goToHref: item.link!.url },
+                            })
+                          }
+                          className="text-link font-medium underline-offset-4 hover:underline"
+                        >
+                          Open {item.link.name}
+                        </button>
+                      </>
+                    ) : null}
                   </li>
                 );
               }
@@ -466,6 +514,26 @@ export function Conversation({
                   onReply={() => {
                     setReplyTo(item.thread.id);
                     setMode("reply");
+                  }}
+                  promoteKinds={
+                    item.message.removed_at
+                      ? []
+                      : promoteKinds(viewer.role, item.thread.type)
+                  }
+                  promoting={
+                    promoting?.messageId === item.message.id
+                      ? promoting.kind
+                      : null
+                  }
+                  onPromote={(kind) =>
+                    setPromoting(
+                      kind ? { messageId: item.message.id, kind } : null,
+                    )
+                  }
+                  onPromoted={() => void reload()}
+                  onOpenRecord={(href) => {
+                    setPromoting(null);
+                    goTo({ ...chat, meta: { ...chat.meta, goToHref: href } });
                   }}
                 />
               );
@@ -554,7 +622,7 @@ export function Conversation({
             void reload();
             bump();
           }}
-          onAction={(a) => void onAction(a)}
+          onAction={onAction}
           busyAction={busy}
           autoFocus={variant !== "dock"}
           inputRef={composerRef}
@@ -571,6 +639,11 @@ function Bubble({
   ownerName,
   targeted,
   onReply,
+  promoteKinds: kinds = [],
+  promoting = null,
+  onPromote,
+  onPromoted,
+  onOpenRecord,
 }: {
   item: Extract<ReturnType<typeof buildTimeline>[number], { kind: "message" }>;
   authorName: string;
@@ -578,6 +651,13 @@ function Bubble({
   ownerName: string | null;
   targeted: boolean;
   onReply: () => void;
+  /** P1-T16: what this message can become (docs/03 §3). */
+  promoteKinds?: PromoteKind[];
+  promoting?: PromoteKind | null;
+  onPromote?: (kind: PromoteKind | null) => void;
+  /** After a record was made: reload, so the system line shows at once. */
+  onPromoted?: () => void;
+  onOpenRecord?: (href: string) => void;
 }) {
   const { message, thread, own, startsRun, opening, quote } = item;
   const files = attachmentsOf(message.attachments);
@@ -689,17 +769,37 @@ function Bubble({
             {formatTime(message.created_at)}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onReply}
-          className="text-tertiary hover:text-foreground mt-0.5 rounded px-1 text-[11px] font-medium"
-        >
-          Reply
-          <span className="sr-only">
-            {" "}
-            to {own ? "your" : `${authorName}'s`} message
-          </span>
-        </button>
+        {/* One row, so each small control keeps 24 px of space around it (WCAG 2.5.8). */}
+        <span className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+          <button
+            type="button"
+            onClick={onReply}
+            className="text-tertiary hover:text-foreground mt-0.5 rounded px-1 text-[11px] font-medium"
+          >
+            Reply
+            <span className="sr-only">
+              {" "}
+              to {own ? "your" : `${authorName}'s`} message
+            </span>
+          </button>
+          {kinds.length > 0 && onPromote ? (
+            <PromoteButtons
+              kinds={kinds}
+              authorLabel={own ? "your" : `${authorName}'s`}
+              onPick={(kind) => onPromote(kind)}
+            />
+          ) : null}
+        </span>
+        {promoting && onPromote ? (
+          <PromotePanel
+            messageId={message.id}
+            body={message.body}
+            kind={promoting}
+            onCancel={() => onPromote(null)}
+            onDone={onPromoted}
+            onOpen={(href) => onOpenRecord?.(href)}
+          />
+        ) : null}
       </div>
     </li>
   );

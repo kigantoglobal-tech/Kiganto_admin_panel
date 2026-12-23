@@ -10,10 +10,11 @@
 --            P1-T09's person-by-person check: reported, no bound.
 --   audit    about 10,000 audit rows (the fixtures' own), 1,500 of them remark-table rows: the Founder's
 --            latest 50 (order by at desc, id desc) and the next page by keyset, and the Portal Admin's
---            latest 50 of its tables, each under 100 ms. Reported, no bound: whole-table counts, and the
---            Portal Admin's latest 50 with no table filter, which still runs can_see_audit_row on every
---            row it passes until audit_log_select reads private.reach_audit_tables() (P1-T04q report,
---            decision 1; the policy belongs to P1-T04b's 05d).
+--            latest 50 of its tables, each under 100 ms. Reported, no bound: whole-table counts (every
+--            remark row is content-checked; the audit page shows no exact count, decision D-6), and the
+--            Portal Admin's latest 50 with no table filter. Since round 2 audit_log_select reads
+--            private.reach_audit_tables() (one set per statement) and is shaped so that the planner walks
+--            audit_log_at_id_idx; 90_perf section 7 pins the call counts that follow from that plan.
 --   children with 4,000 brands and 1,000 tasks hidden from the AM: brand_members, task_events and calls
 --            read in full by every seeded user, each under 100 ms.
 -- Fixtures are fictional and inserted as postgres in one transaction, which is rolled back. Ends with

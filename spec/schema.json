@@ -8582,8 +8582,11 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl",
-      "sales_head"
+      "sales_head",
+      "am",
+      "bh",
+      "founder",
+      "finance"
      ],
      "desc": "Project value (paise)",
      "imp": true,
@@ -9449,7 +9452,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Evidence link",
+     "desc": "Evidence link (http or https address only)",
      "imp": false,
      "pii": false
     },
@@ -10440,6 +10443,20 @@
       "emp"
      ],
      "desc": "Handed over with notes, links and next action",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "decline_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Why the receiving side declined; required when declined (docs/02 F9)",
      "imp": false,
      "pii": false
     },

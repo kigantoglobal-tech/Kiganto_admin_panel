@@ -291,3 +291,229 @@ M scripts/perf.sh
 ?? supabase/migrations/20261223190000_02d_rls_perf.sql
 ?? supabase/perf/92_readers_audit.sql
 ```
+
+## Round 2
+
+Round 1 was security PASS and QA FAIL. This round fixes QA defects 1 to 3 and applies the coordinator's
+decisions: D-1 now, L-1, the 90_perf #17 flake, L-2 and I-2. Nothing is committed. Before the final runs I
+merged p1-foundation at `5397fe0` (P1-T14, P1-T15, P1-T16, P1-T19) into the worktree, as the coordinator
+asked: `git merge --no-commit --no-ff p1-foundation`. It merged cleanly with no conflicts. The merge is
+staged, not committed (MERGE_HEAD is set), so the coordinator can commit it with this round.
+`web/src/types/database.ts` came in from p1-foundation unchanged, and nothing else on this branch touches
+it. `python spec/spec.py` left no diff.
+
+Where each result came from: everything ran on my own kdb, `kdb-t4qb`. I did not use the shared stack, ran no
+local e2e and touched nothing remote.
+
+### R2.1 Changed files (this round)
+
+| File | What |
+|---|---|
+| `supabase/migrations/20261223190000_02d_rls_perf.sql` (edited in place, not merged) | Section D (4): `audit_log_select` restated with 05d's three parts. `(select can_see_audit_row(table_name))` becomes `table_name in (select private.reach_audit_tables())` (D-1). The `my_role() = 'portal_admin' and` in front of it is dropped, because the set is empty for everyone else (the fix for defect 1). Header comments updated. |
+| `supabase/tests/rls/90_perf.test.sql` | QA's proposed L-1 rows and spot test (#34), applied verbatim. #2 now expects audit_log among the reach-set users. #17 is interleaved. New #47 to #52. `plan(52)`. |
+| `supabase/tests/threads/10_security_r2.test.sql` | **Outside my write list.** One pin, H-1 (the exact text of `audit_log_select`), now expects the restated policy. The rule is "if you change a behaviour another file pins, update that file in the same round". |
+| `supabase/tests/triggers/qa_p1t16_r2_probes.test.sql` | **Outside my write list.** This is P1-T16's QA probe, which came in with the merge. Tests #8 and #9 inject a failure into the reader lists by replacing `threads.person_sees`. Since 02d, `record_readers` builds task readers in `private.readers_of` and never calls person_sees for a task, so the failure never fired and #8 and #9 failed on the merged tree. The probe now replaces `private.readers_of` with the same raising body as well. The intent is unchanged: an error inside the reader lists comes out, and a swallowed sentinel stops the call. 10/10 pass. P1-T16's `promote_close` leak check still works with the set form: its stand-in logins are in `signed_in_people` (a login, access, not banned), and its refusal test (#7) passes. |
+| `supabase/perf/92_readers_audit.sql` | Header comment only. |
+| `orchestration/reports/P1-T04q-build.md` | This section. |
+
+The second-AM fix in `supabase/perf/90_perf_timing.sql`, which QA confirmed, is kept unchanged.
+
+**Re-diff of every `create or replace` in 02d against the latest bodies** (on the merged tree):
+- 02d replaces only `public.thread_badges_for`, `threads.record_readers`, `audit.ignored_columns` and `audit.log_row_change`. Its other functions are new.
+- The latest earlier definitions are still in 07_threads (badges, readers) and P1-T13's 08_alerts_engine (the audit pair).
+- `diff` against 08: only 02d's extra `thread_participants.last_read_at` row and comments differ. The trigger body is identical.
+- No P1-T11, T14, T15, T16, T17 or T19 migration redefines any of these four.
+- None of them redefines a reach helper that 02d mirrors: department_ids, unit_ids, work_*_ids, reach_*, delivery_brand, in_project*, in_line_of, can_see_*_row, can_read_record_content, can_see_page, can_see_thread_record, person_sees, person_has_access or current_person_id.
+- None of them alters tasks_select, brands_select, projects_select, audit_log_select or any of the 21 child select policies.
+  - P1-T17 changed only the delegations policies, guards and notify. A grant is revoked by setting `expires_at = now()`, which the holder functions already treat as lapsed.
+  - P1-T14 changed only the `task_events_insert` and `reviews_insert/update` write policies.
+  - P1-T15 adds record types through `threads.record_types()`. For those types `readers_of` returns null (the loop is used) and `readable_record_ids` checks per id.
+- The new md5 pin (#51) now holds every one of these bodies, so a later change fails CI.
+
+### R2.2 Defect 1: the Founder's audit page (index walk, content check only on returned rows)
+
+**Cause.** 05d's text has two `(select my_role()) = <role>` terms. The planner gives each one the default
+selectivity of 0.5%. So the Founder's policy was estimated at well under 1% of the table, and how many rows that meant depended on the
+statistics:
+- QA saw rows=4 out of 10,266. A LIMIT 50 walk of `audit_log_at_id_idx` then looked like a full scan, so the planner chose a seq scan with
+  1,500 content checks and a sort.
+- On my kdb the same text was estimated at 37 to 112 rows. Then the walk was chosen and took 2 ms.
+
+The estimate is that unstable because a rolled-back ANALYZE updates `reltuples`/`relpages` in place. It
+survives the rollback, so kdb and CI see stale densities.
+
+**Fix.** The role part is now `(select my_role()) = 'founder' or table_name in (select private.reach_audit_tables())`.
+- The `x in (subplan)` term is costed at 0.5, so the policy is estimated at about half the table whatever the statistics: 2,458 to 7,548 rows of 10,266 in my plans.
+- The Founder's page always walks the index and stops after 50 visible rows.
+- The AND/OR order keeps the table-name test before `can_read_audit_content`, so the content check runs only on remark rows that the walk passes.
+
+**EXPLAIN (ANALYZE), merged tree, 92 fixture (10,266 rows, 1,500 remark rows):**
+```
+OLD (05d) founder latest 50: Index Scan using audit_log_at_id_idx (rows=37 est) actual 50   Execution Time: 2.012 ms   (stats-dependent; QA's run: Seq Scan, 4102.5 ms)
+NEW founder latest 50:       Index Scan using audit_log_at_id_idx (rows=2458 est) actual 50 Execution Time: 0.363 ms
+NEW founder next 50:         Index Scan using audit_log_at_id_idx, Index Cond: (ROW(at, id) < ROW((InitPlan 4).col1, (InitPlan 4).col2)) (rows=819 est)  Execution Time: 0.740 ms
+NEW admin own tables 50:     Index Scan using audit_log_at_id_idx (rows=601 est) actual 50  Execution Time: 4.435 ms
+```
+I compared plans across statistics states, before and after an in-transaction ANALYZE of audit_log (`probe_plans.sql`):
+- The new text always gives an index walk for the Founder's latest and keyset pages.
+- The old text's estimate moved between 25 and 112 rows.
+
+**Same rows: hash compare against the old form** (merged tree, 92 fixture). I ran each query under 05d's text and then under the new text, in one rolled-back transaction (`probe_audit2.sql`):
+```
+ who     | page          | old (05d)                                     | new                                         | same
+ founder | latest 50     | 50:265dc6a2cc02a80e52842fd4066365af cpi=1     | 50:265dc6a2cc02a80e52842fd4066365af cpi=1   | t
+ founder | next 50       | 50:129ce453e53890f230282efeed85e5c3 cpi=2     | 50:129ce453e53890f230282efeed85e5c3 cpi=2   | t
+ founder | whole         | 10266:6698889df3266790b15870a706b77e80        | 10266:6698889df3266790b15870a706b77e80      | t
+ admin   | latest 50     | 50:a711096c... cpi=10068 ms=3485.1            | 50:a711096c... cpi=2 ms=5.8                 | t
+ admin   | next 50       | 50:731fcc0c... cpi=10237 ms=4508.5            | 50:731fcc0c... cpi=4 ms=6.2                 | t
+ admin   | own tables 50 | 50:a711096c... cpi=135 ms=33.5                | 50:a711096c... cpi=2 ms=4.7                 | t
+ admin   | whole         | 133:cb0a74329ef8cfacb92188aa26ee30e1 cpi=10268| 133:cb0a74329ef8cfacb92188aa26ee30e1 cpi=2  | t
+ emp     | all 5 pages   | 0 rows                                        | 0 rows                                      | t
+```
+The same 133 Portal Admin rows (`cb0a7432`, as in QA's seed probe). On the full read the Founder makes 1,500 content checks in both forms: every remark row has to be checked.
+
+**Deterministic pins (90_perf §7):**
+- **#47.** `audit_log_select` gives every user exactly the rows of 05d's text, evaluated as postgres with the user's claims, over every audit row.
+- **#48.** Non-vacuity: the Founder reads remark-table rows and the Portal Admin reads rows of its tables.
+- **#49.** The 120 newest rows are `calls` rows. ANALYZE of audit_log runs first, so the planner sees the real size. With that setup:
+  - the Founder's latest 50 makes **0** `can_read_audit_content` calls;
+  - the keyset next 50 also makes **0**;
+  - a whole read makes at least 1;
+  - plan shape, independent of statistics: the planner's row estimate for the Founder's read is at least 25% of the unfiltered estimate (05d's text: under 1%).
+
+  Without the ANALYZE, one run of the then-current file (in the M2 mutant run) made 88 content checks on the keyset page. By then the table's density was stale after many rolled-back runs: reltuples 157, relpages 38, 3,031 rows on 313 pages. The ANALYZE fixes the planner's inputs and changes only statistics.
+- **#50.** The Portal Admin's whole-table read and own-tables page make no `can_see_audit_row` and no `can_read_audit_content` call, and at most 4 `current_person_id` calls.
+
+**Red before green.** I ran the file with 05d's policy text put back (`B0_old_policy`, the round-1 tree, not a mutant). Three tests fail:
+- #2: the shape;
+- #49: the Founder;
+- #50: the Admin.
+
+On the new text all 52 pass.
+
+### R2.3 D-1: the Portal Admin's audit branch as a set
+
+This is the same change as R2.2. With 05d's text the Portal Admin's 133 rows cost 10,268 `current_person_id` calls and 3,070 ms on the 92 fixture. With the new text they cost 2 calls and 14.6 ms, with identical rows (hash above). On the seed, QA's `audit_d1.sql` measured the identical D-1 text at 3 calls and 4.6 ms. In 92, "latest 50 of its tables" now takes 1.0 ms (round 1: 166.6 ms).
+
+### R2.4 L-1: QA's 90_perf rows
+
+I applied QA's proposed file verbatim: 3 lapsed grants (department, unit, brand), the exited TL as SEO lead, and spot test #34. QA's 4 mutants, rerun on my kdb, each inserted at the top of 90_perf's transaction:
+```
+none                                   plan=1..52 ok=52 not_ok=[ ]
+M1_dept_grant_never_expires            plan=1..52 ok=48 not_ok=[ 28 30 34 51 ]
+M2_unit_grant_never_expires            plan=1..52 ok=48 not_ok=[ 28 34 49 51 ]   (49: the stale-statistics flip described above, fixed since; 28/34/51 are the kills)
+M3_brand_grant_never_expires           plan=1..52 ok=49 not_ok=[ 28 34 51 ]
+M4_dept_delegation_lead_access_ignored plan=1..52 ok=49 not_ok=[ 28 34 51 ]
+```
+All 4 are killed by the readers parity (#28) and the spot test (#34). The new md5 pin (#51) also kills each of them, independently.
+These are the round's 4 mutants. `B0_old_policy` is the round-1 baseline, not a mutant.
+
+After the #49 fix, two more unmutated runs and one more B0 run on the same, by then stale, kdb:
+```
+none           plan=1..52 ok=52 not_ok=[ ]
+B0_old_policy  plan=1..52 ok=49 not_ok=[ 2 49 50 ]
+none           plan=1..52 ok=52 not_ok=[ ]
+```
+
+### R2.5 90_perf #17 (the P1-T07 CI one-off on Talent)
+
+The two searches now run interleaved, A B A B, per user (`pg_temp.oracle_pairs()`). A user fails only when **both** pairs differ:
+- a needle-dependent call count shows in every pair;
+- a plan change inside the helpers' own queries between two statements (auto-analyze, a relcache invalidation) moves at most one pair.
+
+The failure row prints the differing call map per pair, in the format `<who>: pair 1 {<function> <hidden calls>/<no-match calls>, ...} pair 2 {...}`. It did not fail in any of my runs, so there is no real example to show.
+
+### R2.6 L-2: md5 drift pin (#51)
+
+- **What it pins.** It hashes the body (carriage returns removed), volatility, security and settings of:
+  - the 11 set-form copies: `readers_of`, `readable_record_ids`, `signed_in_people` and the eight `*_holders`;
+  - the 25 rules they copy: can_see_task/brand/project_row, department_ids, unit_ids, work_department_ids, work_unit_ids, the 7 reach_* sets, delivery_brand, in_project, in_project_team, in_line_of, can_see_page, can_see_thread_record, can_read_record_content, threads.person_sees, person_has_access, current_person_id and private.me.
+
+  It also hashes the expressions of `tasks_select`, `brands_select` and `projects_select`.
+- **On a change.** Any change to either side fails CI. The failure row names each function or policy, with its current md5 and its pinned md5. The message says to update `readers_of`, the `*_holders` or `readable_record_ids` to match, and then the pin.
+- **Why hash the body and not `pg_get_functiondef`.** The body hash does not depend on how the server formats function headers.
+
+### R2.7 I-2: pin #52
+
+The pin requires all three of these:
+- no SECURITY DEFINER function body mentions `visible_(brands|tasks|projects|opportunities)`;
+- no view mentions them;
+- no table whose select policy uses them has FORCE ROW LEVEL SECURITY.
+
+The allowed definer list is empty.
+
+### R2.8 Same RLS results on the merged seed (coordinator item 4)
+
+QA's `seedparity.sql`, unchanged, on a fresh `up` of the merged tree (51 migrations):
+```
+ BADGES  | 14 users | differ 0 | distinct_outputs 14 | chars 54474 | nonzero_open 384 | nonzero_unread 189
+ READERS | brand 6 differ 0 | opportunity 8 differ 0 | page 16 differ 0 | person 14 differ 0 | task 40 differ 0
+ CHILD TOTAL | 294 pairs | differ 0 | rows_seen 101
+```
+These are identical to QA's round-1 numbers. 90_perf §4 to §6 (child tables, readers, badges on the fixtures) pass on the merged tree (52/52).
+
+### R2.9 `bash scripts/perf.sh` once on kdb-t4qb (merged tree)
+
+The machine was loaded: `docker stats` showed kdb-t20 at 102% and kdb-t07 at 76%. kdb-t4qb itself was idle before the run.
+```
+== 90_perf_timing.sql: PERF PASS: all 112 timings within their bounds   (worst: seed 56.9 ms oh / 100; large 77.0 ms hr / 1000)   ok in 22 s
+== 91_thread_badges.sql: every timing under its bound
+   50 task keys, remarks on every key   max 48.31 (dmh) / 50
+   seed                                 max 29.51 (hos) / 50
+   worst case (86 remarks)              max 27.41 (tl)  / 50                                            ok in 7 s
+== 92_readers_audit.sql (10266 audit rows, 1500 remark-table rows, 133 Portal Admin rows)
+   record_readers: brand 5.2 | page people 3.3 | page tasks 3.6 | person 3.0 | project 10.5 | task 15.2 (bound 50); opportunity 348.3 (loop, no bound)
+   audit_log: founder latest 50 0.6 | founder next 50 (keyset) 1.3 | admin latest 50 of its tables 1.0   (bound 100)
+              founder count 3460.9 | admin count 4.1 | admin latest 50 (no table filter) 14.0   (no bound)
+   children: brand_members worst 9.1 | calls worst 17.7 | task_events worst 38.3 (bound 100)
+   PERF PASS: all 51 bounded timings within their bounds                                            ok in 37 s
+rc=0
+```
+Every bound is met in this run, including the 50 ms badge bound (F-1). The worst badge median, 48.3 ms, is close to the bound on a loaded machine.
+
+### R2.10 Gates
+
+- `python spec/spec.py` (merged tree): `ok: 113 tables, 1581 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2501 schema tests`. No diff.
+- Web gates: not run. This round changes no file under `web/`; the web files in the staged merge are p1-foundation's.
+- Files I ran individually before the merge: `rls/90_perf`, `threads/10_security_r2`, `rls/qa_p1t04b_probes`, `rls/03_policy_shape_t04`, `rls/02_policy_shape` and `rls/01_grants`. All passed, after the #2 expectation was updated.
+- `kdb.sh all` on a fresh `up` of the merged tree: see R2.12.
+
+### R2.11 Notes and open items
+
+- **A remark-filtered audit page is still slow.** For example `where table_name in ('threads', 'thread_messages') order by at desc limit 50`:
+  - the planner prefers the (table_name, ...) bitmap and a sort, so it checks every remark row: 1,250 checks, about 2.4 s on 92, the same under 05d's text;
+  - the planner costs each qual on every row and does not model the OR short-circuit, so I left it;
+  - if the audit page offers a remark-table filter, it should page by keyset on `audit_log_at_id_idx` with the filter as a plain predicate, or the filter should be dropped. **Decision D-7** for the audit-page task.
+- **The Founder's whole-table count** is still 3.5 s (1,500 content checks). That is D-6: show no exact count.
+- **Opportunity readers:** 348 ms, still the loop (D-4).
+- **ANALYZE in #49.** An in-transaction ANALYZE updates `reltuples`/`relpages` in place, and the rollback does not undo that (as with 90_perf's existing ANALYZE of brands, tasks and people). Later files may then overestimate audit_log's density. That only pushes plans towards index walks. Planner statistics only, no data.
+
+### R2.12 Full suite and housekeeping
+
+The first `all` on the merged tree found `triggers/qa_p1t16_r2_probes` #8 and #9 failing; R2.1 has the cause and the fix. The final run, on a fresh `up` of the final merged tree (timeout 2700 s), with the result lines for the files this round touched:
+```
+kdb kdb-t4qb ready: 51 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t04q
+ok alerts/03_audit_ignore.test.sql plan=13 ok=13 not_ok=0 errors=0
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+ok rls/90_perf.test.sql plan=52 ok=52 not_ok=0 errors=0
+ok threads/10_security_r2.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok triggers/qa_p1t16_r2_probes.test.sql plan=10 ok=10 not_ok=0 errors=0
+kdb summary: files=84 tests=6559 failed_files=1
+```
+The only failure is the known stand-in gap, `auth/session_check` #10.
+
+Housekeeping:
+- `kdb-t4qb` was removed (`removed kdb-t4qb`). No other container was used.
+- Scratch probes are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t4qb\`: `probe_audit2.sql`/`.out`, `probe_plans.sql`/`.out`, `mut.sh`, `M*.sql`, `B0_old_policy.sql`, `mut.out`, `mut2.out`, `seedparity_merged.out`, `perf.out`, `all.log` and `all2.log`.
+
+`git status --short`: the staged p1-foundation merge (`M ` and `A ` entries, 151 files) plus these unstaged entries:
+```
+ M orchestration/reports/P1-T04q-build.md
+ M supabase/migrations/20261223190000_02d_rls_perf.sql
+ M supabase/perf/92_readers_audit.sql
+ M supabase/tests/rls/90_perf.test.sql
+ M supabase/tests/threads/10_security_r2.test.sql
+AM supabase/tests/triggers/qa_p1t16_r2_probes.test.sql
+```
+The `A` on the P1-T16 probe is from the staged merge; the `M` is my edit.

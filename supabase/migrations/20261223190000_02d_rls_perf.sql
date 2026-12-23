@@ -12,15 +12,18 @@
 --              record's own row, by the inverse of each reach rule (private.readers_of). Other types
 --              keep P1-T09's person-by-person check, unchanged.
 --   Section D  audit_log reads: an index on (at, id) for the latest-first page and keyset pagination by
---              (at, id), an index on (table_name, at, id) for the Portal Admin's tables, and the
---              Portal Admin's set (private.reach_audit_tables) for the policy owner to use.
+--              (at, id), an index on (table_name, at, id) for the Portal Admin's tables, the Portal
+--              Admin's tables as a set read once per statement (private.reach_audit_tables), and
+--              audit_log_select restated with that set (round 2: the planner then walks the index for
+--              the Founder's page and runs the content check only on the rows it returns).
 --   Section E  Audit: an update that changes only thread_participants.last_read_at (a person's own
 --              read state, P1-T09 security R2-L2) writes no audit row. Same function name, contract and
 --              trigger text as P1-T13's audit.ignored_columns() (branch p1-t13), with one more row.
 --   Section F  Grants.
 --
--- audit_log_select is NOT changed here (P1-T04b's 05d, 20261223160000, owns it; see Section D). Nothing
--- is dropped. Every function this file replaces keeps its signature, owner, volatility, security and
+-- audit_log_select is restated in Section D (round 2, coordinator decision D-1): P1-T04b's 05d
+-- (20261223160000) composed it last; this file sorts after 05d and restates all three of its parts, with
+-- the same rows (90_perf section 7 holds the two forms equal for every user). Nothing is dropped. Every function this file replaces keeps its signature, owner, volatility, security and
 -- search_path; grants are restated where a function is new.
 
 -- =====================================================================================================
@@ -556,22 +559,48 @@ begin
   end if;
 end $$;
 
--- (3) The Portal Admin's branch of audit_log_select calls can_see_audit_row(table_name) once per row, and
---     each call reads the caller again (private.me()): 748 current_person_id() calls on the seed, 5,807 with
---     the large fixture. A helper called per row cannot read the caller once per statement, so the fix is
---     in the policy text, which belongs to P1-T04b's 05d (20261223160000) and is NOT changed here: it
---     would need `table_name in (select private.reach_audit_tables())` in place of
---     `(select public.can_see_audit_row(table_name))`, in a migration sorting after this one. The set is
---     ready (decision in the build report): the configuration tables for the Portal Admin, empty for
---     everyone else (the Founder's branch is decided before it). 90_perf holds it equal to
---     can_see_audit_row for every user.
+-- (3) The Portal Admin's branch of audit_log_select called can_see_audit_row(table_name) once per row,
+--     and each call read the caller again (private.me()): 748 current_person_id() calls on the seed, 5,807
+--     with the large fixture. private.reach_audit_tables() is the same answer as a set, read once per
+--     statement (a hashed subplan): the configuration tables for the Portal Admin, empty for everyone else.
+--     90_perf holds it equal to can_see_audit_row for every user.
 create or replace function private.reach_audit_tables() returns setof text
   language sql stable security definer set search_path = public, pg_temp rows 10 as $$
   select t::text from unnest(private.portal_admin_audit_tables()) t
   where (select public.my_role()) = 'portal_admin';
 $$;
 comment on function private.reach_audit_tables() is
-  'P1-T04q: the audit_log table names the Portal Admin reads (private.portal_admin_audit_tables), once per statement; empty for everyone else. For audit_log_select (P1-T04b owns the policy).';
+  'P1-T04q: the audit_log table names the Portal Admin reads (private.portal_admin_audit_tables), once per statement; empty for everyone else. Used by audit_log_select.';
+
+-- (4) audit_log_select, restated (round 2; QA defects 1 and 2, coordinator decision D-1). 05d's three parts:
+--       role part (02c)       the Founder every row; the Portal Admin the rows of its configuration tables;
+--       remark part (07c) and content part (05d)
+--                             for the rows of the five remark tables and reviews, can_read_audit_content(id),
+--                             which holds 07c's remark check and P1-T04b's reviews and attachments check.
+--     Two changes, the same rows (90_perf section 7: this policy against 05d's text, every user, every row;
+--     hash compare on the 92 fixture in the P1-T04q build report, round 2):
+--       * (select can_see_audit_row(table_name)), one call per row, becomes
+--         table_name in (select private.reach_audit_tables()), one set per statement (decision D-1);
+--       * the "my_role() = 'portal_admin' and" in front of it goes: the set is empty unless the caller is
+--         the Portal Admin, so the term means the same without it. That is the planner fix for the
+--         Founder's page (QA defect 1). The planner gives each "(select my_role()) = <role>" term a
+--         selectivity of 0.5%, so 05d's text was estimated at a handful of the 10,266 rows of the 92
+--         fixture (rows=4 in the QA plan). A LIMIT 50 walk of audit_log_at_id_idx then looks like a scan of
+--         the whole table, and the planner read every row, ran the content check on all 1,500 remark rows
+--         and sorted (3.5 s for the Founder's latest 50). With an "x in (subplan)" term in the OR the
+--         estimate is about half the table whatever the statistics, so the page walks the index, stops
+--         after 50 visible rows, and runs the content check only on remark rows among them: 0 calls when
+--         the newest rows are not remark rows (90_perf section 7, pg_stat_xact_user_functions).
+--     The AND keeps the cheap part first and the OR keeps the table-name test before the content check, so
+--     a row of any other table never pays for can_read_audit_content. A later task that changes this
+--     policy must restate all three parts again (05d's rule) and keep that shape; threads/10_security_r2
+--     pins the text.
+alter policy audit_log_select on public.audit_log
+  using (((select public.my_role()) = 'founder'
+          or table_name in (select private.reach_audit_tables()))
+         and (coalesce(table_name, '') <> all (array['threads', 'thread_messages', 'thread_participants',
+                                                     'message_reactions', 'attachments', 'reviews'])
+              or (select public.can_read_audit_content(id))));
 
 -- =====================================================================================================
 -- E. Audit: updates that change only a person's read state are not recorded

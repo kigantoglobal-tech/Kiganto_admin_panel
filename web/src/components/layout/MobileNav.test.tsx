@@ -40,6 +40,7 @@ describe("quickLinks", () => {
     expect(quickLinks(navForRole("portal_admin")).map((l) => l.href)).toEqual([
       "/",
       "/inbox",
+      "/tasks",
     ]);
   });
 });

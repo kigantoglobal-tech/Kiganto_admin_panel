@@ -563,7 +563,7 @@ health_reason: text @tl -- Required when amber or red
 start_on: date imp @tl -- Start
 target_end_on: date imp @tl -- Target end
 next_milestone_id: uuid fk:milestones @sys -- Earliest open milestone
-value: money imp @tl/sales_head -- Project value (paise)
+value: money imp @sales_head/am/bh/founder/finance -- Project value (paise)
 approver_id: uuid fk:people @tl -- Internal approver of the proposal (AI and Tech)
 waiting_since: timestamptz @sys -- Entered awaiting_approval
 docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
@@ -610,7 +610,7 @@ reviewed_at: timestamptz @sys -- First review decision
 approved_at: timestamptz @sys -- Approved
 closed_at: timestamptz @sys -- Closed
 first_pass: boolean gen @sys -- Approved without changes requested
-deliverable_url: text @emp -- Evidence link
+deliverable_url: text @emp -- Evidence link (http or https address only)
 blocked_reason: text @emp -- Required when blocked
 blocked_needed_from: uuid fk:people @emp -- Who can unblock
 cancelled_reason: text @tl -- Required when cancelled
@@ -666,6 +666,7 @@ status: enum:handoff_status def:'requested' @tl -- requested, accepted, declined
 accepted_by: uuid fk:people @tl -- Receiving Team Lead
 accepted_at: timestamptz @sys -- When accepted
 notes_complete: boolean def:false @emp -- Handed over with notes, links and next action
+decline_reason: text @tl -- Why the receiving side declined; required when declined (docs/02 F9)
 """, when="When work crosses departments", rls="Both departments, their managers, Operations Head, Founder, Business Head.")
 
 T("reviews", "Work", "Every review decision on a task, content item, studio item, milestone or creator post. Feeds first-pass quality.", """
@@ -1810,8 +1811,8 @@ def A(code, module, name, condition, first_to, escalation, severity, schedule, c
 A("task_overdue","Work","Task overdue","due_at passed and status not in approved, closed, cancelled.","Assignee","Team Lead after 3 days; Business Head and Founder after 7.","medium; high after 3 days","Every 15 min","Task approved, closed or cancelled, or due date moved (audited).","tasks.due_at tasks.status tasks.assignee_id",{"tl_after_days":3,"top_after_days":7})
 A("task_blocked","Work","Task blocked too long","status = blocked for more than 3 days.","Assignee and Team Lead","Business Head","high","Every 15 min","Status leaves blocked.","tasks.status task_events.at",{"days":3})
 A("task_review_waiting","Work","Review waiting","Submitted and not reviewed within the review SLA.","Reviewer","Team Lead after 2 working days.","medium","Every 15 min","A review decision is recorded.","tasks.submitted_at tasks.reviewed_at tasks.reviewer_id",{"working_days":1})
-A("daily_update_missing","Work","Daily update missing","No daily update by the cut-off on a working day for someone who must submit.","Person (reminder 18:00)","Team Lead next morning 09:30.","low","18:00 reminder, 19:00 mark","Update submitted.","daily_updates.work_date people.daily_update_required people.working_days holidays.day",{"remind":"18:00","cutoff":"19:00"})
-A("weekly_summary_missing","Work","Weekly summary missing","Team Lead has not submitted the weekly department summary by Monday 11:00.","Team Lead","Operations Head or Digital Marketing Head, then Business Head.","medium","Monday 11:00","Summary submitted.","department_summaries.week_start department_summaries.submitted_at",{"due":"Mon 11:00"})
+A("daily_update_missing","Work","Daily update missing","No daily update by the cut-off on a working day for someone who must submit.","Person (reminder 18:00)","Team Lead next morning 09:30.","low","18:00 reminder, 19:00 mark","Update submitted.","daily_updates.work_date people.daily_update_required people.working_days holidays.day")  # cut-off and reminder: settings.daily_update_cutoff and daily_update_reminder (P1-T15 round 2, one source)
+A("weekly_summary_missing","Work","Weekly summary missing","Team Lead has not submitted the weekly department summary by Monday 11:00.","Team Lead","Operations Head or Digital Marketing Head, then Business Head.","medium","Monday 11:00","Summary submitted.","department_summaries.week_start department_summaries.submitted_at")  # due: settings.weekly_summary_due (P1-T15 round 2, one source)
 A("blocker_unowned","Work","Blocker without owner or review date","Open blocker missing owner, next action or review date for 24 hours.","Team Lead","Operations Head","medium","Hourly","Fields filled or blocker resolved.","blockers.owner_id blockers.next_action blockers.review_on blockers.status",{"hours":24})
 A("handoff_not_accepted","Work","Handoff not accepted","Handoff requested and not accepted within 1 working day, or past due_on.","Receiving Team Lead","Operations Head","medium","Hourly","Accepted, declined or done.","handoffs.status handoffs.due_on handoffs.created_at",{"working_days":1})
 A("remark_overdue","Collaboration","Remark not answered","Thread with an assignee past due_at with status open or reopened.","Assignee","Their manager after 24 hours; the raiser sees it as overdue.","medium; high for escalation type","Every 15 min","Assignee replies, marks done, or the raiser resolves.","threads.due_at threads.status threads.assignee_id",{"manager_after_hours":24})

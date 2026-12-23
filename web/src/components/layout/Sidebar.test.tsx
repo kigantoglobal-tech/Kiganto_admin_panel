@@ -11,6 +11,10 @@ import { Sidebar } from "./Sidebar";
 
 let pathname = "/";
 vi.mock("next/navigation", () => ({ usePathname: () => pathname }));
+let unread: number | null = null;
+vi.mock("@/components/notifications", () => ({
+  useUnreadCount: () => unread,
+}));
 
 function sidebarHrefs() {
   const nav = screen.getByRole("navigation", { name: "Main" });
@@ -21,6 +25,7 @@ function sidebarHrefs() {
 
 beforeEach(() => {
   pathname = "/";
+  unread = null;
   document.documentElement.removeAttribute("data-sidebar");
   window.localStorage.clear();
 });
@@ -51,7 +56,8 @@ describe("Sidebar", () => {
   it("never shows a Portal Admin business modules", () => {
     render(<Sidebar entries={navForRole("portal_admin")} />);
     const hrefs = sidebarHrefs();
-    for (const href of ["/brands", "/sales", "/tasks", "/billing", "/kpis"])
+    // Tasks is My tasks for them (D9): their own assigned tasks only.
+    for (const href of ["/brands", "/sales", "/projects", "/billing", "/kpis"])
       expect(hrefs).not.toContain(href);
     expect(hrefs).toContain("/admin/audit");
   });
@@ -88,5 +94,46 @@ describe("Sidebar", () => {
     );
     expect(document.documentElement).not.toHaveAttribute("data-sidebar");
     expect(window.localStorage.getItem("kos-sidebar")).toBeNull();
+  });
+});
+
+describe("Inbox unread dot (P1-T19 with P1-T11's useUnreadCount)", () => {
+  function inbox() {
+    const nav = screen.getByRole("navigation", { name: "Main" });
+    return within(nav).getByRole("link", { name: /^Inbox/ });
+  }
+
+  it.each([null, 0])(
+    "shows nothing when the count is %s (G-10: unknown is never 0)",
+    (count) => {
+      unread = count;
+      render(<Sidebar entries={navForRole("employee")} />);
+      expect(inbox()).toHaveAccessibleName("Inbox");
+      expect(document.querySelector("[data-unread]")).toBeNull();
+    },
+  );
+
+  it("shows the count on Inbox only, named by its visible text", () => {
+    unread = 3;
+    render(<Sidebar entries={navForRole("employee")} />);
+    expect(inbox()).toHaveAccessibleName("Inbox 3 unread");
+    expect(document.querySelectorAll("[data-unread]")).toHaveLength(1);
+    expect(inbox().querySelector("[data-unread]")).toHaveAttribute(
+      "data-unread",
+      "3",
+    );
+  });
+
+  it("reads 100+ at the hook's cap", () => {
+    unread = 100;
+    render(<Sidebar entries={navForRole("portal_admin")} />);
+    expect(inbox()).toHaveAccessibleName("Inbox 100+ unread");
+  });
+
+  it("keeps the count in the title when folded", () => {
+    unread = 2;
+    document.documentElement.setAttribute("data-sidebar", "collapsed");
+    render(<Sidebar entries={navForRole("employee")} />);
+    expect(inbox()).toHaveAttribute("title", "Inbox, 2 unread");
   });
 });

@@ -355,7 +355,7 @@ select is(pg_temp.lvl('handoff_not_accepted:e9130000-0000-4000-8000-000000000001
 select pg_temp.run('handoff_not_accepted', '2027-03-10 10:00:00+00');
 select is(pg_temp.esc('handoff_not_accepted:e9130000-0000-4000-8000-000000000001', 2), 'Level 2, owner Isha T., for: Dev T.; told 1 of 1',
           'handoff_not_accepted: level 2, the Operations Head told');
-update public.handoffs set status = 'declined' where id = 'e9130000-0000-4000-8000-000000000002';
+update public.handoffs set status = 'declined', decline_reason = 'Studio is booked this week' where id = 'e9130000-0000-4000-8000-000000000002';
 update public.handoffs set status = 'accepted', accepted_by = pg_temp.p(9), accepted_at = '2027-03-10 10:30+00'
 where id = 'e9130000-0000-4000-8000-000000000001';
 select pg_temp.run('handoff_not_accepted', '2027-03-10 11:00+00');
@@ -633,10 +633,10 @@ select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1.5, "top_after_day
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": -1, "top_after_days": 8}'), '22023', 'params: negative');
 select is(pg_temp.try(pg_temp.p(1), 'update public.alert_rules set params = null where code = ''task_overdue'''), '22023', 'params: null');
 select is(pg_temp.setp(1, 'task_overdue', '[]'), '22023', 'params: not an object');
-select is(pg_temp.setp(1, 'daily_update_missing', '{"remind": "18:00", "cutoff": "23:59"}'), '1', 'params: 23:59 is a time');
+select is(pg_temp.setp(1, 'daily_update_missing', '{"remind": "18:00", "cutoff": "23:59"}'), '22023', 'params: the update rules take no times (P1-T15 round 2: the cut-off lives in settings only)');
 select is(pg_temp.setp(1, 'daily_update_missing', '{"remind": "18:00", "cutoff": "24:00"}'), '22023', 'params: 24:00 is not');
 select is(pg_temp.setp(1, 'daily_update_missing', '{"remind": "18:00", "cutoff": "7:00"}'), '22023', 'params: HH:MM only');
-select is(pg_temp.setp(1, 'weekly_summary_missing', '{"due": "Tue 10:30"}'), '1', 'params: due "Tue 10:30"');
+select is(pg_temp.setp(1, 'weekly_summary_missing', '{"due": "Tue 10:30"}'), '22023', 'params: no due time either (P1-T15 round 2: settings only)');
 select is(pg_temp.setp(1, 'weekly_summary_missing', '{"due": "Monday 11:00"}'), '22023', 'params: due needs the short day name');
 select is(pg_temp.setp(1, 'weekly_summary_missing', '{"due": "mon 11:00"}'), '22023', 'params: due day capitalised');
 select is(pg_temp.setp(1, 'decision_overdue', '{"days": 1}'), '22023', 'params: a rule with no thresholds takes none');

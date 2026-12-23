@@ -19,7 +19,14 @@
 --   6. (P1-T04q) thread_badges_for: visible keys as can_see_thread_record decides them; calls do not grow
 --      with the number of task keys; private.readable_record_ids as can_read_record_content;
 --   7. (P1-T04q) audit_log: the (at, id) indexes; private.reach_audit_tables() as can_see_audit_row; an
---      update that changes only last_read_at writes no audit row (P1-T09 security R2-L2).
+--      update that changes only last_read_at writes no audit row (P1-T09 security R2-L2); (round 2)
+--      audit_log_select gives the rows of P1-T04b's 05d text, the Founder's latest-50 and keyset pages
+--      make no content check when their rows are not remark rows (the planner walks the (at, id) index),
+--      and the Portal Admin's branch is one set per statement;
+--   8. (P1-T04q round 2) drift pins: the hand-written inverses of the reach rules (readers_of, the
+--      *_holders, readable_record_ids) and the rules and policies they copy are pinned by md5, so a change
+--      to either side fails here until both are reviewed (security L-2); no definer function or view
+--      calls private.visible_* (security I-2).
 -- The 200 hidden brands and tasks are inserted after section 2, so the row-by-row parity reads only the
 -- fixtures (P1-T04q).
 -- The wall-clock bounds (every role's search under 1 s and the 50-row tasks list under 500 ms with
@@ -28,7 +35,7 @@
 -- scripts/perf.sh.
 -- Fixtures are fictional and inserted as postgres in this rolled-back transaction.
 begin;
-select plan(45);
+select plan(52);
 set local statement_timeout = 0;
 set local track_functions = 'all';
 
@@ -118,8 +125,8 @@ select is_empty(
 select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.reach_'),
-  '{brands,projects,tasks}'::text[],
-  'the reach sets are used by the select policies of brands, projects and tasks');
+  '{audit_log,brands,projects,tasks}'::text[],
+  'the reach sets are used by the select policies of brands, projects and tasks, and (private.reach_audit_tables, P1-T04q round 2) audit_log');
 select is(
   (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p
    where p.pronamespace = 'private'::regnamespace and p.proname like 'reach\_%'
@@ -341,11 +348,31 @@ select is_empty(
 select is_empty(
   $$ select c.who || ': ' || c.search from pg_temp.cost0 c where c.search > 40 $$,
   'a search calls current_person_id() at most 40 times, whatever the user');
+-- The two searches are measured interleaved, A B A B, and a user fails only when BOTH pairs differ (round 2,
+-- the P1-T07 CI one-off on Talent): a needle-dependent count shows in every pair, while a plan change in
+-- the helpers' own queries between two statements (auto-analyze, a relcache invalidation) moves one pair
+-- at most. The failure row names the functions whose counts differ, hidden/nothing, per pair.
+create function pg_temp.calls_diff(a jsonb, b jsonb) returns text language sql as $$
+  select coalesce(string_agg(z.k || ' ' || coalesce(a ->> z.k, '0') || '/' || coalesce(b ->> z.k, '0'), ', ' order by z.k), '')
+  from (select jsonb_object_keys(a) k union select jsonb_object_keys(b)) z
+  where (a ->> z.k) is distinct from (b ->> z.k);
+$$;
+create function pg_temp.oracle_pairs() returns setof text language plpgsql as $$
+declare u record; a1 jsonb; b1 jsonb; a2 jsonb; b2 jsonb;
+begin
+  for u in select * from pg_temp.users where n <= 14 order by n loop
+    a1 := pg_temp.calls(u.id, 'select count(*) from public.search_records(''zzh hidden'', 10)');
+    b1 := pg_temp.calls(u.id, 'select count(*) from public.search_records(''qqnomatchqq'', 10)');
+    a2 := pg_temp.calls(u.id, 'select count(*) from public.search_records(''zzh hidden'', 10)');
+    b2 := pg_temp.calls(u.id, 'select count(*) from public.search_records(''qqnomatchqq'', 10)');
+    if a1 is distinct from b1 and a2 is distinct from b2 then
+      return next u.who || ': pair 1 {' || pg_temp.calls_diff(a1, b1) || '} pair 2 {' || pg_temp.calls_diff(a2, b2) || '}';
+    end if;
+  end loop;
+end $$;
 select is_empty(
-  $$ select u.who from pg_temp.users u where u.n <= 14
-       and pg_temp.calls(u.id, 'select count(*) from public.search_records(''zzh hidden'', 10)')
-           is distinct from pg_temp.calls(u.id, 'select count(*) from public.search_records(''qqnomatchqq'', 10)') $$,
-  'no timing oracle: a search that matches only hidden rows makes exactly the calls of one that matches nothing, for all 14 users');
+  $$ select * from pg_temp.oracle_pairs() $$,
+  'no timing oracle: a search that matches only hidden rows makes exactly the calls of one that matches nothing, for all 14 users (interleaved pairs)');
 select is(pg_temp.signed_out_count('select count(*) from public.search_records(''zzh hidden'', 10)'), 0::bigint,
   'signed out (authenticated without claims), the hidden needle finds nothing');
 select is(
@@ -487,6 +514,19 @@ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on
   ('a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000012', work.local_date(now()), work.local_date(now()), '{approvals}'),
   ('9a080000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000011', work.local_date(now()) - 1, work.local_date(now()) + 1, '{approvals}'),
   ('a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000010', work.local_date(now()) - 5, work.local_date(now()) - 1, '{approvals}');
+-- Lapsed grants and a lead without access (QA P1-T04q, security L-1), each held by someone no other path
+-- reaches the record by: HR's department grant on tech (expired a minute ago) and the Sales executive's
+-- unit grant on tech (expired an hour ago) would reach T90-3 and T90-P2; the Employee's brand grant on b4
+-- (expired an hour ago) would reach b4 and T90-6; the exited TL leads SEO and still delegates approvals to
+-- HR, which must not reach T90-2 (department_ids counts a delegation only from a lead with access).
+insert into public.access_grants (id, person_id, scope_type, scope_id, expires_at) values
+  ('9a020000-0000-4000-8000-000000000021', 'a0000000-0000-4000-8000-000000000011', 'department',
+   (select id from public.departments where code = 'tech'), now() - interval '1 minute'),
+  ('9a020000-0000-4000-8000-000000000022', 'a0000000-0000-4000-8000-000000000006', 'unit',
+   (select id from public.business_units where code = 'tech'), now() - interval '1 hour'),
+  ('9a020000-0000-4000-8000-000000000023', 'a0000000-0000-4000-8000-000000000010', 'brand',
+   'b0000000-0000-4000-8000-000000000004', now() - interval '1 hour');
+update public.departments set lead_person_id = '9a080000-0000-4000-8000-000000000003' where code = 'seo';
 -- loop_readers: P1-T09's record_readers, unchanged (everyone with a login and access, person_sees each).
 create function pg_temp.loop_readers(p_type text, p_id uuid, p_page text) returns uuid[] language plpgsql as $$
 declare v uuid[] := '{}'; r uuid;
@@ -550,6 +590,17 @@ select is(
                 pg_temp.person_sees_calls('person', 'a0000000-0000-4000-8000-000000000010', null)]),
   array[0, 0, 0, 0, 0]::bigint[],
   'record_readers for a task, brand, project, page or person makes no person_sees call (no claim switching)');
+select is(
+  (select array[
+     'a0000000-0000-4000-8000-000000000011' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000003', null)),
+     'a0000000-0000-4000-8000-000000000006' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000003', null)),
+     'a0000000-0000-4000-8000-000000000006' = any (threads.record_readers('project', '9a040000-0000-4000-8000-000000000002', null)),
+     'a0000000-0000-4000-8000-000000000010' = any (threads.record_readers('brand', 'b0000000-0000-4000-8000-000000000004', null)),
+     'a0000000-0000-4000-8000-000000000010' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000006', null)),
+     'a0000000-0000-4000-8000-000000000011' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000002', null)),
+     'a0000000-0000-4000-8000-000000000004' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000003', null))]),
+  array[false, false, false, false, false, false, true],
+  'lapsed department, unit and brand grants and a delegation from a lead without access give no reader; the OH''s live unit grant on tech does');
 
 -- =====================================================================================================
 -- 6. thread_badges_for and readable_record_ids (P1-T04q)
@@ -678,6 +729,167 @@ select is(
    from public.audit_log where id > (select m from t90_a0) and table_name = 'thread_participants'),
   array['update true true'],
   'an update that also changes muted is recorded in full (one row, last_read_at included)');
+
+-- Round 2 (QA defects 1 and 2, coordinator decision D-1): audit_log_select as 02d restates it. The fixtures
+-- above wrote remark-table rows (threads, thread_participants) and rows of the Portal Admin's tables
+-- (departments, and the seed's settings and services).
+-- (a) The same rows as P1-T04b's 05d text, for every user and every row: 05d's expression run as postgres
+--     with the user's claims.
+select is_empty(
+  $$ select * from pg_temp.mismatch(
+       'select array_agg(md5(id::text)::uuid order by id) from public.audit_log',
+       'select array_agg(md5(id::text)::uuid order by id) from public.audit_log a
+        where (public.my_role() = ''founder'' or (public.my_role() = ''portal_admin'' and public.can_see_audit_row(a.table_name)))
+          and (coalesce(a.table_name, '''') <> all (array[''threads'', ''thread_messages'', ''thread_participants'',
+                                                          ''message_reactions'', ''attachments'', ''reviews''])
+               or public.can_read_audit_content(a.id))') $$,
+  'audit_log_select (02d round 2) shows each user exactly the rows of P1-T04b''s 05d text');
+select ok(
+  cardinality(pg_temp.ids('a0000000-0000-4000-8000-000000000001',
+    $q$ select array_agg(md5(id::text)::uuid) from public.audit_log where table_name in ('threads', 'thread_participants') $q$)) > 0
+  and cardinality(pg_temp.ids('a0000000-0000-4000-8000-000000000014', 'select array_agg(md5(id::text)::uuid) from public.audit_log')) > 0,
+  'and the comparison is not vacuous: the Founder reads remark-table rows, the Portal Admin reads rows of its tables');
+-- (b) The Founder's pages walk the (at, id) index: with the 120 newest rows on calls (not a remark table),
+--     the latest 50 and the next 50 by keyset make no content check, while a whole-table read makes one per
+--     remark row it passes. Deterministic: calls, not time (pg_stat_xact_user_functions). And the plan
+--     shape behind it, which does not depend on statistics: the planner estimates that the Founder's
+--     policy passes about half the rows (05d's text: (select my_role()) = <role> terms at 0.5% each, under
+--     1% in all, which made a LIMIT 50 walk look like a full scan; QA defect 1).
+--     The planner's inputs are fixed first: by the time this file runs, earlier files' rolled-back inserts
+--     have left audit_log with dead pages, and an auto-vacuum then sets a tuple density that makes the
+--     table look a few hundred rows long, where a walk and a sort cost the same (seen once on kdb: 88
+--     content checks on the keyset page). ANALYZE here gives the real row count, as production has it
+--     (audit_log is append-only there, so its statistics follow its size). Planner statistics only.
+insert into public.calls (kind, scheduled_at, brand_id)
+select 'account_review', now(), 'b0000000-0000-4000-8000-000000000001' from generate_series(1, 120);
+analyze public.audit_log;
+create function pg_temp.fn_calls(p uuid, q text, f text) returns int language sql as $$
+  select coalesce((pg_temp.calls(p, q) ->> f)::int, 0);
+$$;
+-- est(person, sql): the planner's row estimate for the statement, as that person (null: as postgres, no RLS).
+create function pg_temp.est(p uuid, q text) returns numeric language plpgsql as $$
+declare j jsonb;
+begin
+  if p is not null then
+    perform set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
+    execute 'set local role authenticated';
+  end if;
+  execute 'explain (format json) ' || q into j;
+  if p is not null then
+    execute 'reset role';
+    perform set_config('request.jwt.claims', '', true);
+  end if;
+  return (j -> 0 -> 'Plan' ->> 'Plan Rows')::numeric;
+end $$;
+select is(
+  array[pg_temp.fn_calls('a0000000-0000-4000-8000-000000000001',
+          'select count(*) from (select id, at, table_name, action from public.audit_log order by at desc, id desc limit 50) x',
+          'public.can_read_audit_content'),
+        pg_temp.fn_calls('a0000000-0000-4000-8000-000000000001',
+          'select count(*) from (select id from public.audit_log
+             where (at, id) < (select at, id from public.audit_log order by at desc, id desc offset 49 limit 1)
+             order by at desc, id desc limit 50) x',
+          'public.can_read_audit_content'),
+        least(pg_temp.fn_calls('a0000000-0000-4000-8000-000000000001', 'select count(*) from public.audit_log',
+                               'public.can_read_audit_content'), 1),
+        (pg_temp.est('a0000000-0000-4000-8000-000000000001', 'select id from public.audit_log')
+         >= 0.25 * pg_temp.est(null, 'select id from public.audit_log'))::int],
+  array[0, 0, 1, 1],
+  'the Founder''s latest 50 and next 50 (keyset) make 0 content checks when those rows are not remark rows (an index walk); a whole read does check remark rows; the policy is estimated to pass at least a quarter of the rows (05d''s text: under 1%), whatever the statistics');
+-- (c) The Portal Admin's branch is one set per statement: a whole-table read and its own tables' page call
+--     neither can_see_audit_row nor can_read_audit_content, and read the caller at most 4 times.
+select is_empty(
+  $$ select q.what || ' ' || c.m::text
+     from (values ('whole table', 'select count(*) from public.audit_log'),
+                  ('own tables, latest 50', $q$ select count(*) from (select id from public.audit_log
+                     where table_name in ('alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'imports',
+                                          'integration_connections', 'role_profiles', 'sectors', 'services', 'settings')
+                     order by at desc, id desc limit 50) x $q$)) q (what, sql)
+     cross join lateral (select pg_temp.calls('a0000000-0000-4000-8000-000000000014', q.sql) m) c
+     where c.m ? 'public.can_see_audit_row' or c.m ? 'public.can_read_audit_content'
+        or coalesce((c.m ->> 'public.current_person_id')::int, 0) > 4 $$,
+  'the Portal Admin''s audit reads check its tables as one set: no per-row can_see_audit_row or content call, current_person_id at most 4 times');
+
+-- =====================================================================================================
+-- 8. Drift pins (P1-T04q round 2; security L-2 and I-2)
+-- =====================================================================================================
+-- L-2. private.readers_of and the *_holders invert the reach rules by hand, and readable_record_ids copies
+-- the select policies of tasks, brands and projects. Sections 5 and 6 hold them equal on the fixtures, but
+-- only for the branches the fixtures reach. So each copy and each rule it copies is pinned by the md5 of
+-- its body, volatility, security and settings (carriage returns removed), and the three policies by the
+-- md5 of their expression. If this fails, a rule or a copy changed: make the other side match (02d
+-- section B and C; the private.reach_* sets; the policies), extend the 90_perf fixtures to the changed
+-- branch, and then record the new md5 here.
+select is_empty(
+  $$ select v.f || ': md5 now ' || coalesce(h.h, 'missing') || ', pinned ' || v.h
+     from (values
+  ('auth_hooks.person_has_access(uuid)', 'a51e037d46cc608bc339152c3cb51dbe'),
+  ('public.can_see_brand_row(uuid, uuid)', 'c43db437dde3efaded9f41ce26590a36'),
+  ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
+  ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),
+  ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '541f8c4098a2a4009e1fa4dd0b43363b'),
+  ('public.can_see_thread_record(text, uuid, text)', '3f5839bca138bbca719ae511eb20fe24'),
+  ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
+  ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
+  ('private.can_read_record_content(text, uuid)', '1759a9a7dea4d4503e31aac5ce16ffde'),
+  ('private.delivery_brand(uuid)', 'b4dcbbd9b739e0b576f3dde4fc4afb33'),
+  ('private.department_ids(boolean)', '95e5fbc55d561ce104e41e4d1ffe765c'),
+  ('private.in_project(uuid)', '7faa2b986660df007479dfd2a56700e6'),
+  ('private.in_project_team(uuid)', 'e28b9a44ceb5b89d635631f5f7c05695'),
+  ('private.me()', '86e862d6fdd892325b652eaebef89cf4'),
+  ('private.reach_brands()', 'dde1c9bfe05fdb8bb1d1de11e929bf72'),
+  ('private.reach_delivery_brands()', '6f601f724ef3a22dc026b660e320739b'),
+  ('private.reach_line_people()', '586d9a3e9d965529d3cc040c1c954775'),
+  ('private.reach_project_teams()', 'c8b7e9aa67d067b7b799fbb384e4e462'),
+  ('private.reach_projects()', '781eacf9d952aa87ff078ec3b81875ab'),
+  ('private.reach_work_departments()', 'ae6ce885a2274a194b9b29891f3f8d26'),
+  ('private.reach_work_units()', 'b942cc7be8e3e3e2ab49d6657b661237'),
+  ('private.unit_ids(boolean)', '6657a62448aa82c876400da25d2c44e9'),
+  ('private.work_department_ids()', '9dc3b1c91b25bfb4ff8afa2a4bbc587a'),
+  ('private.work_unit_ids()', '5621aef3f2edf4cfc4e56ff924bae17d'),
+  ('threads.person_sees(uuid, text, uuid, text)', 'd27777545fb0b65b64ab7da27828302a'),
+  -- the copies (02d)
+  ('private.brand_reach_holders(uuid)', '3a0e35b4dbdce9241374a876285e848f'),
+  ('private.delivery_holders(uuid)', '291bda353824af878805d931e46aec39'),
+  ('private.department_holders(uuid)', 'b27454881663b85414c11f2c65eb8876'),
+  ('private.line_holders(uuid)', 'cd9e3035f5e0c081f5cc0ca2039b03c5'),
+  ('private.project_holders(uuid, boolean)', 'b4f42e5f01964eddc9d4ef2b02437453'),
+  ('private.readable_record_ids(text, uuid[])', '9580447d5c693b8461d4f60cdd5b627c'),
+  ('private.readers_of(text, uuid, text)', 'f44d45ff6f174cd95f0d3af3599e979b'),
+  ('private.signed_in_people()', '5351ff1fadec2dd10583d429f30dac80'),
+  ('private.unit_holders(uuid, public.app_role[])', '762bbe651b9f5fe3e98346a4cefe9e93'),
+  ('private.work_department_holders(uuid)', '44e6c767d33937d924f37095eccd06a5'),
+  ('private.work_unit_holders(uuid)', '2d7010c7dff458d5f157329d446485f4')
+     ) v (f, h)
+     left join lateral (
+       select md5(replace(p.prosrc, E'\r', '') || '|' || p.provolatile::text || '|' || p.prosecdef::text || '|'
+                  || coalesce(array_to_string(p.proconfig, ','), '')) h
+       from pg_proc p where p.oid = to_regprocedure(v.f)) h on true
+     where h.h is distinct from v.h
+     union all
+     select v.t || '_select: md5 now ' || coalesce(md5(p.qual), 'missing') || ', pinned ' || v.h
+     from (values ('tasks', '6bc50d277256ee1a109b787d5e5ef826'), ('brands', 'f09720e74b9b116d35b8c87fdc46a72b'),
+                  ('projects', '1d3ce34c5c2ef0007fc0506594898f57')) v (t, h)
+     left join pg_policies p on p.schemaname = 'public' and p.tablename = v.t and p.policyname = v.t || '_select'
+     where md5(p.qual) is distinct from v.h $$,
+  'reach rules and their set-form copies unchanged (md5): on a change, update private.readers_of / the *_holders / readable_record_ids to match, then this pin');
+-- I-2. private.visible_* are invoker: run as the owner (who bypasses RLS) they return every id. So they
+-- may appear only in select policies, which run as the querying role: no definer function and no view
+-- (views run as their owner) may call them, and none of the 21 child tables may force RLS (a definer
+-- function reading a child table would then evaluate their policy as the owner). Allowed definer callers:
+-- none.
+select is_empty(
+  $$ select 'definer function ' || p.oid::regprocedure::text from pg_proc p
+     where p.prosecdef and p.prosrc ~ 'visible_(brands|tasks|projects|opportunities)'
+       and p.oid::regprocedure::text <> all ('{}'::text[])
+     union all
+     select 'view ' || v.schemaname || '.' || v.viewname from pg_views v
+     where v.definition ~ 'visible_(brands|tasks|projects|opportunities)'
+     union all
+     select 'forced RLS ' || c.relname from pg_class c
+     where c.relnamespace = 'public'::regnamespace and c.relforcerowsecurity
+       and c.relname in (select tablename from pg_policies where schemaname = 'public' and qual ~ 'private\.visible_') $$,
+  'private.visible_* are called by no definer function and no view, and no table whose policy uses them forces RLS');
 
 select * from finish();
 rollback;

@@ -134,7 +134,7 @@ insert into kept select 'TINS', pg_temp.keep_as('a0000000-0000-4000-8000-0000000
             now() + interval '2 days', 'assigned', '2020-01-01', '2020-01-01', '2020-01-01', '2020-01-01', '2020-01-01', '2020-01-01', true
      from public.departments d where d.code = 'social_media' $q$);
 select is((select v from kept where k = 'TINS') || ' ' ||
-          (select concat_ws(',', acknowledged_at, started_at, submitted_at, reviewed_at, approved_at, closed_at, first_pass) from public.tasks where key = 'W29-TIMES'),
+          (select concat_ws(',', acknowledged_at, started_at, submitted_at, reviewed_at, approved_at, closed_at, first_pass) from public.tasks where title = 'Filed with times'),  -- by title: P1-T14 round 2 replaces a sent key
   '1 ', 'P1-T14 M-1: a task filed with work-step, review and approval times keeps none of them (all null)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, source)
@@ -417,8 +417,8 @@ select is(pg_temp.matrix($q$ update public.monthly_deliverables set delivered_qt
   pg_temp.want('0 0 0 0 0 0 0 42501 1 0 0 0 0 0'), 'D-4: the line''s TL corrects delivered_qty and the note; the SOW''s AM does not (spec @sys/tl, @tl)');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set planned_qty = 6 where id = '29e80000-0000-4000-8000-000000000005' $q$),
   pg_temp.want('0 0 0 0 0 0 0 42501 42501 0 0 0 0 0'), 'D-4: nobody types the planned quantity (the monthly job''s, from the SOW line)');
--- role_profiles.home_page (spec @admin).
-select is(pg_temp.matrix($q$ update public.role_profiles set home_page = home_page || '?v=2' where role = 'employee' $q$),
+-- role_profiles.home_page (spec @admin). A value of the P1-T19 home_page check (home/<layout>).
+select is(pg_temp.matrix($q$ update public.role_profiles set home_page = 'home/employee_alt' where role = 'employee' $q$),
   pg_temp.want('42501 42501 0 0 0 0 0 0 0 0 42501 0 0 1'), 'D-4: the Portal Admin writes home_page (spec @admin, policy aligned); the other writers do not');
 select is(pg_temp.matrix($q$ update public.role_profiles set capacity_points_per_week = capacity_points_per_week + 1 where role = 'employee' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 42501'), 'D-4: and nothing else of role_profiles (Founder, BH and HR keep their columns)');

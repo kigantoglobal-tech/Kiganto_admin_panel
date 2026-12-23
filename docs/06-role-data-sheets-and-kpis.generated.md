@@ -38,6 +38,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`delegations`](05-data-model.generated.md#delegations) | Before leave | **from_person_id** *(template)*, **to_person_id** *(template)* |
 | [`contracts`](05-data-model.generated.md#contracts) | At closing; on renewal | approved_by |
 | [`proposals`](05-data-model.generated.md#proposals) | From growth plan to acceptance | approved_at |
+| [`projects`](05-data-model.generated.md#projects) | When work is planned | value *(template)* |
 | [`tasks`](05-data-model.generated.md#tasks) | As work changes | **title** *(template)*, **assignee_id** *(template)* |
 | [`decisions`](05-data-model.generated.md#decisions) | As needed | status, decision |
 | [`kpi_definitions`](05-data-model.generated.md#kpi-definitions) | Monthly review in rollout, then quarterly | weight, active |
@@ -78,6 +79,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`services`](05-data-model.generated.md#services) | When the catalogue changes | **unit_id** *(template)*, department_id *(template)*, **code** *(template)*, **name** *(template)*, description *(template)*, deliverable_unit *(template)*, min_monthly_fee *(template)* |
 | [`contracts`](05-data-model.generated.md#contracts) | At closing; on renewal | approved_by |
 | [`proposals`](05-data-model.generated.md#proposals) | From growth plan to acceptance | **status**, approved_at |
+| [`projects`](05-data-model.generated.md#projects) | When work is planned | value *(template)* |
 | [`tasks`](05-data-model.generated.md#tasks) | As work changes | **title** *(template)*, **assignee_id** *(template)* |
 | [`decisions`](05-data-model.generated.md#decisions) | As needed | **title**, context, options, recommendation, **decider_id**, **required_by**, impact_if_delayed, status, decision |
 | [`kpi_definitions`](05-data-model.generated.md#kpi-definitions) | Monthly review in rollout, then quarterly | weight, active |
@@ -239,7 +241,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`proposal_follow_ups`](05-data-model.generated.md#proposal-follow-ups) | Every follow-up | **proposal_id**, **at**, **channel**, **outcome**, next_follow_up_on |
 | [`onboarding_items`](05-data-model.generated.md#onboarding-items) | During onboarding | owner_id, due_on, **status**, na_reason |
 | [`invoices`](05-data-model.generated.md#invoices) | Monthly; at pro forma | **brand_id** *(template)*, contract_id *(template)*, **kind** *(template)*, period_month *(template)*, **status**, sent_on |
-| [`projects`](05-data-model.generated.md#projects) | When work is planned | brand_id *(template)* |
+| [`projects`](05-data-model.generated.md#projects) | When work is planned | brand_id *(template)*, value *(template)* |
 | [`milestones`](05-data-model.generated.md#milestones) | At planning; on acceptance | accepted_by |
 | [`tasks`](05-data-model.generated.md#tasks) | As work changes | **title** *(template)*, description *(template)*, brand_id *(template)*, **assignee_id** *(template)* |
 | [`reviews`](05-data-model.generated.md#reviews) | Every review | **reviewer_id**, **decision**, note |
@@ -291,14 +293,14 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`monthly_deliverables`](05-data-model.generated.md#monthly-deliverables) | Created on the 1st; updated as work is delivered | delivered_qty, note |
 | [`growth_plans`](05-data-model.generated.md#growth-plans) | After C2 | prepared_by *(template)* |
 | [`onboarding_items`](05-data-model.generated.md#onboarding-items) | During onboarding | **status** |
-| [`projects`](05-data-model.generated.md#projects) | When work is planned | brand_id *(template)*, **unit_id** *(template)*, department_id *(template)*, **name** *(template)*, **kind** *(template)*, **owner_id** *(template)*, **status**, health, health_reason, start_on *(template)*, target_end_on *(template)*, value *(template)*, approver_id, docs_complete, description *(template)* |
+| [`projects`](05-data-model.generated.md#projects) | When work is planned | brand_id *(template)*, **unit_id** *(template)*, department_id *(template)*, **name** *(template)*, **kind** *(template)*, **owner_id** *(template)*, **status**, health, health_reason, start_on *(template)*, target_end_on *(template)*, approver_id, docs_complete, description *(template)* |
 | [`project_members`](05-data-model.generated.md#project-members) | When staffing changes | **project_id**, **person_id**, role |
 | [`milestones`](05-data-model.generated.md#milestones) | At planning; on acceptance | **project_id** *(template)*, **name** *(template)*, **due_on** *(template)*, **status**, acceptance_criteria *(template)*, accepted_by |
 | [`tasks`](05-data-model.generated.md#tasks) | As work changes | **title** *(template)*, description *(template)*, acceptance_criteria *(template)*, brand_id *(template)*, project_id *(template)*, milestone_id, **department_id** *(template)*, **assignee_id** *(template)*, reviewer_id *(template)*, **priority** *(template)*, **effort** *(template)*, **status**, **due_at** *(template)*, cancelled_reason, meet_url *(template)* |
 | [`task_events`](05-data-model.generated.md#task-events) | Automatic | note |
 | [`task_templates`](05-data-model.generated.md#task-templates) | When a routine changes | **name** *(template)*, department_id *(template)*, service_id *(template)*, **items** *(template)*, recurrence *(template)*, active |
 | [`blockers`](05-data-model.generated.md#blockers) | When work stops | task_id, project_id, brand_id, owner_id, impact, required_by, next_action, review_on, severity, status |
-| [`handoffs`](05-data-model.generated.md#handoffs) | When work crosses departments | **from_department_id**, **to_department_id**, brand_id, **due_on**, status, accepted_by |
+| [`handoffs`](05-data-model.generated.md#handoffs) | When work crosses departments | **from_department_id**, **to_department_id**, brand_id, **due_on**, status, accepted_by, decline_reason |
 | [`reviews`](05-data-model.generated.md#reviews) | Every review | **reviewer_id**, **decision**, score, note |
 | [`department_summaries`](05-data-model.generated.md#department-summaries) | Weekly | **department_id**, **week_start**, milestones, deliverables, client_issues, blockers, next_priorities, decisions_needed |
 | [`meetings`](05-data-model.generated.md#meetings) | When booked | **kind**, **title**, **starts_at**, **ends_at**, brand_id, project_id, location, agenda, outcome, status |
@@ -526,6 +528,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`contracts`](05-data-model.generated.md#contracts) | At closing; on renewal | number *(template)*, gst_rate *(template)*, payment_terms_days *(template)* |
 | [`invoices`](05-data-model.generated.md#invoices) | Monthly; at pro forma | **brand_id** *(template)*, contract_id *(template)*, **kind** *(template)*, number *(template)*, period_month *(template)*, issued_on *(template)*, due_on *(template)*, **amount** *(template)*, gst *(template)*, total *(template)*, **status**, sent_on, paid_on, pdf_url |
 | [`payments`](05-data-model.generated.md#payments) | When money arrives | **invoice_id** *(template)*, **amount** *(template)*, **received_on** *(template)*, method *(template)*, reference *(template)* |
+| [`projects`](05-data-model.generated.md#projects) | When work is planned | value *(template)* |
 | [`thread_messages`](05-data-model.generated.md#thread-messages) | Any time | **body** |
 
 ## Portal Admin (IT)

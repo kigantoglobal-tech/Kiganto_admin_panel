@@ -779,7 +779,7 @@ Any piece of delivery larger than a task: a retainer, campaign, website, AI agen
 | `start_on` | date | imp | Team Lead (department head) | Start |
 | `target_end_on` | date | imp | Team Lead (department head) | Target end |
 | `next_milestone_id` | uuid | → `milestones` | System (computed or set automatically) | Earliest open milestone |
-| `value` | money (paise) | imp | Team Lead (department head), Head of Sales | Project value (paise) |
+| `value` | money (paise) | imp | Head of Sales, Account Manager, Business Head, Founder, Finance / accounts | Project value (paise) |
 | `approver_id` | uuid | → `people` | Team Lead (department head) | Internal approver of the proposal (AI and Tech) |
 | `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval |
 | `docs_complete` | boolean | default `false` | Team Lead (department head) | Architecture, runbook, configuration, handover notes done (AI and Tech) |
@@ -849,7 +849,7 @@ The operating backbone (blueprint section 5). Every change is logged in task_eve
 | `approved_at` | timestamptz |  | System (computed or set automatically) | Approved |
 | `closed_at` | timestamptz |  | System (computed or set automatically) | Closed |
 | `first_pass` | boolean | computed | System (computed or set automatically) | Approved without changes requested |
-| `deliverable_url` | text |  | Employee | Evidence link |
+| `deliverable_url` | text |  | Employee | Evidence link (http or https address only) |
 | `blocked_reason` | text |  | Employee | Required when blocked |
 | `blocked_needed_from` | uuid | → `people` | Employee | Who can unblock |
 | `cancelled_reason` | text |  | Team Lead (department head) | Required when cancelled |
@@ -934,6 +934,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `accepted_by` | uuid | → `people` | Team Lead (department head) | Receiving Team Lead |
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
 | `notes_complete` | boolean | default `false` | Employee | Handed over with notes, links and next action |
+| `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
 
 ### reviews
 

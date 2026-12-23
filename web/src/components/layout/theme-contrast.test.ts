@@ -226,9 +226,10 @@ describe("theme contrast (WCAG 2.2 AA)", () => {
         else if (
           /\.tsx?$/.test(entry.name) &&
           !entry.name.includes(".test.") &&
-          /variant(=\{?|:\s*)["']destructive["']/.test(
-            readFileSync(path, "utf8"),
-          )
+          !path.endsWith(join("components", "ui", "button.tsx")) &&
+          // Any "destructive" string, so a conditional variant (a ? "destructive"
+          // : "outline") is caught too (P1-T14's Cancel button once was not).
+          /["']destructive["']/.test(readFileSync(path, "utf8"))
         ) {
           users.push(path.slice(srcDir.length + 1).replaceAll("\\", "/"));
         }

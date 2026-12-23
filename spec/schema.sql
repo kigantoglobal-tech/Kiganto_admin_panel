@@ -1173,7 +1173,7 @@ comment on column public.projects.health_reason is 'Required when amber or red [
 comment on column public.projects.start_on is 'Start [filled by: tl]';
 comment on column public.projects.target_end_on is 'Target end [filled by: tl]';
 comment on column public.projects.next_milestone_id is 'Earliest open milestone [filled by: sys]';
-comment on column public.projects.value is 'Project value (paise) [filled by: tl, sales_head]';
+comment on column public.projects.value is 'Project value (paise) [filled by: sales_head, am, bh, founder, finance]';
 comment on column public.projects.approver_id is 'Internal approver of the proposal (AI and Tech) [filled by: tl]';
 comment on column public.projects.waiting_since is 'Entered awaiting_approval [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';
@@ -1297,7 +1297,7 @@ comment on column public.tasks.reviewed_at is 'First review decision [filled by:
 comment on column public.tasks.approved_at is 'Approved [filled by: sys]';
 comment on column public.tasks.closed_at is 'Closed [filled by: sys]';
 comment on column public.tasks.first_pass is 'Approved without changes requested [filled by: sys] [computed]';
-comment on column public.tasks.deliverable_url is 'Evidence link [filled by: emp]';
+comment on column public.tasks.deliverable_url is 'Evidence link (http or https address only) [filled by: emp]';
 comment on column public.tasks.blocked_reason is 'Required when blocked [filled by: emp]';
 comment on column public.tasks.blocked_needed_from is 'Who can unblock [filled by: emp]';
 comment on column public.tasks.cancelled_reason is 'Required when cancelled [filled by: tl]';
@@ -1419,6 +1419,7 @@ create table public.handoffs (
   accepted_by uuid,
   accepted_at timestamptz,
   notes_complete boolean default false,
+  decline_reason text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1437,6 +1438,7 @@ comment on column public.handoffs.status is 'requested, accepted, declined, done
 comment on column public.handoffs.accepted_by is 'Receiving Team Lead [filled by: tl]';
 comment on column public.handoffs.accepted_at is 'When accepted [filled by: sys]';
 comment on column public.handoffs.notes_complete is 'Handed over with notes, links and next action [filled by: emp]';
+comment on column public.handoffs.decline_reason is 'Why the receiving side declined; required when declined (docs/02 F9) [filled by: tl]';
 comment on column public.handoffs.created_at is 'Created [filled by: sys]';
 comment on column public.handoffs.created_by is 'Creator [filled by: sys]';
 comment on column public.handoffs.updated_at is 'Last change [filled by: sys]';

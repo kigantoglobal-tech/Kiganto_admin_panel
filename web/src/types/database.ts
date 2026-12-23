@@ -5325,6 +5325,11 @@ isOneToOne: false
 "my_unit_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
                            },
+"promote_thread":
+{ Args: { "p_assignee_id"?: string,"p_decider_id"?: string,"p_department_id"?: string,"p_due_at"?: string,"p_kind": string,"p_message_id": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_required_by"?: string,"p_title"?: string }; Returns: {
+              "created": boolean,"record_id": string,"record_key": string,"record_type": string
+            }[]
+                           },
 "revoke_exited_sessions":
 { Args: Record<PropertyKey, never>; Returns: {
               "person_id": string,"sessions_ended": number

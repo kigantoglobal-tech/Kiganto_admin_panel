@@ -1,0 +1,499 @@
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Browser,
+  type Page,
+} from "@playwright/test";
+import { expectNoAxeViolations } from "./helpers/axe";
+import {
+  isLocalDatabase,
+  isLocalSupabaseUrl,
+  localSql,
+  requireLocalSupabaseUrl,
+} from "./helpers/local-db";
+
+// P1-T16 registers, against local Supabase:
+//   1. F9/F8 blockers: an employee raises a blocker on their task, writes a
+//      remark on it, and the Team Lead turns that remark's message into a task
+//      (public.promote_thread); a second try opens the same task; the Team Lead
+//      then names the owner and next step.
+//   2. F22 decisions: the Account Manager raises a decision for the Business
+//      Head, and the Business Head decides it.
+//
+// Settings (names only), as f08-tasks.spec.ts: NEXT_PUBLIC_SUPABASE_URL (local
+// only), NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on,
+// E2E_TEST_PASSWORD, E2E_DATABASE_URL (local only), E2E_PSQL (optional).
+//
+// People: four fixtures of this file (ids e2e16000-...), so the seeded people
+// other files link are left alone: a Team Lead and an employee of Social
+// media, an Account Manager and a Business Head. Each signs in BEFORE it is
+// linked, as in shell.spec.ts. Identity ids start with "e2e16-".
+//
+// Cleanup (afterAll, local database only): the fixtures' remarks, tasks,
+// blockers and decisions, the test accounts and the links. The append-only
+// audit_log names the fixtures, so they stay, unlinked (as f08-tasks does).
+
+const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
+const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
+const TEST_PASSWORD = process.env.E2E_TEST_PASSWORD ?? "";
+const TEST_SIGN_IN_ON = process.env.KIGANTO_TEST_SIGN_IN === "on";
+const DATABASE_URL = process.env.E2E_DATABASE_URL ?? "";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+requireLocalSupabaseUrl(SUPABASE_URL);
+
+const ready =
+  isLocalSupabaseUrl(SUPABASE_URL) &&
+  PUBLISHABLE_KEY !== "" &&
+  TEST_PASSWORD.length >= 12 &&
+  TEST_SIGN_IN_ON &&
+  isLocalDatabase(DATABASE_URL);
+
+interface Person {
+  person: string;
+  email: string;
+  role: "team_lead" | "employee" | "account_manager" | "business_head";
+  department: string;
+  name: string;
+  display: string;
+}
+
+const LEAD: Person = {
+  person: "e2e16000-0000-4000-8000-000000000001",
+  email: "e2e16.lead@kigantoglobal.test",
+  role: "team_lead",
+  department: "social_media",
+  name: "E2E16 Lead Fixture",
+  display: "E2E16 Lead",
+};
+const WORKER: Person = {
+  person: "e2e16000-0000-4000-8000-000000000002",
+  email: "e2e16.worker@kigantoglobal.test",
+  role: "employee",
+  department: "social_media",
+  name: "E2E16 Worker Fixture",
+  display: "E2E16 Worker",
+};
+const AM: Person = {
+  person: "e2e16000-0000-4000-8000-000000000003",
+  email: "e2e16.am@kigantoglobal.test",
+  role: "account_manager",
+  department: "account_management",
+  name: "E2E16 Account Fixture",
+  display: "E2E16 Account",
+};
+const BH: Person = {
+  person: "e2e16000-0000-4000-8000-000000000004",
+  email: "e2e16.bh@kigantoglobal.test",
+  role: "business_head",
+  department: "management",
+  name: "E2E16 Head Fixture",
+  display: "E2E16 Head",
+};
+const EVERYONE = [LEAD, WORKER, AM, BH];
+
+const TASK_TITLE = "E2E16 design the April carousel";
+const IMPACT = "E2E16 the carousel waits for the client's logo files";
+const REMARK =
+  "E2E16 ask the client for the logo pack\nThey promised it last week";
+const DECISION = "E2E16 move Demo Foods to a quarterly report";
+
+async function ensureTestAccount(request: APIRequestContext, email: string) {
+  const response = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
+    headers: {
+      apikey: PUBLISHABLE_KEY,
+      Authorization: `Bearer ${PUBLISHABLE_KEY}`,
+      "Content-Type": "application/json",
+    },
+    data: { email, password: TEST_PASSWORD },
+    failOnStatusCode: false,
+  });
+  if (response.ok()) return;
+  const body = (await response.json()) as { error_code?: string };
+  expect(body.error_code, `sign-up of ${email}`).toBe("user_already_exists");
+}
+
+function addFixture(who: Person) {
+  localSql(
+    `insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id,
+                                manager_id, employment_status)
+     select :'person', :'email', :'name', :'display', :'role'::public.app_role, d.unit_id, d.id,
+            case when :'role' = 'employee' then :'lead'::uuid end, 'active'
+     from public.departments d where d.code = :'dept'
+     on conflict (id) do update set employment_status = 'active', exit_on = null, auth_user_id = null;`,
+    {
+      person: who.person,
+      email: who.email,
+      name: who.name,
+      display: who.display,
+      role: who.role,
+      dept: who.department,
+      lead: LEAD.person,
+    },
+  );
+}
+
+function authUser(who: Person): string {
+  return localSql(`select id from auth.users where lower(email) = :'email';`, {
+    email: who.email,
+  });
+}
+
+/** Stands in for a first Google sign-in: the linking trigger sets people.auth_user_id. */
+function link(who: Person) {
+  const user = authUser(who);
+  expect(user).toMatch(UUID);
+  localSql(
+    `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+     values ('e2e16-' || :'user', :'user'::uuid,
+             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e16-' || :'user',
+                                'email', :'email', 'email_verified', true),
+             'google', now(), now(), now());`,
+    { user, email: who.email },
+  );
+  expect(
+    localSql(`select auth_user_id from public.people where id = :'person';`, {
+      person: who.person,
+    }),
+  ).toBe(user);
+}
+
+function unlink(who: Person) {
+  localSql(
+    `update public.people set auth_user_id = null, first_sign_in_at = null where id = :'person';
+     delete from auth.identities where provider_id like 'e2e16-%'
+       and user_id in (select id from auth.users where lower(email) = :'email');
+     delete from auth.users where lower(email) = :'email';
+     delete from public.people where id = :'person'
+       and not exists (select 1 from public.audit_log where actor_id = :'person');`,
+    { person: who.person, email: who.email },
+  );
+}
+
+/** What this file leaves in business tables. Local database only. */
+function removeData() {
+  localSql(
+    `create temp table e2e16_people (id uuid);
+     insert into e2e16_people values (:'a'), (:'b'), (:'c'), (:'d');
+     create temp table e2e16_tasks as
+       select id from public.tasks
+       where assigned_by in (select id from e2e16_people) or assignee_id in (select id from e2e16_people);
+     create temp table e2e16_threads as
+       select id from public.threads
+       where record_id in (select id from e2e16_tasks)
+          or id in (select thread_id from public.thread_messages where author_id in (select id from e2e16_people));
+     delete from public.notifications where thread_id in (select id from e2e16_threads)
+        or recipient_id in (select id from e2e16_people);
+     delete from public.message_reactions where message_id in
+       (select id from public.thread_messages where thread_id in (select id from e2e16_threads));
+     delete from public.thread_messages where thread_id in (select id from e2e16_threads);
+     delete from public.thread_participants where thread_id in (select id from e2e16_threads);
+     delete from public.threads where id in (select id from e2e16_threads);
+     delete from public.blockers where raised_by in (select id from e2e16_people)
+        or task_id in (select id from e2e16_tasks);
+     delete from public.decisions where owner_id in (select id from e2e16_people)
+        or decider_id in (select id from e2e16_people);
+     delete from public.reviews where record_type = 'task' and record_id in (select id from e2e16_tasks);
+     delete from public.task_events where task_id in (select id from e2e16_tasks);
+     delete from public.tasks where id in (select id from e2e16_tasks);`,
+    { a: LEAD.person, b: WORKER.person, c: AM.person, d: BH.person },
+  );
+}
+
+/** Runs SQL as the signed-in person (role authenticated, their JWT subject); returns its last output. */
+function asPerson(
+  who: Person,
+  sql: string,
+  vars: Record<string, string> = {},
+): string {
+  return localSql(
+    `begin;
+     set local role authenticated;
+     select set_config('request.jwt.claims',
+                       json_build_object('sub', :'user', 'role', 'authenticated')::text, true) \\g /dev/null
+     ${sql};
+     commit;`,
+    { ...vars, user: authUser(who) },
+  );
+}
+
+async function signInAndLink(
+  page: Page,
+  request: APIRequestContext,
+  who: Person,
+) {
+  await ensureTestAccount(request, who.email);
+  await page.goto("/login/test?next=%2F");
+  await page.getByLabel("Test account email").fill(who.email);
+  await page.getByLabel("Password").fill(TEST_PASSWORD);
+  await page
+    .getByRole("button", { name: "Sign in with a test account" })
+    .click();
+  await expect(page).toHaveURL((url) => url.pathname === "/no-access");
+  link(who);
+}
+
+async function newPage(browser: Browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 900 },
+  });
+  return context.newPage();
+}
+
+test.describe("P1-T16 handoffs, blockers and decisions", () => {
+  test.skip(
+    !ready,
+    "needs Supabase, KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
+  );
+  test.describe.configure({ mode: "default" });
+
+  test.beforeAll(() => {
+    removeData();
+    for (const who of EVERYONE) unlink(who);
+    for (const who of EVERYONE) addFixture(who);
+  });
+  test.afterAll(() => {
+    removeData();
+    for (const who of [...EVERYONE].reverse()) unlink(who);
+  });
+
+  test("raise a blocker, then promote its remark to a task", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    const lead = await newPage(browser);
+    const worker = await newPage(browser);
+    await signInAndLink(lead, request, LEAD);
+    await signInAndLink(worker, request, WORKER);
+
+    // The Team Lead's task for the employee (as the Team Lead, so P1-T14's rules apply).
+    const key = asPerson(
+      LEAD,
+      `insert into public.tasks (title, department_id, unit_id, assigned_by, assignee_id, status, due_at)
+       select :'title', d.id, d.unit_id, :'lead', :'worker', 'assigned', now() + interval '3 days'
+       from public.departments d where d.code = 'social_media'
+       returning key`,
+      { title: TASK_TITLE, lead: LEAD.person, worker: WORKER.person },
+    )
+      .split("\n")
+      .find((line) => /^KG-\d+$/.test(line.trim()))
+      ?.trim();
+    expect(key).toMatch(/^KG-\d+$/);
+    const taskId = localSql(`select id from public.tasks where key = :'key';`, {
+      key: key!,
+    });
+
+    // 1. The employee raises a blocker on it.
+    await worker.goto(`/blockers/new?task=${taskId}`);
+    await expect(
+      worker.getByRole("heading", { level: 1, name: "Raise blocker" }),
+    ).toBeVisible();
+    await expect(worker.getByLabel("Blocked task")).toHaveValue(taskId);
+    await worker.getByLabel("What it stops").fill(IMPACT);
+    await worker
+      .getByLabel("Needed from (optional)")
+      .selectOption({ label: LEAD.display });
+    await expectNoAxeViolations(worker, "/blockers/new");
+    await worker.getByRole("button", { name: "Raise blocker" }).click();
+    await expect(worker).toHaveURL(/\/blockers\/[0-9a-f-]{36}$/);
+    const blockerId = new URL(worker.url()).pathname.split("/").pop()!;
+    await expect(
+      worker.getByRole("heading", { level: 1, name: IMPACT }),
+    ).toBeVisible();
+    await expect(
+      worker.getByText("Missing owner, next action, review date").first(),
+    ).toBeVisible();
+    expect(
+      localSql(
+        `select raised_by || ' ' || status || ' ' || coalesce(resolved_at::text, 'none') from public.blockers where id = :'id';`,
+        { id: blockerId },
+      ),
+    ).toBe(`${WORKER.person} open none`);
+
+    // The blocker's remark: a note by the employee on the task, anchored to the blocker.
+    asPerson(
+      WORKER,
+      `select public.start_thread('task', :'task'::uuid, 'tasks', 'blocker:' || :'blocker', 'note', :'body')`,
+      { task: taskId, blocker: blockerId, body: REMARK },
+    );
+
+    // 2. The Team Lead sees the blocker in the register and opens its remark.
+    await lead.goto("/blockers");
+    const row = lead.locator(`tr[data-blocker-id="${blockerId}"]`);
+    await expect(row).toContainText(IMPACT);
+    await expect(row).toContainText("No owner");
+    await expectNoAxeViolations(lead, "/blockers");
+    await row.getByRole("link", { name: IMPACT }).click();
+    await expect(lead).toHaveURL(new RegExp(`/blockers/${blockerId}$`));
+    await expectNoAxeViolations(lead, "/blockers/[id]");
+    await lead
+      .locator(`[data-badge="task|${taskId}||blocker:${blockerId}"]`)
+      .first()
+      .click();
+    const chat = lead.getByRole("dialog");
+    await expect(chat.getByText("They promised it last week")).toBeVisible();
+
+    // 3. Make a task from the message (docs/03 §3).
+    await chat
+      .getByRole("button", { name: /^Make a task from/ })
+      .first()
+      .click();
+    const form = chat.getByRole("form", { name: "Make a task" });
+    await expect(form.getByLabel("Task title")).toHaveValue(
+      "E2E16 ask the client for the logo pack",
+    );
+    await form.getByRole("button", { name: "Make task" }).click();
+    const done = chat
+      .getByRole("status")
+      .filter({ hasText: "made from this message" });
+    await expect(done).toBeVisible();
+    const made = localSql(
+      `select key || ' ' || status || ' ' || source || ' ' || assigned_by || ' ' || assignee_id
+       from public.tasks where source_ref = (select id from public.threads where anchor = 'blocker:' || :'blocker');`,
+      { blocker: blockerId },
+    );
+    const [newKey, ...rest] = made.split(" ");
+    expect(newKey).toMatch(/^KG-\d+$/);
+    expect(rest.join(" ")).toBe(
+      `assigned remark ${LEAD.person} ${WORKER.person}`,
+    );
+    expect(
+      localSql(
+        `select count(*) from public.thread_messages m join public.threads t on t.id = m.thread_id
+         where t.anchor = 'blocker:' || :'blocker' and m.kind = 'system' and m.system_event = 'promoted_task';`,
+        { blocker: blockerId },
+      ),
+    ).toBe("1");
+    await expect(
+      chat.getByText(`made task ${newKey} from a message`),
+    ).toBeVisible();
+
+    // A second try gives the same task (one per message and kind).
+    await done.getByRole("button", { name: "Close", exact: true }).click();
+    await chat
+      .getByRole("button", { name: /^Make a task from/ })
+      .first()
+      .click();
+    await chat
+      .getByRole("form", { name: "Make a task" })
+      .getByRole("button", { name: "Make task" })
+      .click();
+    await expect(
+      chat
+        .getByRole("status")
+        .filter({ hasText: "already made from this message" }),
+    ).toBeVisible();
+    expect(
+      localSql(
+        `select count(*) from public.tasks where source_ref = (select id from public.threads where anchor = 'blocker:' || :'blocker');`,
+        { blocker: blockerId },
+      ),
+    ).toBe("1");
+
+    // Open the new task from the chat (the window folds into the dock).
+    await chat
+      .locator("[data-promoted]")
+      .getByRole("button", { name: `Open ${newKey}` })
+      .click();
+    await expect(lead).toHaveURL(new RegExp(`/tasks/${newKey}$`));
+    await expect(lead.getByRole("heading", { level: 1 })).toContainText(
+      "E2E16 ask the client for the logo pack",
+    );
+
+    // 4. The Team Lead names the owner and the next step.
+    await lead.goto(`/blockers/${blockerId}`);
+    await lead.getByLabel("Owner").selectOption({ label: LEAD.display });
+    await lead
+      .getByLabel("Next action")
+      .fill(`Chase the logo pack (${newKey})`);
+    await lead
+      .getByLabel("Next review")
+      .fill(localSql(`select (current_date + 3)::text;`));
+    await lead.getByRole("button", { name: "Save blocker" }).click();
+    await expect(
+      lead.getByRole("status").filter({ hasText: "Saved." }),
+    ).toBeVisible();
+    await lead.reload();
+    await expect(lead.getByText("On track").first()).toBeVisible();
+  });
+
+  test("a decision opened by the AM, then decided by the BH", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    const am = await newPage(browser);
+    const bh = await newPage(browser);
+    await signInAndLink(am, request, AM);
+    await signInAndLink(bh, request, BH);
+
+    // 1. The AM raises it for the Business Head.
+    await am.goto("/decisions/new");
+    await expect(
+      am.getByRole("heading", { level: 1, name: "Raise decision" }),
+    ).toBeVisible();
+    await am.getByLabel("Decision needed").fill(DECISION);
+    await am
+      .getByLabel("Context (optional)")
+      .fill("The client reads the monthly report late every time.");
+    await am
+      .getByLabel("Recommendation (optional)")
+      .fill("Quarterly, with a one-page monthly note.");
+    await am
+      .getByLabel("Decider")
+      .selectOption({ label: `${BH.display} (Business Head)` });
+    await am
+      .getByLabel("Needed by")
+      .fill(localSql(`select (current_date + 5)::text;`));
+    await expectNoAxeViolations(am, "/decisions/new");
+    await am.getByRole("button", { name: "Raise decision" }).click();
+    await expect(am).toHaveURL(/\/decisions\/[0-9a-f-]{36}$/);
+    const decisionId = new URL(am.url()).pathname.split("/").pop()!;
+    await expect(
+      am.getByRole("heading", { level: 1, name: DECISION }),
+    ).toBeVisible();
+    await expect(
+      am.getByText("The Founder or the Business Head decides this."),
+    ).toBeVisible();
+    await expect(am.getByRole("button", { name: "Decide" })).toHaveCount(0);
+    expect(
+      localSql(
+        `select owner_id || ' ' || decider_id || ' ' || status || ' ' || coalesce(decided_at::text, 'none') from public.decisions where id = :'id';`,
+        { id: decisionId },
+      ),
+    ).toBe(`${AM.person} ${BH.person} open none`);
+    // Who may set status and decision in the database is P1-T04b's column guard
+    // (status and decision @founder/bh); the page offers the AM no decision.
+
+    // 2. The Business Head finds it waiting on them and decides.
+    await bh.goto("/decisions?who=decider");
+    const row = bh.locator(`tr[data-decision-id="${decisionId}"]`);
+    await expect(row).toContainText(DECISION);
+    await expect(row).toContainText(AM.display);
+    await expectNoAxeViolations(bh, "/decisions");
+    await row.getByRole("link", { name: DECISION }).click();
+    await expect(bh).toHaveURL(new RegExp(`/decisions/${decisionId}$`));
+    await bh
+      .getByLabel("What was decided")
+      .fill("Quarterly report from April, monthly one-page note.");
+    await expectNoAxeViolations(bh, "/decisions/[id]");
+    await bh.getByRole("button", { name: "Decide", exact: true }).click();
+    await expect(
+      bh.getByRole("status").filter({ hasText: "Saved." }),
+    ).toBeVisible();
+    expect(
+      localSql(
+        `select status || ' ' || decision from public.decisions where id = :'id';`,
+        { id: decisionId },
+      ),
+    ).toBe("decided Quarterly report from April, monthly one-page note.");
+
+    // 3. The AM sees the answer.
+    await am.reload();
+    await expect(
+      am.getByText("Quarterly report from April, monthly one-page note."),
+    ).toBeVisible();
+  });
+});

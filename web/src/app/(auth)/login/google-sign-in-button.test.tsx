@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createClient, googleSignInAvailability } from "@/lib/supabase/browser";
-import { GoogleSignInButton } from "./google-sign-in-button";
+import {
+  GOOGLE_HOSTED_DOMAIN_HINT,
+  GoogleSignInButton,
+} from "./google-sign-in-button";
 import { AUTH_UNREACHABLE_MESSAGE, GOOGLE_OFF_MESSAGE } from "./messages";
 
 vi.mock("@/lib/supabase/browser", () => ({
@@ -57,10 +60,29 @@ describe("GoogleSignInButton", () => {
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=%2Fbrands%2Fdemo-foods%3Fthread%3D42`,
+        queryParams: { hd: "kigantoglobal.com" },
       },
     });
     expect(button()).toHaveAttribute("aria-busy", "true");
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("asks Google for company accounts only (hd hint, Q-01)", async () => {
+    vi.mocked(googleSignInAvailability).mockResolvedValue("on");
+    signInWithOAuth.mockResolvedValue({ data: {}, error: null });
+
+    render(<GoogleSignInButton />);
+    fireEvent.click(button());
+
+    await vi.waitFor(() => expect(signInWithOAuth).toHaveBeenCalledTimes(1));
+    const [{ options }] = signInWithOAuth.mock.calls[0] as [
+      { options: { redirectTo: string; queryParams?: Record<string, string> } },
+    ];
+    // Exactly the company Workspace domain: no subdomain, no "*", nothing else.
+    expect(GOOGLE_HOSTED_DOMAIN_HINT).toBe("kigantoglobal.com");
+    expect(options.queryParams).toEqual({ hd: "kigantoglobal.com" });
+    // Without a deep link the callback has no next parameter.
+    expect(options.redirectTo).toBe(`${window.location.origin}/auth/callback`);
   });
 
   it("says plainly when Google sign-in is switched off", async () => {

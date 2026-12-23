@@ -238,6 +238,39 @@ describe("navForRole", () => {
       expect(hrefs(role), role).toContain("/people");
   });
 
+  it("keeps Tasks and Updates to the roles docs/04 §3 gives them (the page-remark reach matches)", () => {
+    // threads.pages() 'tasks' and 'updates' (P1-T09 round 2), plus the top roles.
+    expect(whoSees("/tasks")).toEqual([
+      "founder",
+      "business_head",
+      "digital_marketing_head",
+      "operations_head",
+      "sales_head",
+      "sales_exec",
+      "sales_ops",
+      "account_manager",
+      "team_lead",
+      "employee",
+    ]);
+    expect(whoSees("/updates")).toEqual([
+      "founder",
+      "business_head",
+      "digital_marketing_head",
+      "operations_head",
+      "sales_head",
+      "sales_exec",
+      "sales_ops",
+      "account_manager",
+      "team_lead",
+      "employee",
+      "talent",
+      "finance",
+    ]);
+    for (const role of ["hr", "talent", "finance"] as const)
+      expect(hrefs(role), role).not.toContain("/tasks");
+    expect(hrefs("hr")).not.toContain("/updates");
+  });
+
   it("shows Portal Admin no business records (docs/04 §1)", () => {
     expect(hrefs("portal_admin")).toEqual([
       "/",

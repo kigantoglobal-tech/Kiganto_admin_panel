@@ -92,7 +92,7 @@ select is(pg_temp.matrix($q$ select 1 from pg_temp.t09_records r
     where public.can_see_thread_record(r.rt, r.id, null) is distinct from public.can_see_record(r.rt, r.id) $q$),
   pg_temp.everyone('0'), 'record remarks: can_see_thread_record = can_see_record for all 74 records and 14 users');
 select is(pg_temp.matrix($q$ select 1 from public.tasks t where public.can_see_thread_record('task', t.id, null) $q$),
-  pg_temp.want('40 40 16 1 14 4 3 18 20 15 4 2 2 1'), 'task remarks: the 40 seeded tasks, as tasks_select (15_work)');
+  pg_temp.want('40 40 16 1 14 4 3 21 20 15 4 2 2 1'), 'task remarks: the 40 seeded tasks, as tasks_select (15_work; the AM 21 since P1-T04b''s seed made it b5''s and b6''s AM)');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('task', 'd0000000-0000-4000-8000-000000000001', null) $q$),
   pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'task 1 (KG-1001): Founder, BH, DMH, AM, TL, Employee');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('person', 'a0000000-0000-4000-8000-000000000010', null) $q$),

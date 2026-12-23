@@ -235,8 +235,10 @@ select lives_ok($$ insert into public.audit_log (action) values ('sign_in') $$, 
 select lives_ok($$ insert into public.audit_log (action, table_name, record_id)
                    values ('impersonate_view', 'people', 'a0000000-0000-4000-8000-000000000008') $$,
   'service_role: an impersonate_view event may be inserted');
-select throws_ok($$ insert into public.audit_log (action, table_name, record_id, before, after)
-                    values ('update', 'brands', 'b0000000-0000-4000-8000-000000000001', '{"name": "a"}', '{"name": "b"}') $$,
+-- (P1-T04b: service_role has no INSERT privilege on before and after, so the row is sent without them and
+-- the trigger's own refusal is what this checks.)
+select throws_ok($$ insert into public.audit_log (action, table_name, record_id)
+                    values ('update', 'brands', 'b0000000-0000-4000-8000-000000000001') $$,
   '42501', 'audit_log: a direct insert may only record sign_in, export or impersonate_view, not update',
   'service_role: forging an update row is refused');
 select throws_ok($$ insert into public.audit_log (action, table_name) values ('delete', 'brands') $$, '42501', null,

@@ -745,7 +745,7 @@ insert into public.access_requests (id, person_id, scope_type, scope_id, reason,
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ update public.access_requests set status = 'approved' where id = '27e70000-0000-4000-8000-000000000004' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ update public.access_requests set decision_note = 'More context (fictional)' where id = '27e70000-0000-4000-8000-000000000004' $q$),
-  '42501 1', 'L-4: a declined access request is not flipped to approved; its note may still be added');
+  '22023 22023', 'L-4: a declined access request is not flipped to approved (P1-T17: a decided request is frozen, its note included)');
 -- Setup requests (L-7): the approver docs/04 §7 gives the kind.
 select is(
   (select string_agg(k || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011',

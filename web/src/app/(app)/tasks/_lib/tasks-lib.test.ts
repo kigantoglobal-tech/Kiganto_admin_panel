@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { isNewTaskShortcut } from "../_components/NewTaskShortcut";
-import { brandText, projectValueAccess, tasksAccess } from "./access";
+import {
+  brandText,
+  projectValueAccess,
+  projectValueColumn,
+  tasksAccess,
+} from "./access";
 import { taskErrorMessage } from "./errors";
 import { availableMoves, type MoveContext } from "./moves";
 import {
@@ -202,23 +207,49 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
     key: "KG-1001",
   };
 
-  it("gives HR, Talent, Finance and the Portal Admin no tasks, the Founder read only", () => {
-    expect(
-      ["hr", "talent", "finance", "portal_admin"].map((r) =>
-        tasksAccess(r as never),
-      ),
-    ).toEqual(["none", "none", "none", "none"]);
+  it("lets the docs/04 §3 writers file tasks, everyone else work on their own, the Founder read (D9 (a))", () => {
+    const own = [
+      "sales_head",
+      "sales_exec",
+      "sales_ops",
+      "hr",
+      "talent",
+      "finance",
+      "portal_admin",
+    ] as const;
+    expect(own.map((r) => tasksAccess(r))).toEqual(own.map(() => "own"));
+    const work = [
+      "business_head",
+      "digital_marketing_head",
+      "operations_head",
+      "account_manager",
+      "team_lead",
+      "employee",
+    ] as const;
+    expect(work.map((r) => tasksAccess(r))).toEqual(work.map(() => "work"));
     expect(tasksAccess("founder")).toBe("read");
-    expect(tasksAccess("employee")).toBe("work");
-    expect(tasksAccess("sales_exec")).toBe("work");
   });
 
-  it("shows projects.value to the Team Lead and above and Finance only", () => {
-    expect(projectValueAccess("team_lead")).toBe(true);
-    expect(projectValueAccess("finance")).toBe(true);
-    expect(projectValueAccess("founder")).toBe(true);
-    expect(projectValueAccess("account_manager")).toBe(false);
-    expect(projectValueAccess("employee")).toBe(false);
+  it("shows projects.value to the Founder, BH, Finance, Head of Sales, and the AM on its brands (docs/04 §6)", () => {
+    for (const role of [
+      "founder",
+      "business_head",
+      "finance",
+      "sales_head",
+    ] as const) {
+      expect(projectValueAccess(role)).toBe(true);
+    }
+    for (const role of [
+      "team_lead",
+      "digital_marketing_head",
+      "operations_head",
+      "employee",
+      "account_manager",
+    ] as const) {
+      expect(projectValueAccess(role)).toBe(false);
+    }
+    expect(projectValueColumn("account_manager")).toBe(true);
+    expect(projectValueColumn("team_lead")).toBe(false);
   });
 
   it("names a hidden brand Brand hidden, never Internal (G-10)", () => {
@@ -261,9 +292,23 @@ describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
       taskErrorMessage({
         code: "42501",
         message:
-          "tasks: the Founder, HR, Talent and Finance do not file tasks (docs/04 §3)",
+          "tasks: this role does not file tasks; the Business Head, DMH, Operations Head, Account Managers, Team Leads and employees do (docs/04 §3)",
       }),
-    ).toBe("Your role does not file tasks. Ask the person's lead to add it.");
+    ).toBe("Your role does not file tasks. Ask your lead to add it.");
+    expect(
+      taskErrorMessage({
+        code: "42501",
+        message:
+          "tasks: this role changes only the tasks assigned to it (docs/04 §3)",
+      }),
+    ).toBe("You can change only the tasks assigned to you.");
+    expect(
+      taskErrorMessage({
+        code: "42501",
+        message:
+          "tasks: the person who submitted the task does not approve it (docs/02 F8)",
+      }),
+    ).toBe("You submitted this task, so someone else approves it.");
     expect(
       taskErrorMessage({
         code: "23514",

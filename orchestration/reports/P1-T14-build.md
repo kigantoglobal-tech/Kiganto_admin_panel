@@ -587,3 +587,88 @@ MM web/src/types/database.ts
 ```
 
 Staged by the merges (not listed): the P1-T04b and P1-T13 files, and the removal of `tasks/_shared/ThreadBadge.tsx`. kdb was taken down at the end (`kdb.sh down p1t14`).
+
+## Round 2b
+
+Fixes for the round 2 re-check (QA FAIL on D9; security PASS with N-1 to N-6), on HEAD 2999984 (with the
+coordinator's f3ea844 Cancel-button fix). Nothing is committed; the unmerged migration
+`20261223170000_06_triggers_work.sql` is edited in place. Database results come from my kdb
+(`kdb-p1t14`). No e2e ran locally (speed rules); CI runs f08-tasks and qa-p1t14-pages.
+
+### Decisions applied
+
+| # | Decision | What changed |
+|---|---|---|
+| 1 | D9 option (a) | **Database.** F6: only the roles docs/04 §3 gives W file tasks, self-tasks included (BH, DMH, Operations Head, Account Managers, Team Leads, employees). The Founder, Head of Sales, Sales exec, Sales Ops, HR, Talent, Finance and the Portal Admin get 42501 ("this role does not file tasks; ..."). New F8: those seven non-Founder roles change a task only while they are its assignee (42501 "this role changes only the tasks assigned to it"), so HR can no longer edit or cancel the seed tasks it filed for Talent as their reviewer (KG-1033/1034 class). The Founder stays read-only (RLS gives it no update). **UI.** `tasksAccess` is now `work` / `own` / `read` (no `none`). `own` roles get /tasks with My tasks only (no Team tasks, no Review queue, no New task, no N), the detail page of any task they can see, and the assignee's moves only on their own tasks; /tasks/new shows the no-access panel with "Your role does not file tasks...". An alert link such as /tasks/KG-1031 now opens for HR. |
+| 2 | N-1 | A signed-in insert gets `new.id := gen_random_uuid()` and `new.template_id := null` (both are already `@sys` in the spec: `id` is generated with `by=["sys"]`, `template_id` is tagged), so no recurring occurrence can be squatted. |
+| 3 | N-2 | F4 also refuses an approval by the person who made the move to submitted (`task_events` status event, actor = caller): 42501 "the person who submitted the task does not approve it". Approval only, as decided; changes requested is not affected. |
+| 4 | N-4, value readers | `private.can_hold_project_value(brand)`: the Founder, BH, Finance, Head of Sales, or the AM of the project's brand (`brands.account_manager_id = me`). `projects_hidden` returns a row for every project the caller can see (as the other `*_hidden` accessors do, which rls/24's parity test needs) with the value only for holders. New trigger `work_projects_value` (BEFORE INSERT OR UPDATE, signed-in callers): nobody writes a value they cannot hold (42501; on update the caller must hold it for the old and the new brand). Spec: `projects.value @sales_head/am/bh/founder/finance` (was `@tl/sales_head`); column comment in the migration matches the generated text. UI: the value column is shown to the four roles and to AMs; an AM sees the value of its brands' projects and "Not shown" elsewhere; TL, DMH and OH see no value column. |
+
+Side effects to note:
+- **Imports.** `templates/import/README.md` (generated) now lists projects.csv fillers as AM, BH, Finance,
+  Founder, Head of Sales and Team Lead, because the template's other columns still come from `@tl`. A TL
+  importing a row with `value_inr` set would be refused by `work_projects_value` if the import runs as the
+  signed-in person; the import engine is P1-T08's, so check it there.
+- **Upserts.** Because the sent id is replaced before the conflict check, an upsert on tasks by a signed-in
+  caller never meets an existing row: it files a new task instead (rls/25 #3, below).
+- **Types.** No public table, view column or function changed (the new functions are private, and comments are
+  not in the generated types), so `database.ts` is unchanged and I did not take the shared lock.
+
+### Test files changed and why
+
+- `triggers/work_tasks.test.sql` (plan 118 to 134). New helper `pg_temp.rekey`: fixtures filed by a person
+  are moved to their fixed ids as the owner after the insert (N-1). The self-task test covers all eight
+  non-filing roles, with the new message. The projects.value block expects Founder and BH only on the internal
+  project (was Founder, BH, DMH, TL). The new round 2b block covers D9/F8 (HR and the Sales exec make their own
+  assignee moves, HR reads its task, and HR cannot change a task it reviews but is not assigned to), N-1,
+  N-2 (TL submits on behalf: approval 42501, BH approves), and N-4 (brand AM reads and writes, an AM of
+  another brand does not, TL cannot write or insert a value, BH can, TL still edits other columns).
+- `triggers/qa_p1t14_probes.test.sql` (QA's; plan stays 76): #37 now expects `1142501`, because the TL who
+  submitted on the assignee's behalf no longer approves (N-2; it was `111`); the AM's own brand task is moved
+  to t(8) after insert (N-1, `pg_temp.rekey`); QA's #76 uses Finance instead of the TL, which is no longer
+  a value role, so the assertion still kills QA's mutant M2.
+- `rls/15_work.test.sql` #18: Head of Sales, Sales exec and Sales Ops self-tasks are now 42501.
+- `rls/25_workflow_integrity.test.sql` #3: the upsert route is `1` (it files a new self-task and never
+  reaches T1, whose id it cannot send), was 42501.
+- UI: `tasks/page.test.tsx` (own roles see My tasks only and no New task; values for the BH; the TL sees no
+  value column; the AM sees its brand's value and "Not shown"), `tasks/_lib/tasks-lib.test.ts` (access map,
+  value roles, new error texts).
+- e2e (not run, typechecked and linted): `qa-p1t14-pages.spec.ts`. The Portal Admin case is now "own tasks
+  only, files none, no projects": /tasks shows My tasks with no New task, /tasks/QAK-1 shows "Task not found",
+  and /tasks/new and the projects pages show no access. The Team Lead's projects list no longer shows a value
+  column or ₹1,25,000. f08-tasks needed no change: the Team Lead files and the Employee works.
+
+### Mutants (4, on kdb; each applied, tested, restored)
+
+| Mutant | Killed by |
+|---|---|
+| M1 F6 without the three Sales roles | work_tasks #88 (self-task matrix) |
+| M2 N-1 off (sent id kept) | work_tasks #124 |
+| M3 N-2 off | work_tasks #126, #127 |
+| M4 any AM holds every brand's value | work_tasks #130 |
+
+After restore: `ok triggers/work_tasks.test.sql plan=134 ok=134 not_ok=0 errors=0`.
+
+### Gates (real output)
+
+- Spec: `python spec/spec.py` printed `ok: 113 tables, 1577 columns, 74 enums, 117 KPIs, 45 alert rules,
+  29 notification kinds, 41 import templates, 2497 schema tests`; a second run gave no change (the
+  generated docs, schema.json, schema.sql and the import README are in the diff from the first run).
+- kdb, fresh `down` then `up`: `kdb kdb-p1t14 ready: 41 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t14`.
+- kdb all (timeout 2700 s):
+  ```
+  FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+  not ok 10 - sign-out: the session's refresh tokens went with it
+  kdb summary: files=75 tests=6042 failed_files=1
+  ```
+  session_check #10 is the known local GoTrue failure, unrelated to this task; every other file passes.
+- Web: `typecheck exit=0`, `lint exit=0`, `All matched files use Prettier code style!` (`format exit=0`),
+  `Test Files  51 passed (51)` / `Tests  795 passed (795)` (`test exit=0`),
+  `✓ Compiled successfully in 16.0s` (`build exit=0`). `web/.next` removed.
+- Types: no public table, view column or function signature changed (the new functions are in `private`,
+  the trigger is on an existing table), so `database.ts` is unchanged and the lock was not taken.
+- e2e: not run (speed rules); the changed spec is typechecked and linted.
+- Not committed. `git status --short`: 23 modified files (docs/05, docs/06, this report, spec/schema.json,
+  spec/schema.sql, spec/spec.py, the 06 work triggers migration, rls/15, rls/25, triggers/qa_p1t14_probes,
+  triggers/work_tasks, templates/import/README.md, web/e2e/qa-p1t14-pages.spec.ts and 10 files under
+  web/src/app/(app)/tasks and projects).

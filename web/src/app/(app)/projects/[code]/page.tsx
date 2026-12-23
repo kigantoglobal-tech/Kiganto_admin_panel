@@ -13,11 +13,7 @@ import {
   formatRupees,
   MISSING,
 } from "@/lib/format";
-import {
-  brandText,
-  projectsAccess,
-  projectValueAccess,
-} from "../../tasks/_lib/access";
+import { brandText, projectsAccess } from "../../tasks/_lib/access";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
 import { loadProject } from "../_lib/data";
@@ -153,7 +149,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
           <Fact label="Target end">
             {formatDate(project.target_end_on, { now })}
           </Fact>
-          {projectValueAccess(me.role) ? (
+          {project.valueVisible ? (
             <Fact label="Value">
               {formatRupees(project.value, {
                 paise: "never",

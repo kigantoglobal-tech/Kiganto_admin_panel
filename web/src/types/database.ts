@@ -5198,6 +5198,9 @@ isOneToOne: false
 "can_see_thread":
 { Args: { "p_thread_id": string }; Returns: boolean
                            },
+"can_see_thread_audit_row":
+{ Args: { "p_after": Json,"p_before": Json,"p_record_id": string,"p_table_name": string }; Returns: boolean
+                           },
 "can_see_thread_record":
 { Args: { "p_page_key": string,"p_record_id": string,"p_record_type": string }; Returns: boolean
                            },

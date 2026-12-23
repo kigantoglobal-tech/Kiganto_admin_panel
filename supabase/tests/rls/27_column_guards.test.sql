@@ -728,12 +728,16 @@ select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ update public.setup_requests set approver_id = 'a0000000-0000-4000-8000-000000000011' where id = '27e70000-0000-4000-8000-000000000005' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ update public.setup_requests set note = 'Context (fictional)' where id = '27e70000-0000-4000-8000-000000000005' $q$),
   '42501 1', 'L-7: HR never re-points the approver afterwards; the note passes');
--- Imports (R2-L3).
+-- Imports (R2-L3). Since P1-T18 (18_imports) an import is created only by import_start (imports_insert is
+-- false), which files it as validating without counts; P1-T18's imports_bookkeeping guards the same columns.
+-- The fixture is the Portal Admin's upload, inserted as postgres.
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000014', $q$ insert into public.imports (sheet, file_name, status) values ('brands', 'b.csv', 'applied') $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000014', $q$ insert into public.imports (sheet, file_name, rows_ok) values ('brands', 'b.csv', 10) $q$)
-  || ' ' || pg_temp.keep_as('a0000000-0000-4000-8000-000000000014', $q$ insert into public.imports (id, sheet, file_name) values ('27e80000-0000-4000-8000-000000000001', 'brands', 'b.csv') $q$),
-  '42501 42501 1', 'R2-L3: an upload is filed as validating without counts');
+  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000014', $q$ insert into public.imports (sheet, file_name) values ('brands', 'b.csv') $q$),
+  '42501 42501 42501', 'R2-L3: no upload is filed directly, with or without counts (import_start only, P1-T18)');
+insert into public.imports (id, sheet, file_name, created_by)
+  values ('27e80000-0000-4000-8000-000000000001', 'brands', 'b.csv', 'a0000000-0000-4000-8000-000000000014');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000014', $q$ update public.imports set status = 'applied', applied_at = now() where id = '27e80000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000014', $q$ update public.imports set rows_ok = 10, rows_error = 0 where id = '27e80000-0000-4000-8000-000000000001' $q$)

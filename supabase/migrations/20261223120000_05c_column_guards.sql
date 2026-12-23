@@ -1038,7 +1038,8 @@ begin
   end if;
   if (tg_op = 'INSERT' and new.status is distinct from 'validating')
      or (tg_op = 'UPDATE' and new.status is distinct from old.status
-         and (new.status is distinct from 'cancelled' or old.status in ('applied', 'failed', 'cancelled'))) then
+         and (new.status is distinct from 'cancelled' or old.status in ('applied', 'cancelled'))) then
+    -- (P1-T18's imports_bookkeeping, 18_imports, holds the same rule: cancel from validating, ready or failed.)
     raise exception using errcode = '42501',
       message = 'imports.status: the uploader files an import as validating and may only cancel it before it is applied; the import worker sets the rest';
   end if;

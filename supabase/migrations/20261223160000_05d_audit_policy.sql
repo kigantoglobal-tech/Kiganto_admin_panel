@@ -9,6 +9,9 @@
 --     record's content.
 -- An ALTER POLICY replaces the whole expression, so the last one wins. This file sorts after all of them and
 -- composes the three parts. A later task that changes the policy must restate all three.
+-- Later policies (on audit_log or elsewhere) that need "may the caller read this audit row's content" must go
+-- through public.can_read_audit_content(audit row id); can_see_thread_audit_row is not callable by signed-in
+-- users (R2-L1, below), so a policy that calls it directly fails for them.
 --
 -- R2-L1 (an existence oracle). public.can_see_thread_audit_row(table, record, before, after) takes
 -- caller-chosen images and, when the live row is missing, falls back to them, so a signed-in user calling it

@@ -116,11 +116,11 @@ select is(pg_temp.matrix('select 1 from public.people_private_public where docum
   'founder 2 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 2 | talent 0 | fin 0 | admin 0',
   'people_private.documents_complete: HR and the Founder (the Founder''s only field)');
 select is(pg_temp.matrix('select 1 from public.people_costs'),
-  'founder 2 | bh 2 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 2 | admin 0',
-  'people_costs rows: Founder, Business Head, Finance');
+  'founder 2 | bh 2 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 2 | talent 0 | fin 2 | admin 0',
+  'people_costs rows: Founder, Business Head, Finance, HR (user decision 2026-12-23, P1-T18 round 2)');
 select is(pg_temp.matrix('select 1 from public.people_costs_public where monthly_cost is not null'),
-  'founder 2 | bh 2 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 2 | admin 0',
-  'people_costs.monthly_cost: Founder, Business Head, Finance');
+  'founder 2 | bh 2 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 2 | talent 0 | fin 2 | admin 0',
+  'people_costs.monthly_cost: Founder, Business Head, Finance, HR (user decision 2026-12-23)');
 select is(pg_temp.matrix('select 1 from public.access_grants'),
   'founder 3 | bh 3 | dmh 0 | oh 2 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 1 | hr 0 | talent 0 | fin 0 | admin 3',
   'access_grants: own grants; Founder, Business Head, Portal Admin read all');
@@ -207,11 +207,11 @@ select is(pg_temp.matrix($q$ update public.people_private set documents_complete
   'people_private update: HR only (the Founder reads, never writes)');
 select is(pg_temp.matrix($q$ insert into public.people_costs (person_id, monthly_cost, effective_from)
                              values ('a0000000-0000-4000-8000-000000000011', 5000000, '2027-01-01') returning id $q$),
-  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'people_costs insert: Finance only');
+  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 1 | talent 42501 | fin 1 | admin 42501',
+  'people_costs insert: Finance and HR (user decision 2026-12-23)');
 select is(pg_temp.matrix($q$ update public.people_costs set monthly_cost = 4100000 where person_id = 'a0000000-0000-4000-8000-000000000010' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
-  'people_costs update: Finance only');
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 1 | talent 0 | fin 1 | admin 0',
+  'people_costs update: Finance and HR (mirrors Finance''s write rights; user decision 2026-12-23)');
 select is(pg_temp.matrix($q$ insert into public.access_grants (person_id, scope_type, scope_id)
                              values ('a0000000-0000-4000-8000-000000000010', 'brand', 'b0000000-0000-4000-8000-000000000002') returning id $q$),
   pg_temp.everyone('42501'), 'access_grants insert: nobody directly (approved access requests only)');

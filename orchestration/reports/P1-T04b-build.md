@@ -1,11 +1,15 @@
-# P1-T04b build report, round 1
+# P1-T04b build report, round 1 (with the round 2 merge, below)
 
 Column write guards (BUILD_PLAN row P1-T04b), on branch `p1-t04b` from `p1-t04m` at db6d40c.
 
-- Nothing is committed or pushed. No `.env` file was read. Nothing remote was used.
-- No merged migration is edited. All database changes are in one new migration that sorts after 02c
-  (20261223022442) and P1-T09's 07/11: `20261223120000_05c_column_guards.sql`.
-- `25_workflow_integrity` and `02c` are not touched.
+- The coordinator committed round 1 as 22b301e. I committed nothing and pushed nothing. The merge of
+  p1-foundation b4b0886 and my round 2 edits are staged, not committed. No `.env` file was read. Nothing remote
+  was used.
+- No merged migration is edited. The database changes are in two new migrations:
+  `20261223120000_05c_column_guards.sql` (after 02c 20261223022442 and 18_imports 20261223100000) and
+  `20261223160000_05d_audit_policy.sql` (after P1-T09's 07c 20261223150000, so it is the final
+  audit_log_select).
+- `02c` is not touched. `25_workflow_integrity` carries only the coordinator-approved patch (#14, #42, #43).
 - Drafts and the first suite runs were done in a private scratch container (postgres:17.12.0.009,
   `--rm`, no published port). The shared DB was used only for the final lock period (see "Gates").
 
@@ -22,6 +26,8 @@ Column write guards (BUILD_PLAN row P1-T04b), on branch `p1-t04b` from `p1-t04m`
 | `supabase/tests/rls/02_policy_shape.test.sql` | Guard trigger pin extended to the new triggers. |
 | `supabase/tests/rls/10_org`, `11_clients`, `12_catalogue`, `13_sales`, `14_billing`, `15_work`, `16_agency`, `17_studio`, `19_insight`, `20_management`, `22_collab`, `23_platform` | Expectations changed by the new rules or the seed fix. Each one is listed under "Changed expectations". |
 | `supabase/tests/triggers/audit`, `audit_hardening` | Adjusted to the service_role INSERT column grant and the manager rule (see below). |
+| `supabase/tests/rls/25_workflow_integrity.test.sql` | Coordinator-approved patch (decision 1): #14 filed as assigned; #42, #43 expect 42501. |
+| `supabase/tests/threads/10_security_r2`, `01_shape`, `02_visibility`, `supabase/tests/rls/03_policy_shape_t04` | After the merge: the new audit policy text, the R2-L1 revoke, the seed count, the documented id-lookup exception (see section 3). |
 | `supabase/tests/rls/18_tech`, `21_people`, `24_security_r2` | Comment only: the shared "brands" reach block now says the AM reads b1-b6. |
 | `orchestration/reports/P1-T04b-build.md` | This report. |
 
@@ -262,38 +268,114 @@ the alternative is to let completed_at be typed while the review stays a draft (
   change of `employment_status` alone does not re-check the manager rule.
 - Mutants: only five were run (below); no full mutant sweep of every rule in the column table.
 
+## Round 2 (after the coordinator's commit 22b301e)
+
+- **Merge (staged, not committed).** `git merge --no-commit --no-ff p1-foundation` at **b4b0886** (0a5843c,
+  P1-T09 merged with p1-t09r2 843abff and P1-T18, plus one LOG.md line "P1-T04q started"). Automatic merge, no
+  conflicts. I first merged 98e274d + p1-t09r2 350500c (octopus). When the coordinator said P1-T09 was merged,
+  I aborted that and merged p1-foundation alone. 0a5843c's tree differs from that octopus result only in
+  BUILD_PLAN.md, LOG.md and P1-T09-qa.md, so the code tested below is byte-identical. My post-merge edits
+  were moved over by `git diff <clean merge index> <saved index> -- supabase web | git apply --index`. The
+  final index equals the saved one except for those three foundation doc files. database.ts was regenerated
+  after the reset, not hand-merged.
+- **05d against 07c.** 07c (20261223150000) sets 02c's predicate AND the remark clause calling
+  `can_see_thread_audit_row` on five tables. 05d (20261223160000) sorts after it and keeps both parts: 02c's
+  predicate verbatim, and the remark check inside `can_read_audit_content(id)`, for the same five tables plus
+  reviews. 07c does not change `can_see_thread_audit_row`, so 05d's revoke and call stand. 05d's header now
+  says later policies must go through `can_read_audit_content` (decision 2).
+- **10_security_r2 #9** now pins 05d's stored policy text.
+- **P1-T18 imports.** 18_imports (20261223100000) creates imports only through `import_start` and adds its own
+  `imports_bookkeeping` guard. My `guard_imports` refused cancelling a *failed* import, which 18 allows; it is
+  aligned (cancel from validating, ready or failed). 27's imports test now expects every direct insert refused
+  and inserts its fixture as postgres. My column rules do not touch people_costs.
+- **L-5 (alert owners re-pointing an alert's record):** owned by P1-T13. I planned no guard for it. My alerts
+  rule (`only *` state, acknowledged_by, acknowledged_at, ack_note, snoozed_until, resolution_note) already
+  leaves record_type and record_id to the engine. P1-T13 may keep or replace that rule.
+
+- **90_perf (P1-T04p's test, edited here; tests are in my write scope).** Two changes:
+  1. Its fixture filed 1,000 hidden brands with the Founder as `account_manager_id` (NOT NULL). 05c's identity
+     rule (every caller: account_manager_id names only an Account Manager, P1-T03 H1) refuses that. The fixture
+     now first files one fictional second Account Manager (`9a0a0000-...0001`, `t90.am2@kigantoglobal.test`,
+     manager a05, as a08) and names it AM of the hidden brands. They stay hidden from the seed AM a08, which is
+     the point of the fixture.
+  2. #14 (T90 tasks per user): am 4 -> 6. Since round 1's seed change, a08 is AM of all six seed brands (b5
+     and b6 moved to a08), so it sees the six T90 tasks on seed brands (T90-1, 2, 4, 5, 6, 7). Every other
+     count is unchanged.
+
 ## Gates and evidence (real output)
 
-**State at hand-back: the merge of p1-foundation and p1-t09r2 is NOT done yet.** The coordinator asked to merge
-once p1-t09r2 carries P1-T09's 07c; at hand-back p1-t09r2 is still at e23aca5 (no 07c). 05d calls
-`can_see_thread_audit_row` directly, so on this branch alone (without 07) 05d does not apply: the branch
-needs the merge before `supabase db reset` works again. Everything below the shared-DB run was verified in a
-scratch copy of the merged tree.
+**State at hand-back: the merge of p1-foundation b4b0886 (contains 0a5843c) is staged, NOT committed**
+(`MERGE_HEAD` = b4b0886ca6e1; HEAD is still 22b301e). Every post-merge edit is staged too: the P1-T09 test
+edits, the 25 patch, the 05c/27 P1-T18 alignment, 90_perf and the regenerated database.ts. Only this report is
+unstaged. Lock periods A and B ran on the octopus merge (98e274d + 350500c), whose code tree is identical to
+this one (see Round 2).
 
-Shared DB, one lock period 11:28:09Z-11:41:10Z (before 05d existed; branch p1-t04b, 05c only), reset from this
-worktree, then the 27 affected and pinning files (process change: no full suite locally):
-`rls/01_grants, 02_policy_shape, 03_policy_shape_t04, 10..28, schema/00_spec_columns, seed/seed_shape,
-triggers/audit, audit_hardening, qa_p1t05_probes`.
+### Shared DB, post-merge (process change: affected and pinning files only, never the full suite)
+
+Lock period A, 12:51:47Z-12:53:18Z: `supabase db reset` from this worktree (exit 0, 05c and 05d applied), then
+19 files: `rls/01_grants, 02_policy_shape, 03_policy_shape_t04, 10_org .. 19 (all rls/1*), 20 .. 23,
+schema/00_spec_columns, seed/seed_shape`.
 ```
-reset exit 0 05c lines 1 end 11:29:41Z
-Files=27, Tests=3887, 670 wallclock secs
-/Users/ADMIN/Downloads/admin_panel-p1-t04b/supabase/tests/rls/25_workflow_integrity.test.sql (Wstat: 0 Tests: 153 Failed: 1)
-  Failed test:  14
+reset exit 0 05c lines 1 end 12:52:33Z
+All tests successful.
+Files=19, Tests=3275, 38 wallclock secs
+Result: PASS
+```
+Lock period B, 12:56:49Z-12:59:13Z: reset again (exit 0), then 23 files: `rls/24 .. 28, rls/90_perf,
+rls/qa_p1t04p_probes, threads/01 .. 11, search/search_rpc, triggers/* (audit, audit_hardening,
+qa_p1t05_probes), imports/imports`.
+```
+psql:.../supabase/tests/rls/90_perf.test.sql:215: ERROR:  brands.account_manager_id: names only an Account Manager (docs/04 §1)
+.../rls/90_perf.test.sql (Wstat: 768 (exited 3) Tests: 4 Failed: 0)
+  Parse errors: Bad plan.  You planned 19 tests but ran 4.
+Files=23, Tests=1082, 80 wallclock secs
 Result: FAIL
 ```
-The only failure is 25 #14 (see above; with the one-line fixture change 25 gives 153/153 in scratch).
+Only 90_perf failed (its fixture, see Round 2). The other 22 files passed, including 25 (patched), 26, 27
+(with the P1-T18 imports edit), 28, all of threads/*, search_rpc, imports and the three trigger files.
 
-Scratch copy of the merged tree (`git merge-tree --write-tree p1-foundation p1-t09r2`, plus this worktree's
-diff, 05c, 05d, 27, 28 and the four P1-T09/03 test edits), private container, fresh build:
+90_perf re-runs, after the merge was redone at b4b0886 (each one a lock period with `supabase db reset` from this
+worktree first, then 90_perf alone):
+```
+13:22:08Z-13:25:01Z  fixture with no AM: ERROR null value in column "account_manager_id" (NOT NULL); Tests: 4, FAIL
+13:27:50Z-13:33:46Z  fixture with the second AM: Tests: 19, Failed test 14
+                     have: ... am=6 ...   want: ... am=4 ...   (the seed change, see Round 2)
+13:48:59Z-13:54:27Z  reset exit 0; All tests successful. Files=1, Tests=19, 201 wallclock secs; Result: PASS
+                     gen types exit 0; IDENTICAL to web/src/types/database.ts
+```
+So all 42 affected and pinning files pass on the shared DB: 19 in A, 22 in B, and 90_perf in the last run.
+
+### Types
+
+`supabase gen types typescript --local` after the post-merge reset (exit 0) is written to
+`web/src/types/database.ts` unchanged (5463 lines; regenerated, not hand-merged). Compared with the
+auto-merged file, the only change is the new functions: approve_contract, approve_proposal,
+can_read_audit_content, can_write_task_columns, edit_top_person, handoff_side, is_setup_approver,
+set_person_role (and the rest of 05c's RPCs).
+
+### Web (scratch copy of the merged index, `pnpm install --offline --frozen-lockfile` exit 0)
+```
+pnpm typecheck     exit 0   (next typegen && tsc --noEmit)
+pnpm lint          exit 0   (eslint)
+pnpm format:check  exit 0   All matched files use Prettier code style!
+pnpm test          Test Files 1 failed | 41 passed (42), Tests 698 passed (698)
+```
+The one failed file is a scratch artefact: `theme-contrast.test.ts` reads `docs/09-ui-ux-spec.md`, which the
+copy lacked (ENOENT). After copying docs/ from the index: `Test Files 1 passed (1), Tests 6 passed (6)`. Total
+42 files, 704 tests pass.
+
+### Spec
+
+`python spec/spec.py` after the merge: `ok: 113 tables, 1561 columns, 73 enums, 117 KPIs, 45 alert rules, 28
+notification kinds, 41 import templates, 2477 schema tests`. It leaves no diff; the spec files show only the
+staged merge changes.
+
+### Scratch (before the final merge; merged tree in a private container, now removed)
 ```
 27_column_guards: 103/103   28_column_guards: 31/31   threads/10_security_r2: 31/31   threads/01_shape: 27/27
 threads/02_visibility: 26/26   rls/01_grants: 30/30   02_policy_shape: 16/16   03_policy_shape_t04: 42/42
-10_org: 98/98   11_clients: 31/31   13_sales: 60/60   15_work: 78/78
+10_org: 98/98   11_clients: 31/31   13_sales: 60/60   15_work: 78/78   25 (patched): 159/159
 ```
-Earlier scratch tree (p1-t09r2 + mine, without 02c): threads 03-09, 11 all pass; search_rpc 103/103;
-22_collab 52/52; 23_platform 49/49; triggers audit 90/90, audit_hardening 55/55, qa_p1t05_probes 32/32;
-25 156/159 (#14, #42, #43, see above; 159/159 with the patch).
-
 Mutants (scratch, merged tree), all killed:
 ```
 A grant can_see_thread_audit_row to authenticated   -> 27 #98 fails
@@ -302,28 +384,13 @@ C disable guard_people_self                         -> 27 #73, #74, #75 fail
 D disable guard_columns on brands                   -> 27 #45, #46, #47 fail
 E disable guard_daily_updates                       -> 28 #3, #4, #5, #6 fail
 ```
-`python spec/spec.py`: `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification
-kinds, 41 import templates, 2476 schema tests`, no diff.
+No scratch container is running (`docker rm -f p1t04b-new` done). Not run locally, by the process change:
+the full `supabase test db` and e2e (CI at merge).
 
-**Not done yet (after the merge):** the P1-T09 test edits into the worktree (prepared in scratch:
-`C:/Users/ADMIN/AppData/Local/Temp/claude/s/665062145251/scratchpad/p1t04b/t09tests.patch`, 4 files); a lock
-period with reset + the affected files incl. threads/* and search/*; `supabase gen types` into
-`web/src/types/database.ts` (a pre-merge generation differs from the committed file, as expected: new RPCs);
-web typecheck, lint, format, `pnpm test` (scratch web copy installed, not yet run).
-
-The scratch container is removed (`docker rm -f p1t04b-new`).
-
-`git status --short` at hand-back:
+### `git status --short` (non-staged lines; everything else is the staged merge)
 ```
- M supabase/seed.sql
- M supabase/tests/rls/01_grants.test.sql
- M supabase/tests/rls/02_policy_shape.test.sql
- M supabase/tests/rls/10_org.test.sql ... 24_security_r2.test.sql (15 files)
- M supabase/tests/triggers/audit.test.sql
- M supabase/tests/triggers/audit_hardening.test.sql
-?? orchestration/reports/P1-T04b-build.md
-?? supabase/migrations/20261223120000_05c_column_guards.sql
-?? supabase/migrations/20261223160000_05d_audit_policy.sql
-?? supabase/tests/rls/27_column_guards.test.sql
-?? supabase/tests/rls/28_column_guards.test.sql
+ M orchestration/reports/P1-T04b-build.md
 ```
+Staged edits by this task on top of the clean merge (10 files): 05c (P1-T18 alignment, 3 lines), 05d (the
+header line, decision 2), 27 (imports), rls/03_policy_shape_t04 (#19 exception), 25 (approved patch), 90_perf
+(fixture), threads/01_shape, 02_visibility, 10_security_r2, and web/src/types/database.ts (regenerated).

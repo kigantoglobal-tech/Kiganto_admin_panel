@@ -15,26 +15,11 @@
  * - routes are the `web/src/app/(app)/` folders in FILE_STRUCTURE.md.
  */
 
-// TODO(P1-T08): use Database["public"]["Enums"]["app_role"] from the generated
-// types instead of this copy. nav.test.ts checks it against spec/schema.json.
-export const APP_ROLES = [
-  "founder",
-  "business_head",
-  "digital_marketing_head",
-  "operations_head",
-  "sales_head",
-  "sales_exec",
-  "sales_ops",
-  "account_manager",
-  "team_lead",
-  "employee",
-  "hr",
-  "talent",
-  "finance",
-  "portal_admin",
-] as const;
+import { APP_ROLES, type AppRole } from "./enums";
 
-export type AppRole = (typeof APP_ROLES)[number];
+// The roles come from the generated types through enums.ts (P1-T08).
+// nav.test.ts still checks them against spec/schema.json.
+export { APP_ROLES, type AppRole };
 
 /** `departments.code` values (supabase/seed/reference.sql) that have their own delivery page. */
 export type DeliveryDepartment =

@@ -276,3 +276,16 @@ No code defect. The code is correct for every case I probed.
 - **The no-03c control** (`db reset --last 1`). I did not repeat it. My matrix's 0 mismatches are backed by the mutants it kills: M06c, M07d and M10c, beyond the suite.
 
 FAIL
+
+## Round 3 (verification by the coordinator)
+
+Round 3 changed tests only (`supabase/tests/rls/25_workflow_integrity.test.sql`, plan 153 -> 159); no SQL code changed (`git diff db6d40c e1fa236 -- supabase/migrations` is empty). Checked against D-1 and D-2 above:
+
+- D-1: #40 and #41 change only `completed_at` on the submitted review (HR, the stored reviewer) and want 42501; #42 and #43 are draft controls. The QA's mutant M06c now fails #40 and #41 (builder report, Round 3, real output).
+- D-2: #115 (the Employee on the TL's draft) wants 42501, #116 (its own draft) wants 1. Mutant M07d now fails #115.
+- M10c is killed by 24 #67, as this report expected.
+- Full suite in GitHub CI on the merge of e1fa236 into p1-foundation (PR #3, run 51292713666): `Files=34, Tests=4247`, `Result: PASS`; e2e 44 passed; web 525 unit tests; deno 17; spec check green.
+
+D-1 and D-2 are closed.
+
+PASS

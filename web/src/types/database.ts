@@ -1833,14 +1833,14 @@ isOneToOne: false
                   ]
                 },"imports": {
                   Row: {
-                    "applied_at": string | null,"created_at": string,"created_by": string | null,"errors": Json | null,"file_name": string,"id": string,"rows_error": number | null,"rows_ok": number | null,"rows_total": number | null,"sheet": string,"status": Database["public"]['Enums']["import_status"] | null,"updated_at": string,"updated_by": string | null
+                    "applied_at": string | null,"created_at": string,"created_by": string | null,"errors": Json | null,"file_name": string,"file_sha256": string | null,"id": string,"rows_error": number | null,"rows_ok": number | null,"rows_total": number | null,"sheet": string,"status": Database["public"]['Enums']["import_status"] | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name": string,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet": string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name": string,"file_sha256"?: string | null,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet": string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name"?: string,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet"?: string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "applied_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"errors"?: Json | null,"file_name"?: string,"file_sha256"?: string | null,"id"?: string,"rows_error"?: number | null,"rows_ok"?: number | null,"rows_total"?: number | null,"sheet"?: string,"status"?: Database["public"]['Enums']["import_status"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -4889,8 +4889,17 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "can_approve_campaign_creator":
+            "approve_contract":
+{ Args: { "p_contract_id": string }; Returns: undefined
+                           },
+"approve_proposal":
+{ Args: { "p_proposal_id": string }; Returns: undefined
+                           },
+"can_approve_campaign_creator":
 { Args: { "p_campaign_id": string }; Returns: boolean
+                           },
+"can_attach_to_thread":
+{ Args: { "p_path": string,"p_thread_id": string }; Returns: boolean
                            },
 "can_decide_access_request":
 { Args: { "p_person_id": string }; Returns: boolean
@@ -5021,6 +5030,15 @@ isOneToOne: false
 "can_raise_decision":
 { Args: { "p_brand_id": string,"p_owner_id": string }; Returns: boolean
                            },
+"can_react_to":
+{ Args: { "p_message_id": string }; Returns: boolean
+                           },
+"can_read_audit_content":
+{ Args: { "p_audit_id": number }; Returns: boolean
+                           },
+"can_read_thread_file":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
 "can_review":
 { Args: { "p_record_id": string,"p_record_type": string }; Returns: boolean
                            },
@@ -5111,6 +5129,9 @@ isOneToOne: false
 "can_see_meeting_row":
 { Args: { "p_id": string,"p_kind": Database["public"]['Enums']["meeting_kind"],"p_organizer_id": string }; Returns: boolean
                            },
+"can_see_message":
+{ Args: { "p_message_id": string }; Returns: boolean
+                           },
 "can_see_onboarding_item":
 { Args: { "p_category": string,"p_owner_id": string,"p_person_id": string }; Returns: boolean
                            },
@@ -5125,6 +5146,9 @@ isOneToOne: false
                            },
 "can_see_opportunity_row":
 { Args: { "p_account_manager_id": string,"p_owner_id": string }; Returns: boolean
+                           },
+"can_see_page":
+{ Args: { "p_page_key": string }; Returns: boolean
                            },
 "can_see_performance_review_row":
 { Args: { "p_person_id": string,"p_reviewer_id": string,"p_status": Database["public"]['Enums']["perf_review_status"] }; Returns: boolean
@@ -5180,8 +5204,26 @@ isOneToOne: false
 "can_see_task_row":
 { Args: { "p_assigned_by": string,"p_assignee_id": string,"p_brand_id": string,"p_department_id": string,"p_project_id": string,"p_reviewer_id": string }; Returns: boolean
                            },
+"can_see_thread":
+{ Args: { "p_thread_id": string }; Returns: boolean
+                           },
+"can_see_thread_audit_row":
+{ Args: { "p_after": Json,"p_before": Json,"p_record_id": string,"p_table_name": string }; Returns: boolean
+                           },
+"can_see_thread_record":
+{ Args: { "p_page_key": string,"p_record_id": string,"p_record_type": string }; Returns: boolean
+                           },
 "can_see_work_sheet":
 { Args: { "p_work_sheet_id": string }; Returns: boolean
+                           },
+"can_start_remark":
+{ Args: { "p_type": Database["public"]['Enums']["thread_type"] }; Returns: boolean
+                           },
+"can_upload_thread_file":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
+"can_use_realtime_topic":
+{ Args: { "p_topic": string }; Returns: boolean
                            },
 "can_work_on_project":
 { Args: { "p_project_id": string }; Returns: boolean
@@ -5198,20 +5240,47 @@ isOneToOne: false
 "can_write_task":
 { Args: { "p_approved_at": string,"p_assignee_id": string,"p_brand_id": string,"p_department_id": string,"p_first_pass": boolean,"p_id": string,"p_milestone_id": string,"p_project_id": string,"p_reviewer_id": string,"p_status": Database["public"]['Enums']["task_status"],"p_unit_id": string }; Returns: boolean
                            },
+"can_write_task_columns":
+{ Args: { "p_assigned_by": string,"p_assignee_id": string,"p_due_at": string,"p_id": string }; Returns: boolean
+                           },
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
 "delegated_to_me":
 { Args: { "p_person_id": string,"p_what"?: string }; Returns: boolean
                            },
+"edit_top_person":
+{ Args: { "p_fields": Json,"p_person_id": string }; Returns: undefined
+                           },
+"handoff_side":
+{ Args: { "p_from": string,"p_requested_by": string,"p_to": string }; Returns: string
+                           },
+"import_rows":
+{ Args: { "p_apply"?: boolean,"p_headers": (string)[],"p_import_id": string,"p_rows": Json }; Returns: Json
+                           },
+"import_sheets":
+{ Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"import_start":
+{ Args: { "p_file_name": string,"p_sheet": string }; Returns: Json
+                           },
 "in_line_of":
 { Args: { "p_person_id": string }; Returns: boolean
+                           },
+"is_my_upload":
+{ Args: { "p_owner_id": string }; Returns: boolean
+                           },
+"is_setup_approver":
+{ Args: { "p_approver": string,"p_kind": Database["public"]['Enums']["setup_request_kind"],"p_person": string,"p_scope": string }; Returns: boolean
                            },
 "is_top":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
+                           },
+"mark_threads_read":
+{ Args: { "p_thread_ids": (string)[] }; Returns: number
                            },
 "me":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -5228,6 +5297,42 @@ isOneToOne: false
 "revoke_exited_sessions":
 { Args: Record<PropertyKey, never>; Returns: {
               "person_id": string,"sessions_ended": number
+            }[]
+                           },
+"search_records":
+{ Args: { "p_limit"?: number,"p_query": string }; Returns: {
+              "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
+            }[]
+                           },
+"set_person_role":
+{ Args: { "p_person_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined
+                           },
+"start_thread":
+{ Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
+                           },
+"thread_badges_for":
+{ Args: { "p_keys": Json }; Returns: {
+              "anchor": string,"escalation": boolean,"open_count": number,"overdue": boolean,"page_key": string,"record_id": string,"record_type": string,"unread_for_me": number
+            }[]
+                           },
+"thread_defaults":
+{ Args: { "p_anchor": string,"p_page_key": string,"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: {
+              "assignee_id": string,"assignee_name": string,"can_start": boolean,"due_at": string,"priority": Database["public"]['Enums']["priority"]
+            }[]
+                           },
+"thread_mention_check":
+{ Args: { "p_page_key": string,"p_people": (string)[],"p_record_id": string,"p_record_type": string }; Returns: {
+              "can_see": boolean,"display_name": string,"person_id": string
+            }[]
+                           },
+"thread_people_check":
+{ Args: { "p_people": (string)[],"p_thread_id": string }; Returns: {
+              "can_see": boolean,"display_name": string,"person_id": string
+            }[]
+                           },
+"thread_rights":
+{ Args: { "p_thread_id": string }; Returns: {
+              "can_cancel": boolean,"can_mark_done": boolean,"can_reassign": boolean,"can_reopen": boolean,"can_reply": boolean,"can_resolve": boolean,"can_watch": boolean,"is_assignee": boolean,"is_participant": boolean,"is_raiser": boolean
             }[]
                            }
           }

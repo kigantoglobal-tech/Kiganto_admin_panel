@@ -941,3 +941,117 @@ No signature changed: the two new functions are trigger functions in `private`, 
 - The approvals-delegate rule for reviews covers tasks only. Content items, studio items, milestones, creators and ad creatives keep P1-T04's subject rule. P1-T04b.
 - The R2-L5 class for tasks (rule 1): delegating approvals to an approver removes that approver while the delegation runs. P1-T04b's "a delegation does not limit approvers".
 - `handoffs.notes_complete` and the round 1 residuals are unchanged.
+
+## Round 3
+
+Test only. QA round 2 (`orchestration/reports/P1-T04m-qa.md`) failed on two Low test gaps, D-1 and D-2, with no code defect. The migration `20261222225748_03c_workflow_integrity.sql` and every other SQL file are unchanged. Only `supabase/tests/rls/25_workflow_integrity.test.sql` changed, and its plan grows from 153 to 159.
+
+### Tests added (`supabase/tests/rls/25_workflow_integrity.test.sql`)
+
+**D-1: `completed_at` alone, after submission** (lines 351 to 364, tests #40 to #43). Each statement changes only `completed_at`, so the `due_on` and `kpi_snapshot` freezes cannot be what refuses it.
+
+| # | Line | Statement | Want |
+|---|---|---|---|
+| 40 | 353 | HR sets `completed_at = now() - 90 days` on the submitted P2 | 42501 |
+| 41 | 356 | The stored reviewer (TL), the same statement on P2 | 42501 |
+| 42 | 359 | Control: HR, the same statement on the draft P1 | 1 |
+| 43 | 362 | Control: the stored reviewer (TL), the same statement on P1 | 1 |
+
+The controls show that the refusal on P2 comes from the after-submission freeze, not from write access. P1 is still a draft at that point in the file, because every earlier write is rolled back.
+
+**D-2: draft to assigned by the assignee** (lines 683 to 698, tests #115 and #116). The new fixtures are inserted as postgres:
+- T13: the Employee's draft in social media, filed by the TL;
+- T14: the Employee's draft in social media, filed by the Employee (`assigned_by = assignee_id`).
+
+Both have the TL as reviewer.
+
+| # | Line | Statement | Want |
+|---|---|---|---|
+| 115 | 693 | The Employee moves the TL's draft T13 to assigned | 42501 |
+| 116 | 696 | Control: the Employee moves its own draft T14 to assigned | 1 |
+
+**M10c:** no 25 case was added, because 24 already kills it (below).
+
+### Mutants (method and real output)
+
+- **Source:** the mutants were rebuilt with the QA's `mkmut.py` from the unchanged migration, into `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\dbe-r3\mut\`. `cmp` shows M06c, M07d and M10c are byte-identical to the QA's.
+- **Run:** `dbe-r3\mutrun.sh` is the QA's `mutrun.sh` with a longer timeout, and it prints every `not ok`. One psql session runs `begin`, pgtap, the mutant's `create or replace`, the marker `MUTANT_OK`, the test file and `rollback`, so each mutant is undone. `applied=1` means the marker printed.
+- **Database state:** a fresh `supabase db reset` from `p1-t04m` at the start of each lock period.
+
+Test 25, on the real code and on the three mutants (`dbe-r3\mut25.out`):
+
+```
+== BASE | 25_workflow_integrity applied=1 ok=159 fail=0 | 1..159
+== M06c | 25_workflow_integrity applied=1 ok=157 fail=2 | 1..159
+not ok 40 - R2-M2 (QA D-1): HR cannot change only the completion time of the submitted P2
+# Failed test 40: "R2-M2 (QA D-1): HR cannot change only the completion time of the submitted P2"
+#         have: 1
+#         want: 42501
+not ok 41 - R2-M2 (QA D-1): nor does the stored reviewer (TL)
+# Failed test 41: "R2-M2 (QA D-1): nor does the stored reviewer (TL)"
+#         have: 1
+#         want: 42501
+== M07d | 25_workflow_integrity applied=1 ok=158 fail=1 | 1..159
+not ok 115 - L-3 (QA D-2): the Employee does not move the TL's draft T13 to assigned
+# Failed test 115: "L-3 (QA D-2): the Employee does not move the TL's draft T13 to assigned"
+#         have: 1
+#         want: 42501
+== M10c | 25_workflow_integrity applied=1 ok=159 fail=0 | 1..159
+```
+
+- **Before:** at db6d40c the QA measured M06c and M07d surviving 25 with `ok=153 fail=0` (QA round 2 report).
+- **After:**
+  - M06c is killed by #40 and #41;
+  - M07d is killed by #115;
+  - the controls #42, #43 and #116 pass under both mutants, so they hold for the right reason;
+  - on the real code all 159 pass.
+- **M10c and 25:** M10c survives 25, as the QA said. Every 25 handoff is requested by the TL, and the TL is never on the receiving side, except for HC, which 25 never has the TL accept.
+
+Test 24 against M10c (`dbe-r3\mut24.out`):
+
+```
+== M10c | 24_security_r2 applied=1 ok=113 fail=1 | 1..114
+not ok 67 - M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH; not the DMH, who holds the TL's delegation (P1-T04m R2-L2)
+# Failed test 67: "M-2 (W1): HO1 accepted by the receiving side; not the requester (TL), not the OH; not the DMH, who holds the TL's delegation (P1-T04m R2-L2)"
+#         have: founder 0 | bh 1 | dmh 42501 | oh 42501 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0
+#         want: founder 0 | bh 1 | dmh 42501 | oh 42501 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0
+```
+
+- 24 kills M10c at #67. The TL, HO1's requester, holds a grant on the receiving department (performance ads), so without the requester clause it accepts its own handoff (`tl 1`). The QA's reading was right, so no 25 case was added.
+- On the real code 24 passes 114 of 114 in the full suite below.
+- **Correction:** my first 24 run (BASE and M10c, `dbe-r3\mut24_cut_at_300s.out`) printed `ok=49 fail=0` for both. That was my runner's `timeout 300` killing psql during 24's row-by-row parity pass, before the handoff tests, not a result. I raised the bound to 900 s and reran M10c alone.
+
+### Full suite: not completed (twice cut off by its time bound in file 24)
+
+- **Attempt 1:** fresh reset from `p1-t04m` at 05:37Z, then `supabase test db` under `timeout 900`. Exit 124 at about 05:53Z. The 25 files up to `rls/23_platform.test.sql` all printed `ok`, and `rls/24_security_r2.test.sql` had not finished (`dbe-r3\suite_cut_at_900s.out`).
+- **Attempt 2:** fresh reset at 08:23Z, then `timeout 1800`. Exit 124 at 08:58:24Z, at the same point: 25 files `ok`, the last being `rls/23_platform.test.sql`, and 24 not finished (`dbe-r3\suite.out`).
+- **Not seen:** the `Files=` and `Result:` lines, so there is no `Result: PASS` for round 3. Files 24 to 33, including 25, were not reached in the suite run. The brief expects 33 files and 4138 + 6 = 4144 tests.
+- **What I know about the cause:**
+  - Standalone, 24 runs its whole plan in about 4.5 minutes (05:32 to 05:36Z, M10c, 113 of 114 with the one mutant kill).
+  - During attempt 2, nine scratch Postgres containers belonging to other agents were running beside the stack on a 7.7 GiB machine.
+  - That fits 24's row-by-row parity pass running far slower inside the suite. I did not inspect `pg_stat_activity` (the lock had passed on), so a lock wait is not ruled out.
+  - 24 is unchanged in round 3, and the round 2 suite passed with it.
+- **Lock waits:** about 3 h 10 min of this round went to waiting for the lock (P1-T09 build and QA, then P1-T18 QA, which retook it within seconds of each release).
+- **Still needed:** one full `supabase test db` on a fresh reset from `p1-t04m` with no short bound, once load drops.
+
+### Spec regeneration
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+```
+
+`git status` afterwards shows no change under `spec/`.
+
+### git status (round 3)
+
+```
+ M orchestration/reports/P1-T04m-build.md
+ M supabase/tests/rls/25_workflow_integrity.test.sql
+```
+
+- Nothing is committed. LOG.md and BUILD_PLAN.md are untouched. No SQL outside the test file changed.
+- Scratch, not in the repository: `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\dbe-r3\`.
+  - Scripts: `mutrun.sh`, `waitlock.sh` and `fullsuite.sh`.
+  - Mutants: `mut\`.
+  - Outputs: `mut25.out`, `mut24.out`, `mut24_cut_at_300s.out`, `suite.out`, `suite_cut_at_900s.out` and `reset1.out` to `reset4.out`.

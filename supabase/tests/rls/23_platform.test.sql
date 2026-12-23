@@ -13,7 +13,7 @@
 -- has passed in IST gets nothing, whatever their status; exit_on today changes nothing; then an exited
 -- person gets nothing either.
 begin;
-select plan(49);
+select plan(50);
 
 -- ---- sign-in (same harness as P1-T03 10_org .. 14_billing) ---------------------------------------------
 -- Each seeded person is linked to a fictional auth user id equal to their person id, inside this
@@ -233,18 +233,20 @@ select is(pg_temp.matrix('select 1 from public.imports'),
   pg_temp.want('2 2 0 0 0 0 0 1 0 0 1 0 0 2'), 'imports: the uploader, the Founder, the Business Head, the Portal Admin');
 -- Upload (round 2, QA D-2, docs/04 §3): the Portal Admin any sheet, Finance the billing sheets, HR the
 -- people sheets (24_security_r2 has each). tasks.csv is none of those, so only the Portal Admin.
+-- Since P1-T18 round 2 (security L-1) an upload is made only through public.import_start (the sheet rule
+-- and the rate limit); nobody inserts into imports directly.
+select is(pg_temp.matrix($q$ select 1 from (select public.import_start('tasks', 'tasks.csv') r) x where r ->> 'ok' = 'true' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'),
+  'imports upload (import_start) of tasks.csv: the Portal Admin only (docs/04 §3; no longer HR, AM, TL, Sales Ops)');
 select is(pg_temp.matrix($q$ insert into public.imports (sheet, file_name, created_by) values ('tasks', 'tasks.csv', public.current_person_id()) returning id $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'),
-  'imports insert (own name) of tasks.csv: the Portal Admin only (docs/04 §3; no longer HR, AM, TL, Sales Ops)');
--- Since P1-T05b, the _stamp_actor trigger sets created_by to the caller before the policy is checked, so an
--- import "in HR's name" is recorded in the caller's own name: the result is the own-name result above
--- (since round 2, D-2: the Portal Admin only, for tasks.csv), and the stored created_by is the caller,
--- never HR (the policy's intent, no import in someone else's name, holds).
+  pg_temp.everyone('42501'), 'imports insert (own name): nobody inserts directly (P1-T18 round 2, import_start only)');
+-- No import in someone else's name: a direct insert naming HR is refused to everyone (P1-T18 round 2),
+-- and import_start always writes the caller as created_by.
 select is(pg_temp.matrix($q$ with i as (insert into public.imports (sheet, file_name, created_by)
                                           values ('tasks', 'tasks.csv', 'a0000000-0000-4000-8000-000000000011') returning created_by)
                              select 1 from i where i.created_by = public.current_person_id() $q$),
-  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'),
-  'imports insert naming HR: stamped with the caller (P1-T05b), so only the own-name uploader of tasks.csv passes (the Portal Admin, D-2), in its own name');
+  pg_temp.everyone('42501'),
+  'imports insert naming HR: refused to everyone (P1-T18 round 2: import_start only, in the caller''s name)');
 select is(pg_temp.matrix($q$ update public.imports set status = 'cancelled' where id = '23200000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'), 'imports update (IM1): the uploader only');
 

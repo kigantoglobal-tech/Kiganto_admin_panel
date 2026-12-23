@@ -3,7 +3,7 @@
 -- T0 = Wed 3 Mar 2027 06:00 UTC (11:30 IST), a working day. People as in 02_task_rules; 04 is the
 -- Operations Head, outside the social media line (09 -> 03 -> 02 -> 01).
 begin;
-select plan(40);
+select plan(47);
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and run_as can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -111,20 +111,36 @@ select is((select count(*)::int from public.alerts where dedupe_key in ('blocker
           'blocker_unowned: not for a complete blocker or one raised an hour ago');
 select pg_temp.run('blocker_unowned', '2027-03-03 07:05+00');
 select is(pg_temp.episodes('blocker_unowned:b9000000-0000-4000-8000-000000000001'), 1, 'blocker_unowned: dedupe');
--- One working day: level 2, the Operations Head. The Operations Head cannot see an alert owned in the
--- social media line (can_see_alert_for), so notify() tells nobody and the event says so.
+-- The Operations Head is outside the social media line: before the escalation reaches them they do not
+-- see the alert.
+select is(pg_temp.val(pg_temp.p(4), $q$select count(*)::text from public.alerts where dedupe_key = 'blocker_unowned:b9000000-0000-4000-8000-000000000001'$q$),
+          '0', 'blocker_unowned: the Operations Head does not see the alert before it reaches them');
+-- One working day: level 2, the Operations Head. The step reaches them (round 2, decision 3): they now
+-- see the alert, notify() tells them, and the event says so.
 select pg_temp.run('blocker_unowned', '2027-03-04 06:05+00');
 select is((select escalation_level from pg_temp.live('blocker_unowned:b9000000-0000-4000-8000-000000000001')), 2,
           'blocker_unowned: level 2 after a working day');
 select is((select e.note from public.alert_events e join public.alerts a on a.id = e.alert_id
            where a.dedupe_key = 'blocker_unowned:b9000000-0000-4000-8000-000000000001' and e.kind = 'escalated'),
-          'Level 2, owner Isha T., for: Dev T.; told 0 of 1 (the others cannot see this alert)',
-          'blocker_unowned: an escalation target who cannot see the alert is not told, and the history says so');
+          'Level 2, owner Isha T., for: Dev T.; told 1 of 1',
+          'blocker_unowned: the escalation reaches the Operations Head, and the history says so');
+select is(pg_temp.told('blocker_unowned:b9000000-0000-4000-8000-000000000001'),
+          '04 alert_escalated escalated high, 09 alert_raised owner normal',
+          'blocker_unowned: the Operations Head is told of the escalation');
+select is(pg_temp.val(pg_temp.p(4), $q$select count(*)::text || ' ' || (select count(*) from public.alert_events e where e.alert_id = a.id)
+                                       from public.alerts a where a.dedupe_key = 'blocker_unowned:b9000000-0000-4000-8000-000000000001' group by a.id$q$),
+          '1 2', 'blocker_unowned: once reached, the Operations Head sees the alert and its history');
+select is(pg_temp.act(pg_temp.p(4), format('select * from public.alert_act(%L, ''acknowledge'', ''Looking'')',
+                                           (pg_temp.live('blocker_unowned:b9000000-0000-4000-8000-000000000001')).id)),
+          '42501: You cannot act on this alert', 'blocker_unowned: seeing it is all: acting stays with the owner''s line');
 update public.blockers set owner_id = pg_temp.p(9), next_action = 'Call the client', review_on = '2027-03-05'
 where id = 'b9000000-0000-4000-8000-000000000001';
 select pg_temp.run('blocker_unowned', '2027-03-04 07:05+00');
 select is((select state::text from public.alerts where dedupe_key = 'blocker_unowned:b9000000-0000-4000-8000-000000000001'),
           'auto_resolved', 'blocker_unowned: complete now, cleared');
+select is((select count(*)::int from public.notifications n join public.alerts a on a.id = n.alert_id
+           where a.dedupe_key = 'blocker_unowned:b9000000-0000-4000-8000-000000000001' and n.kind = 'alert_auto_resolved'), 0,
+          'blocker_unowned: a medium alert clears quietly (docs/03 §5: the owner is told only for high or critical)');
 
 -- ---------------------------------------------------------------- handoff_not_accepted
 insert into public.handoffs (id, from_department_id, to_department_id, requested_by, due_on, status, created_at) values
@@ -144,6 +160,10 @@ select is(pg_temp.episodes('handoff_not_accepted:e9000000-0000-4000-8000-0000000
 select pg_temp.run('handoff_not_accepted', '2027-03-04 06:05+00');
 select is((select escalation_level from pg_temp.live('handoff_not_accepted:e9000000-0000-4000-8000-000000000001')), 2,
           'handoff_not_accepted: level 2 after a working day');
+select is((select e.note from public.alert_events e join public.alerts a on a.id = e.alert_id
+           where a.dedupe_key = 'handoff_not_accepted:e9000000-0000-4000-8000-000000000001' and e.kind = 'escalated'),
+          'Level 2, owner Isha T., for: Dev T.; told 1 of 1',
+          'handoff_not_accepted: the escalation reaches the Operations Head, and the history says so');
 update public.handoffs set status = 'accepted', accepted_by = pg_temp.p(9), accepted_at = '2027-03-04 07:00+00'
 where id = 'e9000000-0000-4000-8000-000000000001';
 select pg_temp.run('handoff_not_accepted', '2027-03-04 07:05+00');
@@ -255,12 +275,16 @@ select is(pg_temp.episodes('capacity_overload:' || pg_temp.p(10)), 1, 'capacity_
 select pg_temp.run('capacity_overload', '2027-03-10 03:31+00');
 select is((select escalation_level || ' ' || right(owner_id::text, 2) from pg_temp.live('capacity_overload:' || pg_temp.p(10))), '2 09',
           'capacity_overload: a week on, level 2 (the Operations Head), the owner stays');
+select is((select e.note from public.alert_events e join public.alerts a on a.id = e.alert_id
+           where a.dedupe_key = 'capacity_overload:' || pg_temp.p(10) and e.kind = 'escalated'),
+          'Level 2, owner Isha T., for: Dev T.; told 1 of 1',
+          'capacity_overload: the escalation reaches the Operations Head, and the history says so');
 update public.tasks set status = 'cancelled', cancelled_reason = 'Too much' where key in ('KG-9201', 'KG-9202');
 select pg_temp.run('capacity_overload', '2027-03-11 03:30+00');
 select is((select state::text from public.alerts where dedupe_key = 'capacity_overload:' || pg_temp.p(10)),
           'auto_resolved', 'capacity_overload: back under the limit, cleared');
-select ok(pg_temp.told('capacity_overload:' || pg_temp.p(10)) = '09 alert_raised owner low',
-          'capacity_overload: the Team Lead was told; the Operations Head cannot see it');
+select is(pg_temp.told('capacity_overload:' || pg_temp.p(10)), '04 alert_escalated escalated high, 09 alert_raised owner low',
+          'capacity_overload: the Team Lead was told of the alert, the Operations Head of the escalation; a low alert clears quietly');
 
 select * from finish();
 rollback;

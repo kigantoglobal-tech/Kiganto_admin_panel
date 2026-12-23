@@ -204,7 +204,7 @@ role_changed_at: timestamptz @sys -- Last role or department change (re-runs set
 """, nk="work_email", when="When someone joins, moves or leaves", rls="Everyone reads name, role, unit, department, manager. HR, Founder and Business Head write. Nobody else sees exit reasons.")
 
 T("people_private", "Organisation", "Restricted HR fields. Kept apart so a mistake in another table cannot expose them. No salary, bank or ID numbers are stored: those stay in payroll / HRMS.", """
-person_id: uuid pk fk:people @hr -- One row per person
+person_id: uuid pk fk:people imp @hr -- One row per person
 personal_email: citext pii imp @hr -- Personal address
 personal_phone: text pii imp @hr -- Personal number
 date_of_birth: date pii imp @hr -- For HR only
@@ -214,10 +214,10 @@ documents_due_on: date @sys -- joined_on + 2 days; drives the joining-documents 
 """, bare=True, when="At joining; when details change", rls="HR only. Founder reads documents_complete only.")
 
 T("people_costs", "Organisation", "Monthly cost per person for brand profitability. Optional; Phase 4.", """
-person_id: uuid req fk:people imp @finance -- Person
-monthly_cost: money req pii imp @finance -- Fully loaded monthly cost in paise
-effective_from: date req imp @finance -- Start of this cost
-""", when="Monthly or on change", rls="Founder, Business Head and Finance only.")
+person_id: uuid req fk:people imp @finance/hr -- Person
+monthly_cost: money req pii imp @finance/hr -- Fully loaded monthly cost in paise
+effective_from: date req imp @finance/hr -- Start of this cost
+""", when="Monthly or on change", rls="Founder, Business Head, Finance and HR only.")
 
 T("access_grants", "Organisation", "Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.", """
 person_id: uuid req fk:people @admin/tl/sys -- Who gets access
@@ -1548,6 +1548,7 @@ rows_ok: int @sys -- Valid rows
 rows_error: int @sys -- Rows with errors
 errors: jsonb @sys -- [{row, column, message}]
 applied_at: timestamptz @sys -- Applied
+file_sha256: text @sys -- SHA-256 of the checked file (apply must send the same file)
 """, when="When migrating sheets", rls="Uploader, Portal Admin, Founder.")
 
 T("settings", "Platform", "Company settings: thresholds, cut-offs, billing rules, report time.", """
@@ -1836,6 +1837,7 @@ NOTIFS = [
     ("remark_overdue",      "high",    1, "now",       0, 0, "A remark is past its reply-by time"),
     ("alert_raised",        "by_severity",1,"by_severity",1, 0, "A rule raised an alert you own"),
     ("alert_escalated",     "high",    1, "now",       1, 0, "An alert was escalated to you"),
+    ("alert_auto_resolved", "normal",  1, "if_unread", 0, 1, "A high or critical alert you own cleared itself"),
     ("task_assigned",       "normal",  1, "if_unread", 0, 1, "A task was assigned to you"),
     ("task_due_soon",       "normal",  1, "none",      0, 1, "A task is due in 24 hours"),
     ("task_submitted",      "normal",  1, "if_unread", 0, 1, "Work is waiting for your review"),

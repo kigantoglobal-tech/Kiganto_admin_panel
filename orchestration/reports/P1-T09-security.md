@@ -230,3 +230,126 @@ One High finding: H-1, HR-only person remarks reach the Founder through `audit_l
 Fix H-1 by (a) row-aware audit reads for the thread tables, or settle A.8 #1 as option (c), then re-review.
 
 FAIL
+
+## Round 2
+
+Reviewer: security-reviewer (read-only). Change reviewed: `git diff 734940a 8b85fe9` (07_threads.sql, the new tests 10_security_r2 and 11_qa_r2, the changed 01_shape, 02_visibility, 07_badges, 22_collab, supabase/perf/91_thread_badges.sql, database.ts). Probes ran on **e48c5a4** (8b85fe9 plus the p1-foundation merge with P1-T04m's 03c), as the coordinator asked. I wrote only this section. I changed no code and made no commit.
+
+### Method
+
+1. **Static review** of the round 2 diff, the build report "## Round 2", the QA report, the merged `20261222225748_03c_workflow_integrity.sql`, and P1-T04b's uncommitted `20261223120000_05c_column_guards.sql` (worktree `admin_panel-p1-t04b`, section J).
+2. **Secrets.** `git diff 734940a 8b85fe9 | grep -E "service_role|sk_live|EAAG|ya29\.|AIza|-----BEGIN|eyJhbGci"`: only grant lines naming the role. No key or token.
+3. **Probes on a private scratch container** (`sec-t09r2-scratch`, postgres:17.12.0.009, `--rm`, no published port, random password never printed, the builder's stand-ins for the service schemas). It was built from the worktree at e48c5a4 (all 28 migrations and the seeds: `migrations ok`, `seeds ok`). It was removed at the end (`docker rm -f sec-t09r2-scratch`). The shared database was not used: the lock stayed with other agents from 11:02Z to 11:31Z, so I stopped waiting for it.
+   - `sec-t09r2/probe_r2.sql` (scratchpad) runs in one transaction that is **rolled back**. It uses the round 1 harness (`set local role authenticated` plus that person's claims; the last line `G4 restored | postgres claims=`). Fixtures are fictional.
+4. **Tests on the same container, e48c5a4** (psql, TAP counted):
+```
+threads/10_security_r2: plan 1..31 ok 31 notok 0     threads/11_qa_r2: plan 1..14 ok 14 notok 0
+threads/01_shape: plan 1..27 ok 27 notok 0           rls/01_grants: plan 1..30 ok 30 notok 0
+rls/02_policy_shape: plan 1..16 ok 16 notok 0        rls/03_policy_shape_t04: plan 1..42 ok 42 notok 0
+rls/23_platform: plan 1..49 ok 49 notok 0            rls/25_workflow_integrity: plan 1..159 ok 159 notok 0
+rls/22_collab: plan 1..52 ok 52 notok 0
+```
+
+### Round 1 findings
+
+| # | Round 1 | Round 2 |
+|---|---|---|
+| H-1 | High | **Closed** |
+| L-1 | Low | **Closed** |
+| L-2 | Low | **Decided per docs/03; the remaining risk is acceptable** |
+| I-3 | Info | **Closed** |
+| I-5 (edit after resolve) | Info | **Closed** |
+| I-1, I-2, I-4, rest of I-5 | Info | Routed, unchanged (I-1 to P1-T23/P5-T03, I-2 to P1-T04b, I-4 to P1-T04p, the rest to P1-T10) |
+
+**H-1, closed.** HR's person remark (a message, a reaction, a mark-read, an attachment on the remark, an attachment on the person record):
+```
+S0 founder sees b1/a1 | true/false
+S0 audit rows of a1 (owner view) per table | attachments=1 message_reactions=1 thread_messages=2 thread_participants=2 threads=3
+H1 founder 0 | bh 0 | dmh 0 | am 0 | tl 0 | emp 0 | hr 0 | admin 0 | talent 0 | finance 0   (any row naming the remark, its message, its file, or the text)
+H1b founder sees visible-thread audit rows | 2       (the task remark: still readable)
+H1c founder sees person-attachment a4 audit | 1      (attachments on other record types: P1-T04's rule, I-2, P1-T04b)
+```
+- **All five tables are covered.** The mapping is right: `threads` by `record_id`; `thread_messages` by the live row, else the image's `thread_id`; `thread_participants` by the image; `message_reactions` by the image's `message_id`, then that message; `attachments` by the live row, else the image, and only for `record_type = 'thread'`.
+- **It fails closed.** `O4`: null record, no image, an unknown message, a null thread, and a non-uuid image value all give `false`. The regex guard runs before every `::uuid` cast, so an image cannot raise an error.
+- **P1-T04's rule still applies to every row.** The policy is `can_see_audit_row(table_name) AND (not a remark table OR can_see_thread_audit_row(...))` (`O7`). It only narrows. The Portal Admin is unchanged (133 rows). audit_log still has only insert, select and update policies (`O8`).
+- **Definer hygiene.** The function is `security definer`, stable, owned by postgres, with `search_path=public, pg_temp`, and every name is qualified (`O6`). anon and PUBLIC cannot execute it (`O5`). It is granted to authenticated only.
+- **The pin is honest.** 10_security_r2 #9 pins the exact `pg_policies.qual`. It is the same text I read on e48c5a4 (`O7`), and #10 pins the function's attributes and grants. 03_policy_shape_t04 does not pin this policy's text, and its counts are unchanged (42/42).
+- **No interaction with 03c.** 03c changes only task, handoff, performance-review and `can_review` helpers and guards. It does not touch audit_log, notifications or the thread tables, and its grants are function grants only. After the whole chain, `audit_log_select` is 07's text (`O7`), and the notifications grants are 07's (`N1`). 25_workflow_integrity passes 159/159 alongside 07.
+
+**L-1, closed.** A reader writing first on a remark inserted without a message is now a reply. There is no "assigned you" notice in their name: `L1 notifs | remark_reply>Isha T. | remark_reply>Jai T.`. The C2 case (the owner writing first gives `answered`) is in 10_security_r2 #13. `after_thread_insert` always adds the inserting person as raiser, so "no raiser" happens only for jobs (current_person_id null). A reader cannot insert themselves as raiser: `L2 dmh watch as raiser | ERR 42501` (RLS).
+
+**L-2, accepted as decided.** Who may reopen follows docs/03 §1 ("anyone in the thread reopens"). `reopened → resolved` is added for those who may resolve.
+```
+L2 loop 1..3 | reopened / reopened / tl resolved      (a second reopen of a reopened remark is a no-op)
+L2 reopen notifs | Isha T.=3 Jai T.=3                 (one notice to the raiser and one to the owner per cycle)
+L2 emp (owner) resolves reopened | ERR 42501           (as docs/03 "Who can resolve")
+```
+The notice volume is bounded:
+- A watcher can produce at most one `remark_reopened` per resolve, and every resolve is an act of the raiser (or a manager).
+- The raiser can close the remark again at once.
+- Each reopen leaves a named system line and an audit row.
+
+A rate limit or a mute is not needed. Optionally, P1-T10 could ask for a reason (a message) when reopening, to deter casual reopens.
+
+**I-3, closed.**
+- `N1`: authenticated holds UPDATE on notifications only on `done_at, read_at, seen_at, snoozed_until`.
+- `N3`: no table-level UPDATE. `N2`: anon has nothing.
+- `N4`: changing `link_query` gives `ERR 42501: permission denied`.
+- The definer paths (`mark_threads_read`, preview blanking) still work (10 #30 and #31).
+
+**I-5 (edit after close), closed.**
+- `E4`: an edit on a cancelled remark is refused, and resolved is the same (10 #22, build probe D4).
+- `E5`: removal is still allowed. The audit log keeps the text, and only the Founder reads it, and only for remarks the Founder may read.
+- `E6`: un-removing a message to edit it is refused ("A removed message cannot be changed").
+- `thread_id` is not an updatable column, so the closed-remark check cannot be stepped around.
+
+**Page reach (QA I-3).**
+```
+P1 (tasks/updates) founder, bh, dmh, am, tl, emp true/true | hr false/false | talent false/true | finance false/true | admin false/false
+P2 hr remark on tasks page | ERR 42501      P3 tl page remark on tasks, hr reads | 0
+```
+- Narrowing cannot widen anything. HR loses page remarks on /tasks and /updates, and existing ones become unreadable to it (P3). notify() and the default page owner already go through `person_sees`.
+- I found no leak.
+- See R2-I1 for what /updates page remarks mean for Talent and Finance.
+
+### New findings
+
+| # | Rating | Summary |
+|---|---|---|
+| R2-L1 | Low | `can_see_thread_audit_row` takes caller-chosen images, so it answers "does this message or attachment id exist" |
+| R2-L2 | Low | The cost of reading audit_log (DoS angle): the remark check is evaluated per row over the whole table, and any reader can grow the remark rows |
+| R2-I1 | Info | /updates page remarks reach Talent and Finance, who read only their own updates |
+| R2-I2 | Info | What P1-T04b must do to merge cleanly |
+
+**R2-L1 Low: an existence oracle through `can_see_thread_audit_row`.** The function is executable by every signed-in user, so they can call it with arguments that no audit row has. When the live row is missing it falls back to the image, which makes the answer depend on whether the id exists:
+```
+O1 thread_messages: hidden message a2 + image naming a visible remark | random id + same image   -> false | true
+O2 attachments (as the Employee): person-record attachment a4, empty image | random id, empty image -> true | false
+O3 attachments: attachment on the hidden remark + image naming a visible remark | random + same    -> false | true
+```
+- **What it reveals.** A caller learns that a given message id or attachment id exists, on any record type, including ones they cannot read. No content leaks, and the ids are random uuids that the caller would have to know already. Hence Low.
+- **Fix:** give the function the audit row's id (`can_see_thread_audit_row(p_audit_id bigint)`, reading `table_name`, `record_id` and the images itself), so it only answers about real audit rows. Or, when `p_record_id` is not null, decide only from the live row and never from the image. P1-T04b's `can_read_audit_content(table, record, before, after)` has the same shape and should take the same fix.
+
+**R2-L2 Low: the cost of reading audit_log.**
+- **Only the Founder pays.** `F`: on one `count(*)` over audit_log, the remark check ran 0 times for the Employee and the Portal Admin, and once per remark-table row for the Founder (12 on this fixture). That matches the builder's 1,360-of-1,918 count. So a non-Founder cannot use it to load the database.
+- **Why it still matters.** audit_log has no index on `at`, and the policy is a per-row correlated call. So a Founder's "latest 50" page evaluates both checks on every row of the table. Remark rows cost about 2.2 times as much (build R2.1), and any reader can add remark rows cheaply. Every message, reaction and Watch adds one, and so does every `mark_threads_read`: `H1d mark_threads_read audit rows | 1`, one row per remark opened.
+- **Effect.** The Founder's audit view slows down over time, up to the statement timeout. Nothing leaks and no other role is affected.
+- **Fix (P1-T04p):** keyset-paginate the audit view by `id` (the primary key) or add an index on `audit_log (at)`. Ask the architect to stop auditing `thread_participants` updates that change only `last_read_at` (a person's own inbox state, like the excluded `notifications`).
+
+**R2-I1 Info: /updates page remarks reach Talent and Finance.**
+- They keep the updates page because they write their own updates (docs/04 "Daily updates" O W).
+- A page remark is page-wide, so they read every page-level remark on /updates, including any that discuss other people's updates.
+- That is the page-remark design, not a policy gap.
+- **Fix (P1-T10):** steer discussion of a specific update to that update's record remark. Align `nav.ts` (/tasks for HR, Talent and Finance; /updates for HR) with docs/04 §3. Today the sidebar shows pages whose remarks are refused.
+
+**R2-I2 Info: what P1-T04b must do to merge cleanly.** P1-T04b's 05c (20261223120000) sorts after 07, so its `alter policy audit_log_select` replaces 07's. Its current draft already lists the four thread tables and calls `can_see_thread_audit_row` through `can_read_audit_content`, and attachments with `record_type = 'thread'` defer to it. On merge, P1-T04b must:
+1. Keep the call to `public.can_see_thread_audit_row` for `threads`, `thread_messages`, `thread_participants`, `message_reactions` and thread attachments, with no path that skips it. Once both are on p1-foundation, replace the `to_regprocedure` lookup and the dynamic `EXECUTE` with a direct call: EXECUTE re-plans on every row, which adds to R2-L2.
+2. Update `supabase/tests/threads/10_security_r2.test.sql` #9 (the exact policy text) to P1-T04b's new expression. Keep #3 and #4 (the Founder reads 0 rows of the HR person remark) and #6 and #7 (the task-remark control) passing unchanged.
+3. Keep the Portal Admin and Founder split the same as `can_see_audit_row`, or keep calling it.
+4. Apply R2-L1's fix to both functions together.
+
+### Verdict
+
+No High and no Medium findings. H-1 is closed for all five remark tables, for all ten roles probed, and it fails closed. L-1, I-3 and I-5 are closed. L-2 follows docs/03, and its notice volume is bounded at one per resolve. 03c does not interact with 07. There are two new Low findings (R2-L1 an id-existence oracle, R2-L2 audit read cost) and two Info notes, routed above.
+
+PASS

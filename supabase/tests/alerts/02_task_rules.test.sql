@@ -4,7 +4,7 @@
 -- People: 10 Jai (employee, social media, manager 09), 09 Isha (Team Lead of social media, manager 03),
 -- 03 Chitra (Digital Marketing Head, agency unit head, manager 02), 02 Business Head, 01 Founder.
 begin;
-select plan(33);
+select plan(35);
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and run_as can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -151,6 +151,10 @@ select is((select state::text || ' ' || resolved_at || ' ' || coalesce(resolved_
 select is((select string_agg(e.kind, ',' order by e.at, e.kind) from public.alert_events e join public.alerts a on a.id = e.alert_id
            where a.dedupe_key = 'task_overdue:d9000000-0000-4000-8000-000000000001'),
           'raised,escalated,escalated,auto_resolved', 'task_overdue: the alert''s events');
+select is((select string_agg(a.severity::text || ' ' || right(n.recipient_id::text, 2) || ' ' || n.reason, ', ')
+           from public.notifications n join public.alerts a on a.id = n.alert_id
+           where a.dedupe_key = 'task_overdue:d9000000-0000-4000-8000-000000000001' and n.kind = 'alert_auto_resolved'),
+          'high 10 owner', 'task_overdue: it had risen to high, so its owner (only) is told it cleared (docs/03 §5)');
 -- Comes back: a new episode.
 update public.tasks set status = 'in_progress' where key = 'KG-9001';
 select pg_temp.run('task_overdue', '2027-03-10 07:30+00');
@@ -189,6 +193,12 @@ update public.tasks set status = 'in_progress' where key = 'KG-9002';
 select pg_temp.run('task_blocked', '2027-03-06 06:15+00');
 select is((select state::text from public.alerts where dedupe_key = 'task_blocked:d9000000-0000-4000-8000-000000000002'),
           'auto_resolved', 'task_blocked: unblocked, cleared');
+select is((select string_agg(right(n.recipient_id::text, 2) || ' ' || n.reason || ' ' || n.priority || ' '
+                             || (n.title = 'Cleared: ' || a.title)::text || ' ' || (n.body = a.resolution_note)::text, ', ')
+           from public.notifications n join public.alerts a on a.id = n.alert_id
+           where a.dedupe_key = 'task_blocked:d9000000-0000-4000-8000-000000000002' and n.kind = 'alert_auto_resolved'),
+          '10 owner normal true true',
+          'task_blocked: a high alert that clears itself tells its owner (alert_auto_resolved, "Cleared: ..." and the clear note)');
 
 -- ---------------------------------------------------------------- task_review_waiting
 select pg_temp.run('task_review_waiting', '2027-03-03 06:00+00');

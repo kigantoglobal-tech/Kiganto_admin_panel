@@ -12,8 +12,10 @@
 --   M-3      after submission only the stored reviewer changes a performance review: HR cannot make
 --            itself the reviewer and change the score in the same update (N23: guard_performance_reviews
 --            checks new.reviewer_id).
---   D-2      Finance uploads the billing sheets only (invoices, payments), never people_costs or any
---            other template (N27: imports_insert lets Finance upload people_costs).
+--   D-2      Finance uploads the billing sheets (invoices, payments) and, since P1-T18 round 2 (the
+--            coordinator's decision: the spec's imp @finance sheet, which only Finance may write),
+--            people_costs; no other template. HR loads people, people_private and (user decision
+--            2026-12-23) people_costs. Uploads go through public.import_start only.
 -- Fixtures are fictional and inserted as postgres in this rolled-back transaction. Users: the 14 seeded
 -- people (harness below), plus tl4 and tl5 (H-1 only).
 begin;
@@ -311,21 +313,21 @@ create function pg_temp.uploads(p uuid) returns text language sql as $$
   select 'ok={' || coalesce(string_agg(x.s, ',' order by x.s collate "C") filter (where x.r = '1'), '') || '}'
          || ' refused=' || count(*) filter (where x.r = '42501')
          || ' other=' || count(*) filter (where x.r not in ('1', '42501'))
-  from (select s, pg_temp.run_as(p, format($q$ insert into public.imports (sheet, file_name, created_by)
-                                               values (%L, %L, public.current_person_id()) $q$, s, s || '.csv')) as r
+  from (select s, replace(pg_temp.run_as(p, format($q$ select 1 from (select public.import_start(%L, %L) r) x where r ->> 'ok' = 'true' $q$,
+                                                       s, s || '.csv')), '0', '42501') as r
         from unnest(pg_temp.sheets()) s) x;
 $$;
 
 select is(cardinality(pg_temp.sheets()), 41, 'D-2 fixture: 41 import templates');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000013',
-    $q$ insert into public.imports (sheet, file_name, created_by) values ('people_costs', 'people_costs.csv', public.current_person_id()) $q$),
-  '42501', 'D-2: Finance cannot upload people_costs (a cost sheet, not billing)');
+    $q$ select 1 from (select public.import_start('people_costs', 'people_costs.csv') r) x where r ->> 'ok' = 'true' $q$),
+  '1', 'D-2: Finance uploads people_costs (P1-T18 round 2: the spec''s imp @finance sheet, which only Finance may write)');
 select is(pg_temp.uploads('a0000000-0000-4000-8000-000000000013'),
-  'ok={invoices,payments} refused=39 other=0', 'D-2: Finance uploads invoices and payments, and every other template is refused');
+  'ok={invoices,payments,people_costs} refused=38 other=0', 'D-2: Finance uploads invoices, payments and people_costs, and every other template is refused');
 select is(array(select u.who || ' ' || pg_temp.uploads(u.id) from pg_temp.users u order by u.n),
   array(select u.who || ' ' || case u.who
-                 when 'hr' then 'ok={people,people_private} refused=39 other=0'
-                 when 'fin' then 'ok={invoices,payments} refused=39 other=0'
+                 when 'hr' then 'ok={people,people_costs,people_private} refused=38 other=0'
+                 when 'fin' then 'ok={invoices,payments,people_costs} refused=38 other=0'
                  when 'admin' then 'ok={' || (select string_agg(s, ',' order by s collate "C") from unnest(pg_temp.sheets()) s)
                                    || '} refused=0 other=0'
                  else 'ok={} refused=41 other=0' end

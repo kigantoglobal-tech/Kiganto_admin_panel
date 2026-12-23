@@ -26,7 +26,10 @@
 --   public.can_see_record(text, uuid)       P1-T04's alias + 'thread', 'kpi', 'page'; the rest delegates.
 --   12 policies on threads, thread_messages, thread_participants, message_reactions (P1-T04 placeholders)
 --   attachments_insert                       P1-T04: was with check (false)
---   UPDATE privilege of authenticated on the four thread tables: table level -> column level.
+--   audit_log_select                         P1-T04's rule, plus: rows of the remark tables only for a
+--                                            reader of the remark (round 2, security H-1)
+--   UPDATE privilege of authenticated on the four thread tables: table level -> column level; on
+--   notifications: read_at, seen_at, done_at, snoozed_until only (round 2, security I-3).
 --
 -- Rules followed (P1-T03, P1-T04): definer functions pin search_path = public, pg_temp and qualify every
 -- name; EXECUTE is revoked from PUBLIC and anon on every function and granted only where needed; no
@@ -74,6 +77,10 @@ $$;
 -- read every page; roles lists the other roles that open the page; departments lets Team Leads and
 -- Employees whose home department is listed open it. Two pages are narrower than the sidebar, because a
 -- remark on them can be about people: people and performance are read by HR (and top) only.
+-- Round 2 (QA I-3): no page is wider than the module docs/04 §3 gives a role, and docs/04 wins over nav.ts.
+-- tasks follows "Tasks and projects" (no HR, Talent or Finance); updates follows "Daily updates" (Talent
+-- and Finance write their own; HR sees only "submitted or missing", not what an update says, so no HR).
+-- nav.ts still shows /tasks to HR, Talent and Finance: TODO(P1-T10) align the sidebar.
 -- lead_department names the department whose lead owns the page ('department_lead' in page_owners).
 create or replace function threads.pages()
   returns table (page_key text, label text, link_path text, roles public.app_role[], departments text[],
@@ -96,9 +103,9 @@ create or replace function threads.pages()
     ('performance', 'Performance', '/kpis', '{hr}', '{}', null),
     ('hiring', 'Hiring', '/hiring', '{team_lead,hr,talent}', '{}', null),
     ('tasks', 'Tasks', '/tasks',
-     '{digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,hr,talent,finance}', '{}', null),
+     '{digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee}', '{}', null),
     ('updates', 'Updates', '/updates',
-     '{digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,hr,talent,finance}', '{}', null),
+     '{digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,talent,finance}', '{}', null),
     ('calendar', 'Calendar', '/calendar',
      '{digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,hr,talent,finance,portal_admin}', '{}', null),
     ('brands', 'Brands', '/brands',
@@ -274,6 +281,62 @@ create or replace function public.can_see_record(p_record_type text, p_record_id
 $$;
 comment on function public.can_see_record(text, uuid) is
   'May I read this record''s content? Alias of private.can_read_record_content (definer, P1-T04), plus thread (as the remark''s record), kpi (the scorecard) and page (refused) from P1-T09. Used by the reviews, attachments and alerts policies.';
+
+-- audit_log rows of the remark tables (P1-T09 round 2, security H-1). The audit trail keeps a remark's
+-- text, its edits and its removed text (docs/03 §1 "the audit log keeps the text"), its record label and
+-- the names of its files. P1-T04's rule (can_see_audit_row: the Founder every row) would hand the Founder
+-- remarks whose record content they may not read: HR's remarks on a person record (HR only). So a row of
+-- threads, thread_messages, thread_participants, message_reactions, or of attachments with record_type
+-- 'thread', is readable only by a reader of that remark (can_see_thread), on top of can_see_audit_row
+-- (the audit_log_select policy, Section H, asks both). The row's remark comes from the live row
+-- (record_id), else from the audit row's own images; when neither names a remark, the answer is no (fail
+-- closed). Rows of every other table, attachments of other record types included (P1-T04b, security
+-- I-2), are not decided here: true.
+create or replace function public.can_see_thread_audit_row(p_table_name text, p_record_id uuid, p_before jsonb,
+                                                           p_after jsonb)
+  returns boolean
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_img jsonb := coalesce(p_after, p_before);
+  v_key text;
+  v_thread uuid;
+  v_type text;
+begin
+  if p_table_name is null
+     or p_table_name not in ('threads', 'thread_messages', 'thread_participants', 'message_reactions', 'attachments') then
+    return true;
+  end if;
+  v_key := case p_table_name when 'threads' then 'id' when 'thread_messages' then 'thread_id'
+                             when 'thread_participants' then 'thread_id' when 'message_reactions' then 'message_id'
+                             else 'record_id' end;
+  v_key := v_img ->> v_key;
+  if v_key !~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
+    v_key := null;
+  end if;
+  case p_table_name
+    when 'threads' then
+      v_thread := coalesce(p_record_id, v_key::uuid);
+    when 'thread_messages' then
+      select m.thread_id into v_thread from public.thread_messages m where m.id = p_record_id;
+      v_thread := coalesce(v_thread, v_key::uuid);
+    when 'thread_participants' then
+      v_thread := v_key::uuid;
+    when 'message_reactions' then
+      select m.thread_id into v_thread from public.thread_messages m where m.id = v_key::uuid;
+    else  -- attachments
+      select a.record_type, a.record_id into v_type, v_thread from public.attachments a where a.id = p_record_id;
+      if not found then
+        v_type := v_img ->> 'record_type';
+        v_thread := v_key::uuid;
+      end if;
+      if v_type is distinct from 'thread' then
+        return v_type is not null;  -- another record type: P1-T04's rule; no type at all: no
+      end if;
+  end case;
+  return v_thread is not null and public.can_see_thread(v_thread);
+end $$;
+comment on function public.can_see_thread_audit_row(text, uuid, jsonb, jsonb) is
+  'audit_log: a row of a remark table (threads, thread_messages, thread_participants, message_reactions, attachments of a remark) only for a reader of that remark; other tables: true (P1-T09 round 2, H-1).';
 
 -- =====================================================================================================
 -- D. Visibility for someone else
@@ -744,8 +807,11 @@ end $$;
 -- Who may do what (docs/03 §1 Status flow and Who can resolve; §2 Who reads and writes):
 --   start a typed remark   raiser roles (can_start_remark); its owner must be able to see the record
 --   done_check             the owner (assignee), from open, answered or reopened
---   resolved               the raiser or a manager of the record's owner, from open, answered or done_check
---   reopened               anyone in the remark, from resolved; the raiser, from done_check ("not done")
+--   resolved               the raiser or a manager of the record's owner, from open, answered, done_check or
+--                          reopened (round 2, security L-2: a remark anyone in it reopened can be closed
+--                          again by those who may resolve it, not only after the owner acts)
+--   reopened               anyone in the remark, from resolved (docs/03 §1 "anyone in the thread reopens");
+--                          the raiser, from done_check ("not done")
 --   cancelled              the raiser, from open
 --   owner, reply-by, priority  the raiser (raiser roles), a manager of the current owner, top
 -- open <-> answered happen only through replies (the message worker). thread_rights() holds the rules
@@ -792,7 +858,7 @@ begin
   end if;
   if new.status is distinct from old.status then
     if not ((new.status = 'done_check' and old.status in ('open', 'answered', 'reopened') and r.can_mark_done)
-         or (new.status = 'resolved' and old.status in ('open', 'answered', 'done_check') and r.can_resolve)
+         or (new.status = 'resolved' and old.status in ('open', 'answered', 'done_check', 'reopened') and r.can_resolve)
          or (new.status = 'reopened' and old.status in ('resolved', 'done_check') and r.can_reopen)
          or (new.status = 'cancelled' and old.status = 'open' and r.can_cancel)) then
       raise exception using errcode = '42501',
@@ -956,8 +1022,9 @@ end $$;
 -- open, done-check or reopened. Mentions: everyone mentioned must be able to see the record, or the
 -- message is refused with "X can't see this record" (docs/03 §1, N13). Attachments: up to 3, each
 -- {name, url} with an https link or {name, path} of a file already attached to this remark (docs/03 §2).
--- Edits keep the first original_body; removal leaves an empty body ("message removed" in the UI) and the
--- audit log keeps the text (docs/03 §1 "Nothing is deleted").
+-- Edits keep the first original_body and are refused once the remark is resolved or cancelled (round 2,
+-- security I-5); removal leaves an empty body ("message removed" in the UI) and the audit log keeps the
+-- text (docs/03 §1 "Nothing is deleted").
 create or replace function private.guard_message_write() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
 declare
@@ -1045,6 +1112,14 @@ begin
     new.attachments := null;
     new.edited_at := old.edited_at;
   elsif new.body is distinct from old.body then
+    -- Once a remark is closed its messages stand as they were (P1-T09 round 2, security I-5): the author
+    -- edits while it is open, answered, done-check or reopened. Removing stays possible (the audit log
+    -- keeps the text).
+    if exists (select 1 from public.threads th
+               where th.id = old.thread_id and th.status in ('resolved', 'cancelled')) then
+      raise exception using errcode = '42501',
+        message = 'This remark is resolved or cancelled, so its messages can no longer be edited (docs/03 §1)';
+    end if;
     new.body := btrim(coalesce(new.body, ''));
     if new.body = '' or length(new.body) > 4000 then
       raise exception using errcode = '22023', message = 'A message has 1 to 4,000 characters (docs/03 §2)';
@@ -1088,9 +1163,14 @@ begin
     return null;
   end if;
   select * into t from public.threads th where th.id = new.thread_id for update;
-  v_first := coalesce(t.message_count, 0) = 0;
   select tp.person_id into v_raiser from public.thread_participants tp
   where tp.thread_id = t.id and tp.role = 'raiser';
+  -- The opening message is the remark's first message written by its raiser (or by anyone, for a remark
+  -- with no raiser: a job's). A remark inserted without one (threads_insert allows it; start_thread writes
+  -- both rows) is not opened by a reader or by its owner: a reader's first message is a reply, so no
+  -- "assigned you" notice goes out in the reader's name, and the owner's first message is an owner reply
+  -- (answered, the raiser is told). P1-T09 round 2, security L-1.
+  v_first := coalesce(t.message_count, 0) = 0 and (v_raiser is null or new.author_id = v_raiser);
   v_status := t.status;
   if t.type <> 'note' then
     -- The opening message is the remark itself, never a reply: a remark its raiser owns (possible where only
@@ -1285,6 +1365,22 @@ grant update (body, removed_at) on public.thread_messages to authenticated;
 grant update (last_read_at, muted) on public.thread_participants to authenticated;
 grant update (emoji) on public.message_reactions to authenticated;
 
+-- notifications (P1-T09 round 2, security I-3): the recipient changes only their own inbox state. The
+-- rest (kind, title, body, link, thread, group) is written by threads.notify() and the workers, which run
+-- as the owner; a recipient who could rewrite link_query or body could step out of a removed message's
+-- preview blanking. notifications_update (P1-T04) still limits rows to the recipient.
+revoke update on public.notifications from authenticated;
+grant update (read_at, seen_at, done_at, snoozed_until) on public.notifications to authenticated;
+
+-- audit_log (P1-T09 round 2, security H-1): P1-T04's rule, and for the rows of the remark tables also a
+-- reader of that remark (can_see_thread_audit_row, Section C). The table names are spelled out here so the
+-- rows of every other table never call the remark check, and audit reads stay as fast as before.
+alter policy audit_log_select on public.audit_log
+  using ((select public.can_see_audit_row(table_name))
+         and (coalesce(table_name, '') <> all (array['threads', 'thread_messages', 'thread_participants',
+                                                     'message_reactions', 'attachments'])
+              or (select public.can_see_thread_audit_row(table_name, record_id, before, after))));
+
 -- =====================================================================================================
 -- I. RPCs for the UI
 -- =====================================================================================================
@@ -1329,7 +1425,7 @@ begin
     v_in,
     v_open,
     t.type <> 'note' and v_assignee and t.status in ('open', 'answered', 'reopened'),
-    coalesce(v_resolver, false) and t.status in ('open', 'answered', 'done_check'),
+    coalesce(v_resolver, false) and t.status in ('open', 'answered', 'done_check', 'reopened'),
     (t.status = 'resolved' and v_in) or (t.status = 'done_check' and v_raiser),
     v_raiser and t.status = 'open',
     v_open and t.type <> 'note'
@@ -1709,7 +1805,8 @@ revoke all on function
   public.thread_mention_check(text, uuid, text, uuid[]), public.thread_people_check(uuid, uuid[]),
   public.start_thread(text, uuid, text, text, public.thread_type, text, uuid, timestamptz, public.priority, uuid[], jsonb),
   public.mark_threads_read(uuid[]), public.can_upload_thread_file(text), public.can_read_thread_file(text),
-  public.can_attach_to_thread(uuid, text), public.is_my_upload(text)
+  public.can_attach_to_thread(uuid, text), public.is_my_upload(text),
+  public.can_see_thread_audit_row(text, uuid, jsonb, jsonb)
   from public, anon;
 grant execute on function
   public.can_see_page(text), public.can_see_thread_record(text, uuid, text),
@@ -1719,7 +1816,8 @@ grant execute on function
   public.thread_mention_check(text, uuid, text, uuid[]), public.thread_people_check(uuid, uuid[]),
   public.start_thread(text, uuid, text, text, public.thread_type, text, uuid, timestamptz, public.priority, uuid[], jsonb),
   public.mark_threads_read(uuid[]), public.can_upload_thread_file(text), public.can_read_thread_file(text),
-  public.can_attach_to_thread(uuid, text), public.is_my_upload(text)
+  public.can_attach_to_thread(uuid, text), public.is_my_upload(text),
+  public.can_see_thread_audit_row(text, uuid, jsonb, jsonb)
   to authenticated;
 -- The visibility helpers are also what service_role code may ask (as P1-T04 grants its helpers).
 grant execute on function

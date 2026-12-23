@@ -54,10 +54,11 @@ insert into t09_public values
   ('can_react_to', 's'), ('can_start_remark', 's'), ('thread_rights', 's'), ('thread_badges_for', 's'),
   ('thread_defaults', 'v'), ('thread_mention_check', 'v'), ('thread_people_check', 'v'), ('start_thread', 'v'),
   ('mark_threads_read', 'v'), ('can_upload_thread_file', 's'), ('can_read_thread_file', 's'),
-  ('can_attach_to_thread', 's'), ('can_use_realtime_topic', 's'), ('is_my_upload', 's');
+  ('can_attach_to_thread', 's'), ('can_use_realtime_topic', 's'), ('is_my_upload', 's'),
+  ('can_see_thread_audit_row', 's');
 select is(
   (select count(*)::int from pg_proc p join t09_public f on f.fn = p.proname where p.pronamespace = 'public'::regnamespace),
-  18, 'the 18 P1-T09 functions exist in public, one signature each');
+  19, 'the 19 P1-T09 functions exist in public, one signature each (round 2: can_see_thread_audit_row, security H-1)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p join t09_public f on f.fn = p.proname
      where p.pronamespace = 'public'::regnamespace
@@ -139,14 +140,14 @@ select is(
 select results_eq(
   $$ select k.kind, k.priority::text, k.can_mute from threads.notification_kinds() k order by k.kind $$,
   $$ values
-     ('access_decided', 'normal', true), ('access_requested', 'normal', true), ('alert_escalated', 'high', false), ('alert_raised', null, false),
+     ('access_decided', 'normal', true), ('access_requested', 'normal', true), ('alert_auto_resolved', 'normal', true), ('alert_escalated', 'high', false), ('alert_raised', null, false),
      ('call_claim_needed', 'high', false), ('daily_update_reminder', 'low', true), ('decision_needed', 'high', false), ('digest', 'low', true),
      ('meeting_conflict', 'high', false), ('meeting_invite', 'normal', true), ('new_joiner', 'normal', true), ('remark_assigned', 'high', false),
      ('remark_done_check', 'high', false), ('remark_escalation', 'critical', false), ('remark_mention', 'high', false), ('remark_overdue', 'high', false),
      ('remark_reopened', 'high', false), ('remark_reply', 'normal', true), ('remark_resolved', 'low', true), ('role_changed', 'high', false),
      ('setup_request', 'high', false), ('sheet_ready', 'normal', true), ('task_approved', 'low', true), ('task_assigned', 'normal', true),
      ('task_due_soon', 'normal', true), ('task_returned', 'high', false), ('task_submitted', 'normal', true), ('welcome', 'normal', false) $$,
-  'notification kinds: the 28 of spec/notification_kinds.json (priority null = by severity)');
+  'notification kinds: the 29 of spec/notification_kinds.json (priority null = by severity; P1-T13 round 2 adds alert_auto_resolved)');
 
 -- ---- storage, realtime, indexes ---------------------------------------------------------------------
 select results_eq(

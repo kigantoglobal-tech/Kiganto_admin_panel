@@ -58,7 +58,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
 | People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
-| People costs | R | R | — | — | — | — | — | — | — | — | — | — | RW | — |
+| People costs | R | R | — | — | — | — | — | — | — | — | RW¹ | — | RW | — |
 | KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R | O | O | — |
 | Performance reviews | R | R | S | — | S | O | O | O | S W | O | RW | O | O | — |
 | Leave, HR requests | R | R | — | — | — | O | O | O | S decide | O | RW | O | O | — |
@@ -67,8 +67,10 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Remarks | on what they can see, plus threads they are in | | | | | | | | | | | | | |
 | Alerts | R all | R all | S | S | S | O | O | O | S | O | S | S | S | integration only |
 | Settings, alert thresholds | RW | RW | — | — | — | — | — | — | — | — | — | — | — | RW (no business thresholds) |
-| Integrations, imports, sync runs | R | R | — | — | — | — | — | — | — | — | import people | — | import billing | RW |
+| Integrations, imports, sync runs | R | R | — | — | — | — | — | — | — | — | import people, people costs¹ | — | import billing, people costs | RW |
 | Audit log | R | — | — | — | — | — | — | — | — | — | — | — | — | R |
+
+¹ User decision, 2026-12-23: "HR may upload `people_costs.csv` and may read `people_costs`, for now. Finance keeps both rights." HR writes people costs as Finance does (insert, update; P1-T18 round 2).
 
 ## 4. How RLS is written
 
@@ -140,7 +142,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |
 | Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`) |
 | Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
-| `people_costs` | Founder, BH, Finance |
+| `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
 
 These are implemented as **views with `security_invoker = true`**, plus column grants. The base table is not selectable by roles that may only see the view.
 

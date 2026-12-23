@@ -440,7 +440,7 @@ insert into kept select 'N1TL', pg_temp.keep_as('a0000000-0000-4000-8000-0000000
                public.current_person_id(), now() + interval '2 days', 'assigned', now() - interval '1 day'
         from public.departments d where d.code = 'social_media' $q$);
 select is((select v from kept where k = 'N1TL')
-  || ' ' || (select coalesce(reviewed_at::text, 'null') from public.tasks where key = 'W27-N1-TL'),
+  || ' ' || (select coalesce(reviewed_at::text, 'null') from public.tasks where title = 'Filed with a review time'),  -- by title: P1-T14 round 2 replaces a sent key
   '1 null', 'N-1 (C-08): a task filed with a review time gets none (nobody reviewed it; round 3: approvers too file only draft or assigned, 29_column_guards)');
 -- R2-L6: the write and review helpers answer false for a task the caller cannot read.
 select is(

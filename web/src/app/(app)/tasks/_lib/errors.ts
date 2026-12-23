@@ -38,6 +38,15 @@ const KNOWN: readonly [RegExp, string][] = [
     "An approved task can only be closed, and a cancelled one is re-opened as assigned.",
   ],
   [/the score is 1 to 5/, "The score is 1 to 5."],
+  [
+    /approved or sent back for changes only after it is submitted/,
+    "A task is approved or sent back for changes only after it is submitted.",
+  ],
+  [
+    /do not file tasks/,
+    "Your role does not file tasks. Ask the person's lead to add it.",
+  ],
+  [/tasks_deliverable_url_http/, "Add a full link, starting with https://"],
 ];
 
 export function taskErrorMessage(error: DbError): string {

@@ -683,6 +683,10 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 -- =====================================================================================================
 -- Tasks: the assignee never sets their own task approved, approved_at or first_pass (task 1: TL ->
 -- Employee; task 9: DMH -> TL, reviewer DMH). Writers of task 1: BH, DMH, AM, TL, the assignee.
+-- P1-T14 round 2 (security L-3, QA decision 1): a task is approved only from submitted or under review, so
+-- task 1 is submitted first (as the owner; each matrix row is undone).
+update public.tasks set status = 'submitted', deliverable_url = 'https://drive.example.test/r2-brief'
+where id = 'd0000000-0000-4000-8000-000000000001';
 select is(pg_temp.matrix($q$ update public.tasks set status = 'approved' where id = 'd0000000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 1 1 0 0 0 0 1 1 42501 0 0 0 0'), 'M-2 (REST X6): task 1 approved by its writers, never by its assignee');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',

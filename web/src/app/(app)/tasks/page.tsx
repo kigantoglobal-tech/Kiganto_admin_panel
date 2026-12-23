@@ -7,6 +7,7 @@ import { NoAccess } from "@/components/data/NoAccess";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { cn } from "@/lib/utils";
+import { NewTaskShortcut } from "./_components/NewTaskShortcut";
 import { TaskBoard, TaskTable } from "./_components/TaskList";
 import { tasksAccess } from "./_lib/access";
 import { loadTaskList, type TaskView } from "./_lib/data";
@@ -56,8 +57,9 @@ function href(view: TaskView, layout: string, finished: boolean) {
 /**
  * /tasks (docs/09 §4): my tasks, team tasks, the review queue; table or
  * board. Filters live in the URL so every view is shareable (docs/09 §3).
- * The Portal Admin gets the no-access panel (docs/04 §3: no task access);
- * RLS decides every row for everyone else.
+ * The Portal Admin, HR, Talent and Finance get the no-access panel (docs/04
+ * §3: no task access); the Founder reads and files no task. RLS decides
+ * every row for everyone else. N opens a new task (docs/09 §3).
  */
 export default async function TasksPage({
   searchParams,
@@ -65,7 +67,8 @@ export default async function TasksPage({
   searchParams: SearchParams;
 }) {
   const me = await requireMe();
-  if (tasksAccess(me.role) === "none") {
+  const access = tasksAccess(me.role);
+  if (access === "none") {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Tasks</h1>
@@ -76,8 +79,8 @@ export default async function TasksPage({
             </Link>
           }
         >
-          Tasks are for the people who deliver the work. The Portal Admin looks
-          after integrations, imports and access instead.
+          Tasks are for the people who deliver the work and their leads. HR,
+          Talent, Finance and the Portal Admin have their own pages instead.
         </NoAccess>
       </div>
     );
@@ -104,14 +107,19 @@ export default async function TasksPage({
     <div className="flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-semibold">Tasks</h1>
-        <Link
-          href="/tasks/new"
-          className={buttonVariants()}
-          aria-keyshortcuts="N"
-        >
-          <Plus aria-hidden="true" />
-          New task
-        </Link>
+        {access === "work" ? (
+          <>
+            <Link
+              href="/tasks/new"
+              className={buttonVariants()}
+              aria-keyshortcuts="N"
+            >
+              <Plus aria-hidden="true" />
+              New task
+            </Link>
+            <NewTaskShortcut />
+          </>
+        ) : null}
       </div>
 
       <nav
@@ -159,12 +167,14 @@ export default async function TasksPage({
           title={current.empty}
           icon={SquareCheckBig}
           action={
-            <Link
-              href="/tasks/new"
-              className={buttonVariants({ variant: "outline" })}
-            >
-              New task
-            </Link>
+            access === "work" ? (
+              <Link
+                href="/tasks/new"
+                className={buttonVariants({ variant: "outline" })}
+              >
+                New task
+              </Link>
+            ) : undefined
           }
         >
           {current.hint}

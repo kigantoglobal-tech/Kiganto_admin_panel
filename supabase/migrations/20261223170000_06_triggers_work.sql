@@ -47,10 +47,41 @@
 --       task_events", the P1-T04 round 2 residual "reassign, then approve"). Someone who only held the
 --       task before work started (a recurring task filed to the Team Lead, then handed on) still
 --       decides. Signed-in callers only.
---   F5  tasks.key: 'KG-' || (the highest numeric KG key + 1) when the insert sends none (null or
---       blank), under a transaction advisory lock. A key sent by the caller is kept (see the report).
+--   F5  tasks.key: 'KG-' || nextval(private.task_key_seq), skipping a key that already exists (the
+--       seed's, an import's). Signed-in callers never choose a key: whatever they send is replaced
+--       (round 2: QA D1, security M-3). Trusted code (seeds, imports, definer RPCs) keeps a key it
+--       sends; a blank one is generated. No lock is held: the sequence hands out distinct numbers, and
+--       no key a caller sends can stop generation. P1-T04b's guard_tasks freezes the key on update.
 --
--- work_tasks_log (AFTER INSERT OR UPDATE, definer; rows are written as the table owner, so the
+-- Round 2 (QA D1 to D8, security H-1, M-1 to M-3, L-1 to L-4; coordinator decisions):
+--   H-1, M-1, D2  P1-T04b's guard_tasks (05c round 3) refuses every signed-in insert other than draft
+--       or assigned, nulls the system times on insert, and refuses a hand-typed acknowledged_at,
+--       started_at or submitted_at, even sent with the move; it stamps them on the move. This file
+--       composes with it: task_move never sends a time, and F2 here keeps the same rule for callers
+--       guard_tasks does not bind (definer code run by a signed-in person).
+--   F6  docs/04 §3 "Tasks and projects": HR, Talent and Finance have no task access and the Founder
+--       reads only, so none of them files a task (self-tasks included); 42501.
+--   F7  L-3 / QA decision 1: approved and changes_requested are reached only from submitted or
+--       under_review (signed-in callers).
+--   F1  D4: reasons are trimmed of whitespace (spaces, tabs, newlines) and must not be empty; the
+--       trimmed text is what is stored. D6: while a task is blocked (cancelled), blocked_reason and
+--       blocked_needed_from (cancelled_reason) cannot be cleared.
+--   F4  L-2 / QA decision 3 (accepted): someone who only held the task before work started may
+--       review it. When the task has no work-step status event at all (seeded or imported past
+--       assigned), every earlier assignee counts as having worked on it; and a person who changed the
+--       evidence link (deliverable_url, read from audit_log) counts as having worked on it.
+--   L-4 tasks.deliverable_url must start with http:// or https:// (check constraint, spec text).
+--   M-2 / D3 task_events_insert: only kind 'note' or 'comment_link' (exact), from_value and to_value
+--       empty, at within 5 minutes of now(). P1-T13's two rules that read task_events.to_value are
+--       filtered on kind = 'status' in 20261223170100_06b_task_alert_rules.sql.
+--   L-1 / D5  tasks.create_recurring: at most 50 items per template, one exception block per
+--       template, keys from the sequence, no lock held; once-only by template, period and item (the
+--       task id is derived from them), never by title.
+--   projects.value is read only by the Team Lead and above (DMH, Operations Head, Head of Sales,
+--       Business Head, Founder) and Finance: column grants on projects without value, plus the
+--       security_invoker view public.projects_public (docs/04 §6 pattern).
+--
+-- work_tasks_log (AFTER UPDATE, definer; rows are written as the table owner, so the
 -- task_events and reviews policies do not apply to it; _stamp_actor still records the signed-in caller):
 --   L1  task_events, one row per changed field on UPDATE: kind status, assignee, due_at, priority,
 --       reviewer (spec), from_value and to_value as text, actor_id = the caller, at = clock_timestamp()
@@ -65,10 +96,10 @@
 --       task_move (1 to 5), submitted_at = the task's latest submission.
 --
 -- Policies (altered in place):
---   task_events_insert  a person who can update the task adds only note events (any kind but the five
---                       below, e.g. 'comment_link' or 'note') in their own name; status, assignee,
---                       due_at, priority and reviewer events come only from work_tasks_log, so history
---                       cannot be forged (and F4 reads only those).
+--   task_events_insert  a person who can update the task adds only kind 'note' or 'comment_link'
+--                       (exactly), in their own name, with no from_value or to_value, dated now (round 2);
+--                       status, assignee, due_at, priority and reviewer events come only from
+--                       work_tasks_log, so history cannot be forged (and F4 reads only those).
 --   reviews_insert      task reviews come only from the status move (L2); other record types unchanged.
 --   reviews_update      task reviews are never edited through the API; other record types unchanged.
 --
@@ -88,20 +119,34 @@
 -- =====================================================================================================
 -- A. Task keys (F5)
 -- =====================================================================================================
+create sequence if not exists private.task_key_seq as bigint minvalue 1001 start with 1001 no cycle;
+comment on sequence private.task_key_seq is
+  'P1-T14 round 2: task key numbers (KG-<n>); private.next_task_key() skips numbers whose key exists.';
+revoke all on sequence private.task_key_seq from public, anon, authenticated;
+
 create or replace function private.next_task_key() returns text
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
-  v_n bigint;
+  v_key text;
 begin
-  perform pg_advisory_xact_lock(hashtext('public.tasks.key'));
-  select coalesce(max(substring(t.key from 4)::bigint), 1000) + 1 into v_n
-  from public.tasks t
-  where t.key ~ '^KG-[0-9]{1,15}$';
-  return 'KG-' || v_n::text;
+  loop
+    v_key := 'KG-' || nextval('private.task_key_seq')::text;
+    exit when not exists (select 1 from public.tasks t where t.key = v_key);
+  end loop;
+  return v_key;
 end $$;
 comment on function private.next_task_key() is
-  'P1-T14: the next task key, KG-<highest numeric KG key + 1> (from KG-1001), under a transaction advisory lock.';
+  'P1-T14: the next task key, KG-<n> from private.task_key_seq (from KG-1001), skipping keys that exist; no lock.';
 revoke all on function private.next_task_key() from public, anon, authenticated;
+
+-- A reason as stored: whitespace (spaces, tabs, newlines) trimmed at both ends; null when nothing is left.
+create or replace function private.clean_reason(p_text text) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select nullif(regexp_replace(coalesce(p_text, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'), '');
+$$;
+comment on function private.clean_reason(text) is
+  'P1-T14 round 2 (QA D4): a reason trimmed of whitespace at both ends, or null when empty.';
+revoke all on function private.clean_reason(text) from public, anon, authenticated;
 
 -- =====================================================================================================
 -- B. Was this person the task's assignee while it was worked on? (F4)
@@ -109,26 +154,45 @@ revoke all on function private.next_task_key() from public, anon, authenticated;
 -- The assignee at the time of each work-step status event is the to_value of the latest assignee event
 -- at or before it; before the first assignee event it is that event's from_value; with no assignee
 -- event at all it is the task's current assignee.
+-- Round 2 (security L-2, QA decision 3; the coordinator accepted that someone who only held the task
+-- before work started may review it):
+--   * a task with no work-step status event at all (seeded, imported, or filed past assigned by trusted
+--     code) has no history to tell who worked on it, so every earlier assignee (the from_value of an
+--     assignee event) counts as having worked on it;
+--   * a person who set or changed the evidence link (deliverable_url) counts as having worked on it,
+--     whoever held the task then (audit_log: the person's insert or update rows on the task that
+--     changed deliverable_url).
 create or replace function private.worked_on_task(p_task_id uuid, p_person uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce(p_person is not null and exists (
-    select 1
-    from public.task_events s
-    join public.tasks t on t.id = s.task_id
-    where s.task_id = p_task_id
-      and s.kind = 'status'
-      and s.to_value in ('acknowledged', 'in_progress', 'blocked', 'submitted')
-      and coalesce(
-            (select a.to_value from public.task_events a
-             where a.task_id = p_task_id and a.kind = 'assignee' and a.at <= s.at
-             order by a.at desc limit 1),
-            (select a.from_value from public.task_events a
-             where a.task_id = p_task_id and a.kind = 'assignee'
-             order by a.at asc limit 1),
-            t.assignee_id::text) = p_person::text), false);
+  select coalesce(p_person is not null and (
+    exists (
+      select 1
+      from public.task_events s
+      join public.tasks t on t.id = s.task_id
+      where s.task_id = p_task_id
+        and s.kind = 'status'
+        and s.to_value in ('acknowledged', 'in_progress', 'blocked', 'submitted')
+        and coalesce(
+              (select a.to_value from public.task_events a
+               where a.task_id = p_task_id and a.kind = 'assignee' and a.at <= s.at
+               order by a.at desc limit 1),
+              (select a.from_value from public.task_events a
+               where a.task_id = p_task_id and a.kind = 'assignee'
+               order by a.at asc limit 1),
+              t.assignee_id::text) = p_person::text)
+    or (not exists (select 1 from public.task_events s
+                    where s.task_id = p_task_id and s.kind = 'status'
+                      and s.to_value in ('acknowledged', 'in_progress', 'blocked', 'submitted'))
+        and exists (select 1 from public.task_events a
+                    where a.task_id = p_task_id and a.kind = 'assignee' and a.from_value = p_person::text))
+    or exists (
+      select 1 from public.audit_log l
+      where l.actor_id = p_person and l.table_name = 'tasks' and l.record_id = p_task_id
+        and l.action in ('insert', 'update')
+        and (l.after ->> 'deliverable_url') is distinct from (l.before ->> 'deliverable_url'))), false);
 $$;
 comment on function private.worked_on_task(uuid, uuid) is
-  'P1-T14 (F4): true when the person was the task''s assignee at a work-step status event (acknowledged, in_progress, blocked, submitted) in task_events.';
+  'P1-T14 (F4): true when the person was the task''s assignee at a work-step status event (acknowledged, in_progress, blocked, submitted) in task_events; or, on a task with no such event, an earlier assignee; or set or changed its deliverable_url (audit_log).';
 revoke all on function private.worked_on_task(uuid, uuid) from public, anon, authenticated;
 
 -- =====================================================================================================
@@ -142,21 +206,36 @@ declare
   -- by PostgREST or a test; a security definer call does not change it).
   v_signed_in boolean := coalesce(current_setting('role', true), '') = 'authenticated';
   v_me uuid := public.current_person_id();
-  v_note text := nullif(btrim(coalesce(current_setting('kiganto.task_note', true), '')), '');
+  v_note text := private.clean_reason(current_setting('kiganto.task_note', true));
   v_moved boolean;
 begin
+  -- F1 (round 2, QA D4): reasons are stored trimmed; whitespace alone is no reason.
+  if tg_op = 'INSERT' or new.blocked_reason is distinct from old.blocked_reason then
+    new.blocked_reason := private.clean_reason(new.blocked_reason);
+  end if;
+  if tg_op = 'INSERT' or new.cancelled_reason is distinct from old.cancelled_reason then
+    new.cancelled_reason := private.clean_reason(new.cancelled_reason);
+  end if;
 
   if tg_op = 'INSERT' then
-    if new.key is null or btrim(new.key) = '' then
+    -- F6 (round 2, QA decision 2; docs/04 §3 "Tasks and projects"): HR, Talent and Finance have no task
+    -- access and the Founder reads only, so none of them files a task, for themselves or anyone.
+    if v_signed_in and public.my_role() in ('founder', 'hr', 'talent', 'finance') then
+      raise exception using errcode = '42501',
+        message = 'tasks: the Founder, HR, Talent and Finance do not file tasks (docs/04 §3)';
+    end if;
+    -- F5: signed-in callers never choose the key (round 2, QA D1, security M-3).
+    if v_signed_in or new.key is null or btrim(new.key) = '' then
       new.key := private.next_task_key();
     end if;
-    -- F1 on insert: a task filed blocked or cancelled carries its reason too.
+    -- F1 on insert: a task filed blocked or cancelled carries its reason too. (P1-T04b's guard_tasks
+    -- files signed-in tasks only as draft or assigned; this covers definer code run by a person.)
     if v_signed_in and new.status = 'blocked'
-       and (nullif(btrim(coalesce(new.blocked_reason, '')), '') is null or new.blocked_needed_from is null) then
+       and (new.blocked_reason is null or new.blocked_needed_from is null) then
       raise exception using errcode = '23514',
         message = 'tasks: add a reason for blocking and the person who can unblock it (docs/02 F8)';
     end if;
-    if v_signed_in and new.status = 'cancelled' and nullif(btrim(coalesce(new.cancelled_reason, '')), '') is null then
+    if v_signed_in and new.status = 'cancelled' and new.cancelled_reason is null then
       raise exception using errcode = '23514',
         message = 'tasks: add a reason for cancelling (docs/02 F8)';
     end if;
@@ -168,13 +247,26 @@ begin
   -- RPCs, fixtures) is not held to the reasons, and a time it sets itself is kept; a time it leaves
   -- unchanged is still written on the move.
 
-  -- F1: required reasons on the move into the status.
-  if v_signed_in and v_moved and new.status = 'blocked'
-     and (nullif(btrim(coalesce(new.blocked_reason, '')), '') is null or new.blocked_needed_from is null) then
+  -- F7 (round 2, security L-3, QA decision 1): a review decision follows a submission.
+  if v_signed_in and v_moved and new.status in ('approved', 'changes_requested')
+     and old.status not in ('submitted', 'under_review') then
+    raise exception using errcode = '42501',
+      message = 'tasks: a task is approved or sent back for changes only after it is submitted (docs/02 F8)';
+  end if;
+
+  -- F1: required reasons, on the move into the status and (round 2, QA D6) while the task stays in it:
+  -- the reason and who can unblock it are not cleared from a blocked task, nor the reason from a
+  -- cancelled one.
+  if v_signed_in and new.status = 'blocked'
+     and (v_moved or new.blocked_reason is distinct from old.blocked_reason
+          or new.blocked_needed_from is distinct from old.blocked_needed_from)
+     and (new.blocked_reason is null or new.blocked_needed_from is null) then
     raise exception using errcode = '23514',
       message = 'tasks: add a reason for blocking and the person who can unblock it (docs/02 F8)';
   end if;
-  if v_signed_in and v_moved and new.status = 'cancelled' and nullif(btrim(coalesce(new.cancelled_reason, '')), '') is null then
+  if v_signed_in and new.status = 'cancelled'
+     and (v_moved or new.cancelled_reason is distinct from old.cancelled_reason)
+     and new.cancelled_reason is null then
     raise exception using errcode = '23514',
       message = 'tasks: add a reason for cancelling (docs/02 F8)';
   end if;
@@ -190,8 +282,10 @@ begin
       message = 'tasks: someone who worked on the task as its assignee does not decide its review (docs/02 F8)';
   end if;
 
-  -- F2: the work-step times are the database's. A value sent with the move that sets it is replaced
-  -- below (P1-T04b's column list lets the assignee send it); any other change is refused.
+  -- F2: the work-step times are the database's. P1-T04b's guard_tasks (which fires first for the Data
+  -- API) refuses a hand-typed value, with the move or without it, and stamps the move; here the same
+  -- times are written for every caller, and a signed-in caller that guard_tasks does not bind (definer
+  -- code) may not change them other than by the move either.
   if v_signed_in
      and ((new.acknowledged_at is distinct from old.acknowledged_at
            and not (v_moved and new.status = 'acknowledged' and old.acknowledged_at is null))
@@ -231,7 +325,7 @@ begin
   return new;
 end $$;
 comment on function private.work_tasks_flow() is
-  'P1-T14 BEFORE INSERT OR UPDATE on tasks, after guard_tasks: required reasons (blocked, cancelled, changes requested), acknowledged_at, started_at, submitted_at written on the move, approved_at and first_pass on approval, reviewed_at at the first decision, no review decision by someone who worked on the task as its assignee, task keys.';
+  'P1-T14 BEFORE INSERT OR UPDATE on tasks, after guard_tasks: required reasons (blocked, cancelled, changes requested; trimmed, not cleared while blocked or cancelled), decisions only after submission, no task filed by the Founder, HR, Talent or Finance, acknowledged_at, started_at, submitted_at written on the move, approved_at and first_pass on approval, reviewed_at at the first decision, no review decision by someone who worked on the task, task keys from the sequence.';
 revoke all on function private.work_tasks_flow() from public, anon, authenticated;
 
 create trigger work_tasks_flow before insert or update on public.tasks
@@ -244,7 +338,7 @@ create or replace function private.work_tasks_log() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   v_me uuid := public.current_person_id();
-  v_note text := nullif(btrim(coalesce(current_setting('kiganto.task_note', true), '')), '');
+  v_note text := private.clean_reason(current_setting('kiganto.task_note', true));
   v_score_text text := nullif(btrim(coalesce(current_setting('kiganto.task_score', true), '')), '');
   v_score int;
   v_reviewer uuid;
@@ -305,9 +399,14 @@ create trigger work_tasks_log after update on public.tasks
 -- =====================================================================================================
 -- E. Policies: history and task reviews come only from the triggers
 -- =====================================================================================================
+-- Round 2 (QA D3, security M-2): a hand-written event is a note or a comment link, compared exactly
+-- (so 'Status' or 'status ' is refused), carries no from_value or to_value (rules and the history read
+-- those only from the trigger's events), and is dated now (within 5 minutes; never backdated or ahead).
 alter policy task_events_insert on public.task_events
   with check (actor_id = (select public.current_person_id())
-              and kind <> all (array['status', 'assignee', 'due_at', 'priority', 'reviewer'])
+              and kind in ('note', 'comment_link')
+              and from_value is null and to_value is null
+              and at between now() - interval '5 minutes' and now() + interval '5 minutes'
               and (select public.can_edit_task(task_id)));
 
 alter policy reviews_insert on public.reviews
@@ -335,7 +434,8 @@ create or replace function public.task_move(p_task_id uuid, p_status public.task
   language plpgsql volatile security invoker set search_path = public, pg_temp as $$
 #variable_conflict use_column
 declare
-  v_note text := nullif(btrim(coalesce(p_note, '')), '');
+  -- The same trimming as private.clean_reason (QA D4: tabs and newlines are whitespace too).
+  v_note text := nullif(regexp_replace(coalesce(p_note, ''), '^[[:space:]]+|[[:space:]]+$', '', 'g'), '');
   v_rows int;
 begin
   if p_score is not null and p_score not between 1 and 5 then
@@ -377,8 +477,9 @@ grant execute on function public.task_move(uuid, public.task_status, text, uuid,
 --   FREQ=MONTHLY;BYMONTHDAY=n[,m...]    those days of the month, 1 to 31 (a day the month does not
 --                                       have is skipped), or -1 for the last day;
 --   INTERVAL=1 is accepted; any other INTERVAL, COUNT, UNTIL or BYSETPOS makes the rule unsupported.
--- Window: occurrences on p_today .. p_today + 7 (IST dates). For each occurrence D and each item
--- {title, effort, offset_days, reviewer_role}:
+-- Window: occurrences on p_today .. p_today + 7 (IST dates). For each occurrence D (the period) and
+-- each item {title, effort, offset_days, reviewer_role}, the first 50 items of a template only (round 2,
+-- security L-1: a template with more is cut to 50 and counted in the notice):
 --   due day   work.add_working_days(D, offset_days, assignee) (G-09: the SQL helpers, holidays and the
 --             person's working days), moved to the assignee's next working day when it is not one;
 --             due_at = work.working_day_end(due day);
@@ -387,9 +488,15 @@ grant execute on function public.task_move(uuid, public.task_status, text, uuid,
 --             reviewer: none (reviewer_role is kept in the template for the Team Lead's choice when
 --             handing on; the lead cannot review their own task, can_be_task_reviewer);
 --   row       status assigned, priority normal, effort from the item (default s), source recurring,
---             source_ref and template_id the template, brand none, unit the department's;
---   once      skipped when a task of the template with the same title is already due that IST day,
---             so a second run, or a run on the next day, files nothing twice.
+--             source_ref and template_id the template, brand none, unit the department's, key from
+--             the sequence (private.next_task_key, no lock held);
+--   once      (round 2, QA D5) the task's id is derived from the template, the period D and the item's
+--             position: md5('tasks.create_recurring:' || template || ':' || D || ':' || n)::uuid. A task
+--             already filed for that template, period and item is never filed again, whatever its
+--             title or due date became since; a second run, or a run on the next day, files nothing
+--             twice, and two runs at once meet on the primary key.
+--   errors    (round 2, security L-1) each template runs in its own exception block: a template that
+--             fails is undone alone and counted in the notice; the others are filed.
 -- Runs as its owner (pg_cron); nobody signed in may call it. Returns the number of tasks filed.
 create schema if not exists tasks;
 revoke all on schema tasks from public;
@@ -409,9 +516,14 @@ declare
   v_unit uuid;
   d date;
   v_due date;
+  v_id uuid;
+  v_rows int;
   v_effort public.effort;
   v_filed int := 0;
+  v_template_filed int;
   v_skipped int := 0;
+  v_cut int := 0;
+  v_failed int := 0;
   kv text;
   k text;
   v text;
@@ -424,77 +536,147 @@ begin
       and jsonb_typeof(t.items) = 'array'
     order by t.id
   loop
-    v_freq := null; v_byday := null; v_bymonthday := null; v_ok := true;
-    v_parts := string_to_array(regexp_replace(r.rule, '^RRULE:', ''), ';');
-    foreach kv in array v_parts loop
-      continue when btrim(kv) = '';
-      k := split_part(kv, '=', 1);
-      v := split_part(kv, '=', 2);
-      if k = 'FREQ' and v in ('DAILY', 'WEEKLY', 'MONTHLY') then
-        v_freq := v;
-      elsif k = 'INTERVAL' and v = '1' then
-        null;
-      elsif k = 'BYDAY' and v ~ '^(MO|TU|WE|TH|FR|SA|SU)(,(MO|TU|WE|TH|FR|SA|SU))*$' then
-        select array_agg(array_position(array['MO','TU','WE','TH','FR','SA','SU'], x))
-          into v_byday from unnest(string_to_array(v, ',')) x;
-      elsif k = 'BYMONTHDAY' and v ~ '^(-1|[1-9]|[12][0-9]|3[01])(,(-1|[1-9]|[12][0-9]|3[01]))*$' then
-        select array_agg(x::int) into v_bymonthday from unnest(string_to_array(v, ',')) x;
-      else
-        v_ok := false;
-      end if;
-    end loop;
-    if not v_ok or v_freq is null
-       or (v_freq = 'WEEKLY' and v_byday is null)
-       or (v_freq = 'MONTHLY' and v_bymonthday is null)
-       or (v_freq = 'DAILY' and (v_byday is not null or v_bymonthday is not null)) then
-      v_skipped := v_skipped + 1;
-      continue;
-    end if;
-
-    select dp.lead_person_id, dp.unit_id into v_lead, v_unit
-    from public.departments dp where dp.id = r.department_id;
-    if v_lead is null or not auth_hooks.person_has_access(v_lead) then
-      v_skipped := v_skipped + 1;
-      continue;
-    end if;
-
-    for d in select g::date from generate_series(v_today, v_today + 7, interval '1 day') g loop
-      continue when v_freq = 'DAILY' and not work.is_working_day(d, v_lead);
-      continue when v_freq = 'WEEKLY' and not (extract(isodow from d)::int = any (v_byday));
-      continue when v_freq = 'MONTHLY'
-        and not (extract(day from d)::int = any (v_bymonthday)
-                 or (-1 = any (v_bymonthday) and (d + 1) = date_trunc('month', d + 1)::date));
-      for it in
-        select e.value as item, e.ordinality as n
-        from jsonb_array_elements(r.items) with ordinality e
-        where jsonb_typeof(e.value) = 'object'
-          and nullif(btrim(coalesce(e.value ->> 'title', '')), '') is not null
-      loop
-        v_due := work.add_working_days(d, greatest(coalesce(
-                   case when (it.item ->> 'offset_days') ~ '^[0-9]{1,3}$' then (it.item ->> 'offset_days')::int end,
-                   0), 0), v_lead);
-        if not work.is_working_day(v_due, v_lead) then
-          v_due := work.add_working_days(v_due, 1, v_lead);
+    v_template_filed := 0;
+    begin
+      v_freq := null; v_byday := null; v_bymonthday := null; v_ok := true;
+      v_parts := string_to_array(regexp_replace(r.rule, '^RRULE:', ''), ';');
+      foreach kv in array v_parts loop
+        continue when btrim(kv) = '';
+        k := split_part(kv, '=', 1);
+        v := split_part(kv, '=', 2);
+        if k = 'FREQ' and v in ('DAILY', 'WEEKLY', 'MONTHLY') then
+          v_freq := v;
+        elsif k = 'INTERVAL' and v = '1' then
+          null;
+        elsif k = 'BYDAY' and v ~ '^(MO|TU|WE|TH|FR|SA|SU)(,(MO|TU|WE|TH|FR|SA|SU))*$' then
+          select array_agg(array_position(array['MO','TU','WE','TH','FR','SA','SU'], x))
+            into v_byday from unnest(string_to_array(v, ',')) x;
+        elsif k = 'BYMONTHDAY' and v ~ '^(-1|[1-9]|[12][0-9]|3[01])(,(-1|[1-9]|[12][0-9]|3[01]))*$' then
+          select array_agg(x::int) into v_bymonthday from unnest(string_to_array(v, ',')) x;
+        else
+          v_ok := false;
         end if;
-        continue when exists (
-          select 1 from public.tasks t
-          where t.template_id = r.id and t.title = btrim(it.item ->> 'title')
-            and (t.due_at at time zone work.time_zone())::date = v_due);
-        v_effort := case when (it.item ->> 'effort') in ('xs', 's', 'm', 'l', 'xl')
-                         then (it.item ->> 'effort')::public.effort else 's' end;
-        insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, priority,
-                                  effort, status, due_at, source, source_ref, template_id)
-        values (null, btrim(it.item ->> 'title'), r.department_id, v_unit, v_lead, v_lead, 'normal',
-                v_effort, 'assigned', work.working_day_end(v_due), 'recurring', r.id, r.id);
-        v_filed := v_filed + 1;
       end loop;
-    end loop;
+      if not v_ok or v_freq is null
+         or (v_freq = 'WEEKLY' and v_byday is null)
+         or (v_freq = 'MONTHLY' and v_bymonthday is null)
+         or (v_freq = 'DAILY' and (v_byday is not null or v_bymonthday is not null)) then
+        v_skipped := v_skipped + 1;
+        continue;
+      end if;
+
+      select dp.lead_person_id, dp.unit_id into v_lead, v_unit
+      from public.departments dp where dp.id = r.department_id;
+      if v_lead is null or not auth_hooks.person_has_access(v_lead) then
+        v_skipped := v_skipped + 1;
+        continue;
+      end if;
+      if jsonb_array_length(r.items) > 50 then
+        v_cut := v_cut + 1;
+      end if;
+
+      for d in select g::date from generate_series(v_today, v_today + 7, interval '1 day') g loop
+        continue when v_freq = 'DAILY' and not work.is_working_day(d, v_lead);
+        continue when v_freq = 'WEEKLY' and not (extract(isodow from d)::int = any (v_byday));
+        continue when v_freq = 'MONTHLY'
+          and not (extract(day from d)::int = any (v_bymonthday)
+                   or (-1 = any (v_bymonthday) and (d + 1) = date_trunc('month', d + 1)::date));
+        for it in
+          select e.value as item, e.ordinality as n
+          from jsonb_array_elements(r.items) with ordinality e
+          where e.ordinality <= 50
+            and jsonb_typeof(e.value) = 'object'
+            and nullif(btrim(coalesce(e.value ->> 'title', '')), '') is not null
+        loop
+          v_id := md5('tasks.create_recurring:' || r.id::text || ':' || d::text || ':' || it.n::text)::uuid;
+          continue when exists (select 1 from public.tasks t where t.id = v_id);
+          v_due := work.add_working_days(d, greatest(coalesce(
+                     case when (it.item ->> 'offset_days') ~ '^[0-9]{1,3}$' then (it.item ->> 'offset_days')::int end,
+                     0), 0), v_lead);
+          if not work.is_working_day(v_due, v_lead) then
+            v_due := work.add_working_days(v_due, 1, v_lead);
+          end if;
+          v_effort := case when (it.item ->> 'effort') in ('xs', 's', 'm', 'l', 'xl')
+                           then (it.item ->> 'effort')::public.effort else 's' end;
+          insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, priority,
+                                    effort, status, due_at, source, source_ref, template_id)
+          values (v_id, null, btrim(it.item ->> 'title'), r.department_id, v_unit, v_lead, v_lead, 'normal',
+                  v_effort, 'assigned', work.working_day_end(v_due), 'recurring', r.id, r.id)
+          on conflict (id) do nothing;
+          get diagnostics v_rows = row_count;
+          v_template_filed := v_template_filed + v_rows;
+        end loop;
+      end loop;
+      v_filed := v_filed + v_template_filed;
+    exception when others then
+      v_failed := v_failed + 1;
+      raise notice 'tasks.create_recurring: template % failed (%), nothing filed for it', r.id, sqlstate;
+    end;
   end loop;
   if v_skipped > 0 then
     raise notice 'tasks.create_recurring: % template(s) skipped (unsupported RRULE or no Team Lead)', v_skipped;
   end if;
+  if v_cut > 0 then
+    raise notice 'tasks.create_recurring: % template(s) have more than 50 items; only the first 50 were filed', v_cut;
+  end if;
+  if v_failed > 0 then
+    raise notice 'tasks.create_recurring: % template(s) failed and were skipped', v_failed;
+  end if;
   return v_filed;
 end $$;
 comment on function tasks.create_recurring(date) is
-  'P1-T14: the daily recurring-work job (00:15 IST, pg_cron entry P1-T12''s): files each active template''s tasks for occurrences in the next 7 days (RRULE DAILY, WEEKLY;BYDAY, MONTHLY;BYMONTHDAY), due by working days (work.*), to the department''s Team Lead, once per item and due day.';
+  'P1-T14: the daily recurring-work job (00:15 IST, pg_cron entry P1-T12''s): files each active template''s tasks for occurrences in the next 7 days (RRULE DAILY, WEEKLY;BYDAY, MONTHLY;BYMONTHDAY), due by working days (work.*), to the department''s Team Lead, once per template, period and item (the task id), at most 50 items per template, each template in its own exception block.';
 revoke all on function tasks.create_recurring(date) from public, anon, authenticated;
+
+-- =====================================================================================================
+-- H. Round 2: the evidence link is a web address (security L-4, QA O9)
+-- =====================================================================================================
+-- spec/spec.py tasks.deliverable_url: "Evidence link (http or https address only)". The comment is the
+-- spec's generated text (spec/schema.sql). Every caller, trusted code included.
+alter table public.tasks add constraint tasks_deliverable_url_http
+  check (deliverable_url is null or deliverable_url ~* '^https?://');
+comment on column public.tasks.deliverable_url is 'Evidence link (http or https address only) [filled by: emp]';
+
+-- =====================================================================================================
+-- I. Round 2: projects.value for the Team Lead and above and Finance (coordinator decision)
+-- =====================================================================================================
+-- The docs/04 §6 pattern (02_rls_helpers, 04_views): no table-level SELECT on projects for
+-- authenticated, a column grant of every column but value, and a security_invoker view whose value
+-- comes from a definer accessor. Who reads value: the Founder, the Business Head, the Digital Marketing
+-- Head, the Operations Head, the Head of Sales (who files it, spec @tl/sales_head), Team Leads and
+-- Finance, on a project they can see (projects_select, can_see_project). The Account Manager, the
+-- Employee and everyone else read the project without its value. INSERT and UPDATE stay table-level
+-- (rows are decided by projects_insert and projects_update); a write that returns rows returns only
+-- granted columns. A column added to projects later stays hidden until a migration grants it, and
+-- rls/01_grants pins the list.
+revoke select on public.projects from authenticated;
+grant select (id, code, brand_id, unit_id, department_id, name, kind, owner_id, status, health, health_reason,
+              start_on, target_end_on, next_milestone_id, approver_id, waiting_since, docs_complete,
+              description, created_at, created_by, updated_at, updated_by)
+  on public.projects to authenticated;
+
+create or replace function private.projects_hidden(p_id uuid)
+  returns table (value bigint)
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select p.value
+  from public.projects p
+  where p.id = p_id
+    and public.can_see_project(p.id)                              -- row: projects_select
+    and public.my_role() in ('founder', 'business_head', 'digital_marketing_head', 'operations_head',
+                             'sales_head', 'team_lead', 'finance');  -- column: value
+$$;
+comment on function private.projects_hidden(uuid) is
+  'P1-T14 round 2: projects.value for the Founder, Business Head, DMH, Operations Head, Head of Sales, Team Leads and Finance, on a project they can see.';
+revoke all on function private.projects_hidden(uuid) from public, anon;
+grant execute on function private.projects_hidden(uuid) to authenticated, service_role;
+
+create view public.projects_public with (security_invoker = true) as
+select p.id, p.code, p.brand_id, p.unit_id, p.department_id, p.name, p.kind, p.owner_id, p.status, p.health,
+       p.health_reason, p.start_on, p.target_end_on, p.next_milestone_id, h.value, p.approver_id,
+       p.waiting_since, p.docs_complete, p.description, p.created_at, p.created_by, p.updated_at, p.updated_by
+from public.projects p
+left join lateral private.projects_hidden(p.id) h on true;
+comment on view public.projects_public is
+  'projects with value for the Team Lead and above (DMH, Operations Head, Head of Sales, Business Head, Founder) and Finance. P1-T14 round 2.';
+revoke all on public.projects_public from public, anon, authenticated;
+grant select on public.projects_public to authenticated;

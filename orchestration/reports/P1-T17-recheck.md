@@ -249,3 +249,42 @@ Afterwards, the source in `pg_proc` was unchanged, and the control run gave `fil
 - `git status --short` before this report: clean.
 
 FAIL
+
+## N-1 re-check
+
+This checks head **37cbe1f**: the coordinator's fix 60a0b25, plus the merge of p1-foundation, which now contains P1-T11.
+
+**The fix (60a0b25).**
+- `access.end_grants_of_portal_admin()` now also runs the statement proposed in §2: `ends_on` and `starts_on` become `least(…, today - 1)`, for every delegation from or to that person whose `ends_on >= today`.
+- It is the same SQL I tried on kdb before (`fix.run.sql`), through `set_person_role` as the Business Head. With that SQL the cover ended and the Portal Admin's extra reach went (tasks 18 → 15).
+- Through the API path, the trigger's update passes `guard_delegation_write`:
+  - the caller is the Founder or the Business Head (`is_top`);
+  - the change is end-only, branch 2 (`ends_on < today`, `starts_on = least(old.starts_on, ends_on)`).
+- A future cover also ends: its `starts_on` is pulled back to yesterday, so `ends_on >= starts_on` holds.
+- The new assertion in `access/01_requests` (plan 91) checks both a running cover *to* the new Portal Admin and a future cover *from* them. The cover to them carries `{approvals}`, which is the case that matters.
+
+**N-1 is closed.**
+
+**The P1-T11 merge does not disturb P1-T17.**
+- No P1-T17 file changed in the merge apart from the fix: none of `web/src/lib`, `components/access`, `/access-requests`, `/settings/delegation`, `/no-access` or the f17 e2e spec (`git diff 1626d97 37cbe1f --stat`).
+- **Migrations.**
+  - `11b_realtime_person` (20261223170200) adds realtime hint triggers on `notifications`, `thread_messages` and `threads`, plus `can_join_person_topic`. It redefines nothing that P1-T17 defines (`threads.notify`, guards, policies), and P1-T17's later migration does not override it.
+  - `11c_push_endpoint` (20261224003000) only alters `push_subscriptions`.
+- **Test edits from P1-T11.** In `rls/22_collab`, `triggers/audit` and `qa_p1t05_probes`, only the push endpoint URLs changed. The P1-T17 pins #41 and #46 in `22_collab` are untouched.
+- **The Inbox and bell (P1-T11 `kinds.ts`).** They list `access_requested` and `access_decided`, and Go to follows `link_path`/`link_query`, so `/access-requests?request=<id>` reaches the L-b outline.
+- **Info, not blocking.** P1-T11's notification model does not select `on_behalf_of`, so the bell shows no "for X, whom you cover" chip. The delegate copy's own title already says whom it is for, and `/access-requests` shows the chip.
+
+**CI run 51452270478 on 37cbe1f: success.**
+- `supabase test db`: `Files=78, Tests=6117`, `Result: PASS`.
+- e2e: `83 passed (3.8m)`, including `f17-access.spec.ts:305` (request, approval, expiry) and `:470` (cover).
+- Web: `Test Files 59 passed (59)`.
+- Edge functions: all ok.
+- The coordinator's kdb `all` on a fresh `up` gave `files=76 tests=6054 failed_files=1` (only `session_check` #10).
+
+I ran no local `all`. The delta is one statement I had already run on kdb, and CI is green.
+
+**Decisions recorded.**
+- N-2 is accepted as Low, with TODO(F17-name), and goes to P5-T02.
+- The reach helpers ignoring the Portal Admin's grants, delegations and home department (the D-1 residual and N-3) go to P1-T07 round 2 or a P1-T03 follow-up.
+
+PASS

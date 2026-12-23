@@ -20,7 +20,7 @@
 -- empty, so the content parity (#47 to #50) covers all 53 record types and 'person'. The six round 2
 -- rules QA found untested (D-8) are in 26_security_r3.
 begin;
-select plan(114);
+select plan(115);
 
 -- ---- sign-in (same harness as P1-T03 10_org .. 14_billing) ---------------------------------------------
 -- Each seeded person is linked to a fictional auth user id equal to their person id, inside this
@@ -139,10 +139,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
---     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
---     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
---   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
+--     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
+--     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
+--   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -911,9 +911,15 @@ select is(pg_temp.matrix($q$ update public.alert_rules set params = params where
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'D-6: task_overdue (a business rule): the Founder and the Business Head only');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000014', $q$ update public.alert_rules set enabled = false $q$),
   '3', 'D-6: the Portal Admin reaches exactly the three integration rules');
+-- P1-T13 (P1-T04 security R2-L4): params keep exactly the keys a rule defines. integration_stale
+-- defines none (spec/alert_rules.json), so the threshold change is shown on work_sheet_sync_failed
+-- (runs), and the old value, an invented key, is refused.
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000014',
+    $q$ update public.alert_rules set params = '{"runs": 5}'::jsonb where code = 'work_sheet_sync_failed' $q$),
+  '1', 'D-6: the Portal Admin changes the threshold of an integration rule (work_sheet_sync_failed runs)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000014',
     $q$ update public.alert_rules set params = '{"hours": 6}'::jsonb where code = 'integration_stale' $q$),
-  '1', 'D-6: the Portal Admin changes the threshold of integration_stale');
+  '22023', 'D-6 / R2-L4: but not a key the rule does not define (integration_stale has no thresholds)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000014',
     $q$ update public.alert_rules set severity = case when severity = 'low' then 'high'::public.severity else 'low'::public.severity end
         where code = 'integration_stale' $q$),

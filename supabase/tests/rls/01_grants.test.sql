@@ -24,10 +24,8 @@ select is_empty(
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace, 'work'::regnamespace, 'audit'::regnamespace)
-       and not exists (select 1 from pg_depend d
-                       where d.classid = 'pg_proc'::regclass and d.objid = p.oid and d.deptype = 'e')
        and has_function_privilege('anon', p.oid, 'EXECUTE') $$,
-  'anon: cannot execute any function in public, private, work or audit (helpers included)');
+  'anon: cannot execute any function in public, private, work or audit (helpers included; no extension member is skipped: P1-T04b, P1-T05b security L1, and 27_column_guards pins that no extension lives in public)');
 select is(has_schema_privilege('anon', 'private', 'USAGE'), false, 'anon: no usage on schema private');
 
 -- ---- authenticated: no DELETE, TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ------------------------------

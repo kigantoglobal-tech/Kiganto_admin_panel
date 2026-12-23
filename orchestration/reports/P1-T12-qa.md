@@ -460,3 +460,168 @@ The baseline of 2 is `kinds.test.ts` reading `spec/` relative to the copy: a har
   - nothing committed or pushed.
 
 FAIL
+
+## Round 3
+
+This round was a combined QA and security re-check (speed rule 2). Head db7d862 is the merge of p1-foundation into 65f9db9. I reviewed `git diff a180f5f 65f9db9` and the build report's "## Round 3".
+
+The merge adds no migration and touches no file in this task. 14_cron is not on p1-foundation, so editing it in place is allowed.
+
+My new probe file is `supabase/tests/delivery/qa_p1t12_r3_probes.test.sql`: 67 assertions, uncommitted, in the QA path.
+
+**Where the results come from:**
+- every database result: my private kdb, `kdb-t12qa3`;
+- function results: the Node Deno shim (CI runs real Deno);
+- nothing from the shared stack, and no local e2e (speed rule 1).
+
+### Gates
+
+| Check | Result |
+|---|---|
+| `kdb.sh all` on a fresh `up` (33 migrations), timeout 2700 s | `kdb summary: files=58 tests=5052 failed_files=1` (17:58:46Z-18:19:38Z); the one failure is `auth/session_check` #10 only, the known stand-in gap (40/41) |
+| My probes `qa_p1t12_r3_probes` | 67/67 |
+| Builder `05_round3`, my `qa_p1t12_r2_probes` and `qa_p1t12_probes`, `04_caps_and_providers` | 59/59, 46/46, 71/71, 39/39 (inside the `all` run) |
+| Functions (shim): `_shared`, `dispatch`, `digest` | 27/27, 13/13, 6/6 |
+| Web `pnpm typecheck`, `pnpm lint`, `prettier --check .` | exit 0, no findings, "All matched files use Prettier code style!" |
+| Web `pnpm test` (db7d862) | Test Files 49 passed (49), Tests 756 passed (756) |
+| `python spec/spec.py` | ok (113 tables, 1575 columns, 74 enums ...), no git diff |
+
+### D4: null-safe report and claim paths. Fixed.
+
+What my probes cover:
+- **Claim:**
+  - `p_live = {null, push}` makes only push live, and the email goes provider_off.
+  - `p_live = null`, or `{PUSH, Email, ' push'}`, makes nothing live.
+- **Report, non-strict:** an entry with channel `'Push'`, `'email '` or no channel is not applied (0 rows). This includes the case where the attempt matches a WhatsApp claim, which is the builder's null-channel hole.
+- **Report, strict:**
+  - a provider sent as a JSON array (`["web_push"]`), or `gmail ` with a trailing space, is provider_off;
+  - push's provider on a WhatsApp claim is provider_off;
+  - none of them is stamped.
+- **`ok: null`** is treated as not a success, and nothing is stamped.
+- **The digest:** `delivery.digest_claim` coalesces `p_email_live` to false, and the public wrapper does the same.
+- **Mutant M4** (`v_live := (c = any (p_live)) is not false`, so a null counts as live) is killed only by my probes, 3 failures. 05_round3, 04 and r2 all stay green. The builder's file has no null in `p_live`.
+
+### D5: the held_back_digest_id marker. Fixed.
+
+| Case | Result |
+|---|---|
+| Mon-Fri person, Thursday 11 Mar 16:00 cap, **Friday 12 a holiday**, then the weekend | no digest on Friday or Saturday |
+| Monday 15, **email off** (`digest_claim(..., false)`) | nothing claimed, nothing marked, still `1/1` held back afterwards |
+| Tuesday 16, email on | listed `1/1`, marked with `digest:2027-03-16/sent`; Wednesday not listed |
+| Friday 5 Mar cap, Monday 8 digest **fails once (retryable)**, the retry at 09:02 is sent | listed both times; marked with Monday's sent digest; Tuesday not listed |
+| Digest claimed and **never reported** | listed again the next day |
+| Capped item **20 days old**, never in a sent digest | listed (no age window) |
+| Builder's file: Friday to Monday, Monday holiday to Tuesday (failed) to Wednesday, 13 → 10 + 3 | pass |
+
+**Can a user write `held_back_digest_id`? No.**
+- Authenticated users have UPDATE only on `read_at`, `seen_at`, `done_at` and `snoozed_until`, checked through `information_schema.column_privileges`.
+- `update ... set held_back_digest_id` is refused with 42501.
+- Writing `actor_id`, `priority` or any `*_state` / `*_detail` column is also refused with 42501.
+- `delivery.mark_held_back` and `delivery.held_back` are owner only.
+
+**Mutant M3** (a failed or provider_off digest counts as listed: `d.email_state is not null`) is killed: 05_round3 2, mine 2.
+
+### M-2: caps per (recipient, actor), the ceiling and the system critical exemption. Fixed.
+
+The round 2 starvation probes, repeated with my own fixtures (Wednesday 3 Mar):
+
+| Probe | Result |
+|---|---|
+| S1: 12 sends 5 critical escalations to 01, then a 6th | 5 go out on push and email; the 6th is rate_limited |
+| S2: a system `alert_raised` critical (no actor) 10 minutes later | goes out on push and email (round 2: rate_limited on both) |
+| S2: a second system critical in the same group 2 minutes later | also goes (system criticals skip the group rule, by design) |
+| Another user's (11) escalation to 01 | goes |
+| S2b: 12 sends 25 to 02, then 11 sends 1 | 25 push and 20 email for 12; 11's push and email both go (round 2: email rate_limited) |
+| S3: 15 sends 6 critical to each of 11 people | 55 push and 55 email sent, 11 rate_limited (5 per recipient and actor) |
+| Email ceiling: 07 and 08 send 20 each to 09, then 10 sends 1 | 40 and 40 go; 10's email is rate_limited, its push goes |
+| Push ceiling: 60 pushes to 10, then a user critical and a system critical | the system critical push goes; the user's critical push is rate_limited (the ceiling counts it); both emails go |
+| Numbers | 30/20/5 per pair, 5 critical, ceiling 60/40/10, actor 120/60/10 an hour, 600/300/30 a day (builder's assertion, confirmed in the source) |
+
+**Can a user forge a "system" item (no actor)? No.** All of these were refused as an authenticated user (01):
+- inserting a notification, for someone else or for themself: 42501, from the RLS insert policy `with check (false)`;
+- `threads.notify(..., p_actor => null, ...)`: 42501;
+- clearing `actor_id`, or raising `priority`, on their own row: 42501.
+
+All insert paths:
+- `pg_proc` has exactly two functions that insert into `public.notifications`: `threads.notify` and `delivery.digest_claim`. A grep of the migrations finds the same two.
+- `threads.notify` is owner only.
+- Its callers pass the actor as either `new.author_id` (the message triggers, which return early unless `current_person_id()` is the author) or `current_person_id()` (thread updates).
+- A null actor therefore arises only from system paths: `auto_resolve`, the future alert engine, or a service-role change. No user request can produce it.
+- `remark_escalation` is the only critical kind with a user-caused path, and it always carries the user.
+
+The mutants:
+- **M1** (`if v_critical then return` exempts all criticals) is killed: 04 3, 05_round3 2, r2 1, mine 4.
+- **M2** (`recent_to` drops its actor filter, so the caps are per recipient again) is killed: 05_round3 8, mine 6.
+
+### L-6: daily actor caps. Fixed.
+
+| Case | Result |
+|---|---|
+| Push, boundary | actor 13 with 599 pushes 2 to 22 hours ago: the 600th is sent, the 601st is `actor_limited` |
+| WhatsApp, boundary | actor 14 with 29 WhatsApp sends: the 30th is claimed, the 31st is `actor_limited` |
+| Builder's file | 600 push and 300 email, then actor_limited, then free again once the oldest leave the 24 hours: pass |
+
+### L-7: provider off. Fixed.
+
+**Critical email with email off:**
+- It is `provider_wait` at 14:00, and still waiting at 14:29:59.
+- At 14:30 it is not looked at yet: the 14:29:59 run set `next_at` one minute later. So the real wait is 30 to 31 minutes, a one-minute granularity and not a defect.
+- At 14:31 it becomes `provider_off` and is never sent.
+
+**Other cases:**
+- An opted-in critical WhatsApp also waits, and a provider set at 15:20, inside the 30 minutes, gets it claimed.
+- A normal push with push off becomes provider_off at once.
+
+**`sync_runs`, one row per (channel, job) per hour:**
+- The day's rows are exactly: `dispatch:resend 14:00-14:31`, `dispatch:web_push 16:00-16:00` and `dispatch:whatsapp 15:00-15:00`.
+- The runs at 14:29:59, 14:30 and 14:31 updated the 14:00 row and did not add new ones.
+- No note contains an id, a title or an address.
+- The builder's file covers the hourly roll-up, the new row after an hour, and the digest's own row (`job = digest`).
+
+**`digest_claim(p_email_live)`:**
+- `has_function_privilege` gives: anon false, authenticated false, service_role true.
+- As an authenticated user, `public.digest_claim(10, false)`, `delivery.digest_claim`, `delivery.claim` and `delivery.note_provider_off` are each refused with 42501.
+- Only the service role, which already holds every write, can pass `false`. See security, below.
+
+### The builder's change to `qa_p1t12_r2_probes`
+
+It is fixtures only, and the intent is kept:
+- the recipient-cap items for 05, 06 and 10 now come from actor 04;
+- the expected values are unchanged;
+- under the decided M-2 rule, actorless items are capped only by the ceiling, so without an actor those assertions would test the ceiling instead of the pair cap.
+
+I checked that actor 04's own hourly and daily totals in that file stay under 120/60 and 600/300, so no assertion passes for the wrong reason. The ceiling and actorless cases that the old fixtures used to cover now sit in 05_round3 and in my file.
+
+### Web test count (41 vs 42)
+
+It is not a real problem:
+- At 65f9db9, `git ls-tree` has 42 test files (the same 42 as round 2).
+- A copy of that tree's `web/`, with this worktree's `node_modules`, collected all 42 files. Four failed only because my copy had no `spec/`, `docs/` or `supabase/` beside it.
+- So vitest at 65f9db9 does not skip a file, and the builder's "41 (41)" cannot be reproduced from the tree. It came from that run's environment; I could not trace it further.
+- On db7d862 I ran 49/49 files and 756 tests, and CI ran all 49 green.
+
+### Mutants: 4 (speed rule 3), all killed
+
+| # | Change | Killed by (failures) |
+|---|---|---|
+| M1 | `plan`: `if v_critical then return` (every critical exempt, not only system ones) | 04 (3), 05_round3 (2), r2 (1), r3 (4) |
+| M2 | `recent_to`: actor filter replaced by `true` (caps per recipient again) | 05_round3 (8), r3 (6) |
+| M3 | `held_back`: `d.email_sent_at <= p_now` becomes `d.email_state is not null` (a failed digest counts as listed) | 05_round3 (2), r3 (2) |
+| M4 | `claim`: `v_live := (c = any (p_live)) is not false` (null counts as live) | r3 (3) only |
+
+Each mutant was put inside the test file's own transaction, so it was rolled back.
+
+### Defects
+
+None.
+
+### Notes (not defects)
+
+- **The ceiling also counts criticals that come from users.** Two users who together fill a recipient's hourly push ceiling (30 + 30) can delay a third user's escalation push. That escalation's email still goes while the email ceiling has room. See security L-8.
+- **Authenticated users have a table-level INSERT grant on notifications.** It dates from before this task, and the RLS policy `with check (false)` refuses every insert. Revoking it would be cleaner (security Info).
+- **Cleanup:**
+  - `kdb-t12qa3` brought down;
+  - the scratch copy and mutant files deleted; the node_modules junction removed with `rmdir`, not followed;
+  - nothing committed or pushed.
+
+PASS

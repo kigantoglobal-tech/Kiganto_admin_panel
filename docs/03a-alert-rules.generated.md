@@ -68,6 +68,7 @@ In-app (bell, inbox, toast) is always on. `if_unread` sends email only if the it
 | `remark_overdue` | high | yes | now | no | no | A remark is past its reply-by time |
 | `alert_raised` | by_severity | yes | by_severity | critical only, opt-in | no | A rule raised an alert you own |
 | `alert_escalated` | high | yes | now | critical only, opt-in | no | An alert was escalated to you |
+| `alert_auto_resolved` | normal | yes | if_unread | no | yes | A high or critical alert you own cleared itself |
 | `task_assigned` | normal | yes | if_unread | no | yes | A task was assigned to you |
 | `task_due_soon` | normal | yes | none | no | yes | A task is due in 24 hours |
 | `task_submitted` | normal | yes | if_unread | no | yes | Work is waiting for your review |

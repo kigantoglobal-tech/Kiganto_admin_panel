@@ -304,3 +304,103 @@ Yes, keep it Low and accept it.
 No High findings.
 
 PASS
+
+## Round 3
+
+This round was a combined QA and security re-check. The QA side is in P1-T12-qa.md "## Round 3".
+
+**Scope:**
+- `git diff a180f5f 65f9db9`: 14_cron's plan, claim, report, held_back, mark_held_back, note_provider_off and digest_claim; the new column `held_back_digest_id`; the dispatch and digest handlers.
+- Head db7d862, which is that commit merged with p1-foundation. The merge touches nothing in this task.
+
+I changed no code. I appended this section only.
+
+**Environment:**
+- every database result is from my private kdb (`kdb-t12qa3`), probe file `delivery/qa_p1t12_r3_probes.test.sql`, 67/67;
+- `kdb.sh all` on a fresh up: `kdb summary: files=58 tests=5052 failed_files=1` (17:58:46Z-18:19:38Z); the one failure is `auth/session_check` #10 only, the known stand-in gap (40/41).
+
+### Previous findings
+
+| ID | Status | Evidence |
+|---|---|---|
+| M-2: one user starves another's critical alerts | **Fixed** | See below |
+| L-6: no daily actor cap | **Fixed** | `actor_daily_cap` 600/300/30 over a rolling 24 h. Boundary probes: push 600th sent, 601st actor_limited; WhatsApp 30th claimed, 31st actor_limited. 300 emails a day per actor is 15% of a ~2,000/day Workspace mailbox |
+| L-7: a configuration gap is silent | **Fixed** | See below |
+| L-1: pg_net queue | Unchanged, accepted, routed to P1-T07 | - |
+
+**M-2 in detail:**
+- The recipient cap and the critical allowance are counted per (recipient, actor).
+- Every recipient also has a ceiling over everything (60/40/10).
+- Items with no actor that are critical return `send` before every cap.
+- Re-running the round 2 probes:
+  - S1/S2: 5 escalations from one user, then a system `alert_raised`. It is now sent on push and email; in round 2 it was rate_limited on both.
+  - S2b: another user's email gets through.
+  - S3: 5 per (recipient, actor).
+- Mutants M1 (every critical exempt) and M2 (no actor filter) are both killed.
+
+**L-7 in detail:**
+- One `sync_runs` row (status failed) per (channel, job) per hour; later runs in the hour update it.
+- A WARNING goes to the database log on the first row of the hour.
+- The handlers log a warning when push or email is off.
+- Critical items wait 30 minutes (in practice up to 31, with the one-minute recheck) before provider_off.
+- The note carries no ids, titles or addresses (probe).
+
+### Can a user forge a "system" item to skip the caps? No.
+
+The exemption keys on `actor_id is null and priority = 'critical'`, so I checked every way such a row can come to exist:
+- **Direct insert** by an authenticated user is refused (42501). The policy `notifications_insert` is `with check (false)`.
+  - (Info) Authenticated still holds a table-level INSERT privilege from before this task. Revoking it would make RLS the second layer instead of the only one.
+- **Update.** Only `read_at`, `seen_at`, `done_at` and `snoozed_until` are granted (column privileges checked). Clearing `actor_id`, raising `priority`, or writing `held_back_digest_id` or any delivery column is refused (42501).
+- **Functions that insert.** `pg_proc` has exactly two: `threads.notify` and `delivery.digest_claim`. Both are owner only (`has_function_privilege` false for anon, authenticated and service_role), and a call from an authenticated user is refused (42501).
+- **Callers of `threads.notify`** (07_threads):
+  - Message-trigger notifications pass `new.author_id`, and return early unless `current_person_id()` is the author.
+  - Thread-update notifications pass `current_person_id()`, which is the signed-in person.
+  - A null actor therefore comes only from system paths: `auto_resolve`, which sends `remark_resolved`, a low-priority kind; future callers such as the P1-T13 alert engine; and the service role.
+  - `remark_escalation`, the only critical kind a user can cause today, always carries the user.
+
+**`digest_claim(p_email_live)`:**
+- Execute is held by service_role only (anon and authenticated false, and an authenticated call is refused with 42501). `delivery.digest_claim` is owner only. A null is treated as false.
+- With `false`, the digests due now are written in-app as `provider_off`, so that day's emails are not sent. Their held-back items are not marked, so they wait for the next sent digest.
+- Only the edge function's service key can do this, and that key can already change any row. Nothing new is exposed.
+- The realistic risk is a misconfigured deploy, which is the L-7 case. It now leaves a sync_runs row and a warning.
+
+**`held_back_digest_id`:**
+- It is written only by `delivery.mark_held_back` (owner, inside `digest_claim`). It is a self foreign key to the recipient's own digest.
+- The recipient can read it through their own notifications (select policy and Realtime). It is an id of their own digest, so nothing leaks.
+- Even if a user could write it, the only effect would be hiding their own held-back items from their own digest.
+
+**Report path (D4):**
+- The strict report counts a success only for push with `web_push`, or email with `gmail` or `resend`, using exact, null-safe comparisons.
+- A JSON array provider, a padded value, a wrong case, an empty value, a missing channel, a padded channel or `ok: null` never stamps.
+- The trust boundary is unchanged: the result is self-reported by the service-role caller.
+
+### New and residual findings
+
+#### Low
+
+**L-8. The ceiling also counts criticals that come from users, so two users together can delay a third person's escalation for an hour.**
+- The order in `delivery.plan` is: system critical exempt, then the group rule, then the recipient ceiling (everything), then the per-pair allowance.
+- So when two users each send 30 pushes to a recipient within an hour (each within their own pair cap), every other user's critical escalation push to that recipient is `rate_limited` for the rest of the hour.
+- Probe: at the push ceiling, a user's critical escalation push was rate_limited while a system critical went out.
+- The email goes unless the email ceiling (20 + 20 from the same two users) is also full.
+- Mitigations:
+  - it needs two cooperating insiders;
+  - every row carries `actor_id`;
+  - the escalation is still in-app and goes in the next digest;
+  - system alerts are unaffected, which was the M-2 concern.
+- Fix (optional): leave criticals that have an actor out of the ceiling check, since they already have their own allowance of 5 per pair. Alternatively, count the ceiling only for non-critical items.
+
+#### Info
+
+- **System critical items are uncapped by design.** The only bound is the caller: the P1-T13 alert engine should keep one open episode per `dedupe_key` (G-16), so a user who enters data that trips a rule cannot fan out unbounded critical pushes. I recommend checking this in the P1-T13 review. Any future caller of `threads.notify` with a null actor and a critical priority inherits the exemption.
+- **Concurrent runs.** Two runs at once could each insert a `provider_off` sync_runs row in the same hour, because `for update` on no row locks nothing. This is cosmetic.
+- **WhatsApp.** As the builder notes, once WhatsApp opt-ins exist before a provider does, every opted-in critical writes a whatsapp provider_off note each hour. That is expected noise until P3.
+
+### Hosted-side steps (unchanged from round 2, plus one)
+
+- As in round 2: confirm the exposed schemas, set all function secrets before scheduling, rotate CRON_SECRET together with Vault, check `app.environment`, and set up Gmail if Q-03 is B.
+- New: after a deploy or a secret rotation, check the Admin `sync_runs` list for `provider_off:` rows. Critical items wait 30 minutes; everything else due in the gap is recorded provider_off and is not sent later, by design.
+
+No High or Medium findings.
+
+PASS

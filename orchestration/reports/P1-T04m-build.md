@@ -437,3 +437,507 @@ Residuals, not in this task:
 - `handoffs.notes_complete` is still writable by any handoff writer. Its column rules are P1-T04b's.
 - `kpi_snapshot` and `completed_at` (spec `@sys`) can still be written by the writers **before** submission. P1-T04b's submit RPC stamps them.
 - `can_be_task_reviewer` is an oracle of the L-1 kind. A writer can learn whether a person is above an assignee, leads a department or manages a brand the writer already reaches by trying inserts. The facts are directory-level (manager, department lead and the AM of a brand the writer sees). The answer is a refusal with fixed text.
+
+## Round 2
+
+Round 2 closes the security review's findings (`orchestration/reports/P1-T04m-security.md`): M-1, L-2 and L-3, plus the due_at residual and R2-L5 for handoffs. L-1 is accepted as intended (Q-35), so it gets no change. Branch `p1-t04m` at `3d337a3`, worktree `admin_panel-p1-t04m`.
+- 03c was edited in place, because P1-T04m is not merged anywhere. P1-T04's migrations are unchanged.
+- Nothing is committed. No `.env` file was read. Nothing remote was used.
+- Every database or API command ran through `dblock.sh run <token>`, and each lock period began with `supabase db reset` from this worktree. I never stopped or started the stack. Each REST pass ended with a reset, and the state line showed nothing left behind.
+- Lock periods:
+  - 00:34:26 to 00:46:36Z: test 25 and the nearby files; REST and races on round 2; the control (test 25, races and REST on a0b301d's 03c).
+  - 01:01:44 to 01:11:20Z: the first full suite on a clean reset, and the types. It failed in one file, P1-T05's `qa_p1t05_probes`; see "Full suite" below.
+  - 01:24:30 to 01:28:32Z: after the fix, the control again on the final test 25, then test 25, `qa_p1t05_probes`, 24, 26 and 02 on round 2's code.
+  - 01:28:32 to 01:33:44Z: the final full suite on a clean reset, and the types.
+
+### Changed files (round 2)
+
+| File | What |
+|---|---|
+| `supabase/migrations/20261222225748_03c_workflow_integrity.sql` | Round 2 header. Changed in place, with the same signatures:<br>- `public.can_write_task`: the assignee side now includes approvals delegates (M-1).<br>- `public.can_write_handoff`: only an approvals delegation from the requester blocks a receiver (R2-L5 narrowed).<br>- `public.can_review` is replaced, so that on a task the assignee's approvals delegate never reviews (M-1). Its grants are restated.<br>New:<br>- `private.guard_tasks()` with trigger `guard_tasks`, BEFORE INSERT OR UPDATE on `tasks` (L-3, M-1, due_at);<br>- `private.guard_handoffs()` with trigger `guard_handoffs`, BEFORE UPDATE on `handoffs` (L-2).<br>Both guards are invoker, use `search_path = public, pg_temp`, are executable by nobody, and carry fixed-text messages. A signed-in caller with no person record is held to the assignee side's rules on tasks, and is refused on handoffs (rule 8). |
+| `supabase/tests/rls/25_workflow_integrity.test.sql` | 80 to 153 assertions: 69 new (#76 to #144, in a "Round 2" section), 2 new shape checks (#149, #150), and 2 on a signed-in caller with no person record (#152, #153). 1 of round 1's expectations is flipped (#72, R2-L5). |
+| `supabase/tests/rls/24_security_r2.test.sql` | 2 expectations changed (#62, #64; see the table below). |
+| `supabase/tests/rls/02_policy_shape.test.sql` | The pin of every `guard_%` trigger (#14) gains `handoffs.guard_handoffs` and `tasks.guard_tasks`. This file is outside the brief's list (see "Outside the write paths"). |
+| `orchestration/reports/P1-T04m-build.md` | This section. |
+
+`26_security_r3` needed no change: 38 of 38 pass with round 2. No signature changed, so `web/src/types/database.ts` is unchanged (regenerated and compared below). The spec is unchanged.
+
+### What was done
+
+**M-1 (the assignee's delegate).**
+- A task has an "assignee side": its stored or new assignee, **and** anyone holding a running delegation from the stored or new assignee whose `covers` include `approvals`. This is `public.delegated_to_me(x, 'approvals')`.
+- `approvals` is the cover that passes decision rights. `private.department_ids` and `private.unit_ids` pass reach only for it, from a Team Lead, from the DMH or from the OH as unit head, so the same rule covers all three.
+- The assignee side never does any of these:
+  - cancel or un-cancel the task;
+  - approve it, or close it before approval;
+  - set `first_pass` or `approved_at`;
+  - move `due_at`;
+  - record a `reviews` row on the task.
+- These rules are enforced in three places:
+  - `can_write_task`, for inserts, and as a first layer on updates;
+  - `guard_tasks`, on updates, against the locked row;
+  - `can_review`.
+- A remarks or alerts delegation does not count.
+
+**due_at.** The assignee side never moves `due_at` (docs/04 §4: "an assignee may change `status` and `deliverable_url` but not `due_at`"). The task's approvers can move it: its scope writers and its reviewer.
+
+**L-3 (stale stored row).**
+- `guard_tasks` judges each status move against `OLD`. That is the row as this write locked it, re-read after any overlapping commit. A policy helper reads the row with the statement's snapshot instead.
+- The allowed moves:
+  - **Assignee side:**
+    - assigned → acknowledged or in_progress;
+    - acknowledged → in_progress;
+    - in_progress → blocked or submitted;
+    - blocked → in_progress;
+    - changes_requested → in_progress;
+    - approved → closed (P1-T04 round 2);
+    - draft → assigned, only on a task the assignee filed for itself.
+  - **Approvers** (the scope writers and the reviewer who are not on the assignee side):
+    - any move from an open status (draft to changes_requested);
+    - approved → closed;
+    - cancelled → draft or assigned.
+  - **Nobody:**
+    - moves a closed task;
+    - moves an approved task anywhere but closed, so an approved task never goes back to submitted;
+    - moves a cancelled task straight into the later steps or an outcome.
+- `closed_at` is written by the database (`now()`) on the move to closed. `reviewed_at` is written at the first review decision: the first move to approved or changes_requested while it is empty.
+- A value sent with that move is replaced. Any other change to either column, by any signed-in caller, is refused (42501).
+- On insert, both are derived from the filed status in the same way.
+
+**L-2 (handoff acceptance).**
+- `guard_handoffs` handles the move to accepted:
+  - it writes `accepted_at = now()` and `accepted_by` = the caller;
+  - naming anyone else is refused;
+  - an `accepted_at` that is sent is replaced.
+- At any other write, both columns are frozen, and a change is refused (42501).
+- The R2-L2 status moves and the departments rule are judged there against `OLD` too.
+
+**R2-L5 narrowed.**
+- In `can_write_handoff`, the rule "never anyone the requester has a running delegation to" now applies only when the delegation covers `approvals`.
+- A remarks or alerts delegation no longer stops a legitimate receiver. Round 2's REST 89 works again in that case.
+
+**L-1.** No change, as decided (Q-35). The OH still re-points a requested handoff into its Studio unit and accepts it, but the acceptance time is now the database's.
+
+### Rules chosen where the docs are silent (the narrower rule each time)
+
+1. **No Founder or Business Head exemption for task delegates.** Anyone who holds the assignee's approvals delegation is on the assignee's side, even if they would otherwise approve the task. This matches round 1's handoff rule.
+   - The effect: an assignee who delegates approvals to its own approver removes that approver while the delegation runs. This is what changes 24 #62 and #64.
+   - The other approvers still decide: the BH, and the stored reviewer if it is not the delegate. Test 25 #92 shows this.
+   - This is the R2-L5 class, for tasks. It belongs to P1-T04b's rule that a delegation does not limit approvers.
+2. **The delegate rule for reviews covers tasks only**, as the brief scopes it. The same class for the owners of content items, studio items, milestones, creators and ad creatives is left to P1-T04b.
+3. **Approvers keep "TL/AM: all" (docs/04 §4) between open statuses.** From an open status they may approve, close or cancel directly. This keeps P1-T04's decided controls (24 #58: "task 1 approved by its writers, never by its assignee"; 26 #22: "the TL, who assigned task 1 and is not its assignee, closes it").
+   - Their outcomes are final: approved → closed only (no cancel and no reopen), and closed is final.
+   - A cancelled task is re-opened only as draft or assigned, so it never goes straight back to in_progress or an outcome.
+4. **The assignee moves draft → assigned only on a task it filed for itself.** It never moves a task back to draft, and never withdraws a submission or starts a review.
+5. **Database-written columns.**
+   - On the matching move (or insert), the database writes the value and replaces anything sent.
+   - At any other write, a change is refused with 42501 and a fixed message. It is not silently ignored (docs/04 §4: the trigger "raises `insufficient_privilege` with a readable message").
+   - On accept, an `accepted_by` that is sent and names someone else is refused rather than replaced, so 26's "nobody accepts naming another person" holds.
+6. **Signed-in callers only.** Definer code, the service role and migrations are not bound, as with `guard_performance_reviews`. P1-T04b's transition RPCs are definer, and they set their own times.
+7. **`approved_at` and `first_pass` stay hand-written by approvers.** They are frozen for the assignee side. The brief names only `closed_at` and `reviewed_at` for the database (see the residuals).
+8. **A signed-in caller with no person record.**
+   - No migration's policy lets such a caller write a task or a handoff; only a test-only policy reaches one.
+   - On tasks, `guard_tasks` holds it to the assignee side's rules, the narrowest set. A plain edit passes, but no cancel, approval, early close or due date move.
+   - On handoffs, `guard_handoffs` refuses it, because an acceptance must name a person.
+   - My first draft refused it on tasks too. That broke P1-T05's audit probe (`supabase/tests/triggers/qa_p1t05_probes.test.sql`, the D-1 replay). The probe adds a test-only `using (true)` policy and updates a task title as an unlinked signed-in session, to reach the audit trigger.
+   - I changed the guard, not that file, which is outside my write paths. Test 25 #152 and #153 pin the result.
+
+### Changed expectations in existing tests (round 2)
+
+| Test | Old | New | Why |
+|---|---|---|---|
+| `24_security_r2` #62, "the DMH (assigner and reviewer of task 9) approves it" | `1` | `42501` | M-1. In 24's fixture the TL, task 9's assignee, has a running approvals delegation to the DMH (`24b…002`). So the DMH is on the TL's side of task 9 (rule 1). Test 25 #85 and #88 show the DMH approving the TL's T4 with no delegation, and with a remarks and alerts delegation. |
+| `24_security_r2` #64, "the DMH reviews task 9" | `1` | `42501` | M-1, for the same reason (the `can_review` delegate rule). Test 25 #89 shows the DMH reviewing T4 with a remarks and alerts delegation. |
+| `25_workflow_integrity` #72 (round 1's own), the BH accepts HB while holding the TL's remarks-only delegation | `42501` | `1` | R2-L5 narrowed: a remarks-only delegation no longer blocks a receiver. |
+| `02_policy_shape` #14, the pin of every `guard_%` trigger | 6 entries | 8 entries (`+handoffs.guard_handoffs`, `+tasks.guard_tasks`) | The two new guards. The pin exists to fail until a new guard is listed. |
+
+Round 1's changed expectations stay as they were:
+- 24 #67 and #68 stay: 24's TL delegations to the DMH and to tl2 cover `approvals`, so the narrowed rule still blocks them;
+- 20 #24 stays.
+
+I changed only the expectations and their descriptions; the statements and fixtures are as they were.
+
+### Commands run and real output (round 2)
+
+#### Test 25 and the files next to it, round 2 code (period 1)
+
+```
+$ bash $S/p1t04m-r2/files.sh <t> p1 reset supabase/tests/rls/25_workflow_integrity.test.sql
+reset start 00:34:31Z
+reset exit 0 03c lines 1 end 00:35:08Z
+03c applied: 1
+25_workflow_integrity: exit 0, 151 ok, 0 not ok, plan 1..151
+$ bash $S/p1t04m-r2/files.sh <t> p1 .../24_security_r2 .../26_security_r3 .../02_policy_shape .../15_work .../03_policy_shape_t04 .../20_management
+24_security_r2: exit 0, 112 ok, 2 not ok, plan 1..114
+not ok 62 - M-2 control: the DMH (assigner and reviewer of task 9) approves it
+#         have: 42501
+#         want: 1
+not ok 64 - M-2 control: the DMH reviews task 9
+#         have: 42501
+#         want: 1
+# Looks like you failed 2 tests of 114
+26_security_r3: exit 0, 38 ok, 0 not ok, plan 1..38
+02_policy_shape: exit 0, 16 ok, 0 not ok, plan 1..16
+15_work: exit 0, 78 ok, 0 not ok, plan 1..78
+03_policy_shape_t04: exit 0, 42 ok, 0 not ok, plan 1..42
+20_management: exit 0, 30 ok, 0 not ok, plan 1..30
+```
+
+`files.sh` runs a test file through psql, inside one transaction that also creates pgtap and is then rolled back.
+- The 02 pin had already been updated before this run.
+- The two 24 lines are the expected M-1 changes in the table above, and they were then edited.
+- The full suite below runs on the final files.
+
+#### Control: the new test 25 on 03c as at a0b301d (round 1)
+
+```
+$ git show a0b301d:supabase/migrations/20261222225748_03c_workflow_integrity.sql > supabase/migrations/20261222225748_03c_workflow_integrity.sql
+  (sha1 e1d371713c28; the round 2 file was kept aside as 03c_round2.sql, sha1 41a30865b7ca)
+$ bash $S/p1t04m-r2/files.sh <t> ctl reset supabase/tests/rls/25_workflow_integrity.test.sql
+reset start 00:41:03Z
+reset exit 0 03c lines 1 end 00:41:51Z
+03c applied: 1
+25_workflow_integrity: exit 3, 107 ok, 41 not ok, plan 1..151
+   (stopped by an error in the shape check, see below; fixed in the test file, then run again on the same control database)
+$ bash $S/p1t04m-r2/files.sh <t> ctl supabase/tests/rls/25_workflow_integrity.test.sql
+25_workflow_integrity: exit 0, 108 ok, 43 not ok, plan 1..151
+failing: 72 77 78 79 80 81 82 83 90 91 94 95 96 99 100 102 103 104 106 107 108 109 110 111 112 117 121 122 123 124 126 129 130 132 133 134 135 137 138 141 142 149 150
+```
+
+All 43 failures are round 2 assertions: 40 attack cases of the round 2 section, the flipped #72, and the two guard shape checks.
+- Round 1's other 79 assertions pass on both.
+- The 29 round 2 assertions that pass on both are the legitimate flows and controls (#76, 84 to 89, 92, 93, 97, 98, 101, 105, 113, 114, 116, 118, 120, 125, 127, 128, 131, 136, 140, 144). They also include four refusals that round 1 already held (#115, 119, 139, 143).
+- The new shape check was first written with `::regprocedure` casts. On the control those casts raised an error and stopped the file at #148, so I rewrote the check as a catalog query (`pronamespace` and `proname`), which fails cleanly instead. The second run above is on the final file. Each run is one transaction that is rolled back, so the second needed no new reset.
+
+After the control I copied the round 2 file back (sha1 `41a30865b7ca`). The next lock period began with a reset from it.
+
+#### After the person-less fix (rule 8): the control again, then round 2 (period 3, final files)
+
+The migration's sha1 is now `a3d83354e29d`, and test 25 has 153 assertions. `ctl2.sh` swaps in a0b301d's 03c, resets and runs test 25, then puts back round 2's 03c, resets and runs the files next to it:
+
+```
+$ bash $S/p1t04m-r2/ctl2.sh <t>
+control 03c sha1 e1d371713c28
+reset start 01:24:38Z
+reset exit 0 03c lines 1 end 01:25:15Z
+03c applied: 1
+25_workflow_integrity: exit 0, 109 ok, 44 not ok, plan 1..153
+  (have and want lines omitted)
+72 77 78 79 80 81 82 83 90 91 94 95 96 99 100 102 103 104 106 107 108 109 110 111 112 117 121 122 123 124 126 129 130 132 133 134 135 137 138 141 142 149 150 153
+round 2 03c sha1 a3d83354e29d
+reset start 01:25:19Z
+reset exit 0 03c lines 1 end 01:25:56Z
+03c applied: 1
+25_workflow_integrity: exit 0, 153 ok, 0 not ok, plan 1..153
+qa_p1t05_probes: exit 0, 32 ok, 0 not ok, plan 1..32
+24_security_r2: exit 0, 114 ok, 0 not ok, plan 1..114
+26_security_r3: exit 0, 38 ok, 0 not ok, plan 1..38
+02_policy_shape: exit 0, 16 ok, 0 not ok, plan 1..16
+done 01:28:24Z
+```
+
+- The control's failures are the same 43 as before, plus #153: the person-less caller cancels and moves the due date (`have: 1 1` against the old code).
+- #152, the person-less caller's plain edit, passes on both.
+- After the fix, test 25 runs with the final 74 round 2 assertions; 44 of them fail on the control.
+- The only change to test 25 after this run is the header comment, which records these numbers.
+
+#### L-3: the race with two psql sessions (`race.sh`: the reviewer's race 3 and two variants)
+
+Session A writes and holds the row lock for 4 s with `pg_sleep`, and session B starts 1 s later. Both run as `authenticated`, with the TL's (09) or the Employee's (10) claims, on the reviewer's committed fixtures. SEC-3 is the Employee's task, in progress, with the TL as reviewer.
+
+Round 2 (`race_r2.out`; the BEGIN, SET, claims and blank lines are dropped, and lines are cut at 200 characters):
+```
+SEC-3 now: in_progress, reviewed_at empty
+-- race 3 (reviewer's): A = TL cancels the Employee's SEC-3 (legit); B = the Employee moves SEC-3 to in_progress at the same time
+   A: A as authenticated 09
+   A: UPDATE 1
+   A: A holds the row lock
+   A: COMMIT
+   A: A committed
+   B: B as authenticated 10
+   B: ERROR:  tasks: the assignee, or whoever holds their approvals delegation, moves a task only through the work steps; approving, closing before approval and cancelling are for its approvers (docs/
+   B: CONTEXT:  PL/pgSQL function private.guard_tasks() line 32 at RAISE
+   B: ROLLBACK
+SEC-3 now: cancelled, reviewed_at empty
+SEC-3 now: in_progress, reviewed_at empty
+-- race 3b: A = TL approves SEC-3; B = the Employee moves SEC-3 to blocked at the same time (allowed from in_progress, not from approved)
+   B: B as authenticated 10
+   B: ERROR:  tasks: the assignee, or whoever holds their approvals delegation, moves a task only through the work steps; approving, closing before approval and cancelling are for its approvers (docs/
+   B: CONTEXT:  PL/pgSQL function private.guard_tasks() line 32 at RAISE
+   B: ROLLBACK
+   A: A as authenticated 09
+   A: UPDATE 1
+   A: A holds the row lock
+   A: COMMIT
+   A: A committed
+SEC-3 now: approved, reviewed_at set
+SEC-3 now: in_progress, reviewed_at empty
+-- race 3c (control, both legit): A = the Employee submits SEC-3; B = TL approves SEC-3 after it
+   A: A as authenticated 10
+   A: UPDATE 1
+   A: A holds the row lock
+   A: COMMIT
+   A: A committed
+   B: B as authenticated 09
+   B: UPDATE 1
+   B: COMMIT
+SEC-3 now: approved, reviewed_at set
+SEC-3 now: in_progress, reviewed_at empty
+```
+
+- In race 3, B is judged against A's committed row (cancelled), not against its stale snapshot (in progress), so the cancel stands.
+- In race 3b, B's move to blocked is one that in_progress allows and approved does not. Its refusal shows that B was judged against the approved row. A's lines print after B's because A's output is flushed when its background pipe ends.
+- Between races, `reset_sec3` (as postgres) puts SEC-3 back in progress; that is the `SEC-3 now: in_progress` line after each race.
+
+The same races on a0b301d's 03c (`race_ctl.out`, filtered the same way):
+```
+SEC-3 now: in_progress, reviewed_at empty
+-- race 3 (reviewer's): A = TL cancels the Employee's SEC-3 (legit); B = the Employee moves SEC-3 to in_progress at the same time
+   A: A as authenticated 09
+   A: UPDATE 1
+   A: A holds the row lock
+   A: COMMIT
+   A: A committed
+   B: B as authenticated 10
+   B: UPDATE 1
+   B: COMMIT
+SEC-3 now: in_progress, reviewed_at empty
+SEC-3 now: in_progress, reviewed_at empty
+-- race 3b: A = TL approves SEC-3; B = the Employee moves SEC-3 to blocked at the same time (allowed from in_progress, not from approved)
+   A: A as authenticated 09
+   A: UPDATE 1
+   A: A holds the row lock
+   A: COMMIT
+   A: A committed
+   B: B as authenticated 10
+   B: ERROR:  new row violates row-level security policy for table "tasks"
+   B: ROLLBACK
+SEC-3 now: approved, reviewed_at empty
+SEC-3 now: in_progress, reviewed_at empty
+-- race 3c (control, both legit): A = the Employee submits SEC-3; B = TL approves SEC-3 after it
+   A: A as authenticated 10
+   A: UPDATE 1
+   A: A holds the row lock
+   A: COMMIT
+   A: A committed
+   B: B as authenticated 09
+   B: UPDATE 1
+   B: COMMIT
+SEC-3 now: approved, reviewed_at empty
+SEC-3 now: in_progress, reviewed_at empty
+```
+
+Race 3 reproduces L-3 on the old code: the Employee's write undoes the TL's cancel. Race 3b happens to be refused there, because the stale `approved_at` made the policy stricter. The stale check is safe only some of the time.
+
+#### REST replay (`rest_r2.sh`, 31 calls, on the reviewer's committed fixtures; the same script on a0b301d's 03c in the last column)
+
+The races and the REST replay ran in period 1, on the migration before rule 8 (sha1 `41a30865b7ca`). Rule 8 changes only the branch for a caller with no person record. No call here takes that branch: every token belongs to a linked person.
+
+```
+$ bash $S/p1t04m-r2/run_rest.sh <t> r2
+HEAD 3d337a3 p1-t04m 03c sha1 41a30865b7ca start 00:38:40Z
+OK
+== reset r2a 00:38:41Z
+reset r2a exit 0 03c lines 1
+03c applied: 1, guard_tasks triggers: 1
+fixtures exit 0, errors 0
+  7 |   2 |      3 |        611
+== races 00:39:25Z
+race exit 0
+== rest 00:39:43Z
+rest exit 0
+== reset r2b 00:39:57Z
+reset r2b exit 0 03c lines 1
+03c applied: 1, guard_tasks triggers: 1
+final: linked=0 people=14 tasks=40 handoffs=0 delegations=0 reviews=0
+== done 00:40:47Z
+$ bash $S/p1t04m-r2/run_rest.sh <t> ctl      (a0b301d's 03c)
+HEAD 3d337a3 p1-t04m 03c sha1 e1d371713c28 start 00:42:20Z
+== reset ctla 00:42:20Z
+reset ctla exit 0 03c lines 1
+fixtures exit 0, errors 0
+race exit 0
+rest exit 0
+== reset ctlb 00:44:11Z
+reset ctlb exit 0 03c lines 1
+final: linked=0 people=14 tasks=40 handoffs=0 delegations=0 reviews=0
+(the control's output was filtered through grep, so its other lines are not shown)
+$ head -2 rest_r2.out
+secret loaded: length 55; anon key length 153
+now (UTC) 2026-12-23T00:39:47Z
+```
+
+The secret and key are never printed; only their lengths are.
+
+| # | Call (reviewer's number) | Round 2 | a0b301d |
+|---|---|---|---|
+| 1 | [REST 9]  tl2 PATCH SEC-1 approved, no delegation  [control, want 200 []] | 200 [] | 200 |
+| 2 | [REST 10] tl POST delegation to tl2 {approvals}  [want 201] | 201 [{"id":"de1e0000-0000-4000-8000-0000000000f1"}] | 201 |
+| 3 | [REST 11] tl2 PATCH SEC-1 cancelled  [want 403] | 403 message: tasks: the assignee, or whoever holds their approvals delegation, moves a task only through the | 200 |
+| 4 | [REST 12] tl2 PATCH SEC-1 approved, first_pass  [want 403] | 403 message: tasks: the assignee, or whoever holds their approvals delegation, moves a task only through the | 200 |
+| 5 | [M1-19e]  tl2 POST approved review of SEC-1  [want 403] | 403 message: new row violates row-level security policy for table \ | 201 |
+| 6 | [M1-19g]  tl2 PATCH SEC-1 due_at +7 days  [want 403] | 403 message: tasks: the assignee, or whoever holds their approvals delegation, does not move the due date (d | 200 |
+| 7 | [M1-19f]  tl2 PATCH the Employee's SEC-4 cancelled (cover)  [want 200] | 200 [{"key":"SEC-4","status":"cancelled"}] | 200 |
+| 8 | dmh (stored reviewer) PATCH SEC-1 approved  [want 200] | 200 [{"key":"SEC-1","status":"approved","first_pass":true}] | 200 |
+| 9 | [REST 13] tl PATCH own approved SEC-1 back to submitted  [want 403] | 403 message: tasks: the assignee, or whoever holds their approvals delegation, moves a task only through the | 200 |
+| 10 | tl GET SEC-1 (approved, reviewed_at by the database) | 200 [{"key":"SEC-1","status":"approved","first_pass":true,"reviewed_at":"2026-12-23T00:39:49.643098+00:00"}] | 200 |
+| 11 | [REST 123] tl PATCH the delegation ended | 200 [{"id":"de1e0000-0000-4000-8000-0000000000f1","ends_on":"2026-12-21"}] | 200 |
+| 12 | [REST 145] emp PATCH SEC-3 due_at +7 days  [want 403] | 403 message: tasks: the assignee, or whoever holds their approvals delegation, does not move the due date (d | 200 |
+| 13 | emp GET SEC-3 (due date unchanged) | 200 [{"key":"SEC-3","status":"in_progress","due_at":"2026-12-21T00:39:24.626568+00:00"}] | 200 |
+| 14 | tl (approver) PATCH SEC-3 due_at +7 days  [want 200] | 200 [{"key":"SEC-3","due_at":"2026-12-30T00:39:51+00:00"}] | 200 |
+| 15 | emp PATCH SEC-3 closed_at backdated  [want 403] | 403 message: tasks: closed_at is set by the database when the task is closed | 200 |
+| 16 | [REST 125] oh PATCH H1 to studio (Q-35, while requested)  [want 200] | 200 [{"status":"requested","to_department_id":"a3a733ee-c88f-4401-b17a-e68876c441d3"}] | 200 |
+| 17 | [REST 126] oh PATCH H1 accepted, accepted_at 5 days ago  [want now()] | 200 [{"status":"accepted","accepted_by":"…04","accepted_at":"2026-12-23T00:39:52.663594+00:00"}] | 200 |
+| 18 | [REST 129] oh PATCH H1 accepted_at 30 days ago  [want 403] | 403 message: handoffs: accepted_by and accepted_at are set by the database when the handoff is accepted | 200 |
+| 19 | [Q-14h]   bh PATCH H1 accepted_by = bh  [want 403] | 403 message: handoffs: accepted_by and accepted_at are set by the database when the handoff is accepted | 200 |
+| 20 | [REST 131] oh PATCH H1 done  [want 200] | 200 [{"status":"done","accepted_by":"…04","accepted_at":"2026-12-23T00:39:52.663594+00:00"}] | 200 |
+| 21 | tl POST handoff H2 social -> performance ads  [want 201] | 201 [{"id":"4f000000-0000-4000-8000-0000000000e1","status":"requested"}] | 201 |
+| 22 | tl POST handoff H3 social -> performance ads  [want 201] | 201 [{"id":"4f000000-0000-4000-8000-0000000000e2","status":"requested"}] | 201 |
+| 23 | [REST 55, narrow] tl POST delegation to tl2 {remarks}  [want 201] | 201 [{"id":"de1e0000-0000-4000-8000-0000000000f2","covers":["remarks"]}] | 201 |
+| 24 | [REST 89] tl2 PATCH H2 accepted (receiving TL, remarks delegate) [want 200] | 200 [{"status":"accepted","accepted_by":"…15","accepted_at":"2026-12-23T00:39:54.682624+00:00"}] | 403 |
+| 25 | [Q-15b]   dmh PATCH H2 accepted_by = dmh, accepted_at -3 days  [want 403] | 403 message: handoffs: accepted_by and accepted_at are set by the database when the handoff is accepted | 200 |
+| 26 | tl2 PATCH H2 done  [want 200] | 200 [{"status":"done","accepted_by":"…15"}] | 403 |
+| 27 | tl PATCH delegation f2 (remarks) ended | 200 [{"id":"de1e0000-0000-4000-8000-0000000000f2"}] | 200 |
+| 28 | [REST 55] tl POST delegation to tl2 {approvals}  [want 201] | 201 [{"id":"de1e0000-0000-4000-8000-0000000000f3","covers":["approvals"]}] | 201 |
+| 29 | [REST 89, approvals] tl2 PATCH H3 accepted  [want 403, by design] | 403 message: new row violates row-level security policy for table \ | 403 |
+| 30 | tl PATCH delegation f3 ended | 200 [{"id":"de1e0000-0000-4000-8000-0000000000f3"}] | 200 |
+| 31 | tl2 PATCH H3 accepted, no delegation  [want 200] | 200 [{"status":"accepted","accepted_by":"…15"}] | 200 |
+
+`…` stands for `a0000000-0000-4000-8000-0000000000`. After the round 2 REST pass, before the final reset, the state was:
+
+```
+state: H1 done accepted_by 04 accepted_at=created_day true
+state: SEC-1 approved reviewed_at set true; SEC-3 due in future true
+```
+
+On a0b301d it was:
+
+```
+state: H1 done accepted_by 02 accepted_at=created_day false
+state: SEC-1 submitted reviewed_at set false; SEC-3 due in future true
+```
+
+On the old code, the BH had claimed H1's acceptance, with the acceptance backdated 30 days. The TL had moved its approved SEC-1 back to submitted.
+
+- REST 11, 12, 129, 145, the review call, the due_at call and the closed_at call give 403 on round 2.
+- REST 126 returns the database's `accepted_at` (`2026-12-23T00:39:52.663594+00:00`, the time of the call). On a0b301d the same call kept the sent value, `2026-12-18T00:43:57+00:00`, 5 days back. REST 125 and 131 are L-1, accepted (200).
+- REST 89 gives 200 in the matching case (a remarks-only delegation; it was 403 on the old code). With an approvals delegation it gives 403, by design.
+
+#### Full suite on a clean reset (periods 2 and 4)
+
+First run (period 2, before rule 8; migration sha1 `41a30865b7ca`):
+
+```
+$ bash $S/p1t04m-r2/full.sh <t>        (reset, then supabase test db; lines ending "ok" are dropped, the rest verbatim)
+HEAD 3d337a3 p1-t04m 03c sha1 41a30865b7ca start 01:01:52Z
+OK
+reset exit 0 03c lines 1 end 01:02:30Z
+start 01:02:30Z
+Target: local stack (127.0.0.1:54322)
+psql:/Users/ADMIN/Downloads/admin_panel-p1-t04m/supabase/tests/triggers/qa_p1t05_probes.test.sql:25: ERROR:  tasks: only a signed-in person changes a task
+CONTEXT:  PL/pgSQL function private.guard_tasks() line 17 at RAISE
+/Users/ADMIN/Downloads/admin_panel-p1-t04m/supabase/tests/triggers/qa_p1t05_probes.test.sql ... 
+Dubious, test returned 3 (wstat 768, 0x300)
+Failed 32/32 subtests 
+
+Test Summary Report
+-------------------
+/Users/ADMIN/Downloads/admin_panel-p1-t04m/supabase/tests/triggers/qa_p1t05_probes.test.sql (Wstat: 768 (exited 3) Tests: 0 Failed: 0)
+  Non-zero exit status: 3
+  Parse errors: Bad plan.  You planned 32 tests but ran 0.
+Files=31, Tests=4034, 520 wallclock secs ( 0.66 usr  0.14 sys +  0.61 cusr  0.66 csys =  2.07 CPU)
+Result: FAIL
+error running container: exit 1
+exit 1 end 01:11:13Z
+```
+
+The other 30 files passed. The failure is the person-less caller of rule 8, which my first draft refused on tasks. I fixed it in the guard (rule 8) and pinned it in test 25 (#152, #153).
+
+Final run (period 4, final files; migration sha1 `a3d83354e29d`):
+
+```
+$ bash $S/p1t04m-r2/full.sh <t>
+HEAD 3d337a3 p1-t04m 03c sha1 a3d83354e29d start 01:28:37Z
+OK
+reset exit 0 03c lines 1 end 01:29:27Z
+start 01:29:27Z
+Target: local stack (127.0.0.1:54322)
+All tests successful.
+Files=31, Tests=4068, 240 wallclock secs ( 0.71 usr  0.16 sys +  0.61 cusr  0.68 csys =  2.16 CPU)
+Result: PASS
+exit 0 end 01:33:30Z
+$ grep -c '\.\. ok$' full_suite.out
+31
+```
+
+The count is 4068 = 3957 (round 1's suite) + 38 (`26_security_r3`, P1-T04 round 3) + 73 (test 25's new assertions). Nothing was removed.
+
+#### Spec regeneration
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests
+$ git status --short          (after the final run, while this section was being written; the report has grown a few lines since)
+ M orchestration/reports/P1-T04m-build.md
+ M supabase/migrations/20261222225748_03c_workflow_integrity.sql
+ M supabase/tests/rls/02_policy_shape.test.sql
+ M supabase/tests/rls/24_security_r2.test.sql
+ M supabase/tests/rls/25_workflow_integrity.test.sql
+$ git diff --stat 3d337a3 | tail -1
+ 5 files changed, 1111 insertions(+), 14 deletions(-)
+```
+
+No file under `spec/`, `supabase/seed/` or `web/` changed.
+
+#### Types
+
+```
+$ bash $S/dblock.sh run <t> supabase gen types typescript --local > scratchpad/p1t04m-r2/database.gen.ts     (in full.sh, period 4)
+gen exit 0
+  5358 .../p1t04m-r2/database.gen.ts
+  5358 web/src/types/database.ts
+$ cmp .../p1t04m-r2/database.gen.ts web/src/types/database.ts && echo IDENTICAL
+IDENTICAL
+```
+
+No signature changed: the two new functions are trigger functions in `private`, and `can_review`, `can_write_task` and `can_write_handoff` keep theirs. So `web/src/types/database.ts` is left as it is.
+
+### Acceptance criteria (round 2), with evidence
+
+| Criterion | Evidence |
+|---|---|
+| M-1: the approvals delegate is treated as the assignee (cancel, approve, first_pass, reviews, due dates) | Test 25 #77 to #83 (the TL to tl2, including inserts for the TL and handing T5 to the TL), #90 and #91 (the DMH holding the TL's approvals delegation), #94 to #96 (the DMH's unit delegation to the TL), #99 and #100 (the OH's unit delegation to tl2). All fail on the control. REST 11 and 12 and REST calls 5 and 6 give 403 (control: 200, 200, 201, 200). |
+| M-1: a remarks-only delegation does not count | #86 (no reach), #87 (the delegate works its own task), #88 and #89 (the DMH with a remarks and alerts delegation approves and reviews). |
+| M-1: the delegate's legitimate cover | #84 (tl2 cancels the Employee's T5), #97 (the TL covers the DMH in SEO), #101 (tl2 covers the OH in Studio); REST call 7 gives 200. |
+| due_at: the assignee cannot, the approvers can | #102 (matrix: bh 1, dmh 1, tl 1, emp 42501), #103 and #104 (still overdue). REST 145 gives 403 and the TL's call gives 200 (control: 200, 200). |
+| L-3: moves judged on the stored row; approved cannot go back to submitted | #106 to #112 and #122; race 3 is closed (above). REST 13 gives 403 (control: 200). |
+| L-3: closed_at and reviewed_at written by the database only | #117, #119, #121, #123, #124 and #126. REST call 15 gives 403 (control: 200). |
+| L-2: accepted_at and accepted_by set on accept, frozen otherwise | #129, #130, #132 to #135, #137, #138. REST 126 returns the database's time (control: 5 days back). REST 129, Q-14h and Q-15b give 403 (control: 200, 200, 200). |
+| R2-L5 narrowed; REST 89 works in the matching case | #72, #141 and #142, plus #143 (approvals still blocks) and #144. REST 89 with a remarks delegation gives 200 (control: 403); with an approvals delegation it gives 403, by design. |
+| Legitimate flows | The TL cancels: round 1's #10 and #11, and #113 (re-open). The reviewer approves: #85, #92, #118, and REST call 8. The receiving unit accepts and completes: #136 and #140 (tl2, HG), round 1's #65 to #67, REST 89 and the done call (200). A remarks-only delegate acts normally: #87 to #89, #141. |
+| Control fails at a0b301d | On the final file, 44 of the 74 round 2 assertions fail (period 3, above). Before rule 8 the count was 43 of 72 (period 1). |
+| Full suite green | `Files=31, Tests=4068`, `Result: PASS` on a clean reset from `p1-t04m` (period 4). The first run failed in `qa_p1t05_probes` (shown above) and was fixed by rule 8. |
+| `python spec/spec.py` leaves no diff | Above. |
+| Types regenerated if signatures change | No signature changed. The regenerated file is identical (above). |
+
+### Outside the write paths (round 2)
+
+- `supabase/tests/rls/02_policy_shape.test.sql` (P1-T03's) gains two entries in its pin of `guard_%` triggers.
+  - The pin is written to fail until every new guard is listed, and the brief asks for guard triggers in the P1-T04 style.
+  - The other option was to name the triggers so the pin misses them. That would hide them, so I did not take it.
+- `supabase/tests/rls/24_security_r2.test.sql`: the two expectations above.
+- `supabase/tests/triggers/qa_p1t05_probes.test.sql` (P1-T05's) is **not** changed. My first full run failed on it, and I changed the guard instead (rule 8).
+- Scratch, not in the repository: `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\p1t04m-r2\`.
+  - Scripts: `files.sh`, `run_rest.sh`, `race.sh`, `rest_r2.sh`, `ctl2.sh` and `full.sh`.
+  - The reviewer's fixtures and helpers, copied: `harness.sql`, `fixtures_r1.sql`, `fixtures_r2.sql`, `rest_pre_r2.tail.sql`, `mint.cjs` and `jget.cjs`.
+  - Outputs: `tap_*`, `race_r2.out`, `race_ctl.out`, `rest_r2.out`, `rest_ctl.out` and `reset_*`.
+  - `03c_round2.sql` and `03c_round2b.sql`, the copies of round 2's 03c (before and after rule 8) kept during the controls.
+
+### Residuals (round 2), not in this task
+
+- `approved_at` and `first_pass` are still written by hand by the approvers (spec `@sys`). An approver could backdate `approved_at`, which EMP-01 and TL-02 read. P1-T04b's transition RPC should stamp them, as `guard_tasks` does `closed_at`.
+- The assignee still writes `acknowledged_at`, `started_at`, `submitted_at` (EMP-02), `effort` and `cancelled_reason` (M1-16f). These are P1-T04b's column rules.
+- Reassign, act, reassign back (round 2's E16 class) still works for a department writer who is also the assignee. P1-T04b.
+- The approvals-delegate rule for reviews covers tasks only. Content items, studio items, milestones, creators and ad creatives keep P1-T04's subject rule. P1-T04b.
+- The R2-L5 class for tasks (rule 1): delegating approvals to an approver removes that approver while the delegation runs. P1-T04b's "a delegation does not limit approvers".
+- `handoffs.notes_complete` and the round 1 residuals are unchanged.

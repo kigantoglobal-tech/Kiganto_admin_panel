@@ -693,7 +693,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
   '42501', 'M-2: the TL cannot approve task 9, assigned to them, although they lead its department');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
     $q$ update public.tasks set status = 'approved' where id = 'd0000000-0000-4000-8000-000000000009' $q$),
-  '1', 'M-2 control: the DMH (assigner and reviewer of task 9) approves it');
+  '42501', 'M-2: the DMH (assigner and reviewer of task 9) holds the TL''s approvals delegation here (24b...002), so it is on the TL''s side of task 9 and does not approve it (P1-T04m round 2, M-1; 25_workflow_integrity has the DMH approving the TL''s task without one)');
 -- Reviews: only on the record types with a review flow (task, content_item, studio_item, milestone,
 -- campaign_creator, ad_creative), never by the subject of the work.
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
@@ -703,7 +703,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
     $q$ insert into public.reviews (record_type, record_id, reviewer_id, decision)
         values ('task', 'd0000000-0000-4000-8000-000000000009', public.current_person_id(), 'approved') $q$),
-  '1', 'M-2 control: the DMH reviews task 9');
+  '42501', 'M-2: nor, holding the TL''s approvals delegation, does the DMH review task 9 (P1-T04m round 2, M-1; 25_workflow_integrity has the DMH reviewing without one)');
 select is(pg_temp.matrix($q$ insert into public.reviews (record_type, record_id, reviewer_id, decision)
     values ('leave_request', '24a00000-0000-4000-8000-000000000010', public.current_person_id(), 'approved') $q$),
   pg_temp.everyone('42501'), 'M-2 (W1): nobody reviews a leave request (no review flow)');

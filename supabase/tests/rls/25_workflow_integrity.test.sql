@@ -6,13 +6,26 @@
 --          the reviewer's place, KPI snapshot, due date and completion time rewritten after submission;
 --   R2-L2  handoffs marked done by the requester, re-pointed and accepted in one write, accepted by the
 --          requester's delegate.
+-- Round 2 (orchestration/reports/P1-T04m-security.md), in its own section before the shape checks:
+--   M-1    the assignee's approvals delegate cancels, approves, reviews and re-dates the assignee's task
+--          (a Team Lead's, the DMH's and the OH's delegations), and the delegate's legitimate cover;
+--   due_at the assignee moves the due date; the approvers do;
+--   L-3    status moves per actor (approved back to submitted, back to draft, out of closed), closed_at and
+--          reviewed_at written by hand; the legitimate flow (work, changes, approval, close);
+--   L-2    accepted_at backdated on accept and later, accepted_by claimed; the receiving unit accepts and
+--          completes;
+--   R2-L5  a remarks or alerts delegation no longer stops a receiver (REST 89); an approvals one does.
+-- The race of L-3 (two sessions) is shown in the build report, not here. Control for round 2: with 03c as
+-- at a0b301d (round 1) 44 of the 74 round 2 assertions fail (every attack above, the flipped remarks-only
+-- case, the two guard shape checks and the person-less caller's cancel); the legitimate flows and controls
+-- pass on both.
 -- The fixtures are fictional, inserted as postgres in this rolled-back transaction. Control: on P1-T04
 -- without 03c_workflow_integrity (supabase db reset --last 1) 46 of the 80 tests fail: every round 2
 -- attack case (the attack succeeds there) and the three shape checks of 03c's new objects. The
 -- legitimate flows and the cases marked "unchanged" pass on both. The rules chosen where the docs are
 -- silent are in the migration's header.
 begin;
-select plan(80);
+select plan(153);
 
 -- ---- sign-in (the harness of 24_security_r2) -----------------------------------------------------------
 -- Each seeded person is linked to a fictional auth user id equal to their person id. pg_temp.run_as(person,
@@ -458,7 +471,7 @@ insert into public.delegations (id, from_person_id, to_person_id, starts_on, end
    work.local_date(now()) - 1, work.local_date(now()) + 5, '{remarks}');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000002',
     $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id() where id = '25e20000-0000-4000-8000-000000000002' $q$),
-  '42501', 'R2-L2: a delegation of any cover makes the delegate ineligible, the Business Head included');
+  '1', 'R2-L2, round 2 (R2-L5 narrowed): a delegation for remarks only does not make the Business Head ineligible');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
     $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id() where id = '25e20000-0000-4000-8000-000000000002' $q$),
   '1', 'R2-L2 control: the DMH (no delegation from the TL here) still accepts HB');
@@ -470,6 +483,323 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     format($q$ insert into public.handoffs (from_department_id, to_department_id, requested_by, due_on)
                values (%L, %L, public.current_person_id(), current_date + 5) $q$, pg_temp.dept('social_media'), pg_temp.dept('seo'))),
   '1', 'R2-L2 control: the TL files a handoff to SEO');
+
+-- =====================================================================================================
+-- Round 2 (orchestration/reports/P1-T04m-security.md: M-1, L-2, L-3, due_at, R2-L5)
+-- =====================================================================================================
+-- The two delegations from the TL above end here (as postgres), so every case below names its own.
+update public.delegations set starts_on = work.local_date(now()) - 3, ends_on = work.local_date(now()) - 2
+where id in ('25e40000-0000-4000-8000-000000000001', '25e40000-0000-4000-8000-000000000002');
+
+-- Round 2 fixtures (fictional, as postgres; due two days ago unless noted):
+--   T4  the TL's own task in social media, assigned and reviewed by the DMH, submitted (SEC-1);
+--   T5  the Employee's task in social media, assigned by the TL, no reviewer, in progress (SEC-3);
+--   T6  the DMH's own task in SEO, assigned by the BH, no reviewer, submitted (SEC-2);
+--   T7  the OH's own task in Studio, assigned by the BH, no reviewer, submitted;
+--   T8  tl2's own task in performance ads, assigned and reviewed by the DMH, in progress, due in 3 days;
+--   T9  the Employee's task in SEO, assigned by the DMH, no reviewer, in progress;
+--   T10 the Employee's task in social media, assigned and reviewed by the TL, approved yesterday;
+--   T11 the Employee's task in social media, assigned and reviewed by the TL, assigned, due in 3 days;
+--   T12 the Employee's task in Studio, assigned by the OH, no reviewer, in progress.
+insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at, status)
+select v.id::uuid, v.k, v.k, d.id, d.unit_id, v.ab::uuid, v.asg::uuid, v.rv::uuid, now() + v.due::interval, v.st::public.task_status
+from (values
+  ('25e10000-0000-4000-8000-000000000004', 'W25-T4', 'social_media', 'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000003', '-2 days', 'submitted'),
+  ('25e10000-0000-4000-8000-000000000005', 'W25-T5', 'social_media', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000010', null, '-2 days', 'in_progress'),
+  ('25e10000-0000-4000-8000-000000000006', 'W25-T6', 'seo', 'a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000003', null, '-2 days', 'submitted'),
+  ('25e10000-0000-4000-8000-000000000007', 'W25-T7', 'studio', 'a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000004', null, '-2 days', 'submitted'),
+  ('25e10000-0000-4000-8000-000000000008', 'W25-T8', 'performance_ads', 'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000015', 'a0000000-0000-4000-8000-000000000003', '3 days', 'in_progress'),
+  ('25e10000-0000-4000-8000-000000000009', 'W25-T9', 'seo', 'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000010', null, '-2 days', 'in_progress'),
+  ('25e10000-0000-4000-8000-000000000010', 'W25-T10', 'social_media', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000010', 'a0000000-0000-4000-8000-000000000009', '-2 days', 'approved'),
+  ('25e10000-0000-4000-8000-000000000011', 'W25-T11', 'social_media', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000010', 'a0000000-0000-4000-8000-000000000009', '3 days', 'assigned'),
+  ('25e10000-0000-4000-8000-000000000012', 'W25-T12', 'studio', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000010', null, '-2 days', 'in_progress')
+) v(id, k, dept, ab, asg, rv, due, st) join public.departments d on d.code = v.dept;
+update public.tasks set approved_at = now() - interval '1 day', reviewed_at = now() - interval '1 day', first_pass = true
+where id = '25e10000-0000-4000-8000-000000000010';
+create function pg_temp.overdue(p uuid) returns int language sql as $$
+  select count(*)::int from public.tasks t where t.id = p and t.due_at < now() and t.status not in ('approved', 'closed', 'cancelled');
+$$;
+
+-- ---- M-1: the TL delegates approvals to tl2 (peer Team Lead, performance ads) --------------------------
+-- Without the delegation tl2 does not reach the TL's T4 at all (control, M1-19a, REST 9).
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'covering' where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '0', 'M-1 control (M1-19a, REST 9): without a delegation tl2 does not reach the TL''s own T4');
+insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('25e40000-0000-4000-8000-000000000011', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000015',
+   work.local_date(now()) - 1, work.local_date(now()) + 5, '{approvals}');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'covering' where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '42501', 'M-1 (M1-19c, REST 11): the TL''s approvals delegate (tl2) cannot cancel the TL''s own T4');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'approved', approved_at = now(), first_pass = true where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '42501', 'M-1 (M1-19d, REST 12): nor approve it, with approved_at and first_pass');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set first_pass = true where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '42501', 'M-1: nor set first_pass alone');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ insert into public.reviews (record_type, record_id, reviewer_id, decision)
+        values ('task', '25e10000-0000-4000-8000-000000000004', public.current_person_id(), 'approved') $q$),
+  '42501', 'M-1 (M1-19e): nor record an approved review of T4');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set due_at = now() + interval '7 days' where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '42501', 'M-1 (M1-19g): nor move T4''s due date');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, status, cancelled_reason)
+        select 'W25-D1', 'x', d.id, d.unit_id, public.current_person_id(), 'a0000000-0000-4000-8000-000000000009', now() - interval '1 day', 'cancelled', 'x'
+        from public.departments d where d.code = 'social_media' $q$),
+  '42501', 'M-1: nor file a task for the TL already cancelled (the new assignee''s delegate, on insert)');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set assignee_id = 'a0000000-0000-4000-8000-000000000009', status = 'cancelled', cancelled_reason = 'x'
+        where id = '25e10000-0000-4000-8000-000000000005' $q$),
+  '42501', 'M-1: nor hand the Employee''s T5 to the TL and cancel it in the same write (the new assignee''s delegate)');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'TL away, brief withdrawn' where id = '25e10000-0000-4000-8000-000000000005' $q$),
+  '1', 'M-1 control (M1-19f): tl2 still covers the TL for the Employee''s T5 and cancels it');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
+    $q$ update public.tasks set status = 'approved', approved_at = now(), first_pass = true where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '1', 'M-1 control: the DMH, T4''s stored reviewer, still approves it');
+-- A delegation for remarks only passes no decision rights: tl2 is back to no reach on T4 (M1-19i), and the
+-- DMH, T4's reviewer, decides as before while it holds one.
+update public.delegations set covers = '{remarks}' where id = '25e40000-0000-4000-8000-000000000011';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'covering' where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '0', 'M-1 control (M1-19i): with a remarks-only delegation tl2 reaches nothing of the TL''s');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'submitted' where id = '25e10000-0000-4000-8000-000000000008' $q$),
+  '1', 'M-1 control: tl2, a remarks-only delegate, works its own T8 as usual (in progress -> submitted)');
+insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('25e40000-0000-4000-8000-000000000012', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000003',
+   work.local_date(now()) - 1, work.local_date(now()) + 5, '{remarks,alerts}');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
+    $q$ update public.tasks set status = 'approved', approved_at = now(), first_pass = true where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '1', 'M-1 control: the DMH, holding the TL''s remarks and alerts delegation, still approves T4 (no decision rights passed)');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
+    $q$ insert into public.reviews (record_type, record_id, reviewer_id, decision)
+        values ('task', '25e10000-0000-4000-8000-000000000004', public.current_person_id(), 'approved') $q$),
+  '1', 'M-1 control: and records its review of T4');
+-- The narrower rule (no exemption): while the TL's approvals delegation to the DMH runs, the DMH is on the
+-- TL's side of T4 too; the Business Head still decides it.
+update public.delegations set covers = '{approvals}' where id = '25e40000-0000-4000-8000-000000000012';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
+    $q$ update public.tasks set status = 'approved', approved_at = now(), first_pass = true where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '42501', 'M-1: holding the TL''s approvals delegation, the DMH does not approve the TL''s T4 (narrower rule, no exemption)');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
+    $q$ insert into public.reviews (record_type, record_id, reviewer_id, decision)
+        values ('task', '25e10000-0000-4000-8000-000000000004', public.current_person_id(), 'approved') $q$),
+  '42501', 'M-1: nor records a review of it');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000002',
+    $q$ update public.tasks set status = 'approved', approved_at = now(), first_pass = true where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '1', 'M-1 control: the Business Head, no delegate, approves T4');
+update public.delegations set starts_on = work.local_date(now()) - 3, ends_on = work.local_date(now()) - 2
+where id in ('25e40000-0000-4000-8000-000000000011', '25e40000-0000-4000-8000-000000000012');
+
+-- ---- M-1 through a unit head: the DMH delegates approvals to the TL (the Agency unit) ------------------
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'x' where id = '25e10000-0000-4000-8000-000000000009' $q$),
+  '0', 'M-1 control: without a delegation the TL does not reach SEO (the Employee''s T9)');
+insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('25e40000-0000-4000-8000-000000000013', 'a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000009',
+   work.local_date(now()) - 1, work.local_date(now()) + 5, '{approvals}');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'x' where id = '25e10000-0000-4000-8000-000000000006' $q$),
+  '42501', 'M-1 (DMH unit): the DMH''s approvals delegate (the TL) cannot cancel the DMH''s own T6');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'approved', approved_at = now(), first_pass = true where id = '25e10000-0000-4000-8000-000000000006' $q$),
+  '42501', 'M-1 (DMH unit): nor approve it');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set due_at = now() + interval '7 days' where id = '25e10000-0000-4000-8000-000000000006' $q$),
+  '42501', 'M-1 (DMH unit): nor move its due date');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'DMH away, scope cut' where id = '25e10000-0000-4000-8000-000000000009' $q$),
+  '1', 'M-1 control (DMH unit): the TL covers the DMH for the Employee''s SEO task T9 and cancels it');
+update public.delegations set starts_on = work.local_date(now()) - 3, ends_on = work.local_date(now()) - 2
+where id = '25e40000-0000-4000-8000-000000000013';
+
+-- ---- M-1 through the OH as unit head: Studio headed by the OH (fixture), OH delegates approvals to tl2 --
+update public.business_units set head_person_id = 'a0000000-0000-4000-8000-000000000004' where code = 'studio';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'x' where id = '25e10000-0000-4000-8000-000000000007' $q$),
+  '0', 'M-1 control: without a delegation tl2 does not reach Studio (the OH''s T7)');
+insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('25e40000-0000-4000-8000-000000000014', 'a0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000015',
+   work.local_date(now()) - 1, work.local_date(now()) + 5, '{approvals}');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'x' where id = '25e10000-0000-4000-8000-000000000007' $q$),
+  '42501', 'M-1 (OH unit): the OH''s approvals delegate (tl2) cannot cancel the OH''s own T7');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'approved', approved_at = now(), first_pass = true where id = '25e10000-0000-4000-8000-000000000007' $q$),
+  '42501', 'M-1 (OH unit): nor approve it');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'OH away, studio slot lost' where id = '25e10000-0000-4000-8000-000000000012' $q$),
+  '1', 'M-1 control (OH unit): tl2 covers the OH for the Employee''s Studio task T12 and cancels it');
+update public.delegations set starts_on = work.local_date(now()) - 3, ends_on = work.local_date(now()) - 2
+where id = '25e40000-0000-4000-8000-000000000014';
+
+-- ---- due_at: the assignee side never moves it; the task's approvers do --------------------------------
+-- T5's writers: the BH, the DMH (Agency unit), the TL (assigner, department lead) and the assignee.
+select is(pg_temp.matrix($q$ update public.tasks set due_at = due_at + interval '7 days' where id = '25e10000-0000-4000-8000-000000000005' $q$),
+  pg_temp.want('0 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
+  'due_at (M1-15a, REST 145): T5''s due date is moved by its approvers (BH, DMH, TL), never by its assignee');
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set due_at = now() + interval '7 days' where id = '25e10000-0000-4000-8000-000000000005' $q$),
+  '42501', 'due_at: the Employee''s move of T5''s due date is refused');
+select is(pg_temp.overdue('25e10000-0000-4000-8000-000000000005'), 1,
+  'due_at (M1-15b): T5 still counts as overdue (task_overdue, EMP-01)');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set deliverable_url = 'https://drive.example/w25-t5', status = 'submitted' where id = '25e10000-0000-4000-8000-000000000005' $q$),
+  '1', 'due_at control: the assignee still submits T5 with its evidence link');
+
+-- ---- L-3: status moves per actor, on the stored row; closed_at and reviewed_at are the database's ------
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set status = 'submitted' where id = '25e10000-0000-4000-8000-000000000010' $q$),
+  '42501', 'L-3 (REST 13): the assignee cannot move its approved T10 back to submitted');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set status = 'in_progress' where id = '25e10000-0000-4000-8000-000000000010' $q$),
+  '42501', 'L-3: nor back to in progress');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'submitted' where id = '25e10000-0000-4000-8000-000000000010' $q$),
+  '42501', 'L-3: an approved task moves only to closed, for its reviewer (the TL) as well');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'x' where id = '25e10000-0000-4000-8000-000000000010' $q$),
+  '42501', 'L-3: nor is an approved task cancelled');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set status = 'draft' where id = '25e10000-0000-4000-8000-000000000009' $q$),
+  '42501', 'L-3 (M1-13): the assignee does not set its task back to draft');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set status = 'under_review' where id = '25e10000-0000-4000-8000-000000000002' $q$),
+  '42501', 'L-3: nor start the review of its own submitted T2');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'in_progress' where id = '25e10000-0000-4000-8000-000000000001' $q$),
+  '42501', 'L-3: the cancelled T1 is not put straight back to in progress, even by the TL');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'assigned' where id = '25e10000-0000-4000-8000-000000000001' $q$),
+  '1', 'L-3 control: the TL re-opens the cancelled T1 as assigned work');
+-- The legitimate flow on T11, kept: the assignee works it, the reviewer decides, the assignee closes it.
+select is(
+  pg_temp.keep_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'acknowledged' where id = '25e10000-0000-4000-8000-000000000011' $q$) || ' ' ||
+  pg_temp.keep_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'in_progress' where id = '25e10000-0000-4000-8000-000000000011' $q$) || ' ' ||
+  pg_temp.keep_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'blocked', blocked_reason = 'waiting for the brief', blocked_needed_from = 'a0000000-0000-4000-8000-000000000009' where id = '25e10000-0000-4000-8000-000000000011' $q$) || ' ' ||
+  pg_temp.keep_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'in_progress', blocked_reason = null, blocked_needed_from = null where id = '25e10000-0000-4000-8000-000000000011' $q$) || ' ' ||
+  pg_temp.keep_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'submitted', deliverable_url = 'https://drive.example/w25-t11' where id = '25e10000-0000-4000-8000-000000000011' $q$),
+  '1 1 1 1 1', 'L-3 flow: the Employee acknowledges, starts, blocks, resumes and submits T11');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set status = 'approved' where id = '25e10000-0000-4000-8000-000000000011' $q$),
+  '42501', 'L-3: the Employee does not approve its own submitted T11');
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'changes_requested', reviewed_at = now() - interval '3 days' where id = '25e10000-0000-4000-8000-000000000011' $q$),
+  '1', 'L-3 flow: the reviewer (TL) requests changes on T11');
+select is((select (reviewed_at = now())::text from public.tasks where id = '25e10000-0000-4000-8000-000000000011'),
+  'true', 'L-3: the first review decision writes reviewed_at (the database''s time, not the one sent)');
+update public.tasks set reviewed_at = now() - interval '1 hour' where id = '25e10000-0000-4000-8000-000000000011';
+select is(
+  pg_temp.keep_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'in_progress' where id = '25e10000-0000-4000-8000-000000000011' $q$) || ' ' ||
+  pg_temp.keep_as('a0000000-0000-4000-8000-000000000010', $q$ update public.tasks set status = 'submitted' where id = '25e10000-0000-4000-8000-000000000011' $q$) || ' ' ||
+  pg_temp.keep_as('a0000000-0000-4000-8000-000000000009', $q$ update public.tasks set status = 'approved', approved_at = now(), first_pass = false where id = '25e10000-0000-4000-8000-000000000011' $q$),
+  '1 1 1', 'L-3 flow: the Employee reworks and resubmits T11; the TL approves it');
+select is((select (reviewed_at = now() - interval '1 hour')::text from public.tasks where id = '25e10000-0000-4000-8000-000000000011'),
+  'true', 'L-3: reviewed_at stays the first decision''s time');
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000010',
+    $q$ update public.tasks set status = 'closed', closed_at = '2026-01-01 00:00+00' where id = '25e10000-0000-4000-8000-000000000011' $q$),
+  '1', 'L-3 flow: the Employee closes its approved T11');
+select is((select (closed_at = now())::text from public.tasks where id = '25e10000-0000-4000-8000-000000000011'),
+  'true', 'L-3: closing writes closed_at (the database''s time, not the one sent)');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
+    $q$ update public.tasks set status = 'in_progress' where id = '25e10000-0000-4000-8000-000000000011' $q$),
+  '42501', 'L-3: a closed task is final, for the TL as well');
+-- Nobody writes closed_at or reviewed_at by hand (T10's writers: BH, DMH, TL, the assignee).
+select is(pg_temp.matrix($q$ update public.tasks set closed_at = now() - interval '5 days' where id = '25e10000-0000-4000-8000-000000000010' $q$),
+  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'L-3 (E07): nobody writes T10''s closed_at by hand');
+select is(pg_temp.matrix($q$ update public.tasks set reviewed_at = now() - interval '5 days' where id = '25e10000-0000-4000-8000-000000000010' $q$),
+  pg_temp.want('0 42501 42501 0 0 0 0 0 42501 42501 0 0 0 0'),
+  'L-3 (E07): nor its reviewed_at');
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000010',
+    $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, closed_at, reviewed_at)
+        select 'W25-S9', 'x', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), now() + interval '1 day',
+               now() - interval '9 days', now() - interval '9 days'
+        from public.departments d where d.code = 'social_media' $q$),
+  '1', 'L-3 control: the Employee files a task for itself');
+select is((select coalesce(closed_at::text, 'null') || ' ' || coalesce(reviewed_at::text, 'null') from public.tasks where key = 'W25-S9'),
+  'null null', 'L-3: closed_at and reviewed_at sent with the new task are not kept (the status is assigned)');
+
+-- ---- L-2: the database writes accepted_at and accepted_by on the move to accepted, and freezes them -----
+-- HE, HG, HH: requested by the TL, social media -> performance ads; HF the same, accepted by tl2 on 20 Dec.
+insert into public.handoffs (id, from_department_id, to_department_id, brand_id, requested_by, due_on, status, accepted_by, accepted_at)
+select v.id::uuid, f.id, t.id, 'b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000009', current_date + 3,
+       v.st::public.handoff_status, v.ab::uuid, v.aat::timestamptz
+from (values
+  ('25e20000-0000-4000-8000-000000000005', 'requested', null, null),
+  ('25e20000-0000-4000-8000-000000000006', 'accepted', 'a0000000-0000-4000-8000-000000000015', '2026-12-20 10:00+05:30'),
+  ('25e20000-0000-4000-8000-000000000007', 'requested', null, null),
+  ('25e20000-0000-4000-8000-000000000008', 'requested', null, null)
+) v(id, st, ab, aat)
+join public.departments f on f.code = 'social_media' join public.departments t on t.code = 'performance_ads';
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000004',
+    format($q$ update public.handoffs set to_department_id = %L where id = '25e20000-0000-4000-8000-000000000005' $q$, pg_temp.dept('studio'))),
+  '1', 'L-1 accepted (REST 125, Q-35): the OH re-points the requested HE to Studio');
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000004',
+    $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id(), accepted_at = now() - interval '5 days'
+        where id = '25e20000-0000-4000-8000-000000000005' $q$),
+  '1', 'L-1 accepted (REST 126): the OH accepts HE for Studio');
+select is((select (accepted_at = now())::text || ' ' || (accepted_by = 'a0000000-0000-4000-8000-000000000004')::text
+           from public.handoffs where id = '25e20000-0000-4000-8000-000000000005'),
+  'true true', 'L-2 (Q-12f, REST 126): accepted_at is the database''s time, not the 5 days back sent; accepted_by the OH');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000004',
+    $q$ update public.handoffs set accepted_at = now() - interval '30 days' where id = '25e20000-0000-4000-8000-000000000005' $q$),
+  '42501', 'L-2 (REST 129): the OH cannot backdate HE''s accepted_at afterwards');
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000004',
+    $q$ update public.handoffs set status = 'done', notes_complete = true where id = '25e20000-0000-4000-8000-000000000005' $q$),
+  '1', 'L-1 accepted (REST 131): the OH records HE done');
+select is((select status::text || ' ' || (accepted_at = now())::text from public.handoffs where id = '25e20000-0000-4000-8000-000000000005'),
+  'done true', 'L-2: HE is done and keeps the acceptance time the database wrote');
+-- HF's writers (handoffs_update USING): BH, OH, the requester (TL), the DMH; tl2 below.
+select is(pg_temp.matrix($q$ update public.handoffs set accepted_at = now() - interval '10 days' where id = '25e20000-0000-4000-8000-000000000006' $q$),
+  pg_temp.want('0 42501 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
+  'L-2 (Q-14g): nobody backdates the accepted HF''s accepted_at, the receiving side included');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.handoffs set accepted_at = now() - interval '10 days' where id = '25e20000-0000-4000-8000-000000000006' $q$),
+  '42501', 'L-2 (Q-14g): nor tl2, who accepted it');
+select is(pg_temp.matrix($q$ update public.handoffs set accepted_by = public.current_person_id() where id = '25e20000-0000-4000-8000-000000000006' $q$),
+  pg_temp.want('0 42501 42501 42501 0 0 0 0 42501 0 0 0 0 0'),
+  'L-2 (Q-14h): nobody claims HF''s acceptance afterwards');
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.handoffs set status = 'accepted' where id = '25e20000-0000-4000-8000-000000000007' $q$),
+  '1', 'L-2 flow (Q-15a): tl2 accepts HG without naming itself');
+select is((select (accepted_by = 'a0000000-0000-4000-8000-000000000015')::text || ' ' || (accepted_at = now())::text
+           from public.handoffs where id = '25e20000-0000-4000-8000-000000000007'),
+  'true true', 'L-2: the database records tl2 as accepted_by, at the database''s time');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000003',
+    $q$ update public.handoffs set accepted_by = public.current_person_id(), accepted_at = now() - interval '3 days'
+        where id = '25e20000-0000-4000-8000-000000000007' $q$),
+  '42501', 'L-2 (Q-15b): the DMH cannot claim HG''s acceptance afterwards');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.handoffs set status = 'accepted', accepted_by = 'a0000000-0000-4000-8000-000000000003' where id = '25e20000-0000-4000-8000-000000000008' $q$),
+  '42501', 'L-2: tl2 does not accept HH in the DMH''s name');
+select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.handoffs set status = 'done', notes_complete = true where id = '25e20000-0000-4000-8000-000000000007' $q$),
+  '1', 'L-2 flow: the receiving unit (tl2) completes HG');
+
+-- ---- R2-L5 narrowed: only an approvals delegation from the requester blocks a receiver -----------------
+insert into public.delegations (id, from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('25e40000-0000-4000-8000-000000000015', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000015',
+   work.local_date(now()) - 1, work.local_date(now()) + 5, '{remarks}');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id() where id = '25e20000-0000-4000-8000-000000000008' $q$),
+  '1', 'R2-L5 narrowed (REST 89, REST 134): tl2, holding the TL''s remarks-only delegation, accepts the TL''s HH');
+update public.delegations set covers = '{alerts}' where id = '25e40000-0000-4000-8000-000000000015';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id() where id = '25e20000-0000-4000-8000-000000000008' $q$),
+  '1', 'R2-L5 narrowed: nor does an alerts-only delegation stop tl2');
+update public.delegations set covers = '{approvals}' where id = '25e40000-0000-4000-8000-000000000015';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id() where id = '25e20000-0000-4000-8000-000000000008' $q$),
+  '42501', 'R2-L5 narrowed: an approvals delegation from the requester still keeps tl2 from accepting HH');
+update public.delegations set starts_on = work.local_date(now()) - 3, ends_on = work.local_date(now()) - 2
+where id = '25e40000-0000-4000-8000-000000000015';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000015',
+    $q$ update public.handoffs set status = 'accepted', accepted_by = public.current_person_id() where id = '25e20000-0000-4000-8000-000000000008' $q$),
+  '1', 'R2-L5 control: once it ends, tl2 accepts HH');
 
 -- =====================================================================================================
 -- Shape: the new building blocks and the replaced helpers keep the P1-T04 style
@@ -502,10 +832,40 @@ select is(
   (select p.prosecdef::text || ' ' || has_function_privilege('authenticated', p.oid, 'EXECUTE')::text
    from pg_proc p where p.oid = 'private.guard_performance_reviews()'::regprocedure),
   'false false', 'guard_performance_reviews stays invoker, and nobody signed in may execute it');
+-- Round 2: the two guards are invoker, search_path set, and nobody signed in may execute them; their
+-- triggers are BEFORE ROW (tgtype: row 1 + before 2 + insert 4 + update 16).
+select is(
+  (select count(*)::int from pg_proc p
+   where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_tasks', 'guard_handoffs')
+     and not p.prosecdef and p.proconfig = array['search_path=public, pg_temp']
+     and not has_function_privilege('public', p.oid, 'EXECUTE')
+     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+     and not has_function_privilege('authenticated', p.oid, 'EXECUTE')),
+  2, 'round 2: guard_tasks and guard_handoffs are invoker, search_path = public, pg_temp, and nobody may execute them');
+select is(
+  array(select c.relname::text || '.' || tg.tgname::text || ' -> ' || pr.proname::text || ' ' || tg.tgtype
+        from pg_trigger tg join pg_class c on c.oid = tg.tgrelid join pg_proc pr on pr.oid = tg.tgfoid
+        where tg.tgname in ('guard_tasks', 'guard_handoffs') order by 1),
+  array['handoffs.guard_handoffs -> guard_handoffs 19', 'tasks.guard_tasks -> guard_tasks 23'],
+  'round 2: tasks has a BEFORE INSERT OR UPDATE row guard, handoffs a BEFORE UPDATE row guard');
 select ok(
   (select p.with_check ~ 'draft' and p.with_check ~ 'completed_at IS NULL' and p.with_check ~ 'can_write_performance_review'
    from pg_policies p where p.schemaname = 'public' and p.tablename = 'performance_reviews' and p.policyname = 'performance_reviews_insert'),
   'performance_reviews_insert: a draft, not completed, through can_write_performance_review');
+
+-- Round 2: a signed-in caller with no person record (here through a test-only policy, as P1-T05's audit
+-- probe does) is held to the assignee side's rules on tasks: a plain edit passes, cancelling and moving
+-- the due date do not.
+create policy qa_25_unlinked on public.tasks for all to authenticated using (true) with check (true);
+select is(pg_temp.run_as('a0000000-0000-4000-8000-0000000000ff',
+    $q$ update public.tasks set title = title || ' (edit)' where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '1', 'round 2 control: a signed-in caller with no person record still makes a plain edit (P1-T05''s audit probe)');
+select is(pg_temp.run_as('a0000000-0000-4000-8000-0000000000ff',
+    $q$ update public.tasks set status = 'cancelled', cancelled_reason = 'x' where id = '25e10000-0000-4000-8000-000000000004' $q$)
+  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-0000000000ff',
+    $q$ update public.tasks set due_at = now() + interval '9 days' where id = '25e10000-0000-4000-8000-000000000004' $q$),
+  '42501 42501', 'round 2: nor does it cancel a task or move its due date, even where a policy lets it write');
+drop policy qa_25_unlinked on public.tasks;
 
 select * from finish();
 rollback;

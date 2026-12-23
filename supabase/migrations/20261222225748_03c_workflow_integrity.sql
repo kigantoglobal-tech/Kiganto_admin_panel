@@ -58,9 +58,53 @@
 --              same write as a receiving-side act; they change only while the handoff is still requested
 --              (an accepted, declined or done handoff is not moved to a department that never took it).
 --
+-- Round 2 (orchestration/reports/P1-T04m-security.md: M-1, L-2, L-3, the due_at residual, R2-L5):
+--   M-1    "The assignee side" of a task is its stored or new assignee, AND anyone holding a running
+--          delegation from the stored or new assignee that covers approvals (the cover that passes
+--          decision rights: private.department_ids and private.unit_ids pass reach only for it, from a
+--          Team Lead, the DMH or the OH alike). The assignee side never cancels, un-cancels, approves,
+--          closes unless approved, sets first_pass or approved_at, moves the due date
+--          (public.can_write_task and private.guard_tasks), and never records a review of the task
+--          (public.can_review). A delegation for remarks or alerts only does not count. There is no
+--          Founder or Business Head exemption (the narrower rule): while the TL's approvals delegation
+--          to its own manager runs, that manager does not decide the TL's tasks either; the other
+--          approvers (the Business Head, the stored reviewer if not the delegate) still do.
+--   due_at The assignee side never moves due_at (docs/04 §4: "an assignee may change status and
+--          deliverable_url but not due_at"); the task's approvers (scope writers and reviewer) do.
+--   L-3    private.guard_tasks, BEFORE INSERT OR UPDATE on tasks, judges every status move against OLD,
+--          the locked stored row (a policy helper reads the row with the statement's snapshot, which an
+--          overlapping write can have made stale). The moves (docs/02 F8 chain; docs/04 §4 "assignee:
+--          status/progress fields only; TL/AM: all"):
+--            assignee side   assigned -> acknowledged | in_progress, acknowledged -> in_progress,
+--                            in_progress -> blocked | submitted, blocked -> in_progress,
+--                            changes_requested -> in_progress, approved -> closed (P1-T04 round 2), and
+--                            draft -> assigned only on a task the assignee filed for itself;
+--            approvers       (the scope writers and the reviewer who are not the assignee side) any move
+--                            from an open status (draft to changes_requested) to any status; approved ->
+--                            closed; cancelled -> draft | assigned (re-opened as new work);
+--            nobody          moves a closed task, nor an approved one anywhere but closed (so an approved
+--                            task never goes back to submitted), nor a cancelled one straight back into
+--                            the later steps or an outcome.
+--          closed_at is written by the database when the status moves to closed, and reviewed_at at the
+--          first review decision (the first move to approved or changes_requested while it is empty);
+--          on insert they are derived from the status the same way. Any other change to either is
+--          refused, for every signed-in caller.
+--   L-2    private.guard_handoffs, BEFORE UPDATE on handoffs, on the stored row: the move to accepted
+--          writes accepted_at = now() and accepted_by = the caller (naming anyone else is refused); at
+--          any other write both are frozen. The status moves and the departments rule of R2-L2 are
+--          judged there against OLD as well.
+--   R2-L5  Only a running delegation from the requester that covers approvals keeps a receiver from
+--          acting on a handoff; a remarks or alerts delegation does not (public.can_write_handoff).
+--   L-1    Accepted as intended (Q-35: the OH re-points a requested handoff into its Studio units and
+--          accepts it); no change. With L-2 the acceptance time is the database's.
+-- Signed-in callers only (current_user = 'authenticated'): definer code, the service role and migrations
+-- are not bound by the two guards, as with guard_performance_reviews (P1-T04b's transition RPCs are
+-- definer and set their own times). A signed-in caller with no person record (reachable only through a
+-- policy no migration grants) is held to the assignee side's rules on tasks and refused on handoffs.
+--
 -- Style kept from P1-T04 (02b, header R1 to R5): definer helpers, stable, search_path = public, pg_temp;
 -- the new building blocks are private and nobody may execute them (they run inside the public helpers as
--- their owner); the guard is invoker and nobody may execute it; no delete policy; error messages carry
+-- their owner); the guards are invoker and nobody may execute them; no delete policy; error messages carry
 -- fixed text only (no stored or hidden values).
 
 -- =====================================================================================================
@@ -138,6 +182,10 @@ revoke all on function
 --     cancelled nor moves it out of cancelled; on insert, nobody files their own task as cancelled;
 --   * R2-L1: a reviewer that is set, on insert or when the reviewer, assignee, department or brand
 --     changes, is one private.can_be_task_reviewer accepts.
+-- Round 2 (M-1): the assignee side also includes whoever holds a running approvals delegation from the
+-- stored or the new assignee. On update the status moves, due_at, first_pass and approved_at are judged
+-- again by private.guard_tasks against the locked stored row (L-3); this check stays for inserts, and on
+-- updates as a second, earlier layer.
 create or replace function public.can_write_task(p_id uuid, p_department_id uuid, p_brand_id uuid,
                                                  p_project_id uuid, p_milestone_id uuid, p_unit_id uuid,
                                                  p_assignee_id uuid, p_reviewer_id uuid,
@@ -145,7 +193,9 @@ create or replace function public.can_write_task(p_id uuid, p_department_id uuid
                                                  p_approved_at timestamptz) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
-    select (me.id is distinct from p_assignee_id and me.id is distinct from old.assignee_id
+    select ((me.id is distinct from p_assignee_id and me.id is distinct from old.assignee_id
+             and not public.delegated_to_me(p_assignee_id, 'approvals')
+             and not public.delegated_to_me(old.assignee_id, 'approvals'))
             or (not (p_status = 'approved' and old.status is distinct from 'approved')
                 and not (p_status = 'closed' and old.status is distinct from 'closed'
                          and old.status is distinct from 'approved')
@@ -187,7 +237,7 @@ create or replace function public.can_write_task(p_id uuid, p_department_id uuid
     left join public.tasks old on old.id = p_id), false);
 $$;
 comment on function public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz) is
-  'New task row: parents agree; BH; DMH, OH, TL in scope; the brand''s AM; own task; assignee or reviewer with scope unchanged; the assignee never approves, closes or cancels (P1-T04m R2-M1); a named reviewer may approve the assignee''s tasks (R2-L1).';
+  'New task row: parents agree; BH; DMH, OH, TL in scope; the brand''s AM; own task; assignee or reviewer with scope unchanged; the assignee side (the assignee or its approvals delegate, P1-T04m M-1) never approves, closes or cancels (R2-M1); a named reviewer may approve the assignee''s tasks (R2-L1). Status moves and frozen columns on update: trigger guard_tasks.';
 
 -- =====================================================================================================
 -- C. Handoffs (R2-L2): public.can_write_handoff, same signature as 02b
@@ -200,6 +250,10 @@ comment on function public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uu
 -- in the same write, by the receiving side, never the requester or the requester's delegate; the status
 -- moves only requested -> accepted | declined and accepted -> done. The departments change only while the
 -- stored handoff is requested.
+-- Round 2: "the requester's delegate" is someone holding a running delegation from the requester that
+-- covers approvals (R2-L5 narrowed; a remarks or alerts delegation no longer blocks a receiver). The
+-- status moves, the departments rule and accepted_by / accepted_at are judged again by
+-- private.guard_handoffs against the locked stored row, which also writes accepted_at and accepted_by.
 create or replace function public.can_write_handoff(p_id uuid, p_from uuid, p_to uuid, p_brand_id uuid,
                                                     p_task_id uuid, p_requested_by uuid,
                                                     p_status public.handoff_status, p_accepted_by uuid,
@@ -221,7 +275,7 @@ create or replace function public.can_write_handoff(p_id uuid, p_from uuid, p_to
                  or (old.status is not distinct from 'accepted' and p_status is not distinct from 'done'))
                 and (p_from, p_to) is not distinct from (old.from_department_id, old.to_department_id)
                 and old.requested_by is distinct from me.id
-                and (old.requested_by is null or not public.delegated_to_me(old.requested_by))
+                and not public.delegated_to_me(old.requested_by, 'approvals')
                 and (p_accepted_by is not distinct from old.accepted_by or p_accepted_by = me.id)
                 and (me.role = 'business_head'
                      or (me.role = 'team_lead' and old.to_department_id = any (private.department_ids(true)))
@@ -246,7 +300,7 @@ create or replace function public.can_write_handoff(p_id uuid, p_from uuid, p_to
     left join public.handoffs old on old.id = p_id), false);
 $$;
 comment on function public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid, public.handoff_status, uuid, timestamptz) is
-  'New handoff row: filed requested by a Tasks-and-projects writer role in my own name, requester frozen; readable task, agreeing brand; BH, OH; a request from my department; others keep the scope; status, accepted_by and accepted_at only by the receiving side of the stored to-department (never the requester or its delegate), requested -> accepted | declined, accepted -> done, departments unchanged in that write and changed only while requested (P1-T04m R2-L2).';
+  'New handoff row: filed requested by a Tasks-and-projects writer role in my own name, requester frozen; readable task, agreeing brand; BH, OH; a request from my department; others keep the scope; status, accepted_by and accepted_at only by the receiving side of the stored to-department (never the requester or its approvals delegate), requested -> accepted | declined, accepted -> done, departments unchanged in that write and changed only while requested (P1-T04m R2-L2). Stored-row checks and accepted_at / accepted_by: trigger guard_handoffs.';
 
 -- =====================================================================================================
 -- D. Performance reviews (R2-M2)
@@ -355,15 +409,197 @@ comment on function private.guard_performance_reviews() is
 revoke all on function private.guard_performance_reviews() from public, anon, authenticated;
 
 -- =====================================================================================================
--- E. Grants of the replaced public helpers (create or replace keeps them; restated as in 02b)
+-- E. Task reviews (round 2, M-1): public.can_review, same signature as 02b
+-- =====================================================================================================
+-- Unchanged from P1-T04 round 2: the record types with a review flow; never the subject of the work; the
+-- reviewer roles, a unit head or the BH above the subject, or the reviewer named on the task. Added: on a
+-- task, never someone holding a running approvals delegation from its assignee (the assignee side of
+-- M-1). Only tasks, as the brief scopes it; the other record types keep P1-T04's rule (the same class for
+-- content and studio owners is listed for P1-T04b).
+create or replace function public.can_review(p_record_type text, p_record_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  with subject (person_id) as (
+    select unnest(case p_record_type
+      when 'task' then (select array[t.assignee_id] from public.tasks t where t.id = p_record_id)
+      when 'content_item' then (select array[c.owner_id, c.designer_id] from public.content_items c where c.id = p_record_id)
+      when 'studio_item' then (select array[si.owner_id] from public.studio_items si where si.id = p_record_id)
+      when 'milestone' then (select array[pr.owner_id] from public.milestones m
+                             join public.projects pr on pr.id = m.project_id where m.id = p_record_id)
+      when 'campaign_creator' then (select array[ic.owner_id] from public.campaign_creators cc
+                                    join public.influencer_campaigns ic on ic.id = cc.campaign_id where cc.id = p_record_id)
+      when 'ad_creative' then (select array[si.owner_id] from public.ad_creatives ac
+                               join public.studio_items si on si.id = ac.studio_item_id where ac.id = p_record_id)
+    end)
+  )
+  select coalesce((
+    select p_record_type in ('task', 'content_item', 'studio_item', 'milestone', 'campaign_creator', 'ad_creative')
+       and not exists (select 1 from subject s where s.person_id = me.id)
+       and not (p_record_type = 'task'
+                and exists (select 1 from subject s
+                            where s.person_id is not null and public.delegated_to_me(s.person_id, 'approvals')))
+       and (me.role in ('account_manager', 'team_lead')
+            or (me.role in ('business_head', 'digital_marketing_head', 'operations_head')
+                and (not exists (select 1 from subject s where s.person_id is not null)
+                     or exists (select 1 from subject s where s.person_id is not null and public.in_line_of(s.person_id))))
+            or (p_record_type = 'task'
+                and exists (select 1 from public.tasks t where t.id = p_record_id and t.reviewer_id = me.id)))
+    from private.me() me), false);
+$$;
+comment on function public.can_review(text, uuid) is
+  'Reviews: record types with a review flow; never the subject of the work, nor on a task the assignee''s approvals delegate (P1-T04m M-1); TL, AM, a unit head or BH above the subject, or the reviewer named on the task.';
+
+-- =====================================================================================================
+-- F. The task guard (round 2: L-3, M-1, due_at): private.guard_tasks, BEFORE INSERT OR UPDATE
+-- =====================================================================================================
+-- Invoker, for signed-in callers only (see the header); a signed-in caller with no person record is held
+-- to the assignee side's rules. It fires after _stamp_actor (trigger names sort
+-- '_' first) and only on rows the caller may update (tasks_update USING); tasks_update WITH CHECK
+-- (can_write_task) runs after it, on the row it returns. OLD is the row as locked by this write, so an
+-- overlapping write cannot make it judge a stale row (L-3).
+--   insert: closed_at and reviewed_at are derived from the filed status (now() for closed, resp.
+--           approved or changes_requested; otherwise empty), whatever was sent;
+--   update: the status moves of the header, per actor; the assignee side keeps due_at, first_pass and
+--           approved_at; closed_at is written on the move to closed and reviewed_at at the first review
+--           decision, and neither changes otherwise.
+create or replace function private.guard_tasks() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+  assignee_side boolean;
+  mv text;
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  if tg_op = 'INSERT' then
+    new.closed_at := case when new.status = 'closed' then now() end;
+    new.reviewed_at := case when new.status in ('approved', 'changes_requested') then now() end;
+    return new;
+  end if;
+  me := public.current_person_id();
+  -- A signed-in caller with no person record reaches a task only through a policy no migration grants
+  -- (P1-T05's audit probe adds one); it is held to the assignee's rules, the narrowest, rather than refused
+  -- outright, so such a probe's plain edit still reaches the audit trigger.
+  assignee_side := me is null
+                   or me in (old.assignee_id, new.assignee_id)
+                   or public.delegated_to_me(old.assignee_id, 'approvals')
+                   or public.delegated_to_me(new.assignee_id, 'approvals');
+  if new.status is distinct from old.status then
+    mv := old.status::text || '>' || new.status::text;
+    if old.status = 'closed' then
+      raise exception using errcode = '42501', message = 'tasks: a closed task is final (docs/02 F8)';
+    end if;
+    if assignee_side then
+      if not (mv = any (array['assigned>acknowledged', 'assigned>in_progress', 'acknowledged>in_progress',
+                              'in_progress>blocked', 'in_progress>submitted', 'blocked>in_progress',
+                              'changes_requested>in_progress', 'approved>closed'])
+              or (mv = 'draft>assigned' and old.assigned_by = old.assignee_id)) then
+        raise exception using errcode = '42501',
+          message = 'tasks: the assignee, or whoever holds their approvals delegation, moves a task only through the work steps; approving, closing before approval and cancelling are for its approvers (docs/02 F8, docs/04 §4)';
+      end if;
+    elsif not (old.status in ('draft', 'assigned', 'acknowledged', 'in_progress', 'blocked', 'submitted',
+                              'under_review', 'changes_requested')
+               or mv = 'approved>closed'
+               or mv in ('cancelled>draft', 'cancelled>assigned')) then
+      raise exception using errcode = '42501',
+        message = 'tasks: an approved task only moves to closed, and a cancelled task is re-opened as draft or assigned (docs/02 F8)';
+    end if;
+  end if;
+  if assignee_side and new.due_at is distinct from old.due_at then
+    raise exception using errcode = '42501',
+      message = 'tasks: the assignee, or whoever holds their approvals delegation, does not move the due date (docs/04 §4)';
+  end if;
+  if assignee_side and (new.first_pass, new.approved_at) is distinct from (old.first_pass, old.approved_at) then
+    raise exception using errcode = '42501',
+      message = 'tasks: the assignee, or whoever holds their approvals delegation, does not set first_pass or approved_at (docs/02 F8)';
+  end if;
+  if new.status = 'closed' and old.status is distinct from 'closed' then
+    new.closed_at := now();
+  elsif new.closed_at is distinct from old.closed_at then
+    raise exception using errcode = '42501',
+      message = 'tasks: closed_at is set by the database when the task is closed';
+  end if;
+  if old.reviewed_at is null and new.status is distinct from old.status
+     and new.status in ('approved', 'changes_requested') then
+    new.reviewed_at := now();
+  elsif new.reviewed_at is distinct from old.reviewed_at then
+    raise exception using errcode = '42501',
+      message = 'tasks: reviewed_at is set by the database at the first review decision';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_tasks() is
+  'tasks (P1-T04m round 2: L-3, M-1, due_at): status moves per actor judged on the locked stored row; the assignee side (assignee or approvals delegate) keeps due_at, first_pass, approved_at; closed_at and reviewed_at written by the database on their move only.';
+revoke all on function private.guard_tasks() from public, anon, authenticated;
+create trigger guard_tasks before insert or update on public.tasks
+  for each row execute function private.guard_tasks();
+
+-- =====================================================================================================
+-- G. The handoff guard (round 2: L-2, and R2-L2 on the stored row): private.guard_handoffs, BEFORE UPDATE
+-- =====================================================================================================
+-- Invoker, signed-in callers only, as guard_tasks; a caller with no person record is refused, since an
+-- acceptance names a person. Who may act stays in can_write_handoff; here, against
+-- OLD as locked by this write:
+--   * the status moves only requested -> accepted | declined and accepted -> done;
+--   * the departments change only while the handoff is requested;
+--   * the move to accepted writes accepted_at = now() and accepted_by = the caller (a different
+--     accepted_by sent with it is refused; any accepted_at sent is replaced);
+--   * at any other write accepted_by and accepted_at keep their stored values.
+-- Inserts are left to handoffs_insert, which files a handoff only as requested with both empty.
+create or replace function private.guard_handoffs() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  me uuid;
+begin
+  if current_user <> 'authenticated' then
+    return new;
+  end if;
+  me := public.current_person_id();
+  if me is null then
+    raise exception using errcode = '42501', message = 'handoffs: only a signed-in person changes a handoff';
+  end if;
+  if new.status is distinct from old.status
+     and not ((old.status = 'requested' and new.status in ('accepted', 'declined'))
+              or (old.status = 'accepted' and new.status = 'done')) then
+    raise exception using errcode = '42501',
+      message = 'handoffs: the status moves only from requested to accepted or declined, and from accepted to done (docs/02 F9)';
+  end if;
+  if (new.from_department_id, new.to_department_id) is distinct from (old.from_department_id, old.to_department_id)
+     and old.status is distinct from 'requested' then
+    raise exception using errcode = '42501',
+      message = 'handoffs: the departments change only while the handoff is requested';
+  end if;
+  if new.status = 'accepted' and old.status is distinct from 'accepted' then
+    if new.accepted_by is not null and new.accepted_by is distinct from me then
+      raise exception using errcode = '42501',
+        message = 'handoffs: accepted_by is the person accepting (docs/02 F9)';
+    end if;
+    new.accepted_by := me;
+    new.accepted_at := now();
+  elsif (new.accepted_by, new.accepted_at) is distinct from (old.accepted_by, old.accepted_at) then
+    raise exception using errcode = '42501',
+      message = 'handoffs: accepted_by and accepted_at are set by the database when the handoff is accepted';
+  end if;
+  return new;
+end $$;
+comment on function private.guard_handoffs() is
+  'handoffs (P1-T04m round 2: L-2): status moves and the departments rule on the locked stored row; accepted_at and accepted_by written by the database on the move to accepted, frozen otherwise.';
+revoke all on function private.guard_handoffs() from public, anon, authenticated;
+create trigger guard_handoffs before update on public.handoffs
+  for each row execute function private.guard_handoffs();
+
+-- =====================================================================================================
+-- H. Grants of the replaced public helpers (create or replace keeps them; restated as in 02b)
 -- =====================================================================================================
 revoke all on function
   public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz),
   public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid, public.handoff_status, uuid, timestamptz),
-  public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status)
+  public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status),
+  public.can_review(text, uuid)
   from public, anon;
 grant execute on function
   public.can_write_task(uuid, uuid, uuid, uuid, uuid, uuid, uuid, uuid, public.task_status, boolean, timestamptz),
   public.can_write_handoff(uuid, uuid, uuid, uuid, uuid, uuid, public.handoff_status, uuid, timestamptz),
-  public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status)
+  public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status),
+  public.can_review(text, uuid)
   to authenticated, service_role;

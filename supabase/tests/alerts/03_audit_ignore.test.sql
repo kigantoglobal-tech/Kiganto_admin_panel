@@ -87,7 +87,7 @@ $$;
 update public.tasks set status = 'closed' where key like 'KG-10__';
 
 select is((select array_agg(table_name || '.' || column_name order by 1, 2) from audit.ignored_columns()),
-          '{alerts.last_seen_at}'::text[], 'pin: the only column whose change alone is not audited is alerts.last_seen_at');
+          '{alerts.last_seen_at,thread_participants.last_read_at}'::text[], 'pin: the only columns whose change alone is not audited are alerts.last_seen_at and thread_participants.last_read_at (P1-T04q)');
 select is((select prosecdef from pg_proc where oid = 'audit.ignored_columns()'::regprocedure), false,
           'audit.ignored_columns is not security definer (audit schema rule, rls/05_audit)');
 select is((select prosecdef from pg_proc where oid = 'audit.log_row_change()'::regprocedure), true,

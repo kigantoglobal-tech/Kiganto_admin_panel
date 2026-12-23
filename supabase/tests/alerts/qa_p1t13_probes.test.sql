@@ -355,7 +355,7 @@ select is(pg_temp.lvl('handoff_not_accepted:e9130000-0000-4000-8000-000000000001
 select pg_temp.run('handoff_not_accepted', '2027-03-10 10:00:00+00');
 select is(pg_temp.esc('handoff_not_accepted:e9130000-0000-4000-8000-000000000001', 2), 'Level 2, owner Isha T., for: Dev T.; told 1 of 1',
           'handoff_not_accepted: level 2, the Operations Head told');
-update public.handoffs set status = 'declined' where id = 'e9130000-0000-4000-8000-000000000002';
+update public.handoffs set status = 'declined', decline_reason = 'Studio is booked this week' where id = 'e9130000-0000-4000-8000-000000000002';
 update public.handoffs set status = 'accepted', accepted_by = pg_temp.p(9), accepted_at = '2027-03-10 10:30+00'
 where id = 'e9130000-0000-4000-8000-000000000001';
 select pg_temp.run('handoff_not_accepted', '2027-03-10 11:00+00');

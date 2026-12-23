@@ -308,26 +308,46 @@ export function Conversation({
   );
 
   const onAction = useCallback(
-    async (action: StatusAction) => {
-      if (!target) return;
+    async (action: StatusAction, reason?: string): Promise<boolean> => {
+      if (!target) return false;
       setBusy(action);
       setNotice(null);
       try {
         if (action === "watch") await watchThread(target.id, viewer.personId);
         else await moveThread(target.id, action);
-        await reload();
-        bump();
       } catch (e) {
         setNotice(
           e instanceof ThreadsError
             ? e.message
             : "That did not work. Nothing was changed.",
         );
+        setBusy(null);
+        return false;
+      }
+      try {
+        await reload();
+        bump();
+      } catch {
+        setNotice(
+          "Saved. The remark could not be refreshed; close and open it again.",
+        );
       } finally {
         setBusy(null);
       }
+      // Reopen may carry a reason (P1-T15): posted once the remark is open
+      // again, as an ordinary message. If that fails it stays in the chat as
+      // "Not sent" with Retry, so the typed reason is not lost (G-15).
+      if (action === "reopened" && reason) {
+        await send({
+          threadId: target.id,
+          body: `Reason for reopening: ${reason}`,
+          mentions: [],
+          attachments: [],
+        });
+      }
+      return true;
     },
-    [target, viewer.personId, reload, bump],
+    [target, viewer.personId, reload, bump, send],
   );
 
   const nameOf = (id: string | null) =>
@@ -554,7 +574,7 @@ export function Conversation({
             void reload();
             bump();
           }}
-          onAction={(a) => void onAction(a)}
+          onAction={onAction}
           busyAction={busy}
           autoFocus={variant !== "dock"}
           inputRef={composerRef}

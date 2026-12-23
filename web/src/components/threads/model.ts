@@ -242,6 +242,8 @@ const RECORD_NOUNS: Readonly<Record<string, string>> = {
   kpi: "KPI",
   alert: "alert",
   page: "page",
+  daily_update: "daily update",
+  department_summary: "weekly summary",
 };
 
 /** "Go to brand", "Go to KPI", "Go to page" (docs/03 §2 Go to). */
@@ -274,6 +276,10 @@ export function placeOf(key: ConversationKey, label: string): string {
       return "Lead · Sales";
     case "person":
       return "Person · People";
+    case "daily_update":
+      return "Daily update · Updates";
+    case "department_summary":
+      return "Weekly summary · Updates";
     default: {
       const noun = RECORD_NOUNS[key.recordType] ?? "Record";
       return noun.charAt(0).toUpperCase() + noun.slice(1);
@@ -320,6 +326,13 @@ export function goToHref(
       return "/projects";
     case "meeting":
       return "/calendar";
+    // P1-T15: an update's own remark leads to that update on /updates.
+    case "daily_update":
+      return key.recordId ? `/updates?update=${key.recordId}` : "/updates";
+    case "department_summary":
+      return key.recordId
+        ? `/updates/weekly?summary=${key.recordId}`
+        : "/updates/weekly";
     default:
       return "/";
   }

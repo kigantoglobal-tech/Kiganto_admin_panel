@@ -201,9 +201,11 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         label: "Updates",
         href: "/updates",
         icon: "NotebookPen",
-        // docs/04 §3 "Daily updates": HR has only "submitted or missing",
-        // not the page; Portal Admin sees no business records.
-        roles: NOT_ADMIN.filter((role) => role !== "hr"),
+        // docs/04 §3 "Daily updates": HR gets the status-only view
+        // ("submitted or missing", P1-T15) and writes its own update
+        // (people.daily_update_required); its page remarks stay closed to
+        // HR (threads.pages). Portal Admin sees no business records.
+        roles: NOT_ADMIN,
       },
       {
         id: "weekly",

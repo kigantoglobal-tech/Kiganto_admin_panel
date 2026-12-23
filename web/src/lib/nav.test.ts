@@ -265,12 +265,14 @@ describe("navForRole", () => {
       "account_manager",
       "team_lead",
       "employee",
+      "hr",
       "talent",
       "finance",
     ]);
     for (const role of ["hr", "talent", "finance"] as const)
       expect(hrefs(role), role).not.toContain("/tasks");
-    expect(hrefs("hr")).not.toContain("/updates");
+    // P1-T15: HR opens /updates for its own update and the status-only view.
+    expect(hrefs("hr")).toContain("/updates");
   });
 
   it("shows Portal Admin no business records (docs/04 §1)", () => {

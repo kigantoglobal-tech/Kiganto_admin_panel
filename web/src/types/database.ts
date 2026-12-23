@@ -5450,6 +5450,11 @@ isOneToOne: false
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
+"daily_update_board":
+{ Args: { "p_department_id"?: string,"p_from": string,"p_to": string }; Returns: {
+              "day": string,"department_id": string,"department_name": string,"is_late": boolean,"note": string,"person_id": string,"person_name": string,"status": string,"submitted_at": string,"update_id": string
+            }[]
+                           },
 "decide_access_request":
 { Args: { "p_approve": boolean,"p_note"?: string,"p_request_id": string,"p_until"?: string }; Returns: {
               "created_at": string,
@@ -5590,6 +5595,11 @@ isOneToOne: false
 "thread_rights":
 { Args: { "p_thread_id": string }; Returns: {
               "can_cancel": boolean,"can_mark_done": boolean,"can_reassign": boolean,"can_reopen": boolean,"can_reply": boolean,"can_resolve": boolean,"can_watch": boolean,"is_assignee": boolean,"is_participant": boolean,"is_raiser": boolean
+            }[]
+                           },
+"weekly_summary_board":
+{ Args: { "p_weeks"?: number }; Returns: {
+              "can_write": boolean,"department_id": string,"department_name": string,"due_at": string,"is_late": boolean,"lead_id": string,"lead_name": string,"status": string,"submitted_at": string,"summary_id": string,"week_start": string
             }[]
                            },
 "withdraw_access_request":

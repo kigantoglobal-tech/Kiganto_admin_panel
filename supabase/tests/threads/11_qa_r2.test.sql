@@ -9,9 +9,10 @@
 --        reply-by of an instruction or question is the next working day, of feedback or a decision 2;
 --        M39 no upload into a resolved or cancelled remark; M40 an escalation does not pull in a manager
 --        who cannot read the record.
+--   QA round 2 survivor N08: on a remark with no raiser (a job's), the first message is the opening.
 -- Every block has a control that fails on 734940a (round 1) or under its mutant, and controls that pass.
 begin;
-select plan(14);
+select plan(15);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -261,6 +262,24 @@ select is(pg_temp.val('a0000000-0000-4000-8000-000000000009', $q$
      (4, 'decision', work.working_day_end(work.add_working_days(work.local_date(now()), 2, 'a0000000-0000-4000-8000-000000000010'))),
      (5, 'note', null::timestamptz)) t(n, ty, due)),
   'M34: reply-by: instruction and question the end of the owner''s next working day, feedback and decision 2 working days, a note none');
+
+-- =====================================================================================================
+-- N08 (QA round 2): a remark with no raiser (written by a job, nobody signed in) is opened by whoever
+-- writes its first message: the owner is told "assigned you", not "replied"
+-- =====================================================================================================
+insert into public.threads (id, record_type, record_id, page_key, type, assignee_id) values
+  ('0b080000-0000-4000-8000-000000000001', 'task', 'd0000000-0000-4000-8000-000000000001', 'tasks', 'instruction',
+   'a0000000-0000-4000-8000-000000000010');
+select is(array[
+    pg_temp.got($q$ select string_agg(tp.role::text, ',' order by tp.role) from public.thread_participants tp
+                   where tp.thread_id = '0b080000-0000-4000-8000-000000000001' $q$),
+    pg_temp.act('a0000000-0000-4000-8000-000000000008', $q$ insert into public.thread_messages (thread_id, author_id, body)
+      values ('0b080000-0000-4000-8000-000000000001', public.current_person_id(), 'Opening from the AM') $q$),
+    pg_temp.got($q$ select string_agg(u.who || ' ' || n.kind, ', ' order by u.n, n.kind) from public.notifications n
+                   join pg_temp.users u on u.id = n.recipient_id where n.thread_id = '0b080000-0000-4000-8000-000000000001' $q$),
+    pg_temp.got($q$ select status::text from public.threads where id = '0b080000-0000-4000-8000-000000000001' $q$)],
+  array['assignee', 'ok', 'emp remark_assigned', 'open'],
+  'N08: a remark without a raiser: the first message (the AM''s) is its opening, so the owner gets remark_assigned and it stays open');
 
 select * from finish();
 rollback;

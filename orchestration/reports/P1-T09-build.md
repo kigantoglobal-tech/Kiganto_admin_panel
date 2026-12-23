@@ -1229,3 +1229,107 @@ format exit 0        All matched files use Prettier code style!
    - the audit read cost: the remark check costs about as much again as `can_see_audit_row` for each remark-table row.
    - `scripts/perf.sh` from P1-T04p will run `supabase/perf/91_thread_badges.sql` once merged.
 8. **QA I-1 (badge timing under load)** is handled by the move to supabase/perf. On the shared database the bound holds (36.45 ms worst).
+
+## Round 2b
+
+**Why.** P1-T04p was merged into p1-foundation (6cdea05). Its `20261223022442_02c_rls_perf.sql` (line 384) rewrites `audit_log_select` as `(select my_role()) = 'founder' or ((select my_role()) = 'portal_admin' and (select can_see_audit_row(table_name)))`. 02c sorts after 07 (20261222185354), so on a fresh reset with both, 02c's text replaces 07's and H-1 comes back.
+
+**1. Merge.** `git merge --no-commit --no-ff p1-foundation` (9cd1fa5) into p1-t09r2 (e23aca5) printed "Automatic merge went well; stopped before committing as requested". There were no conflicts, and `web/src/types/database.ts` is not touched by the merge (p1-foundation did not change it). The merge is staged and not committed. `python spec/spec.py`: `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests`, no diff.
+
+**2. New migration `supabase/migrations/20261223150000_07c_threads_audit_policy.sql`.**
+- **What it does:** it re-runs `alter policy audit_log_select`, so that 02c's predicate (the founder and portal_admin form, with per-statement `(select …)`) is AND-ed with P1-T09's remark-table clause: `coalesce(table_name, '') <> all (array[the five remark tables]) or (select public.can_see_thread_audit_row(table_name, record_id, before, after))`.
+- **07's own `alter policy` is unchanged**, because it is valid at its own point in the chain.
+- **Its header says:**
+  - why the file exists;
+  - that P1-T04b's 05c (20261223120000) sorts before it, so 07c wins over 05c too;
+  - that any later migration touching `audit_log_select` must keep both parts.
+- **Final policy text after a fresh reset** (shared database, `pg_policies.qual`):
+```
+(((( SELECT my_role() AS my_role) = 'founder'::app_role) OR ((( SELECT my_role() AS my_role) = 'portal_admin'::app_role) AND ( SELECT can_see_audit_row(audit_log.table_name) AS can_see_audit_row))) AND ((COALESCE(table_name, ''::text) <> ALL (ARRAY['threads'::text, 'thread_messages'::text, 'thread_participants'::text, 'message_reactions'::text, 'attachments'::text])) OR ( SELECT can_see_thread_audit_row(audit_log.table_name, audit_log.record_id, audit_log.before, audit_log.after) AS can_see_thread_audit_row)))
+```
+
+**3. Pins.**
+- `supabase/tests/threads/10_security_r2.test.sql` #9 (line 185) now pins the text above.
+- `rls/02_policy_shape` and `rls/03_policy_shape_t04` do not pin `audit_log_select`'s text, so they are unchanged.
+- `rls/90_perf` #1 (no per-row reach helper in the select policies) and `audit_log: exactly the rows of can_see_audit_row` still hold: the new clause calls neither, and the seed has no remark rows.
+- **Mutant M6_no_07c** (scratch, 02c's policy alone in front of 10_security_r2): `28 ok, 3 not ok` (#3, #4, #9). Without 07c the Founder reads HR's person-remark audit rows again, and the tests catch it.
+
+**4. Shared database, fresh reset from this worktree, under the lock (11:46:39Z to 11:50:15Z).**
+```
+reset start 11:46:39Z head e23aca5 (+ staged merge of p1-foundation 9cd1fa5)
+reset exit 0 11:47:37Z
+Applying migration 20261223022442_02c_rls_perf.sql...
+Applying migration 20261223150000_07c_threads_audit_policy.sql...
+supabase/tests/threads/10_security_r2.test.sql ... ok
+supabase/tests/threads/11_qa_r2.test.sql ......... ok
+supabase/tests/threads/01_shape.test.sql ......... ok
+supabase/tests/rls/01_grants.test.sql ............ ok
+supabase/tests/rls/02_policy_shape.test.sql ...... ok
+supabase/tests/rls/03_policy_shape_t04.test.sql .. ok
+supabase/tests/rls/23_platform.test.sql .......... ok
+supabase/tests/rls/90_perf.test.sql .............. ok
+supabase/tests/rls/qa_p1t04p_probes.test.sql ..... ok
+Files=9, Tests=242, 146 wallclock secs ( 0.13 usr  0.07 sys +  0.20 cusr  0.17 csys =  0.57 CPU)
+Result: PASS
+```
+- **H-1 probe** (`sec-t09/probe.sql`, unchanged, rolled back):
+```
+ A1 founder | 0 threads, 0 msgs
+ A1 bh      | 0 threads, 0 msgs
+ A1 hr      | 1 threads, 1 msgs
+ A2 founder audit | none
+ A2 bh audit      | none
+ A2 admin audit   | none
+```
+- **Per-role probe on the final policy** (`p1t09r2/h1_task_probe.sql`, rolled back). HR's feedback on the Employee's person record and the TL's instruction on KG-1001, each with an edit, read through `audit_log`:
+```
+owner sees|5 person-remark rows, 6 task-remark rows
+founder | 0 person-remark rows | 6 task-remark rows | text hits 0
+bh | 0 person-remark rows | 0 task-remark rows | text hits 0
+hr | 0 person-remark rows | 0 task-remark rows | text hits 0
+admin | 0 person-remark rows | 0 task-remark rows | text hits 0
+```
+  - The Founder, the BH and the Portal Admin read 0 of HR's person-remark audit rows.
+  - The Founder still reads all 6 task-remark rows.
+  - HR reads none, because it was never an audit reader (R2.10 point 1).
+
+**5. QA round 2 survivor N08 (added by the coordinator).**
+- No test covered the opening-message rule for a remark that has no raiser (one written by a job).
+- **New test:** 11_qa_r2 #15 (line 273; plan 14 → 15). A task instruction is inserted with nobody signed in (owner the Employee; participants: `assignee` only). The AM's first message is the opening: `emp remark_assigned`, status `open`.
+- **QA's mutant N08** (from `qa-p1t09/r2/mut2.py`, added to my copy of the harness), in scratch on the merged build:
+```
+== 11_qa_r2.test.sql: plan 1..15, 15 run, 0 failed
+N08 KILLED restored=True | a remark with no raiser has no opening message (QA r2 mut2.py) | 11: ok 14 notok 1 err 0 3.2s ["not ok 15 - N08: a remark without a raiser: the first message (the AM's) is its opening, so the owner gets remark_assigned and it stays open"]
+```
+- The QA's uncommitted "## Round 2" section in `orchestration/reports/P1-T09-qa.md` is left as it is.
+- The scratch container `p1t09r2-scratch` has been removed.
+- **N08 on the shared database:** after adding #15 I took a second short lock period, with a fresh reset from this worktree (12:35:27Z to 12:37:05Z):
+```
+reset exit 0 12:36:52Z
+supabase/tests/threads/11_qa_r2.test.sql ........ ok
+supabase/tests/threads/10_security_r2.test.sql .. ok
+Files=2, Tests=46,  6 wallclock secs ( 0.07 usr  0.04 sys +  0.06 cusr  0.02 csys =  0.19 CPU)
+Result: PASS
+```
+  - 11 now has 15 tests, and 10 has 31.
+  - The 242-test run above used 11 with 14 tests, before #15 was added.
+
+**6. git status --short** (the merge is staged and not committed; my round 2b changes are not staged):
+```
+M  BUILD_PLAN.md
+M  LOG.md
+A  orchestration/reports/P1-T04p-build.md
+A  orchestration/reports/P1-T04p-qa.md
+A  orchestration/reports/P1-T04p-security.md
+ M orchestration/reports/P1-T09-build.md
+ M orchestration/reports/P1-T09-qa.md
+A  scripts/perf.sh
+A  supabase/migrations/20261223022442_02c_rls_perf.sql
+A  supabase/perf/90_perf_timing.sql
+M  supabase/tests/rls/24_security_r2.test.sql
+A  supabase/tests/rls/90_perf.test.sql
+A  supabase/tests/rls/qa_p1t04p_probes.test.sql
+ M supabase/tests/threads/10_security_r2.test.sql
+ M supabase/tests/threads/11_qa_r2.test.sql
+?? supabase/migrations/20261223150000_07c_threads_audit_policy.sql
+```

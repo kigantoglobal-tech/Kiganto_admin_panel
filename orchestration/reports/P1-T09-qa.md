@@ -437,3 +437,227 @@ After writing section 1, I read `P1-T09-build.md`.
 Coverage of the brief is complete. H-1 is a real confidentiality leak of HR-only remark text to the Founder, reproduced live. It must be fixed, with a test, before P1-T09 passes. L-1 and the test gaps in section 6 should go in the same round.
 
 FAIL
+
+## Round 2
+
+- Tester: qa-tester. Worktree `admin_panel-p1-t09r2`, branch p1-t09r2.
+- **Code under test: e48c5a4.** That is the round 2 commit 8b85fe9 plus the p1-foundation merge, as the coordinator asked. I reviewed the round 2 diff as `git diff 734940a 8b85fe9`.
+  - The merge adds `03c_workflow_integrity` (sorts after 07) and `15_search_rpc`. Neither touches a thread function, `audit_log_select` or the notifications grants (I grepped every `create or replace`, `alter policy` and `grant` in 03c).
+- I made no commit and changed no production code or tests. This section is the only change I made in the worktree.
+- My probes, harness and logs are in the scratchpad folder `qa-p1t09/r2/`: probe5.sql to probe8.sql, mut2.py, rebuild.sh, period.sh, and their `.out` and `.log` files.
+- My private scratch container `qa09r2` was built from this worktree's 28 migrations, both seeds and pgTAP, and has been removed (`docker rm -f qa09r2`).
+
+**H-1 on the new head is still to be re-checked (07c).** While I was testing, the coordinator reported a problem with merging p1-foundation:
+- P1-T04p's `02c_rls_perf` re-runs `alter policy audit_log_select` and sorts after 07, so it would undo the H-1 fix.
+- The builder is adding `20261223150000_07c_threads_audit_policy.sql` and merging p1-foundation. Those changes were uncommitted in this worktree when I finished.
+
+Everything below was verified on e48c5a4. H-1 must be re-checked on the head that has 07c (rerun probe4 and probe5).
+
+### R2.1 Gates (shared database, one lock period 11:17:41Z to 11:26:24Z)
+
+| Gate | Result | Real output |
+|---|---|---|
+| Fresh `supabase db reset` from this worktree | ok | `head e48c5a4`, 28 migrations applied, the last is `03c_workflow_integrity` (no 02c or 07c), `Finished supabase db reset on branch p1-t09r2.`, people 14, tasks 40 |
+| `supabase test db` on the affected files | ok | see the list below; `All tests successful.` `Files=18, Tests=3004, 153 wallclock secs`, `Result: PASS` |
+| `supabase/perf/91_thread_badges.sql` | runs; the bound is not met under load | `perf exit 3`, seed max 72.16 ms (see R2.6) |
+| Generated types vs `web/src/types/database.ts` | identical | `supabase gen types typescript --local` exit 0, then `cmp`: `types identical` |
+| `python spec/spec.py` | ok, no diff | `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests`; `git diff --exit-code` exits 0 and porcelain is empty |
+| CI on e48c5a4 (run 51316215598, PR #4) | success | 4 jobs green; `supabase test db`: `Files=45, Tests=4496`, `Result: PASS`; e2e `44 passed` |
+
+**Files I ran locally:**
+- all 11 files in `threads/`;
+- `rls/22_collab`, `rls/02_policy_shape`, `rls/03_policy_shape_t04`, `rls/01_grants` and `rls/23_platform` (it covers the audit_log policy);
+- `triggers/audit`;
+- `schema/00_spec_columns`.
+
+10_security_r2 passed against the e48c5a4 policy. The builder later changed that file to pin the 02c predicate, so the run must have used the e48c5a4 version of it.
+
+### R2.2 Round 1 defects
+
+**H-1: closed on e48c5a4 (re-check pending 07c).**
+
+I reran probe4 unchanged, in scratch and on the shared database. HR's person remark and its reply, as each reader:
+
+| query | founder | hr | admin |
+|---|---|---|---|
+| `thread_messages` rows with the text | 0 | 2 | 0 |
+| `audit_log` rows with the text | **none** (round 1: 2 rows, thread_messages) | 0 | 0 |
+
+The Founder's audit rows of the thread tables for that remark: empty (round 1: `thread_messages:insert, thread_participants:insert, threads:insert, threads:update`).
+
+**probe5** is a new probe. It does not use the builder's mapping: it searches the whole audit_log for the text and the ids. Setup:
+- two HR person remarks (feedback on the Employee, a note on the DMH);
+- a reply, an edit, a `thumbs_up` reaction, a mute, a removal, and a `thread` attachment.
+
+The owner sees 14 audit rows of these remarks: threads 5, thread_messages 5, thread_participants 3, attachments 1. The reaction row is the 15th, found by message id. Per user (founder bh dmh oh hos exec ops am tl emp hr talent fin admin):
+
+| check | result |
+|---|---|
+| audit rows with the text anywhere, in any table | `0 0 0 0 0 0 0 0 0 0 0 0 0 0` |
+| remark-table audit rows pointing at the remarks (record id, thread_id or message ids) | `0 0 0 0 0 0 0 0 0 0 0 0 0 0` |
+| the remarks themselves | `0 0 0 0 0 0 0 0 0 0 2 0 0 0` (HR only) |
+| control: a TL instruction on KG-1001 | the Founder reads its text row (`1 0 … 0`) |
+| the Founder's other audit rows | `558` of `558` (non-remark tables unchanged) |
+| the Founder's remark-table audit rows | 5 of 20 (only the person remarks' 15 are hidden) |
+
+- **The Founder, the BH, the Portal Admin and HR** all read 0 audit rows of the person remarks. HR was never an audit reader, which is the builder's open question R2.10 #1.
+- **On the shared database** (probe5 in the lock period) the results are the same.
+- **The function on its own** fails closed when no remark is found: an unknown id, `thread_id` not a uuid, or `message_id` not a uuid all give false. Other tables and a null table name give true, as designed.
+- The existence oracle of `can_see_thread_audit_row` on attachments is security's R2-L1. I did not repeat it.
+
+**L-1: closed.** I reran probe2, and probe5 has three new scenarios. In each, the TL inserts a question on KG-1001 directly (owner: the Employee):
+
+| case | after | notifications |
+|---|---|---|
+| C1: the DMH (a reader) writes first | `open` | `tl:remark_reply:reply, emp:remark_reply:reply`; nobody gets "assigned you" |
+| C2 (round 1 F4): the owner writes first | `answered` (round 1: open) | `tl:remark_reply:reply` |
+| C3: the raiser writes first, then the owner | `open`, then `answered` | `emp:remark_assigned`, then `tl:remark_reply` |
+
+- The same results on the shared database.
+- probe2 also shows F4 `answered` (its notification count column reads a stale snapshot: see the probe note below). Every other probe2 line is unchanged from round 1, apart from clock-dependent values. The escalation is due Thu 11:43, which is 4 working hours from Wed 16:43 IST.
+- **Probe note.** In round 1 style probes, a `(select …)` beside the impersonating call in the same SELECT reads the statement's snapshot, from before the call. I re-wrote probe5 to read status and notifications in separate statements, and the table above uses those.
+
+**probe1 (sections B to D) and probe3, rerun.**
+- probe1 is identical to round 1: child tables follow the remark, `can_see_record` delegates with 1 overload, parity mismatches are 0.
+- probe3 differs from round 1 in one line, the new function: `can_see_thread_audit_row | anon f | authenticated t | definer | search_path=public, pg_temp`.
+- probe1's section A source was overwritten in round 1. Its page part is replaced by probe8 (R2.4).
+
+### R2.3 The other round 2 items (probe5, scratch and shared)
+
+- **reopened → resolved.**
+  - The TL resolves, the DMH clicks Watch, then the DMH reopens (reopened, as docs/03 §1 allows).
+  - `thread_rights.can_resolve` on the reopened remark: `true true true - - - - false true false - - - -` (founder, bh and dmh as managers of the owner; the TL as raiser).
+  - The owner (Employee) resolving gets `42501 You cannot move this remark from reopened to resolved`. The TL resolving gets `resolved`.
+- **No edits after resolve.**
+  - An edit on a resolved remark gets `42501 This remark is resolved or cancelled, so its messages can no longer be edited`.
+  - A same-body update is a no-op (ok).
+  - Removal is still allowed (builder decision R2.10 #3).
+- **Notification column grants.**
+  - authenticated has table privileges `INSERT,SELECT` and column UPDATE on `done_at, read_at, seen_at, snoozed_until` only.
+  - The recipient's update of those 4 columns is ok.
+  - `set body` and `set recipient_id` both get `42501 permission denied for table notifications`.
+
+### R2.4 Page reach vs docs/04 §3 (probe8, one page note per page, 14 users)
+
+| page | readers | docs/04 §3 module |
+|---|---|---|
+| tasks | `1 1 1 1 1 1 1 1 1 1 0 0 0 0` | Tasks and projects: no HR, Talent, Finance or Admin. **Matches** |
+| updates | `1 1 1 1 1 1 1 1 1 1 0 1 1 0` | Daily updates: Talent and Finance O W; HR "submitted or missing"; no Admin. **Matches** |
+| brands | `1 1 1 1 1 0 1 1 1 1 0 0 1 0` | Brands: Sales none. Matches |
+| sales | `1 1 0 0 1 1 1 1 0 0 0 0 1 0` | Sales pipeline. Matches; the TL's "brief only" is refused, which is narrower |
+| hiring | `1 1 0 0 0 0 0 0 1 0 1 1 0 0` | Hiring. Matches |
+| people, performance | founder, bh, hr | narrower than the module (round 1 decision) |
+| reviews | founder, bh | narrower |
+| ads, content, seo, creators, studio | at most the Content, ads, SEO module | none wider |
+| calendar, ai, tech | | no row in the matrix |
+
+No page is wider than its module. TODO(P1-T10): nav.ts still shows /tasks to HR, Talent and Finance (builder R2.7).
+
+### R2.5 22_collab #11 and 07_badges
+
+- **22_collab #11** now asserts two things in one test:
+  - the readers' own `'ack'` (`1 1 1 42501 42501 42501 42501 1 1 1 42501 …`);
+  - `'up'` refused for everyone.
+- The Employee gets 1, not the 23505 I predicted, because the fixture reaction is `'ok'`. The builder is right about that.
+- **P05** (any emoji allowed) and **P06** (`can_react_to` dropped from the policy) are both KILLED by #11. The old #11 would have passed P06.
+- **07_badges** has no `clock_timestamp` and no `cmp_ok` left (grep count 0).
+  - #9 is now a deterministic check: one row per key on the 50 keys, and the open and unread sums for 4 users.
+  - The plan is still 14, and it passes in the gate.
+
+### R2.6 Badge timing (`supabase/perf/91_thread_badges.sql`)
+
+The file runs, in one transaction that is rolled back, and reports all 14 users.
+
+| run | seed max | over 50 ms | other users | worst case (86 remarks) |
+|---|---|---|---|---|
+| shared database, in my lock period, while my scratch mutants ran | 72.16 | exec 51.34, ops 72.16 | 8.8 to 49.3 | 118 to 1,481 |
+| scratch, idle, run 1 | 118.63 | oh, hos 65.68, exec 53.19, am 57.10 | | |
+| scratch, idle, run 2 | 84.74 | ops, admin 51.61 | | |
+
+- The file exits 3 when a seed time is over its bound, and it did in all three runs. Another agent's container ran at 98 to 113 % CPU throughout.
+- The builder's shared run (36.45 ms max) is plausible on a quiet machine. The bound is single-role sensitive: most roles take 9 to 50 ms here.
+- As in round 1 (I-1), I count this as load, not a regression: `thread_badges_for` is unchanged in round 2.
+- **Recommended:** after the 07c and 02c merge, run it once with `scripts/perf.sh`, which arrives with P1-T04p, on a quiet machine.
+
+### R2.7 Mutation testing (scratch, `mut2.py`)
+
+- **Method.** Round 1's harness, unchanged in method:
+  - one change by `create or replace`, or by `alter policy`/`grant` for P-mutants;
+  - the file run;
+  - the original restored, and the restore checked by `md5(prosrc)`, or by the md5 of the `pg_policies` text plus the column grants list.
+- **Results.** All 29 mutants restored `True`. The baseline was unmutated, with all files passing: 01 27, 03 32, 04 32, 05 29, 06 20, 10 31, 11 14, 22_collab 52.
+
+**The 8 round 1 survivors: all KILLED by 11_qa_r2.**
+
+| id | killed by |
+|---|---|
+| M11 | #6 |
+| M19 | #5 |
+| M20 | #7 |
+| M21 | #8 |
+| M32 | #10 and #11 |
+| M34 | #14 |
+| M39 | #12 |
+| M40 | #13 |
+
+**21 new mutants on the round 2 code: 20 KILLED, 1 survived.**
+
+| id | change | result |
+|---|---|---|
+| N01 | the audit check decides a remark's attachments by P1-T04's rule (file name leak) | KILLED 10 #3, #4, #8 |
+| N02 | reaction rows fail closed for readers too | KILLED 10 #6, #8 |
+| N03 | threads rows always visible | KILLED 10 #3, #4, #8 |
+| N04 | participant rows always visible | KILLED 10 #3, #8 |
+| N05 | an attachment with no row and no type is open | KILLED 10 #8 |
+| N15 | no uuid check on image keys | KILLED 10 #8 |
+| P01 | `message_reactions` dropped from the policy's table list | KILLED 10 #3, #9 |
+| P02 | `thread_messages` dropped from the list (the round 1 leak) | KILLED 10 #3, #4, #9 |
+| N06 | the owner's first message is the opening | KILLED 10 #13 |
+| N07 | the round 1 rule (any first message opens) | KILLED 10 #12, #13 |
+| N08 | a remark with no raiser has no opening message | **SURVIVED** (10, 03, 04 and 05 all pass) |
+| N09 | the guard refuses reopened → resolved | KILLED 10 #18, #21, #22 |
+| N10 | thread_rights gives no resolve on reopened | KILLED 10 #18, #19, #21 |
+| N11 | edits allowed on a cancelled remark | KILLED 10 #24 |
+| N12 | edits allowed after resolve, refused in done_check | KILLED 10 #22, #23 |
+| P03 | notifications `title` updatable | KILLED 10 #27, #29 |
+| P04 | notifications `recipient_id` updatable | KILLED 10 #29 (see below) |
+| N13 | tasks page: Finance back | KILLED 11 #1, #2, #3 |
+| N14 | updates page: Talent dropped | KILLED 11 #1, #2 |
+| P05 | any emoji | KILLED 22 #11 |
+| P06 | anyone reacts to any message | KILLED 22 #11 |
+
+- **P04.** Its run also failed #9. By then the builder had changed 10_security_r2 in this worktree to pin the 02c predicate, and the scratch database has the e48c5a4 policy. So #29 is the kill, and #9 is noise.
+- **N08 survives.** The `v_raiser is null` clause (a remark with no raiser, a job's) has no test.
+  - Today no code path in this task writes a non-system message on a remark with no raiser. `after_thread_insert` adds the raiser whenever a person inserts, and messages written by jobs return before any notification.
+  - Its effect is low. It is a test gap, not a defect.
+
+**Score:**
+- Round 1's set: 33 of 33 non-equivalent mutants killed (M37 stays equivalent).
+- Round 2's new set: 20 of 21.
+
+### R2.8 Information
+
+- **I-R2-1. Badge timing** is not reproduced under load (R2.6). Re-measure on the 07c head with `scripts/perf.sh`.
+- **I-R2-2. N08** is a test gap for remarks with no raiser (R2.7). Add a test when a job starts remarks.
+- **I-R2-3. HR reads no audit rows of its own remarks** (builder R2.10 #1). This needs a decision. It is not a leak.
+- **I-R2-4. The worktree changed during my run.** The builder's p1-foundation merge (02c, 07c, the changed 10_security_r2) was being staged in this worktree.
+  - My gate reset applied exactly e48c5a4's 28 migrations, and the gate's 10_security_r2 passed against the e48c5a4 policy.
+  - Only P04 saw the changed test file.
+
+### R2.9 Result
+
+On e48c5a4, every round 1 defect is closed:
+- H-1 for the Founder, the BH, the Portal Admin and HR;
+- L-1 for the owner-first, reader-first and raiser-first cases.
+
+Also on e48c5a4:
+- the 8 mutant gaps are killed, and 20 of 21 new mutants are killed;
+- 22_collab #11 tests a real allowed reaction;
+- page reach follows docs/04 §3;
+- 07_badges is deterministic;
+- the affected files pass on a fresh reset under the lock (18 files, 3004 tests);
+- the spec check leaves no diff, the types match, and CI is green.
+
+**H-1 re-check pending 07c:** probe4 and probe5 must be rerun on the head that merges 02c with 07c. Until then, this PASS covers e48c5a4 only.
+
+PASS

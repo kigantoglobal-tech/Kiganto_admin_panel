@@ -691,7 +691,8 @@
     "approved",
     "declined",
     "expired",
-    "revoked"
+    "revoked",
+    "withdrawn"
    ],
    "note": ""
   },
@@ -2140,6 +2141,20 @@
       "sys"
      ],
      "desc": "Approver",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "request_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "access_requests",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The approved access request it came from, if any (F17)",
      "imp": false,
      "pii": false
     },
@@ -24138,6 +24153,20 @@
      "pii": false
     },
     {
+     "name": "on_behalf_of",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The person away, when a delegate gets it in their place (F17)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "push_state",
      "type": "enum:delivery_state",
      "sql": "delivery_state",
@@ -24656,7 +24685,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Push endpoint",
+     "desc": "Push endpoint: https on a push service host in PUSH_HOSTS (checked by the database)",
      "imp": false,
      "pii": false
     },
@@ -25726,6 +25755,20 @@
       "tl"
      ],
      "desc": "Note",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "grant_until",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "When the access ends if approved: 30 days by default, at most 90 (F17)",
      "imp": false,
      "pii": false
     },

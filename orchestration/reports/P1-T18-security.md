@@ -231,3 +231,172 @@ unique indexes: payments | payments_pkey only
 | Money bigint paise, exact (G-08) | Holds |
 
 PASS
+
+## Round 2
+
+- **Reviewer:** security-reviewer.
+- **Branch:** `p1-t18`, head `3e00812`. Round 2 diff: `git diff 092c6e0 d9f2a67` (19 files). The merge `3e00812` adds no migration that sorts after `20261223100000_18_imports.sql`.
+- **Read:** the migration diff in full (`import_start`, `import_record`, `import_may_load`, `import_file_hash`, `import_rows`, the `imports` and `people_costs` policies, `people_costs_hidden`); `handler.ts` and `index.ts` (`record` and `settle`); `spec/spec.py`; and the docs/04 diff.
+- **Live probes:**
+  - **Shared stack, lock period 12:01:30Z to 12:03:00Z.** I ran `supabase db reset` from this worktree (exit 0), then `t18r2probe.sql` as `postgres`, in one transaction that was rolled back. The probes signed in with `request.jwt.claims` and `set local role authenticated`.
+  - **Private scratch container `t18sec-r2`.** It was built with the P1-T18 rebuild stubs, all 28 migrations and the seeds, and used for the follow-up probe `t18sec/p2b.sql`. It was removed with `docker rm -f`, and its password file was deleted.
+  - **Scripts:** `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t18r2probe.sql` and `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t18sec\p2b.sql`.
+- **Result:** no High or Medium findings. L-1 and L-2 are closed. There is one new Low, and five Info.
+
+### Probe output (abridged, real)
+
+```
+A  import_start   prosecdef t {"search_path=public, pg_temp"} owner postgres  anon_x f auth_x t
+   import_record  prosecdef t {"search_path=public, pg_temp"} owner postgres  anon_x f auth_x t svc_x f
+   import_rows    prosecdef f {"search_path=public, pg_temp",statement_timeout=60s}
+   import_may_load / import_file_hash: invoker, anon_x f;  public CREATE for authenticated: f
+   imports_insert INSERT with_check false;  imports_update using created_by = me, check created_by = me and import_may_load(sheet)
+   people_costs_select founder, business_head, finance, hr;  insert/update finance, hr
+   people_costs.monthly_cost column SELECT f (INSERT t, UPDATE t);  people_costs_public security_invoker=true
+   publications with people_costs/imports: 0 rows;  pg_graphql: not installed;  config.jsonc api schemas: public, graphql_public
+C  import_start matrix (people_costs invoices payments people people_private brands):
+   founder..talent (12 roles): sheet_not_allowed on all six
+   hr:  people_costs=ok people=ok people_private=ok, others sheet_not_allowed
+   fin: people_costs=ok invoices=ok payments=ok, others sheet_not_allowed
+   admin: all ok (its people_costs rows are refused by RLS: pgTAP H6)
+   signed out / unknown person: ERR 42501 import: sign in first;  'imports', 'audit_log': unknown_sheet
+   direct insert (defaults, or created_by = Finance): ERR 42501 new row violates row-level security policy
+   rows (scratch): people created_by ...011 role hr; invoices created_by ...013 role finance
+D  HR PATCH file_sha256 / status ready / rows_total: ERR 42501;  created_by := Finance: stays ...011 (stamp_actor keeps the creator)
+   Founder cancels HR's import: 0 rows
+E  import_record as HR: Finance's import -> 42501; failed->ready -> 42501; validating->applied -> 42501
+   own import validating->ready then ready->applied with forged counts: accepted (status applied, rows_total 9, sha 'forged')
+F  import_rows on Finance's import / a random uuid / (Founder) on HR's: import_not_found (all three the same)
+   check -> ready;  check again -> import_not_open;  apply with an edited row -> file_changed;  extra JSON key -> file_changed
+   same file, keys reordered -> applied;  replay -> import_not_open (applied);  stored sha length 64
+   cancel after applied -> ERR 42501
+G  people_costs by role: rows / monthly_cost via view / base column / insert / update
+   founder 2 2/2 42501 refused 0 | bh 2 2/2 42501 refused 0 | hr 2 2/2 42501 1 1 | fin 3 3/3 42501 1 1
+   dmh, oh, hos, exec, ops, am, tl, emp, talent, admin: 0 0/0 42501 refused 0;  signed out: 0
+   audit_log people_costs inserts (finance, hr, postgres): after.monthly_cost = "[masked]"
+   audit_log people_costs rows readable: founder 4, bh 0, hr 0, fin 0, admin 0
+H  one people.csv row, working_days list of N items, check only (HR):
+   1000: 0.09 s   4000: 0.63 s   8000: 2.61 s   16000: 10.77 s
+   session statement_timeout 3s, 64000 items: "canceling statement due to statement timeout", after 3.00 s
+```
+
+### What holds
+
+**`import_start` (definer)**
+- **Search path:** `search_path` is pinned to `public, pg_temp`. `pg_catalog` comes first implicitly, every table and helper is schema-qualified, and `authenticated` has no CREATE on `public`. No temp function can be picked up.
+- **Grants:** EXECUTE is revoked from PUBLIC and anon. The service role may execute it, but it has no person, so it gets "sign in first".
+- **Order of checks:** it refuses a caller with no person, then an unknown sheet, then a bad file name, then `private.import_may_load`, and only then takes the per-person advisory lock and counts against the rate limit. The 12-per-10-minutes count is read as the owner, so RLS cannot hide any of the caller's rows from it.
+- **What it writes:** only `sheet`, `file_name` and `created_by` = `current_person_id()`, which comes from the verified JWT. The rest are defaults (`validating`, null counts, null `file_sha256`). No argument names a person.
+- **Matrix:** the live matrix matches docs/04 §3 for all 14 roles.
+- **Target tables:** they are never touched here.
+
+**Target rows are still written with the uploader's rights.** `import_rows` stays invoker. Its only definer step is the bookkeeping call at the end. The Portal Admin's `people_costs` rows are refused by RLS (pgTAP H6), and so is an HR `people` row outside what HR may write (H, "you may not add this row").
+
+**`private.import_record` (definer)**
+- **Steps:** it allows only two steps, `validating` (never checked) to `ready` or `failed`, and `ready` to `applied` or `failed`.
+- **Rows:** only the caller's own import, in the status the run found.
+- **Columns:** only the bookkeeping columns.
+- **Live:** other people's imports and every other step are refused.
+- **Reach:** it is not reachable through the API (see I-8). Every value `import_rows` passes to it is computed by `import_rows`.
+
+**Bookkeeping by a signed-in caller:**
+- **Inserts:** no direct insert is possible.
+- **Updates:** a PATCH may only cancel an import that is not applied, and `created_by` cannot be moved. An applied import cannot be cancelled (L-2).
+
+**Run budget:**
+- **Checks:** one per upload (`validating` with `rows_total` null).
+- **Applies:** one per passing check (`ready`).
+- **Concurrency:** one run at a time per person. A tried lock refuses a second run with `busy` and records nothing.
+- **Same import twice:** a second run of the same import is serialised by the row lock, and then finds it no longer open.
+- **What is left:** a run that is cancelled, see L-3.
+
+**`file_sha256`**
+- **Computed:** server-side in `import_rows`, as the SHA-256 of `jsonb [headers, rows]`. It is never taken from the client, and neither the trigger nor PostgREST lets a client write it.
+- **Comparison:** jsonb text is canonical, so a reordered object is the same file and any edit or extra key is `file_changed`. SHA-256 collisions are not a practical concern.
+- **Replay:** after an apply the import is `applied`, so a replay is `import_not_open`.
+- **What it adds:** it binds the apply to what was checked. Every row is still checked again on apply.
+
+**people_costs (user decision 2026-12-23)**
+- **Reads:** rows are read by exactly the Founder, the Business Head, Finance and HR. `monthly_cost` is shown through `people_costs_public` to the same four.
+- **Base table:** the base column is denied to everyone (no column SELECT).
+- **Writes:** only Finance and HR insert and update. No other role gains anything.
+- **Audit:** `audit_log` masks `monthly_cost` for HR's inserts too, and only the Founder reads those rows.
+- **Elsewhere:** `people_costs` is in no publication.
+- **Docs and spec:** docs/04 §3 (HR `RW¹`, the imports cells) and §6 match the policies. The spec `rls` text and `@finance/hr` match too.
+
+**Spec column.** `imports.file_sha256` is declared as `text @sys`. The migration comment is `[filled by: sys]`, so it can never be an import column, and `00_spec_columns` is regenerated.
+
+**Oracles:**
+- **Other people's imports:** an import that belongs to someone else, a missing one, and one the caller cannot see all answer `import_not_found`. `import_not_open` and `file_changed` are given only for the caller's own import.
+- **`import_start`:** its reasons say nothing about other people.
+- **`import_record`:** its messages are fixed text.
+
+### Round 1 findings
+
+| Finding | Status |
+|---|---|
+| L-1 rate limit and budget bypass | Closed. There are no direct inserts, each run is tied to one upload's state, and there is one run per person at a time. Residual: L-3. |
+| L-2 unrecorded apply | Closed. The outcome is recorded in the run's own transaction, an applied import cannot be cancelled, and `settle` reads the outcome back after a lost answer. |
+| I-1 pii columns | Closed (anchor dropped; H1 to H5). |
+| I-2, I-3, I-5 | Unchanged, and still accepted. I-5's cost is now bounded per person, but see L-3. |
+| I-4 trigger exempts non-`authenticated` | Pinned: H13 lists exactly two definer writers. My catalog scan for definer functions that write `public.imports` found none other. |
+
+### Findings
+
+#### L-3 Low: a cancelled run records nothing and can be repeated, and list cells cost quadratic time
+
+- **Steps:**
+  1. A direct `rpc/import_rows` check is cancelled by the statement timeout. It rolls back whole and records nothing, so the import stays `validating`, never checked, and it can be run again at once, without end, one at a time per person.
+  2. `private.import_cell` builds a list with `v_out := v_out || jsonb_build_array(...)` inside a per-item exception block (a subtransaction), which is O(n²).
+  3. So one `working_days` cell of 16,000 items, about 32 KB, takes 10.8 s (8,000 items: 2.6 s).
+- **Impact:** an HR, Finance or Portal Admin account can keep one database backend at full CPU, back to back, with a tiny body. Through the endpoint each attempt uses up an upload, recorded `failed`, so the rate limit bounds it there. Directly it is not bounded.
+- **Bounds:** defence weakened. There is no data exposure.
+- **Fix:** build lists in one pass, with no per-item exception block (for example `jsonb_agg` over `string_to_array`). Cap the items per list cell (for example 100) and the total `octet_length(p_rows::text)` (4 MiB) inside `import_rows`.
+
+#### I-6 Info: `import_rows`' `statement_timeout = 60s` has no effect
+
+- **Why:** the timer is armed when the statement starts, so the caller's 8 s (`authenticated` and `authenticator`) applies through PostgREST. Live: under a 3 s session timeout, the run was cancelled at 3.00 s.
+- **Effects:**
+  - Round 1 L-1's "60 s per call" was overstated.
+  - A heavy 2,000-row file can fail its check at 8 s. That is a QA question.
+- **Fix:** drop the setting and document 8 s as the per-run budget, or measure the 2,000-row worst case.
+
+#### I-7 Info: `settle` writes with the service role, filtered by id only
+
+- **Today:** this is safe, because `apply` first reads the import through RLS and checks `created_by === me`.
+- **Fix:** add `.eq("created_by", me)` to `settle`, as `record` effectively has through `apply`'s checks.
+
+#### I-8 Info: `private.import_record` can be executed by `authenticated`
+
+- **Why it must be:** `import_rows` is invoker, so the grant is needed.
+- **Risk:** with raw SQL, a caller could forge their own import from ready to applied with any counts (probe E).
+- **Why that is not reachable:**
+  - `private` is not in `api.schemas`;
+  - pg_graphql is not installed;
+  - no exposed function runs caller SQL.
+- **Fix:** keep H14, and add a pin (test or CI check) that `private` stays out of `supabase/config.jsonc` `api.schemas`.
+
+#### I-9 Info: docs and comments lag the HR decision
+
+- **Where:**
+  - the HR row in docs/04 §1 does not mention `people_costs`;
+  - the header comments of the merged `02_rls_helpers` and `04_views` still name three roles (the builder noted this).
+- **Fix:** add "`people_costs` (read and write, user decision 2026-12-23)" to the §1 HR line. Leave the merged files as they are.
+
+### Checklist
+
+| Check | Result |
+|---|---|
+| Definer functions: `search_path` pinned, owner, grants, no leaks | Holds (`import_start`, `import_record`, `people_costs_hidden`) |
+| `import_start` applies the sheet rule and the rate limit itself, and creates rows only for the caller | Holds (live, 14 roles) |
+| Target rows written with the uploader's rights | Holds |
+| `import_record` cannot be reached to forge status, counts or `applied_at` | Holds through the API (I-8) |
+| One check per upload; one run at a time | Holds. Cancelled runs: L-3 |
+| `file_sha256` computed server-side, binds apply, no replay | Holds |
+| people_costs: Founder, BH, Finance and HR only; `monthly_cost` hidden column and masked in audit | Holds (live) |
+| docs/04 matches the policies; spec `imports.file_sha256` | Holds (I-9 is wording) |
+| L-1, L-2 | Closed |
+| New oracles in error messages | None |
+| Secrets in the diff | None (`service_role` appears only in grants and comments) |
+
+PASS

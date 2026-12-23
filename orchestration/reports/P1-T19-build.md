@@ -361,3 +361,78 @@ None new. `TODO(P1-T11)` in `Sidebar.tsx` is a task dependency, not a question.
   - P1-T20: `person_setup_steps.link_path` (copied from `get_started_steps`) could carry the same app-path check.
   - P1-T04b/P1-T14 owners: the IST-midnight failures above.
 
+
+## Round 2
+
+Review: `orchestration/reports/P1-T19-review.md` (QA FAIL with M-1 and M-2; security PASS). Base: 4589758 (P1-T14 round 2b D9, P1-T16 e11f8a3 `handoffsAccess`). During the round the coordinator asked for `git merge p1-foundation` (P1-T11 at 55b82c7) and the sidebar unread dot. The merge commit is 6d3efe5: no conflicts, `python spec/spec.py` leaves no diff. Nothing else was committed.
+
+### Fixes
+
+| Item | Fix | Pinned by |
+|---|---|---|
+| **M-1** | `ManagerHome` renders `TeamWorkSection` only when `tasksAccess(role) !== "own"`, so the Head of Sales no longer gets it. `LeadershipHome` has the same check: the Founder ("read") and the BH ("work") keep it. | `homes.test.tsx`: Head of Sales without team work; TL, OH and DMH with it; Founder and BH with it; HR on the manager layout without it |
+| **M-2** | `PersonalHome` renders `BlockersSection` and `HandoffsSection` only when `handoffsAccess(role)`, so HR, Talent and Finance no longer get them. Manager and Leadership have the same check, in case a Portal Admin points a role at another layout (I-4). | `homes.test.tsx`: HR, Talent and Finance without them; employee, Sales executive, Sales Ops and AM with them |
+| **I-2** | `lib/nav.ts`: Tasks goes to every role (`roles: ALL`). Under D9, `tasksAccess()` gives every role "work", "own" or "read". For an "own" role, `/tasks` opens My tasks, its only view and the page default. Projects stays on `WORK_ROLES`, which equals `projectsAccess`. | `nav.test.ts` checks that every role sees `/tasks` and that `tasksAccess` is defined for each; Projects is unchanged |
+| **I-3** | `AdminHome` shows `MyTasksSection` next to `MyAlertsSection`; on the seed that is 1 open task. The unit card's "Overdue tasks" tile is no longer a link: `/tasks` has no unit filter, so the team view showed every unit's tasks under one unit's number. It is marked `TODO(P1-T14)` to link `/tasks?view=team&unit=<code>` once the list filters by unit. The `data.ts` header now names `home.test.tsx`. | `homes.test.tsx` (admin home = my tasks plus my alerts); `home.test.tsx` (unit overdue tile is a DIV) |
+| **L-1** | New `data.test.ts`, with a recording query builder: `loadMyAlerts` reads `alerts`, has `.eq("owner_id", me.person.id)` and `.in("state", [open, acknowledged, snoozed])`, no other `eq`, and returns null on error. `loadMyTasks` filters `assignee_id = me`. | mutant 2 below |
+| **L-2** | New `sections.test.tsx` covers the "could not be loaded" state (no count tiles) and the empty state of Blockers (mine, all), Handoffs, Decisions (decider, owner), Team updates (team, status only) and Team work. P1-T16's loaders, `loadBoardRows` and `loadTeamTasks` are mocked. | 16 tests |
+| **I-1** | `HomeKpis` always renders its "Your KPIs" section. A null scorecard shows "Your KPIs could not be loaded. Try again in a moment."; a role with no KPI definitions gets "No KPIs are defined for your role yet. ..." `loadScorecard` returns null for both an error and "not allowed", but for one's own scorecard "not allowed" does not happen. | `sections.test.tsx`, mutant 4 |
+| **Sidebar unread dot** (after the merge) | `Sidebar.tsx` reads `useUnreadCount()` from `@/components/notifications` and shows a count pill on the Inbox link only when it is above 0. It shows nothing when the count is null or 0 (G-10). The hook caps at 100, so 100 shows as "100+". The accessible name is "Inbox 3 unread": the visible number is aria-hidden and an sr-only "3 unread" follows it. When the sidebar is folded, it is a dot on the icon and the title reads "Inbox, 3 unread". This replaces the TODO(P1-T11). | `Sidebar.test.tsx`: null, 0, 3, 100 and folded |
+
+The e2e `web/e2e/f19-homes.spec.ts` was updated but not run (speed rule 1). For every role it now checks:
+- `my-open` equals the SQL count, including the Portal Admin;
+- `team-work` is present only for "work"/"read" roles on the manager or leadership layout;
+- `handoffs` and one `blockers-*` section are present only when `handoffsAccess`, and never on the admin home;
+- the admin home has no `team-updates`.
+
+The spec imports `tasksAccess`/`handoffsAccess` and types `Person.role` as `AppRole`.
+
+### SQL check, round 2 changes
+
+The SQL behind every tile is unchanged; only which sections show changed. On the seed (round 1 script):
+- the Portal Admin's home now shows `my-open` = 1;
+- the Head of Sales loses the team tiles (2/2);
+- HR, Talent and Finance lose the blocker and handoff tiles.
+
+### Commands and output
+
+All were run on the final tree (after the merge, 6d3efe5 plus the working-tree changes):
+
+| Check | Result |
+|---|---|
+| `python spec/spec.py` | `ok: 113 tables, 1578 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2498 schema tests`; `git status` shows no change under spec, supabase, docs or types |
+| `pnpm typecheck` | clean ("Types generated successfully", exit 0) |
+| `pnpm lint` | clean (exit 0) |
+| `pnpm format:check` | "All matched files use Prettier code style!" |
+| `pnpm test` | "Test Files 69 passed (69)", "Tests 1027 passed (1027)" |
+| `pnpm build` | exit 0, "Compiled successfully in 18.6s", route `/` is ◐ |
+| `kdb.sh up t19` (fresh) + `kdb.sh all t19` | "kdb kdb-t19 ready: 48 migrations"; **"kdb summary: files=82 tests=6355 failed_files=1"**. The one failure is `auth/session_check.test.sql` #10 (40 of 41), the known stand-in gap. `schema/19_home_page_check` 31/31, `rls/28_column_guards` 31/31, `rls/29_column_guards` 59/59, `triggers/work_tasks` 134/134. The round 1 IST-midnight failures do not show here. |
+
+`kdb.sh down t19` was run afterwards, and no t19 container is left. An earlier `kdb all` run on the pre-merge tree was stopped when the merge was asked for, and it is not counted. No e2e was run locally. No `supabase gen types` was run, because the schema is unchanged in this round.
+
+### Mutants (4, all killed, files restored)
+
+| # | Mutant | Result |
+|---|---|---|
+| 1 | `PersonalHome`: `handoffsAccess(role)` → `true` | killed: `homes.test.tsx` 3 failed (HR, Talent, Finance) |
+| 2 | `data.ts`: `.eq("owner_id", me.person.id)` removed from `loadMyAlerts` | killed: `data.test.ts` "reads only the open alerts the signed-in person owns" |
+| 3 | `ManagerHome`: `tasksAccess(role) !== "own"` → `true` | killed: `homes.test.tsx` 2 failed (Head of Sales; HR on the manager layout) |
+| 4 | `HomeKpis`: `if (!scorecard) return null;` added back | killed: `sections.test.tsx` "says the KPIs could not be loaded instead of vanishing" |
+
+### Files changed in round 2
+
+- **In my paths:** `web/src/components/home/{AdminHome,LeadershipHome,ManagerHome,PersonalHome,UnitGrid}.tsx`, `data.ts`, `sections.tsx`, `home.test.tsx`; new `data.test.ts`, `homes.test.tsx`, `sections.test.tsx`; `web/e2e/f19-homes.spec.ts`; this report.
+- **Outside my paths:**
+  - `web/src/lib/nav.ts`: Tasks to every role (I-2, decided by the coordinator).
+  - `web/src/lib/nav.test.ts`: Tasks to every role; Projects pinned to its old list; Portal Admin's list gains `/tasks`; HR, Talent and Finance see Tasks and not Projects.
+  - `web/src/components/layout/Sidebar.test.tsx`: the Portal Admin check now uses `/projects` instead of `/tasks`, plus the unread dot tests.
+  - `web/src/components/layout/MobileNav.test.tsx`: the Portal Admin's quick links now include Tasks.
+  - `web/src/components/layout/Sidebar.tsx`: the unread dot.
+  - `web/src/components/layout/app-layout.test.tsx`: the `NotificationsProvider` mock also returns `useUnreadCount: () => null`, because the sidebar now imports it.
+- **Not changed:** P1-T13, P1-T14, P1-T15 and P1-T16 files and migrations.
+
+### Notes and requests
+
+- **P1-T14:** a unit filter on `/tasks` (`?unit=<code>`), so the unit card's overdue tile can link to it (`TODO(P1-T14)` in `UnitGrid.tsx`).
+- **Tasks for HR and Talent (threads.pages):** HR and Talent now see Tasks in the sidebar. The page-remark reach of `tasks` in `threads.pages()` still follows docs/04 §3, so they get no page remarks on `/tasks`. That is a DB decision, not changed here.
+- **MobileNav:** quick links follow `navForRole`, so the Portal Admin, HR, Talent and Finance now get Tasks in the bottom bar. The unread count is shown in the sidebar only, as asked.

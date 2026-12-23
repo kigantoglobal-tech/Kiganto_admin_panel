@@ -90,10 +90,13 @@ export async function UnitGrid({ ctx }: { ctx: HomeContext }) {
                     />
                   </div>
                   <TileRow label={`${unit.name} work`}>
+                    {/* No link: /tasks has no unit filter yet (P1-T14's page), and the
+                        team view would list every unit's tasks under this
+                        unit's number. TODO(P1-T14): link /tasks?view=team&unit=<code>
+                        once the task list filters by unit. */}
                     <CountTile
                       label="Overdue tasks"
                       value={unit.overdueTasks}
-                      href="/tasks?view=team"
                       countKey={`unit-${unit.code}-overdue`}
                       tone="critical"
                       more={grid.truncated}

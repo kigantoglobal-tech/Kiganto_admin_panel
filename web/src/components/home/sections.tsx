@@ -727,20 +727,29 @@ export async function TeamWorkSection({
 export async function HomeKpis({ ctx }: { ctx: HomeContext }) {
   await requireMe();
   const scorecard = await loadScorecard(ctx.me.person.id);
-  if (!scorecard || scorecard.tiles.length === 0) return null;
   return (
     <section
       aria-labelledby="overview-kpis"
+      data-home-section="kpis"
       className={cn("flex flex-col gap-3")}
     >
       <h2 id="overview-kpis" className="text-lg font-semibold">
         Your KPIs
       </h2>
-      <ScorecardTiles
-        scorecard={scorecard}
-        pageKey="performance"
-        headingLevel={3}
-      />
+      {/* G-10: a scorecard that could not be read says so, never vanishes. */}
+      {!scorecard ? (
+        <NotLoaded what="Your KPIs" />
+      ) : scorecard.tiles.length === 0 ? (
+        <p className="text-muted-foreground text-sm">
+          No KPIs are defined for your role yet. They show here once they are.
+        </p>
+      ) : (
+        <ScorecardTiles
+          scorecard={scorecard}
+          pageKey="performance"
+          headingLevel={3}
+        />
+      )}
     </section>
   );
 }

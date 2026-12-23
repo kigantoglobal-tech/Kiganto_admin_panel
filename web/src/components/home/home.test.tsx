@@ -262,6 +262,8 @@ describe("Founder and Business Head unit grid", () => {
       "tech",
     ]);
     expect(count("unit-agency-overdue")).toHaveAttribute("data-value", "4");
+    // No unit filter on /tasks yet: the unit's number is not a link to every unit's tasks (I-3).
+    expect(count("unit-agency-overdue")?.tagName).toBe("DIV");
     expect(count("unit-agency-alerts")).toHaveAttribute("data-value", "3");
     for (const card of cards) {
       expect(within(card).getAllByText("Not available yet")).toHaveLength(3);

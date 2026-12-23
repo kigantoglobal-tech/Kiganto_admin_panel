@@ -14,6 +14,7 @@ import {
   isNavGroup,
   navForRole,
 } from "./nav";
+import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
 
 /** Routes under web/src/app/(app)/ in FILE_STRUCTURE.md and docs/09 §4. */
 const ROUTES = new Set([
@@ -238,9 +239,13 @@ describe("navForRole", () => {
       expect(hrefs(role), role).toContain("/people");
   });
 
-  it("keeps Tasks and Updates to the roles docs/04 §3 gives them (the page-remark reach matches)", () => {
-    // threads.pages() 'tasks' and 'updates' (P1-T09 round 2), plus the top roles.
-    expect(whoSees("/tasks")).toEqual([
+  it("shows Tasks to every role (D9) and keeps Projects and Updates to the roles docs/04 §3 gives them", () => {
+    // D9 (P1-T14 round 2b): anyone can be assigned a task, and tasksAccess()
+    // gives every role a way in ("own" roles: My tasks only).
+    expect(whoSees("/tasks")).toEqual([...APP_ROLES]);
+    for (const role of APP_ROLES)
+      expect(["work", "own", "read"], role).toContain(tasksAccess(role));
+    expect(whoSees("/projects")).toEqual([
       "founder",
       "business_head",
       "digital_marketing_head",
@@ -267,8 +272,10 @@ describe("navForRole", () => {
       "talent",
       "finance",
     ]);
-    for (const role of ["hr", "talent", "finance"] as const)
-      expect(hrefs(role), role).not.toContain("/tasks");
+    for (const role of ["hr", "talent", "finance"] as const) {
+      expect(hrefs(role), role).toContain("/tasks");
+      expect(hrefs(role), role).not.toContain("/projects");
+    }
     // P1-T15: HR opens /updates for its own update and the status-only view.
     expect(hrefs("hr")).toContain("/updates");
   });
@@ -277,6 +284,8 @@ describe("navForRole", () => {
     expect(hrefs("portal_admin")).toEqual([
       "/",
       "/inbox",
+      // D9: their own assigned tasks (My tasks), no other task.
+      "/tasks",
       "/calendar",
       "/people",
       "/admin/settings",

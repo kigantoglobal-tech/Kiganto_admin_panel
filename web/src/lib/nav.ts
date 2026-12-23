@@ -177,15 +177,17 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
     label: "Work",
     icon: "ClipboardList",
     items: [
-      // docs/04 §3 "Tasks and projects" gives HR, Talent and Finance no
-      // reach, so they do not see Tasks; Portal Admin sees no business
-      // records (docs/04 §1). The page-remark reach (threads.pages) matches.
+      // Everyone can be assigned a task (D9, P1-T14 round 2b), so every role
+      // sees Tasks: tasksAccess() gives each role "work", "own" or "read".
+      // For an "own" role (Head of Sales, Sales executive, Sales Ops, HR,
+      // Talent, Finance, the Portal Admin) /tasks opens My tasks, its only
+      // view. Projects stay with docs/04 §3 "Tasks and projects".
       {
         id: "tasks",
         label: "Tasks",
         href: "/tasks",
         icon: "SquareCheckBig",
-        roles: WORK_ROLES,
+        roles: ALL,
       },
       {
         id: "projects",

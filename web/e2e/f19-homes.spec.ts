@@ -5,6 +5,11 @@ import {
   type Browser,
   type Page,
 } from "@playwright/test";
+import {
+  handoffsAccess,
+  tasksAccess,
+} from "../src/app/(app)/tasks/_lib/access";
+import type { AppRole } from "../src/lib/enums";
 import { expectNoAxeViolations } from "./helpers/axe";
 import {
   isLocalDatabase,
@@ -55,7 +60,7 @@ type Layout = "leadership" | "manager" | "personal" | "admin";
 interface Person {
   person: string;
   email: string;
-  role: string;
+  role: AppRole;
   layout: Layout;
   /** Fixtures only: their department code, or null (unit shared, as the seeded Portal Admin). */
   department?: string | null;
@@ -72,7 +77,7 @@ const SEEDED: Person[] = [
 ].map(([n, name, role, layout]) => ({
   person: `a0000000-0000-4000-8000-0000000000${n}`,
   email: `${name}.test@kigantoglobal.test`,
-  role,
+  role: role as AppRole,
   layout: layout as Layout,
   fixture: false,
 }));
@@ -260,22 +265,40 @@ test.describe("P1-T19 role homes", () => {
           page.locator(`[data-home-page="home/${who.role}"]`),
         ).toHaveCount(1);
         await expect(page.locator("[data-home-fallback]")).toHaveCount(0);
+        // Own tasks for everyone (D9: the Portal Admin too, My tasks only),
+        // the same count the database gives them.
+        expect(await shown(page, "my-open")).toBe(
+          sqlAs(
+            who,
+            `select count(*) from public.tasks where assignee_id = '${who.person}' and ${OPEN};`,
+          ),
+        );
+        // Round 2 (M-1, M-2): no section that links to a page the role
+        // cannot open. Team work only when /tasks gives more than My tasks;
+        // blockers and handoffs only for the roles that open those pages.
+        await expect(
+          page.locator('[data-home-section="team-work"]'),
+        ).toHaveCount(
+          tasksAccess(who.role) !== "own" &&
+            who.layout !== "personal" &&
+            who.layout !== "admin"
+            ? 1
+            : 0,
+        );
+        const handoffs = handoffsAccess(who.role) && who.layout !== "admin";
+        await expect(
+          page.locator('[data-home-section="handoffs"]'),
+        ).toHaveCount(handoffs ? 1 : 0);
+        await expect(
+          page.locator(
+            '[data-home-section="blockers-mine"], [data-home-section="blockers-all"]',
+          ),
+        ).toHaveCount(handoffs ? 1 : 0);
         if (who.layout === "admin") {
           // No business records for the Portal Admin (docs/04 §1).
           await expect(
-            page.locator('[data-home-section="my-tasks"]'),
+            page.locator('[data-home-section="team-updates"]'),
           ).toHaveCount(0);
-          await expect(page.locator('[data-home-section="units"]')).toHaveCount(
-            0,
-          );
-        } else {
-          // Own tasks for everyone else, the same count the database gives them.
-          expect(await shown(page, "my-open")).toBe(
-            sqlAs(
-              who,
-              `select count(*) from public.tasks where assignee_id = '${who.person}' and ${OPEN};`,
-            ),
-          );
         }
         if (who.layout === "leadership") {
           await expect(

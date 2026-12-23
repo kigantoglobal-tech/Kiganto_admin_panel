@@ -18,7 +18,7 @@ import {
  * decisions, through their own loaders) are read. `null` means the database
  * could not answer: the section says so, never 0 (G-10).
  *
- * Every loader calls requireMe() first (P1-T08); home-loaders.test.ts checks.
+ * Every loader calls requireMe() first (P1-T08); home.test.tsx checks.
  */
 
 export interface HomeTaskRow {

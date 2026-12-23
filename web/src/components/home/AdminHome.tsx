@@ -1,20 +1,25 @@
 import Link from "next/link";
 import { requireMe } from "@/lib/auth/require-me";
 import { HomeSection, NotAvailableTile, TileRow } from "./parts";
-import { type HomeContext, MyAlertsSection } from "./sections";
+import { type HomeContext, MyAlertsSection, MyTasksSection } from "./sections";
 
 /**
  * The Portal Admin home (docs/04 §2): integration health, sync runs,
  * imports and users without a role. The Portal Admin sees no business
- * records (docs/04 §1), so there are no tasks or updates here. v1 shows the
- * alerts the engine raised for them (access requests among them) and the
- * imports page; integration health and sync runs come with their modules.
+ * records (docs/04 §1), so there are no updates or team work here. Under D9
+ * they may still be assigned a task ("own": My tasks only), so v1 shows
+ * their own tasks, the alerts the engine raised for them (access requests
+ * among them) and the imports page; integration health and sync runs come
+ * with their modules.
  */
 export async function AdminHome({ ctx }: { ctx: HomeContext }) {
   await requireMe();
   return (
     <div className="flex flex-col gap-4" data-home="admin">
-      <MyAlertsSection ctx={ctx} />
+      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <MyTasksSection ctx={ctx} />
+        <MyAlertsSection ctx={ctx} />
+      </div>
       <HomeSection
         id="admin-tools"
         title="Portal tools"

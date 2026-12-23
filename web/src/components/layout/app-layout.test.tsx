@@ -48,6 +48,8 @@ vi.mock("@/components/threads/RemarksList", () => ({
 // The notifications layer (P1-T11) likewise; tested in components/notifications.
 vi.mock("@/components/notifications/NotificationsProvider", () => ({
   NotificationsProvider: ({ children }: { children: ReactNode }) => children,
+  // The sidebar's Inbox dot (P1-T19): unknown here, so no dot.
+  useUnreadCount: () => null,
 }));
 vi.mock("@/components/notifications/NotificationBell", () => ({
   NotificationBell: () => null,

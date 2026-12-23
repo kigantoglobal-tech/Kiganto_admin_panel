@@ -1,4 +1,5 @@
 import { requireMe } from "@/lib/auth/require-me";
+import { handoffsAccess } from "@/app/(app)/tasks/_lib/access";
 import type { AppRole } from "@/lib/enums";
 import { showsUpdateStatusBoard } from "./model";
 import {
@@ -29,7 +30,8 @@ export function raisesDecisions(role: AppRole): boolean {
 /**
  * The personal home (docs/04 §2: Employee, Sales executive, Sales Ops,
  * Account Manager, HR, Talent, Finance): my tasks today and this week, my
- * daily update, my blockers and handoffs, my alerts and my KPIs. HR also
+ * daily update, my blockers and handoffs (the roles that open those pages,
+ * handoffsAccess), my alerts and my KPIs. HR also
  * sees "submitted or missing" for everyone, never what an update says.
  * Work data only (v1): brands, leads, invoices and people come with their
  * modules.
@@ -49,10 +51,13 @@ export async function PersonalHome({ ctx }: { ctx: HomeContext }) {
       {showsUpdateStatusBoard(role) ? (
         <TeamUpdatesSection ctx={ctx} statusOnly />
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-2">
-        <BlockersSection ctx={ctx} scope="mine" />
-        <HandoffsSection ctx={ctx} />
-      </div>
+      {/* HR, Talent and Finance do not open /blockers or /handoffs (P1-T16). */}
+      {handoffsAccess(role) ? (
+        <div className="grid gap-4 lg:grid-cols-2">
+          <BlockersSection ctx={ctx} scope="mine" />
+          <HandoffsSection ctx={ctx} />
+        </div>
+      ) : null}
       {raisesDecisions(role) ? (
         <DecisionsSection ctx={ctx} who="owner" />
       ) : null}

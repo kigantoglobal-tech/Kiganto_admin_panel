@@ -2,7 +2,8 @@
 -- notifications, notification_preferences, person_settings, push_subscriptions, alert_rules, alerts,
 -- alert_events, access_requests), for the 14 seeded users. alert_rules is seeded (45 rows); every other
 -- row is a fictional fixture in a rolled-back transaction. Expected counts are worked out in the
--- comments. The four thread tables are a deny-all placeholder until P1-T09 (threads, realtime, storage).
+-- comments. The four thread tables follow P1-T09 (07_threads); the five thread assertions below were
+-- P1-T04's deny-all placeholders and now pin P1-T09's rules (updated at P1-T09 apply, coordinator-approved).
 -- Self-approval of access requests is closed (LOG P1-T04 decision 10; filed pending, a decider's own
 -- request stays pending, person_id is not updatable), and can_see_record refuses
 -- record_type 'alert' (decision 9), so alerts_select cannot recurse.
@@ -147,7 +148,9 @@ select is(pg_temp.matrix($q$ update public.alert_rules set enabled = enabled whe
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'alert_rules update (thresholds): Founder, Business Head');
 
 -- =====================================================================================================
--- Threads: deny-all placeholder until P1-T09 (one fixture row each, inserted as postgres)
+-- Threads: P1-T09's rules (one fixture row each, inserted as postgres). The remark is on task KG-1001, whose
+-- content readers are the Founder, BH, DMH, AM, TL and Employee (24_security_r2, task 1); a remark is read
+-- by exactly them, never widened by being named on it (P1-T09 threads/02_visibility, 03_policies).
 -- =====================================================================================================
 insert into public.threads (id, record_type, record_id, page_key, record_label) values
   ('22000000-0000-4000-8000-000000000001', 'task', 'd0000000-0000-4000-8000-000000000001', 'tasks', 'KG-1001');
@@ -159,18 +162,22 @@ insert into public.message_reactions (message_id, person_id, emoji) values
   ('22010000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', 'ok');
 create temp table threads_t (t text) on commit drop;
 insert into threads_t values ('threads'), ('thread_messages'), ('thread_participants'), ('message_reactions');
--- Even the people named on the thread (the TL raised it, the Employee reacted) read nothing yet.
+-- Each of the four rows is read by the readers of task 1, and by nobody else.
 select is(array(select t || ': ' || pg_temp.matrix(format('select 1 from public.%I', t)) from threads_t order by t),
-  pg_temp.each(array(select t from threads_t), ': ' || pg_temp.everyone('0')), 'threads: nobody reads (placeholder, P1-T09)');
+  pg_temp.each(array(select t from threads_t), ': ' || pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0')),
+  'threads: the remark, its message, participant and reaction are read by the readers of task 1 (P1-T09)');
 select is(pg_temp.matrix($q$ insert into public.threads (record_type, record_id, page_key, record_label)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 'tasks', 'KG-1001') $q$),
-  pg_temp.everyone('42501'), 'threads insert: nobody yet');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'threads insert (a note on task 1): its readers; everyone else refused (P1-T09)');
 select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, author_id, body)
     values ('22000000-0000-4000-8000-000000000001', public.current_person_id(), 'x') $q$),
-  pg_temp.everyone('42501'), 'thread_messages insert: nobody yet');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'),
+  'thread_messages insert (a reply in one''s own name): the remark''s readers (P1-T09)');
 select is(pg_temp.matrix($q$ insert into public.thread_participants (thread_id, person_id, role)
     values ('22000000-0000-4000-8000-000000000001', public.current_person_id(), 'watcher') $q$),
-  pg_temp.everyone('42501'), 'thread_participants insert: nobody yet');
+  pg_temp.want('1 1 1 42501 42501 42501 42501 1 23505 1 42501 42501 42501 42501'),
+  'thread_participants insert (oneself as watcher): the remark''s readers; the TL is in already as the raiser (P1-T09)');
 select is(pg_temp.matrix($q$ insert into public.message_reactions (message_id, person_id, emoji)
     values ('22010000-0000-4000-8000-000000000001', public.current_person_id(), 'up') $q$),
   pg_temp.everyone('42501'), 'message_reactions insert: nobody yet');
@@ -178,9 +185,9 @@ select is(array(select t || ': ' || pg_temp.matrix(format('update public.%I set 
                 from threads_t where t in ('thread_participants', 'message_reactions') order by t)
           || array(select 'threads: ' || pg_temp.matrix('update public.threads set anchor = anchor'))
           || array(select 'thread_messages: ' || pg_temp.matrix('update public.thread_messages set body = body')),
-  array['message_reactions: ' || pg_temp.everyone('0'), 'thread_participants: ' || pg_temp.everyone('0'),
-        'threads: ' || pg_temp.everyone('0'), 'thread_messages: ' || pg_temp.everyone('0')],
-  'threads update: nobody yet');
+  array['message_reactions: ' || pg_temp.everyone('42501'), 'thread_participants: ' || pg_temp.everyone('42501'),
+        'threads: ' || pg_temp.everyone('42501'), 'thread_messages: ' || pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0')],
+  'threads update: person_id and anchor are not updatable by anyone (column grants); a message body only by its author, the TL (P1-T09)');
 
 -- =====================================================================================================
 -- Notifications and a person's own settings

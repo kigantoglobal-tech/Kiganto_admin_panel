@@ -7,8 +7,8 @@
 --   Section B  Constants: record types a remark may live on, pages, raiser roles, notification kinds.
 --   Section C  Visibility for the signed-in person (public, security definer, stable): can_see_page,
 --              can_see_thread_record (the dispatcher, on the record's CONTENT), can_see_thread,
---              can_see_message, can_react_to, can_start_remark; can_see_record gains 'thread', 'kpi' and
---              'page', each with content-level meaning.
+--              can_see_message, can_react_to, can_start_remark; can_see_record (P1-T04's alias of
+--              private.can_read_record_content) gains 'thread', 'kpi' and 'page', each with content meaning.
 --   Section D  Visibility for someone else: threads.person_sees (notify, mentions, default owners).
 --   Section E  Record facts: label, brand, department, default owner, link path; page owners; reply-by.
 --   Section F  threads.notify(): drop the actor, drop who cannot see, group, insert.
@@ -23,7 +23,7 @@
 --   Section M  Grants.
 --
 -- Changed outside this task's own objects (create or replace / alter policy, nothing dropped):
---   public.can_see_record(text, uuid)       P1-T04: + 'thread', 'kpi', 'page'; 'alert' still refused.
+--   public.can_see_record(text, uuid)       P1-T04's alias + 'thread', 'kpi', 'page'; the rest delegates.
 --   12 policies on threads, thread_messages, thread_participants, message_reactions (P1-T04 placeholders)
 --   attachments_insert                       P1-T04: was with check (false)
 --   UPDATE privilege of authenticated on the four thread tables: table level -> column level.
@@ -167,47 +167,22 @@ comment on function public.can_see_page(text) is
 -- The CONTENT of the record a remark lives on. A remark on a record is read only by those who may read
 -- the record's content, not merely see that its row exists (coordinator, P1-T04 round 2: HR sees that a
 -- daily update was submitted and late, not what it says, and must not read a remark about it either).
--- P1-T04 round 2 adds the content-level check for every record type:
--- private.can_read_record_content(record_type text, record_id uuid), security definer, deciding from
--- public.current_person_id(), false for unknown types (coordinator decision, P1-T09 draft question 1).
--- This seam is the one place threads ask it; 'thread', 'kpi' and 'page' stay in can_see_thread_record.
---   TODO(P1-T04r2): when it lands, the body becomes
---   select coalesce(private.can_read_record_content(p_record_type, p_record_id), false).
---   It must decide for public.current_person_id() inside a definer function: threads.person_sees asks it for
---   another person by switching the JWT claims while current_user stays the owner, and the thread
---   policies call it through definer helpers; an RLS-based (security invoker) check would answer true
---   for everyone here.
--- Until then each branch calls the definer helper of the table's select policy. For these ten types no
--- column of the record is hidden from some row readers and shown to others, with one exception:
--- opportunities.contact_email and contact_phone are column-hidden and read through opportunities_public
--- by fewer people (can_see_opportunity_contacts, P1-T03 04_views). Whether a remark on an opportunity
--- needs that narrower reach is P1-T04 round 2's call (report, open question 1). Pinned per seeded user
--- by supabase/tests/threads/02_visibility.test.sql.
-create or replace function threads.record_content_readable(p_record_type text, p_record_id uuid) returns boolean
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce(case p_record_type
-    when 'brand' then public.can_see_brand(p_record_id)
-    when 'task' then public.can_see_task(p_record_id)
-    when 'opportunity' then public.can_see_opportunity(p_record_id)
-    when 'invoice' then public.can_see_invoice(p_record_id)
-    when 'ad_account' then public.can_see_ad_account(p_record_id)
-    when 'content_item' then
-      (select public.can_see_content_item_row(c.brand_id, c.studio_item_id, c.owner_id, c.designer_id)
-       from public.content_items c where c.id = p_record_id)
-    when 'studio_item' then public.can_see_studio_item(p_record_id)
-    when 'project' then public.can_see_project(p_record_id)
-    when 'meeting' then public.can_see_meeting(p_record_id)
-    when 'person' then public.can_see_person(p_record_id)
-    else false
-  end, false);
-$$;
-comment on function threads.record_content_readable(text, uuid) is
-  'Seam for the P1-T04 round 2 content-level check: may the signed-in person read this record''s content? Owner only.';
+-- That check is P1-T04's private.can_read_record_content(record_type, record_id) (02b_rls_helpers_more):
+-- security definer, deciding from public.current_person_id() and the record's own row, false for unknown
+-- types and for 'alert'. The dispatcher below calls it directly for the ten record types a remark may live
+-- on; this file holds no copy of its map, so there is one content check (coordinator decision, P1-T09
+-- draft question 1; applied at P1-T09 apply). It decides for current_person_id() inside a definer
+-- function, which is what threads.person_sees needs: it asks for another person by switching the JWT
+-- claims while current_user stays the owner, so an RLS-based (security invoker) check would answer for
+-- the owner instead. For 'person' it is people_private's content readers, HR only (P1-T04 coordinator
+-- decision on H-2; docs/03 §1 lists person among the restricted records), not the directory reach.
+-- 'thread', 'kpi', 'page' and 'alert' have their own rules in can_see_thread_record. Pinned per seeded
+-- user by supabase/tests/threads/02_visibility.test.sql.
 
 -- The dispatcher: can the signed-in person read the remarks on this record or page? Definer, so a
 -- policy, an RPC and threads.person_sees get the same answer; it reads no table under RLS, so nothing
 -- recurses through it.
---   ten record types  threads.record_content_readable (the content check above)
+--   ten record types  private.can_read_record_content (P1-T04's content check, above)
 --   kpi    the scorecard's values (can_see_kpi_scope of the person, department or unit; docs/03 §2
 --          "Visibility follows the scorecard"): whoever may read the KPI numbers, which are its content.
 --   alert  the alert's owner rule (can_see_alert_for: the owner, their line, top, the Portal Admin for
@@ -230,7 +205,7 @@ create or replace function public.can_see_thread_record(p_record_type text, p_re
     when p_record_type = 'alert' then
       (select public.can_see_alert_for(a.owner_id, a.rule_code) from public.alerts a where a.id = p_record_id)
     when p_record_type = any (threads.record_types()) then
-      threads.record_content_readable(p_record_type, p_record_id)
+      private.can_read_record_content(p_record_type, p_record_id)
     else false
   end, false);
 $$;
@@ -272,79 +247,33 @@ $$;
 comment on function public.can_start_remark(public.thread_type) is
   'Notes: everyone signed in. Other types (owner and reply-by): Founder, BH, DMH, OH, Head of Sales, TL, AM, HR.';
 
--- can_see_record (P1-T04, security INVOKER on purpose: it reads the record's table under the caller's
--- RLS) gains three record types, each with CONTENT-level meaning (coordinator), so they keep their
--- meaning when P1-T04 round 2 moves attachments, reviews and alerts to the content-level check (that
--- check needs the same three branches; report, open question 1). Each new branch calls a definer helper
--- instead of reading a table, so no select policy can recurse through it, and the map below still names
--- no table whose select policy calls can_see_record (alerts, reviews, attachments; pinned by
--- 03_policy_shape_t04 #20). The thread policies do not call can_see_record.
+-- can_see_record (P1-T04 round 2): the public alias of private.can_read_record_content, security definer,
+-- used by the reviews, attachments and alerts policies and by the app. P1-T04 left three record types to
+-- this task ("'thread', 'page' and 'kpi' come with P1-T09", 02b_rls_helpers_more). This replaces the
+-- alias with the same alias plus those three branches, each with content meaning; every other type,
+-- 'alert' included, is P1-T04's content check unchanged, and this file copies none of its map. Same
+-- signature, language, shape (definer, stable, search_path = public, pg_temp; 03_policy_shape_t04) and
+-- grants (create or replace keeps them).
 --   thread  can_see_thread: the content of the remark's record or page (its messages are the remark's
---           content, and they are read only by readers of the record's content). Used by attachments of
---           remarks and by alerts about a remark (remark_overdue, P1-T13).
+--           content). Used by attachments of remarks and by alerts about a remark (remark_overdue, P1-T13).
 --   kpi     the scorecard's values (can_see_thread_record('kpi')).
 --   page    refused: a page has no id. Page remarks are decided by can_see_page(page_key) inside
 --           can_see_thread_record.
--- 'alert' stays refused (LOG P1-T04 decision 9). Everything else is as P1-T04 wrote it.
+-- No branch reads a table whose select policy calls can_see_record (alerts, reviews, attachments):
+-- can_see_thread reads public.threads, whose policies call can_see_thread_record, so nothing recurses.
+-- A later migration that re-creates can_see_record must keep these three branches (02_visibility pins
+-- them; 01_shape pins that the alias still delegates to the content check).
 create or replace function public.can_see_record(p_record_type text, p_record_id uuid) returns boolean
-  language plpgsql stable set search_path = public, pg_temp as $$
-declare
-  v_table text;
-  v_ok boolean;
-begin
-  if p_record_id is null or public.current_person_id() is null or p_record_type = 'alert' then
-    return false;
-  end if;
-  if p_record_type = 'person' then
-    return public.can_see_person(p_record_id);
-  end if;
-  if p_record_type = 'thread' then
-    return public.can_see_thread(p_record_id);
-  end if;
-  if p_record_type = 'kpi' then
-    return public.can_see_thread_record('kpi', p_record_id, null);
-  end if;
-  if p_record_type = 'page' then
-    return false;
-  end if;
-  v_table := case p_record_type
-    when 'task' then 'tasks'                         when 'project' then 'projects'
-    when 'milestone' then 'milestones'               when 'blocker' then 'blockers'
-    when 'handoff' then 'handoffs'                   when 'meeting' then 'meetings'
-    when 'daily_update' then 'daily_updates'         when 'department_summary' then 'department_summaries'
-    when 'brand' then 'brands'                       when 'client_issue' then 'client_issues'
-    when 'contract' then 'contracts'                 when 'sow' then 'sows'
-    when 'sow_item' then 'sow_items'                 when 'monthly_deliverable' then 'monthly_deliverables'
-    when 'onboarding_item' then 'onboarding_items'   when 'opportunity' then 'opportunities'
-    when 'call' then 'calls'                         when 'growth_plan' then 'growth_plans'
-    when 'proposal' then 'proposals'                 when 'invoice' then 'invoices'
-    when 'payment' then 'payments'                   when 'ad_account' then 'ad_accounts'
-    when 'ad_campaign' then 'ad_campaigns'           when 'ad_creative' then 'ad_creatives'
-    when 'social_account' then 'social_accounts'     when 'content_item' then 'content_items'
-    when 'seo_site' then 'seo_sites'                 when 'seo_issue' then 'seo_issues'
-    when 'creator' then 'creators'                   when 'influencer_campaign' then 'influencer_campaigns'
-    when 'campaign_creator' then 'campaign_creators' when 'studio_item' then 'studio_items'
-    when 'defect' then 'defects'                     when 'release' then 'releases'
-    when 'incident' then 'incidents'                 when 'evaluation' then 'evaluations'
-    when 'competitor' then 'competitors'             when 'recommendation' then 'recommendations'
-    when 'budget_plan' then 'budget_plans'           when 'client_report' then 'client_reports'
-    when 'decision' then 'decisions'                 when 'performance_review' then 'performance_reviews'
-    when 'requisition' then 'requisitions'           when 'candidate' then 'candidates'
-    when 'leave_request' then 'leave_requests'       when 'hr_request' then 'hr_requests'
-    when 'joiner_setup' then 'joiner_setups'         when 'setup_request' then 'setup_requests'
-    when 'work_sheet' then 'work_sheets'             when 'access_request' then 'access_requests'
-    when 'integration_connection' then 'integration_connections'
-    when 'sync_run' then 'sync_runs'                 when 'import' then 'imports'
-    else null
-  end;
-  if v_table is null then
-    return false;
-  end if;
-  execute format('select exists (select 1 from public.%I where id = $1)', v_table) into v_ok using p_record_id;
-  return coalesce(v_ok, false);
-end $$;
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(case p_record_type
+    when 'thread' then public.can_see_thread(p_record_id)
+    when 'kpi' then public.can_see_thread_record('kpi', p_record_id, null)
+    when 'page' then false
+    else private.can_read_record_content(p_record_type, p_record_id)
+  end, false);
+$$;
 comment on function public.can_see_record(text, uuid) is
-  'Dispatcher (docs/04 §4): true when the caller can select the record under its table''s RLS. Security invoker; person = can_see_person; thread, kpi via definer helpers (P1-T09); page and alert refused.';
+  'May I read this record''s content? Alias of private.can_read_record_content (definer, P1-T04), plus thread (as the remark''s record), kpi (the scorecard) and page (refused) from P1-T09. Used by the reviews, attachments and alerts policies.';
 
 -- =====================================================================================================
 -- D. Visibility for someone else
@@ -356,7 +285,7 @@ comment on function public.can_see_record(text, uuid) is
 -- auth user id in request.jwt.claims for one read and puts the caller's claims back. It writes nothing
 -- while the claims are switched, so audit rows and created_by defaults never see the other person.
 -- current_user stays the owner throughout, which is why the content check must decide from
--- current_person_id() in definer helpers and never from RLS (threads.record_content_readable).
+-- current_person_id() in definer helpers and never from RLS (private.can_read_record_content).
 --   * Same trust model as the API: whoever can run set_config can already set any claims; this adds no
 --     new way in. Only the owner can execute it (Section M); the callers are definer functions here.
 --   * A person never linked (auth_user_id null: has not signed in yet), exited, or past exit_on cannot be
@@ -1164,7 +1093,9 @@ begin
   where tp.thread_id = t.id and tp.role = 'raiser';
   v_status := t.status;
   if t.type <> 'note' then
-    if new.author_id = t.assignee_id and t.status in ('open', 'reopened') then
+    -- The opening message is the remark itself, never a reply: a remark its raiser owns (possible where only
+    -- the raiser reads the record, as HR on a person) stays open after it (P1-T09 apply, 03_policies T4).
+    if new.author_id = t.assignee_id and not v_first and t.status in ('open', 'reopened') then
       v_status := 'answered';
     elsif new.author_id = v_raiser and new.author_id is distinct from t.assignee_id and t.status = 'answered' then
       v_status := 'open';
@@ -1752,7 +1683,7 @@ create index attachments_storage_path_idx on public.attachments (storage_path);
 -- =====================================================================================================
 -- The machinery runs only as the owner (triggers, notify, auto_resolve, person_sees): nobody else.
 revoke all on function
-  threads.record_types(), threads.record_content_readable(text, uuid), threads.raiser_roles(), threads.pages(),
+  threads.record_types(), threads.raiser_roles(), threads.pages(),
   threads.notification_kinds(), threads.type_phrase(public.thread_type), threads.kpi_scope_type(uuid),
   threads.person_sees(uuid, text, uuid, text), threads.record_readers(text, uuid, text), threads.person_name(uuid), threads.page_owner(text),
   threads.record_facts(text, uuid, text, text), threads.default_owner(text, uuid, text, text),

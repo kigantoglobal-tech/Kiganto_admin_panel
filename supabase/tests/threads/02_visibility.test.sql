@@ -1,7 +1,7 @@
 -- P1-T09: who may read remarks on a record or page (can_see_thread_record), for the 14 seeded users.
--- A remark is read by whoever may read its record's CONTENT, never widened by participation. Today the
--- content check (threads.record_content_readable) is the record's select policy for the ten record types
--- a remark may live on; when P1-T04 round 2 lands its content-level check, the equality below moves to it.
+-- A remark is read by whoever may read its record's CONTENT, never widened by participation. For the ten
+-- record types a remark may live on, that is P1-T04's private.can_read_record_content (through
+-- can_see_record for the app); 'person' is people_private's content readers, HR only (P1-T04 H-2).
 begin;
 select plan(26);
 
@@ -96,7 +96,8 @@ select is(pg_temp.matrix($q$ select 1 from public.tasks t where public.can_see_t
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('task', 'd0000000-0000-4000-8000-000000000001', null) $q$),
   pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'task 1 (KG-1001): Founder, BH, DMH, AM, TL, Employee');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('person', 'a0000000-0000-4000-8000-000000000010', null) $q$),
-  pg_temp.want('1 1 1 0 0 0 0 0 1 1 1 0 0 0'), 'person remark on the Employee: Founder, BH, HR and the line (DMH, TL, the Employee)');
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 0'),
+  'person remark on the Employee: HR only, as P1-T04''s content check for a person (people_private''s readers; not self, the line or the Founder)');
 
 -- ---- kpi: the scorecard (person, department, unit) --------------------------------------------------
 select is(pg_temp.matrix($q$ select 1 from public.people p
@@ -160,18 +161,20 @@ insert into public.thread_participants (thread_id, person_id, role) values
 select is(pg_temp.matrix($q$ select 1 where public.can_see_record('thread', '09000000-0000-4000-8000-000000000001') $q$),
   pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'can_see_record(''thread''): the readers of the remark''s record');
 select is(pg_temp.matrix($q$ select 1 from public.threads $q$),
-  pg_temp.want('2 2 2 0 0 0 0 1 2 2 1 0 0 0'),
-  'threads_select: as the record; Talent, a participant of both, reads neither (no widening)');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 1 1 0 0 0'),
+  'threads_select: as the record (the task remark for its readers, the person remark for HR); Talent, a participant of both, reads neither (no widening)');
 select is(pg_temp.matrix($q$ select 1 from public.threads t
     where public.can_see_thread(t.id) is distinct from public.can_see_record('thread', t.id) $q$),
   pg_temp.everyone('0'), 'can_see_thread = can_see_record(''thread'')');
 select is(pg_temp.matrix($q$ select 1 from public.thread_participants $q$),
-  pg_temp.want('2 2 2 0 0 0 0 1 2 2 1 0 0 0'), 'thread_participants: as the remark');
+  pg_temp.want('1 1 1 0 0 0 0 1 1 1 1 0 0 0'), 'thread_participants: as the remark');
 
 -- ---- the seam ---------------------------------------------------------------------------------------
 select is(
-  (select pg_get_functiondef('threads.record_content_readable(text, uuid)'::regprocedure) ~ 'can_see_task'),
-  true, 'threads.record_content_readable is the content seam (TODO(P1-T04r2): call the content-level check)');
+  (select array[pg_get_functiondef('public.can_see_thread_record(text, uuid, text)'::regprocedure)
+                  ~ 'private\.can_read_record_content\(p_record_type, p_record_id\)',
+                to_regprocedure('threads.record_content_readable(text, uuid)') is null]),
+  array[true, true], 'the ten record types use P1-T04''s content check directly; the draft''s seam is gone (one content check)');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('task', 'd0000000-0000-4000-8000-000000000099', null) $q$),
   pg_temp.everyone('0'), 'a record that does not exist: nobody');
 

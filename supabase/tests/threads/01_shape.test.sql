@@ -80,10 +80,10 @@ select is(
      and not has_function_privilege('public', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('service_role', p.oid, 'EXECUTE')),
-  23, 'schema threads: 23 functions, search_path set, executable only by the owner (notify, auto_resolve, workers)');
+  22, 'schema threads: 22 functions, search_path set, executable only by the owner (notify, auto_resolve, workers; the draft''s content seam is gone)');
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'threads'::regnamespace),
-  23, 'schema threads: no other function');
+  22, 'schema threads: no other function');
 select is(
   (select count(*)::int from pg_proc p
    where p.pronamespace = 'private'::regnamespace
@@ -93,10 +93,12 @@ select is(
      and not has_function_privilege('authenticated', p.oid, 'EXECUTE')),
   3, 'the 3 guards: security invoker, search_path set, not executable by anon or authenticated');
 select is(
-  (select array[p.prosecdef::text, p.provolatile::text, array_to_string(p.proconfig, ',')]
+  (select array[p.prosecdef::text, p.provolatile::text, array_to_string(p.proconfig, ','),
+                (p.prosrc ~ 'else private\.can_read_record_content\(p_record_type, p_record_id\)')::text,
+                (p.prosrc ~ 'from public\.')::text]
    from pg_proc p where p.oid = 'public.can_see_record(text, uuid)'::regprocedure),
-  array['false', 's', 'search_path=public, pg_temp'],
-  'can_see_record: still security invoker, stable, search_path set (P1-T04)');
+  array['true', 's', 'search_path=public, pg_temp', 'true', 'false'],
+  'can_see_record: P1-T04''s definer alias (stable, search_path set); every type but thread, kpi and page goes to private.can_read_record_content, and it reads no table itself (no copy of the map)');
 
 -- ---- triggers ---------------------------------------------------------------------------------------
 select results_eq(

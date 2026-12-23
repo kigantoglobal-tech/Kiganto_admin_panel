@@ -4892,6 +4892,9 @@ isOneToOne: false
             "can_approve_campaign_creator":
 { Args: { "p_campaign_id": string }; Returns: boolean
                            },
+"can_attach_to_thread":
+{ Args: { "p_path": string,"p_thread_id": string }; Returns: boolean
+                           },
 "can_decide_access_request":
 { Args: { "p_person_id": string }; Returns: boolean
                            },
@@ -5021,6 +5024,12 @@ isOneToOne: false
 "can_raise_decision":
 { Args: { "p_brand_id": string,"p_owner_id": string }; Returns: boolean
                            },
+"can_react_to":
+{ Args: { "p_message_id": string }; Returns: boolean
+                           },
+"can_read_thread_file":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
 "can_review":
 { Args: { "p_record_id": string,"p_record_type": string }; Returns: boolean
                            },
@@ -5111,6 +5120,9 @@ isOneToOne: false
 "can_see_meeting_row":
 { Args: { "p_id": string,"p_kind": Database["public"]['Enums']["meeting_kind"],"p_organizer_id": string }; Returns: boolean
                            },
+"can_see_message":
+{ Args: { "p_message_id": string }; Returns: boolean
+                           },
 "can_see_onboarding_item":
 { Args: { "p_category": string,"p_owner_id": string,"p_person_id": string }; Returns: boolean
                            },
@@ -5125,6 +5137,9 @@ isOneToOne: false
                            },
 "can_see_opportunity_row":
 { Args: { "p_account_manager_id": string,"p_owner_id": string }; Returns: boolean
+                           },
+"can_see_page":
+{ Args: { "p_page_key": string }; Returns: boolean
                            },
 "can_see_performance_review_row":
 { Args: { "p_person_id": string,"p_reviewer_id": string,"p_status": Database["public"]['Enums']["perf_review_status"] }; Returns: boolean
@@ -5180,8 +5195,23 @@ isOneToOne: false
 "can_see_task_row":
 { Args: { "p_assigned_by": string,"p_assignee_id": string,"p_brand_id": string,"p_department_id": string,"p_project_id": string,"p_reviewer_id": string }; Returns: boolean
                            },
+"can_see_thread":
+{ Args: { "p_thread_id": string }; Returns: boolean
+                           },
+"can_see_thread_record":
+{ Args: { "p_page_key": string,"p_record_id": string,"p_record_type": string }; Returns: boolean
+                           },
 "can_see_work_sheet":
 { Args: { "p_work_sheet_id": string }; Returns: boolean
+                           },
+"can_start_remark":
+{ Args: { "p_type": Database["public"]['Enums']["thread_type"] }; Returns: boolean
+                           },
+"can_upload_thread_file":
+{ Args: { "p_name": string }; Returns: boolean
+                           },
+"can_use_realtime_topic":
+{ Args: { "p_topic": string }; Returns: boolean
                            },
 "can_work_on_project":
 { Args: { "p_project_id": string }; Returns: boolean
@@ -5207,11 +5237,17 @@ isOneToOne: false
 "in_line_of":
 { Args: { "p_person_id": string }; Returns: boolean
                            },
+"is_my_upload":
+{ Args: { "p_owner_id": string }; Returns: boolean
+                           },
 "is_top":
 { Args: Record<PropertyKey, never>; Returns: boolean
                            },
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
+                           },
+"mark_threads_read":
+{ Args: { "p_thread_ids": (string)[] }; Returns: number
                            },
 "me":
 { Args: Record<PropertyKey, never>; Returns: Json
@@ -5228,6 +5264,34 @@ isOneToOne: false
 "revoke_exited_sessions":
 { Args: Record<PropertyKey, never>; Returns: {
               "person_id": string,"sessions_ended": number
+            }[]
+                           },
+"start_thread":
+{ Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
+                           },
+"thread_badges_for":
+{ Args: { "p_keys": Json }; Returns: {
+              "anchor": string,"escalation": boolean,"open_count": number,"overdue": boolean,"page_key": string,"record_id": string,"record_type": string,"unread_for_me": number
+            }[]
+                           },
+"thread_defaults":
+{ Args: { "p_anchor": string,"p_page_key": string,"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: {
+              "assignee_id": string,"assignee_name": string,"can_start": boolean,"due_at": string,"priority": Database["public"]['Enums']["priority"]
+            }[]
+                           },
+"thread_mention_check":
+{ Args: { "p_page_key": string,"p_people": (string)[],"p_record_id": string,"p_record_type": string }; Returns: {
+              "can_see": boolean,"display_name": string,"person_id": string
+            }[]
+                           },
+"thread_people_check":
+{ Args: { "p_people": (string)[],"p_thread_id": string }; Returns: {
+              "can_see": boolean,"display_name": string,"person_id": string
+            }[]
+                           },
+"thread_rights":
+{ Args: { "p_thread_id": string }; Returns: {
+              "can_cancel": boolean,"can_mark_done": boolean,"can_reassign": boolean,"can_reopen": boolean,"can_reply": boolean,"can_resolve": boolean,"can_watch": boolean,"is_assignee": boolean,"is_participant": boolean,"is_raiser": boolean
             }[]
                            }
           }

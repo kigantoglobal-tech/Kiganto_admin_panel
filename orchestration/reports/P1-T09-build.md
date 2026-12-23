@@ -644,3 +644,201 @@ None of these changes edits a P1-T04 file; all are in `*_07_threads.sql`.
 | 20 | Escalation reply-by | 4 working hours; stays urgent | Accepted |
 
 New, for the coordinator (from the claim-switching rules): the N13 checks now cost one `person_sees` per person with access. With 14 people in scratch, `record_readers` on a task takes 155 ms (section 0). If that is too slow at company scale, the clean fix is a person-parameterised content check from P1-T04 round 2 (no switching at all). Default: keep `record_readers` and measure at apply.
+
+## Apply
+
+Applied on the shared local stack under the database lock, from worktree `admin_panel-p1-t09`, branch `p1-t09` at fd5a236 (p1-foundation merged: P1-T04 rounds 1 to 3, P1-T05b, P1-T06r, P1-T06s) plus the uncommitted changes listed in A.1. No commit was made. No `.env*` file was read and nothing remote was called.
+
+### A.1 P1-T04's content check wired in (checklist steps 1 and 2)
+
+**What was stale.** The draft was built on P1-T04 round 1 (a0347f5). Since then P1-T04 round 2 made `public.can_see_record` a security definer alias of `private.can_read_record_content` (02b_rls_helpers_more, timestamp 20261222172907). The draft's 07_threads (20261222185354, later) still carried a `create or replace` of the round 1 version: security invoker, with its own 60-type map that reads each table under RLS. At reset it would have silently replaced P1-T04's alias and undone H-2 for reviews, attachments and alerts.
+
+**Changes, all in this task's own files:**
+
+| File | Change |
+|---|---|
+| `supabase/migrations/20261222185354_07_threads.sql` | The seam `threads.record_content_readable` (P1-T03 helpers, `TODO(P1-T04r2)`) is removed. `can_see_thread_record` calls `private.can_read_record_content(p_record_type, p_record_id)` directly for the ten record types. `can_see_record` is now P1-T04's alias plus the three P1-T09 types: `thread` → `can_see_thread`, `kpi` → the scorecard, `page` → false, everything else (alert included) → `private.can_read_record_content`. It is security definer, stable, `search_path = public, pg_temp`, language sql, and holds no copy of the map. Header and comments updated; the seam is dropped from the grants list. `git diff --stat`: 39 insertions, 110 deletions |
+| `supabase/tests/threads/01_shape.test.sql` | The `can_see_record` shape test now asserts definer, stable, search_path, that every other type goes to `private.can_read_record_content`, and that the function reads no table itself (old: "still security invoker") |
+| `supabase/tests/threads/02_visibility.test.sql` | The seam test now asserts that the dispatcher calls P1-T04's check and that the seam is gone. The expectations that change because P1-T04's check is narrower are in A.4 |
+
+**Migration order.** The files sort `… 03_rls_platform (172926) < 05b_hardening (173754) < 07_threads (185354) < 11_realtime (185355) < 13b_session_check (195930) < 13c_ban_check (220622)`. Neither 07 nor 11 creates or replaces `current_person_id()`. Every call to it is late-bound (no `begin atomic` bodies), so 13b and 13c take effect for all thread functions and policies. 07 now replaces `can_see_record` only with a version that delegates to P1-T04's check. No reordering was needed and no new migration was added.
+
+### A.2 The 6 placeholder assertions (checklist step 4, decision 17)
+
+P1-T04 round 2 added tests to 03_policy_shape_t04, so its placeholder is now **#27** (it was #21 when the draft was written). The 22_collab numbers are unchanged. Assertions were changed only where they were placeholders, and the SQL under test is the same in each. #11 in 22_collab (reaction `'up'`) still passes unchanged, since `'up'` is not one of the three reaction names; its label still says "nobody yet". It is not one of the six, so I left it alone.
+
+| Test | Old (P1-T04 placeholder) | New (P1-T09) | Why |
+|---|---|---|---|
+| 22_collab #7 | each of threads, thread_messages, thread_participants, message_reactions: `everyone('0')` | each: `want('1 1 1 0 0 0 0 1 1 1 0 0 0 0')` (Founder, BH, DMH, AM, TL, Employee) | The fixture remark is on task KG-1001. A remark and its children are read by the content readers of the record, exactly the six readers of task 1 in 24_security_r2. The TL (raiser) and the Employee (reacted) read it because they read the task, not because they are on it |
+| 22_collab #8 | threads insert: `everyone('42501')` | `want('1 1 1 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501')` | `threads_insert`: the record's readers may start a note (`can_start_remark('note')` is everyone signed in); everyone else is refused |
+| 22_collab #9 | thread_messages insert: `everyone('42501')` | the same six readers 1, others 42501 | `thread_messages_insert`: a reply in one's own name by whoever reads the remark (N22) |
+| 22_collab #10 | thread_participants insert: `everyone('42501')` | the six readers 1, except the TL `23505`; others 42501 | Oneself as watcher on a readable remark. The TL is already the raiser (one row per person), so the unique key refuses the second row |
+| 22_collab #12 | the four updates: `everyone('0')` | message_reactions, thread_participants (`set person_id`) and threads (`set anchor`): `everyone('42501')`. thread_messages (`set body`): `want('0 0 0 0 0 0 0 0 1 0 0 0 0 0')` | UPDATE is granted only on columns (threads: status, assignee_id, due_at, priority; messages: body, removed_at; participants: last_read_at, muted; reactions: emoji), so `person_id` and `anchor` are refused for everyone. A message body is edited only by its author (the TL) |
+| 03_policy_shape_t04 #27 (was #21) | the 12 deny-all policies (`false` / `false`) | the 12 policy expressions as pg_policies deparses them, read from the database after reset (`can_see_thread_record`, `can_see_thread`, `can_see_message`, `can_react_to`, `can_start_remark`, `current_person_id()`, the three reaction names, kind and system_event) | Pins P1-T09's policies exactly, as the placeholder pinned P1-T04's. There is still no delete policy (the query lists every policy on the four tables) |
+
+Result (pass p2, after reset): `22_collab: 52/52`, `03_policy_shape_t04: 42/42`.
+
+### A.3 What changes because the content check is now P1-T04's (needs confirmation)
+
+Over the 74 fixture records and 14 users, the ten record types give the same answer as before for brand, task, opportunity, invoice, ad_account, studio_item, content_item, project and meeting. 02_visibility #2 and #3 pass unchanged: the 40 tasks are `40 40 16 1 14 4 3 18 20 15 4 2 2 1`, as tasks_select.
+
+**One type changed: `person`.**
+- **Draft:** a remark on a person record was read through `can_see_person`, the directory reach: self, the line, HR and top.
+- **Now:** it is read as P1-T04's content check reads a person, which is people_private's content readers: **HR only**. This follows the coordinator's H-2 decision ("records about a person … not the directory"), and docs/03 §1 lists `person` among the restricted records.
+- **Effects, all pinned:**
+  - Only HR reads, replies to or owns a remark on a person record. The Founder, the BH, the person and their line do not.
+  - HR cannot give such a remark to a manager. The owner check refuses with "Isha T. can't see this record (docs/03 §1)" (new 03_policies #3).
+  - KPI remarks are unaffected. A person's scorecard is record type `kpi` (can_see_kpi_scope: the person, their line, HR and top), and 02_visibility #6 to #9 pass unchanged.
+
+| Test | Old | New |
+|---|---|---|
+| threads/02_visibility #5 | person remark on the Employee: `1 1 1 0 0 0 0 0 1 1 1 0 0 0` | `0 0 0 0 0 0 0 0 0 0 1 0 0 0` (HR) |
+| threads/02_visibility #22, #24 | threads and participants, task remark + person remark: `2 2 2 0 0 0 0 1 2 2 1 0 0 0` | `1 1 1 0 0 0 0 1 1 1 1 0 0 0` |
+| threads/03_policies fixture T4 | HR's feedback on the Employee, owner the TL | owner HR. Giving it to the TL is now refused, and a new assertion pins that refusal (plan 31 → 32) |
+| threads/03_policies #4 to #6 | threads `4 4 2 0 1 0 1 2 3 3 2 0 1 0`, messages `5 5 3 0 1 0 1 3 4 4 2 0 1 0`, participants `9 9 6 0 1 0 1 4 7 7 5 0 1 0` | `3 3 1 0 1 0 1 2 2 2 2 0 1 0`, `4 4 2 0 1 0 1 3 3 3 2 0 1 0`, `6 6 3 0 1 0 1 4 4 4 4 0 1 0` (T4 is read by HR only; it has 2 participants, HR and Talent) |
+| threads/03_policies "thread_messages insert on a person remark" | `1 1 1 42501 42501 42501 42501 42501 1 1 1 …` | HR only |
+| threads/01_shape #10, #11 | 23 functions in schema threads | 22 (the seam is gone) |
+
+**Decision needed (coordinator):** keep remarks on person records HR-only, which is the default applied here because it is the narrower choice? Or give them the directory reach, which would need a `person` branch in `can_see_thread_record` and so a second rule beside P1-T04's?
+
+**A bug the new fixture exposed, fixed.** A remark its raiser owns (now the normal case for HR on a person) turned `answered` on its own opening message, because the owner "replied". In `threads.after_message_insert`, the owner-reply rule now skips the opening message (`not v_first`; the variable was already computed). This changes nothing when the raiser and the owner differ: the opening message is the raiser's, so it never matched the owner. The 03_policies fixture pins it: T4 stays `open`.
+
+### A.4 Reset and tests on the shared stack (checklist steps 3 and 5)
+
+Every lock period started with `supabase db reset` from p1-t09 (exit 0 each time, 26 migrations, about 40 s). The lock was released between passes.
+
+**Pass p1** (draft as merged, with only A.1 applied; the files run through psql):
+```
+01_shape 25/27 (#10, #11: 22 functions, want 23 — the seam removed)   02_visibility 23/26 (#5, #22, #24: person → HR only)
+03_policies 0/31 (fixture: "42501: Isha T. can't see this record (docs/03 §1)" for HR's person remark owned by the TL)
+04_notify 32/32  05_status 29/29  06_attachments_realtime 20/20  07_badges 14/14  08_claims 15/15  09_sessions 9/9
+22_collab 47/52 (not ok 7, 8, 9, 10, 12 — the placeholders)   03_policy_shape_t04 41/42 (not ok 27 — the placeholder)
+```
+**Pass p2** (tests updated as in A.2 and A.3):
+```
+01_shape 27/27  02_visibility 26/26  03_policies 31/32 (not ok 2: T4 "answered" after HR's own opening message — the bug fixed in A.3)
+04_notify 32/32  05_status 29/29  06 20/20  07_badges 14/14  08_claims 15/15  09_sessions 9/9  22_collab 52/52  03_policy_shape_t04 42/42
+```
+**Full suite** (reset 01:42:31Z, then `supabase test db` from the worktree; final code):
+```
+All tests successful.
+Files=41, Tests=4189, 528 wallclock secs ( 1.37 usr  0.40 sys +  1.01 cusr  1.42 csys =  4.20 CPU)
+Result: PASS
+```
+- **The 41 files:** auth 3, helpers 4, rls 20, schema 1, seed 1, threads 9, triggers 3. Every file reports ok.
+- **The count:** p1-foundation (ffcdca7) has 32 files with 3985 planned tests. That is 3915 in 30 files before P1-T06r/s, plus `session_check` 41 and `ban_check` 29. The 9 threads files add 204: 27 + 26 + 32 + 32 + 29 + 20 + 14 + 15 + 9. 3985 + 204 = 4189.
+- **P1-T06r and P1-T06s are now live,** not the draft's stand-ins. `08_claims` #13 to #15 (a switched claim carries no `session_id`) and all of `09_sessions` pass against the real `current_person_id()` of 13b and 13c.
+
+**Checklist step 3 (CLI stack).** The reset applies 07 and 11 without error, so the storage and realtime schemas exist before the user migrations. supautils lets `postgres` create the `storage.objects` and `realtime.messages` policies, and the publication exists. 01_shape pins these, and the catalogue listing is in A.5.
+
+**Spec, types, web:**
+- `python spec/spec.py` gives `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests`. Nothing generated changed (`git status` lists only the files in A.1 to A.3 and the types file).
+- `supabase gen types typescript --local > web/src/types/database.ts`: exit 0, 5,422 lines, `+64` lines, all additions (the 18 new public functions: can_see_thread_record, thread_badges_for, start_thread and the rest).
+- The scratch copy was made with `git archive HEAD web spec/schema.json supabase | tar -x`, then the regenerated `database.ts` was copied in, then `pnpm install --offline --frozen-lockfile` (exit 0).
+- `pnpm typecheck`: exit 0 (`next typegen && tsc --noEmit`). `pnpm test`: `Test Files 20 passed (20)`, `Tests 411 passed (411)`. `pnpm lint`: exit 0.
+
+### A.5 Badge timings and the record_readers cost (on the shared database)
+
+`thread_badges_for`, 50 keys, median of 5 runs, in ms (from 07_badges' own diagnostics):
+
+| Run | Seed: emp / founder / hos / tl | Worst case (every task with remarks): emp / founder / hos / tl |
+|---|---|---|
+| pass p1 (file alone) | 4.08 / 6.07 / 14.22 / 4.71 | 302.14 / 37.49 / 248.04 / 260.64 |
+| pass p2 (file alone) | 3.55 / 3.81 / 14.26 / 3.62 | 331.37 / 43.19 / 272.37 / 272.41 |
+| full suite (other files running alongside) | 6.37 / 6.50 / 28.27 / 6.67 | 771.89 / 98.57 / 617.96 / 667.27 |
+| draft, scratch container (for comparison) | 4.56 / 6.44 / 15.58 / 4.59 | 528.67 / 42.99 / 342.03 / 356.74 |
+
+- The criterion (50 keys in under 50 ms on the seed) holds in every run, the loaded one included (worst 28.27 ms, Head of Sales).
+- Run alone, the worst case is somewhat faster than in the draft. P1-T04's content check evaluates `can_see_task_row` on the task's own columns, where the draft seam called `can_see_task(id)`.
+- The worst case stays with P1-T04p, as decided (question 18).
+
+**`record_readers` cost** (decision of draft round 2: measure at apply). Run as the TL, rolled back, after a reset at 02:25:19Z (`readers_cost.sql` in the scratch folder):
+```
+NOTICE:  people with access and a login | 14
+NOTICE:  record_readers(task KG-1001), median ms | 131.31 (readers 6)
+NOTICE:  person_sees x1 (emp, task), median ms | 1.28 (t)
+NOTICE:  record_readers(page people), median ms | 21.24 (readers 3)
+NOTICE:  caller still the TL afterwards | t
+```
+These compare with 154.99 / 1.40 / 22.36 ms in the draft's scratch run. The cost is paid per N13 check (mentions, owner), not by `notify()`. The person-parameterised check that would remove claim switching stays with P1-T04p.
+
+### A.6 Live Realtime check (checklist step 6; criteria P1-T06r I-2 and P1-T06s I-4)
+
+**Setup.** The local stack only (Realtime v2.191.0, GoTrue v2.199.0), with `rt_probe.mjs` in the scratch folder and supabase-js 2.120.1 from the scratch `web` install.
+- **Accounts.** Two fictional seeded people got auth users for the run: Isha Test (TL, a0…09) and Jai Test (Employee, a0…10). Each was signed up, given a stand-in Google identity (as `f1-sign-in.spec.ts` does) and signed in with a password.
+- **Remarks.** T1 is a note the TL started on KG-1001 through `start_thread`; both people read it. T2 is a note on a task the TL reads and the Employee does not.
+- **What the Employee holds.** One socket with two channels:
+  - `postgres_changes`: INSERTs on `thread_messages` for T1, and on `notifications` for the Employee;
+  - private `thread:<T1>`: the `typing` broadcast and presence.
+- **What the TL does.** Posts messages that mention the Employee, sends `typing` broadcasts and tracks presence on the private channel.
+- **Output.** The script prints statuses, counts and timings only. No key, token or password is printed.
+- **Clean-up.** Both auth users were deleted through the admin API (`auth.users rows left: 0` for each), and the database was reset afterwards (05:15:27Z).
+
+Final run (`rt_rt3.txt`, lock 05:11:45Z to 05:15:27Z):
+```
+  2.9 s emp joined: {"postgres_changes":"SUBSCRIBED","private thread:<id>":"SUBSCRIBED"}
+  7.9 s emp join of private thread:<T2> (cannot read T2): CHANNEL_ERROR (Unauthorized: You do not have permissions to read from this Channel topic: threa…)
+ 12.8 s A0 live session      : messages [rt m1 before sign-out] | notifications 1 | typing [1] | presence syncs 1 (last tl)
+ 13.0 s emp: POST /auth/v1/logout 204; auth.sessions rows for the token's session: 0
+ 13.0 s signed-out token via REST: thread_messages of T1 = 0
+ 18.0 s a NEW private join with the signed-out token: CHANNEL_ERROR (Unauthorized: …)
+ 18.4 s post m2 (mentions the Employee) -> 201
+ 22.4 s A1 after sign-out    : messages [rt m1 before sign-out] | notifications 1 | typing [1,2] | presence syncs 2 (last tl)
+115.7 s A2 90 s after sign-out: messages [rt m1 before sign-out] | notifications 1 | typing [1,2,3,4,5] | presence syncs 2 (last tl) | channel states joined,joined
+115.7 s A  since sign-out: messages 0 | notifications 0 | typing 4 | presence syncs 1
+120.7 s B0 live session      : messages [rt b1 before ban] | notifications 1 | typing [6] | presence syncs 1 (last tl)
+120.9 s emp: admin ban_duration=24h -> 200; banned now: t
+120.9 s banned token via REST: thread_messages of T1 = 0
+121.0 s post b2 mentioning the banned Employee -> 403
+121.0 s post b3 without a mention -> 201
+125.0 s B1 after the ban     : messages [rt b1 before ban] | notifications 1 | typing [6,7] | presence syncs 2 (last tl)
+125.0 s B  since the ban: messages 0 | notifications 0 | typing 1 | presence syncs 1
+128.1 s D public thread:<T1> with only the anon key (no user): join SUBSCRIBED / SUBSCRIBED | broadcast received by the other anon client: 1
+133.1 s D private channel with only the anon key: CHANNEL_ERROR (Unauthorized: …)
+```
+An earlier run (`rt_rt2.txt`, lock 04:43:40Z to 04:52:45Z) watched the same sign-out for **390 s**: `typing 14 | presence syncs 1 | channel states joined,joined`, and still 0 messages. In that run the client's first join went out before the user's token was set (see "For P1-T10" below), so its postgres_changes baseline was empty. Its broadcast channel did join as the Employee on the automatic rejoin, so its 390 s broadcast observation stands. The final run awaits `realtime.setAuth(token)` before any join, and its baseline is correct.
+
+**Findings:**
+
+| Route | Live session | After sign-out (session row gone) | After a ban (same token) |
+|---|---|---|---|
+| `postgres_changes` on `thread_messages` (message text) | delivered | **stops**: 0 of 4 later messages | **stops**: 0 |
+| `postgres_changes` on `notifications` | delivered | **stops**: m2's mention notification was written but not delivered | **stops** |
+| REST with the same token | reads T1 | 0 rows | 0 rows; a new mention of the banned person is refused (403), since they no longer read the record |
+| New join of private `thread:<id>` | allowed (refused for T2, which the Employee cannot read) | **refused** (Unauthorized) | (refused, as 09_sessions #4) |
+| Private `thread:<id>` joined **before** | typing and presence | **keep arriving**: typing 4 in 90 s, 14 in 390 s; still `joined` | **keep arriving**: typing 1, presence 1 |
+| Public channel named `thread:<id>` | — | — | joinable with **only the anon key**, no user; a broadcast reaches another anon client |
+
+- **What still arrives after sign-out or a ban:** only what the TL's own client sends on the already joined private channel, which is `typing` broadcasts and presence state (who is viewing). Message text, notifications and remark rows never travel that way:
+  - the database sends nothing to Realtime (`realtime.send` / `broadcast_changes` callers outside the realtime schema: 0);
+  - the RemarkWindow's content comes only through postgres_changes and REST, which both stop.
+- **For how long:**
+  - Observed: still arriving and still `joined` 390 s after sign-out, so Realtime does not re-run the channel's RLS within at least 6.5 minutes.
+  - Not observed: the end of the window. Tokens are ES256 (`alg ES256`), so no short-lived copy could be made locally to time the close. Realtime's documented behaviour is to close a channel when its JWT expires, so the upper bound is the token's `exp`, at most `jwt_expiry` = 3600 s after it was issued. That bound is not verified live.
+- **Public broadcast and presence are not covered by RLS.** The local tenant has `private_only=false`, so any holder of the anon key can join a public channel of any name, `thread:<id>` included, and broadcast on it. The database protects only private channels (`thread_topics_select` / `thread_topics_insert` on `realtime.messages`, `to authenticated`; the anon-key private join is refused). Nothing in the database publishes content to Broadcast. So "Realtime uses private channels only" rests on two things:
+  - the client using `{ config: { private: true } }`;
+  - the project's Realtime setting "Allow public access" being turned off (`private_only`), which is config, not a migration.
+- **For P1-T10 (the Realtime client), new.**
+  - **Join order.** With supabase-js `createClient(…, { accessToken })`, a channel subscribed straight away first joins with the anon key: Unauthorized, then a rejoin with the user's token. A postgres_changes subscription made that way registers with anon claims and receives nothing. Await `supabase.realtime.setAuth(token)` before the first `subscribe()`.
+  - **Sign-out.** Remove all channels and disconnect on sign-out (already in section 8).
+
+### A.7 Changed files at apply (uncommitted)
+
+```
+ orchestration/reports/P1-T09-build.md             (this section)
+ supabase/migrations/20261222185354_07_threads.sql  (A.1; the opening-message fix in A.3)
+ supabase/tests/rls/03_policy_shape_t04.test.sql    (#27, approved placeholder)
+ supabase/tests/rls/22_collab.test.sql              (#7 to #10, #12, approved placeholders; header comment)
+ supabase/tests/threads/01_shape.test.sql           (can_see_record shape; 22 functions)
+ supabase/tests/threads/02_visibility.test.sql      (seam test; person → HR)
+ supabase/tests/threads/03_policies.test.sql        (T4 owner HR; new refusal assertion; counts)
+ web/src/types/database.ts                          (regenerated, +64)
+```
+The database was reset after the last lock period (05:15:27Z). The two auth users are deleted and nothing created during the apply remains.
+
+### A.8 Needs a decision
+
+1. **Remarks on person records are HR-only** (A.3). This is the narrower default, the result of P1-T04's content check. The alternative is the directory reach (self, line, HR, top) through a `person` branch in `can_see_thread_record`.
+2. **Realtime "Allow public access" off** (`private_only = true`) for the hosted project, so public channels cannot be used at all. That is the config owner's decision, outside the migrations. Locally it is false.
+3. **The window for an already joined private channel** after sign-out or a ban: typing and presence for up to the token's `exp` (≤ 3600 s), observed for 390 s. A shorter `jwt_expiry` shortens it (config owner). Client clean-up on sign-out is P1-T10's.
+4. **The opening-message status fix** (A.3) is new logic added at apply. It should be reviewed with the rest of P1-T09.

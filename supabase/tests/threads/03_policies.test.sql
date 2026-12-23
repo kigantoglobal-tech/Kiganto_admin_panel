@@ -6,19 +6,21 @@
 --      assignee, by default). M1 by the TL, M2 the Employee's reply (T1 becomes answered).
 --   T2 note on brand b2 (test-threads), by the Employee. M3.
 --   T3 instruction on the page people, by the BH; owner HR (settings.page_owners: people = hr). M4.
---   T4 feedback on the Employee (person), by HR; owner the TL (no default owner on a person). M5.
+--   T4 feedback on the Employee (person), by HR; owner HR (no default owner on a person, and only HR reads
+--      a person record's content, P1-T04 H-2: giving it to the TL is refused, asserted below). M5, HR's
+--      opening message, is not a reply, so T4 stays open.
 --   Reactions: the Employee acks M1, the TL eyes M3. As postgres, Talent is added as a watcher of T1 and T4
 --   (participation never widens reading).
 -- Readers of the records (02_visibility):
 --   task 1   founder bh dmh am tl emp        brand b2  founder bh hos ops am tl emp fin
---   people   founder bh hr                   person 10 founder bh dmh tl emp hr
+--   people   founder bh hr                   person 10 hr (P1-T04's content check for a person)
 -- Expected per user (founder bh dmh oh hos exec ops am tl emp hr talent fin admin):
---   threads       T1+T2+T3+T4 4 4; dmh T1 T4; hos T2; ops T2; am T1 T2; tl T1 T2 T4; emp T1 T2 T4; hr T3 T4; fin T2
+--   threads       T1+T2+T3 3 3; dmh T1; hos T2; ops T2; am T1 T2; tl T1 T2; emp T1 T2; hr T3 T4; fin T2
 --   messages      T1 2, T2 1, T3 1, T4 1
---   participants  T1 3 (tl raiser, emp assignee, talent watcher), T2 1 (emp), T3 2 (bh, hr), T4 3 (hr, tl, talent)
+--   participants  T1 3 (tl raiser, emp assignee, talent watcher), T2 1 (emp), T3 2 (bh, hr), T4 2 (hr, talent)
 --   reactions     M1 (T1) 1, M3 (T2) 1
 begin;
-select plan(31);
+select plan(32);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -97,7 +99,7 @@ select is(array[
     values ('09100000-0000-4000-8000-000000000004', '09000000-0000-4000-8000-000000000003', public.current_person_id(), 'Please refresh the org chart') $q$),
   pg_temp.act('a0000000-0000-4000-8000-000000000011', $q$ insert into public.threads (id, record_type, record_id, page_key, type, assignee_id)
     values ('09000000-0000-4000-8000-000000000004', 'person', 'a0000000-0000-4000-8000-000000000010', 'people', 'feedback',
-            'a0000000-0000-4000-8000-000000000009') $q$),
+            'a0000000-0000-4000-8000-000000000011') $q$),
   pg_temp.act('a0000000-0000-4000-8000-000000000011', $q$ insert into public.thread_messages (id, thread_id, author_id, body)
     values ('09100000-0000-4000-8000-000000000005', '09000000-0000-4000-8000-000000000004', public.current_person_id(), 'Probation review notes, please add yours') $q$),
   pg_temp.act('a0000000-0000-4000-8000-000000000010', $q$ insert into public.message_reactions (message_id, person_id, emoji)
@@ -115,16 +117,20 @@ select results_eq(
              'KG-1001 · Draft the January content calendar for Demo Foods', 2),
             ('09000000-0000-4000-8000-000000000002', 'open', null, 'Test Threads', 1),
             ('09000000-0000-4000-8000-000000000003', 'open', 'a0000000-0000-4000-8000-000000000011', 'People', 1),
-            ('09000000-0000-4000-8000-000000000004', 'open', 'a0000000-0000-4000-8000-000000000009', 'Jai T.', 1) $$,
+            ('09000000-0000-4000-8000-000000000004', 'open', 'a0000000-0000-4000-8000-000000000011', 'Jai T.', 1) $$,
   'fixtures: owners by default (task assignee, page owner) or as picked; labels filled; the owner''s reply answered T1');
+select is(pg_temp.act('a0000000-0000-4000-8000-000000000011', $q$ insert into public.threads (record_type, record_id, page_key, type, assignee_id)
+    values ('person', 'a0000000-0000-4000-8000-000000000010', 'people', 'feedback', 'a0000000-0000-4000-8000-000000000009') $q$),
+  '42501: Isha T. can''t see this record (docs/03 §1)',
+  'a person remark cannot be given to the TL: only HR reads a person record''s content (P1-T04 H-2), so the owner check refuses');
 
 -- ---- select -----------------------------------------------------------------------------------------
 select is(pg_temp.matrix('select 1 from public.threads'),
-  pg_temp.want('4 4 2 0 1 0 1 2 3 3 2 0 1 0'), 'threads: as the record''s content (Talent, a participant only, reads none)');
+  pg_temp.want('3 3 1 0 1 0 1 2 2 2 2 0 1 0'), 'threads: as the record''s content (T4 on a person: HR only; Talent, a participant only, reads none)');
 select is(pg_temp.matrix('select 1 from public.thread_messages'),
-  pg_temp.want('5 5 3 0 1 0 1 3 4 4 2 0 1 0'), 'thread_messages: as the remark');
+  pg_temp.want('4 4 2 0 1 0 1 3 3 3 2 0 1 0'), 'thread_messages: as the remark');
 select is(pg_temp.matrix('select 1 from public.thread_participants'),
-  pg_temp.want('9 9 6 0 1 0 1 4 7 7 5 0 1 0'), 'thread_participants: as the remark');
+  pg_temp.want('6 6 3 0 1 0 1 4 4 4 4 0 1 0'), 'thread_participants: as the remark');
 select is(pg_temp.matrix('select 1 from public.message_reactions'),
   pg_temp.want('2 2 1 0 1 0 1 2 2 2 0 0 1 0'), 'message_reactions: as the message');
 
@@ -156,7 +162,8 @@ select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, auth
   'thread_messages insert: everyone who reads the remark replies (N22); Talent, a participant only, does not');
 select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, author_id, body)
     values ('09000000-0000-4000-8000-000000000004', public.current_person_id(), 'Noted') $q$),
-  pg_temp.want('1 1 1 42501 42501 42501 42501 42501 1 1 1 42501 42501 42501'), 'thread_messages insert on a person remark');
+  pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'),
+  'thread_messages insert on a person remark: HR only (the content readers of a person, P1-T04 H-2)');
 select is(pg_temp.matrix($q$ insert into public.thread_messages (thread_id, author_id, body, kind, system_event)
     values ('09000000-0000-4000-8000-000000000001', public.current_person_id(), 'Resolved', 'system', 'resolved') $q$),
   pg_temp.everyone('42501'), 'thread_messages insert: nobody writes a system line');

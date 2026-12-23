@@ -1,0 +1,771 @@
+"use client";
+
+import {
+  ArrowLeft,
+  Briefcase,
+  ChartColumn,
+  Download,
+  FileText,
+  MessageSquare,
+  Pin,
+  RotateCw,
+  SquareCheckBig,
+  X,
+} from "lucide-react";
+import {
+  type ElementType,
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { StatusChip } from "@/components/data/StatusChip";
+import { ErrorState } from "@/components/data/ErrorState";
+import { enumLabel } from "@/lib/enums";
+import { formatTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { signAttachment } from "./attachment-action";
+import { useBadges } from "./BadgeProvider";
+import { type StatusAction, Composer } from "./Composer";
+import {
+  type ConversationData,
+  loadConversation,
+  loadRights,
+  markRead,
+  moveThread,
+  sendReply,
+  ThreadsError,
+  watchThread,
+} from "./data";
+import {
+  type Actions,
+  actionsFor,
+  type Attachment,
+  attachmentsOf,
+  buildTimeline,
+  canRaiseTyped,
+  type DbRights,
+  defaultReplyTarget,
+  initials,
+  type MessageRow,
+  remarkHeadline,
+  type ThreadRow,
+} from "./model";
+import { type ChatTarget, useThreads } from "./PopoverProvider";
+import { listenToThread } from "./realtime";
+
+/** The icon of a record type, for the chat header, the dock and the Remarks list. */
+export function RecordIcon({
+  recordType,
+  className,
+}: {
+  recordType: string;
+  className?: string;
+}) {
+  switch (recordType) {
+    case "brand":
+      return <Briefcase aria-hidden="true" className={className} />;
+    case "task":
+      return <SquareCheckBig aria-hidden="true" className={className} />;
+    case "kpi":
+      return <ChartColumn aria-hidden="true" className={className} />;
+    case "page":
+      return <FileText aria-hidden="true" className={className} />;
+    default:
+      return <MessageSquare aria-hidden="true" className={className} />;
+  }
+}
+
+interface Pending {
+  tempId: string;
+  threadId: string;
+  body: string;
+  mentions: string[];
+  attachments: Attachment[];
+  createdAt: string;
+  failed: boolean;
+}
+
+const MAX_LIVE_THREADS = 10;
+
+/**
+ * One conversation (docs/03 §2, docs/09 §1 Chat): every message on the record
+ * from every remark and person, in time order with day separators, own
+ * messages on the right (N18). Used by the centred window, the dock and (later)
+ * the Inbox pane. It reads through RLS, listens on the remarks' private
+ * channels, marks itself read when opened, and sends optimistically.
+ */
+export function Conversation({
+  chat,
+  variant,
+  focusThreadId = null,
+  messageId = null,
+  onBack,
+  onClose,
+  TitleAs = "h2",
+  onNewMessage,
+  passive = false,
+  composerRef,
+}: {
+  chat: ChatTarget;
+  variant: "window" | "dock" | "pane";
+  focusThreadId?: string | null;
+  messageId?: string | null;
+  onBack?: () => void;
+  onClose?: () => void;
+  TitleAs?: ElementType;
+  /** The dock counts messages that arrive from others while it is folded. */
+  onNewMessage?: (fromOthers: number) => void;
+  /** A folded dock chat: live, but not marked read until it is opened. */
+  passive?: boolean;
+  /** Handed to the composer's textarea: the window's initial focus. */
+  composerRef?: RefObject<HTMLTextAreaElement | null>;
+}) {
+  const { viewer, pin, goTo, bump } = useThreads();
+  const { refresh: refreshBadges } = useBadges();
+  const onNew = useRef(onNewMessage);
+  const reloadRef = useRef<(() => Promise<void>) | null>(null);
+  const passiveRef = useRef(passive);
+  useEffect(() => {
+    const wasPassive = passiveRef.current;
+    passiveRef.current = passive;
+    // Opening a folded dock chat reads it again, which marks it read.
+    if (wasPassive && !passive) void reloadRef.current?.();
+  }, [passive]);
+  useEffect(() => {
+    onNew.current = onNewMessage;
+  }, [onNewMessage]);
+  const [data, setData] = useState<ConversationData | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [rights, setRights] = useState<Map<string, DbRights>>(new Map());
+  const [pending, setPending] = useState<Pending[]>([]);
+  const [replyTo, setReplyTo] = useState<string | null>(focusThreadId);
+  const [mode, setMode] = useState<"reply" | "new">("reply");
+  const [typing, setTypingIds] = useState<string[]>([]);
+  const [busy, setBusy] = useState<StatusAction | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const scroller = useRef<HTMLDivElement>(null);
+  const seen = useRef<Set<string> | null>(null);
+  const reloadTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const { key } = chat;
+
+  const reload = useCallback(async () => {
+    try {
+      const next = await loadConversation(key);
+      setData(next);
+      setFailed(false);
+      const ids = next.threads.map((t) => t.id);
+      setRights(await loadRights(ids));
+      // Opening (or reading new messages in) the chat marks it read.
+      if (ids.length > 0 && !passiveRef.current) {
+        await markRead(ids);
+        refreshBadges();
+      }
+      const fresh = next.messages.filter(
+        (m) =>
+          m.author_id !== viewer.personId && !(seen.current?.has(m.id) ?? true),
+      ).length;
+      if (seen.current && fresh > 0) onNew.current?.(fresh);
+      seen.current = new Set(next.messages.map((m) => m.id));
+    } catch {
+      setFailed(true);
+    }
+  }, [key, viewer.personId, refreshBadges]);
+
+  useEffect(() => {
+    reloadRef.current = reload;
+    // Loading from the database is the external system here; state is set when it answers.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void reload();
+  }, [reload]);
+
+  const scheduleReload = useCallback(() => {
+    if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    reloadTimer.current = setTimeout(() => void reload(), 150);
+  }, [reload]);
+
+  // Live: each remark's private channel (newest first, up to 10).
+  const liveIds = useMemo(
+    () =>
+      (data?.threads ?? [])
+        .slice()
+        .sort((a, b) =>
+          (b.last_message_at ?? b.created_at).localeCompare(
+            a.last_message_at ?? a.created_at,
+          ),
+        )
+        .slice(0, MAX_LIVE_THREADS)
+        .map((t) => t.id)
+        .join(","),
+    [data],
+  );
+  useEffect(() => {
+    if (!liveIds) return;
+    const typingBy = new Map<string, string[]>();
+    const stops = liveIds.split(",").map((id) =>
+      listenToThread(id, {
+        onChange: scheduleReload,
+        onTyping: (ids) => {
+          typingBy.set(id, ids);
+          setTypingIds([...new Set([...typingBy.values()].flat())]);
+        },
+      }),
+    );
+    return () => {
+      stops.forEach((stop) => stop());
+      if (reloadTimer.current) clearTimeout(reloadTimer.current);
+    };
+  }, [liveIds, scheduleReload]);
+
+  const threads = useMemo(() => data?.threads ?? [], [data]);
+  const participants = useMemo(() => data?.participants ?? [], [data]);
+  const messages = useMemo(() => data?.messages ?? [], [data]);
+  const people = useMemo(() => data?.people ?? new Map(), [data]);
+
+  const target: ThreadRow | null = useMemo(() => {
+    const chosen = replyTo ? threads.find((t) => t.id === replyTo) : null;
+    return chosen ?? defaultReplyTarget(threads, participants, viewer.personId);
+  }, [replyTo, threads, participants, viewer.personId]);
+
+  const effectiveMode = data && threads.length === 0 ? "new" : mode;
+  const actions: Actions | null = target
+    ? actionsFor(target, rights.get(target.id) ?? null)
+    : null;
+
+  const timeline = useMemo(
+    () =>
+      buildTimeline(
+        threads,
+        messages,
+        viewer.personId,
+        new Date(),
+        new Map(
+          participants
+            .filter((p) => p.role === "raiser")
+            .map((p) => [p.thread_id, p.person_id]),
+        ),
+      ),
+    [threads, messages, participants, viewer.personId],
+  );
+
+  // Keep the chat scrolled to the newest message, or to the linked one. Only
+  // the chat's own scroller moves; the page behind never does (N1).
+  const itemCount = timeline.length + pending.length;
+  useLayoutEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    if (messageId) {
+      const msg = el.querySelector<HTMLElement>(
+        `[data-message-id="${CSS.escape(messageId)}"]`,
+      );
+      if (msg) {
+        el.scrollTop = msg.offsetTop - el.clientHeight / 3;
+        return;
+      }
+    }
+    el.scrollTop = el.scrollHeight;
+  }, [itemCount, messageId]);
+
+  const send = useCallback(
+    async (
+      input: {
+        threadId: string;
+        body: string;
+        mentions: string[];
+        attachments: Attachment[];
+      },
+      retryId?: string,
+    ) => {
+      const tempId = retryId ?? `pending-${crypto.randomUUID()}`;
+      const item: Pending = {
+        tempId,
+        ...input,
+        createdAt: new Date().toISOString(),
+        failed: false,
+      };
+      setPending((list) =>
+        retryId
+          ? list.map((p) => (p.tempId === retryId ? item : p))
+          : [...list, item],
+      );
+      try {
+        await sendReply({ ...input, authorId: viewer.personId });
+        await reload();
+        setPending((list) => list.filter((p) => p.tempId !== tempId));
+        bump();
+      } catch (e) {
+        setPending((list) =>
+          list.map((p) => (p.tempId === tempId ? { ...p, failed: true } : p)),
+        );
+        if (e instanceof ThreadsError && e.code === "42501")
+          setNotice(e.message);
+      }
+    },
+    [viewer.personId, reload, bump],
+  );
+
+  const onAction = useCallback(
+    async (action: StatusAction, reason?: string) => {
+      if (!target) return;
+      setBusy(action);
+      setNotice(null);
+      try {
+        if (action === "watch") await watchThread(target.id, viewer.personId);
+        else await moveThread(target.id, action);
+        // Reopen may carry a reason (P1-T15): posted once the remark is open again.
+        if (action === "reopened" && reason) {
+          await sendReply({
+            threadId: target.id,
+            authorId: viewer.personId,
+            body: `Reason for reopening: ${reason}`,
+            mentions: [],
+            attachments: [],
+          });
+        }
+        await reload();
+        bump();
+      } catch (e) {
+        setNotice(
+          e instanceof ThreadsError
+            ? e.message
+            : "That did not work. Nothing was changed.",
+        );
+      } finally {
+        setBusy(null);
+      }
+    },
+    [target, viewer.personId, reload, bump],
+  );
+
+  const nameOf = (id: string | null) =>
+    id ? (people.get(id)?.name ?? null) : null;
+  // Typing is shown only for people this chat read from the database, by the name it read.
+  const typingNames = typing
+    .map((id) => people.get(id)?.name)
+    .filter((n): n is string => !!n);
+
+  return (
+    <div
+      className="flex h-full min-h-0 flex-col"
+      data-conversation={chat.meta.label}
+    >
+      {variant !== "dock" ? (
+        <header className="flex items-center gap-2 border-b px-3 py-2">
+          {onBack ? (
+            <button
+              type="button"
+              onClick={onBack}
+              className="hover:bg-accent flex size-9 shrink-0 items-center justify-center rounded-lg"
+            >
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              <span className="sr-only">Back to remarks</span>
+            </button>
+          ) : null}
+          <span className="bg-selected text-link flex size-8 shrink-0 items-center justify-center rounded-lg">
+            <RecordIcon recordType={key.recordType} className="size-4" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <TitleAs className="truncate text-sm leading-tight font-semibold">
+              {chat.meta.label}
+            </TitleAs>
+            <p className="text-muted-foreground truncate text-xs leading-tight">
+              {chat.meta.place}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => goTo(chat, target)}
+            className="h-8 shrink-0 rounded-lg border px-2.5 text-xs font-medium hover:bg-[var(--s3)]"
+          >
+            {chat.meta.goToLabel}
+          </button>
+          {variant === "window" ? (
+            <button
+              type="button"
+              onClick={() => {
+                if (pin(chat)) onClose?.();
+              }}
+              className="hover:bg-accent flex size-9 shrink-0 items-center justify-center rounded-lg"
+            >
+              <Pin aria-hidden="true" className="size-4" />
+              <span className="sr-only">Pin to the dock</span>
+            </button>
+          ) : null}
+          {onClose ? (
+            <button
+              type="button"
+              onClick={onClose}
+              className="hover:bg-accent flex size-9 shrink-0 items-center justify-center rounded-lg"
+            >
+              <X aria-hidden="true" className="size-4" />
+              <span className="sr-only">Close</span>
+            </button>
+          ) : null}
+        </header>
+      ) : null}
+
+      <div
+        ref={scroller}
+        className="bg-surface-2 relative min-h-0 flex-1 overflow-y-auto px-3 py-3"
+        role="log"
+        aria-label={`Messages on ${chat.meta.label}`}
+        aria-live="polite"
+        aria-busy={data === null && !failed}
+      >
+        {failed ? (
+          <ErrorState
+            title="The conversation could not be loaded"
+            description="Nothing was changed. Try again in a moment."
+          />
+        ) : data === null ? (
+          <div className="space-y-3" aria-hidden="true">
+            {[0, 1, 2].map((i) => (
+              <div
+                key={i}
+                className={cn(
+                  "h-12 animate-pulse rounded-2xl bg-[var(--s3)]",
+                  i === 1 ? "ml-auto w-2/3" : "w-3/4",
+                )}
+              />
+            ))}
+          </div>
+        ) : threads.length === 0 ? (
+          <div className="text-muted-foreground flex h-full flex-col items-center justify-center gap-2 text-center text-sm">
+            <MessageSquare aria-hidden="true" className="size-6" />
+            <p className="text-foreground font-medium">No remarks here yet</p>
+            <p>
+              Start one below. Everyone who can open {chat.meta.label} can read
+              and reply.
+            </p>
+          </div>
+        ) : (
+          <ol className="flex flex-col gap-1.5">
+            {timeline.map((item) => {
+              if (item.kind === "day") {
+                return (
+                  <li key={item.id} className="my-2 flex justify-center">
+                    <span className="bg-card text-muted-foreground rounded-full border px-2.5 py-0.5 text-[11.5px]">
+                      {item.label}
+                    </span>
+                  </li>
+                );
+              }
+              if (item.kind === "system") {
+                return (
+                  <li
+                    key={item.id}
+                    className="text-muted-foreground my-1 text-center text-xs"
+                  >
+                    {item.text}{" "}
+                    <span className="text-tertiary">{item.time}</span>
+                  </li>
+                );
+              }
+              const author = people.get(item.message.author_id);
+              return (
+                <Bubble
+                  key={item.id}
+                  item={item}
+                  authorName={author?.name ?? "Someone"}
+                  authorRole={author?.roleLabel ?? ""}
+                  ownerName={nameOf(item.thread.assignee_id)}
+                  targeted={target?.id === item.thread.id && threads.length > 1}
+                  onReply={() => {
+                    setReplyTo(item.thread.id);
+                    setMode("reply");
+                  }}
+                />
+              );
+            })}
+            {pending.map((p) => (
+              <li
+                key={p.tempId}
+                className="flex justify-end"
+                data-pending={p.failed ? "failed" : "sending"}
+              >
+                <div className="max-w-[80%] text-right">
+                  <div className="bg-primary text-primary-foreground rounded-[14px] rounded-tr-[4px] px-[11px] py-[7px] text-left text-sm leading-[1.45] whitespace-pre-wrap opacity-60">
+                    {p.body}
+                  </div>
+                  {p.failed ? (
+                    <p className="text-status-critical mt-0.5 flex items-center justify-end gap-2 text-[11px]">
+                      Not sent.
+                      <button
+                        type="button"
+                        className="inline-flex items-center gap-1 font-medium underline underline-offset-2"
+                        onClick={() =>
+                          void send(
+                            {
+                              threadId: p.threadId,
+                              body: p.body,
+                              mentions: p.mentions,
+                              attachments: p.attachments,
+                            },
+                            p.tempId,
+                          )
+                        }
+                      >
+                        <RotateCw aria-hidden="true" className="size-3" />
+                        Retry
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="text-tertiary mt-0.5 text-[11px]">Sending…</p>
+                  )}
+                </div>
+              </li>
+            ))}
+          </ol>
+        )}
+      </div>
+
+      {typingNames.length > 0 ? (
+        <p
+          className="text-muted-foreground bg-surface-2 px-4 pb-1 text-xs"
+          aria-live="polite"
+        >
+          {typingNames.join(" and ")} {typingNames.length === 1 ? "is" : "are"}{" "}
+          typing…
+        </p>
+      ) : null}
+      {notice ? (
+        <p
+          role="alert"
+          className="text-status-critical bg-card border-t px-4 py-1.5 text-xs font-medium"
+        >
+          {notice}
+        </p>
+      ) : null}
+
+      {data && !failed ? (
+        <Composer
+          chat={chat}
+          viewer={viewer}
+          mode={effectiveMode}
+          onMode={setMode}
+          replyThread={
+            effectiveMode === "reply"
+              ? target
+              : threads.length > 0
+                ? target
+                : null
+          }
+          participants={participants}
+          people={people}
+          actions={actions}
+          canStartTyped={canRaiseTyped(viewer.role)}
+          onSend={(input) => void send(input)}
+          onStarted={(threadId) => {
+            setReplyTo(threadId);
+            setMode("reply");
+            void reload();
+            bump();
+          }}
+          onAction={(a, reason) => void onAction(a, reason)}
+          busyAction={busy}
+          autoFocus={variant !== "dock"}
+          inputRef={composerRef}
+        />
+      ) : null}
+    </div>
+  );
+}
+
+function Bubble({
+  item,
+  authorName,
+  authorRole,
+  ownerName,
+  targeted,
+  onReply,
+}: {
+  item: Extract<ReturnType<typeof buildTimeline>[number], { kind: "message" }>;
+  authorName: string;
+  authorRole: string;
+  ownerName: string | null;
+  targeted: boolean;
+  onReply: () => void;
+}) {
+  const { message, thread, own, startsRun, opening, quote } = item;
+  const files = attachmentsOf(message.attachments);
+  const headline = opening ? remarkHeadline(thread, ownerName) : null;
+  return (
+    <li
+      className={cn(
+        "flex gap-2",
+        own ? "justify-end" : "justify-start",
+        startsRun && "mt-1.5",
+      )}
+      data-message-id={message.id}
+      data-own={own ? "true" : "false"}
+      data-thread-id={thread.id}
+    >
+      {!own ? (
+        startsRun ? (
+          <span
+            aria-hidden="true"
+            className="bg-selected text-link mt-5 flex size-7 shrink-0 items-center justify-center rounded-full text-[11px] font-semibold"
+          >
+            {initials(authorName)}
+          </span>
+        ) : (
+          <span aria-hidden="true" className="w-7 shrink-0" />
+        )
+      ) : null}
+      <div
+        className={cn(
+          "flex max-w-[80%] min-w-0 flex-col",
+          own ? "items-end" : "items-start",
+        )}
+      >
+        {!own && startsRun ? (
+          <p className="mb-0.5 text-xs">
+            <span className="font-medium" data-testid="author">
+              {authorName}
+            </span>
+            {authorRole ? (
+              <span className="text-muted-foreground"> · {authorRole}</span>
+            ) : null}
+          </p>
+        ) : null}
+        <div
+          className={cn(
+            "rounded-[14px] px-[11px] py-[7px] text-sm leading-[1.45]",
+            own ? "bg-primary text-primary-foreground" : "bg-card border",
+            startsRun && (own ? "rounded-tr-[4px]" : "rounded-tl-[4px]"),
+            targeted && !own && "ring-primary/40 ring-2",
+          )}
+        >
+          {opening ? (
+            <div className="mb-1 flex flex-wrap items-center gap-1.5">
+              <StatusChip enumName="thread_status" value={thread.status} />
+              <span
+                className={cn(
+                  "inline-flex h-5 items-center rounded-full border px-2 text-xs font-medium",
+                  own
+                    ? "border-primary-foreground/60 text-primary-foreground"
+                    : "text-muted-foreground",
+                )}
+              >
+                {enumLabel("thread_type", thread.type)}
+              </span>
+              {headline ? (
+                <span
+                  className={cn(
+                    "text-xs",
+                    own ? "text-primary-foreground" : "text-muted-foreground",
+                  )}
+                >
+                  {headline}
+                </span>
+              ) : null}
+            </div>
+          ) : null}
+          {quote ? (
+            <p
+              className={cn(
+                "mb-1 truncate border-l-[3px] pl-2 text-xs",
+                own
+                  ? "border-primary-foreground/70 text-primary-foreground"
+                  : "border-primary text-muted-foreground",
+              )}
+            >
+              {quote}
+            </p>
+          ) : null}
+          {message.removed_at ? (
+            <p className="italic opacity-80">Message removed</p>
+          ) : (
+            <p className="break-words whitespace-pre-wrap">{message.body}</p>
+          )}
+          {files.length > 0 ? (
+            <ul className="mt-1.5 flex flex-col gap-1">
+              {files.map((f) => (
+                <li key={f.path ?? f.url}>
+                  <FileLink file={f} own={own} />
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <p
+            className={cn(
+              "mt-0.5 text-[11px]",
+              own ? "text-primary-foreground" : "text-tertiary",
+            )}
+          >
+            {formatTime(message.created_at)}
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={onReply}
+          className="text-tertiary hover:text-foreground mt-0.5 rounded px-1 text-[11px] font-medium"
+        >
+          Reply
+          <span className="sr-only">
+            {" "}
+            to {own ? "your" : `${authorName}'s`} message
+          </span>
+        </button>
+      </div>
+    </li>
+  );
+}
+
+/**
+ * A file on a message. The download link is made only when it is clicked,
+ * on the server, for 60 seconds and as a download; it is opened at once and
+ * never kept (BUILD_PLAN P1-T10, P1-T09 security I-5).
+ */
+function FileLink({ file, own }: { file: Attachment; own: boolean }) {
+  const [state, setState] = useState<"idle" | "busy" | "denied">("idle");
+  const cls = cn(
+    "inline-flex max-w-full items-center gap-1.5 rounded-md border px-2 py-1 text-xs font-medium",
+    own
+      ? "border-primary-foreground/50 text-primary-foreground"
+      : "bg-surface-2",
+  );
+  if (file.url) {
+    return (
+      <a
+        href={file.url}
+        target="_blank"
+        rel="noopener noreferrer nofollow"
+        className={cls}
+      >
+        <FileText aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="truncate">{file.name}</span>
+      </a>
+    );
+  }
+  return (
+    <button
+      type="button"
+      className={cls}
+      disabled={state === "busy"}
+      onClick={async () => {
+        setState("busy");
+        const result = await signAttachment(file.path);
+        if (result.status !== "ok") {
+          setState("denied");
+          return;
+        }
+        const a = document.createElement("a");
+        a.href = result.url;
+        a.rel = "noopener noreferrer";
+        a.click();
+        setState("idle");
+      }}
+    >
+      <Download aria-hidden="true" className="size-3.5 shrink-0" />
+      <span className="truncate">
+        {state === "denied" ? `${file.name} (not available)` : file.name}
+      </span>
+    </button>
+  );
+}
+
+export type { MessageRow };

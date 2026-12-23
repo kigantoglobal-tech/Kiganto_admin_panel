@@ -1,0 +1,76 @@
+import Link from "next/link";
+import { NoAccess } from "@/components/data/NoAccess";
+import { StatusChip } from "@/components/data/StatusChip";
+import { keyId } from "@/components/threads/model";
+import { ThreadBadge } from "@/components/threads/ThreadBadge";
+import { requireMe } from "@/lib/auth/require-me";
+import { createClient } from "@/lib/supabase/server";
+
+/**
+ * One brand (docs/09 §3). A thin page for the remarks UI (P1-T10): the
+ * header carries the brand's remark badge and is the anchor a deep link
+ * (?thread=) scrolls to and outlines (N2). A brand RLS does not return shows
+ * the no-access panel; nothing about it is sent to the browser (N3).
+ */
+export default async function BrandPage({
+  params,
+}: {
+  params: Promise<{ slug: string }>;
+}) {
+  await requireMe();
+  const { slug } = await params;
+  const supabase = await createClient();
+  const { data: brand } = await supabase
+    .from("brands")
+    .select("id, slug, name, status, kind, city, industry")
+    .eq("slug", decodeURIComponent(slug))
+    .maybeSingle();
+  if (!brand) {
+    return (
+      <NoAccess
+        title="You do not have access to this brand"
+        actions={
+          <Link
+            href="/brands"
+            className="text-link text-sm font-medium underline underline-offset-4"
+          >
+            Back to brands
+          </Link>
+        }
+      >
+        The brand is not shared with you, or it does not exist. Ask your team
+        lead if you need it.
+      </NoAccess>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-6">
+      <header
+        className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4"
+        data-remark-anchor={keyId({
+          recordType: "brand",
+          recordId: brand.id,
+          pageKey: null,
+          anchor: null,
+        })}
+      >
+        <div className="min-w-0 flex-1">
+          <h1 className="text-2xl font-semibold">{brand.name}</h1>
+          <p className="text-muted-foreground text-sm">
+            {[brand.industry, brand.city].filter(Boolean).join(" · ") ||
+              "Brand"}
+          </p>
+        </div>
+        <StatusChip enumName="brand_status" value={brand.status} />
+        <ThreadBadge
+          recordType="brand"
+          recordId={brand.id}
+          label={brand.name}
+          startPageKey="brands"
+          goTo={`/brands/${brand.slug}`}
+          className="opacity-100"
+        />
+      </header>
+    </div>
+  );
+}

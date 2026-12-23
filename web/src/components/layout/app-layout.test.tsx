@@ -37,6 +37,14 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/components/layout/search-action", () => ({
   searchRecords: vi.fn(),
 }));
+// The remarks layer (P1-T10) reads the database from the browser; it has its
+// own tests in components/threads. Here it only passes the shell through.
+vi.mock("@/components/threads/PopoverProvider", () => ({
+  PopoverProvider: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("@/components/threads/RemarksList", () => ({
+  RemarksButton: () => null,
+}));
 
 /** The layout is <Suspense><SignedInShell/></Suspense>: run the inner server component. */
 async function signedInShell(): Promise<ReactElement> {

@@ -7,6 +7,10 @@ const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({
   requireMe: () => requireMe(),
 }));
+// The Overview KPI tiles (P1-T10) read the database; none here.
+vi.mock("./kpis/_components/scorecard-data", () => ({
+  loadScorecard: async () => null,
+}));
 
 beforeEach(() => {
   requireMe.mockReset();

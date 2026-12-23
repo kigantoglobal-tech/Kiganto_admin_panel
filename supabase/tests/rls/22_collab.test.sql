@@ -260,7 +260,7 @@ insert into public.alert_events (id, alert_id, kind) values
 -- AL2: top; the owner's line (hr); the Portal Admin (an integration rule). The record does not exist.
 -- AL3: top; the owner's line (hos); readers of b5 (hos, ops, fin).
 select is(pg_temp.matrix('select 1 from public.alerts'),
-  pg_temp.want('3 3 1 0 1 0 1 1 1 1 1 0 1 1'), 'alerts: owner and line, top, Portal Admin for integration rules, readers of the record');
+  pg_temp.want('3 3 1 0 1 0 1 2 1 1 1 0 1 1'), 'alerts: owner and line, top, Portal Admin for integration rules, readers of the record');
 select is(pg_temp.matrix($q$ insert into public.alerts (rule_code, dedupe_key, record_type, owner_id, severity, title, detail, link_path)
     values ('task_overdue', 't04-x', 'task', public.current_person_id(), 'low', 'x', 'x', '/') $q$),
   pg_temp.everyone('42501'), 'alerts insert: the alert engine only (G-16)');

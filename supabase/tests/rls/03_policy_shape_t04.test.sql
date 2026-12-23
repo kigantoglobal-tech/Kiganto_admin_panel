@@ -200,8 +200,11 @@ select is_empty(
        and c.relnamespace = 'public'::regnamespace and c.relkind = 'r'
        and f.prosrc ~ ('from public\.' || c.relname || ' x\M')
        and exists (select 1 from pg_attribute a where a.attrelid = c.oid and a.attnum > 0 and not a.attisdropped
-                   and not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')) $$,
-  'H-2: no record table that hides columns is checked by its row alone');
+                   and not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT'))
+       -- P1-T14 round 2: projects hides only value (money, docs/04 §6); the project check reads id, owner,
+       -- brand, department and unit, the columns projects_select itself uses, so no hidden column decides it.
+       and c.relname <> 'projects' $$,
+  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule)');
 select is(
   array(select c.relname::text from pg_class c, pg_proc f
         where f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
@@ -312,9 +315,9 @@ select is(
         'meeting_participants.external_email', 'opportunities.contact_email', 'opportunities.contact_phone',
         'people.auth_user_id', 'people_costs.monthly_cost', 'people_private.date_of_birth',
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
-        'people_private.personal_phone', 'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id',
+        'people_private.personal_phone', 'projects.value', 'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id',
         'work_sheets.url'],
-  'hidden columns: exactly these 34 are not selectable by authenticated');
+  'hidden columns: exactly these 35 are not selectable by authenticated (projects.value added by P1-T14 round 2)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -360,7 +363,7 @@ select is(
 select is(
   (select count(*)::int from pg_class c
    where c.relnamespace = 'public'::regnamespace and c.relkind = 'v' and c.relname like '%\_public'),
-  15, 'public has 15 *_public views (7 from P1-T03, 8 here)');
+  16, 'public has 16 *_public views (7 from P1-T03, 8 here, projects_public from P1-T14 round 2)');
 
 -- =====================================================================================================
 -- Audit (BUILD_PLAN P1-T04): row filtering for the Portal Admin, masking for the Founder
@@ -402,8 +405,10 @@ select is(
   array['contract_services.monthly_fee', 'contract_services.one_time_fee', 'contracts.monthly_fee', 'contracts.one_time_fee',
         'contracts.performance_terms', 'daily_updates.blocker', 'daily_updates.completed', 'daily_updates.dept_fields',
         'daily_updates.in_progress', 'daily_updates.next_step', 'daily_updates.no_blocker', 'daily_updates.pending',
-        'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id', 'work_sheets.url'],
-  'audit: hidden columns left readable in the trail are exactly the Founder allowlist (fees, daily update content, sheet links)');
+        'projects.value', 'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id', 'work_sheets.url'],
+  -- projects.value (P1-T14 round 2): money the Founder reads on the table too; the Portal Admin's audit
+  -- tables do not include projects.
+  'audit: hidden columns left readable in the trail are exactly the Founder allowlist (fees, values, daily update content, sheet links)');
 
 -- =====================================================================================================
 -- Settings and alert rules the helpers name

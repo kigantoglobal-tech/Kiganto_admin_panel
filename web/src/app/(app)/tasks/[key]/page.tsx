@@ -4,12 +4,13 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
 import { buttonVariants } from "@/components/ui/button";
+import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, isEnumValue } from "@/lib/enums";
 import { formatDateTime, MISSING, MISSING_LABEL } from "@/lib/format";
 import { TaskActions } from "../_components/TaskActions";
 import { EFFORT_LABEL, taskLabel } from "../_components/TaskList";
-import { tasksAccess } from "../_lib/access";
+import { brandText, tasksAccess } from "../_lib/access";
 import {
   loadFormOptions,
   loadPeopleNames,
@@ -19,7 +20,6 @@ import {
 import { availableMoves, isOpenStatus } from "../_lib/moves";
 import { AlertBadge } from "../_shared/AlertBadge";
 import { loadAlertBadges } from "../_shared/alert-badges";
-import { ThreadBadge } from "../_shared/ThreadBadge";
 
 type Params = Promise<{ key: string }>;
 
@@ -88,6 +88,7 @@ function Fact({
  */
 export default async function TaskPage({ params }: { params: Params }) {
   const me = await requireMe();
+  const access = tasksAccess(me.role);
   const { key: rawKey } = await params;
   const key = decodeURIComponent(rawKey);
   const back = (
@@ -95,7 +96,7 @@ export default async function TaskPage({ params }: { params: Params }) {
       Go to tasks
     </Link>
   );
-  if (tasksAccess(me.role) === "none") {
+  if (access === "none") {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Task</h1>
@@ -139,13 +140,17 @@ export default async function TaskPage({ params }: { params: Params }) {
     ),
     loadAlertBadges("task", [task.id]),
   ]);
-  const moves = availableMoves({
-    status: task.status,
-    isAssignee: task.assignee_id === me.person.id,
-    isAssigner: task.assigned_by === me.person.id,
-    isReviewer: task.reviewer_id === me.person.id,
-    role: me.role,
-  });
+  // The Founder reads tasks and moves none (docs/04 §3 "R").
+  const moves =
+    access !== "work"
+      ? []
+      : availableMoves({
+          status: task.status,
+          isAssignee: task.assignee_id === me.person.id,
+          isAssigner: task.assigned_by === me.person.id,
+          isReviewer: task.reviewer_id === me.person.id,
+          role: me.role,
+        });
   const overdue =
     isOpenStatus(task.status) &&
     new Date(task.due_at).getTime() < now.getTime();
@@ -234,7 +239,7 @@ export default async function TaskPage({ params }: { params: Params }) {
           </Fact>
           <Fact label="Effort">{EFFORT_LABEL[task.effort]}</Fact>
           <Fact label="Department">{task.department ?? MISSING}</Fact>
-          <Fact label="Brand">{task.brand ?? "Internal"}</Fact>
+          <Fact label="Brand">{brandText(task.brand_id, task.brand)}</Fact>
           <Fact label="Project">
             {task.project ? (
               <Link
@@ -251,7 +256,8 @@ export default async function TaskPage({ params }: { params: Params }) {
             {task.source ? enumLabel("task_source", task.source) : MISSING}
           </Fact>
           <Fact label="Evidence">
-            {task.deliverable_url ? (
+            {task.deliverable_url &&
+            /^https?:\/\//i.test(task.deliverable_url) ? (
               <a
                 href={task.deliverable_url}
                 rel="noopener noreferrer"
@@ -260,6 +266,8 @@ export default async function TaskPage({ params }: { params: Params }) {
               >
                 {task.deliverable_url}
               </a>
+            ) : task.deliverable_url ? (
+              <span className="break-all">{task.deliverable_url}</span>
             ) : (
               "No link yet"
             )}

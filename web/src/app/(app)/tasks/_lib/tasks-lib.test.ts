@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { isNewTaskShortcut } from "../_components/NewTaskShortcut";
+import { brandText, projectValueAccess, tasksAccess } from "./access";
 import { taskErrorMessage } from "./errors";
 import { availableMoves, type MoveContext } from "./moves";
 import {
@@ -191,5 +193,103 @@ describe("form schemas (docs/09 §6, the same schema as the Server Action)", () 
     expect(
       moveSchema.safeParse({ ...id, to: "approved", score: "6" }).success,
     ).toBe(false);
+  });
+});
+
+describe("round 2 (P1-T14): access, brand, evidence link, reasons, N", () => {
+  const id = {
+    task_id: "d0000000-0000-4000-8000-000000000001",
+    key: "KG-1001",
+  };
+
+  it("gives HR, Talent, Finance and the Portal Admin no tasks, the Founder read only", () => {
+    expect(
+      ["hr", "talent", "finance", "portal_admin"].map((r) =>
+        tasksAccess(r as never),
+      ),
+    ).toEqual(["none", "none", "none", "none"]);
+    expect(tasksAccess("founder")).toBe("read");
+    expect(tasksAccess("employee")).toBe("work");
+    expect(tasksAccess("sales_exec")).toBe("work");
+  });
+
+  it("shows projects.value to the Team Lead and above and Finance only", () => {
+    expect(projectValueAccess("team_lead")).toBe(true);
+    expect(projectValueAccess("finance")).toBe(true);
+    expect(projectValueAccess("founder")).toBe(true);
+    expect(projectValueAccess("account_manager")).toBe(false);
+    expect(projectValueAccess("employee")).toBe(false);
+  });
+
+  it("names a hidden brand Brand hidden, never Internal (G-10)", () => {
+    expect(brandText(null, null)).toBe("Internal");
+    expect(brandText("b1", null)).toBe("Brand hidden");
+    expect(brandText("b1", "Demo Foods")).toBe("Demo Foods");
+  });
+
+  it("accepts only http(s) evidence links (security L-4)", () => {
+    const parse = (url: string) =>
+      moveSchema.safeParse({ ...id, to: "submitted", deliverable_url: url })
+        .success;
+    expect(parse("https://drive.example/a")).toBe(true);
+    expect(parse("http://drive.example/a")).toBe(true);
+    expect(parse("javascript:alert(1)")).toBe(false);
+    expect(parse("ftp://drive.example/a")).toBe(false);
+    expect(parse("data:text/html,x")).toBe(false);
+  });
+
+  it("treats tabs and newlines as no reason (QA D4)", () => {
+    expect(
+      moveSchema.safeParse({ ...id, to: "cancelled", note: "\n\t " }).success,
+    ).toBe(false);
+    expect(
+      moveSchema.parse({ ...id, to: "cancelled", note: "\t Paused \n" }).note,
+    ).toBe("Paused");
+  });
+
+  it("words the round 2 refusals plainly", () => {
+    expect(
+      taskErrorMessage({
+        code: "42501",
+        message:
+          "tasks: a task is approved or sent back for changes only after it is submitted (docs/02 F8)",
+      }),
+    ).toBe(
+      "A task is approved or sent back for changes only after it is submitted.",
+    );
+    expect(
+      taskErrorMessage({
+        code: "42501",
+        message:
+          "tasks: the Founder, HR, Talent and Finance do not file tasks (docs/04 §3)",
+      }),
+    ).toBe("Your role does not file tasks. Ask the person's lead to add it.");
+    expect(
+      taskErrorMessage({
+        code: "23514",
+        message:
+          'new row for relation "tasks" violates check constraint "tasks_deliverable_url_http"',
+      }),
+    ).toBe("Add a full link, starting with https://");
+  });
+
+  it("opens a new task on a plain N, never while typing (QA D7)", () => {
+    const key = (init: KeyboardEventInit, target?: Element) => {
+      const event = new KeyboardEvent("keydown", init);
+      if (target) Object.defineProperty(event, "target", { value: target });
+      return isNewTaskShortcut(event);
+    };
+    expect(key({ key: "n" })).toBe(true);
+    expect(key({ key: "N", shiftKey: true })).toBe(true);
+    expect(key({ key: "n", ctrlKey: true })).toBe(false);
+    expect(key({ key: "n", metaKey: true })).toBe(false);
+    expect(key({ key: "m" })).toBe(false);
+    expect(key({ key: "n" }, document.createElement("input"))).toBe(false);
+    expect(key({ key: "n" }, document.createElement("textarea"))).toBe(false);
+    const dialog = document.createElement("div");
+    dialog.setAttribute("role", "dialog");
+    const inside = document.createElement("button");
+    dialog.append(inside);
+    expect(key({ key: "n" }, inside)).toBe(false);
   });
 });

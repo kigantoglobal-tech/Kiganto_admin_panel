@@ -9434,7 +9434,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Evidence link",
+     "desc": "Evidence link (http or https address only)",
      "imp": false,
      "pii": false
     },

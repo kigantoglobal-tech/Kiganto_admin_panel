@@ -78,13 +78,9 @@ export function TaskActions({
           <Button
             key={move.to}
             type="button"
-            variant={
-              move.primary
-                ? "default"
-                : move.to === "cancelled"
-                  ? "destructive"
-                  : "outline"
-            }
+            // Not the destructive variant: its red on a red tint is under 4.5:1
+            // (theme-contrast.test.ts keeps it unused).
+            variant={move.primary ? "default" : "outline"}
             aria-expanded={
               move.need === "none" ? undefined : open?.to === move.to
             }

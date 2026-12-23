@@ -538,6 +538,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "blockers_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "blockers_raised_by_fkey"
       columns: ["raised_by"]
 isOneToOne: false
@@ -1470,6 +1476,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "defects_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "defects_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -1652,6 +1664,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "evaluations_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "evaluations_release_id_fkey"
@@ -1886,6 +1904,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "incidents_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "incidents_release_id_fkey"
@@ -2280,6 +2304,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "meetings_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "meetings_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -2342,6 +2372,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "milestones_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "milestones_updated_by_fkey"
@@ -2896,6 +2932,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "project_members_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "project_members_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -3166,6 +3208,12 @@ isOneToOne: false
       columns: ["project_id"]
 isOneToOne: false
       referencedRelation: "projects"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "releases_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "releases_updated_by_fkey"
@@ -4032,6 +4080,12 @@ isOneToOne: false
       referencedRelation: "projects"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "tasks_project_id_fkey"
+      columns: ["project_id"]
+isOneToOne: false
+      referencedRelation: "projects_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "tasks_reviewer_id_fkey"
       columns: ["reviewer_id"]
 isOneToOne: false
@@ -4812,6 +4866,62 @@ isOneToOne: false
       foreignKeyName: "people_private_person_id_fkey"
       columns: ["person_id"]
 isOneToOne: true
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"projects_public": {
+                  Row: {
+                    "approver_id": string | null,"brand_id": string | null,"code": string,"created_at": string,"created_by": string | null,"department_id": string | null,"description": string | null,"docs_complete": boolean | null,"health": Database["public"]['Enums']["health"] | null,"health_reason": string | null,"id": string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id": string | null,"owner_id": string,"start_on": string | null,"status": Database["public"]['Enums']["project_status"],"target_end_on": string | null,"unit_id": string,"updated_at": string,"updated_by": string | null,"value": number | null,"waiting_since": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "projects_approver_id_fkey"
+      columns: ["approver_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_next_milestone_id_fkey"
+      columns: ["next_milestone_id"]
+isOneToOne: false
+      referencedRelation: "milestones"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_unit_id_fkey"
+      columns: ["unit_id"]
+isOneToOne: false
+      referencedRelation: "business_units"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
       referencedRelation: "people"
       referencedColumns: ["id"]
     }

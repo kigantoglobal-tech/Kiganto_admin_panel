@@ -88,7 +88,14 @@ export const moveSchema = z
         value === "" || value === undefined ? null : value,
       ),
     deliverable_url: z
-      .union([z.url("Add a full link, starting with https://"), z.literal("")])
+      .union([
+        // http(s) only (security L-4; the database checks the same, tasks_deliverable_url_http).
+        z.url({
+          protocol: /^https?$/,
+          error: "Add a full link, starting with https://",
+        }),
+        z.literal(""),
+      ])
       .optional()
       .transform((value) => (value ? value : null)),
   })

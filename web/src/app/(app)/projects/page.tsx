@@ -5,14 +5,18 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
+import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees, MISSING } from "@/lib/format";
-import { projectsAccess } from "../tasks/_lib/access";
+import {
+  brandText,
+  projectsAccess,
+  projectValueAccess,
+} from "../tasks/_lib/access";
 import { AlertBadge } from "../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../tasks/_shared/alert-badges";
-import { ThreadBadge } from "../tasks/_shared/ThreadBadge";
 import { loadProjects } from "./_lib/data";
 
 export const metadata: Metadata = { title: "Projects · Kiganto OS" };
@@ -20,7 +24,8 @@ export const metadata: Metadata = { title: "Projects · Kiganto OS" };
 /**
  * /projects (docs/09 §4): projects the person can see (RLS: brand
  * visibility, project members, internal projects by unit and department).
- * Values are paise shown as rupees with Indian grouping (G-08); a missing
+ * Values are paise shown as rupees with Indian grouping (G-08), to the Team
+ * Lead and above only (the database returns them to no one else); a missing
  * value or date is shown as missing (G-10).
  */
 export default async function ProjectsPage() {
@@ -42,6 +47,7 @@ export default async function ProjectsPage() {
       </div>
     );
   }
+  const showValue = projectValueAccess(me.role);
   const rows = await loadProjects();
   const alerts = rows
     ? await loadAlertBadges(
@@ -90,9 +96,11 @@ export default async function ProjectsPage() {
                 <th scope="col" className="px-3 py-2 font-medium">
                   Target end
                 </th>
-                <th scope="col" className="px-3 py-2 text-right font-medium">
-                  Value
-                </th>
+                {showValue ? (
+                  <th scope="col" className="px-3 py-2 text-right font-medium">
+                    Value
+                  </th>
+                ) : null}
                 <th scope="col" className="px-3 py-2 font-medium">
                   <span className="sr-only">Remarks and alerts</span>
                 </th>
@@ -127,14 +135,18 @@ export default async function ProjectsPage() {
                       "not reviewed"
                     )}
                   </td>
-                  <td className="px-3 py-1.5">{row.brand ?? "Internal"}</td>
+                  <td className="px-3 py-1.5">
+                    {brandText(row.brand_id, row.brand)}
+                  </td>
                   <td className="px-3 py-1.5">{row.owner ?? MISSING}</td>
                   <td className="px-3 py-1.5 whitespace-nowrap">
                     {formatDate(row.target_end_on, { now })}
                   </td>
-                  <td className="px-3 py-1.5 text-right tabular-nums">
-                    {formatRupees(row.value, { paise: "never" })}
-                  </td>
+                  {showValue ? (
+                    <td className="px-3 py-1.5 text-right tabular-nums">
+                      {formatRupees(row.value, { paise: "never" })}
+                    </td>
+                  ) : null}
                   <td className="px-3 py-1.5">
                     <span className="group/badge inline-flex items-center gap-1">
                       <ThreadBadge

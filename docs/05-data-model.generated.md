@@ -848,7 +848,7 @@ The operating backbone (blueprint section 5). Every change is logged in task_eve
 | `approved_at` | timestamptz |  | System (computed or set automatically) | Approved |
 | `closed_at` | timestamptz |  | System (computed or set automatically) | Closed |
 | `first_pass` | boolean | computed | System (computed or set automatically) | Approved without changes requested |
-| `deliverable_url` | text |  | Employee | Evidence link |
+| `deliverable_url` | text |  | Employee | Evidence link (http or https address only) |
 | `blocked_reason` | text |  | Employee | Required when blocked |
 | `blocked_needed_from` | uuid | → `people` | Employee | Who can unblock |
 | `cancelled_reason` | text |  | Team Lead (department head) | Required when cancelled |

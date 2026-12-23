@@ -1295,7 +1295,7 @@ comment on column public.tasks.reviewed_at is 'First review decision [filled by:
 comment on column public.tasks.approved_at is 'Approved [filled by: sys]';
 comment on column public.tasks.closed_at is 'Closed [filled by: sys]';
 comment on column public.tasks.first_pass is 'Approved without changes requested [filled by: sys] [computed]';
-comment on column public.tasks.deliverable_url is 'Evidence link [filled by: emp]';
+comment on column public.tasks.deliverable_url is 'Evidence link (http or https address only) [filled by: emp]';
 comment on column public.tasks.blocked_reason is 'Required when blocked [filled by: emp]';
 comment on column public.tasks.blocked_needed_from is 'Who can unblock [filled by: emp]';
 comment on column public.tasks.cancelled_reason is 'Required when cancelled [filled by: tl]';

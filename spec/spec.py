@@ -608,7 +608,7 @@ reviewed_at: timestamptz @sys -- First review decision
 approved_at: timestamptz @sys -- Approved
 closed_at: timestamptz @sys -- Closed
 first_pass: boolean gen @sys -- Approved without changes requested
-deliverable_url: text @emp -- Evidence link
+deliverable_url: text @emp -- Evidence link (http or https address only)
 blocked_reason: text @emp -- Required when blocked
 blocked_needed_from: uuid fk:people @emp -- Who can unblock
 cancelled_reason: text @tl -- Required when cancelled

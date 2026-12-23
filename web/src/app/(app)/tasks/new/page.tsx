@@ -20,12 +20,14 @@ function defaultDue(now: Date): string {
 /**
  * /tasks/new (docs/02 F8 "assign"; docs/09 §3 "N" new task). Who may assign
  * whom is the database's rule (can_write_task: Team Leads, the AM on their
- * brands, the Business Head, DMH and OH in scope; everyone for themselves);
- * a refused task is reported in plain words.
+ * brands, the Business Head, DMH and OH in scope; everyone else for
+ * themselves); the Founder, HR, Talent, Finance and the Portal Admin file no
+ * task (docs/04 §3) and get the no-access panel. A refused task is reported
+ * in plain words.
  */
 export default async function NewTaskPage() {
   const me = await requireMe();
-  if (tasksAccess(me.role) === "none") {
+  if (tasksAccess(me.role) !== "work") {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">New task</h1>

@@ -75,8 +75,9 @@ create type public.notif_priority as enum ('low', 'normal', 'high', 'critical');
 create type public.alert_state as enum ('open', 'acknowledged', 'snoozed', 'resolved', 'auto_resolved');
 create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked');
 create type public.scope_type as enum ('unit', 'department', 'brand', 'project');
-create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend');
+create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend', 'web_push');
 create type public.run_status as enum ('running', 'ok', 'partial', 'failed');
+create type public.delivery_state as enum ('waiting', 'sending', 'sent', 'skipped', 'failed', 'provider_off');
 create type public.import_status as enum ('validating', 'ready', 'applied', 'failed', 'cancelled');
 create type public.issue_status as enum ('open', 'responded', 'resolved', 'cancelled');
 create type public.joiner_setup_status as enum ('draft', 'created', 'cancelled');
@@ -3389,6 +3390,19 @@ create table public.notifications (
   push_sent_at timestamptz,
   email_sent_at timestamptz,
   whatsapp_sent_at timestamptz,
+  push_state public.delivery_state,
+  push_attempts int default 0 not null,
+  push_next_at timestamptz,
+  push_detail text,
+  email_state public.delivery_state,
+  email_attempts int default 0 not null,
+  email_next_at timestamptz,
+  email_detail text,
+  whatsapp_state public.delivery_state,
+  whatsapp_attempts int default 0 not null,
+  whatsapp_next_at timestamptz,
+  whatsapp_detail text,
+  held_back_digest_id uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3418,10 +3432,24 @@ comment on column public.notifications.snoozed_until is 'Snoozed [filled by: emp
 comment on column public.notifications.push_sent_at is 'Web push sent [filled by: sys]';
 comment on column public.notifications.email_sent_at is 'Email sent [filled by: sys]';
 comment on column public.notifications.whatsapp_sent_at is 'WhatsApp sent [filled by: sys]';
+comment on column public.notifications.push_state is 'Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) [filled by: sys]';
+comment on column public.notifications.push_attempts is 'Web push tries so far (at most 4: one try and 3 retries) [filled by: sys]';
+comment on column public.notifications.push_next_at is 'Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
+comment on column public.notifications.push_detail is 'Web push: why it was skipped or failed, or the provider that sent it; a short code, never personal data [filled by: sys]';
+comment on column public.notifications.email_state is 'Email delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) [filled by: sys]';
+comment on column public.notifications.email_attempts is 'Email tries so far (at most 4: one try and 3 retries) [filled by: sys]';
+comment on column public.notifications.email_next_at is 'Email: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
+comment on column public.notifications.email_detail is 'Email: why it was skipped or failed, or the provider that sent it; a short code, never personal data [filled by: sys]';
+comment on column public.notifications.whatsapp_state is 'WhatsApp delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) [filled by: sys]';
+comment on column public.notifications.whatsapp_attempts is 'WhatsApp tries so far (at most 4: one try and 3 retries) [filled by: sys]';
+comment on column public.notifications.whatsapp_next_at is 'WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
+comment on column public.notifications.whatsapp_detail is 'WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data [filled by: sys]';
+comment on column public.notifications.held_back_digest_id is 'A send cap held it back: the digest that listed it; listed again until a digest with it is sent [filled by: sys]';
 comment on column public.notifications.created_at is 'Created [filled by: sys]';
 comment on column public.notifications.created_by is 'Creator [filled by: sys]';
 comment on column public.notifications.updated_at is 'Last change [filled by: sys]';
 comment on column public.notifications.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.notifications (recipient_id, group_key) where kind = 'digest';
 
 create table public.notification_preferences (
   person_id uuid not null,
@@ -3465,6 +3493,7 @@ create table public.push_subscriptions (
   p256dh text not null,
   auth text not null,
   user_agent text,
+  expired_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3478,6 +3507,7 @@ comment on column public.push_subscriptions.endpoint is 'Push endpoint [filled b
 comment on column public.push_subscriptions.p256dh is 'Key [filled by: sys]';
 comment on column public.push_subscriptions.auth is 'Key [filled by: sys]';
 comment on column public.push_subscriptions.user_agent is 'Device [filled by: sys]';
+comment on column public.push_subscriptions.expired_at is 'The push service answered 404 or 410: never used again [filled by: sys]';
 comment on column public.push_subscriptions.created_at is 'Created [filled by: sys]';
 comment on column public.push_subscriptions.created_by is 'Creator [filled by: sys]';
 comment on column public.push_subscriptions.updated_at is 'Last change [filled by: sys]';
@@ -3513,6 +3543,7 @@ create table public.alerts (
   brand_id uuid,
   department_id uuid,
   owner_id uuid not null,
+  rule_owner_id uuid,
   severity public.severity not null,
   title text not null,
   detail text not null,
@@ -3525,6 +3556,7 @@ create table public.alerts (
   acknowledged_at timestamptz,
   ack_note text,
   snoozed_until timestamptz,
+  snooze_seconds int default 0 not null,
   escalation_level int default 0,
   escalated_at timestamptz,
   resolved_at timestamptz,
@@ -3546,6 +3578,7 @@ comment on column public.alerts.record_id is 'Record id [filled by: sys]';
 comment on column public.alerts.brand_id is 'For visibility [filled by: sys]';
 comment on column public.alerts.department_id is 'For visibility [filled by: sys]';
 comment on column public.alerts.owner_id is 'First responsible person [filled by: sys]';
+comment on column public.alerts.rule_owner_id is 'The owner the rule names; escalation targets follow it even after a hand-over [filled by: sys]';
 comment on column public.alerts.severity is 'Current severity [filled by: sys]';
 comment on column public.alerts.title is 'e.g. Urban Threads [filled by: sys]';
 comment on column public.alerts.detail is 'e.g. Over daily cap: 1.09L spent of 1L [filled by: sys]';
@@ -3554,10 +3587,11 @@ comment on column public.alerts.link_query is 'Opens the record panel [filled by
 comment on column public.alerts.state is 'Lifecycle [filled by: sys, emp]';
 comment on column public.alerts.first_seen_at is 'Raised [filled by: sys]';
 comment on column public.alerts.last_seen_at is 'Still true at [filled by: sys]';
-comment on column public.alerts.acknowledged_by is 'I''m on it [filled by: emp]';
-comment on column public.alerts.acknowledged_at is 'When [filled by: sys]';
+comment on column public.alerts.acknowledged_by is 'I''m on it (set by the database from the caller) [filled by: sys]';
+comment on column public.alerts.acknowledged_at is 'First I''m on it of the episode (the 24 hours run from it) [filled by: sys]';
 comment on column public.alerts.ack_note is 'What they are doing [filled by: emp]';
 comment on column public.alerts.snoozed_until is 'Snooze (high and critical: max 24 hours) [filled by: emp]';
+comment on column public.alerts.snooze_seconds is 'Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise) [filled by: sys]';
 comment on column public.alerts.escalation_level is '0 owner, 1 manager, 2 head, 3 Business Head and Founder [filled by: sys]';
 comment on column public.alerts.escalated_at is 'Last escalation [filled by: sys]';
 comment on column public.alerts.resolved_at is 'Cleared [filled by: sys]';
@@ -4211,6 +4245,7 @@ alter table public.notifications add foreign key (recipient_id) references publi
 alter table public.notifications add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (alert_id) references public.alerts(id);
 alter table public.notifications add foreign key (actor_id) references public.people(id);
+alter table public.notifications add foreign key (held_back_digest_id) references public.notifications(id);
 alter table public.notifications add foreign key (created_by) references public.people(id);
 alter table public.notifications add foreign key (updated_by) references public.people(id);
 alter table public.notification_preferences add foreign key (person_id) references public.people(id);
@@ -4222,6 +4257,7 @@ alter table public.alerts add foreign key (rule_code) references public.alert_ru
 alter table public.alerts add foreign key (brand_id) references public.brands(id);
 alter table public.alerts add foreign key (department_id) references public.departments(id);
 alter table public.alerts add foreign key (owner_id) references public.people(id);
+alter table public.alerts add foreign key (rule_owner_id) references public.people(id);
 alter table public.alerts add foreign key (acknowledged_by) references public.people(id);
 alter table public.alerts add foreign key (resolved_by) references public.people(id);
 alter table public.alerts add foreign key (task_id) references public.tasks(id);
@@ -4470,12 +4506,14 @@ create index on public.notifications (recipient_id);
 create index on public.notifications (thread_id);
 create index on public.notifications (alert_id);
 create index on public.notifications (actor_id);
+create index on public.notifications (held_back_digest_id);
 create index on public.notification_preferences (person_id);
 create index on public.push_subscriptions (person_id);
 create index on public.alerts (rule_code);
 create index on public.alerts (brand_id);
 create index on public.alerts (department_id);
 create index on public.alerts (owner_id);
+create index on public.alerts (rule_owner_id);
 create index on public.alerts (acknowledged_by);
 create index on public.alerts (resolved_by);
 create index on public.alerts (task_id);

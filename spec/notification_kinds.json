@@ -90,6 +90,15 @@
   "text": "An alert was escalated to you"
  },
  {
+  "kind": "alert_auto_resolved",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": true,
+  "text": "A high or critical alert you own cleared itself"
+ },
+ {
   "kind": "task_assigned",
   "priority": "normal",
   "push": true,

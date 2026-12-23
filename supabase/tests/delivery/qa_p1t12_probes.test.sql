@@ -264,7 +264,7 @@ select set_config('request.jwt.claims', '', true);
 select throws_ok($$ select set_config('app.environment', 'Production', true); select private.schedule_kiganto_jobs() $$,
   '55000', null, 'app.environment must be exactly staging or production (Production refused)');
 select set_config('app.environment', 'production', true);
-select is(private.schedule_kiganto_jobs(), 4, 'production: 4 jobs');
+select is(private.schedule_kiganto_jobs(), 7, 'production: 7 jobs (P1-T13 added the three alert runs)');
 select set_config('app.environment', '', true);
 select is((select count(*)::int from cron.job where jobname like 'kiganto-%' and command ~* 'http|secret|key'), 0,
   'no URL or secret in the commands');

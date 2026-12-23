@@ -1,10 +1,13 @@
 -- P1-T15: daily updates and weekly summaries (database part), migration 20261223175000_07_updates.sql.
 --   shape    the triggers fire last among the BEFORE ROW triggers (after 05c's guard when merged); who
 --            may execute the helpers, the boards and the trigger functions;
---   D        daily_updates: submitted_at is the database's (first submission), is_late is derived from it
---            and work.daily_update_due (a past working day submitted now is late), a submitted update keeps
---            both, its day never moves, its author never changes, no future day (IST); owner code keeps
---            explicit values; service_role writes get is_late derived;
+--   D        daily_updates: submitted_at is the database's (first submission, 05c's guard), is_late is
+--            derived from it and work.daily_update_due (a past working day submitted now is late), a
+--            submitted update keeps both, its day never moves, its author never changes; a draft may be for
+--            a later day, a submit may not (one rule, one code: 05c's 42501); owner code keeps explicit
+--            values; service_role writes get is_late derived;
+--   QA-1     an update for a day not owed (a holiday, the person's day off, approved leave) is never late,
+--            and the board shows it as submitted;
 --   HR       status only: no content on the table, no row in daily_updates_public, rows in
 --            daily_update_status and the board; never the remarks on an update;
 --   board    daily_update_board: submitted, late, missing, leave, off (holiday name), not_due, per
@@ -13,11 +16,14 @@
 --            the author, their line and top, not HR, Talent or Finance; the same for a weekly summary;
 --   W        department_summaries: a Monday, not a future week, submitted_at and submitted_by written by
 --            the database, is_late against work.weekly_summary_due, the week frozen once submitted;
---   wboard   weekly_summary_board: per department per week, scoped as can_see_department_summary.
+--   wboard   weekly_summary_board: per department per week, scoped as can_see_department_summary;
+--   remind   private.send_update_reminders(p_now), fixed times: once per person per day between
+--            settings.daily_update_reminder and the cut-off; not on a holiday, a day off or approved leave,
+--            not after submitting, not for the exempt; the text is only the day.
 -- Fixtures are fictional, inserted in this rolled-back transaction. Dates are relative to today (IST),
 -- so the file passes on any day: "d1" is the last working day before today for the Employee.
 begin;
-select plan(68);
+select plan(87);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -96,10 +102,8 @@ select is(
   (select string_agg(t.tgname, ',' order by t.tgname) from pg_trigger t
    where t.tgrelid = 'public.daily_updates'::regclass and not t.tgisinternal
      and (t.tgtype & 2) = 2),   -- BEFORE
-  (select string_agg(x, ',' order by x) from unnest(array['_stamp_actor', 'work_daily_updates_flow']
-     || case when exists (select 1 from pg_trigger where tgrelid = 'public.daily_updates'::regclass and tgname = 'guard_daily_updates')
-             then array['guard_daily_updates'] else '{}'::text[] end) x),
-  'daily_updates BEFORE triggers: _stamp_actor, (05c guard_daily_updates,) work_daily_updates_flow');
+  '_stamp_actor,guard_daily_updates,work_daily_updates_flow',
+  'daily_updates BEFORE triggers: _stamp_actor, 05c guard_daily_updates, work_daily_updates_flow');
 select is(
   (select max(t.tgname) from pg_trigger t
    where t.tgrelid = 'public.daily_updates'::regclass and not t.tgisinternal and (t.tgtype & 2) = 2),
@@ -109,12 +113,14 @@ select is(
    where t.tgrelid = 'public.department_summaries'::regclass and not t.tgisinternal and (t.tgtype & 2) = 2),
   'work_department_summaries_flow', 'department_summaries: work_department_summaries_flow fires last');
 select is_empty(
-  $$ select f from unnest(array['private.work_daily_updates_flow()', 'private.work_department_summaries_flow()']) f
+  $$ select f from unnest(array['private.work_daily_updates_flow()', 'private.work_department_summaries_flow()',
+                                'private.guard_daily_updates()']) f
      where has_function_privilege('anon', f::regprocedure, 'EXECUTE')
         or has_function_privilege('authenticated', f::regprocedure, 'EXECUTE') $$,
   'the trigger functions are executable by nobody signed in');
 select is_empty(
   $$ select f from unnest(array['work.daily_update_due(date)', 'work.weekly_summary_due(date)',
+                                'work.daily_update_owed(date, uuid)', 'work.daily_update_is_late(uuid, date, timestamptz)',
                                 'public.daily_update_board(date, date, uuid)', 'public.weekly_summary_board(int)']) f
      where has_function_privilege('anon', f::regprocedure, 'EXECUTE')
         or not has_function_privilege('authenticated', f::regprocedure, 'EXECUTE') $$,
@@ -122,9 +128,11 @@ select is_empty(
 select is(
   (select string_agg(p.proname || ':' || p.prosecdef::text || ':' || p.provolatile::text, ',' order by p.proname) from pg_proc p
    where p.oid in ('work.daily_update_due(date)'::regprocedure, 'work.weekly_summary_due(date)'::regprocedure,
+                   'work.daily_update_owed(date, uuid)'::regprocedure,
+                   'work.daily_update_is_late(uuid, date, timestamptz)'::regprocedure,
                    'public.daily_update_board(date, date, uuid)'::regprocedure, 'public.weekly_summary_board(int)'::regprocedure)),
-  'daily_update_board:false:s,daily_update_due:true:s,weekly_summary_board:false:s,weekly_summary_due:true:s',
-  'due helpers are definer and stable; the boards are security invoker (RLS decides) and stable');
+  'daily_update_board:false:s,daily_update_due:true:s,daily_update_is_late:true:s,daily_update_owed:true:s,weekly_summary_board:false:s,weekly_summary_due:true:s',
+  'the work.* helpers are definer and stable; the boards are security invoker (RLS decides) and stable');
 select ok(threads.record_types() @> '{daily_update,department_summary}'::text[],
   'remarks can live on a daily update and on a weekly summary');
 select is(work.daily_update_due('2027-03-03'), '2027-03-03 13:30+00'::timestamptz,
@@ -140,7 +148,8 @@ select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.daily_upda
     (person_id, work_date, completed, no_blocker, submitted_at, is_late)
     values (%L, %L, 'Posted two reels', true, '2000-01-01', false) $q$, pg_temp.p(10), pg_temp.today())), '1',
   'the Employee submits today''s update');
-select is((select (submitted_at = now()) || ' ' || (is_late = (now() > work.daily_update_due(work_date)))
+select is((select (submitted_at = now()) || ' '
+                  || (is_late = (now() > work.daily_update_due(work_date) and work.daily_update_owed(work_date, person_id)))
            from public.daily_updates where person_id = pg_temp.p(10) and work_date = pg_temp.today()),
   'true true', 'today: submitted_at is now() (not the 2000-01-01 sent), is_late as the cut-off says (not the false sent)');
 
@@ -165,25 +174,34 @@ select is(pg_temp.run_as(pg_temp.p(10), format($q$ update public.daily_updates s
   'the author still edits the content of a submitted update');
 select is(pg_temp.msg_as(pg_temp.p(10), format($q$ update public.daily_updates set work_date = %L
     where person_id = %L and work_date = %L $q$, pg_temp.wd(2), pg_temp.p(10), pg_temp.wd(1))),
-  'The day of a submitted daily update does not change (docs/02 F10)',
-  'L-4: a submitted update cannot be moved onto a missed day');
+  'daily_updates.work_date: a submitted update keeps its day (docs/02 daily updates)',
+  'L-4: a submitted update cannot be moved onto a missed day (05c''s rule, the only one)');
 select is(pg_temp.run_as(pg_temp.p(10), format($q$ update public.daily_updates set work_date = %L
     where person_id = %L and work_date = %L $q$, pg_temp.wd(2), pg_temp.p(10), pg_temp.wd(1))), '42501',
   'L-4: the refusal is 42501');
+-- Future days: a draft yes, a submit no (one rule: 05c's guard, 42501, one message).
 select is(pg_temp.msg_as(pg_temp.p(10), format($q$ insert into public.daily_updates (person_id, work_date, completed, submitted_at)
     values (%L, %L, 'Ahead', now()) $q$, pg_temp.p(10), pg_temp.today() + 1)),
-  'A daily update is for today or an earlier day (docs/02 F10)', 'L-4: no update for tomorrow (IST)');
-select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.daily_updates (person_id, work_date)
-    values (%L, %L) $q$, pg_temp.p(10), pg_temp.today() + 5)), '22023', 'L-4: the refusal is 22023');
--- A draft cannot be moved to a future day either; a draft's day may still move to an earlier day.
+  'daily_updates.work_date: an update is submitted for today or an earlier day (IST)', 'L-4: no update submitted for tomorrow (IST)');
+select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.daily_updates (person_id, work_date, submitted_at)
+    values (%L, %L, now()) $q$, pg_temp.p(10), pg_temp.today() + 5)), '42501', 'L-4: the refusal is 42501');
+select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.daily_updates (person_id, work_date, completed)
+    values (%L, %L, 'Plan for the shoot') $q$, pg_temp.p(10), pg_temp.today() + 5)), '1',
+  'a draft for a later day is allowed');
+select is(pg_temp.run_as(pg_temp.p(10), format($q$ update public.daily_updates set submitted_at = now()
+    where person_id = %L and work_date = %L $q$, pg_temp.p(10), pg_temp.today() + 5)) || ' '
+  || (select coalesce(submitted_at::text, 'null') || ' ' || coalesce(is_late::text, 'null') from public.daily_updates
+      where person_id = pg_temp.p(10) and work_date = pg_temp.today() + 5),
+  '42501 null null', 'submitting that later day''s draft early is refused; it stays a draft');
+-- A draft's day may move, to an earlier or a later day; only a submitted update's day is fixed.
 select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.daily_updates (person_id, work_date) values (%L, %L) $q$,
     pg_temp.p(10), pg_temp.wd(3))), '1', 'a draft for an earlier day');
 select is(pg_temp.run_as(pg_temp.p(10), format($q$ update public.daily_updates set work_date = %L
-    where person_id = %L and work_date = %L $q$, pg_temp.today() + 2, pg_temp.p(10), pg_temp.wd(3))), '22023',
-  'a draft does not move to a future day');
+    where person_id = %L and work_date = %L $q$, pg_temp.today() + 2, pg_temp.p(10), pg_temp.wd(3))), '1',
+  'a draft may move to a later day (only a submit is refused)');
 select is(pg_temp.run_as(pg_temp.p(10), format($q$ update public.daily_updates set work_date = %L
-    where person_id = %L and work_date = %L $q$, pg_temp.wd(4), pg_temp.p(10), pg_temp.wd(3))), '1',
-  'a draft (not submitted) may still move to another past day');
+    where person_id = %L and work_date = %L $q$, pg_temp.wd(4), pg_temp.p(10), pg_temp.today() + 2)), '1',
+  'a draft (not submitted) may move back to a past day');
 -- Someone else's update: RLS (the author writes).
 select is(pg_temp.run_as(pg_temp.p(9), format($q$ insert into public.daily_updates (person_id, work_date)
     values (%L, %L) $q$, pg_temp.p(10), pg_temp.wd(5))), '42501', 'the Team Lead cannot write the Employee''s update');
@@ -208,8 +226,8 @@ select is(pg_temp.run_as(pg_temp.p(11), 'select completed from public.daily_upda
 select is(pg_temp.val_as(pg_temp.p(11), format($q$ select count(*)::text from public.daily_updates_public
     where person_id = %L and completed is not null $q$, pg_temp.p(10))), '0', 'HR: no content through daily_updates_public');
 select is(pg_temp.val_as(pg_temp.p(11), format($q$ select count(*)::text || ' ' || bool_or(is_late)::text
-    from public.daily_update_status where person_id = %L $q$, pg_temp.p(10))), '3 true',
-  'HR: daily_update_status shows the Employee''s rows, submitted_at and is_late');
+    from public.daily_update_status where person_id = %L $q$, pg_temp.p(10))), '4 true',
+  'HR: daily_update_status shows the Employee''s rows (drafts included), submitted_at and is_late');
 select is(pg_temp.val_as(pg_temp.p(9), format($q$ select completed from public.daily_updates_public
     where person_id = %L and work_date = %L $q$, pg_temp.p(10), pg_temp.wd(1))), 'Calendar for March',
   'the Team Lead (the Employee''s line) reads the content');
@@ -270,6 +288,27 @@ select is(pg_temp.val_as(pg_temp.p(13), format($q$ select string_agg(distinct ri
 select is(pg_temp.val_as(pg_temp.p(9), format($q$ select count(distinct person_id)::text
     from public.daily_update_board(%L, %L, %L) $q$, pg_temp.wd(3), pg_temp.today(), pg_temp.dept('hr'))), '0',
   'board: the department filter narrows within the caller''s reach');
+
+-- QA-1: an update filed now for a day the person did not owe one is never late (docs/02 F10: holidays and
+-- the person's non-working days are skipped; approved leave is not due). The board shows it as submitted.
+create temp table fx_dayoff as select pg_temp.today() - extract(isodow from pg_temp.today())::int as day;  -- last Sunday
+select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.daily_updates (person_id, work_date, completed, no_blocker, submitted_at)
+    values (%L, %L, 'Covered the launch', true, now()) $q$, pg_temp.p(10), (select day from fx_holiday))), '1', 'QA-1: the Employee files an update now for a holiday');
+select is((select coalesce(is_late::text, 'null') from public.daily_updates where person_id = pg_temp.p(10) and work_date = (select day from fx_holiday)),
+  'false', 'QA-1: an update filed days later for a holiday is not late');
+select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.daily_updates (person_id, work_date, completed, no_blocker, submitted_at)
+    values (%L, %L, 'Weekend shoot', true, now()) $q$, pg_temp.p(10), (select day from fx_dayoff))), '1', 'QA-1: the Employee files an update now for the person''s own day off');
+select is((select coalesce(is_late::text, 'null') from public.daily_updates where person_id = pg_temp.p(10) and work_date = (select day from fx_dayoff)),
+  'false', 'QA-1: an update filed later for the person''s own day off (Sunday, Mon-Fri week) is not late');
+select is(pg_temp.run_as(pg_temp.p(10), format($q$ insert into public.daily_updates (person_id, work_date, completed, no_blocker, submitted_at)
+    values (%L, %L, 'Answered one mail', true, now()) $q$, pg_temp.p(10), pg_temp.wd(5))), '1', 'QA-1: the Employee files an update now for a day of approved leave');
+select is((select coalesce(is_late::text, 'null') from public.daily_updates where person_id = pg_temp.p(10) and work_date = pg_temp.wd(5)),
+  'false', 'QA-1: an update filed later for a day of approved leave is not late');
+select is(pg_temp.val_as(pg_temp.p(9), format($q$ select string_agg(status, ',' order by day) from public.daily_update_board(%L, %L)
+    where person_id = %L and day in (%L, %L, %L) $q$,
+    least(pg_temp.wd(7), (select day from fx_dayoff)), pg_temp.today(), pg_temp.p(10),
+    (select day from fx_holiday), (select day from fx_dayoff), pg_temp.wd(5))),
+  'submitted,submitted,submitted', 'QA-1: the board shows those three days as submitted, not "Submitted late"');
 
 -- =====================================================================================================
 -- remarks on an update (G-15, P1-T09 security R2-I1)
@@ -362,6 +401,42 @@ select is(
   || ' | ' || (select right(assignee_id::text, 2) from public.threads where record_type = 'department_summary'),
   '02:1 09:1 10:0 11:0 | 09',
   'the summary''s remark: BH and the Team Lead (its owner) read it; the Employee and HR do not');
+select is((select record_label from public.threads where record_type = 'department_summary' and record_id = (select id from ws1)),
+  'Social media · weekly summary, week of ' || to_char(pg_temp.monday() - 7, 'DD Mon'),
+  'QA-2: the summary''s remark names the week it covers (the one before the Monday it is due)');
+
+-- =====================================================================================================
+-- remind: the daily update reminder (docs/02 F10), with fixed times. Wed 3 Mar 2027: 18:00 IST is
+-- 12:30 UTC, the cut-off 19:00 IST is 13:30 UTC.
+-- =====================================================================================================
+insert into public.daily_updates (person_id, work_date, completed, no_blocker, submitted_at)
+values (pg_temp.p(9), '2027-03-03', 'Filed early', true, '2027-03-03 10:00+00');
+insert into public.leave_requests (person_id, from_date, to_date, kind, status)
+values (pg_temp.p(12), '2027-03-03', '2027-03-03', 'casual', 'approved');
+insert into public.holidays (day, name) values ('2027-03-04', 'Fixture holiday two') on conflict (day) do nothing;
+create function pg_temp.rem(p uuid, d date) returns text language sql as $$
+  select string_agg(n.title || ' | ' || coalesce(n.body, 'no body') || ' | ' || n.priority::text || ' | ' || n.link_path
+                    || '?' || n.link_query, ', ')
+  from public.notifications n
+  where n.recipient_id = p and n.kind = 'daily_update_reminder' and n.link_query = 'view=mine&date=' || d $$;
+select is(private.send_update_reminders('2027-03-03 12:29+00'), 0, 'remind: nothing before 18:00 IST (settings.daily_update_reminder)');
+select ok(private.send_update_reminders('2027-03-03 12:31+00') > 0, 'remind: after 18:00 IST, reminders go out');
+select is(pg_temp.rem(pg_temp.p(10), '2027-03-03'),
+  'Your daily update for Wed 03 Mar is not submitted | no body | low | /updates?view=mine&date=2027-03-03',
+  'remind: the Employee gets one, low priority, with only the day in it, linking to that day');
+select is(private.send_update_reminders('2027-03-03 12:46+00'), 0, 'remind: a second run that day sends nothing (one per person per day)');
+select is(concat_ws(',', coalesce(pg_temp.rem(pg_temp.p(9), '2027-03-03'), 'none'),
+                    coalesce(pg_temp.rem(pg_temp.p(12), '2027-03-03'), 'none'),
+                    coalesce(pg_temp.rem(pg_temp.p(1), '2027-03-03'), 'none'),
+                    coalesce(pg_temp.rem(pg_temp.p(2), '2027-03-03'), 'none')),
+  'none,none,none,none', 'remind: not after submitting (TL), not on approved leave (Talent), never the exempt Founder and BH');
+select is(private.send_update_reminders('2027-03-04 12:31+00'), 0, 'remind: nothing on a holiday');
+select is(private.send_update_reminders('2027-03-07 12:31+00'), 0, 'remind: nothing on a Sunday (nobody works it in the seed)');
+select is(private.send_update_reminders('2027-03-05 13:31+00'), 0, 'remind: nothing after the cut-off');
+select is_empty(
+  $$ select r from unnest(array['anon', 'authenticated', 'service_role']) r
+     where has_function_privilege(r, 'private.send_update_reminders(timestamptz)', 'EXECUTE') $$,
+  'remind: only the owner (pg_cron as postgres) runs the sender');
 
 select * from finish();
 rollback;

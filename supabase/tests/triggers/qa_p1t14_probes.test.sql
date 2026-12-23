@@ -12,7 +12,7 @@
 -- markers. Where round 2 changed a decided behaviour, the test says so ("decided behaviour changed").
 -- Fixtures are fictional, rolled back.
 begin;
-select plan(75);
+select plan(76);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -269,6 +269,16 @@ select is(pg_temp.as_(9, format($q$ update public.tasks set key = 'KG-1' where i
 -- the Wednesday 10th (lower-case RRULE), Saturday 6th and Sunday 7th (weekend template) and Tuesday 9th
 -- (bad-items template); 3 March is already filed.
 select is(pg_temp.job('2027-03-03'), '4', 'job: after such a key the daily job still files (the occurrences that entered the window)');
+
+-- ---- round 2 re-check: projects.value accessor keeps its row check (mutant: can_see_project dropped) ---
+-- A Tech project: the Social media Team Lead (a value role) cannot see it, so the accessor gives no row;
+-- the Business Head (sees every project) gets its value.
+insert into public.projects (id, code, unit_id, department_id, name, kind, owner_id, value)
+select '99140000-0000-4000-8000-00000000f001', 'QA14V-1', d.unit_id, d.id, 'QA value tech', 'internal', pg_temp.pid(2), 777
+from public.departments d where d.code = 'tech';
+select is(pg_temp.as_(9, $q$ select * from private.projects_hidden('99140000-0000-4000-8000-00000000f001') $q$) || ' '
+          || pg_temp.as_(2, $q$ select * from private.projects_hidden('99140000-0000-4000-8000-00000000f001') $q$),
+  '0 1', 'projects.value: the accessor answers only on a project the caller can see (TL of another department: no row; BH: one)');
 
 select * from finish();
 rollback;

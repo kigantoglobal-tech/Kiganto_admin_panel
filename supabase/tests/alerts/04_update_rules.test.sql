@@ -3,7 +3,7 @@
 -- People: 10 Jai (manager 09), 09 Isha (Team Lead of social media, manager 03), 03 Chitra (agency unit
 -- head), 13 Meera (record made on 2 Mar for this test), 12 Lokesh (leaves), 01 Founder (no daily update).
 begin;
-select plan(31);
+select plan(33);
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and run_as can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -162,7 +162,7 @@ select is((select count(*)::int from public.alerts where rule_code = 'weekly_sum
 select pg_temp.run('weekly_summary_missing', '2027-03-01 05:31+00');
 select is((select state::text || ' ' || right(owner_id::text, 2) || ' ' || record_type || ' ' || link_path || ' ' || title
            from pg_temp.live(pg_temp.wk('2027-03-01'))),
-          'open 09 department /updates/weekly Weekly summary missing: week of 01 Mar',
+          'open 09 department /updates/weekly Weekly summary missing: week of 22 Feb',
           'weekly_summary_missing: after Monday 11:00, an alert for the Team Lead on the department');
 select is((select count(*)::int from public.alerts where rule_code = 'weekly_summary_missing'), 1,
           'weekly_summary_missing: only departments led by a Team Lead');
@@ -186,11 +186,22 @@ insert into public.department_summaries (department_id, week_start, submitted_by
 values (pg_temp.dept('social_media'), '2027-03-08', pg_temp.p(9), 'Done', '2027-03-08 04:00+00');
 select pg_temp.run('weekly_summary_missing', '2027-03-08 05:31+00');
 select is(pg_temp.episodes(pg_temp.wk('2027-03-08')), 0, 'weekly_summary_missing: submitted on time, nothing');
-update public.alert_rules set params = '{"due": "Tue 10:00"}' where code = 'weekly_summary_missing';
+-- The due time is settings.weekly_summary_due, the one source is_late reads too (P1-T15 round 2).
+update public.settings set value = '{"weekday": 2, "time": "10:00"}' where key = 'weekly_summary_due';
 select pg_temp.run('weekly_summary_missing', '2027-03-15 05:31+00');
 select is(pg_temp.episodes(pg_temp.wk('2027-03-15')), 0, 'weekly_summary_missing: due moved to Tuesday 10:00, not on Monday');
 select pg_temp.run('weekly_summary_missing', '2027-03-16 04:31+00');
 select is(pg_temp.episodes(pg_temp.wk('2027-03-15')), 1, 'weekly_summary_missing: raised after Tuesday 10:00');
+
+-- The daily cut-off is settings.daily_update_cutoff, the same value is_late reads (P1-T15 round 2: one source).
+update public.settings set value = '"20:00"' where key = 'daily_update_cutoff';
+select pg_temp.run('daily_update_missing', '2027-03-15 14:00+00');
+select ok((pg_temp.live(pg_temp.du(10, '2027-03-15'))).id is null,
+          'daily_update_missing: the cut-off moved to 20:00 in settings, nothing at 19:30');
+select pg_temp.run('daily_update_missing', '2027-03-15 14:31+00');
+select is((select detail from pg_temp.live(pg_temp.du(10, '2027-03-15'))),
+          'Jai T. has not submitted the daily update for Mon 15 Mar (cut-off 20:00).',
+          'daily_update_missing: raised after 20:00, and the text shows the settings time');
 
 select * from finish();
 rollback;

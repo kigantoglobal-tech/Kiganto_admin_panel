@@ -102,8 +102,11 @@ export function Composer({
     attachments: Attachment[];
   }) => void;
   onStarted: (threadId: string) => void;
-  /** A status move; Reopen may carry an optional reason (P1-T15). */
-  onAction: (action: StatusAction, reason?: string) => void;
+  /**
+   * A status move; Reopen may carry an optional reason (P1-T15). Resolves to
+   * true when the move went through, so a form keeps what was typed until then.
+   */
+  onAction: (action: StatusAction, reason?: string) => Promise<boolean>;
   busyAction: StatusAction | null;
   autoFocus: boolean;
   /** The window's initialFocus target: focus starts in the composer (docs/03 §2). */
@@ -867,13 +870,13 @@ function ActionButton({
   action: StatusAction;
   label: string;
   busy: StatusAction | null;
-  onAction: (action: StatusAction) => void;
+  onAction: (action: StatusAction) => Promise<boolean>;
 }) {
   return (
     <button
       type="button"
       disabled={busy !== null}
-      onClick={() => onAction(action)}
+      onClick={() => void onAction(action)}
       className="h-8 rounded-full border border-[var(--hl2)] px-3 text-xs font-medium hover:bg-[var(--s3)] disabled:opacity-50"
     >
       {busy === action ? "Saving…" : label}
@@ -884,20 +887,31 @@ function ActionButton({
 /**
  * Reopen with an optional reason (P1-T15, from the P1-T10 review): the first
  * click asks for the reason, which is posted as a message in the remark
- * after it reopens. Leaving it empty reopens without one.
+ * after it reopens. Leaving it empty reopens without one. What was typed stays
+ * in the form until the reopen succeeds (G-15: typed input is never lost); on
+ * a failure the window shows why and the form stays open. Focus goes back to
+ * the Reopen button after Cancel and after a reopen.
  */
-function ReopenAction({
+export function ReopenAction({
   busy,
   onAction,
 }: {
   busy: StatusAction | null;
-  onAction: (action: StatusAction, reason?: string) => void;
+  onAction: (action: StatusAction, reason?: string) => Promise<boolean>;
 }) {
   const [asking, setAsking] = useState(false);
   const [reason, setReason] = useState("");
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const close = () => {
+    setAsking(false);
+    setReason("");
+    // The button renders again on the next frame; it may be gone once the remark is open.
+    requestAnimationFrame(() => buttonRef.current?.focus());
+  };
   if (!asking) {
     return (
       <button
+        ref={buttonRef}
         type="button"
         disabled={busy !== null}
         onClick={() => setAsking(true)}
@@ -914,9 +928,9 @@ function ReopenAction({
       onSubmit={(event) => {
         event.preventDefault();
         const text = reason.trim();
-        onAction("reopened", text === "" ? undefined : text);
-        setAsking(false);
-        setReason("");
+        void onAction("reopened", text === "" ? undefined : text).then((ok) => {
+          if (ok) close();
+        });
       }}
     >
       <label className="flex min-w-48 flex-1 flex-col gap-1 text-xs font-medium">
@@ -938,10 +952,7 @@ function ReopenAction({
       </button>
       <button
         type="button"
-        onClick={() => {
-          setAsking(false);
-          setReason("");
-        }}
+        onClick={close}
         className="h-8 rounded-full px-3 text-xs font-medium hover:bg-[var(--s3)]"
       >
         Cancel

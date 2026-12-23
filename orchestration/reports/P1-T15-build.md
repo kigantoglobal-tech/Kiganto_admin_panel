@@ -397,3 +397,235 @@ MM web/src/lib/nav.ts
   mine, team and status views in the e2e.
 
 The kdb container is removed at the end (`kdb.sh down p1t15`).
+
+
+## Round 2
+
+Head 7d3b75c (p1-t15, which merges p1-foundation with P1-T04b's 05c and 05d). Nothing committed.
+Migration `20261223175000_07_updates.sql` edited in place (not merged). No merged migration edited.
+
+### Fixes
+
+**QA-1 (Medium): an update for a day not owed is never late.**
+- New `work.daily_update_owed(day, person)`: `work.is_working_day` (holidays and the person's working
+  days, G-09) and no approved leave covering the day. Security definer and stable like every `work.*`
+  helper (helpers/02_working_time #1 pins this; a first draft was invoker and that test caught it). It
+  returns one boolean, and `work` is not an API schema (config.jsonc: public, graphql_public), so only
+  triggers and SQL functions reach it.
+- New `work.daily_update_is_late(person, day, submitted_at)`, the only place is_late is computed: null
+  while unsubmitted, `false` on a day not owed, otherwise `submitted_at > work.daily_update_due(day)`.
+  `work_daily_updates_flow` (signed-in and service_role writes) calls it, frozen once submitted.
+- The board needs no change: it reads `is_late`, so such a day shows "Submitted", not "Submitted late".
+- KPIs (EMP-04, TL-04): a day-off update is neither late nor counted as due. Not built yet, so nothing to
+  change; the helper's comment says the KPI task must count on-time updates only on days
+  `daily_update_owed` says were due, so a day-off update never adds to the numerator.
+- Tests (work_updates): a holiday, the Mon-Fri person's Sunday and an approved-leave day, each filed now
+  (days later): is_late false (3 inserts + 3 checks); the board shows all three as submitted.
+- Known edge: is_late is frozen at submission. If leave is approved for a day AFTER a late update for it
+  was filed, the update stays late.
+
+**QA-2 (Low): the weekly summary is labelled by the week it covers.**
+- A summary's `week_start` is the Monday it is due on and covers the week before. New
+  `web/src/app/(app)/updates/_lib/weeks.ts`: `weekText` = "Week of Mon 14 Dec" (week_start - 7),
+  `dueText` = "Due Mon 21 Dec, 11:00 am", from the board's `due_at`.
+- `/updates/weekly`: the form heading, the week picker ("Week of Mon 14 Dec, due Mon 21 Dec, 11:00 am
+  (submitted)"), the summary panel (due line added) and the board's column headers (week, then the due
+  time on its own line).
+- The remark label in `threads.record_facts` now reads "Social media · weekly summary, week of 14 Dec";
+  the web's `summaryLabel` matches (unit test). The `weekly_summary_missing` alert's title and text now
+  name the covered week too ("Weekly summary missing: week of 22 Feb", "... was due Mon 01 Mar,
+  11:00."); its dedupe key keeps week_start.
+
+**QA-3 (Low): the reopen reason is kept until the reopen succeeds.**
+- `Conversation.onAction` now resolves to true or false. `ReopenAction` clears and closes its form only
+  on true; on false the window's notice shows the database's message and the form keeps the text (G-15).
+- After a successful reopen the reason is posted through the chat's normal `send`, so if that post fails
+  it stays in the chat as "Not sent" with Retry instead of being lost.
+- Focus returns to the Reopen button after Cancel and after a reopen (when the button is still shown).
+- New `web/src/components/threads/ReopenAction.test.tsx` (4 tests: kept on failure, cleared plus focus
+  on success, focus after Cancel, empty reason sends none). `ReopenAction` is now exported for it.
+
+**Item 4: one rule for daily_updates with P1-T04b's guard.**
+- 05c's `private.guard_daily_updates` is replaced in 07 (same name, signature, attributes, grants; its
+  trigger stays). It keeps 05c's checks and messages: a submitted update keeps its day (42501), submitted_at
+  is the first submission's database time, and nothing is SUBMITTED for a day after today in IST (42501,
+  "daily_updates.work_date: an update is submitted for today or an earlier day (IST)"). A future draft is
+  allowed. Its own is_late and its own copy of the cut-off are gone.
+- Removed from 07's `work_daily_updates_flow`: D1 (any future day, 22023, which also refused drafts), the
+  duplicate day freeze (42501 with a second message) and the duplicate submitted_at stamping. It keeps D2
+  (the author never changes) and D3 (is_late).
+- So each rule now has one code and one message. `errors.ts` maps the two 05c messages; its unit test and
+  the e2e (now a future SUBMIT, not a future draft) are updated.
+- work_updates tests: future submit refused with 05c's message and 42501, a future draft allowed,
+  submitting that draft refused (it stays a draft), a draft may move to a later day and back.
+- 28_column_guards #5 and #6 (the future draft and the future submit) pass unchanged. 28 #1 (DU1) used
+  `current_date - 3`, a Sunday today, which is now (correctly) not late; it now uses the latest working day
+  at least 3 days back.
+
+**Item 5: one source for 19:00 and Monday 11:00.**
+- The only copies are `settings.daily_update_cutoff` and `settings.weekly_summary_due`, read through
+  `work.daily_update_due` and `work.weekly_summary_due` (the only SQL fallbacks, 19:00 and Monday 11:00,
+  for a missing or malformed setting) by is_late, both boards and both alert rules.
+- 07 section G replaces `alerts.rule_daily_update_missing` and `alerts.rule_weekly_summary_missing` (same
+  signatures and attributes). They now use those helpers instead of `alert_rules.params` cutoff and due.
+  The alert text shows the time from settings.
+- `spec/spec.py`: `daily_update_missing` params lose `cutoff` (keeps `remind`), and `weekly_summary_missing`
+  params become `{}`. Regenerated `spec/alert_rules.json` and `supabase/seed/reference.sql`.
+  `alerts.param_spec` is replaced in 07 with the same two changes (the other 43 rows are P1-T13's text
+  unchanged). Existing rows lose the two keys (`update ... params - 'cutoff'` and `- 'due'`).
+- Web: the weekly intro says "by Monday 11:00 am" from the board's `due_at` (`dueRule`), never a constant.
+  The daily pages had no time constant.
+- Tests updated: alerts/04 (the weekly due moved through settings, not params; 2 new: a 20:00 cut-off in
+  settings moves the daily alert and shows in its text; plan 31 to 33), alerts/07 (4 param cases: cutoff
+  and due are now refused keys).
+- The reminder time follows the same rule: `params.remind` is dropped too (`daily_update_missing` params
+  are now `{}`), and the reminder reads `settings.daily_update_reminder` (below).
+
+**Item 6 (from the coordinator, mid-round): the daily update reminder.** docs/02 F10 asks for it ("The
+cut-off is 19:00 IST (Q-11) with a reminder at 18:00"), so it is built.
+- 07 section H: `work.daily_update_reminder_at(day)` (settings.daily_update_reminder, 18:00 fallback,
+  TODO(Q-11)) and `private.send_update_reminders(p_now timestamptz default now())`. It sends only between
+  the reminder time and the cut-off of today (IST). It reaches the same people as the daily_update_missing
+  rule (required, active/onboarding/notice, with access, joined and in the system by today) on a day they
+  owe (`work.daily_update_owed`: not a holiday, not their day off, not approved leave), and only if
+  nothing is submitted for today (a draft doesn't count).
+- One reminder per person per day: a person who already has a `daily_update_reminder` for that day
+  (`link_query = 'view=mine&date=<day>'`) is skipped, and an advisory lock serializes overlapping runs.
+- The text is only "Your daily update for Wed 03 Mar is not submitted", with no body. It is low priority
+  (the kind's default from `threads.notification_kinds()`), and links to `/updates?view=mine&date=<day>`.
+- It is in `private`, not `work`: it writes, and every `work.*` function must be stable
+  (helpers/02_working_time #1). Owner only (no grant to anon, authenticated or service_role; pinned).
+- It inserts into `notifications` directly instead of going through `threads.notify`. notify keeps only
+  recipients who can read the notification's record, and a reminder is about a day that may have no
+  record. A `person` record is HR-only content, and the `updates` page leaves HR out although HR files
+  updates. The first draft used `threads.notify` with record_type person: only HR got a reminder, which
+  the test caught. Nothing leaks: the recipient is the person, and the title holds only the date.
+- New migration `20261224002000_07b_update_reminder_cron.sql` redefines `private.schedule_kiganto_jobs()`.
+  The body is 14c's (read from the p1-cron worktree, where 14c is not committed yet) plus
+  `kiganto-daily-update-reminder`, `*/15 10-13 * * *` UTC (15:30 to 19:15 IST), command `select
+  private.send_update_reminders()`. The cron fires every 15 minutes in that window and the function
+  decides from the settings. So the default reminder goes out on the 12:30 UTC run (18:00 IST), and a
+  reminder time moved within 15:30 to 19:00 IST needs no cron change.
+- Its scheduling block runs only where pg_cron exists (`to_regclass('cron.job')`). This branch doesn't
+  have P1-T12's 14_cron yet, so here 07b only creates the function.
+- Tests (work_updates, fixed p_now on Wed 3 Mar 2027): nothing at 17:59 IST; sent at 18:01; the
+  Employee's exact title, no body, low, link; a second run sends 0; none to someone who submitted (TL),
+  someone on approved leave (Talent) or the exempt Founder and BH; 0 on a holiday, on a Sunday and after
+  the cut-off; only the owner may execute it.
+- `delivery/01_cron.test.sql` and `delivery/qa_p1t12_probes.test.sql` #68 are not on this branch yet
+  (they come with P1-T12/14c when foundation is merged). The 8-job edits are a script to run from the repo
+  root after that merge:
+  `python -I C:/Users/ADMIN/AppData/Local/Temp/claude/s/665062145251/scratchpad/t15b/apply_delivery_8jobs.py .`
+  It moves both from 7 to 8 jobs and adds the job row to the pinned list. Checked on a composition tree
+  (below).
+
+### Coordinator decisions
+- L-1: docs/04 is not in my write paths, so I did not edit it. Suggested sentence for docs/04 §6: "A line
+  manager, HR included, reads the updates and remarks of their own direct and indirect reports (docs/02
+  F10); HR's status-only rule applies to people outside HR's own line."
+- L-2: routed to P1-T22; 07's header comment says P1-T22 must stamp its own read time.
+
+### Files outside the write paths (G-01)
+`spec/spec.py`, `spec/alert_rules.json` and `supabase/seed/reference.sql` (generated) for item 5;
+`supabase/tests/alerts/04_update_rules.test.sql`, `alerts/07_rule_values.test.sql` and
+`rls/28_column_guards.test.sql` (they pin behaviour that changed); `web/src/components/threads/Composer.tsx`,
+`Conversation.tsx` and the new `ReopenAction.test.tsx` (QA-3). New migration
+`supabase/migrations/20261224002000_07b_update_reminder_cron.sql` (item 6, named by the coordinator;
+redefines P1-T12's `private.schedule_kiganto_jobs()`). Also the 07 migration, its test,
+`web/src/app/(app)/updates/actions.ts` and `_lib/weeks.ts`. The delivery test edits are a script, not
+applied (the files are not on this branch).
+Types: no public function's signature changed (the new helpers are in `work`, not in the generated
+types), so `supabase gen types` was not needed and I did not take the shared lock.
+
+### Failures found by `kdb.sh all` that are not P1-T15's (for the coordinator)
+- `rls/qa_p1t04b_probes.test.sql` #27: the alert owner's `update alerts set ack_note, severity` gets
+  42501 ("permission denied for table alerts": 08 grants authenticated only state, ack_note,
+  snoozed_until, resolution_note, owner_id) where the test wants 1.
+- `triggers/work_tasks.test.sql` #25, #26, #30, #40: P1-T14's direct submit (`status = 'submitted'` with a
+  `submitted_at` sent) gets 42501 from 05c's column guard, and the later history and review checks follow
+  from it.
+- Attribution, on kdb: both files pass on plain p1-foundation 55fd601 (`qa_p1t04b_probes` 36/36;
+  `work_tasks` is not on foundation). Both fail the same way on this head 7d3b75c with 07 REMOVED
+  (`qa_p1t04b_probes` 35/36, `work_tasks` 73/77). So they come from P1-T14's 06 (this branch's base)
+  meeting foundation's 05c and P1-T13, not from 07. They need a P1-T14 or P1-T04b fix, which is outside my
+  paths, so I did not change them.
+- The coordinator's CI note quoted "The day of a submitted daily update does not change (docs/02 F10)" and
+  "A daily update is for today or an earlier day (docs/02 F10)" as 04b's wording. Those were 07's round-1
+  messages, pinned in work_updates #19 and #21. P1-T04b's own (05c on foundation, lines 1449 and 1470) are
+  the `daily_updates.work_date: ...` texts. This round keeps 05c's wording and codes, removes 07's
+  duplicates, and moves work_updates, errors.ts, its unit test and the e2e to 05c's text.
+  `rls/28` #5 and #6 and `rls/29` #33 (future draft allowed, future submit 42501) pass in the run below.
+- `web/src/app/(app)/updates/actions.ts`: its convenience check now refuses only a future SUBMIT (a draft
+  may be for a later day), with the same words the database message maps to.
+
+### Mutants (4, the speed-rule maximum; on kdb, each applied as a `create or replace`, the listed file run, then the original restored)
+| # | Mutant | Result |
+|---|---|---|
+| M1 | `daily_update_is_late`: the "day not owed, not late" line removed | KILLED: work_updates #51, #53, #55 (holiday, day off, leave) |
+| M2 | `daily_update_owed`: the approved-leave check removed | KILLED: work_updates #55, #56 (leave day late, board) |
+| M3 | `guard_daily_updates`: the future-submit check becomes `if false` | KILLED: work_updates #21, #22, #23; rls/28 #6 |
+| M4 | `rule_daily_update_missing`: the cut-off hard-coded to 19:00 instead of `work.daily_update_due` | KILLED: alerts/04 #32 (cut-off moved in settings) |
+(M1 and M2 ran while the two helpers were still security invoker; switching them to definer changed no logic.)
+
+### Composition with p1-cron's 14c (scratch tree: the p1-cron worktree's supabase and spec with 14c, plus my 07, 07b, test edits and the two spec lines, then the 8-job script)
+```
+kdb kdb-t15b ready: 42 migrations from .../scratchpad/t15b/cmp
+ok delivery/01_cron.test.sql plan=33 ok=33 not_ok=0 errors=0
+ok delivery/qa_p1t12_probes.test.sql plan=71 ok=71 not_ok=0 errors=0
+ok triggers/work_updates.test.sql plan=87 ok=87 not_ok=0 errors=0
+ok alerts/01_engine_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+ok alerts/04_update_rules.test.sql plan=33 ok=33 not_ok=0 errors=0
+ok alerts/07_rule_values.test.sql plan=44 ok=44 not_ok=0 errors=0
+ok rls/28_column_guards.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok helpers/02_working_time.test.sql plan=39 ok=39 not_ok=0 errors=0
+kdb summary: files=8 tests=365 failed_files=0
+```
+
+### Web gates (after the last web edit, `actions.ts`)
+```
+$ pnpm typecheck                 ✓ Types generated successfully; typecheck exit=0
+$ pnpm lint                      lint exit=0
+$ pnpm exec prettier --check .   All matched files use Prettier code style!; format exit=0
+$ pnpm test                      Test Files 53 passed (53); Tests 797 passed (797); test exit=0
+$ pnpm build                     ✓ Compiled successfully; ├ ◐ /updates  └ ◐ /updates/weekly; build exit=0
+```
+`.next` removed afterwards. The e2e (`web/e2e/f10-updates.spec.ts`) is updated, not run (speed rule 1):
+- the today check allows a non-working day;
+- the future-day probe is now a future submit, expecting 05c's message.
+
+### Spec
+```
+$ python spec/spec.py
+ok: 113 tables, 1561 columns, 73 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2477 schema tests
+```
+A second run changes nothing (md5 of alert_rules.json, reference.sql, schema.sql and 03a all OK). The
+diff against HEAD is the intended spec change: `spec/alert_rules.json` and `supabase/seed/reference.sql`.
+
+### `kdb.sh all` (fresh `kdb.sh up t15b` of this worktree, after every change; timeout 2700 s)
+```
+kdb kdb-t15b ready: 39 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t15
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+FAIL rls/qa_p1t04b_probes.test.sql plan=36 ok=35 not_ok=1 errors=0
+not ok 27 - QA mixed statements: an allowed column with a forbidden one is refused whole (...)
+FAIL triggers/work_tasks.test.sql plan=77 ok=73 not_ok=4 errors=0
+not ok 25 - F8: the Employee submits with the evidence link (...)
+not ok 26 - F2: submitted_at is the database's time, not the one sent
+not ok 30 - reviews: round 1, changes requested, by the Team Lead, with the note and the submission time
+not ok 40 - history: every status move, in order
+kdb summary: files=64 tests=5304 failed_files=3
+ok rls/28_column_guards.test.sql plan=31 ok=31 not_ok=0 errors=0
+ok rls/29_column_guards.test.sql plan=59 ok=59 not_ok=0 errors=0
+ok triggers/work_updates.test.sql plan=87 ok=87 not_ok=0 errors=0
+```
+- `auth/session_check` #10 is the known gap in the local stand-in (the same on foundation).
+- The other two are attributed above: they are not from 07.
+- The CI failures the coordinator quoted (rls/28 #5 and #6, rls/29 #33, L-4 #19 and #21) all pass here.
+
+### Open
+- TODO(Q-11): the 19:00 cut-off and the 18:00 reminder are the settings' defaults until the Founder
+  answers. Both live only in `settings` (daily_update_cutoff, daily_update_reminder, weekly_summary_due).
+- After foundation (with 14c) is merged into p1-t15: run the delivery 8-job script (item 6).
+- qa_p1t04b_probes #27 and work_tasks #25/#26/#30/#40 need a P1-T14 or P1-T04b decision.
+
+The kdb container is removed at the end (`kdb.sh down t15b`).

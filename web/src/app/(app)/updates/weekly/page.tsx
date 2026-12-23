@@ -16,7 +16,7 @@ import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { isUuid } from "@/lib/deeplink";
-import { formatDate, formatDateTime, formatTime } from "@/lib/format";
+import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { WeeklySummaryForm } from "../_components/WeeklySummaryForm";
 import { weeklyAccess } from "../_lib/access";
@@ -28,6 +28,7 @@ import {
   type WeeklyRow,
 } from "../_lib/data";
 import { isIsoDay } from "../_lib/dates";
+import { dueRule, dueText, summaryLabel, weekText } from "../_lib/weeks";
 
 export const metadata: Metadata = { title: "Weekly summaries · Kiganto OS" };
 
@@ -60,20 +61,10 @@ function statusOf(row: WeeklyRow): WeekStatus {
     : "missing";
 }
 
-/** The remark label of a summary, as the database writes it (threads.record_facts). */
-function summaryLabel(department: string, week: string): string {
-  const [, , d] = week.split("-");
-  const month = formatDate(week, { year: "never" }).split(" ")[2] ?? "";
-  return `${department} · weekly summary ${d} ${month}`;
-}
-
-function weekText(week: string): string {
-  return `Week of ${formatDate(week)}`;
-}
-
 /**
  * /updates/weekly (docs/09 §4, docs/02 F10): each Team Lead's weekly
- * department summary, due Monday 11:00 IST, and who submitted, late or not.
+ * department summary, due at settings.weekly_summary_due (read through the
+ * board's due_at, never a copy here), and who submitted, late or not.
  * Team Lead and above (docs/04 §3); RLS and weekly_summary_board decide the
  * departments. Each summary has its own remark (G-15).
  */
@@ -124,13 +115,15 @@ export default async function WeeklyPage({
       ? askedWeek
       : weeks[0]?.week_start) ?? null;
   const target = weeks.find((r) => r.week_start === week) ?? null;
+  const latestDue = rows?.[0]?.due_at ?? null;
 
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-2">
         <h1 className="text-2xl font-semibold">Weekly summaries</h1>
         <p className="text-muted-foreground max-w-2xl text-sm">
-          Each Team Lead sends one summary per department by Monday 11:00 am:
+          Each Team Lead sends one summary per department for the week before,
+          {latestDue ? ` by ${dueRule(latestDue)}` : " by its due time"}:
           milestones, deliverables, client issues, blockers, next priorities and
           decisions needed. A missing summary shows as missing.
         </p>
@@ -199,7 +192,7 @@ async function WriteSection({
             className="text-muted-foreground text-sm"
             data-my-summary={statusOf(target)}
           >
-            Due {formatDate(target.due_at)}, {formatTime(target.due_at)}.{" "}
+            {dueText(target.due_at)}.{" "}
             {summary?.submitted_at
               ? `${summary.is_late ? "Submitted late" : "Submitted"} ${formatDateTime(summary.submitted_at)}.`
               : STATUS[statusOf(target)].words + "."}
@@ -237,7 +230,7 @@ async function WriteSection({
             >
               {weeks.map((w) => (
                 <option key={w.week_start} value={w.week_start}>
-                  {weekText(w.week_start)} (
+                  {weekText(w.week_start)}, {dueText(w.due_at, true)} (
                   {STATUS[statusOf(w)].words.toLowerCase()})
                 </option>
               ))}
@@ -312,6 +305,12 @@ async function SummaryPanel({ id, rows }: { id: string; rows: WeeklyRow[] }) {
   const name =
     rows.find((r) => r.department_id === summary.department_id)
       ?.department_name ?? "Department";
+  const due =
+    rows.find(
+      (r) =>
+        r.department_id === summary.department_id &&
+        r.week_start === summary.week_start,
+    )?.due_at ?? null;
   const items: [string, string | null][] = [
     ["Milestones", summary.milestones],
     ["Deliverables", summary.deliverables],
@@ -337,6 +336,7 @@ async function SummaryPanel({ id, rows }: { id: string; rows: WeeklyRow[] }) {
             {name}: {weekText(summary.week_start)}
           </h2>
           <p className="text-muted-foreground text-sm">
+            {due ? `${dueText(due)}. ` : ""}
             {summary.submitted_at
               ? `${summary.is_late ? "Submitted late" : "Submitted"} ${formatDateTime(summary.submitted_at)}${summary.submitter ? ` by ${summary.submitter}` : ""}.`
               : "Draft. Summary not submitted."}
@@ -372,6 +372,7 @@ async function SummaryPanel({ id, rows }: { id: string; rows: WeeklyRow[] }) {
 
 function WeeklyBoard({ rows }: { rows: WeeklyRow[] }) {
   const weeks = [...new Set(rows.map((r) => r.week_start))].sort().reverse();
+  const dueOf = new Map(rows.map((r) => [r.week_start, r.due_at]));
   const departments = [
     ...new Map(
       rows.map((r) => [
@@ -397,7 +398,12 @@ function WeeklyBoard({ rows }: { rows: WeeklyRow[] }) {
                 scope="col"
                 className="px-2 py-2 text-xs font-medium whitespace-nowrap"
               >
-                {weekText(w)}
+                <span className="block">{weekText(w)}</span>
+                {dueOf.get(w) ? (
+                  <span className="text-muted-foreground block font-normal">
+                    {dueText(dueOf.get(w) ?? "")}
+                  </span>
+                ) : null}
               </th>
             ))}
           </tr>

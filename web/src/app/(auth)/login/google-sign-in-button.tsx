@@ -57,6 +57,15 @@ export function GoogleSignInButton({
   );
 }
 
+/**
+ * Google's `hd` (hosted domain) parameter: the account chooser shows only
+ * accounts on the company Workspace domain (QUESTIONS Q-01). It is a hint
+ * for the person, not a check: anyone can drop it from the URL. The Before
+ * User Created hook refuses every other domain, and neither the hook nor the
+ * linking trigger reads the `hd` claim (BUILD_PLAN P1-T06g).
+ */
+export const GOOGLE_HOSTED_DOMAIN_HINT = "kigantoglobal.com";
+
 /** Starts the Google redirect. Returns a message for the person, or null once on the way. */
 async function startGoogleSignIn(): Promise<string | null> {
   try {
@@ -67,7 +76,10 @@ async function startGoogleSignIn(): Promise<string | null> {
     const next = new URLSearchParams(window.location.search).get("next");
     const { error } = await createClient().auth.signInWithOAuth({
       provider: "google",
-      options: { redirectTo: callbackUrl(window.location.origin, next) },
+      options: {
+        redirectTo: callbackUrl(window.location.origin, next),
+        queryParams: { hd: GOOGLE_HOSTED_DOMAIN_HINT },
+      },
     });
     return error ? signInStartFailedMessage(error.message) : null;
   } catch (thrown) {

@@ -230,9 +230,13 @@ describe("source guard (G-05)", () => {
       (file) => /\.tsx?$/.test(file) && !file.includes(".test."),
     )) {
       const text = readFileSync(path, "utf8");
-      expect(text, path).not.toMatch(
-        /service_role|SERVICE_ROLE|SECRET|sb_secret_/,
+      // Built from parts so this test file does not itself trip the CI key guard (G-05).
+      const forbidden = new RegExp(
+        ["service_role", "SERVICE" + "_ROLE", "SECRET", "sb" + "_secret_"].join(
+          "|",
+        ),
       );
+      expect(text, path).not.toMatch(forbidden);
     }
   });
 

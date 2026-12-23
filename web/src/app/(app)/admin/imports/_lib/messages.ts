@@ -51,7 +51,7 @@ export function errorText(code: ErrorCode, context: ErrorContext): ErrorText {
       return {
         title: "Your role may not load this sheet",
         detail:
-          "HR loads people and private details, Finance loads invoices and payments, and the Portal Admin loads every sheet.",
+          "HR loads people, private details and staff costs, Finance loads invoices, payments and staff costs, and the Portal Admin loads every sheet.",
       };
     case "not_uploader":
       return {

@@ -18,8 +18,8 @@ export const metadata: Metadata = { title: "Imports · Kiganto OS" };
  * - Roles outside docs/04 §3's imports row get the no-access panel. That is
  *   a convenience: RLS decides every read and write (G-04).
  * - The sheets offered are the ones GET /import/templates marks may_upload
- *   for this person (Portal Admin every sheet; Finance invoices and
- *   payments; HR people and people_private). The Founder and the Business
+ *   for this person (Portal Admin every sheet; Finance invoices,
+ *   payments and people_costs; HR people, people_private and people_costs). The Founder and the Business
  *   Head read the history only.
  * - The history is read as the person (RLS).
  */
@@ -38,8 +38,9 @@ export default async function ImportsPage() {
             </Link>
           }
         >
-          Imports are for HR (people), Finance (invoices and payments) and the
-          Portal Admin. Ask the Portal Admin if you need records loaded.
+          Imports are for HR (people and staff costs), Finance (invoices,
+          payments and staff costs) and the Portal Admin. Ask the Portal Admin
+          if you need records loaded.
         </NoAccess>
       </div>
     );

@@ -2,9 +2,9 @@ import type { AppRole } from "@/lib/enums";
 
 /**
  * Who sees /admin/imports (docs/04 §3, "Integrations, imports, sync runs"):
- * the Founder and the Business Head read, HR imports people, Finance imports
- * billing, the Portal Admin reads and writes. Everyone else gets the
- * no-access panel.
+ * the Founder and the Business Head read, HR imports people and staff costs,
+ * Finance imports billing and staff costs, the Portal Admin reads and writes.
+ * Everyone else gets the no-access panel.
  *
  * UI only (G-04): which sheet a person may load is decided by RLS on
  * `imports` (P1-T04 round 2), and the page offers only the sheets the

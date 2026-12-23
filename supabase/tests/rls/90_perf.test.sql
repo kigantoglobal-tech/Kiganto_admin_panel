@@ -1,7 +1,8 @@
--- P1-T04p: access check performance (read side), 02c_rls_perf.
+-- P1-T04p and P1-T04q: access check performance (read side), 02c_rls_perf and 02d_rls_perf.
 -- The select policies of tasks, brands, projects, opportunities and audit_log decide from the caller's
 -- reach computed once per statement (private.reach_* sets, (select my_role()), (select
--- current_person_id())), not from a helper call per row. This file holds them to:
+-- current_person_id())), not from a helper call per row; the child tables of those parents read the
+-- parent's visible ids once per statement (private.visible_*, 02d). This file holds them to:
 --   1. shape: no per-row reach helper in those policies; the reach sets are definer, stable, search_path
 --      set, executable by authenticated (the policies call them as the querying user), not by anon;
 --   2. the same answer as the row helpers they replace (can_see_task_row, can_see_brand_row,
@@ -10,12 +11,24 @@
 --   3. per-statement cost: the number of current_person_id() calls in a read does not grow with the
 --      rows read (pg_stat_xact_user_functions, deterministic), and a search that matches only hidden
 --      rows makes the same calls as one that matches nothing (no timing oracle);
+--   4. (P1-T04q) the child tables: the same rows as the lookups they called before (can_see_brand,
+--      can_see_task, can_see_project, can_see_opportunity), user by user;
+--   5. (P1-T04q) threads.record_readers from the record's row (private.readers_of): the same readers as
+--      P1-T09's person-by-person loop (threads.person_sees), for every record and page of the fixtures,
+--      with people who are unlinked, banned, exited, past their exit date, and delegations;
+--   6. (P1-T04q) thread_badges_for: visible keys as can_see_thread_record decides them; calls do not grow
+--      with the number of task keys; private.readable_record_ids as can_read_record_content;
+--   7. (P1-T04q) audit_log: the (at, id) indexes; private.reach_audit_tables() as can_see_audit_row; an
+--      update that changes only last_read_at writes no audit row (P1-T09 security R2-L2).
+-- The 200 hidden brands and tasks are inserted after section 2, so the row-by-row parity reads only the
+-- fixtures (P1-T04q).
 -- The wall-clock bounds (every role's search under 1 s and the 50-row tasks list under 500 ms with
--- 4,000 brands hidden from the AM; under 100 ms on the seed) depend on the machine, so they are not
--- here: supabase/perf/90_perf_timing.sql, run on demand and before releases with scripts/perf.sh.
+-- 4,000 brands hidden from the AM; under 100 ms on the seed; badges and readers under 50 ms) depend on
+-- the machine, so they are not here: supabase/perf/*.sql, run on demand and before releases with
+-- scripts/perf.sh.
 -- Fixtures are fictional and inserted as postgres in this rolled-back transaction.
 begin;
-select plan(19);
+select plan(45);
 set local statement_timeout = 0;
 set local track_functions = 'all';
 
@@ -127,6 +140,13 @@ select is(
 -- =====================================================================================================
 -- Fixtures (fictional): every reach path the seed leaves unused
 -- =====================================================================================================
+-- The seeded AM (a08) is the AM of all six seed brands, as in P1-T04b's seed (05c lets account_manager_id
+-- name only an Account Manager). On a seed from before P1-T04b this moves b5 (Head of Sales) and b6 (the
+-- DMH) to a08; neither earlier value gave its holder anything (the AM branch needs the AM role, and the
+-- Head of Sales reads every brand). On P1-T04b's seed it changes nothing.
+update public.brands set account_manager_id = 'a0000000-0000-4000-8000-000000000008'
+where id in ('b0000000-0000-4000-8000-000000000005', 'b0000000-0000-4000-8000-000000000006')
+  and account_manager_id is distinct from 'a0000000-0000-4000-8000-000000000008';
 -- Contract services: social media on b5 (live), creator production on b5 (ended yesterday), video
 -- production on b3, SEO on b2 under a cancelled contract, e-commerce on b6 (draft, ends in 30 days),
 -- performance marketing on b1 (paused, ends today).
@@ -208,15 +228,6 @@ insert into public.tasks (id, key, title, unit_id, department_id, assigned_by, a
 select ('9a070000-0000-4000-8000-0000000001' || lpad(n::text, 2, '0'))::uuid, 'T90-C' || n, 'T90 chain ' || n, d.unit_id, d.id,
        'a0000000-0000-4000-8000-000000000001', ('9a060000-0000-4000-8000-00000000000' || n)::uuid, now() + interval '7 days'
 from generate_series(1, 9) n cross join (select id, unit_id from public.departments where code = 'finance') d;
--- 200 brands hidden from the AM (the Founder is their AM) and 200 tasks on them (Founder to Founder,
--- social media, so the TL's department reaches them).
-insert into public.brands (id, slug, name, kind, status, account_manager_id)
-select md5('t90-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', 'a0000000-0000-4000-8000-000000000001'
-from generate_series(1, 200) g;
-insert into public.tasks (id, key, title, brand_id, unit_id, department_id, assigned_by, assignee_id, due_at)
-select md5('t90-task-' || g)::uuid, 'ZZT-' || g, 'ZZH hidden task zzh-' || g, md5('t90-brand-' || g)::uuid, d.unit_id, d.id,
-       'a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', now() + interval '7 days'
-from generate_series(1, 200) g cross join (select id, unit_id from public.departments where code = 'social_media') d;
 analyze public.brands; analyze public.tasks; analyze public.people;
 
 -- =====================================================================================================
@@ -273,15 +284,33 @@ select is_empty(
        'select array_agg(id order by id) from public.projects p where public.can_see_record(''project'', p.id)') $$,
   'projects: can_see_record(''project'', id) gives each user exactly the rows the policy shows');
 -- The fixtures reach what they are meant to (so the parity above is not vacuous).
+-- am=6: the seed's AM (a08) is the AM of all six seed brands since P1-T04b (b5 and b6 moved to a08), so the
+-- AM sees the six T90 tasks on seed brands (T90-1, 2, 4, 5, 6, 7).
 select is(
   (select string_agg(u.who || '=' || cardinality(pg_temp.ids(u.id, 'select array_agg(id) from public.tasks where key like ''T90-%''')), ' ' order by u.n)
    from pg_temp.users u),
-  'founder=16 bh=16 dmh=8 oh=4 hos=0 exec=2 ops=1 am=4 tl=11 emp=10 hr=1 talent=2 fin=0 admin=0 nobody=0',
+  'founder=16 bh=16 dmh=8 oh=4 hos=0 exec=2 ops=1 am=6 tl=11 emp=10 hr=1 talent=2 fin=0 admin=0 nobody=0',
   'the T90 tasks per user: projects, contract brands, line (6 levels), grants, the cycle');
 
 -- =====================================================================================================
 -- 3. Per-statement cost: calls do not grow with rows; no timing oracle
 -- =====================================================================================================
+-- 200 brands hidden from the AM (their AM is a second, fictional Account Manager: P1-T04b 05c lets
+-- account_manager_id name only an Account Manager) and 200 tasks on them (Founder to Founder, social media,
+-- so the TL's department reaches them). Inserted here, after section 2, since P1-T04q: the row-by-row
+-- parity above reads only the fixtures.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status)
+select '9a0a0000-0000-4000-8000-000000000001', 't90.am2@kigantoglobal.test', 'T90 Second AM', 'account_manager',
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000005', 'active'
+from public.departments d where d.code = 'account_management';
+insert into public.brands (id, slug, name, kind, status, account_manager_id)
+select md5('t90-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', '9a0a0000-0000-4000-8000-000000000001'
+from generate_series(1, 200) g;
+insert into public.tasks (id, key, title, brand_id, unit_id, department_id, assigned_by, assignee_id, due_at)
+select md5('t90-task-' || g)::uuid, 'ZZT-' || g, 'ZZH hidden task zzh-' || g, md5('t90-brand-' || g)::uuid, d.unit_id, d.id,
+       'a0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000001', now() + interval '7 days'
+from generate_series(1, 200) g cross join (select id, unit_id from public.departments where code = 'social_media') d;
+analyze public.brands; analyze public.tasks;
 create temp table cost0 on commit drop as
 select u.who, u.id,
        pg_temp.cpi(u.id, 'select count(*) from public.tasks') as tasks,
@@ -291,7 +320,7 @@ select u.who, u.id,
 from pg_temp.users u where u.n <= 14;
 -- 800 more hidden brands and 800 more hidden tasks
 insert into public.brands (id, slug, name, kind, status, account_manager_id)
-select md5('t90-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', 'a0000000-0000-4000-8000-000000000001'
+select md5('t90-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', '9a0a0000-0000-4000-8000-000000000001'
 from generate_series(201, 1000) g;
 insert into public.tasks (id, key, title, brand_id, unit_id, department_id, assigned_by, assignee_id, due_at)
 select md5('t90-task-' || g)::uuid, 'ZZT-' || g, 'ZZH hidden task zzh-' || g, md5('t90-brand-' || g)::uuid, d.unit_id, d.id,
@@ -322,6 +351,333 @@ select is(pg_temp.signed_out_count('select count(*) from public.search_records('
 select is(
   pg_temp.ids('a0000000-0000-4000-8000-000000000008', 'select array_agg(id) from public.search_records(''zzh hidden'', 10)'),
   '{}'::uuid[], 'the AM finds none of the 1,000 hidden brands and tasks');
+
+-- =====================================================================================================
+-- 4. Child tables (P1-T04q): the parent's visible ids once per statement, the same rows as before
+-- =====================================================================================================
+select is(
+  (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p
+   where p.pronamespace = 'private'::regnamespace and p.proname like 'visible\_%'
+     and not p.prosecdef and p.provolatile = 's' and p.proretset and p.prorettype = 'uuid'::regtype and p.pronargs = 0
+     and p.proconfig = array['search_path=public, pg_temp']
+     and has_function_privilege('authenticated', p.oid, 'EXECUTE')
+     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+     and not has_function_privilege('public', p.oid, 'EXECUTE')),
+  '{visible_brands,visible_opportunities,visible_projects,visible_tasks}'::text[],
+  'the 4 visible-id sets: invoker (the parent''s own select policy applies), stable, search_path set; authenticated only');
+select is(
+  (select array_agg(tablename::text order by tablename) from pg_policies
+   where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.visible_'
+     and qual !~ '(can_see_brand|can_see_task|can_see_project|can_see_opportunity)\('),
+  '{brand_contacts,brand_links,brand_members,budget_plans,calls,client_issues,client_reports,competitors,defects,evaluations,growth_plans,incidents,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,project_members,proposals,recommendations,releases,task_events}'::text[],
+  'the 21 child tables of brands, tasks, projects and opportunities read the parent''s visible ids and call no per-row lookup');
+-- Child rows (fictional) under every fixture parent and 5 of the hidden brands and tasks.
+create temp table t90_brands on commit drop as
+select id from public.brands where slug not like 'zzh-%' or slug in ('zzh-1', 'zzh-2', 'zzh-3', 'zzh-4', 'zzh-5');
+create temp table t90_tasks on commit drop as
+select id from public.tasks where key not like 'ZZT-%' or key in ('ZZT-1', 'ZZT-2', 'ZZT-3', 'ZZT-4', 'ZZT-5');
+grant select on t90_brands, t90_tasks to authenticated;
+insert into public.brand_contacts (brand_id, name) select id, 'T90 contact' from t90_brands;
+insert into public.brand_members (brand_id, person_id, role_on_brand, from_date)
+select id, 'a0000000-0000-4000-8000-000000000001', 'observer', '2026-01-01' from t90_brands
+on conflict do nothing;
+insert into public.sows (id, brand_id, version)
+select md5('t90-sow-' || b.id)::uuid, b.id, 90 + row_number() over (order by b.id) from t90_brands b;
+insert into public.sow_items (id, sow_id, service_id, deliverable)
+select md5('t90-sowi-' || b.id)::uuid, md5('t90-sow-' || b.id)::uuid, (select id from public.services where code = 'social_media'), 'T90 posts'
+from t90_brands b;
+insert into public.monthly_deliverables (brand_id, sow_item_id, month)
+select b.id, md5('t90-sowi-' || b.id)::uuid, '2026-12-01' from t90_brands b;
+insert into public.calls (kind, scheduled_at, brand_id) select 'account_review', now(), id from t90_brands;
+insert into public.calls (kind, scheduled_at, opportunity_id) select 'sales_call', now(), id from public.opportunities;
+insert into public.calls (kind, scheduled_at, owner_id) values
+  ('sales_call', now(), 'a0000000-0000-4000-8000-000000000006'), ('sales_call', now(), 'a0000000-0000-4000-8000-000000000008'),
+  ('sales_call', now(), 'a0000000-0000-4000-8000-000000000009');
+insert into public.opportunity_stage_history (opportunity_id, to_stage) select id, 'contacted' from public.opportunities;
+insert into public.growth_plans (opportunity_id, version, prepared_by, presented_by)
+select o.id, 90 + g, case g when 1 then 'a0000000-0000-4000-8000-000000000009'::uuid when 2 then 'a0000000-0000-4000-8000-000000000008'::uuid end,
+       case g when 3 then 'a0000000-0000-4000-8000-000000000006'::uuid end
+from public.opportunities o cross join generate_series(1, 3) g;
+insert into public.proposals (opportunity_id, version, prepared_by)
+select o.id, 90 + g, case g when 1 then 'a0000000-0000-4000-8000-000000000009'::uuid when 2 then 'a0000000-0000-4000-8000-000000000006'::uuid end
+from public.opportunities o cross join generate_series(1, 2) g;
+insert into public.milestones (project_id, name, due_on) select id, 'T90 milestone', '2026-12-31' from public.projects;
+insert into public.defects (project_id, title, severity, reported_on) select id, 'T90 defect', 'low', '2026-12-01' from public.projects;
+insert into public.task_events (task_id, kind) select id, 't90_note' from t90_tasks;
+-- child(table, before): the table's row ids as each user, against the rows the select policy gave before
+-- P1-T04q (its old text, run as postgres with that user's claims). Ids, not whole rows: authenticated
+-- reads only some columns of some tables (column grants).
+create function pg_temp.child(p_table text, p_before text) returns setof text language sql as $$
+  select * from pg_temp.mismatch(
+    format('select array_agg(t.id order by t.id) from public.%I t', p_table),
+    format('select array_agg(t.id order by t.id) from public.%I t where %s', p_table, p_before));
+$$;
+select is_empty(
+  $$ select 'brand_contacts ' || x from pg_temp.child('brand_contacts', 'public.can_see_brand(t.brand_id)') x
+     union all select 'brand_members ' || x from pg_temp.child('brand_members', 'public.can_see_brand(t.brand_id)') x
+     union all select 'monthly_deliverables ' || x from pg_temp.child('monthly_deliverables',
+       'public.my_role() <> ''sales_ops'' and public.can_see_brand(t.brand_id)') x $$,
+  'brand children (brand_contacts, brand_members, monthly_deliverables): the same rows as can_see_brand(brand_id) gave, for every user');
+select is_empty(
+  $$ select 'calls ' || x from pg_temp.child('calls',
+       'public.can_see_opportunity(t.opportunity_id) or public.can_see_brand(t.brand_id)
+        or (public.my_role() in (''sales_exec'', ''account_manager'') and t.owner_id = public.current_person_id())') x
+     union all select 'opportunity_stage_history ' || x from pg_temp.child('opportunity_stage_history', 'public.can_see_opportunity(t.opportunity_id)') x
+     union all select 'growth_plans ' || x from pg_temp.child('growth_plans',
+       'public.can_see_opportunity(t.opportunity_id)
+        or (public.my_role() in (''team_lead'', ''account_manager'') and t.prepared_by = public.current_person_id())
+        or (public.my_role() in (''account_manager'', ''sales_exec'') and t.presented_by = public.current_person_id())') x
+     union all select 'proposals ' || x from pg_temp.child('proposals',
+       'public.can_see_opportunity(t.opportunity_id)
+        or (public.my_role() in (''team_lead'', ''account_manager'', ''sales_exec'') and t.prepared_by = public.current_person_id())') x $$,
+  'calls and the opportunity children: the same rows as before (can_see_opportunity, can_see_brand, own rows), for every user');
+select is_empty(
+  $$ select 'milestones ' || x from pg_temp.child('milestones', 'public.can_see_project(t.project_id)') x
+     union all select 'defects ' || x from pg_temp.child('defects', 'public.can_see_project(t.project_id)') x
+     union all select 'project_members ' || x from pg_temp.child('project_members', 'public.can_see_project(t.project_id)') x
+     union all select 'task_events ' || x from pg_temp.child('task_events', 'public.can_see_task(t.task_id)') x $$,
+  'project children and task_events: the same rows as can_see_project(project_id) and can_see_task(task_id) gave, for every user');
+select is(
+  (select string_agg(u.who || '=' || cardinality(pg_temp.ids(u.id, 'select array_agg(t.id) from public.task_events t where t.kind = ''t90_note''')), ' ' order by u.n)
+   from pg_temp.users u),
+  (select string_agg(u.who || '=' || cardinality(pg_temp.ids(u.id, 'select array_agg(t.id) from public.tasks t where t.id in (select id from pg_temp.t90_tasks)')), ' ' order by u.n)
+   from pg_temp.users u),
+  'task_events: each user sees the events of exactly the fixture tasks they see');
+select is(
+  (select array_agg(c order by w) from (
+     select u.who w, pg_temp.cpi(u.id, 'select count(*) from public.brand_contacts') c from pg_temp.users u where u.n <= 14) z),
+  (select array_agg(c order by w) from (
+     select u.who w, pg_temp.cpi(u.id, 'select count(*) from public.brands') c from pg_temp.users u where u.n <= 14) z),
+  'brand_contacts: a read calls current_person_id() exactly as often as a read of brands (once per statement, not per row)');
+
+-- =====================================================================================================
+-- 5. threads.record_readers from the record's row (P1-T04q), against P1-T09's person-by-person loop
+-- =====================================================================================================
+select is(
+  (select coalesce(array_agg(p.proname::text order by p.proname), '{}') from pg_proc p
+   where p.pronamespace = 'private'::regnamespace
+     and p.proname in ('readable_record_ids', 'signed_in_people', 'department_holders', 'unit_holders', 'work_department_holders',
+                       'work_unit_holders', 'brand_reach_holders', 'delivery_holders', 'project_holders', 'line_holders', 'readers_of')
+     and p.prosecdef and p.provolatile = 's' and p.proconfig = array['search_path=public, pg_temp']
+     and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+     and not has_function_privilege('anon', p.oid, 'EXECUTE')
+     and not has_function_privilege('public', p.oid, 'EXECUTE')),
+  '{brand_reach_holders,delivery_holders,department_holders,line_holders,project_holders,readable_record_ids,readers_of,signed_in_people,unit_holders,work_department_holders,work_unit_holders}'::text[],
+  'the 11 set-form building blocks: definer, stable, search_path set; nobody but the owner may run them');
+-- People at the edges (fictional): a TL of social media who is banned, one with no login, one exited,
+-- one whose exit date passed, an AM of a seeded brand who is banned; and delegations: the TL to Talent
+-- (approvals, today), the exited TL to HR (approvals), the DMH to the Employee (ended yesterday).
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, exit_on, auth_user_id)
+select v.id::uuid, 't90.edge' || right(v.id, 1) || '@kigantoglobal.test', 'T90 Edge ' || v.tag, v.role::public.app_role, d.unit_id, d.id,
+       'a0000000-0000-4000-8000-000000000003', v.st::public.employment_status,
+       case when v.ex then work.local_date(now()) - 1 end, case when v.linked then v.id::uuid end
+from (values
+  ('9a080000-0000-4000-8000-000000000001', 'banned TL', 'team_lead', 'social_media', 'active', false, true),
+  ('9a080000-0000-4000-8000-000000000002', 'unlinked TL', 'team_lead', 'social_media', 'active', false, false),
+  ('9a080000-0000-4000-8000-000000000003', 'exited TL', 'team_lead', 'social_media', 'exited', false, true),
+  ('9a080000-0000-4000-8000-000000000004', 'exit passed TL', 'team_lead', 'social_media', 'active', true, true),
+  ('9a080000-0000-4000-8000-000000000005', 'banned AM', 'account_manager', 'account_management', 'active', false, true)
+) v (id, tag, role, dept, st, ex, linked) join public.departments d on d.code = v.dept;
+insert into auth.users (id, instance_id, aud, role, email, email_confirmed_at, raw_app_meta_data, raw_user_meta_data, created_at, updated_at, banned_until)
+select v.id::uuid, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated', 'pgtap-' || v.id || '@t90.example', now(),
+       '{"provider": "google", "providers": ["google"]}'::jsonb, '{}'::jsonb, now(), now(), now() + interval '1 day'
+from (values ('9a080000-0000-4000-8000-000000000001'), ('9a080000-0000-4000-8000-000000000005')) v (id);
+update public.brands set account_manager_id = '9a080000-0000-4000-8000-000000000005' where id = 'b0000000-0000-4000-8000-000000000004';
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000012', work.local_date(now()), work.local_date(now()), '{approvals}'),
+  ('9a080000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000011', work.local_date(now()) - 1, work.local_date(now()) + 1, '{approvals}'),
+  ('a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000010', work.local_date(now()) - 5, work.local_date(now()) - 1, '{approvals}');
+-- loop_readers: P1-T09's record_readers, unchanged (everyone with a login and access, person_sees each).
+create function pg_temp.loop_readers(p_type text, p_id uuid, p_page text) returns uuid[] language plpgsql as $$
+declare v uuid[] := '{}'; r uuid;
+begin
+  for r in select p.id from public.people p where p.auth_user_id is not null and auth_hooks.person_has_access(p.id) order by p.id loop
+    if threads.person_sees(r, p_type, p_id, p_page) then
+      v := v || r;
+    end if;
+  end loop;
+  return v;
+end $$;
+-- person_sees_calls(type, id, page): person_sees calls made by one record_readers call.
+create function pg_temp.person_sees_calls(p_type text, p_id uuid, p_page text) returns bigint language plpgsql as $$
+declare b bigint; a bigint;
+begin
+  select coalesce(sum(calls), 0) into b from pg_stat_xact_user_functions where schemaname = 'threads' and funcname = 'person_sees';
+  perform threads.record_readers(p_type, p_id, p_page);
+  select coalesce(sum(calls), 0) into a from pg_stat_xact_user_functions where schemaname = 'threads' and funcname = 'person_sees';
+  return a - b;
+end $$;
+create temp table t90_records on commit drop as
+select 'task'::text t, id, null::text pk from pg_temp.t90_tasks
+union all select 'brand', id, null from pg_temp.t90_brands
+union all select 'project', id, null from public.projects
+union all select 'person', id, null from public.people
+union all select 'page', null, pg.page_key from threads.pages() pg
+union all select 'page', null, 'no-such-page'
+union all select 'page', 'a0000000-0000-4000-8000-000000000001', 'people'
+union all select v.t, '12345678-0000-4000-8000-000000000000', null from (values ('task'), ('brand'), ('project'), ('person')) v (t);
+create temp table t90_readers on commit drop as
+select r.*, threads.record_readers(r.t, r.id, r.pk) set_form, pg_temp.loop_readers(r.t, r.id, r.pk) loop_form from pg_temp.t90_records r;
+select is_empty(
+  $$ select t || ':' || coalesce(id::text, pk) || ' set ' || set_form::text || ' loop ' || loop_form::text
+     from pg_temp.t90_readers where set_form is distinct from loop_form $$,
+  'record_readers gives exactly the readers of P1-T09''s person_sees loop for every fixture task, brand, project, person and page (and missing ones)');
+select is(
+  (select count(*)::int from pg_temp.t90_readers where cardinality(set_form) = 0),
+  6,
+  'every record and page has readers but the 6 that do not exist (4 missing ids, an unknown page, a page with a record id)');
+select is(
+  (select count(distinct set_form)::int from pg_temp.t90_readers where t = 'task'), (select count(distinct loop_form)::int from pg_temp.t90_readers where t = 'task'),
+  'the fixture tasks have as many distinct reader lists in both forms');
+select cmp_ok(
+  (select count(distinct set_form)::int from pg_temp.t90_readers where t = 'task'), '>=', 8,
+  'and at least 8 different ones (the comparison is not between a few identical lists)');
+select is(
+  (select array[
+     '9a080000-0000-4000-8000-000000000001' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000001', null)),
+     '9a080000-0000-4000-8000-000000000002' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000001', null)),
+     '9a080000-0000-4000-8000-000000000003' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000001', null)),
+     '9a080000-0000-4000-8000-000000000004' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000001', null)),
+     '9a080000-0000-4000-8000-000000000005' = any (threads.record_readers('brand', 'b0000000-0000-4000-8000-000000000004', null)),
+     'a0000000-0000-4000-8000-000000000009' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000001', null))]),
+  array[false, false, false, false, false, true],
+  'T90-1 (social media): not the banned, unlinked, exited or past-exit TLs, nor the banned AM on its brand; the TL yes');
+select is(
+  (select array[pg_temp.person_sees_calls('task', '9a070000-0000-4000-8000-000000000001', null),
+                pg_temp.person_sees_calls('brand', 'b0000000-0000-4000-8000-000000000001', null),
+                pg_temp.person_sees_calls('project', '9a040000-0000-4000-8000-000000000001', null),
+                pg_temp.person_sees_calls('page', null, 'people'),
+                pg_temp.person_sees_calls('person', 'a0000000-0000-4000-8000-000000000010', null)]),
+  array[0, 0, 0, 0, 0]::bigint[],
+  'record_readers for a task, brand, project, page or person makes no person_sees call (no claim switching)');
+
+-- =====================================================================================================
+-- 6. thread_badges_for and readable_record_ids (P1-T04q)
+-- =====================================================================================================
+-- A remark on every fixture task, brand and project, the opportunities, two pages and a person.
+insert into public.threads (record_type, record_id, page_key, type)
+select 'task', id, 'tasks', 'note'::public.thread_type from pg_temp.t90_tasks
+union all select 'brand', id, 'brands', 'note' from pg_temp.t90_brands
+union all select 'project', id, 'projects', 'note' from public.projects
+union all select 'opportunity', id, 'sales', 'note' from public.opportunities
+union all select 'person', 'a0000000-0000-4000-8000-000000000010'::uuid, 'people', 'note'
+union all select 'page', null, 'people', 'note' union all select 'page', null, 'tasks', 'note';
+create temp table t90_keys on commit drop as
+select jsonb_agg(jsonb_build_object('record_type', record_type, 'record_id', record_id, 'page_key', case when record_type = 'page' then page_key end)) keys
+from (select distinct record_type, record_id, page_key from public.threads) z;
+create temp table t90_task_keys on commit drop as
+select (select jsonb_agg(jsonb_build_object('record_type', 'task', 'record_id', id)) from (select id from pg_temp.t90_tasks order by id limit 10) a) k10,
+       (select jsonb_agg(jsonb_build_object('record_type', 'task', 'record_id', id)) from (select id from pg_temp.t90_tasks order by id limit 50) a) k50;
+grant select on pg_temp.t90_task_keys, pg_temp.t90_keys to authenticated;
+create function pg_temp.badge_keys(p uuid) returns text[] language plpgsql as $$
+declare r text[];
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select array_agg(z.k order by z.k) into r from (
+    select b.record_type || ':' || coalesce(b.record_id::text, b.page_key) k
+    from public.thread_badges_for((select keys from pg_temp.t90_keys)) b where b.open_count > 0) z;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return coalesce(r, '{}');
+end $$;
+create function pg_temp.seen_keys(p uuid) returns text[] language plpgsql as $$
+declare r text[];
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
+  select array_agg(z.k order by z.k) into r from (
+    select distinct th.record_type || ':' || coalesce(th.record_id::text, th.page_key) k
+    from public.threads th
+    where public.can_see_thread_record(th.record_type, th.record_id, case when th.record_type = 'page' then th.page_key end)) z;
+  perform set_config('request.jwt.claims', '', true);
+  return coalesce(r, '{}');
+end $$;
+select is_empty(
+  $$ select u.who from pg_temp.users u where pg_temp.badge_keys(u.id) is distinct from pg_temp.seen_keys(u.id) $$,
+  'thread_badges_for counts remarks on exactly the keys can_see_thread_record lets each user read');
+select cmp_ok(
+  (select count(distinct pg_temp.badge_keys(u.id)::text)::int from pg_temp.users u), '>=', 8,
+  'and the users see at least 8 different key sets (the comparison above is not vacuous)');
+select is_empty(
+  $$ select u.who || ' ' || pg_temp.calls(u.id, 'select count(*) from public.thread_badges_for((select k10 from pg_temp.t90_task_keys))')::text
+            || ' vs ' || pg_temp.calls(u.id, 'select count(*) from public.thread_badges_for((select k50 from pg_temp.t90_task_keys))')::text
+     from pg_temp.users u where u.n <= 14
+       and pg_temp.calls(u.id, 'select count(*) from public.thread_badges_for((select k10 from pg_temp.t90_task_keys))')
+           is distinct from pg_temp.calls(u.id, 'select count(*) from public.thread_badges_for((select k50 from pg_temp.t90_task_keys))') $$,
+  'badges for 50 task keys with remarks make exactly the function calls of 10 keys, for all 14 users (no per-key content check)');
+create function pg_temp.readable_bad(p uuid) returns text[] language plpgsql as $$
+declare ty text; ids uuid[]; a uuid[]; b uuid[]; bad text[] := '{}';
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
+  foreach ty in array array['task', 'brand', 'project', 'opportunity', 'person'] loop
+    ids := case ty when 'task' then array(select id from pg_temp.t90_tasks) when 'brand' then array(select id from pg_temp.t90_brands)
+                   when 'project' then array(select id from public.projects) when 'opportunity' then array(select id from public.opportunities)
+                   else array(select id from public.people) end || array['12345678-0000-4000-8000-000000000000'::uuid, null];
+    a := array(select distinct x from private.readable_record_ids(ty, ids) x order by 1);
+    b := array(select distinct i from unnest(ids) i where i is not null and private.can_read_record_content(ty, i) order by 1);
+    if a is distinct from b then bad := bad || ty; end if;
+  end loop;
+  perform set_config('request.jwt.claims', '', true);
+  return bad;
+end $$;
+select is_empty(
+  $$ select u.who || ': ' || pg_temp.readable_bad(u.id)::text from pg_temp.users u where pg_temp.readable_bad(u.id) <> '{}' $$,
+  'readable_record_ids gives exactly the ids can_read_record_content allows, for every user and type');
+select is((select count(*)::int from private.readable_record_ids('task', array(select id from pg_temp.t90_tasks))), 0,
+  'signed out (no claims), readable_record_ids returns nothing');
+
+-- =====================================================================================================
+-- 7. audit_log (P1-T04q): indexes for the latest page, the Portal Admin's tables as a set, read state
+-- =====================================================================================================
+select is(
+  (select array_agg(indexname::text || ' ' || regexp_replace(indexdef, '^.* USING ', '') order by indexname) from pg_indexes
+   where schemaname = 'public' and tablename = 'audit_log' and indexname in ('audit_log_at_id_idx', 'audit_log_table_at_id_idx')),
+  array['audit_log_at_id_idx btree (at DESC, id DESC)', 'audit_log_table_at_id_idx btree (table_name, at DESC, id DESC)'],
+  'audit_log: indexes on (at desc, id desc) and (table_name, at desc, id desc) for latest-first pages and keyset paging');
+select is_empty(
+  $$ select p.oid::regprocedure::text || ' cost ' || p.procost from pg_proc p
+     where p.oid in ('public.can_see_thread_audit_row(text, uuid, jsonb, jsonb)'::regprocedure, 'public.can_see_audit_row(text)'::regprocedure,
+                     coalesce(to_regprocedure('public.can_read_audit_content(bigint)'), 'public.can_see_audit_row(text)'::regprocedure))
+       and p.procost <> 10000 $$,
+  'the per-row audit_log checks are costed 10000, so the latest-first page walks the (at, id) index instead of checking every row');
+select is_empty(
+  $$ select u.who from pg_temp.users u
+     where pg_temp.helper_ids(u.id, 'select array_agg(md5(t)::uuid order by t) from private.reach_audit_tables() t')
+           is distinct from pg_temp.helper_ids(u.id, $q$ select array_agg(md5(t)::uuid order by t) from (
+             select distinct table_name t from public.audit_log
+             union select unnest(private.portal_admin_audit_tables())::text union select 'people') z
+             where public.my_role() = 'portal_admin' and public.can_see_audit_row(t) $q$) $$,
+  'reach_audit_tables(): for the Portal Admin exactly the tables can_see_audit_row allows; empty for everyone else');
+select is(
+  (select array[p.prosecdef::text, p.provolatile::text, array_to_string(p.proconfig, ','),
+                has_function_privilege('authenticated', p.oid, 'EXECUTE')::text, has_function_privilege('anon', p.oid, 'EXECUTE')::text]
+   from pg_proc p where p.oid = 'private.reach_audit_tables()'::regprocedure),
+  array['true', 's', 'search_path=public, pg_temp', 'true', 'false'],
+  'reach_audit_tables(): definer, stable, search_path set; authenticated may run it (for a policy), anon may not');
+select ok(
+  (select not p.prosecdef and p.provolatile = 'i' and p.proconfig = array['search_path=public, pg_temp']
+          and not has_function_privilege('anon', p.oid, 'EXECUTE') and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
+   from pg_proc p where p.oid = 'audit.ignored_columns()'::regprocedure)
+  and (select array_agg(z.c order by z.c) from (select table_name || '.' || column_name c from audit.ignored_columns()) z)
+      = array['alerts.last_seen_at', 'thread_participants.last_read_at']::text[],
+  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at and thread_participants.last_read_at');
+create temp table t90_tp on commit drop as
+select th.id thread_id from public.threads th where th.record_type = 'task' order by th.id limit 1;
+insert into public.thread_participants (thread_id, person_id, role)
+select thread_id, 'a0000000-0000-4000-8000-000000000010', 'watcher' from t90_tp on conflict do nothing;
+create temp table t90_a0 on commit drop as select coalesce(max(id), 0) m from public.audit_log;
+update public.thread_participants set last_read_at = now()
+where thread_id = (select thread_id from t90_tp) and person_id = 'a0000000-0000-4000-8000-000000000010';
+select is(
+  (select count(*)::int from public.audit_log where id > (select m from t90_a0) and table_name = 'thread_participants'), 0,
+  'an update of thread_participants that changes only last_read_at writes no audit row (P1-T09 security R2-L2)');
+update public.thread_participants set muted = true, last_read_at = now() + interval '1 second'
+where thread_id = (select thread_id from t90_tp) and person_id = 'a0000000-0000-4000-8000-000000000010';
+select is(
+  (select array_agg(action || ' ' || (after ->> 'muted') || ' ' || ((after ->> 'last_read_at') is not null)::text)
+   from public.audit_log where id > (select m from t90_a0) and table_name = 'thread_participants'),
+  array['update true true'],
+  'an update that also changes muted is recorded in full (one row, last_read_at included)');
 
 select * from finish();
 rollback;

@@ -6,7 +6,7 @@
 --
 -- As each of the 14 seeded users (RLS applies; median of 5 runs after one warm-up run):
 --   seed:  every search under 100 ms, the 50-row tasks list under 100 ms;
---   large: 4,000 brands hidden from the Account Manager (their AM is the Founder) and 1,000 tasks on
+--   large: 4,000 brands hidden from the Account Manager (their AM is a second, fictional AM) and 1,000 tasks on
 --          them (Founder to Founder, social media): every search under 1 s, the list under 500 ms.
 -- Searches: search_records('zzh hidden', 10) (matches only the large fixture), ('qqnomatchqq', 10),
 -- ('te', 5). The list: tasks with brand and assignee names, order by due date, limit 50, counted as
@@ -66,15 +66,22 @@ begin
   order by u.n;
 end $$;
 
--- Statistics as in production (right after a reset the seed has none, and plans differ). As postgres,
--- ANALYZE skips the shared catalogs with a warning each; those warnings are hidden.
+-- Statistics as in production (right after a reset the seed has none, and plans differ). Only the three
+-- tables the plans depend on (P1-T04q; P1-T04p security I-3): the statistics ANALYZE writes are not rolled
+-- back, so the file touches no other table's.
 set local client_min_messages = error;
-analyze;
+analyze public.brands, public.tasks, public.people;
 set local client_min_messages = notice;
 do $$ begin perform pg_temp.measure('seed', 100, 100); end $$;
 
+-- Their AM is a second, fictional Account Manager (P1-T04b's column guard lets account_manager_id name
+-- only an Account Manager), so the seeded AM does not see them.
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status)
+select 'f9200000-0000-4000-8000-0000000000a2', 'perf.am2@kigantoglobal.test', 'Perf Second AM', 'account_manager',
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000005', 'active'
+from public.departments d where d.code = 'account_management';
 insert into public.brands (id, slug, name, kind, status, account_manager_id)
-select md5('perf-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', 'a0000000-0000-4000-8000-000000000001'
+select md5('perf-brand-' || g)::uuid, 'zzh-' || g, 'ZZH hidden ' || g, 'client', 'active', 'f9200000-0000-4000-8000-0000000000a2'
 from generate_series(1, 4000) g;
 insert into public.tasks (id, key, title, brand_id, unit_id, department_id, assigned_by, assignee_id, due_at)
 select md5('perf-task-' || g)::uuid, 'ZZT-' || g, 'ZZH hidden task zzh-' || g, md5('perf-brand-' || g)::uuid, d.unit_id, d.id,

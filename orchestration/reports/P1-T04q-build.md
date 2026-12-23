@@ -1,0 +1,293 @@
+# P1-T04q build report (round 1)
+
+Access check performance, round 2. Branch `p1-t04q` from `p1-foundation` at `0a5843c` (P1-T09 merged). Nothing is committed.
+
+Where each result came from:
+- the parity runs (§3) used a private scratch container, `p1t04q-scratch`, which has since been removed;
+- the pgTAP files and the relative timings (§4, §5) used my kdb database, `kdb-p1t04q`, per the "Per-agent databases" rule;
+- the final `bash scripts/perf.sh` on the shared stack was **not run** (follow-up F-1): the speed rules of 2026-12-23 keep the shared lock for gen types and CI e2e debugging only, and the coordinator asked me to wrap up.
+
+## Changed files
+
+| File | What |
+|---|---|
+| `supabase/migrations/20261223190000_02d_rls_perf.sql` | New. (A) The select policies of 21 child tables read their parent's visible ids once per statement. (B) A set-based content check, and thread badges built on it. (C) `threads.record_readers` built from the record's row, with no claim switching, for task, brand, project, page and person. (D) Indexes on audit_log (at, id), a planner cost on the per-row audit checks, and `private.reach_audit_tables()`. (E) No audit row is written for an update that changes only `last_read_at`. (F) Grants. |
+| `supabase/tests/rls/90_perf.test.sql` | The 200 hidden rows now go in after the parity section. 26 new tests (19 to 45), in sections 4 to 7. The fixture moves b5 and b6 to the seed's AM (a08), so #14 (am=6) holds on either seed. Based on P1-T04b's version (b192f70, the second fictional AM), as the coordinator asked. |
+| `supabase/perf/90_perf_timing.sql` | `analyze` is limited to brands, tasks and people. The hidden brands' AM is a second, fictional AM, so the file still runs after P1-T04b's AM guard. |
+| `supabase/perf/91_thread_badges.sql` | The worst case is now bounded at 50 ms. New phase: 50 task keys with remarks on every key, bounded at 50 ms. |
+| `supabase/perf/92_readers_audit.sql` | New. Bounds for record_readers with 200 people, the audit_log pages and the child tables on the large fixture. |
+| `scripts/perf.sh` | Refuses to run when DOCKER_HOST is set, when DOCKER_CONTEXT is anything but default, when the default context is not a local engine, or when the container is not this project's Supabase DB. It always uses `--context default`. A note says to hold the lock. |
+| `orchestration/reports/P1-T04q-build.md` | This report. |
+
+No other file changed: no merged migration, seed, spec, LOG.md, BUILD_PLAN.md or `web/`. No new dependency.
+
+## 1. Result
+
+| Acceptance item (BUILD_PLAN P1-T04q) | State | Evidence |
+|---|---|---|
+| Identical RLS results before and after (P1-T04p QA method) | Met | §3. Small and large fixtures, 0 differences in rows, values, badges and readers |
+| Child tables of the rebuilt parents through the parent's reach sets | Met | 02d A, 21 child policies. 90_perf #19 to #27 |
+| Badges for 50 task keys, remarks on every key, under 50 ms for every seeded user | Much faster; bound not shown | On loaded kdb, medians 17.3 to 112.6 ms (P1-T09's function: 311 to 3,300 ms). The shared-stack run that decides the bound was not done (F-1). §4 |
+| Readers as a set, so record_readers needs no claim switching | Met for task, brand, project, page, person | 02d C. Other types keep the per-person loop (D-4) |
+| record_readers for 200 people under 50 ms | Met on kdb for every bounded type | 14.9 to 31.6 ms (before: 748.8 to 7,668.0 ms). §4 |
+| audit_log index on at, or id pagination | Met | (at, id) and (table_name, at, id) indexes, keyset pages, a planner cost on the per-row checks. Founder latest 50: 11,588 ms to 1.2 ms. §5 |
+| Portal Admin audit branch set-based | Prepared, not applied | `private.reach_audit_tables()` is ready. The policy text belongs to P1-T04b's 05d (D-1). 240 ms to 1.9 ms measured. §5 |
+| Stop auditing last_read_at-only updates (R2-L2) | Met | Mark-read writes 0 audit rows (before: 2). §6 |
+| Audit volume review with a proposal | Done | §6, D-3 |
+| 90_perf parity speed-up | Met | The 200 hidden rows are inserted at the start of section 3, after parity |
+| perf.sh hygiene | Met | §7 |
+| No timing oracle in search | Unchanged | 02d touches no search function and no brands, tasks or people policy |
+| Each bound met in `bash scripts/perf.sh` | **Not shown** | kdb runs fail bounds under machine load. 90_perf_timing, which 02d does not touch, also fails there. F-1. §4 |
+
+## 2. What changed (`20261223190000_02d_rls_perf.sql`)
+
+**Version.** The file was first numbered 170000, which clashed with P1-T14's `20261223170000_06_triggers_work.sql` (PR #12). I renamed it to 190000 at the coordinator's request. It now sorts after every Phase 1 migration in flight: T11 170200, T15 175000, T16 176000, T17 175900/180000, and P1-T04b's 05d 160000.
+
+**Check against the in-flight worktrees.** I read their migration files, uncommitted ones included.
+- None of them alters any of the 21 child policies 02d rebuilds.
+- None alters the tasks, brands, projects, opportunities or audit_log select policies.
+- None redefines thread_badges_for, record_readers or can_read_record_content.
+- P1-T16's 176000 *calls* `threads.record_readers`. 02d returns the same set (§3).
+- P1-T15's 175000 adds record types via `threads.record_types()`. For types other than task, brand and project, 02d's set check falls back to `can_read_record_content` id by id, and `readers_of` falls back to the loop, so new types compose.
+- T15, T16 and T17 carry P1-T13's `08_alerts_engine` (`audit.ignored_columns`). See §6.
+
+**A. Child tables.**
+- `private.visible_brands/tasks/projects/opportunities()` are SECURITY INVOKER: each selects the parent's ids under the caller's own parent policy.
+- 21 child select policies use `x in (select private.visible_*())`, a hashed subplan built once per statement, in place of a `can_see_*` call per row.
+- They read through the parent's policy, so they follow any later change to it.
+- alerts, attachments and reviews are unchanged (D-5).
+
+**B. Badges.**
+- `private.readable_record_ids(type, ids[])` is the set form of `can_read_record_content`. Tasks, brands and projects use 02c's set expressions; other types use the per-id check.
+- `thread_badges_for` is rebuilt on top of it, with the same signature, grants and output.
+
+**C. Readers.**
+- "Holder" sets invert each reach rule: signed in with access and not banned; department, unit, brand reach, delivery, project and line (6 levels), plus delegations.
+- `private.readers_of()` builds a task's, brand's, project's, page's or person's readers from them.
+- `threads.record_readers` uses it, and P1-T09's loop otherwise.
+
+**D. Audit reads.**
+- The two indexes.
+- `alter function ... cost 10000` on `can_see_thread_audit_row`, `can_see_audit_row` and, when present, P1-T04b's `can_read_audit_content`. This is a planner hint only; the answers are unchanged.
+- `private.reach_audit_tables()`.
+- `audit_log_select` is **not** changed.
+
+**E. Audit volume.**
+- `audit.ignored_columns()` keeps P1-T13's name and contract, plus `thread_participants.last_read_at`.
+- `audit.log_row_change()` is byte-identical to P1-T13's.
+
+**F. Grants.**
+- visible_* and reach_audit_tables go to authenticated and service_role.
+- The other new private functions are owner only.
+
+## 3. Visibility parity (P1-T04p QA method, private scratch container, since removed)
+
+The small fixture: 32 users, the seed plus child rows and remarks. Before snapshot, 02d applied, after snapshot, all in one rolled-back transaction:
+
+```
+REACH   | 219 | 0
+SETCHK  | 224 | 0
+ROWS    | 4128 same | 0 differ | 28532 | 28532 | 0 err
+VALS    | 21796 | 0
+BADGES  | 32 | 0 differ | 0 errs | 241153 chars | 25 distinct
+READERS | 228 | 0 differ | 1655 readers | 152 distinct lists
+```
+
+The large fixture (4,000 hidden brands and 1,000 hidden tasks):
+
+```
+SETCHK  | 70 | 0
+ROWS    | 243 | 0 | 25211 | 25211 | 0
+VALS    | 3725 | 0
+BADGES  | 32 | 0 | 267153 chars
+READERS | 228 | 0 | 1655
+```
+
+The snapshots themselves sped up:
+- small fixture: 14:52 to 12:52, and 6:10 to 31 s;
+- large fixture: 6:44 to 4:02, and 9:39 to 15.9 s.
+
+90_perf holds the same equalities as tests:
+- #19 to #27: children;
+- #28 to #33: readers equal P1-T09's loop, edge people, zero person_sees calls;
+- #34 to #39: badges;
+- #40 to #45: audit.
+
+**Mutants** (kdb, each applied inside 90_perf's transaction). I ran 7 before the "at most 4" rule reached me, then stopped. M8 and M9 did not run. All 7 were killed:
+
+```
+M1_no_ban: killed by tests [28 30 32 ]
+M2_no_dept_delegation: killed by tests [28 30 ]
+M3_line_5: killed by tests [28 ]
+M4_task_no_projects: killed by tests [34 37 ]
+M5_visible_brands_definer: killed by tests [20 22 23 26 ]
+M6_ignore_muted: killed by tests [43 45 ]
+M7_delivery_no_role_filter: killed by tests [28 ]
+```
+
+## 4. Timings (kdb only, relative; the machine was heavily loaded)
+
+`docker stats` during the after-run:
+- kdb-p1t04q 114%, kdb-p1t15 101%, kdb-t17 99%, kdb-be13 89%;
+- kdb-t04b 41%, kdb-t11 39%, the shared DB 38%.
+
+90_perf_timing (queries 02d does not change) measured 218.8 ms worst here, against 30.2 ms on the shared stack in P1-T04p. So the absolute kdb numbers do not decide the bounds; the interleaved A/B below does.
+
+**Badges A/B.** P1-T09's function against 02d's, interleaved in one transaction. 50 task keys, each with a remark. 10 runs each, in ms:
+
+```
+ founder        | old min 175.5  med 311.4  | new min 3.4  med 17.3  | same t
+ business_head  | old min 199.6  med 381.2  | new min 3.1  med 17.3  | same t
+ dig_mkt_head   | old min 856.9  med 1205.3 | new min 21.1 med 80.6  | same t
+ operations_head| old min 2126.4 med 3197.3 | new min 22.0 med 66.0  | same t
+ sales_head     | old min 1030.4 med 2042.3 | new min 23.4 med 82.2  | same t
+ sales_exec     | old min 1725.2 med 2741.2 | new min 47.0 med 112.6 | same t
+ sales_ops      | old min 1268.2 med 1904.4 | new min 46.1 med 64.3  | same t
+ account_mgr    | old min 1446.6 med 2458.7 | new min 48.7 med 111.4 | same t
+ team_lead      | old min 759.8  med 1415.6 | new min 43.1 med 88.9  | same t
+ employee       | old min 1176.4 med 1534.3 | new min 48.2 med 63.9  | same t
+ hr             | old min 1623.3 med 2146.4 | new min 47.7 med 71.8  | same t
+ talent         | old min 1643.1 med 2611.5 | new min 49.0 med 78.4  | same t
+ finance        | old min 1210.9 med 2114.7 | new min 36.8 med 59.7  | same t
+ portal_admin   | old min 1513.1 med 3300.3 | new min 49.3 med 81.2  | same t
+```
+
+That is 18 to 48 times faster with identical output. Every minimum is under 50 ms; the medians on this load are not.
+
+91's seed-page phase (40 tasks, 6 brands, 4 opportunities) was noisy:
+- before 02d: 4.7 to 112.2 ms;
+- after 02d: 3.9 to 513.6 ms, on a separate run.
+
+An interleaved A/B of that phase is ready but was not run (F-2).
+
+**record_readers, 200 people with access** (92, median of 5, ms):
+
+| what | before | after | bound |
+|---|---|---|---|
+| task KG-1001 (8 readers) | 7,668.0 | 31.3 | 50 |
+| brand Demo Foods (8) | 1,798.3 | 14.9 | 50 |
+| project PERF-P1 (28) | 6,714.2 | 31.6 | 50 |
+| page people (3) | 811.2 | 16.3 | 50 |
+| page tasks (196) | 1,220.0 | 18.1 | 50 |
+| person, the Employee (1) | 748.8 | 31.4 | 50 |
+| opportunity (4), still the loop | 818.8 | 1,612.0 | none |
+
+**Child tables, large fixture, full read** (worst user, ms; the before-run used 4 users, the after-run all 14):
+
+| table | before | after | bound |
+|---|---|---|---|
+| brand_members | 3,281.2 | 48.4 | 100 |
+| calls | 4,392.3 | 93.1 | 100 |
+| task_events | 19,461.2 | 144.3 (dmh), 129.4 (oh) | 100 |
+
+## 5. audit_log reads
+
+The 92 fixture has 10,266 audit rows: 1,500 on remark tables and 133 that the Portal Admin can see. Before 02d, on kdb: Founder latest 50 6,248 ms, keyset page 7,964 ms, count 5,080 ms.
+
+`EXPLAIN ANALYZE` on kdb, 4,058 rows (1,250 on remark tables):
+
+```
+Founder latest 50, indexes, default cost:        Seq Scan + top-N heapsort   Execution Time: 11588.380 ms
+  same after ANALYZE:                            Seq Scan + top-N heapsort   Execution Time: 13408.919 ms
+  cost 1000:                                     Seq Scan                    Execution Time: 14770.050 ms
+  cost 10000 (02d), latest + keyset page:        Index Scan using audit_log_at_id_idx (rows=50)   Execution Time: 1.221 ms
+Portal Admin, own tables, current policy:        Bitmap Index Scan on audit_log_table_at_id_idx   Execution Time: 240.196 ms
+Portal Admin, own tables, D-1 policy:                                                             Execution Time: 1.874 ms
+Portal Admin, no table filter, D-1 policy:                                                        Execution Time: 2.462 ms
+```
+
+The indexes alone do not help. The planner walks the index only when it knows the per-row check is expensive, so 02d sets the cost to 10000, and 90_perf #40 pins it. A later `create or replace` of these functions without COST would quietly reset the cost to 100; #40 catches that.
+
+**What is left.**
+- `count(*)` still checks every row: 12.4 s for the Founder and 22.0 s for the Admin, on loaded kdb (D-6).
+- The Admin's page stays at about 200 ms until D-1.
+
+**Composition with P1-T04b's 05d.**
+- 02d sorts after 05d and leaves `audit_log_select` alone. It only adds indexes, a COST (including on 05d's `can_read_audit_content` when present) and a new function.
+- I checked by reading: 05c and 05d change nothing that 02d changes. The only overlap is the brands AM column. The 90_perf fixture now sets b5 and b6 to a08, as P1-T04b's seed does, so #14 (am=6) holds on either seed.
+- The run on a merged tree was **not done** (F-3). The scratch tree is ready: `scratchpad/p1t04q/comp`, p1-t04b's 8051701 plus my files. 02d must be renamed to 190000 there first.
+
+## 6. Audit volume (R2-L2, P1-T09 decision 8)
+
+`vol.sql` on kdb, audit rows written per step, before and after 02d:
+
+```
+before: start_thread | thread_messages=1, thread_participants=2, threads=2
+        five replies | thread_messages=5, threads=5
+        mark read    | thread_participants=2
+        mute         | thread_participants=1
+after:  start_thread | thread_messages=1, thread_participants=2, threads=2
+        five replies | thread_messages=5, threads=5
+        mute         | thread_participants=1        (mark read writes nothing)
+```
+
+An update that changes both muted and last_read_at is still recorded, with both columns (90_perf #45).
+
+**Proposal (D-3).** The rest of the volume is the counter update on `threads` (last_message_at, message_count): one row per message, duplicating that message's own insert row.
+- (a) Add both columns to `ignored_columns()`. I recommend this: it is derived data, and the message row already records who wrote what and when.
+- (b) Keep them, and purge audit rows of remark tables older than 180 days through an approved retention job.
+
+I did not apply either; the brief named only last_read_at.
+
+**Composition with P1-T13** (`08_alerts_engine`, 140000, carried by T15, T16 and T17). 02d sorts later, so its `ignored_columns()` wins and keeps T13's `alerts.last_seen_at` row. At merge, T13's pin `alerts/03_audit_ignore.test.sql` (about line 89, `'{alerts.last_seen_at}'`) must expect `'{alerts.last_seen_at,thread_participants.last_read_at}'` (D-2). That file is not on this branch, so I did not edit it.
+
+## 7. perf.sh
+
+```
+$ DOCKER_HOST=tcp://1.2.3.4:2375 bash scripts/perf.sh   -> perf.sh: refusing to run: DOCKER_HOST is set (only the local Docker engine is allowed)   rc=2
+$ DOCKER_CONTEXT=desktop-linux bash scripts/perf.sh     -> perf.sh: refusing to run: DOCKER_CONTEXT is 'desktop-linux', not the default context   rc=2
+```
+
+- The script always uses `docker --context default` (npipe:// here). It refuses when the default context is not a local engine, or when the container lacks the project's Supabase CLI label (unless PERF_DB_CONTAINER is set).
+- It checks that docker is on PATH; without that, a shell missing PATH printed a misleading message.
+- 90_perf_timing's `analyze` now names only brands, tasks and people.
+
+## 8. Tests run (kdb)
+
+- `rls/90_perf.test.sql`, before the cost pin was added: `ok rls/90_perf.test.sql plan=44 ok=44 not_ok=0 errors=0`.
+- The full suite on a fresh `up` of the final tree (02d at 190000):
+
+```
+$ bash kdb.sh up p1t04q <worktree>   ->  kdb kdb-p1t04q ready: 32 migrations
+$ bash kdb.sh all p1t04q <worktree>
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=48 tests=4647 failed_files=1
+(the one failure is the known stand-in gap auth/session_check #10; every other file passes, 90_perf plan 45 included)
+```
+
+- `python spec/spec.py`: `ok: 113 tables, 1561 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2477 schema tests`. No generated file changed (git status below).
+- No `web/` file changed, so web typecheck and lint were not run.
+
+## 9. Decisions needed
+
+- **D-1** (P1-T04b, owner of 05d). In `audit_log_select`, replace `(select public.can_see_audit_row(table_name))` with `table_name in (select private.reach_audit_tables())`, in a migration that sorts after 02d. It gives the same rows (90_perf holds the two equal for every user) and takes the Admin's page from 240 ms to 1.9 ms.
+- **D-2** (P1-T13 merge). `alerts/03_audit_ignore.test.sql` must expect the second row.
+- **D-3.** Thread counter updates in the audit log: exclude them (recommended) or keep them with a 180-day retention.
+- **D-4.** Extend `readers_of` to opportunity and the remaining types (an opportunity with 200 people takes 1.6 s).
+- **D-5.** alerts, attachments and reviews still check `can_see_record` row by row: convert them later, or accept that.
+- **D-6.** The audit page should not show an exact count.
+
+## 10. Follow-ups (not done; the coordinator asked me to wrap up)
+
+- **F-1.** `bash scripts/perf.sh` on a quiet shared stack, which decides the 50 ms badge bound and the 100 ms child bounds (task_events was 144 ms on loaded kdb). The new rules keep the shared lock for gen types and CI e2e only, so the coordinator must say where this run happens.
+- **F-2.** The interleaved A/B of 91's seed-page phase, `scratchpad/p1t04q/ab_mix.sql`. 02d has a fixed per-statement cost for the reach sets, which may matter when there are few keys.
+- **F-3.** The composition run on `scratchpad/p1t04q/comp`: 90_perf, threads/10_security_r2, the audit tests, the shape pins, rls/27 and 28.
+- **F-4.** Mutants M8 (project holders, any role) and M9 (badges ignore visibility) did not run (the cap is 4).
+
+## 11. Containers, shared stack, git
+
+- The scratch container `p1t04q-scratch` was removed. `kdb-p1t04q` was taken down after the `all` run.
+- The shared stack was not used.
+- Nothing was committed, pushed or touched remotely.
+
+```
+$ git status --short
+M scripts/perf.sh
+ M supabase/perf/90_perf_timing.sql
+ M supabase/perf/91_thread_badges.sql
+ M supabase/tests/rls/90_perf.test.sql
+?? orchestration/reports/P1-T04q-build.md
+?? supabase/migrations/20261223190000_02d_rls_perf.sql
+?? supabase/perf/92_readers_audit.sql
+```

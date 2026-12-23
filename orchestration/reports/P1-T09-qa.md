@@ -661,3 +661,54 @@ Also on e48c5a4:
 **H-1 re-check pending 07c:** probe4 and probe5 must be rerun on the head that merges 02c with 07c. Until then, this PASS covers e48c5a4 only.
 
 PASS
+
+## Round 2b re-check
+
+**Code under test: 350500c.** It merges p1-foundation, bringing P1-T04p's `02c_rls_perf` (which re-runs `alter policy audit_log_select`). It also adds `20261223150000_07c_threads_audit_policy.sql`, the updated pin in 10_security_r2 #9, and the N08 test (11_qa_r2 #15).
+
+**07c is last in the chain.** `audit_log_select` is changed only in 03_rls_platform, 07_threads, 02c and 07c, and 07c sorts last.
+
+**The live policy after my reset:**
+
+```
+((my_role() = 'founder' OR (my_role() = 'portal_admin' AND can_see_audit_row(table_name)))
+ AND (COALESCE(table_name, '') <> ALL (ARRAY['threads', 'thread_messages', 'thread_participants', 'message_reactions', 'attachments'])
+      OR can_see_thread_audit_row(table_name, record_id, before, after)))
+```
+
+That is 02c's predicate AND the remark clause.
+
+**Lock period 12:45:00Z to 12:46:30Z** (fresh `supabase db reset` from this worktree):
+- **Reset:** head `350500c`, 30 migrations, the last two being `02c_rls_perf` and `07c_threads_audit_policy`; people 14, tasks 40.
+- **Tests:** `supabase test db` on `threads/10_security_r2` and `threads/11_qa_r2`: `Files=2, Tests=46`, `Result: PASS`.
+- **probe4, unchanged:** the Founder's `audit_log` rows with HR's person remark text: none. HR 0, Portal Admin 0. The Founder's audit rows of the thread tables for that remark: empty.
+- **probe5:**
+
+  | check | result (founder bh dmh oh hos exec ops am tl emp hr talent fin admin) |
+  |---|---|
+  | audit rows with the person remarks' text | `0 0 0 0 0 0 0 0 0 0 0 0 0 0` |
+  | remark-table audit rows pointing at them | `0 0 0 0 0 0 0 0 0 0 0 0 0 0` |
+  | the remarks themselves | HR only |
+  | control: the task remark's text row | the Founder `1` |
+  | the Founder's other tables | 558 of 558 |
+  | the Founder's remark-table rows | 5 of 20 |
+
+  L-1 C1, C2 and C3 are as in round 2: open with "replied"; answered; open then answered. There are 0 ERROR lines.
+
+**N08, rerun.** I mutated `after_message_insert` on the shared database: `(v_raiser is null or new.author_id = v_raiser)` became `(new.author_id = v_raiser)`. Then I ran the tests, restored the function and checked `md5(prosrc)`.
+- It ran in a separate lock period, 13:00:57Z to 13:01:54Z, after a fresh reset at 350500c.
+- pgTAP went inside each file's own rolled-back transaction.
+- Result:
+  - **KILLED**: 11_qa_r2 `ok 14, not ok 1` (`not ok 15 - N08: a remark without a raiser: the first message (the AM's) is its opening ...`);
+  - 10_security_r2 `ok 31`;
+  - `restored True`.
+- Two earlier tries of this step changed nothing:
+  - 12:55Z: pgTAP was missing outside `supabase test db`, so the files errored before any test ran. The function was still restored (`True`).
+  - 13:00Z: a syntax error in my script, so nothing ran.
+- **Score:** with N08 killed, 21 of 21 of round 2's new mutants are now killed.
+
+**CI on 350500c** (run 51334072981): success. `supabase test db` gave `Files=47, Tests=4530`, `Result: PASS`, and e2e `44 passed`.
+
+**Result.** H-1 stays closed with 02c and 07c merged, and L-1 and N08 are confirmed. The badge timing note (R2.6) is unchanged.
+
+PASS

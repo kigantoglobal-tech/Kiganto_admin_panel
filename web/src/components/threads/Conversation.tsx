@@ -510,6 +510,7 @@ export function Conversation({
                       kind ? { messageId: item.message.id, kind } : null,
                     )
                   }
+                  onPromoted={() => void reload()}
                   onOpenRecord={(href) => {
                     setPromoting(null);
                     goTo({ ...chat, meta: { ...chat.meta, goToHref: href } });
@@ -621,6 +622,7 @@ function Bubble({
   promoteKinds: kinds = [],
   promoting = null,
   onPromote,
+  onPromoted,
   onOpenRecord,
 }: {
   item: Extract<ReturnType<typeof buildTimeline>[number], { kind: "message" }>;
@@ -633,6 +635,8 @@ function Bubble({
   promoteKinds?: PromoteKind[];
   promoting?: PromoteKind | null;
   onPromote?: (kind: PromoteKind | null) => void;
+  /** After a record was made: reload, so the system line shows at once. */
+  onPromoted?: () => void;
   onOpenRecord?: (href: string) => void;
 }) {
   const { message, thread, own, startsRun, opening, quote } = item;
@@ -745,32 +749,34 @@ function Bubble({
             {formatTime(message.created_at)}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={onReply}
-          className="text-tertiary hover:text-foreground mt-0.5 rounded px-1 text-[11px] font-medium"
-        >
-          Reply
-          <span className="sr-only">
-            {" "}
-            to {own ? "your" : `${authorName}'s`} message
-          </span>
-        </button>
-        {kinds.length > 0 && onPromote ? (
-          <span className="flex flex-wrap items-center gap-1">
+        {/* One row, so each small control keeps 24 px of space around it (WCAG 2.5.8). */}
+        <span className="flex flex-wrap items-center gap-x-1 gap-y-1.5">
+          <button
+            type="button"
+            onClick={onReply}
+            className="text-tertiary hover:text-foreground mt-0.5 rounded px-1 text-[11px] font-medium"
+          >
+            Reply
+            <span className="sr-only">
+              {" "}
+              to {own ? "your" : `${authorName}'s`} message
+            </span>
+          </button>
+          {kinds.length > 0 && onPromote ? (
             <PromoteButtons
               kinds={kinds}
               authorLabel={own ? "your" : `${authorName}'s`}
               onPick={(kind) => onPromote(kind)}
             />
-          </span>
-        ) : null}
+          ) : null}
+        </span>
         {promoting && onPromote ? (
           <PromotePanel
             messageId={message.id}
             body={message.body}
             kind={promoting}
             onCancel={() => onPromote(null)}
+            onDone={onPromoted}
             onOpen={(href) => onOpenRecord?.(href)}
           />
         ) : null}

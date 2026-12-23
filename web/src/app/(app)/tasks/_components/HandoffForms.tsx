@@ -119,6 +119,8 @@ export function HandoffMoveForm({
     moveHandoff,
     {},
   );
+  const f = state.fields ?? {};
+  const v = state.values ?? {};
   if (status === "declined" || status === "done") {
     return (
       <p className="text-muted-foreground text-sm">
@@ -144,10 +146,27 @@ export function HandoffMoveForm({
           Handed over with notes, links and the next action
         </label>
       ) : (
-        <p className="text-muted-foreground text-sm">
-          The receiving Team Lead accepts it (then makes the task for their
-          person) or declines it. Say why in the remarks when you decline.
-        </p>
+        <>
+          <p className="text-muted-foreground text-sm">
+            The receiving Team Lead accepts it (then makes the task for their
+            person) or declines it with a reason.
+          </p>
+          <Field
+            id="handoff-decline-reason"
+            label="Reason for declining"
+            error={f.decline_reason}
+            hint="Needed only when you decline."
+          >
+            <textarea
+              id="handoff-decline-reason"
+              name="decline_reason"
+              rows={2}
+              maxLength={1000}
+              defaultValue={v.decline_reason ?? ""}
+              className={INPUT}
+            />
+          </Field>
+        </>
       )}
       <FormMessage state={state} />
       <div className="flex flex-wrap gap-2">

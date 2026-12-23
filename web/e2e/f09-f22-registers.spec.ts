@@ -91,7 +91,15 @@ const BH: Person = {
   name: "E2E16 Head Fixture",
   display: "E2E16 Head",
 };
-const EVERYONE = [LEAD, WORKER, AM, BH];
+const STUDIO_LEAD: Person = {
+  person: "e2e16000-0000-4000-8000-000000000005",
+  email: "e2e16.studio@kigantoglobal.test",
+  role: "team_lead",
+  department: "studio",
+  name: "E2E16 Studio Fixture",
+  display: "E2E16 Studio",
+};
+const EVERYONE = [LEAD, WORKER, AM, BH, STUDIO_LEAD];
 
 const TASK_TITLE = "E2E16 design the April carousel";
 const IMPACT = "E2E16 the carousel waits for the client's logo files";
@@ -166,7 +174,11 @@ function unlink(who: Person) {
        and user_id in (select id from auth.users where lower(email) = :'email');
      delete from auth.users where lower(email) = :'email';
      delete from public.people where id = :'person'
-       and not exists (select 1 from public.audit_log where actor_id = :'person');`,
+       and not exists (select 1 from public.audit_log where actor_id = :'person');
+     -- A fixture the audit log keeps must not count as a second Business Head
+     -- (threads.page_owner needs exactly one) or as anyone with access.
+     update public.people set employment_status = 'exited', exit_on = current_date - 1
+     where id = :'person';`,
     { person: who.person, email: who.email },
   );
 }
@@ -175,7 +187,9 @@ function unlink(who: Person) {
 function removeData() {
   localSql(
     `create temp table e2e16_people (id uuid);
-     insert into e2e16_people values (:'a'), (:'b'), (:'c'), (:'d');
+     insert into e2e16_people values (:'a'), (:'b'), (:'c'), (:'d'), (:'e');
+     delete from public.handoffs where requested_by in (select id from e2e16_people)
+        or accepted_by in (select id from e2e16_people);
      create temp table e2e16_tasks as
        select id from public.tasks
        where assigned_by in (select id from e2e16_people) or assignee_id in (select id from e2e16_people);
@@ -197,7 +211,13 @@ function removeData() {
      delete from public.reviews where record_type = 'task' and record_id in (select id from e2e16_tasks);
      delete from public.task_events where task_id in (select id from e2e16_tasks);
      delete from public.tasks where id in (select id from e2e16_tasks);`,
-    { a: LEAD.person, b: WORKER.person, c: AM.person, d: BH.person },
+    {
+      a: LEAD.person,
+      b: WORKER.person,
+      c: AM.person,
+      d: BH.person,
+      e: STUDIO_LEAD.person,
+    },
   );
 }
 
@@ -224,12 +244,24 @@ async function signInAndLink(
   who: Person,
 ) {
   await ensureTestAccount(request, who.email);
+  const linked =
+    localSql(
+      `select (auth_user_id is not null)::text from public.people where id = :'person';`,
+      { person: who.person },
+    ) === "true";
   await page.goto("/login/test?next=%2F");
   await page.getByLabel("Test account email").fill(who.email);
   await page.getByLabel("Password").fill(TEST_PASSWORD);
   await page
     .getByRole("button", { name: "Sign in with a test account" })
     .click();
+  if (linked) {
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname !== "/no-access" && !url.pathname.startsWith("/login"),
+    );
+    return;
+  }
   await expect(page).toHaveURL((url) => url.pathname === "/no-access");
   link(who);
 }
@@ -404,14 +436,17 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
 
     // 4. The Team Lead names the owner and the next step.
     await lead.goto(`/blockers/${blockerId}`);
-    await lead.getByLabel("Owner").selectOption({ label: LEAD.display });
-    await lead
-      .getByLabel("Next action")
+    const manage = lead.getByRole("form", { name: "Manage the blocker" });
+    await manage
+      .getByLabel("Owner", { exact: true })
+      .selectOption({ label: LEAD.display });
+    await manage
+      .getByLabel("Next action", { exact: true })
       .fill(`Chase the logo pack (${newKey})`);
-    await lead
-      .getByLabel("Next review")
+    await manage
+      .getByLabel("Next review", { exact: true })
       .fill(localSql(`select (current_date + 3)::text;`));
-    await lead.getByRole("button", { name: "Save blocker" }).click();
+    await manage.getByRole("button", { name: "Save blocker" }).click();
     await expect(
       lead.getByRole("status").filter({ hasText: "Saved." }),
     ).toBeVisible();
@@ -494,6 +529,88 @@ test.describe("P1-T16 handoffs, blockers and decisions", () => {
     await am.reload();
     await expect(
       am.getByText("Quarterly report from April, monthly one-page note."),
+    ).toBeVisible();
+  });
+
+  test("F9: a handoff is requested, then declined with a reason by the receiving Team Lead", async ({
+    browser,
+    request,
+  }) => {
+    test.setTimeout(240_000);
+    const lead = await newPage(browser);
+    const studio = await newPage(browser);
+    await signInAndLink(lead, request, LEAD);
+    await signInAndLink(studio, request, STUDIO_LEAD);
+
+    // 1. Social media asks Studio (docs/02 F9 step 1).
+    await lead.goto("/handoffs/new");
+    await expect(
+      lead.getByRole("heading", { level: 1, name: "Request handoff" }),
+    ).toBeVisible();
+    await expect(lead.getByLabel("Asking department")).toHaveValue(
+      /[0-9a-f-]{36}/,
+    );
+    await lead
+      .getByLabel("Receiving department")
+      .selectOption({ label: "Studio" });
+    await lead
+      .getByLabel("Agreed date")
+      .fill(localSql(`select (current_date + 4)::text;`));
+    await expectNoAxeViolations(lead, "/handoffs/new");
+    await lead.getByRole("button", { name: "Request handoff" }).click();
+    await expect(lead).toHaveURL(/\/handoffs\/[0-9a-f-]{36}$/);
+    const handoffId = new URL(lead.url()).pathname.split("/").pop()!;
+    await expect(
+      lead.getByRole("heading", { level: 1, name: "Social media to Studio" }),
+    ).toBeVisible();
+    await expectNoAxeViolations(lead, "/handoffs/[id] requested");
+    expect(
+      localSql(
+        `select requested_by || ' ' || status || ' ' || coalesce(decline_reason, 'none') from public.handoffs where id = :'id';`,
+        { id: handoffId },
+      ),
+    ).toBe(`${LEAD.person} requested none`);
+
+    // 2. The receiving Team Lead finds it waiting, and declines with a reason (step 2).
+    await studio.goto("/handoffs?side=incoming");
+    const row = studio.locator(`tr[data-handoff-id="${handoffId}"]`);
+    await expect(row).toBeVisible();
+    await expectNoAxeViolations(studio, "/handoffs");
+    await row.getByRole("link").first().click();
+    await expect(studio).toHaveURL(new RegExp(`/handoffs/${handoffId}$`));
+    const move = studio.getByRole("form", { name: "Move the handoff" });
+    await move.getByRole("button", { name: "Decline", exact: true }).click();
+    await expect(
+      move.getByText("Say why you decline it (docs/02 F9)."),
+    ).toBeVisible();
+    await expect(
+      move.getByLabel("Reason for declining", { exact: true }),
+    ).toHaveAttribute("aria-invalid", "true");
+    expect(
+      localSql(`select status from public.handoffs where id = :'id';`, {
+        id: handoffId,
+      }),
+    ).toBe("requested");
+    await move
+      .getByLabel("Reason for declining", { exact: true })
+      .fill("E2E16 Studio is booked until April");
+    await expectNoAxeViolations(studio, "/handoffs/[id] decline");
+    await move.getByRole("button", { name: "Decline", exact: true }).click();
+    await expect(studio.getByText("This handoff is declined.")).toBeVisible();
+    await expect(
+      studio.getByText("E2E16 Studio is booked until April"),
+    ).toBeVisible();
+    expect(
+      localSql(
+        `select status || ' ' || decline_reason from public.handoffs where id = :'id';`,
+        { id: handoffId },
+      ),
+    ).toBe("declined E2E16 Studio is booked until April");
+
+    // The requester sees the answer and the reason.
+    await lead.reload();
+    await expect(
+      lead.getByText("E2E16 Studio is booked until April"),
     ).toBeVisible();
   });
 });

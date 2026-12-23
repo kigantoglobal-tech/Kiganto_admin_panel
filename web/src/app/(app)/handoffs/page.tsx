@@ -17,6 +17,7 @@ import {
   FilterLink,
 } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import {
+  HANDOFF_LIMIT,
   type HandoffFilters,
   type HandoffSide,
   type HandoffStatusFilter,
@@ -144,12 +145,20 @@ export default async function HandoffsPage({
           Studio for creatives, the request shows here until it is done.
         </EmptyState>
       ) : (
-        <HandoffTable
-          rows={rows}
-          alerts={alerts}
-          today={today}
-          caption="Handoffs"
-        />
+        <>
+          {rows.length >= HANDOFF_LIMIT ? (
+            <p className="text-muted-foreground text-sm" role="status">
+              Showing the first {HANDOFF_LIMIT} handoffs. Narrow the filters to
+              see the rest.
+            </p>
+          ) : null}
+          <HandoffTable
+            rows={rows}
+            alerts={alerts}
+            today={today}
+            caption="Handoffs"
+          />
+        </>
       )}
     </div>
   );

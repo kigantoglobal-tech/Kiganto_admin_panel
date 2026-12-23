@@ -13,6 +13,7 @@ import {
   type SearchParams,
 } from "@/app/(app)/decisions/_lib/registers";
 import {
+  BLOCKER_LIMIT,
   type BlockerFilters,
   type BlockerStateFilter,
   type BlockerStatusFilter,
@@ -151,12 +152,20 @@ export default async function BlockersPage({
           first, with their owner and next step.
         </EmptyState>
       ) : (
-        <BlockerTable
-          rows={rows}
-          alerts={alerts}
-          today={today}
-          caption="Blockers"
-        />
+        <>
+          {rows.length >= BLOCKER_LIMIT ? (
+            <p className="text-muted-foreground text-sm" role="status">
+              Showing the first {BLOCKER_LIMIT} blockers. Narrow the filters to
+              see the rest.
+            </p>
+          ) : null}
+          <BlockerTable
+            rows={rows}
+            alerts={alerts}
+            today={today}
+            caption="Blockers"
+          />
+        </>
       )}
     </div>
   );

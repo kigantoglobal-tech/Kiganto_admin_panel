@@ -82,6 +82,12 @@ export default async function HandoffPage({
         : "Not yet",
     ],
     ["Notes handed over", row.notes_complete ? "Yes" : "Not confirmed"],
+    ...(row.status === "declined"
+      ? ([["Declined because", row.decline_reason ?? "Not given"]] as [
+          string,
+          React.ReactNode,
+        ][])
+      : []),
     [
       "Task",
       row.task ? (

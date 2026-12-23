@@ -126,6 +126,7 @@ export async function loadDecisionRemarkKeys(
     )
     .eq("kind", "system")
     .eq("system_event", "promoted_decision")
+    .order("created_at", { ascending: false })
     .limit(500);
   const ids = new Set(rows.map((r) => r.id));
   for (const line of (data ?? []) as unknown as {

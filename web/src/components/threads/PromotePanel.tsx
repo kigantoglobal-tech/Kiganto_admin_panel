@@ -38,10 +38,23 @@ const DECISION_ROLES: readonly AppRole[] = [
   "team_lead",
 ];
 
+/**
+ * Roles the database always refuses a filed task (P1-T14 F6: the Founder, HR,
+ * Talent and Finance do not file tasks; the Portal Admin has no business
+ * records, docs/04 §1). QA D3: they are not offered "Make a task".
+ */
+const NO_TASK_ROLES: readonly AppRole[] = [
+  "founder",
+  "hr",
+  "talent",
+  "finance",
+  "portal_admin",
+];
+
 /** Which promotions the chat offers on a message. UI only: the database decides (G-04). */
 export function promoteKinds(role: AppRole, threadType: string): PromoteKind[] {
   const kinds: PromoteKind[] = [];
-  if (role !== "portal_admin") kinds.push("task");
+  if (!NO_TASK_ROLES.includes(role)) kinds.push("task");
   if (threadType === "decision" && DECISION_ROLES.includes(role)) {
     kinds.push("decision");
   }
@@ -50,7 +63,8 @@ export function promoteKinds(role: AppRole, threadType: string): PromoteKind[] {
 
 /** The message's first line, as the database would take it (at most 120 characters). */
 export function defaultTitle(body: string): string {
-  return (body.split("\n")[0] ?? "").trim().slice(0, 120);
+  const first = body.replace(/\r/g, "").split("\n")[0] ?? "";
+  return first.replace(/^[ \t]+|[ \t]+$/g, "").slice(0, 120);
 }
 
 /** Plain words for a refusal; only our own fixed messages are turned into text (G-06). */
@@ -134,7 +148,7 @@ export function PromoteButtons({
           key={kind}
           type="button"
           onClick={() => onPick(kind)}
-          className="text-tertiary hover:text-foreground mt-0.5 inline-flex items-center gap-1 rounded px-1 text-[11px] font-medium"
+          className="text-tertiary hover:text-foreground inline-flex min-h-6 items-center gap-1 rounded px-1 text-[11px] font-medium"
         >
           {kind === "task" ? (
             <SquareCheckBig aria-hidden="true" className="size-3" />
@@ -155,12 +169,15 @@ export function PromotePanel({
   body,
   kind,
   onCancel,
+  onDone,
   onOpen,
 }: {
   messageId: string;
   body: string;
   kind: PromoteKind;
   onCancel: () => void;
+  /** Called once a record was made or found (the chat reloads). */
+  onDone?: () => void;
   /** Go to the new record (closes the window into the dock). */
   onOpen: (href: string) => void;
 }) {
@@ -218,6 +235,7 @@ export function PromotePanel({
               requiredBy: requiredBy || null,
             }),
           );
+          onDone?.();
         } catch (e) {
           setError(
             e instanceof Error

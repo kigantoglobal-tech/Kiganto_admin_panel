@@ -40,11 +40,21 @@ const requestHandoffSchema = z
     message: "A handoff goes to another department.",
   });
 
-const moveHandoffSchema = z.object({
-  id: z.string().regex(UUID),
-  to: z.enum(["accepted", "declined", "done"]),
-  notes_complete: z.enum(["on", ""]).optional(),
-});
+const moveHandoffSchema = z
+  .object({
+    id: z.string().regex(UUID),
+    to: z.enum(["accepted", "declined", "done"]),
+    notes_complete: z.enum(["on", ""]).optional(),
+    decline_reason: z
+      .string()
+      .max(1000, "At most 1,000 characters.")
+      .optional()
+      .transform((value) => value?.trim() || null),
+  })
+  .refine((v) => v.to !== "declined" || v.decline_reason !== null, {
+    path: ["decline_reason"],
+    message: "Say why you decline it (docs/02 F9).",
+  });
 
 function valuesOf(formData: FormData): Record<string, string> {
   const values: Record<string, string> = {};
@@ -87,11 +97,24 @@ export async function moveHandoff(
   await requireMe();
   const values = valuesOf(formData);
   const parsed = moveHandoffSchema.safeParse(values);
-  if (!parsed.success) return { error: "Check the form.", values };
-  const { id, to, notes_complete } = parsed.data;
+  if (!parsed.success) {
+    const fields: Record<string, string> = {};
+    for (const issue of parsed.error.issues)
+      fields[String(issue.path[0] ?? "form")] ??= issue.message;
+    return fields.decline_reason
+      ? { fields, values }
+      : { error: "Check the form.", values };
+  }
+  const { id, to, notes_complete, decline_reason } = parsed.data;
   const supabase = await createClient();
-  const patch: { status: typeof to; notes_complete?: boolean } = { status: to };
+  const patch: {
+    status: typeof to;
+    notes_complete?: boolean;
+    decline_reason?: string;
+  } = { status: to };
   if (to === "done") patch.notes_complete = notes_complete === "on";
+  if (to === "declined" && decline_reason)
+    patch.decline_reason = decline_reason;
   const { data, error } = await supabase
     .from("handoffs")
     .update(patch)

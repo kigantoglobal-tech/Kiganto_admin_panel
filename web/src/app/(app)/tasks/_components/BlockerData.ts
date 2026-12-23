@@ -85,6 +85,18 @@ export async function loadBlockers(
       `raised_by.eq.${id},owner_id.eq.${id},needed_from_id.eq.${id}`,
     );
   }
+  // The state filter runs in the query, before the cap (QA D7); the exact
+  // test below is the same as the page's state words.
+  if (filters.state === "incomplete") {
+    query = query
+      .eq("status", "open")
+      .or(
+        "owner_id.is.null,review_on.is.null,next_action.is.null,next_action.match.^ *$",
+      );
+  }
+  if (filters.state === "overdue") {
+    query = query.eq("status", "open").lt("required_by", today);
+  }
   const { data, error } = await query
     .order("created_at", { ascending: true })
     .limit(BLOCKER_LIMIT);
@@ -145,7 +157,8 @@ export function blockerState(
   const missing: BlockerState["missing"] = [];
   if (open) {
     if (!row.owner) missing.push("owner");
-    if (!row.next_action?.trim()) missing.push("next action");
+    // The alert rule's test: btrim (spaces only) of next_action is empty (QA D6).
+    if (!row.next_action?.replace(/^ +| +$/g, "")) missing.push("next action");
     if (!row.review_on) missing.push("review date");
   }
   const created = istDateKey(row.created_at);

@@ -662,6 +662,7 @@ status: enum:handoff_status def:'requested' @tl -- requested, accepted, declined
 accepted_by: uuid fk:people @tl -- Receiving Team Lead
 accepted_at: timestamptz @sys -- When accepted
 notes_complete: boolean def:false @emp -- Handed over with notes, links and next action
+decline_reason: text @tl -- Why the receiving side declined; required when declined (docs/02 F9)
 """, when="When work crosses departments", rls="Both departments, their managers, Operations Head, Founder, Business Head.")
 
 T("reviews", "Work", "Every review decision on a task, content item, studio item, milestone or creator post. Feeds first-pass quality.", """

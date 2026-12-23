@@ -298,7 +298,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`task_events`](05-data-model.generated.md#task-events) | Automatic | note |
 | [`task_templates`](05-data-model.generated.md#task-templates) | When a routine changes | **name** *(template)*, department_id *(template)*, service_id *(template)*, **items** *(template)*, recurrence *(template)*, active |
 | [`blockers`](05-data-model.generated.md#blockers) | When work stops | task_id, project_id, brand_id, owner_id, impact, required_by, next_action, review_on, severity, status |
-| [`handoffs`](05-data-model.generated.md#handoffs) | When work crosses departments | **from_department_id**, **to_department_id**, brand_id, **due_on**, status, accepted_by |
+| [`handoffs`](05-data-model.generated.md#handoffs) | When work crosses departments | **from_department_id**, **to_department_id**, brand_id, **due_on**, status, accepted_by, decline_reason |
 | [`reviews`](05-data-model.generated.md#reviews) | Every review | **reviewer_id**, **decision**, score, note |
 | [`department_summaries`](05-data-model.generated.md#department-summaries) | Weekly | **department_id**, **week_start**, milestones, deliverables, client_issues, blockers, next_priorities, decisions_needed |
 | [`meetings`](05-data-model.generated.md#meetings) | When booked | **kind**, **title**, **starts_at**, **ends_at**, brand_id, project_id, location, agenda, outcome, status |

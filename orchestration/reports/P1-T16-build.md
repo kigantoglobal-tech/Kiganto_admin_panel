@@ -315,3 +315,138 @@ M  web/src/lib/nav.ts
 ```
 The lines marked `A ` / `M ` are the staged p1-foundation merge. My files are the `??` lines,
 plus `AM` Conversation.tsx and model.ts, and `M` database.ts.
+
+## Round 2
+
+Covers QA D1a-D1d (the CI e2e failures of run 51400805396, folded in from round 1b), D2-D7 and
+security M-1. L-1 to L-3: no change, as asked. Nothing committed.
+
+### Changes
+
+- **D1a** (`getByLabel("Owner")` matched twice): the step-4 blocker edit is scoped to
+  `getByRole("form", { name: "Manage the blocker" })` and uses `exact: true`.
+- **D1b** (the "made task KG-x" line waited for Realtime): `PromotePanel` takes `onDone`, and
+  `Conversation` passes `onPromoted={() => void reload()}`, so the chat reloads after a promotion.
+- **D1c** (the second Business Head broke N20/N21): `unlink()` in cleanup now also sets the fixture
+  `employment_status = 'exited', exit_on = current_date - 1`, so `page_owner('brands')` sees one BH.
+  `addFixture` re-activates it on the next run (`on conflict ... set employment_status = 'active'`).
+- **D1d** (WCAG 2.5.8 on Reply): "Make a task" is `min-h-6`, and it sits with Reply in a
+  `flex-wrap gap-x-1 gap-y-1.5` span, so each target is 24 px tall or has its 24 px circle clear.
+- **D2**: a new e2e test, "F9: a handoff is requested, then declined with a reason by the receiving
+  Team Lead":
+  - The social media TL requests a handoff to Studio at /handoffs/new.
+  - A new fixture Studio TL (`e2e16000-…-000000000005`) finds it under "Coming to my department".
+  - Declining without a reason shows the field error, sets `aria-invalid`, and the row stays
+    `requested` in the database.
+  - The TL then declines with a reason. The database row and both sides' detail pages show it.
+  - axe runs on /handoffs/new, /handoffs, and /handoffs/[id] (requested, and with the decline form
+    filled).
+  - Cleanup deletes the fixtures' handoffs. `signInAndLink` now handles a fixture that an earlier
+    test already linked.
+- **D3**: `promoteKinds` offers no task to `founder`, `hr`, `talent`, `finance` (or `portal_admin`).
+  This is the same set the database refuses (P1-T14 F6, docs/04 §1). The Founder still sees
+  "Record a decision" on decision remarks.
+- **D4** (docs/02 F9 step 2: the receiving TL "declines with a reason"):
+  - `spec.py` gets `handoffs.decline_reason text @tl`. `python spec/spec.py`: "ok: 113 tables,
+    1562 columns … 2478 schema tests".
+  - Migration Section D adds the column and the CHECK `handoffs_decline_reason_given`. A declined
+    handoff needs a reason that is not blank after trimming spaces, tabs, CR and LF.
+  - The invoker trigger `work_handoffs_decline` (signed-in callers only) sets the timing. A reason
+    can be written only together with the move requested→declined. It is frozen after that, and an
+    insert cannot carry one.
+  - Web: the move form has a "Reason for declining" textarea. `moveHandoff` requires the reason
+    when `to=declined` (field error) and sends it. The detail page shows "Declined because".
+    `HandoffData` selects the column. `explainDbError` maps the check and the trigger to plain words.
+- **D5**: `Field` (BlockerForms.tsx, also used by the handoff and decision forms) gives its hint
+  `id="<id>-hint"`. It sets `aria-describedby` (hint, then error) and `aria-invalid` on its control.
+  The hand-wired attributes in BlockerForms and DecisionForms are removed. New test:
+  `BlockerForms.test.tsx`.
+- **D6**: SQL titles use `btrim(…, E' \t\r\n')`. The fallback first line drops `\r` before the
+  split. `defaultTitle` does the same. `blockerState` checks a missing next action with
+  spaces-only trimming, which matches `alerts.rule_blocker_unowned`'s `btrim`.
+- **D7**: `loadBlockers` applies the incomplete and overdue state filters in the query, before
+  `.limit(200)`. The blockers, handoffs and decisions pages show "Showing the first 200 …. Narrow
+  the filters to see the rest." when the cap is hit. `loadDecisionRemarkKeys` is ordered newest
+  first before its cap.
+- **Security M-1**:
+  - What it does: the leak check now evaluates everyone with access, signed in or not.
+  - How: inside a block that always rolls back, each person with access and no login gets a
+    stand-in `people.auth_user_id` (random, no auth user). Both reader lists are taken there, and
+    the rollback removes the stand-ins.
+  - The decision branch no longer filters on `auth_user_id`.
+  - The function still calls only `threads.record_readers`, so threads/01_shape and 08_claims
+    still hold.
+
+### Files outside the Writes column
+
+- `spec/spec.py` and its generated files: docs/05, docs/06, spec/schema.json, spec/schema.sql,
+  `supabase/tests/schema/00_spec_columns.test.sql`.
+- `supabase/tests/rls/25_workflow_integrity.test.sql`: a pinned behaviour. The "tl2 may decline HB"
+  control now sends a `decline_reason`.
+- `web/src/components/threads/{Conversation,PromotePanel}.tsx` and `PromotePanel.test.tsx`
+  (P1-T10's files).
+- `web/src/types/database.ts`: `decline_reason` added by hand to the handoffs Row, Insert and
+  Update. See the note on the lock below.
+- `decisions/_lib/registers.ts` (error words) and the e2e spec.
+
+### Tests and gates
+
+- pgTAP `triggers/handoffs_blockers_decisions.test.sql`, plan 42 → 53. New tests:
+  - M-1: refused (42501) when every reader without access to the remark has never signed in. The
+    stand-ins are undone, and nothing is filed.
+  - The CRLF title.
+  - D4: no reason gives 23514, a blank reason gives 23514, a reason is ok, a later rewrite gives
+    42501, an insert with a reason gives 42501.
+- Mutants (2 of the 4 allowed), run on kdb-t16:
+  - Remove the stand-in UPDATE: 3 failures. The M-1 refusal, "nothing was filed", and the next
+    test, which sees the leaked task.
+  - Drop the CHECK: 3 failures (tests 49-51).
+  - Both are killed. The first M-1 test version passed against the mutant because seeded readers
+    with logins already caused the refusal. I narrowed it to never-signed-in readers only, and it
+    then failed against the mutant as intended.
+- `kdb.sh all` on a fresh `up` (36 migrations): `kdb summary: files=59 tests=5034 failed_files=1`.
+  Only the known gap `auth/session_check` #10 fails. `kdb.sh down t16`: "removed kdb-t16".
+- Web, on the final tree:
+  - `pnpm typecheck`: ok. `pnpm lint`: ok. `pnpm format:check`: "All matched files use Prettier
+    code style!"
+  - `pnpm test`: 54 files, 804 passed.
+  - `pnpm build`: exit 0. `.next` removed.
+- **Not done: the lock period.** Frontend P1-T11 held the shared lock from 18:03Z through the whole
+  window (still held at 19:3xZ). My waiting job never got it, and I stopped it. So:
+  - `supabase gen types` was not run. `database.ts` has the three hand-added `decline_reason`
+    fields, which is what gen types would add for one nullable text column.
+  - The failing specs (f09-f22, n-threads) were not run locally. CI is the first browser run of
+    D1a-D1d and D2.
+
+### git status --short
+```
+ M docs/05-data-model.generated.md
+ M docs/06-role-data-sheets-and-kpis.generated.md
+ M orchestration/reports/P1-T16-build.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/migrations/20261223176000_08_handoffs_blockers_decisions.sql
+ M supabase/tests/rls/25_workflow_integrity.test.sql
+ M supabase/tests/schema/00_spec_columns.test.sql
+ M supabase/tests/triggers/handoffs_blockers_decisions.test.sql
+ M web/e2e/f09-f22-registers.spec.ts
+ M web/src/app/(app)/blockers/page.tsx
+ M web/src/app/(app)/decisions/_components/DecisionForms.tsx
+ M web/src/app/(app)/decisions/_lib/data.ts
+ M web/src/app/(app)/decisions/_lib/registers.test.ts
+ M web/src/app/(app)/decisions/_lib/registers.ts
+ M web/src/app/(app)/decisions/page.tsx
+ M web/src/app/(app)/handoffs/[id]/page.tsx
+ M web/src/app/(app)/handoffs/actions.ts
+ M web/src/app/(app)/handoffs/page.tsx
+ M web/src/app/(app)/tasks/_components/BlockerData.ts
+ M web/src/app/(app)/tasks/_components/BlockerForms.tsx
+ M web/src/app/(app)/tasks/_components/HandoffData.ts
+ M web/src/app/(app)/tasks/_components/HandoffForms.tsx
+ M web/src/components/threads/Conversation.tsx
+ M web/src/components/threads/PromotePanel.test.tsx
+ M web/src/components/threads/PromotePanel.tsx
+ M web/src/types/database.ts
+?? web/src/app/(app)/tasks/_components/BlockerForms.test.tsx
+```

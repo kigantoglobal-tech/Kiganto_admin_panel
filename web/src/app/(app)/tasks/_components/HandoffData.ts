@@ -26,6 +26,7 @@ export interface HandoffRow {
   due_on: string;
   accepted_at: string | null;
   notes_complete: boolean | null;
+  decline_reason: string | null;
   created_at: string;
   from_department: DepartmentRef | null;
   to_department: DepartmentRef | null;
@@ -36,7 +37,7 @@ export interface HandoffRow {
 }
 
 const COLUMNS =
-  "id, status, due_on, accepted_at, notes_complete, created_at, " +
+  "id, status, due_on, accepted_at, notes_complete, decline_reason, created_at, " +
   `from_department:departments!handoffs_from_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
   `to_department:departments!handoffs_to_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
   "brand:brands(id, slug, name), task:tasks(id, key, title), " +

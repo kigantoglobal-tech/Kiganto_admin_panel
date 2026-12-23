@@ -175,6 +175,11 @@ export function remarkKey(input: {
  * messages are matched; anything else gets a general sentence (G-06).
  */
 const KNOWN: readonly [RegExp, string][] = [
+  [/handoffs_decline_reason_given/, "Say why you decline the handoff."],
+  [
+    /a reason is given only when the receiving side declines/,
+    "A reason is given only when the receiving side declines.",
+  ],
   [
     /status moves only from requested/,
     "A handoff moves from requested to accepted or declined, then to done.",

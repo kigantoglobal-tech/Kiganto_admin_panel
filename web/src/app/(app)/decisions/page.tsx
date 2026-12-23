@@ -9,6 +9,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { DecisionTable } from "./_components/DecisionTable";
 import {
+  DECISION_LIMIT,
   type DecisionFilters,
   type DecisionStatusFilter,
   decisionsAccess,
@@ -144,13 +145,21 @@ export default async function DecisionsPage({
             : "Decisions you raise show here until the Founder or the Business Head decides them."}
         </EmptyState>
       ) : (
-        <DecisionTable
-          rows={rows}
-          remarks={remarks}
-          alerts={alerts}
-          today={today}
-          caption="Decisions"
-        />
+        <>
+          {rows.length >= DECISION_LIMIT ? (
+            <p className="text-muted-foreground text-sm" role="status">
+              Showing the first {DECISION_LIMIT} decisions. Narrow the filters
+              to see the rest.
+            </p>
+          ) : null}
+          <DecisionTable
+            rows={rows}
+            remarks={remarks}
+            alerts={alerts}
+            today={today}
+            caption="Decisions"
+          />
+        </>
       )}
     </div>
   );

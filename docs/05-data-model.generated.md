@@ -932,6 +932,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `accepted_by` | uuid | → `people` | Team Lead (department head) | Receiving Team Lead |
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
 | `notes_complete` | boolean | default `false` | Employee | Handed over with notes, links and next action |
+| `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
 
 ### reviews
 

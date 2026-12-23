@@ -4,7 +4,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { requireMe } from "@/lib/auth/require-me";
 import { HandoffRequestForm } from "@/app/(app)/tasks/_components/HandoffForms";
-import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
+import { handoffsAccess } from "@/app/(app)/tasks/_lib/access";
 import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 
 export const metadata: Metadata = { title: "Request handoff · Kiganto OS" };
@@ -12,7 +12,7 @@ export const metadata: Metadata = { title: "Request handoff · Kiganto OS" };
 /** /handoffs/new: one department asks another (docs/02 F9 step 1). */
 export default async function NewHandoffPage() {
   const me = await requireMe();
-  if (tasksAccess(me.role) === "none") {
+  if (!handoffsAccess(me.role)) {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Request handoff</h1>

@@ -10,7 +10,7 @@ import {
 } from "@/app/(app)/decisions/_lib/registers";
 import { loadBlockableTasks } from "@/app/(app)/tasks/_components/BlockerData";
 import { BlockerRaiseForm } from "@/app/(app)/tasks/_components/BlockerForms";
-import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
+import { handoffsAccess } from "@/app/(app)/tasks/_lib/access";
 import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 
 export const metadata: Metadata = { title: "Raise blocker · Kiganto OS" };
@@ -22,7 +22,7 @@ export default async function NewBlockerPage({
   searchParams: SearchParams;
 }) {
   const me = await requireMe();
-  if (tasksAccess(me.role) === "none") {
+  if (!handoffsAccess(me.role)) {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Raise blocker</h1>

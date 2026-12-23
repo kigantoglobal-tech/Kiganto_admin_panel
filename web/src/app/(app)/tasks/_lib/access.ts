@@ -85,3 +85,19 @@ export function brandText(brandId: string | null, name: string | null): string {
   if (name) return name;
   return brandId ? "Brand hidden" : "Internal";
 }
+
+/**
+ * Who opens /handoffs and /blockers (P1-T16; docs/04 §3 gives "—" to these
+ * roles): everyone but the Portal Admin, HR, Talent and Finance, who see the
+ * no-access panel. UI only: RLS and the handoff and blocker triggers decide.
+ */
+const NO_HANDOFFS: readonly AppRole[] = [
+  "portal_admin",
+  "hr",
+  "talent",
+  "finance",
+];
+
+export function handoffsAccess(role: AppRole): boolean {
+  return !NO_HANDOFFS.includes(role);
+}

@@ -24,7 +24,7 @@ import {
   loadHandoffs,
 } from "@/app/(app)/tasks/_components/HandoffData";
 import { HandoffTable } from "@/app/(app)/tasks/_components/HandoffList";
-import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
+import { handoffsAccess } from "@/app/(app)/tasks/_lib/access";
 
 export const metadata: Metadata = { title: "Handoffs · Kiganto OS" };
 
@@ -61,7 +61,7 @@ export default async function HandoffsPage({
   searchParams: SearchParams;
 }) {
   const me = await requireMe();
-  if (tasksAccess(me.role) === "none") {
+  if (!handoffsAccess(me.role)) {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Handoffs</h1>

@@ -24,7 +24,7 @@ import {
   FilterLink,
 } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { BlockerTable } from "@/app/(app)/tasks/_components/BlockerList";
-import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
+import { handoffsAccess } from "@/app/(app)/tasks/_lib/access";
 
 export const metadata: Metadata = { title: "Blockers · Kiganto OS" };
 
@@ -61,7 +61,7 @@ export default async function BlockersPage({
   searchParams: SearchParams;
 }) {
   const me = await requireMe();
-  if (tasksAccess(me.role) === "none") {
+  if (!handoffsAccess(me.role)) {
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Blockers</h1>

@@ -39,6 +39,10 @@ export function Brand({ className }: { className?: string }) {
   );
 }
 
+// TODO(P1-T11): the Inbox unread dot (docs/09 §2 "Inbox •3"), owned by P1-T19 since P1-T11.
+// This branch has no RPC or view for the person's unread notification count (P1-T11's
+// NotificationsProvider and its person:<uuid> channel are not merged here), so the dot is left
+// out rather than guessed. When P1-T11 lands, show its unread count on the "inbox" link here.
 function SidebarLink({
   link,
   current,

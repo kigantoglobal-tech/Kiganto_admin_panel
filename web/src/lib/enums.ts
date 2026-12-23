@@ -185,6 +185,7 @@ export const STATUS_TONES: ToneMap = {
     declined: "neutral",
     expired: "neutral",
     revoked: "neutral",
+    withdrawn: "neutral",
   },
   alert_state: {
     open: "critical",

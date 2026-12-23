@@ -40,7 +40,9 @@ const ROUTES = new Set([
   "/hiring",
   "/decisions",
   "/handover",
+  "/access-requests",
   "/settings",
+  "/settings/delegation",
   "/admin/settings",
   "/admin/alert-rules",
   "/admin/role-profiles",
@@ -297,6 +299,12 @@ describe("navForRole", () => {
       "/admin/imports",
       "/admin/audit",
     ]);
+  });
+
+  it("gives Access requests and Delegation to everyone but the Portal Admin (P1-T17)", () => {
+    const notAdmin = APP_ROLES.filter((role) => role !== "portal_admin");
+    expect(whoSees("/access-requests")).toEqual(notAdmin);
+    expect(whoSees("/settings/delegation")).toEqual(notAdmin);
   });
 
   it("shows the Founder every module", () => {

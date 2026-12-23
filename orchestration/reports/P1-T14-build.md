@@ -672,3 +672,102 @@ After restore: `ok triggers/work_tasks.test.sql plan=134 ok=134 not_ok=0 errors=
   spec/schema.sql, spec/spec.py, the 06 work triggers migration, rls/15, rls/25, triggers/qa_p1t14_probes,
   triggers/work_tasks, templates/import/README.md, web/e2e/qa-p1t14-pages.spec.ts and 10 files under
   web/src/app/(app)/tasks and projects).
+
+## Round 2c
+
+Re-check 2 (`orchestration/reports/P1-T14-recheck2.md`, on 53f6e5f): QA FAIL on D13, security PASS. Worked on the
+head after 53f6e5f (2f531b0, with the reviewer's qa_p1t14_probes #77 and the tighter rls/25 #3). The unmerged
+migration `20261223170000_06_triggers_work.sql` is edited in place, as before.
+
+### Decisions applied
+
+| Item | Decision | Change |
+|---|---|---|
+| D13 | The Founder is strictly read-only on tasks (docs/04 §3 "R") | F8 refuses every signed-in update by the Founder, 42501 `tasks: the Founder reads tasks only (docs/04 §3)`, with no assignee, assigner or reviewer exemption. The Founder already filed nothing (F6). |
+| D13 | Nobody assigns a task to the Founder | On a signed-in insert, and on a signed-in update that changes `assignee_id`, an assignee whose role is founder gets 22023 `tasks: the Founder reads tasks only, so no task is assigned to the Founder (docs/04 §3)`. `tasks.create_recurring` now skips a template whose department lead is the Founder (the seed's `management` department), counted with the skipped templates, so trusted code does not file one either. |
+| D13 | Seed | KG-1039 is assigned to the Business Head (was the Founder). KG-1038 keeps the Founder as `assigned_by` and reviewer; F8 refuses the Founder there. The seed's task comments say why. |
+| D15 | Notes follow changes | `task_events_insert` (hand-written `note` and `comment_link` rows only) also requires that the caller is not the Founder, and that a caller in the seven F8 roles is the task's assignee. Status events (written by `work_tasks_log` as the owner) and thread remarks (P1-T10) are untouched. |
+| D14 | A reader's empty hint | `/tasks` shows the Founder (`read`) "No tasks here." on every empty view; `own` keeps "Tasks assigned to you show here, nearest due first."; `work` keeps each view's hint. |
+| P1-T16 | `handoffsAccess()` in `tasks/_lib/access.ts` | access.ts is not touched this round. |
+
+Not changed and worth knowing: KG-1038's reviewer is still the Founder, who can no longer decide a review, so if
+it is ever submitted someone else with review rights has to decide it. It is a draft in the seed, so nothing is
+stuck today; whether a Founder may be named reviewer at all is open for the coordinator.
+`can_edit_task` gives update rights to an assignee or a reviewer (and the managers), not to `assigned_by` alone,
+so on KG-1039 the Founder's update is 0 rows (RLS) and on KG-1038 it is 42501 (F8).
+
+### Tests changed
+
+- `triggers/work_tasks.test.sql`: plan 134 to 144, a round 2c block. No seed task is assigned to the Founder and
+  KG-1039 is the BH's; the Founder edits neither KG-1038 (42501) nor KG-1039 (0 rows); on a task assigned to it
+  the Founder neither moves, edits nor notes it (`42501 42501 42501`); on a task it filed and reviews it neither
+  cancels nor reschedules it; the BH files no task for the Founder (22023, and the message) and does not
+  reassign one to it (control: to the TL, 1); the job skips a Founder-led template; HR adds no note to the
+  task it filed for Talent, while Talent and the BH do (`42501 1 1`).
+- `tasks/page.test.tsx`: the Founder's empty Mine, Team and Review views show "No tasks here." and no
+  "Use New task" or "assigned to you" text.
+- No other pgTAP file assigned a task to the Founder or relied on KG-1039's assignee (grep and the full run
+  below). e2e: none of the specs signs in as the Founder or reads KG-1038/KG-1039, so no spec changed.
+- Mutants: none run this round (not asked; each new rule has a direct assertion above).
+
+### Gates (real output)
+
+- Spec: no spec change this round. `python spec/spec.py`: `ok: 113 tables, 1577 columns, 74 enums, 117 KPIs,
+  45 alert rules, 29 notification kinds, 41 import templates, 2497 schema tests`, and no generated file in the diff.
+- Targeted run on a fresh up (before the full run): `ok triggers/qa_p1t14_probes.test.sql plan=77`,
+  `ok rls/15_work.test.sql plan=78`, `ok rls/25_workflow_integrity.test.sql plan=159`,
+  `ok rls/27_column_guards.test.sql plan=103`, `ok rls/24_security_r2.test.sql plan=115`,
+  `ok rls/03_policy_shape_t04.test.sql plan=42`. work_tasks first gave `not ok 136` and `not ok 138`
+  (`have: 42501 0`): the Founder's update on a task it only filed is 0 rows under RLS, so the fixture now makes
+  the Founder t(50)'s reviewer and #136 expects `42501 0`; then `ok triggers/work_tasks.test.sql plan=144 ok=144`.
+- kdb, fresh `down` then `up`: `kdb kdb-p1t14 ready: 42 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t14`.
+- kdb all (timeout 2700 s):
+  ```
+  FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+  not ok 10 - sign-out: the session's refresh tokens went with it
+  kdb summary: files=76 tests=6119 failed_files=1
+  ```
+  6119 = re-check 2's 6108 + qa #77 + the 10 new work_tasks assertions. session_check #10 is the known kdb gap.
+- Web: `typecheck exit=0`, `lint exit=0`, `All matched files use Prettier code style!` (`format exit=0`),
+  `Test Files  51 passed (51)` / `Tests  798 passed (798)` (`test exit=0`), `✓ Compiled successfully in 33.4s`
+  (`build exit=0`). `web/.next` removed.
+- Types: no public table, column or function signature changed (a policy, trigger logic and the job), so
+  `database.ts` is unchanged and the lock was not taken.
+- e2e: not run (speed rules); no spec changed.
+- Not committed. `git status --short`: the migration, `supabase/seed.sql`, `triggers/work_tasks.test.sql`,
+  `tasks/page.tsx`, `tasks/page.test.tsx` and this report.
+
+### Round 2c follow-up: the Founder is never a task's reviewer (coordinator)
+
+- `06_triggers_work` F8 block: naming the Founder as reviewer is refused with 22023 `tasks: the Founder reads
+  tasks only, so no task is reviewed by the Founder (docs/04 §3)`, on a signed-in insert and on a signed-in
+  change of `reviewer_id` (header updated). `tasks.create_recurring` sets no reviewer, so it needs no rule;
+  its Founder-lead skip (above) stays.
+- Seed: KG-1038's reviewer is now the Business Head; `assigned_by` stays the Founder. KG-1038's assignee is
+  also the BH, so F4 will keep the BH from deciding its review once the BH works it, and another reviewer
+  would have to be named. It is a draft, so nothing is stuck today; flagged for the coordinator.
+- Web: `tasks/_lib/errors.ts` words the three Founder refusals ("The Founder reads tasks only, so a task cannot
+  be assigned to the Founder.", "... so the Founder cannot be a task's reviewer.", "The Founder reads tasks
+  only."); `tasks-lib.test.ts` pins them. The pickers still list the Founder (the same list feeds "who can
+  unblock it"); the database refuses and the form shows the sentence.
+- Tests:
+  - `triggers/work_tasks.test.sql` plan 144 to 147: the seed check now also covers reviewers and KG-1038
+    (`0 true true`); the Founder's edit of KG-1038 is now `0` rows (it is no longer its reviewer), so the
+    assertion reads `0 0`; new: the BH files no task with the Founder as reviewer (22023), the message on a
+    reviewer change, and the change to the Founder `22023` with the control (the BH names itself, `1`).
+  - `rls/25_workflow_integrity.test.sql` (P1-T04b's) #14, #17, #18: the Founder's column of the reviewer
+    matrices is now `22023` (the trigger refuses before RLS's 42501), with a comment.
+- Gates:
+  - Affected files on a fresh up: `ok triggers/work_tasks.test.sql plan=147 ok=147`, `ok
+    triggers/qa_p1t14_probes.test.sql plan=77`, `ok rls/15_work.test.sql plan=78`, `ok rls/27_column_guards.test.sql
+    plan=103`; rls/25 first gave `not ok 14, 17, 18` (`have: founder 22023`, `want: founder 42501`), then after
+    the pin change `ok rls/25_workflow_integrity.test.sql plan=159 ok=159`.
+  - kdb all on a fresh `down` + `up` (`kdb kdb-p1t14 ready: 42 migrations ...`):
+    ```
+    FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+    not ok 10 - sign-out: the session's refresh tokens went with it
+    kdb summary: files=76 tests=6122 failed_files=1
+    ```
+  - Web: `typecheck exit=0`, `lint exit=0`, `All matched files use Prettier code style!`, `Test Files  51 passed
+    (51)` / `Tests  799 passed (799)`, `✓ Compiled successfully in 20.3s` (`build exit=0`); `web/.next` removed.
+  - `python spec/spec.py`: ok, no diff. Types unchanged (no lock). e2e not run, no spec changed. Not committed.

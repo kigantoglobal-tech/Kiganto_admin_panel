@@ -73,7 +73,7 @@ create type public.message_kind as enum ('message', 'system');
 create type public.participant_role as enum ('raiser', 'assignee', 'mentioned', 'watcher');
 create type public.notif_priority as enum ('low', 'normal', 'high', 'critical');
 create type public.alert_state as enum ('open', 'acknowledged', 'snoozed', 'resolved', 'auto_resolved');
-create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked');
+create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked', 'withdrawn');
 create type public.scope_type as enum ('unit', 'department', 'brand', 'project');
 create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend', 'web_push');
 create type public.run_status as enum ('running', 'ok', 'partial', 'failed');
@@ -254,6 +254,7 @@ create table public.access_grants (
   reason text,
   expires_at timestamptz,
   granted_by uuid,
+  request_id uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -268,6 +269,7 @@ comment on column public.access_grants.scope_id is 'Id of the unit, department, 
 comment on column public.access_grants.reason is 'Why [filled by: admin, tl]';
 comment on column public.access_grants.expires_at is 'Optional end [filled by: admin, tl]';
 comment on column public.access_grants.granted_by is 'Approver [filled by: sys]';
+comment on column public.access_grants.request_id is 'The approved access request it came from, if any (F17) [filled by: sys]';
 comment on column public.access_grants.created_at is 'Created [filled by: sys]';
 comment on column public.access_grants.created_by is 'Creator [filled by: sys]';
 comment on column public.access_grants.updated_at is 'Last change [filled by: sys]';
@@ -3392,6 +3394,7 @@ create table public.notifications (
   push_sent_at timestamptz,
   email_sent_at timestamptz,
   whatsapp_sent_at timestamptz,
+  on_behalf_of uuid,
   push_state public.delivery_state,
   push_attempts int default 0 not null,
   push_next_at timestamptz,
@@ -3434,6 +3437,7 @@ comment on column public.notifications.snoozed_until is 'Snoozed [filled by: emp
 comment on column public.notifications.push_sent_at is 'Web push sent [filled by: sys]';
 comment on column public.notifications.email_sent_at is 'Email sent [filled by: sys]';
 comment on column public.notifications.whatsapp_sent_at is 'WhatsApp sent [filled by: sys]';
+comment on column public.notifications.on_behalf_of is 'The person away, when a delegate gets it in their place (F17) [filled by: sys]';
 comment on column public.notifications.push_state is 'Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides) [filled by: sys]';
 comment on column public.notifications.push_attempts is 'Web push tries so far (at most 4: one try and 3 retries) [filled by: sys]';
 comment on column public.notifications.push_next_at is 'Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
@@ -3641,6 +3645,7 @@ create table public.access_requests (
   decider_id uuid,
   decided_at timestamptz,
   decision_note text,
+  grant_until timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3657,6 +3662,7 @@ comment on column public.access_requests.status is 'Decision [filled by: tl, fou
 comment on column public.access_requests.decider_id is 'Who decided [filled by: sys]';
 comment on column public.access_requests.decided_at is 'When [filled by: sys]';
 comment on column public.access_requests.decision_note is 'Note [filled by: tl]';
+comment on column public.access_requests.grant_until is 'When the access ends if approved: 30 days by default, at most 90 (F17) [filled by: tl]';
 comment on column public.access_requests.created_at is 'Created [filled by: sys]';
 comment on column public.access_requests.created_by is 'Creator [filled by: sys]';
 comment on column public.access_requests.updated_at is 'Last change [filled by: sys]';
@@ -3866,6 +3872,7 @@ alter table public.people_costs add foreign key (created_by) references public.p
 alter table public.people_costs add foreign key (updated_by) references public.people(id);
 alter table public.access_grants add foreign key (person_id) references public.people(id);
 alter table public.access_grants add foreign key (granted_by) references public.people(id);
+alter table public.access_grants add foreign key (request_id) references public.access_requests(id);
 alter table public.access_grants add foreign key (created_by) references public.people(id);
 alter table public.access_grants add foreign key (updated_by) references public.people(id);
 alter table public.delegations add foreign key (from_person_id) references public.people(id);
@@ -4247,6 +4254,7 @@ alter table public.notifications add foreign key (recipient_id) references publi
 alter table public.notifications add foreign key (thread_id) references public.threads(id);
 alter table public.notifications add foreign key (alert_id) references public.alerts(id);
 alter table public.notifications add foreign key (actor_id) references public.people(id);
+alter table public.notifications add foreign key (on_behalf_of) references public.people(id);
 alter table public.notifications add foreign key (held_back_digest_id) references public.notifications(id);
 alter table public.notifications add foreign key (created_by) references public.people(id);
 alter table public.notifications add foreign key (updated_by) references public.people(id);
@@ -4297,6 +4305,7 @@ create index on public.people (manager_id);
 create index on public.people_costs (person_id);
 create index on public.access_grants (person_id);
 create index on public.access_grants (granted_by);
+create index on public.access_grants (request_id);
 create index on public.delegations (from_person_id);
 create index on public.delegations (to_person_id);
 create index on public.brands (sector_id);
@@ -4508,6 +4517,7 @@ create index on public.notifications (recipient_id);
 create index on public.notifications (thread_id);
 create index on public.notifications (alert_id);
 create index on public.notifications (actor_id);
+create index on public.notifications (on_behalf_of);
 create index on public.notifications (held_back_digest_id);
 create index on public.notification_preferences (person_id);
 create index on public.push_subscriptions (person_id);

@@ -312,7 +312,8 @@ select is(pg_temp.matrix('select 1 from public.access_requests'),
   pg_temp.want('2 2 1 0 1 1 0 0 1 1 0 0 0 2'), 'access_requests: requester, deciders, Portal Admin');
 select is(pg_temp.matrix($q$ insert into public.access_requests (person_id, scope_type, scope_id, reason)
     values (public.current_person_id(), 'brand', 'b0000000-0000-4000-8000-000000000001', 'x') returning id $q$),
-  pg_temp.everyone('1'), 'access_requests insert: everyone for themself');
+  pg_temp.want('1 1 1 1 1 1 1 1 1 1 1 1 1 42501'),
+  'access_requests insert: everyone for themself, except the Portal Admin (P1-T17 round 3, QA D-1: docs/04 §1)');
 select is(pg_temp.matrix($q$ insert into public.access_requests (person_id, scope_type, scope_id, reason)
     values ('a0000000-0000-4000-8000-000000000010', 'brand', 'b0000000-0000-4000-8000-000000000001', 'x') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'), 'access_requests insert for the Employee: only the Employee');
@@ -335,7 +336,8 @@ select is(pg_temp.matrix($q$ update public.access_requests set person_id = 'a000
     where id = '22400000-0000-4000-8000-000000000003' $q$),
   pg_temp.everyone('42501'), 'self-approval: nobody moves an access request to another person (person_id is not updatable)');
 select is(pg_temp.matrix($q$ update public.access_requests set reason = 'Account review, Q1' where id = '22400000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'AR3 still pending: the Business Head may edit their own request; the Founder decides it');
+  pg_temp.want('42501 1 0 0 0 0 0 0 0 0 0 0 0 0'),
+  'AR3 still pending: the Business Head may edit their own request; the Founder decides it but never rewrites its reason (P1-T17 round 2, security L-2)');
 
 -- =====================================================================================================
 create temp table mod (t text) on commit drop;

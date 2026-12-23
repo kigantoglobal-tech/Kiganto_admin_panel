@@ -50,6 +50,7 @@ export type NavIcon =
   | "IdCard"
   | "Images"
   | "Inbox"
+  | "KeyRound"
   | "LayoutDashboard"
   | "Layers"
   | "Megaphone"
@@ -66,6 +67,7 @@ export type NavIcon =
   | "Star"
   | "Target"
   | "Upload"
+  | "UserCheck"
   | "UserCog"
   | "UserPlus"
   | "Users";
@@ -335,6 +337,24 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
       "account_manager",
       "team_lead",
     ],
+  },
+  {
+    // P1-T17 (docs/02 F17): everyone but the Portal Admin may ask for access
+    // and may be an approver; the Portal Admin neither asks nor decides
+    // (docs/04 §1, QA D-1), as the page and the database say.
+    id: "access-requests",
+    label: "Access requests",
+    href: "/access-requests",
+    icon: "KeyRound",
+    roles: NOT_ADMIN,
+  },
+  {
+    // P1-T17: cover while away; the page shows the Portal Admin no-access.
+    id: "delegation",
+    label: "Delegation",
+    href: "/settings/delegation",
+    icon: "UserCheck",
+    roles: NOT_ADMIN,
   },
   {
     id: "admin",

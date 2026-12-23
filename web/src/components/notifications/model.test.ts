@@ -3,6 +3,7 @@ import {
   base64UrlToBytes,
   channelsFor,
   deviceName,
+  dockSignature,
   groupNotifications,
   inQuietHours,
   isActive,
@@ -339,5 +340,42 @@ describe("restoreRows (QA D3: a failed change puts the rows back)", () => {
   it("leaves rows it was not given as they are", () => {
     const a = row({ id: "a", seen_at: "2026-12-23T12:00:00Z" });
     expect(restoreRows([a], [])).toEqual([a]);
+  });
+});
+
+describe("the dock the bell follows", () => {
+  const kpi = {
+    recordType: "kpi",
+    recordId: "p1",
+    pageKey: "performance",
+    anchor: "kpi:EMP-01",
+  };
+  const page = {
+    recordType: "page",
+    recordId: null,
+    pageKey: "tasks",
+    anchor: null,
+  };
+
+  it("is the same for a new, equal dock (the first read after hydration)", () => {
+    expect(dockSignature([])).toBe(dockSignature([]));
+    expect(dockSignature([{ key: { ...kpi }, folded: true }])).toBe(
+      dockSignature([{ key: { ...kpi }, folded: true }]),
+    );
+  });
+
+  it("changes when Go to or Pin adds a chat, or a chat folds", () => {
+    const one = dockSignature([{ key: kpi, folded: false }]);
+    expect(one).not.toBe(dockSignature([]));
+    expect(one).not.toBe(dockSignature([{ key: kpi, folded: true }]));
+    expect(one).not.toBe(
+      dockSignature([
+        { key: kpi, folded: false },
+        { key: page, folded: false },
+      ]),
+    );
+    expect(dockSignature([{ key: page, folded: false }])).not.toBe(
+      dockSignature([{ key: { ...page, pageKey: "brands" }, folded: false }]),
+    );
   });
 });

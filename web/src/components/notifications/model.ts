@@ -414,3 +414,28 @@ export function restoreRows(
     b.created_at.localeCompare(a.created_at),
   );
 }
+
+/**
+ * What the bell follows in the dock: which chats are in it and whether each is
+ * folded. Go to and Pin change it, so the bell steps aside; the dock's first
+ * read after hydration (a new, equal array) does not, so a bell opened by a
+ * click that lands just after hydration stays open (e2e N5 in CI).
+ */
+export function dockSignature(
+  dock: readonly {
+    key: {
+      recordType: string;
+      recordId: string | null;
+      pageKey: string | null;
+      anchor: string | null;
+    };
+    folded: boolean;
+  }[],
+): string {
+  return dock
+    .map(
+      (i) =>
+        `${[i.key.recordType, i.key.recordId ?? "", i.key.pageKey ?? "", i.key.anchor ?? ""].join("|")}:${i.folded ? "folded" : "open"}`,
+    )
+    .join("\n");
+}

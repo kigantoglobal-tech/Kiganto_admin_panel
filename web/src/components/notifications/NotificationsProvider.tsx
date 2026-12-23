@@ -46,7 +46,7 @@ import { UpdateWindow } from "./UpdateWindow";
  * if the socket is down. Every read goes through RLS; a hint carries nothing.
  */
 
-interface NotificationsContextValue {
+export interface NotificationsContextValue {
   /** Active (not done, not snoozed) notifications, newest first, at most 100. */
   rows: readonly NotificationRow[];
   unseen: number;
@@ -70,9 +70,9 @@ interface NotificationsContextValue {
   openUpdate: (row: NotificationRow, opener?: HTMLElement | null) => void;
 }
 
-const NotificationsContext = createContext<NotificationsContextValue | null>(
-  null,
-);
+/** Exported for tests only (a stand-in provider value); the app uses NotificationsProvider. */
+export const NotificationsContext =
+  createContext<NotificationsContextValue | null>(null);
 
 export function useNotifications(): NotificationsContextValue {
   const value = useContext(NotificationsContext);

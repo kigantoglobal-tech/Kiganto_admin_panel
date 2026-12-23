@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { formatRelative } from "@/lib/format";
 import { initials } from "@/components/threads/model";
 import {
+  dockSignature,
   groupNotifications,
   lineExtra,
   type NotificationLine,
@@ -55,6 +56,13 @@ export function NotificationBell() {
   const { dock } = useThreads();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<View>({ kind: "list" });
+  // Set once the bell is live (hydrated, the dock read): what e2e waits for
+  // before its first click, and nothing a person sees.
+  const [live, setLive] = useState(false);
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setLive(true);
+  }, []);
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const composerRef = useRef<HTMLTextAreaElement | null>(null);
   const popupRef = useRef<HTMLDivElement | null>(null);
@@ -62,15 +70,18 @@ export function NotificationBell() {
   const lines = groupNotifications(rows, names).slice(0, 20);
 
   // Go to and Pin hand the chat to the dock and the page: the bell steps aside.
-  const seenDock = useRef(dock);
+  // The dock is followed by what is in it, not by the array: its first read
+  // after hydration is a new, equal array and must not close a bell just opened.
+  const docked = dockSignature(dock);
+  const seenDock = useRef(docked);
   const seenPath = useRef(pathname);
   useEffect(() => {
-    if (seenDock.current === dock && seenPath.current === pathname) return;
-    seenDock.current = dock;
+    if (seenDock.current === docked && seenPath.current === pathname) return;
+    seenDock.current = docked;
     seenPath.current = pathname;
     // Following the page and the dock is what closes the bell.
     setOpen(false);
-  }, [dock, pathname]);
+  }, [docked, pathname]);
 
   function close() {
     setOpen(false);
@@ -155,6 +166,7 @@ export function NotificationBell() {
       <Dialog.Trigger
         ref={buttonRef}
         data-notification-bell=""
+        data-live={live ? "" : undefined}
         aria-label={
           unseen > 0 ? `Notifications, ${unseen} new` : "Notifications"
         }

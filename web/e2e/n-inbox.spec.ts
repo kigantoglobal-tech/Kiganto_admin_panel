@@ -291,6 +291,24 @@ function bellWindow(page: Page): Locator {
   return page.locator("[data-bell-window]");
 }
 
+/**
+ * Opens the bell once the shell is live: the bell sets data-live after
+ * hydration (and the dock's first read), so the click is never lost. One
+ * click only: a window that closes again on its own is a bug to see here.
+ */
+async function openBell(page: Page): Promise<Locator> {
+  await expect(page.locator("[data-notification-bell][data-live]")).toHaveCount(
+    1,
+    { timeout: 15_000 },
+  );
+  await bell(page).click();
+  const win = bellWindow(page);
+  await expect(
+    win.getByRole("heading", { name: "Notifications" }),
+  ).toBeVisible();
+  return win;
+}
+
 async function unseenOnBell(page: Page): Promise<number> {
   const name = (await bell(page).getAttribute("aria-label")) ?? "";
   const m = /, (\d+) new$/.exec(name);
@@ -523,8 +541,7 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
     const url = page.url();
-    await bell(page).click();
-    const win = bellWindow(page);
+    const win = await openBell(page);
     await expect(
       win.getByRole("heading", { name: "Notifications" }),
     ).toBeVisible();
@@ -564,16 +581,17 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
   test("N5: five replies within 10 minutes are one grouped line in the bell and one row with 5 unread in the Inbox", async ({
     browser,
   }) => {
-    // Bina has read C3 so far; then Aarav sends five replies.
-    sqlAs(BINA, `select public.mark_threads_read(array[:'t'::uuid]);`, {
-      t: seeded.c3,
-    });
+    // Bina has read C3 so far; then Aarav sends five replies. Once only: a
+    // retry finds them and must not mark them read again.
     if (
       localSql(
         `select count(*) from public.thread_messages where thread_id = :'t'::uuid and body like 'N5 reply%';`,
         { t: seeded.c3 },
       ) === "0"
     ) {
+      sqlAs(BINA, `select public.mark_threads_read(array[:'t'::uuid]);`, {
+        t: seeded.c3,
+      });
       for (let n = 1; n <= 5; n += 1)
         reply(AARAV, seeded.c3, `N5 reply ${n}: one more caption`);
     }
@@ -587,8 +605,7 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
     const { context, page } = await as(browser, BINA);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/");
-    await bell(page).click();
-    const win = bellWindow(page);
+    const win = await openBell(page);
     const grouped = win.getByRole("button", { name: /, 5 updates, unread/ });
     await expect(grouped).toHaveCount(1);
     await expect(grouped).toContainText("(5)");
@@ -608,6 +625,20 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
     browser,
   }) => {
     ensureC1();
+    // C3 must be unread for the filters below, whatever N5 (or a retry) left:
+    // when nothing on it is unread for Bina, Aarav nudges it once more.
+    if (
+      localSql(
+        `select count(*) from public.notifications
+         where thread_id = :'t'::uuid and recipient_id = :'b'::uuid and read_at is null and done_at is null;`,
+        { t: seeded.c3, b: BINA.id },
+      ) === "0"
+    )
+      reply(
+        AARAV,
+        seeded.c3,
+        `N23 nudge ${Date.now()}: the caption sheet, please`,
+      );
     const { context, page } = await as(browser, BINA);
     await page.setViewportSize({ width: 1280, height: 900 });
     await page.goto("/inbox");
@@ -657,7 +688,8 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
 
     // A reply from the Inbox tells Aarav and becomes the row's preview.
     await send(pane, BODY.bReply);
-    await expect(pane.getByText(BODY.bReply)).toBeVisible();
+    // .last(): a retry finds the reply of the attempt before in the same chat.
+    await expect(pane.getByText(BODY.bReply).last()).toBeVisible();
     await expect
       .poll(
         () =>

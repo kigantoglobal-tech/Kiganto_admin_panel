@@ -2,7 +2,7 @@
 -- client_reports; spec rls note "brand visibility"), for the 14 seeded users. The seed has no insight
 -- rows: every row is a fictional fixture in a rolled-back transaction, and the expected counts are worked
 -- out in the comments.
---   Readers, can_see_brand: founder, bh, hos, ops, fin on every brand; am b1-b4; tl b1 b2 b4 b6;
+--   Readers, can_see_brand: founder, bh, hos, ops, fin on every brand; am b1-b6 (P1-T04b seed); tl b1 b2 b4 b6;
 --     emp b1 b2 b6; dmh b6; oh, exec, hr, talent, admin none.
 --   Writers, can_edit_insight: the BH; the brand's AM (am on b1-b4); the DMH or a TL who reads the
 --     brand (dmh b6; tl b1 b2 b4 b6). The Founder only reads.
@@ -130,10 +130,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
---     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
---     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
---   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
+--     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
+--     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
+--   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -155,23 +155,23 @@ insert into public.client_reports (id, brand_id, kind, period_start, period_end,
 
 -- ---- competitors: CP1 b1 (founder bh hos ops fin am tl emp), CP2 b6 (founder bh hos ops fin dmh tl emp)
 select is(pg_temp.matrix('select 1 from public.competitors'),
-  pg_temp.want('2 2 1 0 2 0 2 1 2 2 0 0 2 0'), 'competitors: as the brand (Sales Ops and Finance read all brands)');
+  pg_temp.want('2 2 1 0 2 0 2 2 2 2 0 0 2 0'), 'competitors: as the brand (Sales Ops and Finance read all brands)');
 select is(pg_temp.matrix($q$ insert into public.competitors (brand_id, name) values ('b0000000-0000-4000-8000-000000000001', 'New rival') returning id $q$),
   pg_temp.want('42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'), 'competitors insert (b1): BH, AM, TL');
 select is(pg_temp.matrix($q$ update public.competitors set notes = 'Price cut' where id = '19000000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'competitors update (CP2, b6): BH, DMH, TL');
+  pg_temp.want('0 1 1 0 0 0 0 1 1 0 0 0 0 0'), 'competitors update (CP2, b6): BH, DMH, TL, and the AM (b6''s Account Manager since P1-T04b)');
 select is(pg_temp.matrix($q$ update public.competitors set brand_id = 'b0000000-0000-4000-8000-000000000003'
                              where id = '19000000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 1 0 0 0 0 0 1 42501 0 0 0 0 0'), 'R2: moving CP1 to b3: BH and the AM of b3; not the TL');
 
 -- ---- competitor_snapshots (as the competitor) --------------------------------------------------------
 select is(pg_temp.matrix('select 1 from public.competitor_snapshots'),
-  pg_temp.want('2 2 1 0 2 0 2 1 2 2 0 0 2 0'), 'competitor_snapshots: as the competitor');
+  pg_temp.want('2 2 1 0 2 0 2 2 2 2 0 0 2 0'), 'competitor_snapshots: as the competitor');
 select is(pg_temp.matrix($q$ insert into public.competitor_snapshots (competitor_id, captured_on)
     values ('19000000-0000-4000-8000-000000000001', '2026-12-22') returning id $q$),
   pg_temp.want('42501 1 42501 42501 42501 42501 42501 1 1 1 42501 42501 42501 42501'), 'competitor_snapshots insert (CP1): BH, AM, TL, Employee');
 select is(pg_temp.matrix($q$ update public.competitor_snapshots set posts_per_week = 4 where id = '19100000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'competitor_snapshots update (CP2, b6): BH, DMH, TL, Employee');
+  pg_temp.want('0 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'competitor_snapshots update (CP2, b6): BH, DMH, TL, Employee, and the AM (b6''s Account Manager since P1-T04b)');
 
 -- ---- recommendations: REC1 b3 (founder bh hos ops fin am) --------------------------------------------
 select is(pg_temp.matrix('select 1 from public.recommendations'),
@@ -192,12 +192,12 @@ select is(pg_temp.matrix($q$ update public.budget_plans set status = 'proposed' 
 
 -- ---- client_reports: CRP1 b6 (founder bh hos ops fin dmh tl emp) -------------------------------------
 select is(pg_temp.matrix('select 1 from public.client_reports'),
-  pg_temp.want('1 1 1 0 1 0 1 0 1 1 0 0 1 0'), 'client_reports: as the brand');
+  pg_temp.want('1 1 1 0 1 0 1 1 1 1 0 0 1 0'), 'client_reports: as the brand');
 select is(pg_temp.matrix($q$ insert into public.client_reports (brand_id, kind, period_start, period_end, due_at)
     values ('b0000000-0000-4000-8000-000000000006', 'weekly', '2026-12-14', '2026-12-20', now()) returning id $q$),
   pg_temp.everyone('42501'), 'client_reports insert: the report schedule only (service_role)');
 select is(pg_temp.matrix($q$ update public.client_reports set summary = 'Reach up 12%' where id = '19400000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 1 0 0 0 0 0 1 0 0 0 0 0'), 'client_reports update (b6): BH, DMH, TL');
+  pg_temp.want('0 1 1 0 0 0 0 1 1 0 0 0 0 0'), 'client_reports update (b6): BH, DMH, TL, and the AM (b6''s Account Manager since P1-T04b)');
 
 -- =====================================================================================================
 create temp table mod (t text) on commit drop;

@@ -4,6 +4,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
 import { buttonVariants } from "@/components/ui/button";
+import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import {
@@ -12,10 +13,13 @@ import {
   formatRupees,
   MISSING,
 } from "@/lib/format";
-import { projectsAccess } from "../../tasks/_lib/access";
+import {
+  brandText,
+  projectsAccess,
+  projectValueAccess,
+} from "../../tasks/_lib/access";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
-import { ThreadBadge } from "../../tasks/_shared/ThreadBadge";
 import { loadProject } from "../_lib/data";
 
 type Params = Promise<{ code: string }>;
@@ -140,19 +144,23 @@ export default async function ProjectPage({ params }: { params: Params }) {
             ) : null}
           </Fact>
           <Fact label="Owner">{project.owner ?? MISSING}</Fact>
-          <Fact label="Brand">{project.brand ?? "Internal"}</Fact>
+          <Fact label="Brand">
+            {brandText(project.brand_id, project.brand)}
+          </Fact>
           <Fact label="Unit">{project.unit ?? MISSING}</Fact>
           <Fact label="Department">{project.department ?? MISSING}</Fact>
           <Fact label="Start">{formatDate(project.start_on, { now })}</Fact>
           <Fact label="Target end">
             {formatDate(project.target_end_on, { now })}
           </Fact>
-          <Fact label="Value">
-            {formatRupees(project.value, {
-              paise: "never",
-              missing: "No value recorded",
-            })}
-          </Fact>
+          {projectValueAccess(me.role) ? (
+            <Fact label="Value">
+              {formatRupees(project.value, {
+                paise: "never",
+                missing: "No value recorded",
+              })}
+            </Fact>
+          ) : null}
           <Fact label="Internal approver">{project.approver ?? MISSING}</Fact>
           <Fact label="Waiting for approval since">
             {formatDateTime(project.waiting_since, { now })}

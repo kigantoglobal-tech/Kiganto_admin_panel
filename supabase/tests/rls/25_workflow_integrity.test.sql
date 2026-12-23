@@ -235,7 +235,7 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
 -- The Employee files a task for themself in social media (no brand), naming each user as reviewer in turn.
 select is(pg_temp.naming('a0000000-0000-4000-8000-000000000010',
     $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at, status)
-        select 'W25-S2', 'x', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), %L, now() + interval '1 day', 'submitted'
+        select 'W25-S2', 'x', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), %L, now() + interval '1 day', 'assigned'
         from public.departments d where d.code = 'social_media' $q$),
   pg_temp.want('42501 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
   'R2-L1 (E17a, REST b16): an own task names as reviewer only the BH, the DMH or the TL (above the Employee); not the Sales executive or anyone else');
@@ -358,10 +358,10 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
   '42501', 'R2-M2 (QA D-1): nor does the stored reviewer (TL)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ update public.performance_reviews set completed_at = now() - interval '90 days' where id = '25e30000-0000-4000-8000-000000000001' $q$),
-  '1', 'R2-M2 (QA D-1) control: on the draft P1 HR may change the completion time');
+  '42501', 'R2-M2 (QA D-1, P1-T04b): on the draft P1 HR may not type the completion time either (the database writes it at submission)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ update public.performance_reviews set completed_at = now() - interval '90 days' where id = '25e30000-0000-4000-8000-000000000001' $q$),
-  '1', 'R2-M2 (QA D-1) control: and so may its stored reviewer (TL)');
+  '42501', 'R2-M2 (QA D-1, P1-T04b): nor may its stored reviewer (TL)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'acknowledged' where id = '25e30000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 42501 1 42501 0 0 0'),
   'R2-M2: P2 is acknowledged only by the Employee; not by its reviewer or HR');
@@ -746,11 +746,12 @@ select is(pg_temp.matrix($q$ update public.tasks set reviewed_at = now() - inter
   'L-3 (E07): nor its reviewed_at');
 select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000010',
     $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, closed_at, reviewed_at)
-        select 'W25-S9', 'x', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), now() + interval '1 day',
+        select 'W25-S9', 'W25-S9 probe', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), now() + interval '1 day',
                now() - interval '9 days', now() - interval '9 days'
         from public.departments d where d.code = 'social_media' $q$),
   '1', 'L-3 control: the Employee files a task for itself');
-select is((select coalesce(closed_at::text, 'null') || ' ' || coalesce(reviewed_at::text, 'null') from public.tasks where key = 'W25-S9'),
+-- P1-T14 round 2 (M-3/D1): a signed-in caller's key is replaced by the sequence's, so the row is found by title.
+select is((select coalesce(closed_at::text, 'null') || ' ' || coalesce(reviewed_at::text, 'null') from public.tasks where title = 'W25-S9 probe'),
   'null null', 'L-3: closed_at and reviewed_at sent with the new task are not kept (the status is assigned)');
 
 -- ---- L-2: the database writes accepted_at and accepted_by on the move to accepted, and freezes them -----

@@ -27,6 +27,8 @@ export interface TaskListRow {
   due_at: string;
   assignee: PersonRef | null;
   reviewer: PersonRef | null;
+  /** The brand's id; set while its name is null means the viewer may not read the brand (G-10). */
+  brand_id: string | null;
   brand: string | null;
   department: string | null;
 }
@@ -86,7 +88,7 @@ function person(value: PersonEmbed | null | undefined): PersonRef | null {
 }
 
 const LIST_COLUMNS =
-  "id, key, title, status, priority, effort, due_at, assignee_id, reviewer_id, " +
+  "id, key, title, status, priority, effort, due_at, assignee_id, reviewer_id, brand_id, " +
   "assignee:people!tasks_assignee_id_fkey(id, full_name, display_name), " +
   "reviewer:people!tasks_reviewer_id_fkey(id, full_name, display_name), " +
   "brand:brands(name), department:departments(name)";
@@ -134,6 +136,7 @@ interface ListRowRaw {
   due_at: string;
   assignee: PersonEmbed | null;
   reviewer: PersonEmbed | null;
+  brand_id: string | null;
   brand: { name: string } | null;
   department: { name: string } | null;
 }
@@ -149,6 +152,7 @@ function toListRow(row: ListRowRaw): TaskListRow {
     due_at: row.due_at,
     assignee: person(row.assignee),
     reviewer: person(row.reviewer),
+    brand_id: row.brand_id ?? null,
     brand: row.brand?.name ?? null,
     department: row.department?.name ?? null,
   };

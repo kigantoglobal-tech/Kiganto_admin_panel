@@ -399,15 +399,26 @@
     // `discord`, `facebook`, `github`, `gitlab`, `google`, `keycloak`, `linkedin_oidc`, `notion`, `twitch`,
     // `twitter`, `x`, `slack_oidc`, `spotify`, `workos`, `zoom`.
     "external": {
-      // Kiganto OS: Google sign-in only (docs/07 §1). The client ID and secret come from supabase/.env,
-      // copied from supabase/.env.example and filled in by a person; agents never read it (CLAUDE.md G-06).
-      // Off until docs/10 step 8 creates the local client; P1-T06g turns it on, and only once
-      // supabase/.env exists (without it the CLI passes the literal env(...) text). TODO(Q-02)
+      // Kiganto OS: Google sign-in only (docs/07 §1), with the "Kiganto OS local" client of docs/10
+      // step 8. Its ID and secret live only in supabase/.env, copied from supabase/.env.example and filled
+      // in by a person; agents never read it (CLAUDE.md G-06). P1-T06g.
+      // How Google is turned on: "enabled" stays false in this file, and supabase/.env sets
+      // SUPABASE_AUTH_EXTERNAL_GOOGLE_ENABLED=true. The CLI loads supabase/.env and reads any
+      // SUPABASE_<SECTION>_<KEY> variable as that key, so Google is on only where supabase/.env exists.
+      // Without it (CI, every agent's machine) Google stays off and the literal env(...) text below never
+      // reaches Supabase Auth as a client ID. An empty variable counts as unset: ENABLED=true with an empty
+      // client ID turns Google on with the literal text, so fill in both values first (Google will not
+      // know that client; the hook still guards every sign-up). Do not write "enabled": "env(...)":
+      // CLI 3.7.0 then refuses the whole config when the variable is unset ("is not true or false"),
+      // which breaks supabase start for everyone without supabase/.env.
+      // All four cases were tried with CLI 3.7.0 (orchestration/reports/P1-T06g-build.md).
+      // The redirect is the API's own callback; it must match the local client's authorised redirect URI
+      // exactly. Staging's client and secret are set in the dashboard, not here.
       "google": {
         "enabled": false,
         "client_id": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_CLIENT_ID)",
         "secret": "env(SUPABASE_AUTH_EXTERNAL_GOOGLE_SECRET)",
-        "redirect_uri": "",
+        "redirect_uri": "http://127.0.0.1:54321/auth/v1/callback",
         "url": "",
         "skip_nonce_check": false,
         "email_optional": false

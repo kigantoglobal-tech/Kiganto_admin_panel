@@ -182,8 +182,8 @@ update public.threads set status = 'answered' where id = '09900000-0000-4000-800
 select pg_temp.run('remark_overdue', '2027-03-03 06:00+00');
 select is((select state::text || ' ' || right(owner_id::text, 2) || ' ' || severity::text || ' ' || record_type || ' ' || link_path || ' '
                   || split_part(link_query, '&', 1) from pg_temp.live('remark_overdue:09900000-0000-4000-8000-000000000001')),
-          'open 10 medium thread /tasks/KG-9101 thread=09900000-0000-4000-8000-000000000001',
-          'remark_overdue: past due, an alert for the remark''s owner that opens the remark on its record');
+          'open 10 medium thread /inbox thread=09900000-0000-4000-8000-000000000001',
+          'remark_overdue: past due, an alert for the remark''s owner that opens the remark (round 3: the generic /inbox link, no record slug)');
 select is((select severity::text from pg_temp.live('remark_overdue:09900000-0000-4000-8000-000000000002')), 'high',
           'remark_overdue: an escalation (reopened) is high');
 select is((select count(*)::int from public.alerts where dedupe_key in ('remark_overdue:09900000-0000-4000-8000-000000000003',
@@ -278,7 +278,7 @@ select is((select escalation_level || ' ' || right(owner_id::text, 2) from pg_te
 select is((select e.note from public.alert_events e join public.alerts a on a.id = e.alert_id
            where a.dedupe_key = 'capacity_overload:' || pg_temp.p(10) and e.kind = 'escalated'),
           'Level 2, owner Isha T., for: Dev T.; told 1 of 1',
-          'capacity_overload: the escalation reaches the Operations Head, and the history says so');
+          'capacity_overload: the escalation reaches the Operations Head (told generically on a person record, round 3b), and the history says so');
 update public.tasks set status = 'cancelled', cancelled_reason = 'Too much' where key in ('KG-9201', 'KG-9202');
 select pg_temp.run('capacity_overload', '2027-03-11 03:30+00');
 select is((select state::text from public.alerts where dedupe_key = 'capacity_overload:' || pg_temp.p(10)),

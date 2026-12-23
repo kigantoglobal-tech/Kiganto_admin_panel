@@ -8,10 +8,11 @@
 --   move     task_move edges;
 --   alerts   P1-T13's task_overdue, task_blocked, task_review_waiting through these triggers and alerts.run;
 --   job      tasks.create_recurring edge rules and idempotency.
--- Tests marked TODO pin defects in orchestration/reports/P1-T14-qa.md (pg_prove counts them as passing
--- while they fail; they report "unexpectedly succeeded" once fixed). Fixtures are fictional, rolled back.
+-- Round 1 marked the tests that pinned D1 to D6 as TODO; P1-T14 round 2 fixed them and removed the
+-- markers. Where round 2 changed a decided behaviour, the test says so ("decided behaviour changed").
+-- Fixtures are fictional, rolled back.
 begin;
-select plan(74);
+select plan(75);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -86,10 +87,9 @@ select is(pg_temp.as_(10, format($q$ update public.tasks set status = 'blocked',
 select is(pg_temp.as_(10, pg_temp.mv(1, 'blocked', 'brief missing', 9)), '1', 'reasons: blocked with reason and unblocker');
 select is((select note from public.task_events where task_id = pg_temp.t(1) and kind = 'status' and to_value = 'blocked'), 'brief missing',
   'reasons: the blocked event carries the reason');
-select todo_start('D6: the reasons are checked only on the move');
+-- P1-T14 round 2: D6 fixed (TODO removed).
 select is(pg_temp.as_(10, format($q$ update public.tasks set blocked_reason = null where id = %L $q$, pg_temp.t(1))), '23514',
   'reasons: the reason cannot be cleared while the task stays blocked');
-select todo_end();
 select pg_temp.mk(14, 'in_progress');
 select is(pg_temp.as_(10, format($q$ update public.tasks set status = 'blocked', blocked_reason = 'Waiting for login', blocked_needed_from = %L where id = %L $q$, pg_temp.pid(9), pg_temp.t(14))), '1',
   'reasons: a direct update to blocked with both');
@@ -98,8 +98,10 @@ select is((select note from public.task_events where task_id = pg_temp.t(14) and
 select pg_temp.mk(2, 'submitted');
 select is(pg_temp.as_(9, pg_temp.mv(2, 'changes_requested', '   ')), '23514', 'reasons: a blank change note is refused');
 select is(pg_temp.as_(9, pg_temp.mv(2, 'cancelled', '   ')), '23514', 'reasons: a blank cancel reason is refused');
-select is(pg_temp.ins(10, 9, '', ', status', ', ''blocked'''), '23514', 'reasons: a task filed straight into blocked needs its reason');
-select is(pg_temp.ins(10, 9, '', ', status', ', ''cancelled'''), '23514', 'reasons: a task filed straight into cancelled needs its reason');
+-- P1-T14 round 2 (decided behaviour changed: security H-1, P1-T04b N-1): no signed-in task is filed past
+-- assigned, so a task filed straight into blocked or cancelled is refused whatever its reason (was 23514).
+select is(pg_temp.ins(10, 9, '', ', status', ', ''blocked'''), '42501', 'reasons: no task is filed straight into blocked (draft or assigned only)');
+select is(pg_temp.ins(10, 9, '', ', status', ', ''cancelled'''), '42501', 'reasons: nor straight into cancelled');
 
 -- ---- the database's times ----------------------------------------------------------------------------
 select pg_temp.mk(3);
@@ -122,12 +124,12 @@ select is(pg_temp.as_(9, pg_temp.mv(3, 'under_review')) || pg_temp.as_(9, pg_tem
   '111', 'times: start review, approve, the assignee closes');
 select ok((select reviewed_at = now() and approved_at = now() and first_pass and closed_at = now() from public.tasks where id = pg_temp.t(3)),
   'times: reviewed_at, approved_at, closed_at the database''s; approved in round 1 = first pass');
-select is(pg_temp.ins(10, 9, '', ', status, acknowledged_at, started_at, submitted_at', ', ''submitted'', ''2020-01-01'', ''2020-01-02'', ''2020-01-03''', 'QA typed'),
-  '1', 'times: (fixture) a Team Lead files a task as submitted, sending its own step times');
-select todo_start('D2: times typed on insert are kept (spec: System)');
+-- P1-T14 round 2 (decided behaviour changed: security H-1, M-1): a task is filed only as draft or
+-- assigned, so the fixture files it assigned (was submitted) with its own step times; D2 fixed (TODO removed).
+select is(pg_temp.ins(10, 9, '', ', status, acknowledged_at, started_at, submitted_at', ', ''assigned'', ''2020-01-01'', ''2020-01-02'', ''2020-01-03''', 'QA typed'),
+  '1', 'times: (fixture) a Team Lead files a task, sending its own step times');
 select is((select concat_ws(' ', acknowledged_at::date, started_at::date, submitted_at::date) from public.tasks where title = 'QA typed'), '',
   'times: on insert the step times the caller sent are not kept');
-select todo_end();
 
 -- ---- first_pass --------------------------------------------------------------------------------------
 select pg_temp.mk(4, 'submitted');
@@ -158,7 +160,9 @@ select is(pg_temp.as_(8, format($q$ insert into public.tasks (id, key, title, de
   select %L, '', 'AM own', d.id, d.unit_id, %L, %L, now() + interval '2 days', 'b0000000-0000-4000-8000-000000000001'
   from public.departments d where d.code = 'social_media' $q$, pg_temp.t(8), pg_temp.pid(8), pg_temp.pid(8)))
   || pg_temp.as_(8, pg_temp.mv(8, 'in_progress')) || pg_temp.as_(8, format('update public.tasks set assignee_id = %L where id = %L', pg_temp.pid(10), pg_temp.t(8)))
-  || pg_temp.as_(10, pg_temp.mv(8, 'submitted')), '1111', 'F4: the AM files a brand task for itself, starts it, hands it on');
+  || pg_temp.as_(2, format('update public.tasks set assignee_id = %L where id = %L', pg_temp.pid(10), pg_temp.t(8)))
+  || pg_temp.as_(10, pg_temp.mv(8, 'submitted')), '114250111',
+  'F4: the AM files a brand task for itself and starts it; it cannot hand it on itself (P1-T04b N-3: the assignee side never reassigns; round 2, was 1), so the BH does');
 select is(pg_temp.as_(8, pg_temp.mv(8, 'approved')) || ' ' || pg_temp.as_(9, pg_temp.mv(8, 'approved')), '42501 1', 'F4: the AM does not approve; the TL does');
 select pg_temp.mk(9);
 select is(pg_temp.as_(9, pg_temp.mv(9, 'in_progress')) || pg_temp.as_(9, pg_temp.mv(9, 'submitted')) || pg_temp.as_(9, pg_temp.mv(9, 'approved')), '111',
@@ -173,12 +177,11 @@ select is(pg_temp.as_(9, format($q$ insert into public.task_events (task_id, act
 select is(pg_temp.as_(10, format($q$ insert into public.task_events (task_id, actor_id, kind, note) values (%L, %L, 'note', 'n') $q$, pg_temp.t(10), pg_temp.pid(9))),
   '42501', 'history: a note only in one''s own name');
 select is(pg_temp.as_(9, format($q$ update public.task_events set note = 'x' where task_id = %L $q$, pg_temp.t(10))), '0', 'history: nobody edits events');
-select todo_start('D3: note events may carry any kind, values and time');
+-- P1-T14 round 2: D3 fixed (TODO removed).
 select is(pg_temp.as_(10, format($q$ insert into public.task_events (task_id, actor_id, kind, from_value, to_value) values (%L, %L, 'Status', 'submitted', 'approved') $q$, pg_temp.t(10), pg_temp.pid(10))),
   '42501', 'history: a look-alike status event (kind ''Status'') cannot be written by hand');
 select is(pg_temp.as_(10, format($q$ insert into public.task_events (task_id, actor_id, kind, at, note) values (%L, %L, 'note', '2020-01-01', 'backdated') $q$, pg_temp.t(10), pg_temp.pid(10))),
   '42501', 'history: a note cannot be backdated');
-select todo_end();
 select is(pg_temp.as_(9, format($q$ insert into public.reviews (record_type, record_id, reviewer_id, decision) values ('task', %L, %L, 'approved') $q$, pg_temp.t(10), pg_temp.pid(9)))
   || ' ' || pg_temp.as_(10, format($q$ insert into public.reviews (record_type, record_id, reviewer_id, decision) values ('task', %L, %L, 'approved') $q$, pg_temp.t(10), pg_temp.pid(10))),
   '42501 42501', 'reviews: no task review by hand, reviewer or assignee');
@@ -189,10 +192,15 @@ select is((select count(*)::int from public.task_events where task_id = pg_temp.
 
 -- ---- keys --------------------------------------------------------------------------------------------
 select is(pg_temp.ins(10, 9, null, '', '', 'QA key'), '1', 'keys: no key sent');
-select is((select key from public.tasks where title = 'QA key'),
-  'KG-' || ((select max(substring(key from 4)::bigint) from public.tasks where key ~ '^KG-[0-9]{1,15}$' and title <> 'QA key') + 1),
-  'keys: KG-<highest + 1>');
-select is(pg_temp.ins(10, 9, (select key from public.tasks where title = 'QA key')), '23505', 'keys: a duplicate key is refused');
+-- P1-T14 round 2 (decided behaviour changed: QA D1, security M-3): keys come from a sequence (gaps are
+-- possible: a refused insert may use a number), and a key a signed-in caller sends is replaced, so a
+-- sent duplicate is neither refused nor an oracle (was KG-<highest + 1> and 23505).
+select ok((select key ~ '^KG-[0-9]+$' and (select count(*) from public.tasks k where k.key = t.key) = 1 from public.tasks t where title = 'QA key'),
+  'keys: KG-<n> from the sequence, used by no other task');
+select is(pg_temp.ins(10, 9, (select key from public.tasks where title = 'QA key'), '', '', 'QA dup key'), '1',
+  'keys: a duplicate key sent by a caller is replaced, not refused (no oracle)');
+select ok((select key <> (select key from public.tasks where title = 'QA key') from public.tasks where title = 'QA dup key'),
+  'keys: the duplicate got the database''s own key');
 
 -- ---- task_move ---------------------------------------------------------------------------------------
 select pg_temp.mk(11, 'in_progress');
@@ -206,9 +214,8 @@ select is(pg_temp.as_(9, pg_temp.mv(12, 'changes_requested', 'a note that must n
 select is(coalesce(current_setting('kiganto.task_note', true), '') || coalesce(current_setting('kiganto.task_score', true), ''), '',
   'task_move: the note and score settings are cleared after the call');
 select ok(not has_function_privilege('anon', 'public.task_move(uuid, public.task_status, text, uuid, integer)', 'execute'), 'task_move: not for anon');
-select todo_start('D4: whitespace other than spaces passes as a reason');
+-- P1-T14 round 2: D4 fixed (TODO removed).
 select is(pg_temp.as_(9, pg_temp.mv(11, 'cancelled', E'\n\t')), '23514', 'task_move: a reason of tabs and newlines is no reason');
-select todo_end();
 
 -- ---- alerts through these triggers (P1-T13 rules, alerts.run) ----------------------------------------
 select pg_temp.mk(20, 'in_progress');
@@ -225,12 +232,14 @@ select pg_temp.mk(22, 'in_progress');
 select is(pg_temp.as_(10, pg_temp.mv(22, 'blocked', 'b', 9)), '1', 'alerts: (fixture) a third task is blocked');
 select is((select count(*)::int from alerts.rule_task_blocked(now() + interval '4 days') h where h.record_id = pg_temp.t(22)), 1,
   'alerts: task_blocked hits it four days on');
+-- P1-T14 round 2 (decided behaviour changed: QA D3, security M-2): the assignee's forged note is refused
+-- (was 1); the rule's own guard (06b, kind = 'status') is checked with the same row written by trusted
+-- code. D3 fixed (TODO removed).
 select is(pg_temp.as_(10, format($q$ insert into public.task_events (task_id, actor_id, kind, to_value, at) values (%L, %L, 'comment_link', 'blocked', now() + interval '30 days') $q$, pg_temp.t(22), pg_temp.pid(10))),
-  '1', 'alerts: (fixture) the assignee adds a note event with to_value blocked, dated a month ahead');
-select todo_start('D3: a note event with to_value ''blocked'' and a future time hides task_blocked');
+  '42501', 'alerts: the assignee cannot add a note event with to_value blocked, dated a month ahead');
+insert into public.task_events (task_id, actor_id, kind, to_value, at) values (pg_temp.t(22), pg_temp.pid(10), 'comment_link', 'blocked', now() + interval '30 days');
 select is((select count(*)::int from alerts.rule_task_blocked(now() + interval '4 days') h where h.record_id = pg_temp.t(22)), 1,
   'alerts: the assignee cannot hide its own task_blocked alert with a note event');
-select todo_end();
 
 -- ---- tasks.create_recurring --------------------------------------------------------------------------
 insert into public.task_templates (id, name, department_id, items, recurrence) values
@@ -247,18 +256,19 @@ select is((select string_agg(to_char(t.due_at at time zone 'Asia/Kolkata', 'Dy D
   'Sat 27 18:30,Mon 01 18:30,Mon 01 18:30', 'job: 28 Feb (a Sunday, the last day) and the Sunday occurrence move to Monday; the TL works Saturdays');
 select is((select '[' || t.title || '] ' || t.effort from public.tasks t where t.template_id = '99150000-0000-4000-8000-000000000006'), '[QA trimmed] s',
   'job: blank and non-object items skipped, title trimmed, unknown effort is s, negative offset ignored');
-select todo_start('D5: the once-only check keys on the title');
+-- P1-T14 round 2: D5 fixed (TODO removed).
 update public.tasks set title = title || ' (renamed)' where template_id = '99150000-0000-4000-8000-000000000003';
 select is(tasks.create_recurring('2027-02-24'), 0, 'job: renaming a filed task does not make the next run file it again');
-select todo_end();
 
 -- ---- keys sent by callers (last: a poisoned key stops later inserts in this transaction) -------------
-select todo_start('D1: a key sent by a caller is kept, and can stop key generation');
+-- P1-T14 round 2: D1 fixed (TODO removed).
 select is(pg_temp.ins(10, 10, 'KG-999999999999999') || ' ' || pg_temp.ins(10, 9, null) || ' ' || pg_temp.ins(10, 9, null), '1 1 1',
   'keys: an Employee''s self-task with a 15-digit key does not stop the next tasks from getting keys');
 select is(pg_temp.as_(9, format($q$ update public.tasks set key = 'KG-1' where id = %L $q$, pg_temp.t(10))), '42501', 'keys: a key is the system''s, not renamed by hand');
-select is(pg_temp.job('2027-03-03'), '1', 'job: after such a key the daily job still files (one Wednesday enters the window)');
-select todo_end();
+-- P1-T14 round 2: the expected count is 4, not 1 (the TODO never ran green): the window 3 to 10 March adds
+-- the Wednesday 10th (lower-case RRULE), Saturday 6th and Sunday 7th (weekend template) and Tuesday 9th
+-- (bad-items template); 3 March is already filed.
+select is(pg_temp.job('2027-03-03'), '4', 'job: after such a key the daily job still files (the occurrences that entered the window)');
 
 select * from finish();
 rollback;

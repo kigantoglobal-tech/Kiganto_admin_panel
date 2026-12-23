@@ -35,8 +35,8 @@
 --          (an audited change); a new owner is told. An owner a person handed the alert to stays;
 --       4. an alert of the rule whose key is not among the hits is auto_resolved, with the rule's
 --          "Cleared: ..." note, unless the rule is manual_resolve (it then waits for a person);
---       5. a snoozed alert whose snooze ended, or an acknowledged one 24 hours after the last change,
---          is open again and its owner is told (docs/03 §5 lifecycle);
+--       5. a snoozed alert whose snooze ended, or an acknowledged one 24 hours after "I'm on it" (a
+--          note does not reset that clock; 10, round 3), is open again and its owner is told;
 --       6. an open alert climbs its escalation ladder: every step whose time has come since the alert
 --          was first seen adds its people (alert_escalated) and keeps the owner (N9);
 --     A switched-off rule clears its open alerts.
@@ -215,7 +215,7 @@ $$;
 -- Who an escalation step (or a first responder) may name (docs/03 §5 ladder):
 --   manager                 the owner's manager (people.manager_id)
 --   team_lead               the lead of the alert's department, else of the owner's; if that is the
---                           owner, the owner's manager
+--                           owner, or there is no lead, the owner's manager
 --   unit_head               the head of the alert's department's unit, else of the owner's unit; if that
 --                           is the owner, the owner's manager
 --   operations_head, digital_marketing_head, sales_head, hr, business_head, founder
@@ -306,8 +306,9 @@ create or replace function alerts.targets(p_targets text[], p_owner uuid, p_depa
   ), picked as (
     select o.manager_id as person from o where 'manager' = any (p_targets)
     union all
-    select case when coalesce(d.lead_person_id, od.lead_person_id) = o.id then o.manager_id
-                else coalesce(d.lead_person_id, od.lead_person_id) end
+    select coalesce(case when coalesce(d.lead_person_id, od.lead_person_id) = o.id then o.manager_id
+                         else coalesce(d.lead_person_id, od.lead_person_id) end,
+                    o.manager_id)
     from o left join d on true left join public.departments od on od.id = o.department_id
     where 'team_lead' = any (p_targets)
     union all
@@ -829,12 +830,14 @@ create or replace function public.alert_act(p_alert_id uuid, p_action text, p_no
   language plpgsql volatile security invoker set search_path = public, pg_temp as $$
 declare
   n int;
+  v_state public.alert_state;
 begin
   if p_action = 'acknowledge' then
     update public.alerts set state = 'acknowledged', ack_note = p_note where id = p_alert_id;
   elsif p_action = 'snooze' then
     update public.alerts set state = 'snoozed', snoozed_until = p_until where id = p_alert_id;
   elsif p_action = 'wake' then
+    select x.state into v_state from public.alerts x where x.id = p_alert_id;
     update public.alerts set state = 'open' where id = p_alert_id;
   elsif p_action = 'resolve' then
     update public.alerts set state = 'resolved', resolution_note = p_note where id = p_alert_id;
@@ -849,6 +852,11 @@ begin
   get diagnostics n = row_count;
   if n = 0 then
     raise exception using errcode = '42501', message = 'You cannot act on this alert';
+  end if;
+  -- Waking an alert that is already open changes nothing; say so (checked after the update, so only
+  -- someone who may act on the alert learns its state this way, and the no-op is rolled back).
+  if p_action = 'wake' and v_state = 'open' then
+    raise exception using errcode = '22023', message = 'This alert is already open';
   end if;
   return query select * from public.alerts where id = p_alert_id;
 end $$;
@@ -917,7 +925,8 @@ comment on function public.alert_rules_overview() is
 -- =====================================================================================================
 -- AlertBadge on record rows (docs/03 §5 "Record rows and cards"): one call for a page's records. Runs as
 -- the caller, so alerts_select decides; records the caller sees no alert on return no row.
---   keys: [{"record_type": "task", "record_id": "<uuid>"}, ...], at most 500.
+--   keys: [{"record_type": "task", "record_id": "<uuid>"}, ...], at most 500. A key whose record_id is not
+--   a well-formed uuid is skipped (it matches no alert), so one bad key never fails the call.
 create or replace function public.alert_badges_for(p_keys jsonb)
   returns table (record_type text, record_id uuid, open_count int, top_severity public.severity,
                  newest_alert_id uuid)
@@ -933,7 +942,8 @@ begin
   with k as (
     select distinct e ->> 'record_type' as rt, (e ->> 'record_id')::uuid as rid
     from jsonb_array_elements(p_keys) e
-    where jsonb_typeof(e) = 'object' and e ->> 'record_id' ~ '^[0-9a-fA-F-]{36}$'
+    where jsonb_typeof(e) = 'object'
+      and e ->> 'record_id' ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
   )
   select k.rt, k.rid, count(*)::int, min(a.severity),
          (array_agg(a.id order by a.first_seen_at desc))[1]

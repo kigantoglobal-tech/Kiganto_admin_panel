@@ -1,10 +1,11 @@
 import Link from "next/link";
 import { StatusChip } from "@/components/data/StatusChip";
+import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import type { EnumValue } from "@/lib/enums";
 import { formatDateTime, MISSING } from "@/lib/format";
 import { AlertBadge } from "../_shared/AlertBadge";
 import type { AlertBadgeCount } from "../_shared/alert-badges";
-import { ThreadBadge } from "../_shared/ThreadBadge";
+import { brandText } from "../_lib/access";
 import type { TaskListRow } from "../_lib/data";
 import { isOpenStatus, type TaskStatus } from "../_lib/moves";
 
@@ -115,7 +116,9 @@ export function TaskTable({ rows, alerts, now, caption }: TaskListProps) {
               <td className="px-3 py-1.5">
                 <StatusChip enumName="priority" value={row.priority} />
               </td>
-              <td className="px-3 py-1.5">{row.brand ?? "Internal"}</td>
+              <td className="px-3 py-1.5">
+                {brandText(row.brand_id, row.brand)}
+              </td>
               <td className="px-3 py-1.5">
                 <Badges row={row} alerts={alerts} />
               </td>

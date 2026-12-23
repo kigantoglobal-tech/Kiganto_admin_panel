@@ -6,7 +6,7 @@
 -- line is 09 Isha, 03 Chitra, 02 Business Head, 01 Founder. 11 HR and 07 Sales ops are outside it
 -- (HR is above 12 Talent, who is handed A later).
 begin;
-select plan(51);
+select plan(52);
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and run_as can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -167,7 +167,9 @@ select is(pg_temp.act(pg_temp.p(10), pg_temp.q('update public.alerts set snoozed
           '22023: Snooze by setting the state to snoozed', 'snoozed_until goes with the snoozed state');
 select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''snooze'', null, now() + interval ''23 hours'')', 'B')),
           'ok', 'N10: up to 24 hours is fine');
-select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''snooze'', null, now() + interval ''8 days'')', 'A')),
+-- (Round 3: who may snooze an escalated alert is checked before the cap, so the cap is shown by the
+-- manager, whom A's level 1 reached.)
+select is(pg_temp.act(pg_temp.p(9), pg_temp.q('select * from public.alert_act(%L, ''snooze'', null, now() + interval ''8 days'')', 'A')),
           '22023: Alerts can be snoozed for up to 7 days', 'a medium alert: up to 7 days');
 -- A is at level 1 now: its owner cannot snooze it; the person it went to can.
 select is(pg_temp.act(pg_temp.p(10), pg_temp.q('select * from public.alert_act(%L, ''snooze'', null, now() + interval ''6 days'')', 'A')),
@@ -195,11 +197,15 @@ select is(pg_temp.run_as(pg_temp.p(10), pg_temp.hand('A', 12)), '42501',
 update public.people set employment_status = 'exited', exit_on = current_date - 1 where id = pg_temp.p(13);
 select is(pg_temp.act(pg_temp.p(1), pg_temp.hand('A', 13)), '22023: Hand the alert to someone who still works here',
           'not to someone who left');
-select is(pg_temp.act(pg_temp.p(1), pg_temp.hand('A', 12)), 'ok', 'the Founder hands it to Talent');
+-- Round 3 (security L-2): the new owner must be able to read the alert's record; Talent cannot read this
+-- social media task, the unit head can.
+select is(pg_temp.act(pg_temp.p(1), pg_temp.hand('A', 12)), '22023: Lokesh T. cannot open this alert''s record, so it cannot be handed to them',
+          'L-2: not to someone who cannot read the task (Talent)');
+select is(pg_temp.act(pg_temp.p(1), pg_temp.hand('A', 3)), 'ok', 'the Founder hands it to the unit head');
 select pg_temp.run('task_overdue', now() + interval '26 hours');
-select is(pg_temp.st('A'), 'open 12 level 1', 'the engine keeps the owner a person handed it to');
+select is(pg_temp.st('A'), 'open 03 level 1', 'the engine keeps the owner a person handed it to');
 select is((select note || ' ' || right(actor_id::text, 2) from public.alert_events where alert_id = pg_temp.a('A') and kind = 'handed_over'),
-          'Handed to Lokesh T. 01', 'the hand-over is in its history');
+          'Handed to Chitra T. 01', 'the hand-over is in its history');
 
 -- ---------------------------------------------------------------- badges on record rows
 select is(pg_temp.val(pg_temp.p(10), format($q$select string_agg(right(record_id::text, 3) || ' ' || open_count || ' ' || top_severity, ', ' order by record_id)

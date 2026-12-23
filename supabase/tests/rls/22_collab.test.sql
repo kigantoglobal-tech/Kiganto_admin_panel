@@ -11,7 +11,7 @@
 -- has passed in IST gets nothing, whatever their status; exit_on today changes nothing; then an exited
 -- person gets nothing either.
 begin;
-select plan(52);
+select plan(53);
 
 -- ---- sign-in (same harness as P1-T03 10_org .. 14_billing) ---------------------------------------------
 -- Each seeded person is linked to a fictional auth user id equal to their person id, inside this
@@ -130,10 +130,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
---     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
---     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
---   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
+--     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
+--     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
+--   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -260,7 +260,7 @@ insert into public.alert_events (id, alert_id, kind) values
 -- AL2: top; the owner's line (hr); the Portal Admin (an integration rule). The record does not exist.
 -- AL3: top; the owner's line (hos); readers of b5 (hos, ops, fin).
 select is(pg_temp.matrix('select 1 from public.alerts'),
-  pg_temp.want('3 3 1 0 1 0 1 1 1 1 1 0 1 1'), 'alerts: owner and line, top, Portal Admin for integration rules, readers of the record');
+  pg_temp.want('3 3 1 0 1 0 1 2 1 1 1 0 1 1'), 'alerts: owner and line, top, Portal Admin for integration rules, readers of the record');
 select is(pg_temp.matrix($q$ insert into public.alerts (rule_code, dedupe_key, record_type, owner_id, severity, title, detail, link_path)
     values ('task_overdue', 't04-x', 'task', public.current_person_id(), 'low', 'x', 'x', '/') $q$),
   pg_temp.everyone('42501'), 'alerts insert: the alert engine only (G-16)');
@@ -268,8 +268,16 @@ select is(pg_temp.matrix($q$ update public.alerts set ack_note = 'On it' where i
   pg_temp.want('1 1 1 0 0 0 0 0 1 1 0 0 0 0'), 'alerts update (AL1): owner, line, top; the AM reads it through the task but does not act');
 select is(pg_temp.matrix($q$ update public.alerts set ack_note = 'Checking' where id = '22300000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 1 0 0 1'), 'alerts update (AL2): owner HR, top, the Portal Admin');
+-- R2 hands AL1 to the AM: outside the owner's line (the AM reports to the Head of Sales), but a reader of
+-- task 1 with a login, so the hand-over check (P1-T13 round 3, security L-2) lets it through.
+-- (P1-T14 round 2 merge: the same change as P1-T13's own pending round 3 edit of this file.)
+select is(pg_temp.matrix($q$ update public.alerts set owner_id = 'a0000000-0000-4000-8000-000000000008' where id = '22300000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('1 1 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: handing AL1 to someone outside one''s line: the top only (P1-T04b round 3 dropped its alerts column rule; QA D-3 and the alert columns are P1-T13''s guard)');
+-- Talent cannot read task 1, so nobody may hand AL1 to them (P1-T13 round 3, L-2): the top gets the
+-- hand-over check's 22023; the owner's line is refused first by the policy (42501: Talent is outside
+-- their reach, and nothing is said about them); everyone else cannot act on AL1 at all (0 rows).
 select is(pg_temp.matrix($q$ update public.alerts set owner_id = 'a0000000-0000-4000-8000-000000000012' where id = '22300000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: handing AL1 to someone outside one''s line: only top');
+  pg_temp.want('22023 22023 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'L-2: handing AL1 to someone who cannot read its task: refused for everyone');
 select is(pg_temp.matrix('select 1 from public.alert_events'),
   pg_temp.want('2 2 1 0 0 0 0 1 1 1 1 0 0 1'), 'alert_events: as the alert');
 select is(pg_temp.matrix($q$ insert into public.alert_events (alert_id, kind) values ('22300000-0000-4000-8000-000000000001', 'note') $q$),

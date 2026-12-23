@@ -2,10 +2,14 @@
 --
 -- How an import runs
 --   The `import` edge function (supabase/functions/import) parses the CSV and calls two functions in this
---   file with the uploader's own JWT, so both run as `authenticated` with the uploader's rights:
---     public.import_start(sheet, file_name)          records the upload (RLS imports_insert decides who
---                                                    may load which sheet) after the per-person rate
---                                                    limit;
+--   file with the uploader's own JWT:
+--     public.import_start(sheet, file_name)          records the upload after the per-person rate limit.
+--                                                    The only way to create an imports row: signed-in
+--                                                    callers may not insert one directly (imports_insert
+--                                                    is with check (false)); import_start is SECURITY
+--                                                    DEFINER, applies the sheet rule
+--                                                    private.import_may_load(sheet) itself and writes the
+--                                                    caller as created_by;
 --     public.import_rows(import_id, headers, rows, apply)
 --                                                    converts and checks every row and inserts it with the
 --                                                    uploader's rights, each row in its own savepoint, so
@@ -15,16 +19,27 @@
 --                                                    this is an apply and every row passed, everything is
 --                                                    rolled back at the end: one bad row writes nothing,
 --                                                    and an apply is one transaction (the RPC's own).
---   Both are SECURITY INVOKER: no definer code and no service role ever writes a target row.
+--   import_rows is SECURITY INVOKER: no definer code and no service role ever writes a target row.
 --
--- Bookkeeping (P1-T04 security R2-L3)
---   imports.status, rows_total, rows_ok, rows_error, errors and applied_at are written only by the edge
---   function with the service role, from what import_rows returned to it. The trigger
---   imports_bookkeeping refuses them to every signed-in caller: on insert they must be the defaults, and
---   an update by a signed-in caller may only cancel an import that is not applied (validating, ready or
---   failed -> cancelled). import_rows never reads them as proof of anything: it re-checks every row on
---   apply, and only requires the import to be open (validating), which the function sets when it claims
---   a ready import for apply.
+-- Run budget (round 2, security L-1): however import_rows is reached (the endpoint or PostgREST directly)
+--   - a check runs once per import: it needs a validating import that was never checked, and it records
+--     ready or failed itself, so imports (12 per person per 10 minutes, import_start) bound the checks;
+--   - an apply runs once per passing check: it needs a ready import and records applied or failed;
+--   - one run at a time per person (a transaction advisory lock, tried, never waited for: "busy");
+--   - each run has its own 60 s statement timeout. A run stopped by it is rolled back whole, records
+--     nothing and may be retried, one at a time.
+--
+-- Bookkeeping (P1-T04 security R2-L3; round 2, security L-2)
+--   imports.status, rows_total, rows_ok, rows_error, errors, applied_at and file_sha256 are written by
+--   import_rows itself, in the same transaction as the rows, through private.import_record (SECURITY
+--   DEFINER, bookkeeping columns only, the caller's own import, one allowed step: validating -> ready or
+--   failed after a check, ready -> applied or failed after an apply). The edge function's service role
+--   records only what import_rows never saw (a damaged file, a lost answer). The trigger
+--   imports_bookkeeping refuses every other change to a signed-in caller: an update may only cancel an
+--   import that is not applied (validating, ready or failed -> cancelled).
+--   An apply must send the file that was checked: the check stores a SHA-256 of the parsed header and
+--   numbered rows (private.import_file_hash); an apply with another file gets reason file_changed and
+--   changes nothing. Every row is still checked again on apply.
 --   The trigger is not named guard_*: 02_policy_shape pins the P1-T03/P1-T04 guard list; this one is
 --   pinned in supabase/tests/imports/.
 --
@@ -37,6 +52,17 @@
 --   comment) and id, created_*, updated_* are refused, even through a direct RPC call.
 --
 -- Limits: 2000 rows per file, 500 stored problems, 12 uploads per person per rolling 10 minutes.
+--
+-- Sheet rule (docs/04 §3; round 2: Finance and HR also load people_costs, the spec's imp @finance/hr
+--   sheet): the Portal Admin any sheet; Finance invoices, payments and people_costs; HR people,
+--   people_private and people_costs. It lives in private.import_may_load, used by import_start and by
+--   imports_update (both replaced here from P1-T04's 03_rls_platform).
+--
+-- people_costs for HR (user decision, 2026-12-23: "HR may upload people_costs.csv and may read
+--   people_costs, for now. Finance keeps both rights."): HR reads the rows and monthly_cost (through
+--   people_costs_public) and writes them as Finance does (insert, update). Replaces P1-T04's three
+--   people_costs policies (03_rls_org) and private.people_costs_hidden (04_views). monthly_cost stays a
+--   hidden column (no column grant) and stays marked [restricted personal data], so the audit log masks it.
 
 -- ---- the template sheets (templates/import/README.md load order; 41 sheets) -------------------------
 create or replace function public.import_sheets() returns text[]
@@ -59,17 +85,9 @@ create or replace function private.imports_bookkeeping() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
 begin
   if current_user <> 'authenticated' then
-    return new;  -- the service role (the import function), postgres and definer code
+    return new;  -- the service role (the import function), postgres and the two definer functions
   end if;
-  if tg_op = 'INSERT' then
-    if new.status is distinct from 'validating'::public.import_status
-       or new.rows_total is not null or new.rows_ok is not null or new.rows_error is not null
-       or new.errors is not null or new.applied_at is not null then
-      raise exception using errcode = '42501',
-        message = 'imports: status, rows_total, rows_ok, rows_error, errors and applied_at are written by the import function only (P1-T18)';
-    end if;
-    return new;
-  end if;
+  -- (Inserts: signed-in callers have none; imports_insert is with check (false).)
   -- _stamp_actor (P1-T05b) has already set created_* and updated_*; every other column but status
   -- stays as it is, and status may only move to cancelled before the import is applied.
   if (to_jsonb(new) - '{status,updated_at,updated_by}'::text[])
@@ -86,10 +104,49 @@ begin
   return new;
 end $$;
 comment on function private.imports_bookkeeping() is
-  'P1-T18 (P1-T04 security R2-L3): signed-in callers never write imports bookkeeping (status, rows_*, errors, applied_at); they may only cancel an import that is not applied.';
+  'P1-T18 (P1-T04 security R2-L3): signed-in callers never write imports bookkeeping (status, rows_*, errors, applied_at, file_sha256); they may only cancel an import that is not applied.';
 revoke all on function private.imports_bookkeeping() from public, anon, authenticated;
-create trigger imports_bookkeeping before insert or update on public.imports
+create trigger imports_bookkeeping before update on public.imports
   for each row execute function private.imports_bookkeeping();
+
+-- ---- the checked file (spec imports.file_sha256) --------------------------------------------------------
+alter table public.imports add column file_sha256 text;
+comment on column public.imports.file_sha256 is 'SHA-256 of the checked file (apply must send the same file) [filled by: sys]';
+
+create or replace function private.import_file_hash(p_headers text[], p_rows jsonb) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select pg_catalog.encode(pg_catalog.sha256(pg_catalog.convert_to(
+           pg_catalog.jsonb_build_array(pg_catalog.to_jsonb(p_headers), p_rows)::text, 'UTF8')), 'hex');
+$$;
+comment on function private.import_file_hash(text[], jsonb) is
+  'P1-T18: SHA-256 of a parsed file (header and numbered rows, as import_rows receives them).';
+revoke all on function private.import_file_hash(text[], jsonb) from public, anon;
+grant execute on function private.import_file_hash(text[], jsonb) to authenticated, service_role;
+
+-- ---- who may load which sheet (docs/04 §3) -----------------------------------------------------------------
+create or replace function private.import_may_load(p_sheet text) returns boolean
+  language sql stable set search_path = public, pg_temp as $$
+  select case public.my_role()::text
+           when 'portal_admin' then true
+           when 'finance' then p_sheet in ('invoices', 'payments', 'people_costs')
+           when 'hr' then p_sheet in ('people', 'people_private', 'people_costs')
+           else false
+         end;
+$$;
+comment on function private.import_may_load(text) is
+  'P1-T18: the import sheet rule (docs/04 §3): Portal Admin any sheet; Finance invoices, payments, people_costs; HR people, people_private, people_costs.';
+revoke all on function private.import_may_load(text) from public, anon;
+grant execute on function private.import_may_load(text) to authenticated, service_role;
+
+-- P1-T04's imports_insert and imports_update (03_rls_platform), replaced: no direct insert at all
+-- (import_start creates imports), and the update rule uses the sheet rule above.
+drop policy imports_insert on public.imports;
+create policy imports_insert on public.imports for insert to authenticated
+  with check (false);
+drop policy imports_update on public.imports;
+create policy imports_update on public.imports for update to authenticated
+  using (created_by = (select public.current_person_id()))
+  with check (created_by = (select public.current_person_id()) and private.import_may_load(sheet));
 
 -- ---- natural keys (spec/spec.py T(..., nk=...)) -----------------------------------------------------------
 -- The template column for a reference is <base>_<nk of the target>; targets without one are referred
@@ -190,7 +247,7 @@ begin
         problem := 'is not a column of this sheet';
       else
         select regexp_split_to_array((regexp_match(pg_catalog.col_description(p_table, a.attnum),
-                                                   '\[filled by: ([^\]]*)\]\s*$'))[1], ',\s*')
+                                                   '\[filled by: ([^\]]*)\]'))[1], ',\s*')
           into v_fillers;
         if v_fillers is null or not (v_fillers && c_roles) then
           problem := 'is set by the system';
@@ -371,9 +428,11 @@ comment on function private.import_ref(regclass, text, text, boolean, text) is
 revoke all on function private.import_ref(regclass, text, text, boolean, text) from public, anon;
 grant execute on function private.import_ref(regclass, text, text, boolean, text) to authenticated, service_role;
 
--- ---- upload: rate limit, then the imports row (RLS decides the sheet) -------------------------------------
+-- ---- upload: the sheet rule, the rate limit, then the imports row ------------------------------------------
+-- SECURITY DEFINER: the only creator of imports rows (signed-in callers cannot insert one). It writes
+-- the caller as created_by, and nothing but sheet and file_name; status starts at validating.
 create or replace function public.import_start(p_sheet text, p_file_name text) returns jsonb
-  language plpgsql security invoker set search_path = public, pg_temp as $$
+  language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   c_limit constant int := 12;
   c_window constant interval := interval '10 minutes';
@@ -391,9 +450,13 @@ begin
   if p_file_name is null or btrim(p_file_name) = '' or length(p_file_name) > 200 then
     return jsonb_build_object('ok', false, 'reason', 'bad_file_name');
   end if;
+  if not private.import_may_load(p_sheet) then
+    return jsonb_build_object('ok', false, 'reason', 'sheet_not_allowed');
+  end if;
   -- One upload at a time per person, so two requests cannot both pass the count.
   perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('kiganto.import_start:' || v_me::text, 0));
-  -- created_at is stamped with now() for signed-in callers (P1-T05b), so it cannot be backdated.
+  -- created_at is stamped with now() (P1-T05b's _stamp_actor sees the authenticated request role here
+  -- too) and no signed-in caller can change it, so it cannot be backdated.
   select count(*)::int, min(i.created_at) into v_n, v_oldest
   from public.imports i
   where i.created_by = v_me and i.created_at > pg_catalog.clock_timestamp() - c_window;
@@ -403,23 +466,53 @@ begin
       'retry_after_seconds',
         greatest(1, ceil(extract(epoch from (v_oldest + c_window - pg_catalog.clock_timestamp())))::int));
   end if;
-  begin
-    insert into public.imports (sheet, file_name) values (p_sheet, btrim(p_file_name)) returning id into v_id;
-  exception when insufficient_privilege then
-    return jsonb_build_object('ok', false, 'reason', 'sheet_not_allowed');
-  end;
+  insert into public.imports (sheet, file_name, created_by) values (p_sheet, btrim(p_file_name), v_me)
+  returning id into v_id;
   return jsonb_build_object('ok', true, 'import_id', v_id);
 end $$;
 comment on function public.import_start(text, text) is
-  'P1-T18: records a CSV upload as the caller (imports_insert decides the sheet) after the per-person rate limit (12 per 10 minutes).';
+  'P1-T18: records a CSV upload in the caller''s name (security definer; the only way to create an import) after the sheet rule and the per-person rate limit (12 per 10 minutes).';
 revoke all on function public.import_start(text, text) from public, anon;
 grant execute on function public.import_start(text, text) to authenticated;
 
+-- ---- the outcome of a run, recorded in the run's own transaction (round 2, security L-2) ---------------
+-- SECURITY DEFINER so that import_rows (invoker) can write the bookkeeping the trigger refuses to signed-in
+-- callers. Narrow: the caller's own import, bookkeeping columns only, one step from the status the run
+-- found: validating (never checked) -> ready | failed, or ready -> applied | failed. Not in an exposed
+-- schema, so PostgREST cannot call it; only import_rows does (pinned in supabase/tests/imports).
+create or replace function private.import_record(p_import_id uuid, p_from public.import_status,
+                                                 p_status public.import_status, p_total int, p_ok int,
+                                                 p_bad int, p_errors jsonb, p_sha text)
+  returns void
+  language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if not ((p_from = 'validating' and p_status in ('ready', 'failed'))
+          or (p_from = 'ready' and p_status in ('applied', 'failed'))) then
+    raise exception using errcode = '42501', message = format('import_record: %s to %s is not a run''s outcome', p_from, p_status);
+  end if;
+  update public.imports
+  set status = p_status, rows_total = p_total, rows_ok = p_ok, rows_error = p_bad, errors = p_errors,
+      file_sha256 = case when p_from = 'validating' then p_sha else file_sha256 end,
+      applied_at = case when p_status = 'applied' then pg_catalog.now() end
+  where id = p_import_id and created_by = public.current_person_id() and status = p_from
+    and (p_from <> 'validating' or rows_total is null);
+  if not found then
+    raise exception using errcode = '42501', message = 'import_record: not the caller''s import in that state';
+  end if;
+end $$;
+comment on function private.import_record(uuid, public.import_status, public.import_status, int, int, int, jsonb, text) is
+  'P1-T18: records a run''s outcome (bookkeeping only) for import_rows, in the run''s transaction.';
+revoke all on function private.import_record(uuid, public.import_status, public.import_status, int, int, int, jsonb, text) from public, anon;
+grant execute on function private.import_record(uuid, public.import_status, public.import_status, int, int, int, jsonb, text) to authenticated;
+
 -- ---- check, and on apply write, every row as the caller ------------------------------------------------------
 -- p_headers: the header row. p_rows: [{"row": <spreadsheet row number>, "values": ["...", ...]}, ...].
--- Returns {ok, applied, rows_total, rows_ok, rows_error, errors: [{row, column, message}]}, or
--- {ok: false, reason} when the import cannot be run (import_not_found, sheet_not_allowed,
--- import_not_open, unknown_sheet, bad_rows, too_many_rows). Never writes imports bookkeeping.
+-- p_apply false (a check) needs a validating import never checked; true (an apply) needs a ready one and
+-- the same file (same header and numbered rows) as its check.
+-- Returns {ok, applied, status, rows_total, rows_ok, rows_error, errors: [{row, column, message}]}, an
+-- outcome it has recorded (private.import_record), or {ok: false, reason} when the import cannot be run,
+-- recording nothing (busy, import_not_found, sheet_not_allowed, import_not_open, unknown_sheet, bad_rows,
+-- too_many_rows, file_changed).
 create or replace function public.import_rows(p_import_id uuid, p_headers text[], p_rows jsonb,
                                                p_apply boolean default false)
   returns jsonb
@@ -430,6 +523,11 @@ declare
   v_me uuid := public.current_person_id();
   v_sheet text;
   v_status public.import_status;
+  v_checked int;
+  v_file_sha text;
+  v_sha text;
+  v_from public.import_status;
+  v_result public.import_status;
   v_table regclass;
   m record;
   a_header text[] := '{}';
@@ -477,19 +575,25 @@ begin
   if v_me is null then
     raise exception using errcode = '42501', message = 'import: sign in first';
   end if;
-  -- The caller's own open import. The no-op update re-applies imports_update's sheet rule with the
-  -- caller's role now (not when it was uploaded) and locks the row for this transaction.
+  -- One run at a time per person, never waited for.
+  if not pg_catalog.pg_try_advisory_xact_lock(pg_catalog.hashtextextended('kiganto.import_rows:' || v_me::text, 0)) then
+    return jsonb_build_object('ok', false, 'reason', 'busy');
+  end if;
+  -- The caller's own import. The no-op update re-applies imports_update's sheet rule with the caller's
+  -- role now (not when it was uploaded) and locks the row for this transaction, so a second run of the
+  -- same import waits and then finds it no longer open.
   begin
     update public.imports set sheet = sheet
     where id = p_import_id and created_by = v_me
-    returning sheet, status into v_sheet, v_status;
+    returning sheet, status, rows_total, file_sha256 into v_sheet, v_status, v_checked, v_file_sha;
   exception when insufficient_privilege then
     return jsonb_build_object('ok', false, 'reason', 'sheet_not_allowed');
   end;
   if v_sheet is null then
     return jsonb_build_object('ok', false, 'reason', 'import_not_found');
   end if;
-  if v_status is distinct from 'validating' then
+  v_from := case when p_apply then 'ready'::public.import_status else 'validating'::public.import_status end;
+  if v_status is distinct from v_from or (not p_apply and v_checked is not null) then
     return jsonb_build_object('ok', false, 'reason', 'import_not_open', 'status', v_status);
   end if;
   if not (v_sheet = any (public.import_sheets())) then
@@ -501,6 +605,10 @@ begin
   v_total := jsonb_array_length(p_rows);
   if v_total > c_max_rows then
     return jsonb_build_object('ok', false, 'reason', 'too_many_rows', 'limit', c_max_rows);
+  end if;
+  v_sha := private.import_file_hash(p_headers, p_rows);
+  if p_apply and v_file_sha is distinct from v_sha then
+    return jsonb_build_object('ok', false, 'reason', 'file_changed');
   end if;
   v_table := to_regclass('public.' || quote_ident(v_sheet));
 
@@ -520,8 +628,9 @@ begin
     elsif v_total = 0 then
       v_errors := v_errors || jsonb_build_object('row', null, 'column', null, 'message', 'the file has no rows');
     end if;
-    return jsonb_build_object('ok', false, 'applied', false, 'rows_total', v_total, 'rows_ok', 0,
-                              'rows_error', 0, 'errors', v_errors);
+    perform private.import_record(p_import_id, v_from, 'failed', v_total, 0, 0, v_errors, v_sha);
+    return jsonb_build_object('ok', false, 'applied', false, 'status', 'failed', 'rows_total', v_total,
+                              'rows_ok', 0, 'rows_error', 0, 'errors', v_errors);
   end if;
 
   begin  -- everything in this block is undone unless this is an apply and every row passed
@@ -661,10 +770,41 @@ begin
     null;  -- every row written above is undone
   end;
 
-  return jsonb_build_object('ok', v_bad = 0, 'applied', v_applied, 'rows_total', v_total, 'rows_ok', v_ok,
-                            'rows_error', v_bad, 'errors', v_errors);
+  v_result := case when v_applied then 'applied'
+                   when v_bad = 0 and not p_apply then 'ready'
+                   else 'failed' end::public.import_status;
+  perform private.import_record(p_import_id, v_from, v_result, v_total, v_ok, v_bad, v_errors, v_sha);
+  return jsonb_build_object('ok', v_bad = 0, 'applied', v_applied, 'status', v_result, 'rows_total', v_total,
+                            'rows_ok', v_ok, 'rows_error', v_bad, 'errors', v_errors);
 end $$;
 comment on function public.import_rows(uuid, text[], jsonb, boolean) is
-  'P1-T18: checks every CSV row by inserting it as the caller (RLS, guards, constraints) and undoes it all unless p_apply and every row passed; never writes imports bookkeeping.';
+  'P1-T18: checks every CSV row by inserting it as the caller (RLS, guards, constraints) and undoes it all unless p_apply and every row passed; records the outcome in the same transaction.';
 revoke all on function public.import_rows(uuid, text[], jsonb, boolean) from public, anon;
 grant execute on function public.import_rows(uuid, text[], jsonb, boolean) to authenticated;
+
+-- ---- people_costs for HR (user decision, 2026-12-23; spec people_costs rls and @finance/hr) -----------------
+drop policy people_costs_select on public.people_costs;
+create policy people_costs_select on public.people_costs for select to authenticated
+  using ((select public.my_role()) in ('founder', 'business_head', 'finance', 'hr'));
+drop policy people_costs_insert on public.people_costs;
+create policy people_costs_insert on public.people_costs for insert to authenticated
+  with check ((select public.my_role()) in ('finance', 'hr'));
+drop policy people_costs_update on public.people_costs;
+create policy people_costs_update on public.people_costs for update to authenticated
+  using ((select public.my_role()) in ('finance', 'hr'))
+  with check ((select public.my_role()) in ('finance', 'hr'));
+
+create or replace function private.people_costs_hidden(p_id uuid)
+  returns table (monthly_cost bigint)
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select pc.monthly_cost
+  from public.people_costs pc
+  where pc.id = p_id
+    and public.my_role() in ('founder', 'business_head', 'finance', 'hr');  -- row (people_costs_select) and column
+$$;
+comment on view public.people_costs_public is
+  'people_costs with monthly_cost for the Founder, Business Head, Finance and HR (user decision 2026-12-23). docs/04 §6.';
+
+comment on column public.people_costs.person_id is 'Person [filled by: finance, hr]';
+comment on column public.people_costs.monthly_cost is 'Fully loaded monthly cost in paise [filled by: finance, hr] [restricted personal data]';
+comment on column public.people_costs.effective_from is 'Start of this cost [filled by: finance, hr]';

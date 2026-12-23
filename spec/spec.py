@@ -214,10 +214,10 @@ documents_due_on: date @sys -- joined_on + 2 days; drives the joining-documents 
 """, bare=True, when="At joining; when details change", rls="HR only. Founder reads documents_complete only.")
 
 T("people_costs", "Organisation", "Monthly cost per person for brand profitability. Optional; Phase 4.", """
-person_id: uuid req fk:people imp @finance -- Person
-monthly_cost: money req pii imp @finance -- Fully loaded monthly cost in paise
-effective_from: date req imp @finance -- Start of this cost
-""", when="Monthly or on change", rls="Founder, Business Head and Finance only.")
+person_id: uuid req fk:people imp @finance/hr -- Person
+monthly_cost: money req pii imp @finance/hr -- Fully loaded monthly cost in paise
+effective_from: date req imp @finance/hr -- Start of this cost
+""", when="Monthly or on change", rls="Founder, Business Head, Finance and HR only.")
 
 T("access_grants", "Organisation", "Extra reach beyond a role's default, e.g. the Operations Head's units or an employee added to a brand.", """
 person_id: uuid req fk:people @admin/tl/sys -- Who gets access
@@ -1548,6 +1548,7 @@ rows_ok: int @sys -- Valid rows
 rows_error: int @sys -- Rows with errors
 errors: jsonb @sys -- [{row, column, message}]
 applied_at: timestamptz @sys -- Applied
+file_sha256: text @sys -- SHA-256 of the checked file (apply must send the same file)
 """, when="When migrating sheets", rls="Uploader, Portal Admin, Founder.")
 
 T("settings", "Platform", "Company settings: thresholds, cut-offs, billing rules, report time.", """

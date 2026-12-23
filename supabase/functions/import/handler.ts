@@ -7,16 +7,18 @@
 //
 // Rights. Every call that reads or writes business data goes to the database with the caller's own JWT
 // (deps marked "as the caller"), so RLS and the P1-T03/P1-T04 guards judge every row:
-//   * public.import_start records the upload; imports_insert decides who may load which sheet (Portal
-//     Admin any, Finance invoices and payments, HR people and people_private) and it applies the
-//     per-person rate limit (12 uploads per 10 minutes, docs/07 §7);
+//   * public.import_start records the upload (the only way to create one): the sheet rule (Portal
+//     Admin any, Finance invoices, payments and people_costs, HR people, people_private and
+//     people_costs) and the per-person rate limit (12 uploads per 10 minutes, docs/07 §7);
 //   * public.import_rows converts each row (references among the rows the caller can see, rupees to
 //     paise exactly) and inserts it as the caller, each row in a savepoint; unless this is an apply and
-//     every row passed, it undoes everything.
-// The service role is used for the imports bookkeeping only (status, rows_*, errors, applied_at), which
-// a signed-in caller cannot write (P1-T04 security R2-L3, trigger imports_bookkeeping): claimForApply and
-// record. Apply never trusts the stored status or counts: it needs status ready (which only this function
-// writes), then claims the import and re-checks every row of the file it is sent.
+//     every row passed, it undoes everything. It records its own outcome in the same transaction: a
+//     check (once per upload) ready or failed, an apply (only of a ready upload, only with the file that
+//     was checked) applied or failed.
+// The service role is used for the imports bookkeeping only, which a signed-in caller cannot write
+// (P1-T04 security R2-L3, trigger imports_bookkeeping), and only where import_rows never recorded
+// anything: a damaged file or a refused run at validate (record), and reading back the real outcome
+// after a lost answer (settle).
 //
 // Pure module: no Deno globals and no network, so the tests drive it with fakes (mock mode). index.ts
 // wires the real Supabase clients.
@@ -29,11 +31,11 @@ export const MAX_CSV_CHARS = 2_000_000;
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const MAX_FILE_NAME = 200;
 
-/** Who may load which sheet: the same rule as RLS imports_insert (docs/04 §3). Shown, not enforced here. */
+/** Who may load which sheet: the same rule as private.import_may_load (docs/04 §3). Shown, not enforced here. */
 export const SHEETS_BY_ROLE: Readonly<Record<string, readonly string[] | "all">> = {
   portal_admin: "all",
-  finance: ["invoices", "payments"],
-  hr: ["people", "people_private"],
+  finance: ["invoices", "payments", "people_costs"],
+  hr: ["people", "people_private", "people_costs"],
 };
 
 export type ImportStatus = "validating" | "ready" | "applied" | "failed" | "cancelled";
@@ -93,15 +95,18 @@ export interface Deps {
   /** As the caller: the imports row, through RLS (the uploader, Founder, Business Head, Portal Admin). */
   readImport(authorization: string, id: string): Promise<ImportRow | null>;
   /**
-   * As the caller: public.import_rows. One attempt (an apply is not idempotent). Throws when no answer
-   * came back (network, timeout): then the outcome of an apply is unknown.
+   * As the caller: public.import_rows. One attempt. It records its own outcome in its transaction.
+   * Throws when no answer came back (network, timeout): then settle() reads what happened.
    */
   runRows(authorization: string, id: string, headers: string[], rows: CsvRow[], apply: boolean): Promise<RowsCall>;
-  /** Service role, bookkeeping only: ready -> validating for this uploader; false when not ready. */
-  claimForApply(id: string, personId: string): Promise<boolean>;
-  /** Service role, bookkeeping only: writes the fields when the status is one of `from`; returns the row as stored. */
+  /**
+   * Service role, bookkeeping only: writes the fields when the status is one of `from` (and, from
+   * validating, only an import never checked); returns the row as stored. It waits for a run still
+   * holding the row, so after a lost answer it never overwrites a recorded outcome.
+   */
   record(id: string, fields: Bookkeeping, from: ImportStatus[]): Promise<ImportRow | null>;
-  now(): Date;
+  /** Service role: waits for any run still holding the import's row, then returns the row as stored. */
+  settle(id: string): Promise<ImportRow | null>;
   /** One line, no tokens, emails, file contents or request bodies. */
   log(line: string): void;
 }
@@ -175,14 +180,20 @@ async function validate(authorization: string, body: Record<string, unknown>, de
     return recorded(deps, id, failed(file.rows_total, 0, 0, file.problems), ["validating"], `validate ${sheet}`);
   }
 
+  const label = `validate ${sheet}`;
   let call: RowsCall;
   try {
     call = await deps.runRows(authorization, id, file.headers, file.rows, false);
   } catch {
+    // No answer. If the check committed, it recorded itself and this conditional write changes nothing.
     const problem = whole("The check did not finish. Nothing was written. Upload the file again.");
-    return recorded(deps, id, failed(file.rows.length, 0, 0, [problem]), ["validating"], `validate ${sheet}`);
+    return recorded(deps, id, failed(file.rows.length, 0, 0, [problem]), ["validating"], label);
   }
-  return recorded(deps, id, outcome(call, file.rows.length, false), ["validating"], `validate ${sheet}`);
+  if (call.kind === "db_error" || call.result.reason !== undefined) {
+    // Rolled back, or refused before running: nothing was recorded.
+    return recorded(deps, id, refusal(call, file.rows.length), ["validating"], label);
+  }
+  return stored(deps, authorization, id, label);
 }
 
 async function apply(
@@ -207,46 +218,68 @@ async function apply(
     return json(409, {
       error: "import_not_ready",
       status: row.status,
-      message: "Only an import whose check passed, and that is not applied or cancelled, can be applied.",
+      message: NOT_READY,
     });
-  }
-  // From here the import is ours: ready -> validating, so a second apply of it is refused.
-  if (!(await deps.claimForApply(id, me))) {
-    return json(409, { error: "import_not_ready", message: "The import changed meanwhile. Reload it." });
   }
   const label = `apply ${row.sheet}`;
 
+  // A file that does not even parse cannot be the one that was checked.
   const file = readFile(row.sheet, csv);
-  if (!file.ok) {
-    return recorded(deps, id, failed(file.rows_total, 0, 0, file.problems), ["validating"], label);
-  }
+  if (!file.ok) return fileChanged();
 
   let call: RowsCall;
   try {
     call = await deps.runRows(authorization, id, file.headers, file.rows, true);
   } catch {
-    // No answer: the transaction may or may not have committed. Say so; never guess.
-    const problem = whole(
-      "The apply did not report back, so it is not known whether the rows were written. Check the sheet's records before you upload this file again.",
-    );
-    const stored = await deps.record(
-      id,
-      { status: "validating", rows_total: file.rows.length, rows_ok: null, rows_error: null, errors: [problem] },
-      ["validating"],
-    );
-    deps.log(`[import] ${label}: outcome unknown`);
-    return json(502, {
-      error: "outcome_unknown",
-      message: problem.message,
-      import: stored ? publicRow(stored) : null,
-    });
+    // No answer. An apply records applied or failed in its own transaction, and settle waits for it.
+    const now = await deps.settle(id).catch(() => null);
+    if (now === null) {
+      deps.log(`[import] ${label}: outcome unknown`);
+      return json(502, {
+        error: "outcome_unknown",
+        message: "The apply did not report back, and its result could not be read. Reload the import to see whether it was applied.",
+        import: null,
+      });
+    }
+    if (now.status === "ready") return notFinished(deps, label, now, "The apply did not finish. Nothing was written. Apply again.");
+    deps.log(`[import] ${label}: ${now.status} (read back)`);
+    return json(200, { import: publicRow(now) });
   }
-  const fields = outcome(call, file.rows.length, true);
-  if (fields.status === "applied") fields.applied_at = deps.now().toISOString();
-  // An apply that wrote its rows is recorded as applied even if the uploader cancelled meanwhile: the
-  // rows are there, and the record says so.
-  const from: ImportStatus[] = fields.status === "applied" ? ["validating", "cancelled"] : ["validating"];
-  return recorded(deps, id, fields, from, label);
+  if (call.kind === "db_error") {
+    const now = await deps.readImport(authorization, id);
+    return notFinished(deps, label, now, `The database stopped the apply (code ${call.code}). Nothing was written. Try again, or split the file.`);
+  }
+  const r = call.result;
+  switch (r.reason) {
+    case undefined:
+      return stored(deps, authorization, id, label);
+    case "file_changed":
+      return fileChanged();
+    case "busy":
+      return json(409, { error: "import_busy", message: "Another import of yours is running. Try again when it has finished." });
+    case "import_not_open":
+      return json(409, { error: "import_not_ready", status: r.status ?? null, message: NOT_READY });
+    case "sheet_not_allowed":
+      return json(403, { error: "sheet_not_allowed", message: "Your role may not load this sheet." });
+    case "import_not_found":
+      return json(404, { error: "import_not_found", message: "No such import." });
+    default:
+      throw new Error(`import_rows: ${r.reason}`);
+  }
+}
+
+const NOT_READY = "Only an import whose check passed, and that is not applied or cancelled, can be applied.";
+
+function fileChanged(): Response {
+  return json(409, {
+    error: "file_changed",
+    message: "This is not the file that was checked. Apply the same file, or upload the new one to check it.",
+  });
+}
+
+function notFinished(deps: Deps, label: string, row: ImportRow | null, message: string): Response {
+  deps.log(`[import] ${label}: not finished`);
+  return json(502, { error: "apply_not_finished", message, import: row ? publicRow(row) : null });
 }
 
 // ---- the file --------------------------------------------------------------------------------------------
@@ -301,34 +334,30 @@ const REASON_MESSAGES: Readonly<Record<string, string>> = {
   import_not_found: "The import could not be found.",
   unknown_sheet: "This is not one of the import templates.",
   bad_rows: "The file could not be read.",
+  busy: "Another import of yours was running. Upload the file again when it has finished.",
 };
 
-/** The bookkeeping for a database answer. Only what the database reported, never what the caller sent. */
-export function outcome(call: RowsCall, rowsInFile: number, applying: boolean): Bookkeeping {
+/**
+ * The bookkeeping for a check that recorded nothing: the database rolled it back (db_error) or refused to
+ * run it (a reason). Only what the database reported, never what the caller sent.
+ */
+export function refusal(call: RowsCall, rowsInFile: number): Bookkeeping {
   if (call.kind === "db_error") {
-    const message = applying
-      ? `The database stopped the apply (code ${call.code}). Nothing was written. Try again, or split the file.`
-      : `The database stopped the check (code ${call.code}). Nothing was written. Try again, or split the file.`;
-    return failed(rowsInFile, 0, 0, [whole(message)]);
+    return failed(rowsInFile, 0, 0, [
+      whole(`The database stopped the check (code ${call.code}). Nothing was written. Try again, or split the file.`),
+    ]);
   }
-  const r = call.result;
-  if (r.reason !== undefined) {
-    if (r.reason === "import_not_open") {
-      return failed(rowsInFile, 0, 0, [whole("The import was cancelled.")]);
-    }
-    return failed(rowsInFile, 0, 0, [whole(REASON_MESSAGES[r.reason] ?? "The import could not be run.")]);
-  }
-  const total = count(r.rows_total, rowsInFile);
-  const ok = count(r.rows_ok, 0);
-  const bad = count(r.rows_error, 0);
-  const errors = Array.isArray(r.errors) ? r.errors.map(cleanProblem) : [];
-  if (applying && r.applied === true && r.ok === true) {
-    return { status: "applied", rows_total: total, rows_ok: ok, rows_error: 0, errors: null };
-  }
-  if (!applying && r.ok === true && errors.length === 0) {
-    return { status: "ready", rows_total: total, rows_ok: ok, rows_error: 0, errors: null };
-  }
-  return failed(total, ok, bad, errors.length > 0 ? errors : [whole("The import did not pass its checks.")]);
+  const reason = call.result.reason;
+  if (reason === "import_not_open") return failed(rowsInFile, 0, 0, [whole("The import was cancelled.")]);
+  return failed(rowsInFile, 0, 0, [whole((reason && REASON_MESSAGES[reason]) ?? "The import could not be run.")]);
+}
+
+/** The outcome import_rows recorded, read back as the caller. */
+async function stored(deps: Deps, authorization: string, id: string, label: string): Promise<Response> {
+  const row = await deps.readImport(authorization, id);
+  if (row === null) throw new Error("import row missing");
+  deps.log(`[import] ${label}: ${row.status} (${row.rows_total ?? 0} rows, ${row.rows_error ?? 0} with problems)`);
+  return json(200, { import: publicRow(row) });
 }
 
 async function recorded(
@@ -338,10 +367,10 @@ async function recorded(
   from: ImportStatus[],
   label: string,
 ): Promise<Response> {
-  const stored = await deps.record(id, fields, from);
-  if (stored === null) throw new Error("import row missing");
-  deps.log(`[import] ${label}: ${stored.status} (${stored.rows_total ?? 0} rows, ${stored.rows_error ?? 0} with problems)`);
-  return json(200, { import: publicRow(stored) });
+  const row = await deps.record(id, fields, from);
+  if (row === null) throw new Error("import row missing");
+  deps.log(`[import] ${label}: ${row.status} (${row.rows_total ?? 0} rows, ${row.rows_error ?? 0} with problems)`);
+  return json(200, { import: publicRow(row) });
 }
 
 function refusedStart(started: { ok: false; reason: string; retry_after_seconds?: number }): Response {
@@ -435,18 +464,6 @@ function failed(total: number, ok: number, bad: number, errors: Problem[]): Book
 
 function whole(message: string): Problem {
   return { row: null, column: null, message };
-}
-
-function count(value: unknown, fallback: number): number {
-  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : fallback;
-}
-
-function cleanProblem(p: Problem): Problem {
-  return {
-    row: typeof p?.row === "number" ? p.row : null,
-    column: typeof p?.column === "string" ? p.column : null,
-    message: typeof p?.message === "string" ? p.message : "Problem in this row.",
-  };
 }
 
 /** What callers see of an import: no uploader id. */

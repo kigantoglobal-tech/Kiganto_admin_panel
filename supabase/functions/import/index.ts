@@ -6,8 +6,8 @@
 //   asCaller(authorization)  the anon key plus the caller's own JWT. Everything that reads or writes
 //                            business data: current_person_id, my_role, import_start, the imports row
 //                            (RLS), import_rows (every target row is written by this client only).
-//   asService                the service role, for the imports bookkeeping columns only (claimForApply,
-//                            record): status, rows_total, rows_ok, rows_error, errors, applied_at,
+//   asService                the service role, for the imports bookkeeping columns only (record,
+//                            settle): status, rows_total, rows_ok, rows_error, errors, applied_at,
 //                            updated_at. It never touches any other table (index.test.ts reads this file
 //                            and checks that).
 //
@@ -95,17 +95,6 @@ Deno.serve((req) => {
       return { kind: "result", result: data as RowsResult };
     },
 
-    claimForApply: async (id, personId) => {
-      const { data, error, status } = await asService()
-        .from("imports")
-        .update({ status: "validating", updated_at: new Date().toISOString() })
-        .eq("id", id).eq("created_by", personId).eq("status", "ready")
-        .select("id")
-        .abortSignal(AbortSignal.timeout(15_000));
-      if (error) throw new Error(`imports claim failed (${error.code ?? status})`);
-      return Array.isArray(data) && data.length === 1;
-    },
-
     record: (id: string, fields: Bookkeeping, from: ImportStatus[]) =>
       withRetry(async (signal) => {
         const service = asService();
@@ -113,6 +102,8 @@ Deno.serve((req) => {
           .from("imports")
           .update({ ...bookkeeping(fields), updated_at: new Date().toISOString() })
           .eq("id", id).in("status", from)
+          // From validating only an import never checked: a check that committed has recorded itself.
+          .is("rows_total", null)
           .select(COLUMNS)
           .abortSignal(signal);
         if (error) throw new Error(`imports record failed (${error.code ?? status})`);
@@ -122,7 +113,20 @@ Deno.serve((req) => {
         return (again.data as ImportRow | null) ?? null;
       }),
 
-    now: () => new Date(),
+    // A write to the row waits for any run of import_rows still holding it (its locking update), so
+    // what comes back is what that run committed: applied, failed, or still ready (rolled back).
+    settle: (id: string) =>
+      withRetry(async (signal) => {
+        const { data, error, status } = await asService()
+          .from("imports")
+          .update({ updated_at: new Date().toISOString() })
+          .eq("id", id)
+          .select(COLUMNS)
+          .abortSignal(signal);
+        if (error) throw new Error(`imports settle failed (${error.code ?? status})`);
+        return Array.isArray(data) && data.length === 1 ? (data[0] as ImportRow) : null;
+      }),
+
     log: (line) => console.log(line),
   });
 });

@@ -483,6 +483,14 @@ Who chases if it is late: the Head of Sales?
 
 **Answer:**
 
+### Q-43 Who reviews the department heads
+
+**Question:** docs/04 lets the Team Lead and HR write performance reviews, and the line manager is the reviewer. The Digital Marketing Head, Operations Head, Head of Sales, HR, Finance and the Portal Admin report straight to the Business Head, who only reads reviews. So nobody can be named reviewer for those six. Who should review them?
+
+**Default:** the Business Head reviews the people who report directly to them; the Founder reviews the Business Head. Nothing changes until the reviews screen is built.
+
+**Answer:**
+
 ---
 
 ## 🟢 Later

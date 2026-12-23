@@ -58,11 +58,13 @@ select is(
                                              from unnest(audit.trigger_args(t.tgrelid)) with ordinality u(x, o))
         order by 1),
   '{}'::text[], 'trigger arguments match the current key, pii comments and secret list of every table (run audit.attach_all() after a spec change)');
--- Secret-like columns masked on top of pii (architect decision, P1-T05).
+-- Secret-like columns masked on top of pii (architect decision, P1-T05). P1-T04 adds the two hidden
+-- columns the audit readers may not read (people.auth_user_id, people_private.documents_due_on).
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  array['integration_connections.secret_ref', 'joiner_setups.draft', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
-  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref and joiner_setups.draft');
+  array['integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
+        'people_private.documents_due_on', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
+  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id and people_private.documents_due_on');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s
         where not exists (select 1 from pg_attribute a

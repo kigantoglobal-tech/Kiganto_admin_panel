@@ -127,8 +127,8 @@ select is(
         where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
           and c.relname like '%\_public' and c.reloptions @> array['security_invoker=true']
         order by 1),
-  '{brand_contacts_public,contract_services_public,contracts_public,opportunities_public,people_costs_public,people_private_public,proposals_public}'::text[],
-  'the seven *_public views exist and run as the caller (security_invoker)');
+  '{brand_contacts_public,candidates_public,contract_services_public,contracts_public,creators_public,daily_updates_public,hr_requests_public,joiner_setups_public,leave_requests_public,meeting_participants_public,opportunities_public,people_costs_public,people_private_public,proposals_public,work_sheets_public}'::text[],
+  'the fifteen *_public views exist and run as the caller (security_invoker): seven from P1-T03, eight from P1-T04');
 select is_empty(
   $$ select c.relname::text from pg_class c
      where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
@@ -150,7 +150,7 @@ select ok(
 -- ---- the accessors behind the views ------------------------------------------------------------------
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname like '%\_hidden'),
-  7, 'seven accessors in schema private, one per view');
+  15, 'fifteen accessors in schema private, one per view (seven from P1-T03, eight from P1-T04)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname like '%\_hidden'

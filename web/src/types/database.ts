@@ -866,6 +866,12 @@ isOneToOne: false
       referencedRelation: "creators"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "campaign_creators_creator_id_fkey"
+      columns: ["creator_id"]
+isOneToOne: false
+      referencedRelation: "creators_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "campaign_creators_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -1250,6 +1256,12 @@ isOneToOne: false
       referencedRelation: "creators"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "creator_outreach_creator_id_fkey"
+      columns: ["creator_id"]
+isOneToOne: false
+      referencedRelation: "creators_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "creator_outreach_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
@@ -1317,7 +1329,19 @@ isOneToOne: false
       foreignKeyName: "daily_update_items_daily_update_id_fkey"
       columns: ["daily_update_id"]
 isOneToOne: false
+      referencedRelation: "daily_update_status"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_update_items_daily_update_id_fkey"
+      columns: ["daily_update_id"]
+isOneToOne: false
       referencedRelation: "daily_updates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_update_items_daily_update_id_fkey"
+      columns: ["daily_update_id"]
+isOneToOne: false
+      referencedRelation: "daily_updates_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "daily_update_items_task_id_fkey"
@@ -3504,6 +3528,12 @@ isOneToOne: false
       referencedRelation: "joiner_setups"
       referencedColumns: ["id"]
     },{
+      foreignKeyName: "setup_requests_joiner_setup_id_fkey"
+      columns: ["joiner_setup_id"]
+isOneToOne: false
+      referencedRelation: "joiner_setups_public"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "setup_requests_person_id_fkey"
       columns: ["person_id"]
 isOneToOne: false
@@ -4203,6 +4233,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "work_sheets"
       referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_columns_work_sheet_id_fkey"
+      columns: ["work_sheet_id"]
+isOneToOne: false
+      referencedRelation: "work_sheets_public"
+      referencedColumns: ["id"]
     }
                   ]
                 },"work_sheet_rows": {
@@ -4233,7 +4269,19 @@ isOneToOne: false
       foreignKeyName: "work_sheet_rows_daily_update_id_fkey"
       columns: ["daily_update_id"]
 isOneToOne: false
+      referencedRelation: "daily_update_status"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_rows_daily_update_id_fkey"
+      columns: ["daily_update_id"]
+isOneToOne: false
       referencedRelation: "daily_updates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_rows_daily_update_id_fkey"
+      columns: ["daily_update_id"]
+isOneToOne: false
+      referencedRelation: "daily_updates_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "work_sheet_rows_person_id_fkey"
@@ -4252,6 +4300,12 @@ isOneToOne: false
       columns: ["work_sheet_id"]
 isOneToOne: false
       referencedRelation: "work_sheets"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheet_rows_work_sheet_id_fkey"
+      columns: ["work_sheet_id"]
+isOneToOne: false
+      referencedRelation: "work_sheets_public"
       referencedColumns: ["id"]
     }
                   ]
@@ -4322,6 +4376,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "brand_contacts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"candidates_public": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"email": string | null,"id": string,"joined": boolean | null,"joining_on": string | null,"name": string,"offer_accepted": boolean | null,"offer_issued_on": string | null,"owner_id": string | null,"requisition_id": string,"source": string | null,"stage": Database["public"]['Enums']["candidate_stage"] | null,"stage_at": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "candidates_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidates_owner_id_fkey"
+      columns: ["owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidates_requisition_id_fkey"
+      columns: ["requisition_id"]
+isOneToOne: false
+      referencedRelation: "requisitions"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "candidates_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
       referencedRelation: "people"
@@ -4404,6 +4490,218 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "contracts_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"creators_public": {
+                  Row: {
+                    "avg_views": number | null,"categories": (string)[] | null,"city": string | null,"contact_email": string | null,"contact_phone": string | null,"created_at": string,"created_by": string | null,"engagement_rate": number | null,"followers": number | null,"handle": string,"id": string,"internal_score": number | null,"last_outreach_at": string | null,"manager_name": string | null,"name": string,"platform": Database["public"]['Enums']["social_platform"],"profile_url": string | null,"rate_card": Json | null,"sector_id": string,"status": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "creators_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creators_sector_id_fkey"
+      columns: ["sector_id"]
+isOneToOne: false
+      referencedRelation: "sectors"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "creators_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"daily_update_status": {
+                  Row: {
+                    "id": string,"is_late": boolean | null,"person_id": string,"submitted_at": string | null,"work_date": string
+                  }
+                  ComputedFields: never
+                  Insert: {
+                           "id"?: string | null,"is_late"?: boolean | null,"person_id"?: string | null,"submitted_at"?: string | null,"work_date"?: string | null
+                         }
+                        Update: {
+                           "id"?: string | null,"is_late"?: boolean | null,"person_id"?: string | null,"submitted_at"?: string | null,"work_date"?: string | null
+                         }
+                        Relationships: [
+                    {
+      foreignKeyName: "daily_updates_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"daily_updates_public": {
+                  Row: {
+                    "blocker": string | null,"completed": string | null,"created_at": string,"created_by": string | null,"dept_fields": Json | null,"id": string,"in_progress": string | null,"is_late": boolean | null,"next_step": string | null,"no_blocker": boolean | null,"pending": string | null,"person_id": string,"submitted_at": string | null,"updated_at": string,"updated_by": string | null,"work_date": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "daily_updates_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_updates_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "daily_updates_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"hr_requests_public": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"due_at": string | null,"id": string,"person_id": string,"resolved_at": string | null,"status": Database["public"]['Enums']["request_status"] | null,"summary": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "hr_requests_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "hr_requests_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "hr_requests_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"joiner_setups_public": {
+                  Row: {
+                    "buddy_id": string | null,"cancelled_reason": string | null,"checks": Json | null,"created_at": string,"created_by": string | null,"created_person_at": string | null,"department_id": string | null,"draft": Json | null,"full_name": string,"id": string,"intro_meeting_at": string | null,"joining_on": string | null,"manager_id": string | null,"person_id": string | null,"policies": (string)[] | null,"role": Database["public"]['Enums']["app_role"] | null,"sheet_columns": Json | null,"sheet_link": string | null,"sheet_setup_by": Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id": string | null,"status": Database["public"]['Enums']["joiner_setup_status"],"step": number | null,"tools": (string)[] | null,"updated_at": string,"updated_by": string | null,"welcome_note": string | null,"work_email": string
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "joiner_setups_buddy_id_fkey"
+      columns: ["buddy_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_department_id_fkey"
+      columns: ["department_id"]
+isOneToOne: false
+      referencedRelation: "departments"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_manager_id_fkey"
+      columns: ["manager_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_sheet_template_id_fkey"
+      columns: ["sheet_template_id"]
+isOneToOne: false
+      referencedRelation: "sheet_templates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"leave_requests_public": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"decided_at": string | null,"decided_by": string | null,"from_date": string,"id": string,"kind": string,"person_id": string,"reason": string | null,"status": Database["public"]['Enums']["leave_status"] | null,"to_date": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "leave_requests_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leave_requests_decided_by_fkey"
+      columns: ["decided_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leave_requests_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "leave_requests_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"meeting_participants_public": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"external_email": string | null,"id": string,"meeting_id": string,"person_id": string | null,"required": boolean | null,"response": Database["public"]['Enums']["rsvp"] | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "meeting_participants_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meeting_participants_meeting_id_fkey"
+      columns: ["meeting_id"]
+isOneToOne: false
+      referencedRelation: "meetings"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meeting_participants_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "meeting_participants_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
       referencedRelation: "people"
@@ -4550,14 +4848,94 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"work_sheets_public": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"google_file_id": string | null,"header_locked": boolean,"id": string,"last_sync_error": string | null,"last_synced_at": string | null,"linked_existing": boolean,"made_at": string | null,"made_by": string | null,"person_id": string,"rows_invalid": number,"rows_synced": number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status": Database["public"]['Enums']["work_sheet_status"],"template_id": string | null,"updated_at": string,"updated_by": string | null,"url": string | null
+                  }
+                  ComputedFields: never
+                  Relationships: [
+                    {
+      foreignKeyName: "work_sheets_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheets_made_by_fkey"
+      columns: ["made_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheets_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheets_template_id_fkey"
+      columns: ["template_id"]
+isOneToOne: false
+      referencedRelation: "sheet_templates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "work_sheets_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
                 }
           }
           Functions: {
-            "can_edit_brand":
+            "can_approve_campaign_creator":
+{ Args: { "p_campaign_id": string }; Returns: boolean
+                           },
+"can_decide_access_request":
+{ Args: { "p_person_id": string }; Returns: boolean
+                           },
+"can_decide_request_of":
+{ Args: { "p_person_id": string }; Returns: boolean
+                           },
+"can_edit_ad_account":
+{ Args: { "p_ad_account_id": string }; Returns: boolean
+                           },
+"can_edit_alert_rule":
+{ Args: { "p_code": string }; Returns: boolean
+                           },
+"can_edit_blocker_for":
+{ Args: { "p_brand_id": string,"p_owner_id": string,"p_project_id": string,"p_raised_by": string,"p_task_id": string }; Returns: boolean
+                           },
+"can_edit_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
+                           },
+"can_edit_brand_work":
+{ Args: { "p_brand_id": string,"p_department_code": string }; Returns: boolean
+                           },
+"can_edit_candidates_of":
+{ Args: { "p_requisition_id": string }; Returns: boolean
+                           },
+"can_edit_competitor":
+{ Args: { "p_competitor_id": string }; Returns: boolean
+                           },
+"can_edit_daily_update":
+{ Args: { "p_daily_update_id": string }; Returns: boolean
                            },
 "can_edit_deliverable":
 { Args: { "p_brand_id": string,"p_sow_item_id": string }; Returns: boolean
+                           },
+"can_edit_handoff_for":
+{ Args: { "p_from": string,"p_requested_by": string,"p_to": string }; Returns: boolean
+                           },
+"can_edit_influencer_campaign":
+{ Args: { "p_campaign_id": string }; Returns: boolean
+                           },
+"can_edit_influencer_pool":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"can_edit_insight":
+{ Args: { "p_brand_id": string }; Returns: boolean
                            },
 "can_edit_invoice":
 { Args: { "p_invoice_id": string }; Returns: boolean
@@ -4565,11 +4943,29 @@ isOneToOne: false
 "can_edit_invoice_for":
 { Args: { "p_brand_id": string,"p_contract_id": string }; Returns: boolean
                            },
+"can_edit_kpi_scope":
+{ Args: { "p_scope_id": string,"p_scope_type": string }; Returns: boolean
+                           },
+"can_edit_meeting":
+{ Args: { "p_meeting_id": string }; Returns: boolean
+                           },
 "can_edit_opportunity":
 { Args: { "p_opportunity_id": string }; Returns: boolean
                            },
+"can_edit_project":
+{ Args: { "p_project_id": string }; Returns: boolean
+                           },
 "can_edit_proposal":
 { Args: { "p_proposal_id": string }; Returns: boolean
+                           },
+"can_edit_requisition":
+{ Args: { "p_department_id": string }; Returns: boolean
+                           },
+"can_edit_seo_site":
+{ Args: { "p_site_id": string }; Returns: boolean
+                           },
+"can_edit_setting":
+{ Args: { "p_key": string }; Returns: boolean
                            },
 "can_edit_sow":
 { Args: { "p_sow_id": string }; Returns: boolean
@@ -4583,6 +4979,63 @@ isOneToOne: false
 "can_edit_sow_line":
 { Args: { "p_owner_department_id": string,"p_service_id": string,"p_sow_id": string }; Returns: boolean
                            },
+"can_edit_task":
+{ Args: { "p_task_id": string }; Returns: boolean
+                           },
+"can_lead_department":
+{ Args: { "p_department_id": string }; Returns: boolean
+                           },
+"can_link_ad_campaign":
+{ Args: { "p_ad_account_id": string,"p_campaign_id": string }; Returns: boolean
+                           },
+"can_link_ad_creative":
+{ Args: { "p_ad_account_id": string,"p_studio_item_id": string }; Returns: boolean
+                           },
+"can_link_content":
+{ Args: { "p_brand_id": string,"p_social_account_id": string,"p_studio_item_id": string }; Returns: boolean
+                           },
+"can_link_meeting":
+{ Args: { "p_brand_id": string,"p_opportunity_id": string,"p_project_id": string }; Returns: boolean
+                           },
+"can_link_outreach":
+{ Args: { "p_brand_id": string,"p_campaign_id": string,"p_creator_id": string }; Returns: boolean
+                           },
+"can_link_release":
+{ Args: { "p_project_id": string,"p_release_id": string }; Returns: boolean
+                           },
+"can_link_studio_item":
+{ Args: { "p_brand_id": string,"p_sow_item_id": string }; Returns: boolean
+                           },
+"can_log_daily_item":
+{ Args: { "p_brand_id": string,"p_task_id": string }; Returns: boolean
+                           },
+"can_manage_person":
+{ Args: { "p_person_id": string }; Returns: boolean
+                           },
+"can_oversee_department":
+{ Args: { "p_department_id": string }; Returns: boolean
+                           },
+"can_raise_blocker_for":
+{ Args: { "p_brand_id": string,"p_id": string,"p_project_id": string,"p_task_id": string }; Returns: boolean
+                           },
+"can_raise_decision":
+{ Args: { "p_brand_id": string,"p_owner_id": string }; Returns: boolean
+                           },
+"can_review":
+{ Args: { "p_record_id": string,"p_record_type": string }; Returns: boolean
+                           },
+"can_see_ad_account":
+{ Args: { "p_ad_account_id": string }; Returns: boolean
+                           },
+"can_see_alert_for":
+{ Args: { "p_owner_id": string,"p_rule_code": string }; Returns: boolean
+                           },
+"can_see_audit_row":
+{ Args: { "p_table_name": string }; Returns: boolean
+                           },
+"can_see_blocker_for":
+{ Args: { "p_brand_id": string,"p_owner_id": string,"p_project_id": string,"p_raised_by": string,"p_task_id": string }; Returns: boolean
+                           },
 "can_see_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
@@ -4595,11 +5048,71 @@ isOneToOne: false
 "can_see_brand_row":
 { Args: { "p_account_manager_id": string,"p_brand_id": string }; Returns: boolean
                            },
+"can_see_brand_work":
+{ Args: { "p_brand_id": string,"p_department_code": string }; Returns: boolean
+                           },
+"can_see_candidate_contacts":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"can_see_candidates_of":
+{ Args: { "p_requisition_id": string }; Returns: boolean
+                           },
+"can_see_competitor":
+{ Args: { "p_competitor_id": string }; Returns: boolean
+                           },
+"can_see_content_item_row":
+{ Args: { "p_brand_id": string,"p_designer_id": string,"p_owner_id": string,"p_studio_item_id": string }; Returns: boolean
+                           },
 "can_see_contract_services":
 { Args: { "p_contract_id": string }; Returns: boolean
                            },
+"can_see_creator":
+{ Args: { "p_creator_id": string }; Returns: boolean
+                           },
+"can_see_creator_contacts":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"can_see_daily_update":
+{ Args: { "p_daily_update_id": string }; Returns: boolean
+                           },
+"can_see_decision_row":
+{ Args: { "p_owner_id": string }; Returns: boolean
+                           },
+"can_see_department":
+{ Args: { "p_department_id": string }; Returns: boolean
+                           },
+"can_see_department_summary":
+{ Args: { "p_department_id": string }; Returns: boolean
+                           },
+"can_see_handoff_for":
+{ Args: { "p_from": string,"p_requested_by": string,"p_to": string }; Returns: boolean
+                           },
+"can_see_influencer_campaign":
+{ Args: { "p_campaign_id": string }; Returns: boolean
+                           },
+"can_see_influencer_pool":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "can_see_invoice":
 { Args: { "p_invoice_id": string }; Returns: boolean
+                           },
+"can_see_joiner_setup_row":
+{ Args: { "p_manager_id": string,"p_status": Database["public"]['Enums']["joiner_setup_status"] }; Returns: boolean
+                           },
+"can_see_kpi_scope":
+{ Args: { "p_scope_id": string,"p_scope_type": string }; Returns: boolean
+                           },
+"can_see_meeting":
+{ Args: { "p_meeting_id": string }; Returns: boolean
+                           },
+"can_see_meeting_guests":
+{ Args: { "p_meeting_id": string }; Returns: boolean
+                           },
+"can_see_meeting_row":
+{ Args: { "p_id": string,"p_kind": Database["public"]['Enums']["meeting_kind"],"p_organizer_id": string }; Returns: boolean
+                           },
+"can_see_onboarding_item":
+{ Args: { "p_category": string,"p_owner_id": string,"p_person_id": string }; Returns: boolean
                            },
 "can_see_opportunity":
 { Args: { "p_opportunity_id": string }; Returns: boolean
@@ -4613,17 +5126,77 @@ isOneToOne: false
 "can_see_opportunity_row":
 { Args: { "p_account_manager_id": string,"p_owner_id": string }; Returns: boolean
                            },
+"can_see_performance_review_row":
+{ Args: { "p_person_id": string,"p_reviewer_id": string,"p_status": Database["public"]['Enums']["perf_review_status"] }; Returns: boolean
+                           },
 "can_see_person":
 { Args: { "p_person_id": string }; Returns: boolean
                            },
+"can_see_person_work":
+{ Args: { "p_person_id": string }; Returns: boolean
+                           },
+"can_see_project":
+{ Args: { "p_project_id": string }; Returns: boolean
+                           },
+"can_see_project_row":
+{ Args: { "p_brand_id": string,"p_department_id": string,"p_id": string,"p_owner_id": string,"p_unit_id": string }; Returns: boolean
+                           },
 "can_see_proposal":
 { Args: { "p_proposal_id": string }; Returns: boolean
+                           },
+"can_see_record":
+{ Args: { "p_record_id": string,"p_record_type": string }; Returns: boolean
+                           },
+"can_see_requisition":
+{ Args: { "p_department_id": string }; Returns: boolean
+                           },
+"can_see_saved_view":
+{ Args: { "p_person_id": string,"p_shared": boolean }; Returns: boolean
+                           },
+"can_see_seo_site":
+{ Args: { "p_site_id": string }; Returns: boolean
+                           },
+"can_see_setup_request_row":
+{ Args: { "p_approver_id": string,"p_person_id": string }; Returns: boolean
+                           },
+"can_see_social_account":
+{ Args: { "p_social_account_id": string }; Returns: boolean
                            },
 "can_see_sow":
 { Args: { "p_sow_id": string }; Returns: boolean
                            },
 "can_see_sow_row":
 { Args: { "p_brand_id": string,"p_opportunity_id": string,"p_sow_id": string }; Returns: boolean
+                           },
+"can_see_studio_item":
+{ Args: { "p_studio_item_id": string }; Returns: boolean
+                           },
+"can_see_studio_item_row":
+{ Args: { "p_brand_id": string,"p_owner_id": string }; Returns: boolean
+                           },
+"can_see_task":
+{ Args: { "p_task_id": string }; Returns: boolean
+                           },
+"can_see_task_row":
+{ Args: { "p_assigned_by": string,"p_assignee_id": string,"p_brand_id": string,"p_department_id": string,"p_project_id": string,"p_reviewer_id": string }; Returns: boolean
+                           },
+"can_see_work_sheet":
+{ Args: { "p_work_sheet_id": string }; Returns: boolean
+                           },
+"can_work_on_project":
+{ Args: { "p_project_id": string }; Returns: boolean
+                           },
+"can_write_handoff":
+{ Args: { "p_accepted_at": string,"p_accepted_by": string,"p_brand_id": string,"p_from": string,"p_id": string,"p_requested_by": string,"p_status": Database["public"]['Enums']["handoff_status"],"p_task_id": string,"p_to": string }; Returns: boolean
+                           },
+"can_write_performance_review":
+{ Args: { "p_id": string,"p_person_id": string,"p_reviewer_id": string,"p_status": Database["public"]['Enums']["perf_review_status"] }; Returns: boolean
+                           },
+"can_write_project":
+{ Args: { "p_brand_id": string,"p_department_id": string,"p_id": string,"p_unit_id": string }; Returns: boolean
+                           },
+"can_write_task":
+{ Args: { "p_approved_at": string,"p_assignee_id": string,"p_brand_id": string,"p_department_id": string,"p_first_pass": boolean,"p_id": string,"p_milestone_id": string,"p_project_id": string,"p_reviewer_id": string,"p_status": Database["public"]['Enums']["task_status"],"p_unit_id": string }; Returns: boolean
                            },
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string

@@ -417,3 +417,28 @@ AM supabase/tests/access/01_requests.test.sql
 ?? scripts/smoke-exposed-schemas.test.mjs
 ?? supabase/migrations/20261224203000_07_write_grants.sql
 ```
+
+## Round 2b
+
+Input: CI run 51459533381 on a6682cf (the coordinator's merge of p1-foundation with P1-T14). All five failures are fixed. Only these files changed: `supabase/functions/revoke-sessions/handler.test.ts`, `supabase/tests/rls/30_role_founder.test.sql`, `supabase/tests/rls/40_role_hr.test.sql`, `supabase/tests/triggers/qa_p1t14_probes.test.sql`, `supabase/tests/triggers/t07_attach_and_config.test.sql`, and this report. No migration changed.
+
+| # | CI failure | Cause | Fix |
+|---|---|---|---|
+| 1 | `30_role_founder` #6 (want `2: 1038 1039`, have `0:`) and #301 | P1-T14 round 2c D13: the Founder reads tasks only and is never an assignee or reviewer. KG-1039 and the KG-1038 reviewer moved to the BH. | Regenerated. #6 is `0: `. The §8.3 check now expects 0 rows instead of G42501, and its label says KG-1039 is the BH's since round 2c. The §8.6 label (a remark on KG-1039) no longer says "own task". |
+| 2 | `40_role_hr` #6 (want `4: 1031 1032 1033 1034`, have 42501) | **A real P1-T14 rule, not M-1.** M-1 never touched tasks: authenticated still holds table UPDATE on tasks, and its policy is `can_edit_task(id)`. RLS lets HR edit KG-1033 and KG-1034 (assigned to Talent), but P1-T14's `private.work_tasks_flow` raises 42501 "tasks: this role changes only the tasks assigned to it (docs/04 §3)" for an own role. The no-op update of every task therefore fails as a whole. KG-1031 alone updates (1 row). | Regenerated. #6 is 42501, with that reason in its label. |
+| 3 | `qa_p1t14_probes` #40 "history: nobody edits events" (want 0, have 42501) | My M-1 UPDATE revoke on `task_events` (its update policy is `using (false)`). | Re-pinned to 42501 with the same note as the other 12. |
+| 4 | `t07_attach_and_config` #8 (body role-switch scan) | **False positive.** The only match was a *comment* in P1-T14's `private.work_tasks_flow`: "the session's role setting is read instead (SET ROLE by PostgREST or a test …)". No function switches role. | The scan now strips `--` and `/* */` comments first (`pg_temp.code_only`). The self-test gains two cases: a comment mentioning SET ROLE is ignored, and a real `set local role` after a comment is still found. Limit: a `--` inside a string literal also cuts the rest of that line from the scan. |
+| 5 | deno check TS2345 in revoke-sessions | My L-3 test looped over a literal array of header objects with different keys, so the inferred union had `Authorization?: undefined`. | The cases are now typed `Record<string, string>[]`. A local `tsc --strict` on both edge test files (Deno stubbed) shows no error for revoke-sessions. The one remaining error, in attachment-check, comes from my stub's `Deno.readTextFile` being `any`; deno's real types do not have it. Shim: `18 passed, 0 failed`. |
+
+**Role files.** I ran the generator for all 14 role files on the merged tree (probe, then final). Only the Founder and HR files changed, and only in the checks above. Those are recorded checks, so they need no QA cause label, and the final run reported no unexplained QA difference. The labels of the changed checks now name P1-T14 round 2c.
+
+**For you (not changed):** RLS (`can_edit_task`) still opens Talent's tasks to HR for update, while the P1-T14 guard refuses the change. The outcome is right, but the two layers disagree. P1-T14 may want `can_edit_task` to follow the own-role rule too.
+
+### R2b gate output (real)
+
+| Gate | Result |
+|---|---|
+| `kdb.sh up t07` (fresh, a6682cf plus these fixes) | `kdb kdb-t07 ready: 50 migrations` |
+| `kdb.sh all t07` (timeout 2700 s) | `kdb summary: files=96 tests=10870 failed_files=1`. The only failure is the known `auth/session_check` #10 (sign-out refresh-token stand-in gap). |
+| Targeted before the full run | `30_role_founder` 316/316, `40_role_hr` 322/322, `qa_p1t14_probes` 77/77, `t07_attach_and_config` 9/9 |
+| revoke-sessions (Node shim) | `18 passed, 0 failed (18 tests)` |

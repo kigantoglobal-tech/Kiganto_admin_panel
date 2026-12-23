@@ -184,7 +184,7 @@ select is(pg_temp.as_(9, format($q$ insert into public.task_events (task_id, act
   '42501 42501 42501', 'history: status, assignee and reviewer events cannot be written by hand');
 select is(pg_temp.as_(10, format($q$ insert into public.task_events (task_id, actor_id, kind, note) values (%L, %L, 'note', 'n') $q$, pg_temp.t(10), pg_temp.pid(9))),
   '42501', 'history: a note only in one''s own name');
-select is(pg_temp.as_(9, format($q$ update public.task_events set note = 'x' where task_id = %L $q$, pg_temp.t(10))), '0', 'history: nobody edits events');
+select is(pg_temp.as_(9, format($q$ update public.task_events set note = 'x' where task_id = %L $q$, pg_temp.t(10))), '42501', 'history: nobody edits events (no UPDATE grant on task_events since P1-T07 round 2, security M-1: refused, not 0 rows)');
 -- P1-T14 round 2: D3 fixed (TODO removed).
 select is(pg_temp.as_(10, format($q$ insert into public.task_events (task_id, actor_id, kind, from_value, to_value) values (%L, %L, 'Status', 'submitted', 'approved') $q$, pg_temp.t(10), pg_temp.pid(10))),
   '42501', 'history: a look-alike status event (kind ''Status'') cannot be written by hand');

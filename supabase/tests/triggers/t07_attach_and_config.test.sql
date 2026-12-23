@@ -68,6 +68,10 @@ select is((select seen_by || ' ' || created_by::text || ' ' || updated_by::text 
 -- SET [LOCAL | SESSION] ROLE / SESSION AUTHORIZATION, but not "set role = ..." (an UPDATE of a column named role).
 create function pg_temp.set_role_re() returns text language sql immutable as
   $$ select '\mset\s+(local\s+|session\s+)?(role|session\s+authorization)\M(?!\s*=)' $$;
+-- The body without its comments (a comment that mentions SET ROLE switches nothing: P1-T14's
+-- private.work_tasks_flow explains in a comment that PostgREST sets the role).
+create function pg_temp.code_only(p text) returns text language sql immutable as
+  $$ select regexp_replace(regexp_replace(p, '/\*.*?\*/', '', 'g'), E'--[^\n]*', '', 'g') $$;
 create temp view project_fns as
   select p.oid, p.oid::regprocedure::text as fn, n.nspname, p.proconfig, p.prosrc
   from pg_proc p join pg_namespace n on n.oid = p.pronamespace
@@ -86,15 +90,18 @@ select is_empty(
   'no project function sets role (or session_authorization) in its configuration');
 select is_empty(
   $$ select f.fn from project_fns f
-     where f.prosrc ~* pg_temp.set_role_re() or f.prosrc ~* 'set_config\s*\(\s*''(role|session_authorization)''' $$,
+     where pg_temp.code_only(f.prosrc) ~* pg_temp.set_role_re()
+        or pg_temp.code_only(f.prosrc) ~* 'set_config\s*\(\s*''(role|session_authorization)''' $$,
   'no project function switches role in its body (SET ROLE, SET SESSION AUTHORIZATION, set_config(''role'', ...))');
 select is(
   array['begin; set local role service_role; end' ~* pg_temp.set_role_re(),
         'execute ''SET ROLE postgres''' ~* pg_temp.set_role_re(),
         'set session authorization postgres' ~* pg_temp.set_role_re(),
-        'update public.people set role = p_role' ~* pg_temp.set_role_re()],
-  array[true, true, true, false],
-  'the body pattern finds SET [LOCAL] ROLE and SET SESSION AUTHORIZATION, not an UPDATE of a column named role');
+        'update public.people set role = p_role' ~* pg_temp.set_role_re(),
+        pg_temp.code_only(E'x := 1; -- (SET ROLE by PostgREST)\nperform 1; /* set local role postgres */') ~* pg_temp.set_role_re(),
+        pg_temp.code_only(E'-- a note\nset local role postgres;') ~* pg_temp.set_role_re()],
+  array[true, true, true, false, false, true],
+  'the body pattern finds SET [LOCAL] ROLE and SET SESSION AUTHORIZATION, not an UPDATE of a column named role nor a comment; code after a comment is still scanned');
 
 select * from finish();
 rollback;

@@ -172,8 +172,8 @@ select is((pg_temp.value(pg_temp.me(), 'select string_agg(code, '' '' order by c
   '§8.1 opportunities, by code');
 select is((pg_temp.value(pg_temp.me(), 'select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from public.tasks'))::text, '40: 1001 1002 1003 1004 1005 1006 1007 1008 1009 1010 1011 1012 1013 1014 1015 1016 1017 1018 1019 1020 1021 1022 1023 1024 1025 1026 1027 1028 1029 1030 1031 1032 1033 1034 1035 1036 1037 1038 1039 1040',
   '§8.1 tasks: count, then keys KG-<n>');
-select is((pg_temp.value(pg_temp.me(), 'with u as (update public.tasks set title = title returning key) select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from u'))::text, '2: 1038 1039',
-  '§8.1 tasks this role may update (a no-op update on every task): count, then keys');
+select is((pg_temp.value(pg_temp.me(), 'with u as (update public.tasks set title = title returning key) select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from u'))::text, '0: ',
+  '§8.1 tasks this role may update (a no-op update on every task): count, then keys (none since P1-T14 round 2c D13: the Founder reads tasks only)');
 
 -- ==== 2. QA P1-T03 rounds 1 to 3 ===============================================================
 -- QA fixtures, round 1 (matrix.sql), as QA wrote them:
@@ -604,8 +604,8 @@ select is((pg_temp.run_as(pg_temp.me(), 'update public.tasks set title = title w
   '§8.3 update KG-1040 (outside this role''s scope: 0 rows or refused)');
 select is((pg_temp.run_as(pg_temp.me(), 'update public.tasks set title = title where key = ''KG-1009'''))::text, '0',
   '§8.3 update KG-1009 (the Team Lead''s own task, social media)');
-select is((pg_temp.run_as(pg_temp.me(), 'update public.tasks set due_at = due_at + interval ''1 day'' where key = ''KG-1039'''))::text, 'G42501',
-  '§8.3 the assignee of KG-1039 (own task) cannot move its due date (docs/04 §4: status fields only)');
+select is((pg_temp.run_as(pg_temp.me(), 'update public.tasks set due_at = due_at + interval ''1 day'' where key = ''KG-1039'''))::text, '0',
+  '§8.3 KG-1039, the Founder''s task before P1-T14 round 2c and the Business Head''s since (D13: nobody assigns to the Founder): the Founder updates no task, so 0 rows');
 
 -- ==== 5. No delete (docs/04 §8 item 4; no DELETE grant: 01_grants; no delete policy: 02_policy_shape)
 select is(((select coalesce(string_agg(c.relname || '=' || r.res, ' ' order by c.relname), '') from pg_class c cross join lateral (select pg_temp.run_as(pg_temp.me(), format('delete from public.%I', c.relname)) as res) r where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and r.res <> '42501'))::text, '',
@@ -639,7 +639,7 @@ select is((pg_temp.run_as(pg_temp.me(), 'select 1 where public.can_use_realtime_
 -- ==== 7. Mentions (docs/04 §8 item 6; docs/03 §1) ============================================
 select is((pg_temp.act(pg_temp.me(), $q$ insert into public.threads (id, record_type, record_id, page_key)
     values ('07070000-0000-4000-8000-000000000101', 'task', 'd0000000-0000-4000-8000-000000000039', 'tasks') $q$))::text, 'ok',
-  '§8.6 this role raises a remark on its own task KG-1039');
+  '§8.6 the Founder raises a remark on KG-1039 (the Business Head''s since P1-T14 round 2c; the Founder reads every task)');
 select is((pg_temp.act(pg_temp.me(), $q$ insert into public.thread_messages (thread_id, author_id, body, mentions)
     values ('07070000-0000-4000-8000-000000000101', public.current_person_id(), 'Everyone, please look (P1-T07)', array['a0000000-0000-4000-8000-000000000002'::uuid, 'a0000000-0000-4000-8000-000000000003'::uuid, 'a0000000-0000-4000-8000-000000000004'::uuid, 'a0000000-0000-4000-8000-000000000005'::uuid, 'a0000000-0000-4000-8000-000000000006'::uuid, 'a0000000-0000-4000-8000-000000000007'::uuid, 'a0000000-0000-4000-8000-000000000008'::uuid, 'a0000000-0000-4000-8000-000000000009'::uuid, 'a0000000-0000-4000-8000-000000000010'::uuid, 'a0000000-0000-4000-8000-000000000011'::uuid, 'a0000000-0000-4000-8000-000000000012'::uuid, 'a0000000-0000-4000-8000-000000000013'::uuid, 'a0000000-0000-4000-8000-000000000014'::uuid]) $q$))::text, '42501: Chitra T., Dev T., Esha T., Farhan T., Gauri T., Harish T., Isha T., Jai T., Kavya T., Lokesh T., Meera T., Nikhil T. can''t see this record (docs/03 §1)',
   '§8.6 mentioning all 13 others is refused, naming exactly those who cannot see the task');

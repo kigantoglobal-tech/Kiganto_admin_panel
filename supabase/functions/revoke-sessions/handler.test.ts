@@ -84,8 +84,12 @@ Deno.test("a fresh signature for revoke-sessions runs the sweep", async () => {
 
 Deno.test("the raw secret in x-cron-secret is refused, even the right one (P1-T07 security L-3)", async () => {
   const { deps, seen } = fake();
-  for (const headers of [{ [CRON_SECRET_HEADER]: SECRET }, { [CRON_SECRET_HEADER]: SECRET, ...(await signed()) },
-                         { [CRON_SECRET_HEADER]: SECRET, Authorization: `Bearer ${TOKEN}` }]) {
+  const cases: Record<string, string>[] = [
+    { [CRON_SECRET_HEADER]: SECRET },
+    { [CRON_SECRET_HEADER]: SECRET, ...(await signed()) },
+    { [CRON_SECRET_HEADER]: SECRET, Authorization: `Bearer ${TOKEN}` },
+  ];
+  for (const headers of cases) {
     const res = await handle(post(headers), deps);
     assertEquals(res.status, 401);
   }

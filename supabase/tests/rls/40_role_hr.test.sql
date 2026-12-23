@@ -172,8 +172,8 @@ select is((pg_temp.value(pg_temp.me(), 'select string_agg(code, '' '' order by c
   '§8.1 opportunities, by code');
 select is((pg_temp.value(pg_temp.me(), 'select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from public.tasks'))::text, '4: 1031 1032 1033 1034',
   '§8.1 tasks: count, then keys KG-<n>');
-select is((pg_temp.value(pg_temp.me(), 'with u as (update public.tasks set title = title returning key) select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from u'))::text, '4: 1031 1032 1033 1034',
-  '§8.1 tasks this role may update (a no-op update on every task): count, then keys');
+select is((pg_temp.value(pg_temp.me(), 'with u as (update public.tasks set title = title returning key) select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from u'))::text, '42501',
+  '§8.1 tasks this role may update (a no-op update on every task): count, then keys (42501 since P1-T14 round 2c: RLS lets HR edit Talent''s KG-1033 and KG-1034, but HR is an own role and the flow guard private.work_tasks_flow refuses a change to a task not assigned to HR, so the whole statement fails)');
 
 -- ==== 2. QA P1-T03 rounds 1 to 3 ===============================================================
 -- QA fixtures, round 1 (matrix.sql), as QA wrote them:

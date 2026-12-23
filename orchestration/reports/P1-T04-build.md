@@ -771,3 +771,51 @@ All 21 mutations are caught, R10 only since #114. Each mutated file ran with zer
 - The parity check (24 #49, #50) compares row by row only for the 14 mapped tables that hold rows here. For the other 39, only the shape checks hold the branch.
 - I did not run e2e (`pnpm e2e`); this task changes no UI.
 - I did not add the LOG.md entry, and I committed nothing.
+
+## Round 3 (tests only)
+
+QA round 2 failed on test coverage only (D-8, D-9): the code was correct, but 10 of QA's 43 mutants survived. Round 3 adds tests and changes no migration (`git diff 663f306 -- supabase/migrations` is empty). Written by a db-engineer agent; the final full-suite run and this section were finished by the coordinator after the agent ran out of room.
+
+**D-8: new file `supabase/tests/rls/26_security_r3.test.sql`, 38 assertions** (same harness as 24; fictional fixtures, @kigantoglobal.test emails)
+- N01, H-1 rule (c): tl4 (a TL reporting to HR) and tl5 (reporting to tl4). HR is refused moving the Employee under tl4 or tl5, moving Talent under tl4, or creating a person reporting to tl4. Controls: the HoS as manager is allowed; once tl4 reports to the BH, tl4 and tl5 are allowed.
+- N17, M-1: the Employee delegates to the TL; the TL cannot approve or decline the Employee's leave (42501) or decide the access request (0 rows), also with a remarks-only delegation. Controls: the DMH approves; after the delegation ends the TL decides.
+- N20, M-2: the assignee cannot close task 1 (in progress) or task 2 (submitted); the TL cannot close its own task 9. Controls: the TL closes task 1, the AM closes approved task 18, the Employee closes task 1 once approved.
+- N22, M-2: accepting a handoff naming the Employee as accepted_by gives `0 42501 42501 42501 0 0 0 0 42501 0 0 0 0 0`; in one's own name `0 1 42501 1 0 0 0 0 42501 0 0 0 0 0`; after the OH accepts, nobody re-points accepted_by.
+- N23, M-3: HR cannot make itself reviewer of a submitted review (with or without a score change) or of an acknowledged one with a strengths change, nor hand a submitted review to the DMH with a new score; after submission only the stored reviewer changes the score: `0 0 0 0 0 0 0 0 1 42501 42501 0 0 0`.
+- N27, D-2: Finance cannot upload people_costs; across all 41 templates x 14 users, the Portal Admin uploads all, Finance only invoices and payments, HR only people and people_private, nobody else any.
+
+**D-9: `24_security_r2.test.sql`, still 114 assertions**
+- The setup adds one fictional row to each of the 39 empty mapped tables, each chosen to give nobody new reach (the contract on b5, whose fees the AM does not see; the invoice on b1, whose fees Sales Ops, the TL and the Employee do not see; a proposal and a creator), and a people_private row for every person.
+- The parity map gains ('person', 'people'), expected from private.people_private_hidden.
+- #47 now asserts the list of empty types is empty (was a hard-coded 39). Real counts: 54 types, 0 empty, 127 records.
+
+**Mutants** (from QA's mut_sql.json, injected after `begin;` in copies of the target files; every run 0 SQL errors)
+
+```
+p1base B00_baseline__26_security_r3: ok=37 not_ok=1 errors=0 plan=1..38 rc=0 secs=3 at=23:33:01Z
+p1 B00_baseline__26_security_r3: ok=38 not_ok=0 errors=0 plan=1..38 rc=0 secs=3 at=23:33:16Z
+p1 N01_H1c_manager_below_caller__26_security_r3: ok=34 not_ok=4 errors=0 plan=1..38 rc=0 secs=3 at=23:33:19Z
+p1 N17_M1_tl_delegate_decides__26_security_r3: ok=34 not_ok=4 errors=0 plan=1..38 rc=0 secs=3 at=23:33:22Z
+p1 N20_M2_assignee_closes_unapproved__26_security_r3: ok=35 not_ok=3 errors=0 plan=1..38 rc=0 secs=3 at=23:33:25Z
+p1 N22_M2_handoff_accepted_by_free__26_security_r3: ok=35 not_ok=3 errors=0 plan=1..38 rc=0 secs=2 at=23:33:27Z
+p1 N23_M3_guard_new_reviewer__26_security_r3: ok=35 not_ok=3 errors=0 plan=1..38 rc=0 secs=2 at=23:33:30Z
+p1 N27_D2_finance_people_costs__26_security_r3: ok=35 not_ok=3 errors=0 plan=1..38 rc=0 secs=3 at=23:33:33Z
+p1 B00_baseline__24_security_r2: ok=114 not_ok=0 errors=0 plan=1..114 rc=0 secs=327 at=23:39:06Z
+p2 N09_H2_proposal_exec_ops__24_security_r2: ok=111 not_ok=3 errors=0 plan=1..114 rc=0 secs=139 at=23:42:40Z
+p2 N10_H2_creator_brand_readers__24_security_r2: ok=111 not_ok=3 errors=0 plan=1..114 rc=0 secs=139 at=23:45:00Z
+p3 N12_H2_contract_any_am__24_security_r2: ok=112 not_ok=2 errors=0 plan=1..114 rc=0 secs=145 at=23:48:40Z
+p3 N14_H2_invoice_brand_readers__24_security_r2: ok=112 not_ok=2 errors=0 plan=1..114 rc=0 secs=143 at=23:51:04Z
+```
+
+All 10 of QA's survivors now fail. The only failure on real code was a fixture slip in the first run of 26 (#3 printed `t t`); a `::text` cast fixed it.
+
+**Gates**
+- `python spec/spec.py`: `ok: 113 tables, 1560 columns, 73 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2476 schema tests`; no diff.
+- Full suite on a clean reset from p1-t04 (lock 23:54:24Z to 00:03:29Z):
+
+```
+Files=30, Tests=3915, 505 wallclock secs ( 0.59 usr  0.14 sys +  0.58 cusr  0.65 csys =  1.96 CPU)
+Result: PASS
+```
+
+Note: test 24 now takes about 330 s, most of the suite's 505 s. Splitting or speeding it up goes to P1-T04p.

@@ -45,6 +45,13 @@ vi.mock("@/components/threads/PopoverProvider", () => ({
 vi.mock("@/components/threads/RemarksList", () => ({
   RemarksButton: () => null,
 }));
+// The notifications layer (P1-T11) likewise; tested in components/notifications.
+vi.mock("@/components/notifications/NotificationsProvider", () => ({
+  NotificationsProvider: ({ children }: { children: ReactNode }) => children,
+}));
+vi.mock("@/components/notifications/NotificationBell", () => ({
+  NotificationBell: () => null,
+}));
 
 /** The layout is <Suspense><SignedInShell/></Suspense>: run the inner server component. */
 async function signedInShell(): Promise<ReactElement> {

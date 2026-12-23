@@ -228,14 +228,14 @@ select is(pg_temp.matrix($q$ update public.person_settings set theme = 'dark' $q
   pg_temp.want('0 0 0 0 0 0 0 0 0 1 0 0 0 0'), 'person_settings update: own row only');
 
 insert into public.push_subscriptions (id, person_id, endpoint, p256dh, auth) values
-  ('22200000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', 'https://push.example.test/t04-1', 'test-key', 'test-auth');
+  ('22200000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', 'https://fcm.googleapis.com/fcm/send/t04-1', 'test-key', 'test-auth');
 select is(pg_temp.matrix('select 1 from public.push_subscriptions'),
   pg_temp.want('0 0 0 0 0 0 0 0 0 1 0 0 0 0'), 'push_subscriptions: the owner only');
 select is(pg_temp.matrix($q$ insert into public.push_subscriptions (person_id, endpoint, p256dh, auth)
-    values (public.current_person_id(), 'https://push.example.test/t04-2', 'k', 'a') returning id $q$),
+    values (public.current_person_id(), 'https://fcm.googleapis.com/fcm/send/t04-2', 'k', 'a') returning id $q$),
   pg_temp.everyone('1'), 'push_subscriptions insert: own');
 select is(pg_temp.matrix($q$ insert into public.push_subscriptions (person_id, endpoint, p256dh, auth)
-    values ('a0000000-0000-4000-8000-000000000010', 'https://push.example.test/t04-3', 'k', 'a') returning id $q$),
+    values ('a0000000-0000-4000-8000-000000000010', 'https://fcm.googleapis.com/fcm/send/t04-3', 'k', 'a') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501'), 'push_subscriptions insert for the Employee: only the Employee');
 select is(pg_temp.matrix($q$ update public.push_subscriptions set user_agent = 'x' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 1 0 0 0 0'), 'push_subscriptions update: own rows only');

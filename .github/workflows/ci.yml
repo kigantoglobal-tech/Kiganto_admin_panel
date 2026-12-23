@@ -94,6 +94,21 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test the shared delivery code (web push, Gmail and Resend email, render; no network calls; reads the spec and migrations)
+        working-directory: supabase/functions/_shared
+        run: |
+          deno check auth.ts base64url.ts config.ts email.ts gmail.ts http.ts render.ts retry.ts webpush.ts whatsapp.ts email.test.ts gmail.test.ts kinds.test.ts render.test.ts webpush.test.ts
+          deno test --allow-read=../../../spec,../../migrations email.test.ts gmail.test.ts kinds.test.ts render.test.ts webpush.test.ts
+      - name: Type-check and test dispatch (mock adapters, no network calls from the tests)
+        working-directory: supabase/functions/dispatch
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test digest (mock email provider, no network calls from the tests)
+        working-directory: supabase/functions/digest
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
 
   local:
     name: Database tests and e2e against local Supabase

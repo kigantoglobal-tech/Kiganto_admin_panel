@@ -1,0 +1,373 @@
+# P1-T12 build report, round 1
+
+Worktree `admin_panel-p1-t12`, branch p1-t12 from p1-t09 at 734940a. No commit made.
+
+## Changed files
+
+| Path | Status | Notes |
+|---|---|---|
+| `supabase/migrations/20261223130000_14_cron.sql` | new (902 lines) | Sections A to F, described below |
+| `supabase/functions/_shared/{auth,retry,http,base64url,webpush,email,gmail,whatsapp,render,config}.ts`, `deno.json` | new | Code shared by dispatch and digest |
+| `supabase/functions/_shared/{webpush,email,gmail,render,kinds}.test.ts` | new | 26 tests (8 of them Gmail) |
+| `supabase/functions/dispatch/{index,handler,handler.test}.ts`, `deno.json` | new | 11 tests |
+| `supabase/functions/digest/{index,handler,handler.test}.ts`, `deno.json` | new | 5 tests |
+| `supabase/tests/delivery/01_cron.test.sql` (23), `02_dispatch.test.sql` (48), `03_digest.test.sql` (24) | new | pgTAP |
+| `spec/spec.py` | modified, **outside the write paths** (G-03 route) | Enum `delivery_state`; provider value `web_push`; 12 notification delivery columns; `push_subscriptions.expired_at`; the digest unique index; the notification-kinds SQL generator |
+| `spec/notification_kinds.sql`, `supabase/tests/schema/01_notification_kinds.test.sql` | new, generated | The kinds list as SQL, plus its pin test |
+| `spec/schema.json`, `spec/schema.sql`, `docs/05-data-model.generated.md`, `docs/06-role-data-sheets-and-kpis.generated.md`, `supabase/tests/schema/00_spec_columns.test.sql` | regenerated | `python spec/spec.py` |
+| `supabase/config.jsonc` | modified, **outside the write paths** | `dispatch` and `digest` set to `verify_jwt: false`, like revoke-sessions |
+| `.github/workflows/ci.yml` | modified, **outside the write paths** (the brief asked for it) | 3 steps in the `functions` job: `_shared`, dispatch, digest |
+| `orchestration/reports/P1-T12-build.md` | new | This file |
+
+## What was done (short)
+
+**The split.** SQL decides and the edge functions only send. `delivery.claim` picks which channel of which notification goes now, holds it, or skips it, and leases what it hands out. The function formats the message, sends it through an adapter, and reports the result. `delivery.report` stamps the result or schedules a retry. All three of the function's RPCs are service_role only.
+
+**The migration, `20261223130000_14_cron.sql`:**
+
+- **A.** `create extension if not exists pg_cron` and `pg_net`.
+
+- **B. Schema**, all through spec.py:
+  - enum `delivery_state` (waiting, sending, sent, skipped, failed);
+  - `provider` gains the value `web_push`;
+  - `notifications.{push,email,whatsapp}_{state,attempts,next_at,detail}`;
+  - `push_subscriptions.expired_at`;
+  - a unique `(recipient_id, group_key) where kind = 'digest'` index, so there is only one digest a day;
+  - a partial index on the open rows;
+  - `revoke update on notifications from authenticated; grant update (read_at, seen_at, done_at, snoozed_until)`.
+
+  The last two statements are the same ones P1-T09 round 2 has in 07_threads. My base (round 1) still had table-level UPDATE, so a recipient could have set their own `email_sent_at`. I repeat the statements so this branch is safe on its own; they are idempotent after the merge.
+
+- **C. Schema `delivery`**, executable by the owner only:
+  - `threads.notification_kinds()` and `delivery.kind_channels()`, inserted verbatim from the generated `spec/notification_kinds.sql`;
+  - constants: 4 tries, backoff 1, 4 and 16 minutes, a 5-minute lease, a 24-hour horizon, a 3-hour digest window;
+  - settings readers: quiet hours, email delay and digest time, each taken from person_settings, else settings, else the default;
+  - `plan`, `claim`, `report`, `log_failure`;
+  - `digest_items`, `digest_title`, `digest_claim`.
+
+- **D. Public RPCs** for service_role: `dispatch_claim(limit)`, `dispatch_report(results, job)` and `digest_claim(limit)`. They are security definer, with `search_path` ending in `pg_temp`.
+
+- **E. `private.call_edge_function(name)`.**
+  - It accepts only `dispatch` and `digest`.
+  - It reads the Vault secrets `kiganto_functions_url` and `kiganto_cron_secret` when it runs, and posts with `net.http_post` and the `x-cron-secret` header.
+  - With no secrets, or with a secret under 32 characters or a URL that is not http(s), it raises a notice and sends nothing. That is the case locally and in CI.
+  - It is executable by the owner only.
+
+- **F. pg_cron jobs.** No secret or URL appears in the migration text.
+
+  | Job | Schedule | Command |
+  |---|---|---|
+  | `kiganto-dispatch` | `* * * * *` | `select private.call_edge_function('dispatch')` |
+  | `kiganto-digest` | `*/15 * * * *` | `select private.call_edge_function('digest')`. Per-person digest time, 09:00 by default |
+  | `kiganto-threads-auto-resolve` | `7 * * * *` | `select threads.auto_resolve()` (P1-T09) |
+  | `kiganto-revoke-exited-sessions` | `32 * * * *` | `select count(*) from public.revoke_exited_sessions()` (P1-T06; :32 UTC is 00:02 IST at midnight) |
+
+  The alert engine and the other scheduled jobs (P1-T13 and later) add their own jobs.
+
+**Dispatch rules (docs/03 §6, docs/02 N11 and N12).**
+
+- **Channels.** Per kind, from `kind_channels()`, generated from the spec's notification kinds. Preferences can switch a channel off (`muted`), but critical kinds ignore preferences and quiet hours.
+- **Push.** Skipped if no active subscription (`no_device`).
+- **Email.**
+
+  | Mode | What happens |
+  |---|---|
+  | `now` | Sent at once |
+  | `if_unread` | Waits 30 minutes, then sent only if still unread. The 30 minutes are working minutes through `work.add_working_hours` for normal priority, and clock minutes for high (N12) |
+  | `digest` | Left to the morning digest (`digest_only`) |
+  | `none` | Not emailed |
+  | `by_severity` | Treated as critical |
+
+  The email delay comes from person_settings, else settings, else 30, clamped to 0..1440.
+- **WhatsApp.** Critical only, and only for people who opted in with a work phone. It is a mock until P3.
+- **Quiet hours** (21:00 to 08:00 IST, TODO(Q-40)) hold normal and high push and WhatsApp until they end (N11).
+- **Other holds and skips:**
+  - a snoozed notification is held until the snooze ends;
+  - a read one is skipped (`read`);
+  - an older one in a group is replaced (`grouped`);
+  - one more than 24 hours past its due time expires (`expired`);
+  - an exited or locked-out person gets nothing (`no_access`);
+  - the digest notification's email belongs to `digest`.
+
+**Idempotency, retries and the cap.**
+
+- A claim sets `*_state = 'sending'`, adds 1 to `*_attempts`, and leases the channel for 5 minutes (`for update skip locked`).
+- A report is applied only if the state is still `sending`, the attempt matches and `*_sent_at` is null. A stamped channel can never be claimed or stamped again.
+- A retryable failure waits 1, 4 and then 16 minutes. After 4 tries the channel is `failed` and gets one `sync_runs` row with a short code and no personal data. A lease that runs out on the last try also fails (`no_result`), rather than risking a second send.
+- Email also carries the key `notification-<id>-email` (or `digest-<id>-email`):
+  - Resend gets it as `Idempotency-Key`;
+  - Gmail has no such key, so it becomes the `Message-ID` `<notification-<id>-email@<sender domain>>`.
+- Push carries a `Topic` header, so a repeated push replaces the earlier one on the device.
+
+**Adapters.**
+
+- **Web push.** RFC 8291 aes128gcm with a VAPID ES256 JWT (RFC 8292). It uses WebCrypto only, so there is no new dependency.
+  - The test checks the RFC 8291 Appendix A vector byte for byte.
+  - The payload is `{title, url}` only.
+  - Endpoints must be https on a known push-service host (an SSRF guard).
+  - When the push service answers 404 or 410, the subscription gets `expired_at` and is never used again. It is not deleted (G-17).
+- **Email.** An `EmailProvider` interface with three adapters, chosen by the function secret `EMAIL_PROVIDER=gmail|resend|mock`. If it is unset or holds anything else, the mock is used.
+  - **Gmail** (`_shared/gmail.ts`, Q-03 option B, the one the user leans towards). It sends from one dedicated Workspace mailbox with that mailbox's OAuth refresh token, with no domain-wide delegation and the scope `gmail.send` only.
+    - It exchanges the refresh token at `https://oauth2.googleapis.com/token` and keeps the access token in memory until 60 s before it expires. Parallel sends share a single refresh. The provider is built once per isolate, so the token is reused across cron runs.
+    - It sends with `POST https://gmail.googleapis.com/gmail/v1/users/me/messages/send` and `{raw}`. `raw` is a base64url RFC 2822 message:
+      - From, To, a Subject in RFC 2047 UTF-8 words, Date, Message-ID, `Auto-Submitted: auto-generated`;
+      - a multipart/alternative body with the text and HTML parts, both holding the deep link.
+
+      The sender and recipient must each be one plain address, and a CR/LF anywhere is refused (`bad_address`), so no header can be injected.
+    - A 401 on send drops the cached token and tries once more with a fresh one; a second 401 fails.
+    - These outcomes are retried through the same SQL backoff and cap (1, 4, 16 minutes; 4 tries): 429, 5xx, Gmail's 403 rate-limit reasons (`http_403_rate`), timeouts and network errors.
+    - If Google refuses the refresh token, the send fails at once (`token_invalid_grant`); Google's 5xx and 429 on the token call retry.
+    - Tokens and response bodies are never logged or returned; details are short codes only.
+    - **Bounces:** TODO(Q-03). The hook is `BounceReader` and `notificationIdFromMessageId()` in gmail.ts. A later reader with the extra scope `gmail.readonly` would map mailer-daemon reports back to notifications through the deterministic Message-ID. Nothing asks for that scope now.
+  - **Resend** (`POST https://api.resend.com/emails`, Q-03 option A).
+  - **A mock**, which records and sends nothing.
+
+  The function reports which provider answered (`provider` in the report entry). `delivery.log_failure` uses it for `sync_runs.provider` (`gmail` or `resend`). A lease that runs out with no report has no provider and is logged as `resend` (TODO(Q-03)).
+
+  The message holds the title, a deep link and the footer "Replying to this email is not supported. Open Kiganto OS to reply." It has no message preview, fee or personal data (docs/08).
+- **WhatsApp.** A mock only (TODO(Q-27), P3-T09).
+- **Choosing real or mock** (`config.ts`). The real adapters are used only when `LIVE_CALLS=1` **and** all of that channel's secrets are set. For email, `EMAIL_PROVIDER` must also name the adapter. Otherwise the mocks are used; a mock send is stamped `sent` with detail `mock`.
+- **Outside calls.** Every one has a 15 s timeout. A failed send is retried by the next cron run, up to the cap. The report RPC is retried in-process, 3 retries with backoff.
+- **Caller check.** Callers without the cron secret get 401 (constant-time compare), and anything that is not a POST gets 405.
+
+**The digest (docs/03 §6).**
+
+- **When:** at the person's `digest_time` (person_settings, else settings, else 09:00), on a working day (`work.is_working_day`), within 3 hours of that time, at most once a day.
+- **To whom:** only people with access and a work email who have something waiting.
+- **Contents:**
+  - remarks waiting for them, overdue ones flagged;
+  - remarks they raised that are waiting for their check;
+  - their overdue tasks;
+  - their open alerts, shown as rule name and record title, never the alert detail;
+  - work waiting for their review.
+
+  Each section lists up to 10 items plus a count.
+- **Output:** one `digest` notification (the in-app record) and one email. The email uses the same claim, report, retry and cap rules.
+
+## Commands run and real output
+
+SQL drafts and full-suite runs were done in a private scratch container: postgres:17.12.0.009, `--rm`, no published port, random password never printed. All migrations and seeds were applied, using the same stubs as the P1-T09 scratch.
+
+```
+$ ./rebuild.sh
+migrations ok
+seeds ok
+
+$ ./t.sh supabase/tests/delivery/*.sql supabase/tests/schema/01_notification_kinds.test.sql
+== 01_cron.test.sql: plan 1..23, 23 run, 0 failed
+== 02_dispatch.test.sql: plan 1..47, 47 run, 0 failed   (before the Gmail change; 48 now, see the shared run)
+== 03_digest.test.sql: plan 1..24, 24 run, 0 failed
+== 01_notification_kinds.test.sql: plan 1..3, 3 run, 0 failed
+```
+
+The first runs failed, and every failure was fixed before the results above:
+
+- `only` was used as a parameter name; it is reserved.
+- The order of two blocks let a lease run out before the idempotency checks.
+- The digest check at 09:15 came after its 5-minute lease had expired.
+- The column-privilege check failed on the base's table-level UPDATE, which led to the grant described in section B.
+
+Existing suites on the same scratch DB with my migration applied. The machine was shared with about ten other scratch containers. One unbounded run was cut by my 1500 s timeout, so it was resumed per folder.
+
+```
+auth:     auth_hook 172/172, ban_check 29/29, session_check 40/41
+helpers:  00_search_path 9/9, 01_identity 45/45, 02_working_time 39/39, qa_p1t02_probes 46/46
+rls:      00_rls_guard 2/2, 01_grants 30/30, 02_policy_shape 16/16, 03_policy_shape_t04 42/42, 10_org 98/98,
+          11_clients 31/31, 12_catalogue 54/54, 13_sales 60/60, 14_billing 15/15, 15_work 78/78, 16_agency 78/78,
+          17_studio 13/13, 18_tech 22/22, 19_insight 22/22, 20_management 30/30, 21_people 83/83,
+          22_collab 52/52, 23_platform 49/49
+schema:   00_spec_columns 2492/2492, 01_notification_kinds 3/3
+seed:     seed_shape 24/24
+triggers: audit 90/90, audit_hardening 55/55, qa_p1t05_probes 32/32
+threads:  01_shape 27/27, 03_policies 32/32, 04_notify 32/32, 05_status 29/29, 06_attachments_realtime 20/20,
+          08_claims 15/15, 09_sessions 9/9
+```
+
+- **The one scratch failure is in the stub, not my migration.** It is `session_check` #10, "sign-out: the session's refresh tokens went with it" (have 1, want 0). The scratch stand-in for `auth.refresh_tokens` has no foreign key at all (`pg_constraint` shows none), while real GoTrue has `refresh_tokens_session_id_fkey ... on delete cascade`.
+- **Not run on scratch:** `threads/02_visibility` and `07_badges`. Under the machine's load, one matrix query in 02_visibility ran for 18 minutes before I cancelled it.
+- The scratch container `p1t12-scratch` was removed afterwards (`docker rm -f p1t12-scratch`).
+
+Edge functions. Deno is not installed (AGENT_RULES), so the tests ran under Node 26 with the Deno shim (`Deno.test`, `readTextFile`, `readDir`; `@std/assert` mapped to node:assert). CI runs real `deno check` and `deno test`.
+
+```
+$ (supabase/functions/_shared) node deno-shim/run.mjs . email.test.ts gmail.test.ts kinds.test.ts render.test.ts webpush.test.ts
+26 passed, 0 failed (26 tests)
+$ (supabase/functions/dispatch) node deno-shim/run.mjs . handler.test.ts
+11 passed, 0 failed (11 tests)
+$ (supabase/functions/digest) node deno-shim/run.mjs . handler.test.ts
+5 passed, 0 failed (5 tests)
+$ tsc -p tsconfig.json   # strict, noUnusedLocals/Parameters, Deno declarations, supabase-js types, 21 files
+tsc exit 0
+```
+
+Spec check:
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1573 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2492 schema tests
+```
+
+A second run leaves no further diff: the git status below is the same before and after it.
+
+Web gates. `web/` is unchanged; `pnpm install --frozen-lockfile` was run in this worktree first.
+
+```
+== typecheck exit 0
+== lint exit 0
+== format:check exit 0
+== test exit 0
+ Test Files  20 passed (20)
+      Tests  411 passed (411)
+```
+
+Shared local stack (`supabase_db_kiganto-os`), under the DB lock. The coordinator's process change of 2026-12-23 moved the full suite to GitHub CI, so this run covers the files my change affects plus the shape-pinning files. It ran after the Gmail change.
+
+```
+lock taken 11:26:40Z
+reset start 11:26:41Z head 734940a
+reset exit 0 11:27:44Z
+{"version":"","message":"Reset local database.","target":{"kind":"local","host":"127.0.0.1","port":54322}}
+test start 11:27:44Z
+$ supabase test db supabase/tests/delivery supabase/tests/schema/00_spec_columns.test.sql supabase/tests/schema/01_notification_kinds.test.sql supabase/tests/rls/01_grants.test.sql supabase/tests/rls/02_policy_shape.test.sql supabase/tests/rls/03_policy_shape_t04.test.sql supabase/tests/rls/22_collab.test.sql supabase/tests/helpers/00_search_path.test.sql supabase/tests/threads/01_shape.test.sql supabase/tests/threads/04_notify.test.sql
+psql:.../delivery/01_cron.test.sql:31: NOTICE:  call_edge_function(dispatch): Vault secrets kiganto_functions_url and kiganto_cron_secret are not set; nothing sent
+psql:.../delivery/01_cron.test.sql:50: NOTICE:  call_edge_function(dispatch): Vault secrets kiganto_functions_url and kiganto_cron_secret are not set; nothing sent
+psql:.../delivery/01_cron.test.sql:53: NOTICE:  call_edge_function(dispatch): Vault secrets kiganto_functions_url and kiganto_cron_secret are not set; nothing sent
+.../supabase/tests/delivery/01_cron.test.sql .............. ok
+.../supabase/tests/delivery/02_dispatch.test.sql .......... ok
+.../supabase/tests/delivery/03_digest.test.sql ............ ok
+.../supabase/tests/schema/00_spec_columns.test.sql ........ ok
+.../supabase/tests/schema/01_notification_kinds.test.sql .. ok
+.../supabase/tests/rls/01_grants.test.sql ................. ok
+.../supabase/tests/rls/02_policy_shape.test.sql ........... ok
+.../supabase/tests/rls/03_policy_shape_t04.test.sql ....... ok
+.../supabase/tests/rls/22_collab.test.sql ................. ok
+.../supabase/tests/helpers/00_search_path.test.sql ........ ok
+.../supabase/tests/threads/01_shape.test.sql .............. ok
+.../supabase/tests/threads/04_notify.test.sql ............. ok
+All tests successful.
+Files=12, Tests=2798, 14 wallclock secs ( 0.70 usr  0.16 sys +  0.41 cusr  0.42 csys =  1.69 CPU)
+Result: PASS
+test exit 0 11:28:02Z
+released
+```
+
+The notices on lines 50 and 53 come from the short-secret and bad-URL cases, where the secret fails its check. The wording "not set" covers every case where nothing is sent.
+
+Why these files:
+
+| Files | Reason |
+|---|---|
+| delivery/* | The new tests |
+| schema/00_spec_columns, schema/01_notification_kinds | Spec columns, and the kinds pin |
+| rls/01_grants, 02_policy_shape, 03_policy_shape_t04 | Shape pins |
+| rls/22_collab | The notifications update matrix (the column grant) |
+| helpers/00_search_path | New definer functions |
+| threads/01_shape | `threads.notification_kinds()` is redefined |
+| threads/04_notify | Notifications |
+
+After this reset, the shared local stack has the 4 `kiganto-*` pg_cron jobs active. dispatch and digest send nothing there: there are no Vault secrets, and the jobs only post a notice. The hourly auto-resolve and the exit sweep do run against the seed. The next `supabase db reset` from another worktree without this migration removes them.
+
+`git status --short`:
+
+```
+ M .github/workflows/ci.yml
+ M docs/05-data-model.generated.md
+ M docs/06-role-data-sheets-and-kpis.generated.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/config.jsonc
+ M supabase/tests/schema/00_spec_columns.test.sql
+?? orchestration/reports/P1-T12-build.md
+?? spec/notification_kinds.sql
+?? supabase/functions/_shared/
+?? supabase/functions/digest/
+?? supabase/functions/dispatch/
+?? supabase/migrations/20261223130000_14_cron.sql
+?? supabase/tests/delivery/
+?? supabase/tests/schema/01_notification_kinds.test.sql
+```
+
+## Acceptance criteria: each one with evidence
+
+| Criterion | Evidence |
+|---|---|
+| N11: quiet hours hold a normal push; critical goes at once | `02_dispatch` 1 to 7. At 22:31 IST only the critical escalation is claimed (push and email). The normal push gets `push_next_at` 08:00 IST and is claimed at 08:00, not at 07:59 |
+| N12: email only if unread after the delay | `02_dispatch` 8 to 12 and 19 to 20. Email is due 10:30 for a 10:00 notification. At 10:30 the unread one is claimed; the one read at 10:15 is skipped (`read`). A normal one at 18:20 is due at 09:50 the next working day; a high one is due at 18:50 (clock minutes) |
+| A stamped notification is never sent twice (dispatch twice) | SQL: `02_dispatch` 13 to 18. The report applies once, a repeated report changes nothing, the stamp keeps its first time, and claims run again then and a day later return nothing. Also test 7 (the next run claims nothing) and 33 to 35 (lease). TS: `dispatch twice: …` in `dispatch/handler.test.ts` (one push, one email; the second run claims 0, sends 0). Digest: `03_digest` 7 to 14 and `digest twice` in `digest/handler.test.ts` |
+| Retries with backoff and a cap | `02_dispatch` 21 to 35. Waits of 1, 4 and 16 minutes, a late report of an old try is ignored, `failed` after 4 tries with one `sync_runs` row, never claimed again. On the last try, a lease that runs out gives `failed/no_result` |
+| Cron migration covered by db tests | `01_cron`: both extensions; the 4 jobs (name, schedule, command, active, owner); no secret or URL in any command; the job commands run; no Vault secret means no request; with fixture secrets (rolled back), a pg_net request to `<url>/digest` with the secret header and a 60 s timeout; a short secret or a non-http URL is refused; only `dispatch` and `digest` can be called; the grants; `search_path` |
+| spec.py generates the kinds list; the pin test reads it | `spec.py` writes `spec/notification_kinds.sql` and `supabase/tests/schema/01_notification_kinds.test.sql` from the same `NOTIFICATION_KINDS`. The migration holds that text verbatim between BEGIN and END markers. `_shared/kinds.test.ts` reads the generated file and the migrations, and checks that the newest migration defining each kind function contains it exactly (28 kinds). The pgTAP pin test compares both SQL functions with the list as generated |
+| No real email or push from tests or locally; no network in tests | Tests inject fake `fetch` and mocks. `config.ts` uses the real adapters only with `LIVE_CALLS=1` and all secrets set. `call_edge_function` sends nothing without Vault secrets, and the 01_cron fixture request is rolled back before pg_net's worker can see it |
+| Full `supabase test db` on a fresh reset is green | Changed by the coordinator's process change of 2026-12-23: the full suite now runs in GitHub CI at merge. Locally: a fresh `supabase db reset` from this worktree, then the affected and shape-pinning files (shared run above). Every other file also ran on scratch (above), apart from threads 02_visibility and 07_badges |
+| Spec check shows no diff | See above |
+| Web gates unaffected | See above |
+
+## TODO(Q-xx) defaults used
+
+- **Q-03 (email provider).** Both options are built behind `EmailProvider`, and `EMAIL_PROVIDER` picks one. The default is the mock.
+  - When Q-03 is answered, drop the adapter that is not chosen and set the SQL fallback provider to match.
+  - Gmail bounce reading (`gmail.readonly`) is left for later, as a TODO(Q-03) hook.
+- **Q-40 (quiet hours).** 21:00 to 08:00 IST when neither person_settings nor settings has a value.
+- **Q-27 (WhatsApp).** A mock sender only, until P3-T09.
+
+## What the human must configure (staging, then production)
+
+No real secret is in the repository, this report or the chat. Values below are placeholders.
+
+1. **Email provider (Q-03).** All values below are **Supabase Edge Function secrets** (Dashboard → Edge Functions → Secrets, or `supabase secrets set`), not Vault and not `web/`.
+   - **Gmail (option B, leaning):**
+     - Create the Workspace mailbox `notifications@kigantoglobal.com`, used only for this.
+     - In a Google Cloud project, enable the Gmail API and create an OAuth client (type Web application). If the consent screen is Internal, the token does not expire after 7 days.
+     - Sign in once as the mailbox and grant only `https://www.googleapis.com/auth/gmail.send` (offline access) to get a refresh token. The OAuth Playground with your own client works.
+     - Check SPF, DKIM and DMARC for kigantoglobal.com in the Workspace admin console.
+     - Secrets:
+       - `EMAIL_PROVIDER=gmail`;
+       - `EMAIL_FROM=Kiganto OS <notifications@kigantoglobal.com>` (it must be that mailbox);
+       - `GMAIL_CLIENT_ID`;
+       - `GMAIL_CLIENT_SECRET`;
+       - `GMAIL_REFRESH_TOKEN`.
+     - If the mailbox password changes or the grant is revoked, sends fail with `token_invalid_grant` in `notifications.email_detail` and `sync_runs`; issue a new refresh token.
+   - **Resend (option A):**
+     - Verify the sending domain in Resend (SPF, DKIM, DMARC).
+     - Secrets: `EMAIL_PROVIDER=resend`, `EMAIL_FROM`, `RESEND_API_KEY`.
+   - Replies to the sending address are not read (the footer says so).
+2. **Web push (VAPID).** Generate one P-256 key pair per environment; never share one between staging and production.
+   - Set these function secrets:
+     - `VAPID_PUBLIC_KEY` (base64url, 65-byte uncompressed point);
+     - `VAPID_PRIVATE_KEY` (base64url, 32-byte scalar);
+     - `VAPID_SUBJECT` (`mailto:` an admin address, or an https URL).
+   - The public key is also needed by the web app's subscribe flow (a later frontend task).
+3. **Other function secrets:**
+   - `APP_URL`, the web app origin, for example `https://os.kigantoglobal.com`; it is used for the links in emails and pushes;
+   - `CRON_SECRET`, a random value of at least 32 characters;
+   - `LIVE_CALLS=1`, only where real sends are wanted. Without it, everything is mocked and stamped `mock`.
+4. **Vault secrets** (SQL editor, or Dashboard → Vault):
+   - `kiganto_functions_url` = `https://<project-ref>.supabase.co/functions/v1`;
+   - `kiganto_cron_secret` = the same value as `CRON_SECRET`.
+
+   Until both exist, the dispatch and digest jobs run every minute and every 15 minutes but send nothing. A notice is logged.
+5. **Deploy the functions** `dispatch` and `digest` with `verify_jwt = false`. `supabase/config.jsonc` already says so; the functions check the cron header themselves.
+
+## Decisions and notes for review
+
+1. **Gone push subscriptions are expired, not deleted.** docs/03 says "deleted", but G-17 forbids deletes, so the row gets `expired_at` and is never used again. docs/03 could be reworded.
+2. **At-least-once delivery.** A run that dies after sending but before reporting may send again once the 5-minute lease runs out (tries 2 to 4).
+   - Resend drops the duplicate email (Idempotency-Key, 24 h).
+   - **Gmail cannot drop it.** A Gmail send that times out after Google accepted it, or a run that dies before reporting, can deliver the email twice. The two copies have the same Message-ID, so mail clients show them as one thread, but they are still two emails. This is the main trade-off of option B.
+   - A repeated push replaces the first on the device (Topic). WhatsApp will need the same care in P3.
+   - On the last try, an expired lease fails rather than resends.
+3. **The digest does not re-run record visibility.** It lists only items assigned to, owned by, raised by or to be reviewed by the person. It does not add a `threads.person_sees` call site.
+4. **Preferences.** `pref.email = true` on a kind whose email mode is `none` or `digest` turns it into `if_unread`. `false` mutes the channel. Critical kinds ignore preferences.
+5. **Delivery column writes are visible over Realtime.** The UPDATEs reach the recipient through the existing `supabase_realtime` publication (11_realtime); this is harmless (their own rows). notifications has no audit trigger, only `_stamp_actor`, so claims and reports add no audit_log rows.
+6. **The column grant repeats P1-T09 round 2** (section B). The merge needs no change; both are idempotent.
+7. **`web/src/types/database.ts` is not regenerated.** It is a P1-T08 path. The new columns and RPCs are server-only, and the web gates pass without them. Regenerate when P1-T08 or the next frontend task touches the file.
+8. **New dependencies:** none. Web push uses WebCrypto, the Gmail adapter uses plain fetch with no Google client library, and `@supabase/supabase-js` 2.120.1 is the version web/ uses.
+9. **Gmail rate limits.** The Workspace sending limit is about 2,000 messages a day per mailbox. Dispatch sends at most 100 a minute with 8 in parallel. If Gmail answers 429 or a 403 rate-limit reason, the send waits through the normal backoff.
+
+## Anything outside the write paths that is needed
+
+- `spec/spec.py` and its generated files: schema changes must go through spec.py (G-03), and the brief asked for the kinds generator.
+- `supabase/config.jsonc`: `verify_jwt: false` for the two cron-called functions.
+- `.github/workflows/ci.yml`: the brief asked for the CI steps.
+- `web/src/types/database.ts`: not touched; see note 7.

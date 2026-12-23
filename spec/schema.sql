@@ -75,8 +75,9 @@ create type public.notif_priority as enum ('low', 'normal', 'high', 'critical');
 create type public.alert_state as enum ('open', 'acknowledged', 'snoozed', 'resolved', 'auto_resolved');
 create type public.access_status as enum ('pending', 'approved', 'declined', 'expired', 'revoked');
 create type public.scope_type as enum ('unit', 'department', 'brand', 'project');
-create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend');
+create type public.provider as enum ('meta', 'google_ads', 'ga4', 'search_console', 'google_calendar', 'google_drive', 'google_sheets', 'gmail', 'whatsapp', 'youtube', 'linkedin', 'kiganto_crm', 'finance_invoice', 'resend', 'web_push');
 create type public.run_status as enum ('running', 'ok', 'partial', 'failed');
+create type public.delivery_state as enum ('waiting', 'sending', 'sent', 'skipped', 'failed');
 create type public.import_status as enum ('validating', 'ready', 'applied', 'failed', 'cancelled');
 create type public.issue_status as enum ('open', 'responded', 'resolved', 'cancelled');
 create type public.joiner_setup_status as enum ('draft', 'created', 'cancelled');
@@ -3389,6 +3390,18 @@ create table public.notifications (
   push_sent_at timestamptz,
   email_sent_at timestamptz,
   whatsapp_sent_at timestamptz,
+  push_state public.delivery_state,
+  push_attempts int default 0 not null,
+  push_next_at timestamptz,
+  push_detail text,
+  email_state public.delivery_state,
+  email_attempts int default 0 not null,
+  email_next_at timestamptz,
+  email_detail text,
+  whatsapp_state public.delivery_state,
+  whatsapp_attempts int default 0 not null,
+  whatsapp_next_at timestamptz,
+  whatsapp_detail text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3418,10 +3431,23 @@ comment on column public.notifications.snoozed_until is 'Snoozed [filled by: emp
 comment on column public.notifications.push_sent_at is 'Web push sent [filled by: sys]';
 comment on column public.notifications.email_sent_at is 'Email sent [filled by: sys]';
 comment on column public.notifications.whatsapp_sent_at is 'WhatsApp sent [filled by: sys]';
+comment on column public.notifications.push_state is 'Web push delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides) [filled by: sys]';
+comment on column public.notifications.push_attempts is 'Web push tries so far (at most 4: one try and 3 retries) [filled by: sys]';
+comment on column public.notifications.push_next_at is 'Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
+comment on column public.notifications.push_detail is 'Web push: why it was skipped or failed, or mock; a short code, never personal data [filled by: sys]';
+comment on column public.notifications.email_state is 'Email delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides) [filled by: sys]';
+comment on column public.notifications.email_attempts is 'Email tries so far (at most 4: one try and 3 retries) [filled by: sys]';
+comment on column public.notifications.email_next_at is 'Email: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
+comment on column public.notifications.email_detail is 'Email: why it was skipped or failed, or mock; a short code, never personal data [filled by: sys]';
+comment on column public.notifications.whatsapp_state is 'WhatsApp delivery: waiting, sending, sent, skipped or failed (empty until dispatch decides) [filled by: sys]';
+comment on column public.notifications.whatsapp_attempts is 'WhatsApp tries so far (at most 4: one try and 3 retries) [filled by: sys]';
+comment on column public.notifications.whatsapp_next_at is 'WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending) [filled by: sys]';
+comment on column public.notifications.whatsapp_detail is 'WhatsApp: why it was skipped or failed, or mock; a short code, never personal data [filled by: sys]';
 comment on column public.notifications.created_at is 'Created [filled by: sys]';
 comment on column public.notifications.created_by is 'Creator [filled by: sys]';
 comment on column public.notifications.updated_at is 'Last change [filled by: sys]';
 comment on column public.notifications.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.notifications (recipient_id, group_key) where kind = 'digest';
 
 create table public.notification_preferences (
   person_id uuid not null,
@@ -3465,6 +3491,7 @@ create table public.push_subscriptions (
   p256dh text not null,
   auth text not null,
   user_agent text,
+  expired_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3478,6 +3505,7 @@ comment on column public.push_subscriptions.endpoint is 'Push endpoint [filled b
 comment on column public.push_subscriptions.p256dh is 'Key [filled by: sys]';
 comment on column public.push_subscriptions.auth is 'Key [filled by: sys]';
 comment on column public.push_subscriptions.user_agent is 'Device [filled by: sys]';
+comment on column public.push_subscriptions.expired_at is 'The push service answered 404 or 410: never used again [filled by: sys]';
 comment on column public.push_subscriptions.created_at is 'Created [filled by: sys]';
 comment on column public.push_subscriptions.created_by is 'Creator [filled by: sys]';
 comment on column public.push_subscriptions.updated_at is 'Last change [filled by: sys]';

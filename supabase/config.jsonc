@@ -506,6 +506,15 @@
     // which carries no JWT. The scheduled sweep is SQL (P1-T12 cron calls revoke_exited_sessions()).
     "revoke-sessions": {
       "verify_jwt": false
+    },
+    // dispatch and digest (P1-T12) are called only by pg_cron through pg_net with the x-cron-secret
+    // header (Vault: kiganto_cron_secret; function secret CRON_SECRET) and refuse everything else with
+    // a 401. That call carries no JWT, so the gateway check is off for them.
+    "dispatch": {
+      "verify_jwt": false
+    },
+    "digest": {
+      "verify_jwt": false
     }
   },
 

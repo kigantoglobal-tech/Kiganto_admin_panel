@@ -1,0 +1,92 @@
+-- P1-T12: the cron migration (*_14_cron.sql). Extensions, the pg_cron jobs, the pg_net caller and its
+-- Vault secrets, and who may call what. Fixture secrets are made inside this transaction and rolled
+-- back, so pg_net never sees a request (its worker reads committed rows only): no network.
+begin;
+select plan(23);
+
+select has_extension('pg_cron', 'pg_cron is created (first user: P1-T12)');
+select has_extension('pg_net', 'pg_net is created');
+
+select results_eq(
+  $$ select jobname::text, schedule::text, command::text, active from cron.job where jobname like 'kiganto-%' order by jobname $$,
+  $$ values ('kiganto-digest', '*/15 * * * *', 'select private.call_edge_function(''digest'')', true),
+            ('kiganto-dispatch', '* * * * *', 'select private.call_edge_function(''dispatch'')', true),
+            ('kiganto-revoke-exited-sessions', '32 * * * *', 'select count(*) from public.revoke_exited_sessions()', true),
+            ('kiganto-threads-auto-resolve', '7 * * * *', 'select threads.auto_resolve()', true) $$,
+  'four jobs: dispatch every minute, digest every 15 minutes, auto-resolve hourly, the exit sweep hourly at 00:02 IST');
+select is((select count(*)::int from cron.job where jobname like 'kiganto-%' and username <> 'postgres'), 0,
+  'the jobs run as postgres, the owner of the functions they call');
+select is((select count(*)::int from cron.job where command ~* 'secret|bearer|https?://'), 0,
+  'no URL, key or secret in any job command (they are read from Vault when the job runs)');
+
+-- The jobs' commands run (as the owner) without error. With no Vault secrets nothing is sent.
+select lives_ok($$ select threads.auto_resolve() $$, 'the auto-resolve job command runs');
+select lives_ok($$ select count(*) from public.revoke_exited_sessions() $$, 'the exit sweep job command runs');
+
+create temp table secrets_before as
+  select count(*)::int as n from vault.decrypted_secrets where name in ('kiganto_functions_url', 'kiganto_cron_secret');
+create temp table queue_before as select count(*)::int as n from net.http_request_queue;
+select is(
+  case when (select n from secrets_before) = 0 then private.call_edge_function('dispatch') end, null,
+  'no Vault secrets (local, CI): the dispatch job sends nothing and returns null');
+select is((select count(*)::int from net.http_request_queue) - (select n from queue_before), 0, 'and queues no request');
+select throws_ok($$ select private.call_edge_function('revoke-sessions') $$, '22023', null,
+  'only the scheduled functions (dispatch, digest) can be called');
+select throws_ok($$ select private.call_edge_function(null) $$, '22023', null, 'a null name is refused');
+
+-- Fixture secrets (made-up values, rolled back).
+select ok((select n from secrets_before) = 0, 'no kiganto Vault secrets in this database before the fixtures');
+select vault.create_secret('https://fixture.functions.test/functions/v1/', 'kiganto_functions_url');
+select vault.create_secret('fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx', 'kiganto_cron_secret');
+create temp table req as select private.call_edge_function('digest') as id;
+select ok((select id from req) is not null, 'with both secrets: a pg_net request id');
+select results_eq(
+  $$ select q.method::text, q.url, q.headers ->> 'x-cron-secret', q.headers ->> 'Content-Type', q.timeout_milliseconds
+     from net.http_request_queue q where q.id = (select id from req) $$,
+  $$ values ('POST', 'https://fixture.functions.test/functions/v1/digest', 'fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx',
+             'application/json', 60000) $$,
+  'POST to <kiganto_functions_url>/digest with the secret in x-cron-secret');
+select vault.update_secret((select id from vault.secrets where name = 'kiganto_cron_secret'), 'too-short');
+select is(private.call_edge_function('dispatch'), null, 'a secret under 32 characters: nothing is sent');
+select vault.update_secret((select id from vault.secrets where name = 'kiganto_cron_secret'), 'fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx');
+select vault.update_secret((select id from vault.secrets where name = 'kiganto_functions_url'), 'ftp://fixture.functions.test');
+select is(private.call_edge_function('dispatch'), null, 'a URL that is not http(s): nothing is sent');
+
+-- ---- who may call what --------------------------------------------------------------------------------
+select is_empty(
+  $$ select p.oid::regprocedure::text || ' ' || r from pg_proc p
+     cross join unnest(array['public', 'anon', 'authenticated', 'service_role']) r
+     where p.pronamespace = 'delivery'::regnamespace
+       and (r = 'public' and exists (select 1 from aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
+                                     where a.grantee = 0 and a.privilege_type = 'EXECUTE')
+            or r <> 'public' and has_function_privilege(r, p.oid, 'EXECUTE')) $$,
+  'schema delivery: no function is executable by anyone but its owner');
+select is(
+  array(select r || '=' || has_function_privilege(r, f, 'EXECUTE')
+        from unnest(array['public.dispatch_claim(int)', 'public.dispatch_report(jsonb, text)', 'public.digest_claim(int)']) f
+        cross join unnest(array['anon', 'authenticated', 'service_role']) r order by f, r),
+  array['anon=false', 'authenticated=false', 'service_role=true', 'anon=false', 'authenticated=false', 'service_role=true',
+        'anon=false', 'authenticated=false', 'service_role=true'],
+  'the three RPCs: service_role only');
+select ok(not has_function_privilege('anon', 'private.call_edge_function(text)', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.call_edge_function(text)', 'EXECUTE')
+          and not has_function_privilege('service_role', 'private.call_edge_function(text)', 'EXECUTE'),
+  'private.call_edge_function: owner only (pg_cron)');
+select ok(not has_schema_privilege('anon', 'delivery', 'USAGE') and not has_schema_privilege('authenticated', 'delivery', 'USAGE'),
+  'no usage on schema delivery for anon or authenticated');
+select is_empty(
+  $$ select p.oid::regprocedure::text from pg_proc p
+     where p.pronamespace in ('delivery'::regnamespace, 'private'::regnamespace)
+       and (p.proname in ('call_edge_function') or p.pronamespace = 'delivery'::regnamespace)
+       and (not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')
+            or (p.prosecdef and not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%pg_temp'))) $$,
+  'every delivery function sets search_path; definers end it with pg_temp');
+
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub": "a0000000-0000-4000-8000-000000000010", "role": "authenticated"}', true);
+select throws_ok($$ select * from public.dispatch_claim(10) $$, '42501', null, 'a signed-in person cannot claim sends');
+select throws_ok($$ select public.dispatch_report('[]'::jsonb) $$, '42501', null, 'nor report results');
+reset role;
+
+select * from finish();
+rollback;

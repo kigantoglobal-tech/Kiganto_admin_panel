@@ -4889,7 +4889,56 @@ isOneToOne: false
                 }
           }
           Functions: {
-            "can_approve_campaign_creator":
+            "alert_act":
+{ Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_until"?: string }; Returns: {
+              "ack_note": string | null,
+"acknowledged_at": string | null,
+"acknowledged_by": string | null,
+"brand_id": string | null,
+"created_at": string,
+"created_by": string | null,
+"dedupe_key": string,
+"department_id": string | null,
+"detail": string,
+"escalated_at": string | null,
+"escalation_level": number | null,
+"first_seen_at": string,
+"id": string,
+"last_seen_at": string,
+"link_path": string,
+"link_query": string | null,
+"owner_id": string,
+"record_id": string | null,
+"record_type": string,
+"resolution_note": string | null,
+"resolved_at": string | null,
+"resolved_by": string | null,
+"rule_code": string,
+"severity": Database["public"]['Enums']["severity"],
+"snoozed_until": string | null,
+"state": Database["public"]['Enums']["alert_state"],
+"task_id": string | null,
+"title": string,
+"updated_at": string,
+"updated_by": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "alerts"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"alert_badges_for":
+{ Args: { "p_keys": Json }; Returns: {
+              "newest_alert_id": string,"open_count": number,"record_id": string,"record_type": string,"top_severity": Database["public"]['Enums']["severity"]
+            }[]
+                           },
+"alert_rules_overview":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_edit": boolean,"code": string,"editable_columns": (string)[],"enabled": boolean,"escalation": Json,"escalation_in_force": Json,"manual_resolve": boolean,"name": string,"param_defaults": Json,"params": Json,"run_bucket": string,"runs": boolean,"schedule": string,"severity": Database["public"]['Enums']["severity"]
+            }[]
+                           },
+"can_approve_campaign_creator":
 { Args: { "p_campaign_id": string }; Returns: boolean
                            },
 "can_attach_to_thread":

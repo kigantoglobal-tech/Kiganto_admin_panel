@@ -563,7 +563,7 @@ health_reason: text @tl -- Required when amber or red
 start_on: date imp @tl -- Start
 target_end_on: date imp @tl -- Target end
 next_milestone_id: uuid fk:milestones @sys -- Earliest open milestone
-value: money imp @tl/sales_head -- Project value (paise)
+value: money imp @sales_head/am/bh/founder/finance -- Project value (paise)
 approver_id: uuid fk:people @tl -- Internal approver of the proposal (AI and Tech)
 waiting_since: timestamptz @sys -- Entered awaiting_approval
 docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
@@ -610,7 +610,7 @@ reviewed_at: timestamptz @sys -- First review decision
 approved_at: timestamptz @sys -- Approved
 closed_at: timestamptz @sys -- Closed
 first_pass: boolean gen @sys -- Approved without changes requested
-deliverable_url: text @emp -- Evidence link
+deliverable_url: text @emp -- Evidence link (http or https address only)
 blocked_reason: text @emp -- Required when blocked
 blocked_needed_from: uuid fk:people @emp -- Who can unblock
 cancelled_reason: text @tl -- Required when cancelled

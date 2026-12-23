@@ -1,0 +1,170 @@
+import type { AppRole, EnumValue } from "@/lib/enums";
+
+/**
+ * Which status moves the task page offers (docs/02 F8, docs/04 §4). UI only:
+ * the database decides every move (guard_tasks and work_tasks_flow, G-04),
+ * so a button shown here can still be refused, and the page says why.
+ */
+export type TaskStatus = EnumValue<"task_status">;
+
+/** What the move needs before it can be sent. */
+export type MoveNeed =
+  /** Nothing: one click. */
+  | "none"
+  /** A reason (cancelled). */
+  | "reason"
+  /** A reason and the person who can unblock it (blocked). */
+  | "blocked"
+  /** A note saying what to change (changes requested). */
+  | "note"
+  /** An optional note and an optional 1-5 score (approved). */
+  | "approve"
+  /** An optional evidence link (submitted). */
+  | "submit";
+
+export interface Move {
+  to: TaskStatus;
+  label: string;
+  need: MoveNeed;
+  /** The main move of the step, shown as the primary button. */
+  primary?: boolean;
+}
+
+export interface MoveContext {
+  status: TaskStatus;
+  /** The signed-in person is the task's assignee. */
+  isAssignee: boolean;
+  /** The signed-in person filed the task. */
+  isAssigner: boolean;
+  /** The signed-in person is the task's named reviewer. */
+  isReviewer: boolean;
+  role: AppRole;
+}
+
+/** Roles that may approve or cancel tasks in their scope (docs/04 §3 "Tasks and projects" W). */
+const APPROVER_ROLES: readonly AppRole[] = [
+  "business_head",
+  "digital_marketing_head",
+  "operations_head",
+  "team_lead",
+  "account_manager",
+];
+
+const OPEN: readonly TaskStatus[] = [
+  "draft",
+  "assigned",
+  "acknowledged",
+  "in_progress",
+  "blocked",
+  "submitted",
+  "under_review",
+  "changes_requested",
+];
+
+export function isOpenStatus(status: TaskStatus): boolean {
+  return OPEN.includes(status);
+}
+
+/** The assignee's work steps (guard_tasks, "assignee side"). */
+function assigneeMoves(ctx: MoveContext): Move[] {
+  switch (ctx.status) {
+    case "draft":
+      return ctx.isAssigner
+        ? [
+            {
+              to: "assigned",
+              label: "Start as assigned",
+              need: "none",
+              primary: true,
+            },
+          ]
+        : [];
+    case "assigned":
+      return [
+        {
+          to: "acknowledged",
+          label: "Acknowledge",
+          need: "none",
+          primary: true,
+        },
+        { to: "in_progress", label: "Start work", need: "none" },
+      ];
+    case "acknowledged":
+      return [
+        { to: "in_progress", label: "Start work", need: "none", primary: true },
+      ];
+    case "in_progress":
+      return [
+        {
+          to: "submitted",
+          label: "Submit for review",
+          need: "submit",
+          primary: true,
+        },
+        { to: "blocked", label: "Mark blocked", need: "blocked" },
+      ];
+    case "blocked":
+      return [
+        {
+          to: "in_progress",
+          label: "Resume work",
+          need: "none",
+          primary: true,
+        },
+      ];
+    case "changes_requested":
+      return [
+        {
+          to: "in_progress",
+          label: "Start the changes",
+          need: "none",
+          primary: true,
+        },
+      ];
+    case "approved":
+      return [{ to: "closed", label: "Close", need: "none", primary: true }];
+    default:
+      return [];
+  }
+}
+
+/** The approvers' decisions (the reviewer and the scope writers who are not the assignee). */
+function approverMoves(ctx: MoveContext): Move[] {
+  const moves: Move[] = [];
+  if (ctx.status === "draft") {
+    moves.push({
+      to: "assigned",
+      label: "Assign",
+      need: "none",
+      primary: true,
+    });
+  }
+  if (ctx.status === "submitted") {
+    moves.push({ to: "under_review", label: "Start review", need: "none" });
+  }
+  if (ctx.status === "submitted" || ctx.status === "under_review") {
+    moves.push(
+      { to: "approved", label: "Approve", need: "approve", primary: true },
+      { to: "changes_requested", label: "Request changes", need: "note" },
+    );
+  }
+  if (ctx.status === "approved") {
+    moves.push({ to: "closed", label: "Close", need: "none", primary: true });
+  }
+  if (isOpenStatus(ctx.status)) {
+    moves.push({ to: "cancelled", label: "Cancel task", need: "reason" });
+  }
+  if (ctx.status === "cancelled") {
+    moves.push({ to: "assigned", label: "Re-open", need: "none" });
+  }
+  return moves;
+}
+
+/** The moves to offer the signed-in person on this task, primary first. */
+export function availableMoves(ctx: MoveContext): Move[] {
+  if (ctx.isAssignee) return assigneeMoves(ctx);
+  if (ctx.isReviewer || APPROVER_ROLES.includes(ctx.role)) {
+    return approverMoves(ctx);
+  }
+  return [];
+}

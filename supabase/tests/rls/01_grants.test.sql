@@ -2,7 +2,7 @@
 -- columns of docs/04 §6 (no table-level SELECT; column grants plus security_invoker views).
 -- Structure only: who may see which value is tested per user in 10_org .. 14_billing.
 begin;
-select plan(34);
+select plan(35);
 
 -- ---- anon: nothing ------------------------------------------------------------------------------------
 select is_empty(
@@ -117,12 +117,12 @@ select is(has_sequence_privilege('anon', 'public.t03_grants_probe_seq', 'USAGE,S
 -- ---- hidden columns (docs/04 §6): no table-level SELECT, column grants -------------------------------
 select is_empty(
   $$ select t from unnest(array['people', 'people_private', 'people_costs', 'brand_contacts', 'contracts',
-                                'contract_services', 'opportunities', 'proposals']) t
+                                'contract_services', 'opportunities', 'proposals', 'projects']) t
      where has_table_privilege('authenticated', ('public.' || t)::regclass, 'SELECT') $$,
-  'the seven tables with hidden columns, and people (auth_user_id), have no table-level SELECT for authenticated');
+  'the eight tables with hidden columns (projects since P1-T14 round 2), and people (auth_user_id), have no table-level SELECT for authenticated');
 select is_empty(
   $$ select t from unnest(array['people_private', 'people_costs', 'brand_contacts', 'contracts',
-                                'contract_services', 'opportunities', 'proposals']) t
+                                'contract_services', 'opportunities', 'proposals', 'projects']) t
      where not (has_table_privilege('authenticated', ('public.' || t)::regclass, 'INSERT')
                 and has_table_privilege('authenticated', ('public.' || t)::regclass, 'UPDATE')) $$,
   'they keep table-level INSERT and UPDATE (rows are still decided by RLS)');
@@ -150,6 +150,8 @@ select is(pg_temp.not_selectable('opportunities'), '{contact_email,contact_phone
   'opportunities: every column but contact_email and contact_phone is selectable');
 select is(pg_temp.not_selectable('proposals'), '{value,monthly_value}'::text[],
   'proposals: every column but value and monthly_value is selectable');
+select is(pg_temp.not_selectable('projects'), '{value}'::text[],
+  'projects: every column but value is selectable (P1-T14 round 2: value for the Team Lead and above and Finance, view projects_public)');
 select is(pg_temp.not_selectable('people'), '{auth_user_id}'::text[],
   'people: every column but auth_user_id is selectable (LOG.md P1-T03 decision 6)');
 
@@ -169,8 +171,8 @@ select is(
         where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
           and c.relname like '%\_public' and c.reloptions @> array['security_invoker=true']
         order by 1),
-  '{brand_contacts_public,candidates_public,contract_services_public,contracts_public,creators_public,daily_updates_public,hr_requests_public,joiner_setups_public,leave_requests_public,meeting_participants_public,opportunities_public,people_costs_public,people_private_public,proposals_public,work_sheets_public}'::text[],
-  'the fifteen *_public views exist and run as the caller (security_invoker): seven from P1-T03, eight from P1-T04');
+  '{brand_contacts_public,candidates_public,contract_services_public,contracts_public,creators_public,daily_updates_public,hr_requests_public,joiner_setups_public,leave_requests_public,meeting_participants_public,opportunities_public,people_costs_public,people_private_public,projects_public,proposals_public,work_sheets_public}'::text[],
+  'the sixteen *_public views exist and run as the caller (security_invoker): seven from P1-T03, eight from P1-T04, one from P1-T14');
 select is_empty(
   $$ select c.relname::text from pg_class c
      where c.relnamespace = 'public'::regnamespace and c.relkind = 'v'
@@ -179,20 +181,20 @@ select is_empty(
 select is_empty(
   $$ select v || ' ' || x.priv
      from unnest(array['people_private_public', 'people_costs_public', 'brand_contacts_public', 'contracts_public',
-                       'contract_services_public', 'opportunities_public', 'proposals_public']) v
+                       'contract_services_public', 'opportunities_public', 'proposals_public', 'projects_public']) v
      cross join unnest(array['INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) x(priv)
      where has_table_privilege('authenticated', ('public.' || v)::regclass, x.priv) $$,
   'the *_public views are read-only for authenticated');
 select ok(
   (select bool_and(has_table_privilege('authenticated', ('public.' || v)::regclass, 'SELECT'))
    from unnest(array['people_private_public', 'people_costs_public', 'brand_contacts_public', 'contracts_public',
-                     'contract_services_public', 'opportunities_public', 'proposals_public']) v),
+                     'contract_services_public', 'opportunities_public', 'proposals_public', 'projects_public']) v),
   'authenticated can select from the *_public views');
 
 -- ---- the accessors behind the views ------------------------------------------------------------------
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname like '%\_hidden'),
-  15, 'fifteen accessors in schema private, one per view (seven from P1-T03, eight from P1-T04)');
+  16, 'sixteen accessors in schema private, one per view (seven from P1-T03, eight from P1-T04, one from P1-T14)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname like '%\_hidden'

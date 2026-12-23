@@ -171,12 +171,16 @@ select is_empty(
 -- QA D1 (P1-T03 round 2): a select policy never looks its own row up by id. One documented exception:
 -- creators_select calls can_see_creator(creators.id), which reads only the caller's role and
 -- campaign_creators, never creators itself, so INSERT ... RETURNING works (16_agency checks it).
+-- A second one since P1-T04b (05d, P1-T09 security R2-L1): audit_log_select calls
+-- can_read_audit_content(audit_log.id) for six tables, so the check reads the real audit row and never takes
+-- caller-chosen images. audit_log is never written through the API (authenticated has no INSERT on it, and
+-- service_role bypasses RLS), so no INSERT ... RETURNING ever meets this policy.
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t04_tables t on t.t = p.tablename
      where p.schemaname = 'public' and p.cmd = 'SELECT'
        and p.qual ~ ('\(\s*' || p.tablename || '\.id\s*\)')
-       and p.tablename || '.' || p.policyname <> 'creators.creators_select' $$,
-  'no select policy looks its own row up by id (creators_select documented)');
+       and p.tablename || '.' || p.policyname not in ('creators.creators_select', 'audit_log.audit_log_select') $$,
+  'no select policy looks its own row up by id (creators_select and audit_log_select documented)');
 -- LOG P1-T04 decision 9: can_see_record refuses record_type 'alert', and its map names no table whose
 -- select policy calls it (alerts, reviews, attachments), so no select policy can recurse through it.
 -- (22_collab checks the behaviour.)

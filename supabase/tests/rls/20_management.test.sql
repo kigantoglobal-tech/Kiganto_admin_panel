@@ -127,10 +127,10 @@ select is(
 --     head); oh {studio, tech} (unit grants f..01, f..02); tl {social_media} (home, and they lead it);
 --     everyone else none. Led departments count for Team Leads only (round 2), so the Founder,
 --     Head of Sales, HR, Talent and Finance, who are named as leads in the seed, get nothing from it.
---   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b4 (its AM); tl b1 b2 b4 b6;
---     emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none. b5's account_manager_id is the
---     Head of Sales and b6's is the DMH, neither an Account Manager, so manages_brand is false for both.
---   delivery brands (02b): am b1-b4; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
+--   brands (can_see_brand): founder, bh, hos, ops, fin all six; am b1-b6 (its AM; b5 and b6 since
+--     P1-T04b, whose seed moved them from the Head of Sales and the DMH, who stay reviewer members);
+--     tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6 (members); oh, exec, hr, talent, admin none.
+--   delivery brands (02b): am b1-b6; tl b1 b2 b4 b6; emp b1 b2 b6; dmh b6; nobody else.
 --   b1 demo-foods, b2 test-threads, b3 sample-skincare, b4 mock-motors, b5 placeholder-fitness,
 --   b6 demo-internal-lab. No contracts are seeded, so no brand reach comes from a contract service.
 
@@ -185,8 +185,8 @@ select is(pg_temp.matrix($q$ insert into public.decisions (title, owner_id, deci
   pg_temp.want('1 1 1 1 1 42501 42501 1 1 42501 42501 42501 42501 42501'), 'decisions insert (own name, no brand): Founder, BH and the raiser roles');
 select is(pg_temp.matrix($q$ insert into public.decisions (title, owner_id, decider_id, required_by, brand_id)
     values ('x', public.current_person_id(), 'a0000000-0000-4000-8000-000000000001', '2027-01-31', 'b0000000-0000-4000-8000-000000000005') returning id $q$),
-  pg_temp.want('1 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
-  'R2: decisions insert on b5: only raisers who read b5 (Founder, BH, Head of Sales)');
+  pg_temp.want('1 1 42501 42501 1 42501 42501 1 42501 42501 42501 42501 42501 42501'),
+  'R2: decisions insert on b5: only raisers who read b5 (Founder, BH, Head of Sales, and the AM, b5''s Account Manager since P1-T04b)');
 select is(pg_temp.matrix($q$ insert into public.decisions (title, owner_id, decider_id, required_by)
     values ('x', 'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000001', '2027-01-31') returning id $q$),
   pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
@@ -195,7 +195,7 @@ select is(pg_temp.matrix($q$ update public.decisions set context = 'More data' w
   pg_temp.want('1 1 0 0 0 0 0 1 0 0 0 0 0 0'), 'decisions update (DEC1): Founder, BH, the raiser AM');
 select is(pg_temp.matrix($q$ update public.decisions set owner_id = 'a0000000-0000-4000-8000-000000000009'
                              where id = '20000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 42501 0 0 0 0 0 0'), 'decisions: the raiser cannot hand DEC1 to someone else');
+  pg_temp.want('42501 42501 0 0 0 0 0 42501 0 0 0 0 0 0'), 'decisions: nobody hands DEC1 to someone else (owner_id is the system''s: frozen for the Founder and the BH too since P1-T04b)');
 
 -- =====================================================================================================
 -- kpi_targets

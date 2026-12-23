@@ -3,7 +3,7 @@
 -- self-approval, the grant and its read-time expiry, revoke, withdraw, decline, audit, the alert owner,
 -- and that grants never reach people_private, people_costs or the HR tables.
 begin;
-select plan(82);
+select plan(90);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -276,8 +276,9 @@ select is(pg_temp.val(pg_temp.p(10), $q$ select count(*) from public.projects wh
   'revoked: Jai no longer sees the project');
 select is((select status::text from public.access_requests where id = (select id from req where k = 'prj')), 'revoked',
   'the request it came from is revoked');
-select is((select concat_ws(' | ', title, body) from public.notifications where recipient_id = pg_temp.p(10) and title like '%revoked'),
-  'Your access to T17 internal tool was revoked | Tool moved', 'Jai is told, with the note');
+select is((select concat_ws(' | ', title, body) from public.notifications where recipient_id = pg_temp.p(10) and kind = 'access_decided' and title like 'Your access to%'),
+  'Your access to a project ended | Tool moved',
+  'Jai is told, with the note; round 3 (QA L-c): generic, as he can no longer see the project');
 select is(pg_temp.act(pg_temp.p(9), format('select public.revoke_access_grant(%L)',
             (select id from public.access_grants where request_id = (select id from req where k = 'prj')))),
   '22023: This access has already ended', 'an ended grant cannot be revoked again');
@@ -326,6 +327,35 @@ select is(pg_temp.act(pg_temp.p(8), $q$ select public.decide_access_request((sel
   'ok', 'the delegate approves it');
 select is(pg_temp.val(pg_temp.p(10), $q$ select count(*) from public.projects where code = 'PRJ-T17' $q$), '1',
   'Jai sees the project again');
+
+-- ===================================================================================================== 6
+-- Round 3 (QA D-1): the Portal Admin never asks for, nor holds, brand or project access (docs/04 §1)
+select is(pg_temp.act(pg_temp.p(14), $q$ select public.request_access_to('brand', 'mock-motors', 'IT check (fictional)') $q$),
+  '42501: The Portal Admin role does not get access to brands or projects', 'the Portal Admin cannot ask by slug');
+select is(pg_temp.act(pg_temp.p(14), $q$ select public.request_access('brand', 'b0000000-0000-4000-8000-000000000004', 'IT check') $q$),
+  '42501: The Portal Admin role does not get access to brands or projects', 'nor by id');
+select is(pg_temp.act(pg_temp.p(14), $q$ insert into public.access_requests (person_id, scope_type, scope_id, reason)
+                                          values (public.current_person_id(), 'brand', 'b0000000-0000-4000-8000-000000000005', 'IT check') $q$),
+  '42501: The Portal Admin role does not get access to brands or projects', 'nor by a direct insert');
+select is(pg_temp.act(pg_temp.p(14), $q$ select public.request_access_to('brand', 'no-such-brand', 'IT check') $q$),
+  '42501: The Portal Admin role does not get access to brands or projects', 'the same answer for a brand that does not exist');
+-- A waiting request of the Portal Admin's from before the rule (written as the owner): approving it
+-- writes no grant.
+insert into public.access_requests (person_id, scope_type, scope_id, reason)
+values (pg_temp.p(14), 'brand', 'b0000000-0000-4000-8000-000000000004', 'Stale request (fictional)');
+insert into req select 'admin', id from public.access_requests where person_id = pg_temp.p(14);
+select is(pg_temp.act(pg_temp.p(2), $q$ select public.decide_access_request((select id from req where k = 'admin'), true) $q$),
+  '42501: The Portal Admin role does not get access to brands or projects', 'backstop: the Business Head approving a stale request of the Portal Admin''s is refused');
+select is((select count(*)::int from public.access_grants where person_id = pg_temp.p(14) and (expires_at is null or expires_at > now())), 0,
+  'backstop: the Portal Admin holds no live grant');
+select is(pg_temp.val(pg_temp.p(14), $q$ select count(*) from public.tasks t join public.brands b on b.id = t.brand_id where b.slug = 'mock-motors' $q$), '0',
+  'and sees none of the brand''s tasks');
+-- A person who becomes the Portal Admin keeps no live grant.
+insert into public.access_grants (person_id, scope_type, scope_id, reason, expires_at)
+values (pg_temp.p(6), 'brand', 'b0000000-0000-4000-8000-000000000004', 'T17 round 3 fixture', now() + interval '5 days');
+update public.people set role = 'portal_admin' where id = pg_temp.p(6);
+select is((select count(*)::int from public.access_grants where person_id = pg_temp.p(6) and (expires_at is null or expires_at > now())), 0,
+  'backstop: a person whose role becomes the Portal Admin has every live grant ended');
 
 select * from finish();
 rollback;

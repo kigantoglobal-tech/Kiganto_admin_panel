@@ -3,7 +3,7 @@
 import { Check, KeyRound, ShieldOff, Undo2, X } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { EmptyState } from "@/components/data/EmptyState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { Button } from "@/components/ui/button";
@@ -79,9 +79,12 @@ export function sectionOf(row: AccessRequestRow): Section {
 export function AccessRequestList({
   rows,
   section,
+  focusId = null,
 }: {
   rows: AccessRequestRow[];
   section: Section;
+  /** The request a link opened (?request=<id>): scrolled to and outlined. */
+  focusId?: string | null;
 }) {
   const shown = rows.filter((row) => sectionOf(row) === section);
   if (shown.length === 0) {
@@ -96,7 +99,7 @@ export function AccessRequestList({
     <ul className="flex flex-col gap-3">
       {shown.map((row) => (
         <li key={row.id}>
-          <RequestCard row={row} />
+          <RequestCard row={row} focused={row.id === focusId} />
         </li>
       ))}
     </ul>
@@ -107,12 +110,33 @@ function statusValue(row: AccessRequestRow): AccessRequestRow["status"] {
   return row.shown_status === "expired" ? "expired" : row.status;
 }
 
-function RequestCard({ row }: { row: AccessRequestRow }) {
+function RequestCard({
+  row,
+  focused,
+}: {
+  row: AccessRequestRow;
+  focused: boolean;
+}) {
   const label = row.scope_label ?? "A record";
   const headingId = useId();
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focused || !ref.current) return;
+    ref.current.scrollIntoView?.({ block: "center", behavior: "auto" });
+    ref.current.focus({ preventScroll: true });
+  }, [focused]);
   return (
     <article
+      ref={ref}
+      id={`request-${row.id}`}
       aria-labelledby={headingId}
+      tabIndex={focused ? -1 : undefined}
+      data-outlined={focused ? "true" : undefined}
+      style={
+        focused
+          ? { outline: "2px solid var(--acc)", outlineOffset: "3px" }
+          : undefined
+      }
       className="bg-card flex flex-col gap-2 rounded-xl border p-4 text-sm"
     >
       <div className="flex flex-wrap items-center gap-2">
@@ -243,7 +267,11 @@ function DecideForm({ row, label }: { row: AccessRequestRow; label: string }) {
         </label>
       </div>
       <div className="flex flex-wrap gap-2">
-        <Button type="submit" disabled={busy}>
+        <Button
+          type="submit"
+          disabled={busy}
+          aria-label={`Approve ${who}'s request for ${label}`}
+        >
           <Check aria-hidden="true" />
           Approve
         </Button>
@@ -251,6 +279,7 @@ function DecideForm({ row, label }: { row: AccessRequestRow; label: string }) {
           type="button"
           variant="outline"
           disabled={busy}
+          aria-label={`Decline ${who}'s request for ${label}`}
           onClick={() =>
             run(
               () =>

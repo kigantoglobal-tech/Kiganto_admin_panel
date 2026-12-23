@@ -264,6 +264,10 @@ begin
   if new.person_id is distinct from public.current_person_id() or public.current_person_id() is null then
     return new;
   end if;
+  -- Round 3 (QA D-1): the Portal Admin sees no business records (docs/04 §1), so never asks for them.
+  if public.my_role() = 'portal_admin' then
+    raise exception using errcode = '42501', message = 'The Portal Admin role does not get access to brands or projects';
+  end if;
   if new.scope_type not in ('brand', 'project') then
     raise exception using errcode = '22023', message = 'Ask for access to a brand or a project';
   end if;
@@ -420,6 +424,37 @@ create trigger access_requests_30_after_insert after insert on public.access_req
 create trigger access_requests_30_after_update after update on public.access_requests
   for each row execute function access.after_request_update();
 
+-- Round 3 (QA D-1) backstop on the grant path (docs/04 §1: the Portal Admin sees no business records):
+-- * no API caller's action writes a live grant held by the Portal Admin: an approval of a request the
+--   Portal Admin filed before this rule fails here, inside access.after_request_update, and so does the
+--   decision. Owner writes (migrations, test fixtures such as P1-T04p's 90_perf, which pins that a
+--   project grant to the Portal Admin opens no task) are left to the owner;
+-- * a person who becomes the Portal Admin keeps no live grant, whoever changes the role.
+-- The reach helpers (P1-T03, 02/02b/02c/13) read access_grants unchanged.
+create or replace function access.guard_grant_holder() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if coalesce(pg_catalog.current_setting('role', true), '') = 'authenticated'
+     and (new.expires_at is null or new.expires_at > now())
+     and exists (select 1 from public.people p where p.id = new.person_id and p.role = 'portal_admin') then
+    raise exception using errcode = '42501', message = 'The Portal Admin role does not get access to brands or projects';
+  end if;
+  return new;
+end $$;
+create trigger access_grants_20_no_portal_admin before insert or update on public.access_grants
+  for each row execute function access.guard_grant_holder();
+
+create or replace function access.end_grants_of_portal_admin() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  update public.access_grants set expires_at = now()
+   where person_id = new.id and (expires_at is null or expires_at > now());
+  return null;
+end $$;
+create trigger people_60_portal_admin_grants_end after update of role on public.people
+  for each row when (new.role = 'portal_admin' and old.role is distinct from new.role)
+  execute function access.end_grants_of_portal_admin();
+
 -- =====================================================================================================
 -- E. RPCs for the UI
 -- =====================================================================================================
@@ -491,6 +526,9 @@ begin
   if public.current_person_id() is null then
     raise exception using errcode = '42501', message = 'Sign in to ask for access';
   end if;
+  if public.my_role() = 'portal_admin' then  -- round 3, QA D-1
+    raise exception using errcode = '42501', message = 'The Portal Admin role does not get access to brands or projects';
+  end if;
   if (p_scope_type = 'brand' and public.can_see_brand(p_scope_id))
      or (p_scope_type = 'project' and public.can_see_project(p_scope_id)) then
     raise exception using errcode = '22023', message = 'You can already see this';
@@ -518,6 +556,9 @@ declare
 begin
   if v_me is null or coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' then
     raise exception using errcode = '42501', message = 'Sign in to ask for access';
+  end if;
+  if public.my_role() = 'portal_admin' then  -- round 3, QA D-1
+    raise exception using errcode = '42501', message = 'The Portal Admin role does not get access to brands or projects';
   end if;
   if p_scope_type not in ('brand', 'project') then
     raise exception using errcode = '22023', message = 'Ask for access to a brand or a project';
@@ -629,10 +670,16 @@ begin
     update public.access_requests set status = 'revoked' where id = g.request_id and status = 'approved';
   end if;
   if g.person_id <> v_me then
-    v_label := coalesce(access.scope_label(g.scope_type, g.scope_id), 'a ' || g.scope_type::text);
+    -- Round 3 (QA L-c): never named; the holder may no longer see it (TODO(F17-name): the name is not
+    -- sent to someone without access). threads.person_sees is reserved to its pinned callers
+    -- (threads/01_shape), so the notice does not ask; the generic line is right in every case.
+    v_label := case when g.scope_type in ('brand', 'project') then null
+                    else access.scope_label(g.scope_type, g.scope_id) end;
     perform threads.notify(
       'access_decided', 'access', array[g.person_id], v_me,
-      'Your access to ' || v_label || ' was revoked', v_note, '/access-requests',
+      case when v_label is null then 'Your access to a ' || g.scope_type::text || ' ended'
+           else 'Your access to ' || v_label || ' was revoked' end,
+      v_note, '/access-requests',
       case when g.request_id is not null then 'request=' || g.request_id end,
       case when g.request_id is not null then 'access_request' end, g.request_id);
   end if;

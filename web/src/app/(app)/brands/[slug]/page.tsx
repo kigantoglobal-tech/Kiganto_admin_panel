@@ -10,15 +10,17 @@ import { createClient } from "@/lib/supabase/server";
  * One brand (docs/09 §3). A thin page for the remarks UI (P1-T10): the
  * header carries the brand's remark badge and is the anchor a deep link
  * (?thread=) scrolls to and outlines (N2). A brand RLS does not return shows
- * the no-access panel with "Request access" (F17, P1-T17): only its name and
- * who decides are sent to the browser, nothing else about it (N3).
+ * the no-access panel with "Request access" (F17, P1-T17): only who decides
+ * is sent to the browser, never the brand's name or anything else about it
+ * (N3), and the panel is the same whether or not the brand exists. The Portal
+ * Admin gets the plain panel, without "Request access" (docs/04 §1).
  */
 export default async function BrandPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
-  await requireMe();
+  const me = await requireMe();
   const { slug } = await params;
   const supabase = await createClient();
   const { data: brand } = await supabase
@@ -31,6 +33,7 @@ export default async function BrandPage({
       <RequestAccessPanel
         scopeType="brand"
         reference={decodeURIComponent(slug)}
+        canRequest={me.role !== "portal_admin"}
         actions={
           <Link
             href="/brands"

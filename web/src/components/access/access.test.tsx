@@ -7,7 +7,7 @@ import {
 } from "./AccessRequestList";
 import { messageFor } from "./messages";
 import { RequestAccessForm } from "./RequestAccessForm";
-import { noAccessHref, requestedScope } from "./scope";
+import { focusedRequest, noAccessHref, requestedScope } from "./scope";
 
 const requestAccess = vi.fn();
 const withdrawRequest = vi.fn();
@@ -72,6 +72,19 @@ describe("messageFor", () => {
   });
 });
 
+describe("focusedRequest", () => {
+  it("takes one request id from ?request= and nothing else", () => {
+    expect(focusedRequest("7E000000-0000-4000-8000-000000000001")).toBe(
+      "7e000000-0000-4000-8000-000000000001",
+    );
+    expect(focusedRequest(["7e000000-0000-4000-8000-000000000001", "x"])).toBe(
+      "7e000000-0000-4000-8000-000000000001",
+    );
+    expect(focusedRequest("javascript:alert(1)")).toBeNull();
+    expect(focusedRequest(undefined)).toBeNull();
+  });
+});
+
 describe("requestedScope", () => {
   it("takes one plain brand slug or project code", () => {
     expect(requestedScope({ brand: "mock-motors" })).toEqual({
@@ -126,6 +139,9 @@ describe("RequestAccessForm", () => {
       reason: "For the audit",
     });
     expect(refresh).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("link", { name: "Access requests" }),
+    ).toHaveAttribute("href", "/access-requests");
     expect(
       screen.queryByRole("form", { name: "Request access to this brand" }),
     ).not.toBeInTheDocument();
@@ -238,7 +254,11 @@ describe("AccessRequestList", () => {
   it("declines without a note", async () => {
     decideRequest.mockResolvedValue({ ok: true });
     render(<AccessRequestList rows={[row({})]} section="decide" />);
-    fireEvent.click(screen.getByRole("button", { name: "Decline" }));
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "Decline Uday T.'s request for Mock Motors",
+      }),
+    );
     expect(
       await screen.findByText("Declined. They have been told."),
     ).toBeInTheDocument();
@@ -282,6 +302,31 @@ describe("AccessRequestList", () => {
     );
     expect(screen.getByText("Expired")).toBeInTheDocument();
     expect(screen.queryByRole("link", { name: "Open Mock Motors" })).toBeNull();
+  });
+
+  it("names Approve and Decline after the requester and the record (QA L-e)", () => {
+    render(<AccessRequestList rows={[row({})]} section="decide" />);
+    expect(
+      screen.getByRole("button", {
+        name: "Approve Uday T.'s request for Mock Motors",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("outlines and focuses the request a link opened (?request=, QA L-b)", () => {
+    const other = row({ id: "r0000000-0000-4000-8000-000000000009" });
+    render(
+      <AccessRequestList
+        rows={[other, row({})]}
+        section="decide"
+        focusId={row({}).id}
+      />,
+    );
+    const cards = screen.getAllByRole("article");
+    expect(cards[1]).toHaveAttribute("data-outlined", "true");
+    expect(cards[1]).toHaveAttribute("id", `request-${row({}).id}`);
+    expect(cards[1]).toHaveFocus();
+    expect(cards[0]).not.toHaveAttribute("data-outlined");
   });
 
   it("has an empty state per list", () => {

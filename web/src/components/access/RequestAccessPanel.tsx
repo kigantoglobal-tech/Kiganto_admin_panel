@@ -10,6 +10,11 @@ export interface RequestAccessPanelProps {
   reference: string;
   /** Links under the panel, e.g. back to the list. */
   actions?: ReactNode;
+  /**
+   * False for the Portal Admin, who never asks for brand or project access
+   * (docs/04 §1; the database refuses it too): the plain panel, no form.
+   */
+  canRequest?: boolean;
   headingLevel?: 1 | 2;
 }
 
@@ -31,7 +36,20 @@ export async function RequestAccessPanel({
   reference,
   actions,
   headingLevel = 2,
+  canRequest = true,
 }: RequestAccessPanelProps) {
+  if (!canRequest) {
+    return (
+      <NoAccess
+        headingLevel={headingLevel}
+        title={`You do not have access to this ${NOUN[scopeType]}`}
+        actions={actions}
+      >
+        This {NOUN[scopeType]} is not shared with you. The Portal Admin role
+        looks after the system and does not open brands or projects.
+      </NoAccess>
+    );
+  }
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("access_target", {
     p_scope_type: scopeType,

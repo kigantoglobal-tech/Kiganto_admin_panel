@@ -25,7 +25,7 @@ export const COVERS = [
   {
     value: "alerts",
     label: "Alerts",
-    hint: "Alerts they own; you can acknowledge and resolve them",
+    hint: "Alerts the person away owns. Their cover can acknowledge and resolve them, but cannot act on an alert once it has escalated",
   },
 ] as const;
 

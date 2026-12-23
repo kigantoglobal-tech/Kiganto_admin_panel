@@ -21,3 +21,13 @@ export function noAccessHref(
 ): string {
   return `/no-access?${scopeType}=${encodeURIComponent(reference)}`;
 }
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** The request a link names (?request=<id>, from notifications and alerts), if it is an id. */
+export function focusedRequest(
+  value: string | string[] | undefined,
+): string | null {
+  const one = Array.isArray(value) ? value[0] : value;
+  return one && UUID.test(one) ? one.toLowerCase() : null;
+}

@@ -383,7 +383,12 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
 
     // 2. Tara approves it for a week in the queue.
     const tara = await as(browser, TARA);
-    await tara.page.goto("/access-requests");
+    // The notification's link opens the request outlined (QA L-b).
+    await tara.page.goto(`/access-requests?request=${requestId}`);
+    await expect(tara.page.locator(`#request-${requestId}`)).toHaveAttribute(
+      "data-outlined",
+      "true",
+    );
     const waiting = tara.page.getByRole("region", { name: "Waiting for you" });
     await expect(
       waiting.getByRole("heading", {

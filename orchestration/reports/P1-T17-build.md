@@ -536,3 +536,112 @@ $ pnpm build         -> ✓ Compiled successfully in 28.9s ... /access-requests,
  M web/src/types/database.ts
 ```
 
+
+## Round 3
+
+This round answers QA round 1 (`orchestration/reports/P1-T17-qa.md`, FAIL on D-1 Medium; L-a to L-f Low). It is built on the current head, after 5f9b768. I edited the `15_*` migration in place; it is not merged. Nothing is committed. I ran no e2e, but `f17-access.spec.ts` is updated.
+
+### What changed
+
+| Finding | Fix | Where |
+|---|---|---|
+| D-1 (Medium) | The Portal Admin never asks for, nor holds, brand or project access (docs/04 §1). `guard_access_request_insert`, `request_access` and `request_access_to` refuse them with `42501 The Portal Admin role does not get access to brands or projects`. `request_access_to` refuses before resolving the reference, so the answer is the same for a missing brand. For the grant path backstop, see below. | migration §D, §E |
+| D-1 (UI) | `RequestAccessPanel` takes `canRequest`. The brand page and `/no-access` pass `me.role !== "portal_admin"`. For the Portal Admin it shows the plain no-access text, with no form and no RPC call. | `RequestAccessPanel.tsx`, `brands/[slug]/page.tsx`, `no-access/page.tsx` |
+| L-a | Nav items "Access requests" (`/access-requests`, KeyRound) and "Delegation" (`/settings/delegation`, UserCheck), for every role but the Portal Admin. That matches the pages and the database: every other role may ask and may be routed requests, and the Portal Admin neither asks nor decides. In the sent state, "Access requests" is now a link. | `lib/nav.ts`, `lib/nav.test.ts`, `RequestAccessForm.tsx` |
+| L-b | `/access-requests?request=<id>` scrolls to that request, focuses it and outlines it. The outline is `data-outlined`, `2px solid var(--acc)`, as the remark deep links do. The id is validated by `focusedRequest` in `components/access/scope.ts`, because a page file may export only the page. | `access-requests/page.tsx`, `AccessRequestList.tsx`, `scope.ts` |
+| L-c | `revoke_access_grant`: the notice for a brand or project grant is always "Your access to a brand ended" (or "a project"), and never names it. I first named it to a holder who could still see the record (`threads.person_sees`), but `threads/01_shape` #24 reserves `person_sees` to its pinned callers. The generic line is right in every case. | migration §E |
+| L-d | The Alerts hint now reads: "Alerts the person away owns. Their cover can acknowledge and resolve them, but cannot act on an alert once it has escalated". | `DelegationForm.tsx` |
+| L-e | Approve and Decline are named per row: "Approve Uday T.'s request for Mock Motors" or "…for a brand". The stale brand-page comment is fixed. | `AccessRequestList.tsx`, `brands/[slug]/page.tsx` |
+| L-f | Decided: kept strict. A delegate of the person an alert escalated to cannot act, as P1-T13 pins (qa_r3_recheck A15). No change. | — |
+
+**The D-1 backstop on the grant path.**
+- `access_grants_20_no_portal_admin` is a BEFORE INSERT OR UPDATE trigger (definer). For API callers it refuses a live grant whose holder is the Portal Admin. So approving a waiting request the Portal Admin filed before this rule fails with the same 42501, and no grant is written.
+- Owner writes are left to the owner. P1-T04p's `rls/90_perf` fixture is an owner-written live project grant to the Portal Admin, and it pins that the grant opens no task. Refusing the owner too broke that fixture (19 tests, `errors=35` in the first full run below).
+- `people_60_portal_admin_grants_end` is an AFTER UPDATE OF role trigger. It ends every live grant of a person who becomes the Portal Admin.
+- So no live grant of the Portal Admin exists for the reach helpers to read. I did not redefine those helpers (P1-T03: `private.department_ids`, `unit_ids`, `can_see_brand_row`, `in_project_team`, `reach_project_teams` and the auth hook): they read `access_grants` in six places across 02, 02b, 02c and 13.
+
+**Outside the write paths, with leave:** `web/src/lib/nav.ts` and `nav.test.ts` (the coordinator allowed both for this round). Also `web/src/components/layout/nav-icons.tsx`, without leave: it maps every `NavIcon` name to its lucide component, and a missing name is a type error, so the two new icons needed it. Two names were added, nothing else.
+
+### Tests changed (round 3)
+- `access/01_requests` (82 → 90):
+  - the Portal Admin is refused by slug, by id and by direct insert, and gets the same answer for a missing brand;
+  - the BH approving a stale admin request is refused, with no live grant and no tasks for the admin;
+  - a person whose role becomes the Portal Admin has every live grant ended;
+  - the revoke notice is now "Your access to a project ended" (L-c).
+- Web:
+  - `access.test.tsx`: `focusedRequest`; the outlined and focused card; the per-row Approve and Decline names; the sent-state link.
+  - `nav.test.ts`: Access requests and Delegation for everyone but the Portal Admin, and both routes in the known list.
+- `rls/22_collab` #41 (P1-T04's "access_requests insert: everyone for themself"): the admin cell is now 42501 (D-1).
+- `f17-access.spec.ts`: Tara opens `/access-requests?request=<id>` and the request is outlined. The Approve and Decline locators still match by substring. Not run (CI).
+
+### Commands and real output (round 3)
+
+All database results below come from the private kdb container `kdb-t17` (`kdb.sh`). No shared lock was taken. No public function, table or column changed (the new functions are `access.*` trigger functions), so `database.ts` was not regenerated.
+
+**1. First full run.** `kdb.sh up t17` then `kdb.sh all t17`:
+```
+kdb summary: files=76 tests=6039 failed_files=4
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0      (known stand-in gap #10)
+FAIL rls/22_collab.test.sql plan=53 ok=52 not_ok=1 errors=0           (#41 pinned admin=1; re-pinned 42501, D-1)
+FAIL rls/90_perf.test.sql plan=19 ok=4 not_ok=0 errors=35             (owner-written fixture grant to the Portal Admin; trigger now API callers only)
+FAIL threads/01_shape.test.sql plan=27 ok=26 not_ok=1 errors=0        (#24: revoke_access_grant called person_sees; removed)
+```
+
+**2. Targeted re-run after the fixes.** `kdb.sh test t17`:
+```
+ok access/01_requests.test.sql plan=90 ok=90 not_ok=0 errors=0
+ok rls/22_collab.test.sql plan=53 ok=53 not_ok=0 errors=0
+ok rls/90_perf.test.sql plan=19 ok=19 not_ok=0 errors=0
+ok threads/01_shape.test.sql plan=27 ok=27 not_ok=0 errors=0
+kdb summary: files=4 tests=189 failed_files=0
+```
+
+**3. Final run on the final tree.** A fresh `kdb.sh up t17` (`kdb kdb-t17 ready: 41 migrations`), then `kdb.sh all t17` with a 3000 s timeout:
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+kdb summary: files=76 tests=6053 failed_files=1
+```
+`access/02_delegations` passes 63/63, and it passed in both full runs. `kdb.sh down t17` was run afterwards (`removed kdb-t17`).
+
+**Spec.** `python spec/spec.py` printed:
+```
+ok: 113 tables, 1580 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2500 schema tests
+```
+It leaves no diff: spec files are absent from `git status`.
+
+**Web gates.** These ran before the two SQL-only fixes; no web file changed after them.
+```
+pnpm typecheck     exit 0
+pnpm lint          exit 0
+pnpm format:check  All matched files use Prettier code style!
+pnpm test          Test Files 51 passed (51) / Tests 784 passed (784)
+pnpm build         exit 0, Compiled successfully; /access-requests, /no-access, /settings/delegation built
+```
+
+**e2e.** Not run (CI only).
+
+**`git status --short`:**
+```
+ M orchestration/reports/P1-T17-build.md
+ M supabase/migrations/20261223180000_15_access_requests.sql
+ M supabase/tests/access/01_requests.test.sql
+ M supabase/tests/rls/22_collab.test.sql
+ M web/e2e/f17-access.spec.ts
+ M web/src/app/(app)/access-requests/page.tsx
+ M web/src/app/(app)/brands/[slug]/page.tsx
+ M web/src/app/(app)/settings/delegation/_components/DelegationForm.tsx
+ M web/src/app/no-access/page.tsx
+ M web/src/components/access/AccessRequestList.tsx
+ M web/src/components/access/RequestAccessForm.tsx
+ M web/src/components/access/RequestAccessPanel.tsx
+ M web/src/components/access/access.test.tsx
+ M web/src/components/access/scope.ts
+ M web/src/components/layout/nav-icons.tsx
+ M web/src/lib/nav.test.ts
+ M web/src/lib/nav.ts
+```
+
+### Residuals
+- **Owner writes can still give the Portal Admin a live grant.** A migration or the service role can write one directly, as the `90_perf` fixture does, because the grant trigger checks API callers only. The reach helpers would honour such a grant. That needs a change to P1-T03's helpers, which I left out of scope. The role-change trigger still ends a person's grants when they become the Portal Admin.
+- **The revoke notice never names the record**, even for a holder who can still see it by another route. That is safe, but slightly less informative.
+- **No dependency was added.

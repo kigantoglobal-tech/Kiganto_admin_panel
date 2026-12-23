@@ -1,6 +1,7 @@
 "use client";
 
 import { Clock, KeyRound, Undo2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,14 @@ export function RequestAccessForm({
           </span>
         </p>
         <p className="text-muted-foreground text-xs">
-          You can follow it on Access requests.
+          You can follow it on{" "}
+          <Link
+            href="/access-requests"
+            className="text-link underline underline-offset-4"
+          >
+            Access requests
+          </Link>
+          .
         </p>
       </div>
     );

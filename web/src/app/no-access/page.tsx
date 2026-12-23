@@ -77,6 +77,7 @@ async function NoAccessPanel({
         headingLevel={1}
         scopeType={scope.scopeType}
         reference={scope.reference}
+        canRequest={me.role !== "portal_admin"}
         actions={
           <>
             <Link href="/" className={buttonVariants({ variant: "outline" })}>

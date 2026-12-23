@@ -7,8 +7,10 @@ export {
   NotificationsProvider,
   useNotifications,
   useNotificationsOptional,
+  useUnreadCount,
 } from "./NotificationsProvider";
 export { PushPrompt } from "./PushPrompt";
+export { PushSessionGuard } from "./PushSessionGuard";
 export { SettingsForm } from "./SettingsForm";
 export { Toaster } from "./Toaster";
 export { UpdatesList } from "./UpdatesList";

@@ -12,6 +12,7 @@ import {
   type NotificationRow,
   notificationHref,
   reasonChip,
+  restoreRows,
   shouldToast,
   snoozeOptions,
 } from "./model";
@@ -318,5 +319,25 @@ describe("preference switches (as delivery.plan reads them)", () => {
     const ch = channelsFor("remark_reply", pref);
     expect(ch.push.on).toBe(false);
     expect(ch.email.on).toBe(true);
+  });
+});
+
+describe("restoreRows (QA D3: a failed change puts the rows back)", () => {
+  it("brings back a row that was taken out (done or snoozed) in its place, newest first", () => {
+    const a = row({ id: "a", created_at: "2026-12-23T12:00:00Z" });
+    const b = row({ id: "b", created_at: "2026-12-23T11:00:00Z" });
+    const c = row({ id: "c", created_at: "2026-12-23T10:00:00Z" });
+    expect(restoreRows([a, c], [b]).map((r) => r.id)).toEqual(["a", "b", "c"]);
+  });
+
+  it("undoes a change that kept the row (seen, read, unread)", () => {
+    const before = row({ id: "a", read_at: null, seen_at: null });
+    const after = { ...before, read_at: "2026-12-23T12:00:00Z" };
+    expect(restoreRows([after], [before])).toEqual([before]);
+  });
+
+  it("leaves rows it was not given as they are", () => {
+    const a = row({ id: "a", seen_at: "2026-12-23T12:00:00Z" });
+    expect(restoreRows([a], [])).toEqual([a]);
   });
 });

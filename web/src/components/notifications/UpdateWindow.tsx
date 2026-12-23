@@ -3,11 +3,11 @@
 import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import Link from "next/link";
-import { type RefObject, useEffect } from "react";
+import { type RefObject, useEffect, useRef } from "react";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
-import { patchNotifications } from "./data";
 import { type NotificationRow, notificationHref, reasonChip } from "./model";
+import { useNotificationsOptional } from "./NotificationsProvider";
 
 /**
  * The body of an update (a notification that is not a remark): what it says,
@@ -27,14 +27,19 @@ export function UpdateView({
   onDone: () => void;
   TitleAs?: React.ElementType;
 }) {
+  const patch = useNotificationsOptional()?.patch;
+  // Opening marks it read. A failed write puts the row back and says so (the provider's error toast).
+  const marked = useRef<string | null>(null);
   useEffect(() => {
-    if (row.read_at && row.seen_at) return;
+    if (!patch || (row.read_at && row.seen_at)) return;
+    if (marked.current === row.id) return;
+    marked.current = row.id;
     const now = new Date().toISOString();
-    void patchNotifications([row.id], {
+    void patch([row.id], {
       read_at: row.read_at ?? now,
       seen_at: row.seen_at ?? now,
-    }).catch(() => {});
-  }, [row.id, row.read_at, row.seen_at]);
+    });
+  }, [patch, row.id, row.read_at, row.seen_at]);
 
   const href = notificationHref(row);
   return (

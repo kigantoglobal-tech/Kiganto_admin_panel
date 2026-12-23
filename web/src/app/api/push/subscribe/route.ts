@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getMe, MeUnavailableError } from "@/lib/auth/me";
 import { checkSameOrigin } from "@/lib/supabase/same-origin";
 import { createClient } from "@/lib/supabase/server";
+import { pushEndpointAllowed } from "@/components/notifications/push-endpoint";
 
 /**
  * Stores or retires this browser's web push subscription (docs/08 Web Push).
@@ -15,6 +16,10 @@ import { createClient } from "@/lib/supabase/server";
  *   stored for someone else is refused with 409, never taken over.
  * - unsubscribe: the person's own row is marked expired. Rows are never
  *   deleted (G-02); dispatch skips expired rows.
+ * - The endpoint must be on a known push service (PUSH_HOSTS, the same list
+ *   as the database CHECK and dispatch; security review M2).
+ * - The body is at most 4 KiB: a larger content-length is refused before the
+ *   session is read, and the body is read with a cap, never whole (L2).
  * - Answers carry no database text (G-06).
  */
 
@@ -26,19 +31,7 @@ const base64url = z
   .max(200)
   .regex(/^[A-Za-z0-9_-]+={0,2}$/);
 
-const endpoint = z
-  .string()
-  .max(1000)
-  .refine((value) => {
-    try {
-      const url = new URL(value);
-      return (
-        url.protocol === "https:" && url.username === "" && url.password === ""
-      );
-    } catch {
-      return false;
-    }
-  });
+const endpoint = z.string().refine(pushEndpointAllowed);
 
 const Body = z.discriminatedUnion("action", [
   z.object({
@@ -50,11 +43,17 @@ const Body = z.discriminatedUnion("action", [
 ]);
 
 type ErrorCode =
-  "forbidden_origin" | "signed_out" | "bad_request" | "taken" | "try_again";
+  | "forbidden_origin"
+  | "signed_out"
+  | "bad_request"
+  | "too_large"
+  | "taken"
+  | "try_again";
 const STATUS: Record<ErrorCode, number> = {
   forbidden_origin: 403,
   signed_out: 401,
   bad_request: 400,
+  too_large: 413,
   taken: 409,
   try_again: 503,
 };
@@ -68,9 +67,49 @@ function answer(
   });
 }
 
+/** The body as text, or "too_large" once more than `max` bytes arrive (the rest is never read). */
+async function readCapped(
+  request: NextRequest,
+  max: number,
+): Promise<string | "too_large" | null> {
+  const body = request.body;
+  if (!body) return null;
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > max) {
+        void reader.cancel().catch(() => {});
+        return "too_large";
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return null;
+  }
+  const all = new Uint8Array(size);
+  let at = 0;
+  for (const c of chunks) {
+    all.set(c, at);
+    at += c.byteLength;
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(all);
+  } catch {
+    return null;
+  }
+}
+
 export async function POST(request: NextRequest) {
   const origin = checkSameOrigin(request);
   if (!origin.allowed) return answer({ ok: false, error: "forbidden_origin" });
+  const declared = Number(request.headers.get("content-length") ?? "");
+  if (Number.isFinite(declared) && declared > MAX_BODY)
+    return answer({ ok: false, error: "too_large" });
 
   let me;
   try {
@@ -82,9 +121,9 @@ export async function POST(request: NextRequest) {
   }
   if (!me) return answer({ ok: false, error: "signed_out" });
 
-  const text = await request.text().catch(() => "");
-  if (text.length === 0 || text.length > MAX_BODY)
-    return answer({ ok: false, error: "bad_request" });
+  const text = await readCapped(request, MAX_BODY);
+  if (text === "too_large") return answer({ ok: false, error: "too_large" });
+  if (!text) return answer({ ok: false, error: "bad_request" });
   let json: unknown;
   try {
     json = JSON.parse(text);

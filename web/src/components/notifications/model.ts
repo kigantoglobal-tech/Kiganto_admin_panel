@@ -402,3 +402,15 @@ export function channelsFor(
       : { on: pref?.whatsapp ?? false, locked: false, why: null },
   };
 }
+
+/** The rows as they were before a failed change: each changed row goes back, newest first. */
+export function restoreRows(
+  list: readonly NotificationRow[],
+  before: readonly NotificationRow[],
+): NotificationRow[] {
+  const back = new Map(before.map((r) => [r.id, r]));
+  const kept = list.filter((r) => !back.has(r.id));
+  return [...kept, ...back.values()].sort((a, b) =>
+    b.created_at.localeCompare(a.created_at),
+  );
+}

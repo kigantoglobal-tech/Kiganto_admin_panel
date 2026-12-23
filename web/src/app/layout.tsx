@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Geist_Mono, Inter } from "next/font/google";
 import { THEME_SCRIPT } from "@/components/layout/theme";
+import { PushSessionGuard } from "@/components/notifications/PushSessionGuard";
 import "./globals.css";
 
 // Inter until the brand font is decided (docs/09 §1). TODO(Q-22)
@@ -32,7 +34,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>
-      <body className="flex min-h-full flex-col font-sans">{children}</body>
+      <body className="flex min-h-full flex-col font-sans">
+        {children}
+        {/* Push never outlives the session, on any page (P1-T11, security M1). */}
+        <Suspense fallback={null}>
+          <PushSessionGuard />
+        </Suspense>
+      </body>
     </html>
   );
 }

@@ -3,7 +3,12 @@
 import { BellRing, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
-import { pushState, turnOnPush } from "./push";
+import {
+  isPushFailure,
+  PUSH_FAILURE_TEXT,
+  pushState,
+  turnOnPush,
+} from "./push";
 
 /**
  * Asks once for browser notifications, after the person's first remark is
@@ -31,10 +36,14 @@ export function PushPrompt({
     } catch {
       return;
     }
-    void pushState().then((state) => {
-      if (live && state === "off" && Notification.permission === "default")
-        setShow(true);
-    });
+    void pushState()
+      .then((state) => {
+        if (live && state === "off" && Notification.permission === "default")
+          setShow(true);
+      })
+      .catch(() => {
+        // The server could not be asked: not offered this time.
+      });
     return () => {
       live = false;
     };
@@ -76,7 +85,7 @@ export function PushPrompt({
             disabled={busy}
             onClick={async () => {
               setBusy(true);
-              const result = await turnOnPush();
+              const result = await turnOnPush(personId);
               setBusy(false);
               if (result === "on") dismiss();
               else if (result === "denied") {
@@ -84,6 +93,9 @@ export function PushPrompt({
                   "Notifications are blocked for this site in your browser settings.",
                 );
                 window.setTimeout(dismiss, 4000);
+              } else if (isPushFailure(result)) {
+                // Nothing is stored and the browser keeps no subscription, so Turn on stays (QA D1).
+                setMessage(PUSH_FAILURE_TEXT[result]);
               } else setMessage("That did not work. Try again from Settings.");
             }}
           >

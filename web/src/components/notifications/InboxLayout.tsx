@@ -21,7 +21,6 @@ import { cn } from "@/lib/utils";
 import { ConversationDetails } from "./ConversationDetails";
 import { ConversationList } from "./ConversationList";
 import {
-  markAllRead,
   namesOf,
   newestForThreads,
   searchMessages,
@@ -104,12 +103,17 @@ export function InboxLayout() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [cursor, setCursor] = useState<string | null>(null);
   const [chat, setChat] = useState<ChatTarget | null>(null);
+  const [chatFailed, setChatFailed] = useState(false);
+  const chatRequest = useRef(0);
   const [focusThreadId, setFocusThreadId] = useState<string | null>(null);
   const [details, setDetails] = useState(true);
   const [snoozing, setSnoozing] = useState<NotificationLine | null>(null);
   const [updateCursor, setUpdateCursor] = useState<string | null>(null);
   const [readLocally, setReadLocally] = useState<Set<string>>(new Set());
   const searchRef = useRef<HTMLInputElement | null>(null);
+  const headingRef = useRef<HTMLHeadingElement | null>(null);
+  /** After a snooze, the update row (key) the focus goes to; "" for the Updates tab (QA D5). */
+  const snoozeReturn = useRef<string | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const wide = useMedia("(min-width: 1200px)");
   const phone = !useMedia("(min-width: 768px)");
@@ -279,16 +283,24 @@ export function InboxLayout() {
       (s) => new Set([...s, ...row.conversation.threads.map((t) => t.id)]),
     );
     setChat(null);
+    setChatFailed(false);
+    // Only the newest request decides what the pane shows.
+    chatRequest.current += 1;
+    const request = chatRequest.current;
     try {
-      setChat(await chatForThread(thread));
+      const next = await chatForThread(thread);
+      if (request === chatRequest.current) setChat(next);
     } catch {
-      setChat(null);
+      // QA D4: an error with Retry, never an endless "Opening the conversation…".
+      if (request === chatRequest.current) setChatFailed(true);
     }
   }
 
   function backToList() {
+    chatRequest.current += 1;
     setOpenId(null);
     setChat(null);
+    setChatFailed(false);
     window.requestAnimationFrame(() => {
       const el = listRef.current?.querySelector<HTMLElement>(
         `[data-conversation-row="${CSS.escape(cursor ?? "")}"]`,
@@ -298,14 +310,24 @@ export function InboxLayout() {
   }
 
   async function markConversationUnread(row: InboxRow) {
-    const id = await newestForThreads(
-      row.conversation.threads.map((t) => t.id),
-    );
+    let id: string | null;
+    try {
+      id = await newestForThreads(row.conversation.threads.map((t) => t.id));
+    } catch {
+      notifications.reportError(
+        "That did not work. Nothing was changed.",
+        () => void markConversationUnread(row),
+      );
+      return;
+    }
     if (!id) return;
-    await notifications.patch([id], { read_at: null });
-    if (openId === row.id) {
+    // A failed write leaves the conversation as it was and says so (QA D3).
+    const saved = await notifications.patch([id], { read_at: null });
+    if (saved && openId === row.id) {
+      chatRequest.current += 1;
       setOpenId(null);
       setChat(null);
+      setChatFailed(false);
     }
     void load();
   }
@@ -450,10 +472,10 @@ export function InboxLayout() {
       .map((r) => r.id);
     if (others.length > 0) {
       const now = new Date().toISOString();
-      void notifications
-        .patch(others, { read_at: now, seen_at: now })
-        .catch(() => {});
+      void notifications.patch(others, { read_at: now, seen_at: now });
     }
+    // TODO(P1-T13): an alert opens P1-T13's alert window (AlertPopover, G-15) once its web side
+    // exists; until then the update window, whose Go to opens the page with ?alert=.
     notifications.openUpdate(line.newest);
   }
   function doneUpdate(line: NotificationLine) {
@@ -461,14 +483,36 @@ export function InboxLayout() {
     const at = keys.indexOf(line.key);
     const next = keys[at + 1] ?? keys[at - 1] ?? null;
     setUpdateCursor(next);
-    void notifications
-      .patch(
-        line.rows.map((r) => r.id),
-        { done_at: new Date().toISOString() },
-      )
-      .catch(() => {});
+    // A failed write puts the row back and says so (the provider's error toast).
+    void notifications.patch(
+      line.rows.map((r) => r.id),
+      { done_at: new Date().toISOString() },
+    );
     if (next) focusRow(`[data-update-row="${CSS.escape(next)}"]`);
+    else focusTab("updates");
   }
+  function focusTab(id: "chats" | "updates") {
+    window.requestAnimationFrame(() =>
+      document.getElementById(`inbox-tab-${id}`)?.focus(),
+    );
+  }
+  function snoozeUpdate(line: NotificationLine, until: Date) {
+    const keys = updates.map((l) => l.key);
+    const at = keys.indexOf(line.key);
+    const next = keys[at + 1] ?? keys[at - 1] ?? null;
+    setUpdateCursor(next);
+    snoozeReturn.current = next ?? "";
+    setSnoozing(null);
+    void notifications.patch(
+      line.rows.map((r) => r.id),
+      { snoozed_until: until.toISOString() },
+    );
+  }
+
+  // G-10: no counts until they are known, and "could not be loaded" when they are not.
+  const countsFailed =
+    (failed && !data) || (notifications.failed && !notifications.loaded);
+  const countsReady = data !== null && notifications.loaded;
 
   const showDetails = wide && details && openRow !== null && tab === "chats";
   const showList = !phone || !openRow || tab === "updates";
@@ -477,22 +521,35 @@ export function InboxLayout() {
   return (
     <div className="flex h-[calc(100dvh-3.5rem-4rem)] min-h-[420px] flex-col md:h-[calc(100dvh-3.5rem)]">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b px-4 py-2">
-        <h1 className="text-lg font-semibold">Inbox</h1>
-        <p className="text-muted-foreground text-sm" data-inbox-summary="">
-          {unreadChats + unreadUpdates} unread · {waiting} waiting for you
+        <h1
+          ref={headingRef}
+          tabIndex={-1}
+          className="text-lg font-semibold outline-none"
+        >
+          Inbox
+        </h1>
+        <p
+          className="text-muted-foreground text-sm"
+          data-inbox-summary={
+            countsFailed ? "failed" : countsReady ? "ready" : "loading"
+          }
+          role={countsFailed ? "status" : undefined}
+        >
+          {countsFailed
+            ? "Counts could not be loaded"
+            : countsReady
+              ? `${unreadChats + unreadUpdates} unread · ${waiting} waiting for you`
+              : "Loading counts…"}
         </p>
         <div className="ml-auto flex items-center gap-2">
           <Button
             size="sm"
             variant="outline"
-            disabled={unreadChats + unreadUpdates === 0}
+            disabled={!countsReady || unreadChats + unreadUpdates === 0}
             onClick={() => {
-              void markAllRead()
-                .catch(() => {})
-                .finally(() => {
-                  notifications.refresh();
-                  void load();
-                });
+              // The button is disabled once nothing is unread: the focus goes to the heading.
+              window.requestAnimationFrame(() => headingRef.current?.focus());
+              void notifications.markAll("read").finally(() => void load());
             }}
           >
             Mark all read
@@ -630,6 +687,14 @@ export function InboxLayout() {
                 focusThreadId={focusThreadId}
                 onBack={phone ? backToList : undefined}
               />
+            ) : openRow && tab === "chats" && chatFailed ? (
+              <div className="p-6">
+                <ErrorState
+                  title="This conversation could not be opened"
+                  description="Its messages are safe. Try again in a moment."
+                  retry={() => void openConversation(openRow)}
+                />
+              </div>
             ) : openRow && tab === "chats" ? (
               <p className="text-muted-foreground p-6 text-sm" role="status">
                 Opening the conversation…
@@ -677,14 +742,19 @@ export function InboxLayout() {
       <SnoozeDialog
         line={snoozing}
         onClose={() => setSnoozing(null)}
-        onSnooze={(line, until) => {
-          setSnoozing(null);
-          void notifications
-            .patch(
-              line.rows.map((r) => r.id),
-              { snoozed_until: until.toISOString() },
-            )
-            .catch(() => {});
+        onSnooze={snoozeUpdate}
+        finalFocus={() => {
+          // Cancelled: back to where it was. Snoozed: the row is gone, so its neighbour or the tab.
+          const key = snoozeReturn.current;
+          snoozeReturn.current = null;
+          if (key === null) return null;
+          return (
+            (key
+              ? listRef.current?.querySelector<HTMLElement>(
+                  `[data-update-row="${CSS.escape(key)}"]`,
+                )
+              : null) ?? document.getElementById("inbox-tab-updates")
+          );
         }}
       />
     </div>

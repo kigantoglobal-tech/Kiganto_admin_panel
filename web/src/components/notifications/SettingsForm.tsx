@@ -23,6 +23,8 @@ import {
 } from "./model";
 import {
   currentSubscription,
+  isPushFailure,
+  PUSH_FAILURE_TEXT,
   pushState,
   type PushState,
   turnOffPush,
@@ -47,6 +49,12 @@ const PUSH_TEXT: Record<PushState, string> = {
   denied: "Notifications are blocked for this site in your browser settings.",
   off: "This device does not get push notifications.",
   on: "This device gets push notifications.",
+};
+
+const TURN_ON_TEXT: Partial<Record<PushState, string>> = {
+  denied: PUSH_TEXT.denied,
+  unsupported: PUSH_TEXT.unsupported,
+  not_set_up: PUSH_TEXT.not_set_up,
 };
 
 /**
@@ -89,11 +97,12 @@ export function SettingsForm({ personId }: { personId: string }) {
 
   const loadDeviceList = useCallback(async () => {
     try {
-      const [list, sub, state] = await Promise.all([
+      const [list, sub] = await Promise.all([
         loadDevices(),
         currentSubscription(),
-        pushState(),
       ]);
+      // "On" only when the server holds an active row for this browser (QA D1).
+      const state = await pushState(list);
       setDevices(list);
       setThisEndpoint(sub?.endpoint ?? null);
       setPush(state);
@@ -345,10 +354,13 @@ export function SettingsForm({ personId }: { personId: string }) {
               onClick={async () => {
                 setPushBusy(true);
                 setPushMessage(null);
-                const result = await turnOnPush();
+                const result = await turnOnPush(personId);
                 setPushBusy(false);
-                if (result === "failed")
-                  setPushMessage("That did not work. Try again.");
+                // A failed store leaves nothing behind: the state stays "off" and this button stays.
+                if (isPushFailure(result))
+                  setPushMessage(PUSH_FAILURE_TEXT[result]);
+                else if (result !== "on" && TURN_ON_TEXT[result])
+                  setPushMessage(TURN_ON_TEXT[result] ?? null);
                 await loadDeviceList();
               }}
             >
@@ -364,7 +376,10 @@ export function SettingsForm({ personId }: { personId: string }) {
                 setPushMessage(null);
                 const ok = await turnOffPush();
                 setPushBusy(false);
-                if (!ok) setPushMessage("That did not work. Try again.");
+                if (!ok)
+                  setPushMessage(
+                    "Push is off on this device, but the device list could not be updated. It updates by itself later.",
+                  );
                 await loadDeviceList();
               }}
             >

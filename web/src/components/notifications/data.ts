@@ -84,7 +84,8 @@ export async function newestForThreads(
     .in("thread_id", threadIds.slice(0, 100) as string[])
     .order("created_at", { ascending: false })
     .limit(1);
-  if (error) return null;
+  if (error)
+    throw new NotificationsError("That did not work. Nothing was changed.");
   return data?.[0]?.id ?? null;
 }
 
@@ -121,7 +122,11 @@ export async function markAllRead(): Promise<void> {
     .is("read_at", null);
   if (error)
     throw new NotificationsError("That did not work. Nothing was changed.");
-  await db().from("notifications").update({ seen_at: now }).is("seen_at", null);
+  const seen = await db()
+    .from("notifications")
+    .update({ seen_at: now })
+    .is("seen_at", null);
+  if (seen.error) throw new NotificationsError("That did not work. Try again.");
 }
 
 /** Names of people, for "Ravi T. and 2 others" lines (the people directory every signed-in person reads). */
@@ -228,6 +233,18 @@ export async function loadDevices(): Promise<DeviceRow[]> {
     .limit(50);
   if (error) throw new NotificationsError("Your devices could not be loaded.");
   return (data ?? []) as DeviceRow[];
+}
+
+/** Whether the person has an active (not expired) row for this endpoint (RLS: own rows only). */
+export async function activeDeviceFor(endpoint: string): Promise<boolean> {
+  const { data, error } = await db()
+    .from("push_subscriptions")
+    .select("id")
+    .eq("endpoint", endpoint)
+    .is("expired_at", null)
+    .limit(1);
+  if (error) throw new NotificationsError("Your devices could not be loaded.");
+  return (data ?? []).length > 0;
 }
 
 // ---------------------------------------------------------------------------

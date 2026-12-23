@@ -122,6 +122,16 @@ export const NOTIFICATION_KINDS: readonly KindSpec[] = [
     text: "An alert was escalated to you",
   },
   {
+    kind: "alert_auto_resolved",
+    label: "Alert cleared itself",
+    priority: "normal",
+    push: true,
+    email: "if_unread",
+    whatsapp: false,
+    can_mute: true,
+    text: "A high or critical alert you own cleared itself",
+  },
+  {
     kind: "task_assigned",
     label: "Task assigned",
     priority: "normal",

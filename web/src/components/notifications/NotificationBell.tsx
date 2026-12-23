@@ -15,7 +15,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { formatRelative } from "@/lib/format";
 import { initials } from "@/components/threads/model";
-import { markAllSeen } from "./data";
 import {
   groupNotifications,
   lineExtra,
@@ -51,7 +50,7 @@ function messageOf(row: NotificationRow): string | null {
  * is the only thing that navigates, and it closes the bell.
  */
 export function NotificationBell() {
-  const { rows, unseen, names, loaded, failed, patch, refresh } =
+  const { rows, unseen, names, loaded, failed, patch, markAll, refresh } =
     useNotifications();
   const { dock } = useThreads();
   const [open, setOpen] = useState(false);
@@ -77,15 +76,39 @@ export function NotificationBell() {
     setOpen(false);
   }
 
+  /** ✓ on a line: done, and the focus moves to the next line's ✓, else the previous, else the heading (QA D5). */
+  function doneLine(line: NotificationLine) {
+    const at = lines.findIndex((l) => l.key === line.key);
+    const neighbour = lines[at + 1] ?? lines[at - 1] ?? null;
+    void patch(
+      line.rows.map((r) => r.id),
+      { done_at: new Date().toISOString() },
+    );
+    window.requestAnimationFrame(() => {
+      const popup = popupRef.current;
+      const next = neighbour
+        ? popup?.querySelector<HTMLElement>(
+            `[data-bell-done="${CSS.escape(neighbour.key)}"]`,
+          )
+        : null;
+      (
+        next ?? popup?.querySelector<HTMLElement>("[data-bell-heading]")
+      )?.focus();
+    });
+  }
+
   async function openLine(line: NotificationLine) {
     const row = line.newest;
     const now = new Date().toISOString();
     const ids = line.rows
       .filter((r) => !r.seen_at || !r.read_at)
       .map((r) => r.id);
-    if (ids.length > 0)
-      void patch(ids, { seen_at: now, read_at: now }).catch(() => {});
+    // A failed write puts the line back and says so (the provider's error toast).
+    if (ids.length > 0) void patch(ids, { seen_at: now, read_at: now });
     if (!row.thread_id) {
+      // TODO(P1-T13): an alert line (record_type alert, link_query alert=<id>) opens P1-T13's alert
+      // window (AlertPopover, G-15) here once its web side exists; until then the update view, whose
+      // Go to opens the page with ?alert=.
       setView({ kind: "update", row });
       return;
     }
@@ -202,7 +225,11 @@ export function NotificationBell() {
                     <span className="sr-only">Back to notifications</span>
                   </button>
                 ) : null}
-                <Dialog.Title className="flex-1 truncate text-sm font-semibold">
+                <Dialog.Title
+                  data-bell-heading=""
+                  tabIndex={-1}
+                  className="flex-1 truncate text-sm font-semibold outline-none"
+                >
                   {title}
                 </Dialog.Title>
                 {view.kind === "list" && unseen > 0 ? (
@@ -210,9 +237,13 @@ export function NotificationBell() {
                     size="sm"
                     variant="outline"
                     onClick={() => {
-                      void markAllSeen()
-                        .catch(() => {})
-                        .finally(refresh);
+                      void markAll("seen");
+                      // The button goes away with the count: the focus goes to the heading.
+                      window.requestAnimationFrame(() =>
+                        popupRef.current
+                          ?.querySelector<HTMLElement>("[data-bell-heading]")
+                          ?.focus(),
+                      );
                     }}
                   >
                     Mark all seen
@@ -338,12 +369,8 @@ export function NotificationBell() {
                         </button>
                         <button
                           type="button"
-                          onClick={() =>
-                            void patch(
-                              line.rows.map((r) => r.id),
-                              { done_at: new Date().toISOString() },
-                            ).catch(() => {})
-                          }
+                          data-bell-done={line.key}
+                          onClick={() => doneLine(line)}
                           className="hover:bg-accent mt-2 flex size-8 shrink-0 items-center justify-center rounded-lg"
                         >
                           <Check aria-hidden="true" className="size-4" />

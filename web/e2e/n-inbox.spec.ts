@@ -614,6 +614,10 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
     const list = page.getByRole("list", { name: "Conversations" });
     await expect(list).toBeVisible();
     await expect(page.getByText("Pick a conversation")).toBeVisible();
+    // G-10 (QA D2): counts only once they are known, never "0 unread" while loading.
+    const summary = page.locator("[data-inbox-summary]");
+    await expect(summary).toHaveAttribute("data-inbox-summary", "ready");
+    await expect(summary).toHaveText(/^\d+ unread · \d+ waiting for you$/);
 
     // Every conversation Bina can read, and no other.
     const expected = Number(
@@ -865,11 +869,19 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
     await expectNoAxeViolations(page, "/settings");
 
     // The route, as the browser calls it.
-    const endpoint = `https://push.e2e11.test/send/${Date.now()}`;
+    // Push endpoints must be on a known push service (PUSH_HOSTS; the route and the database check it).
+    const endpoint = `https://fcm.googleapis.com/fcm/send/e2e11-${Date.now()}`;
     const keys = {
       p256dh: `B${"Q".repeat(86)}`,
       auth: "e2e11authsecret_x" + "y".repeat(5),
     };
+    expect(
+      await pushRoute(page, {
+        action: "subscribe",
+        endpoint: `https://push.e2e11.test/send/${Date.now()}`,
+        keys,
+      }),
+    ).toBe(400);
     expect(await pushRoute(page, { action: "subscribe", endpoint, keys })).toBe(
       200,
     );
@@ -892,6 +904,16 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
       await pushRoute(other.page, { action: "subscribe", endpoint, keys }),
     ).toBe(409);
     await other.context.close();
+
+    // The database itself refuses a host that is not a push service (the check holds for every writer).
+    expect(
+      localSql(
+        `do $$ begin
+           update public.push_subscriptions set endpoint = 'https://push.e2e11.test/x' where endpoint = '${endpoint}';
+           raise exception 'not refused';
+         exception when check_violation then null; end $$; select 'refused';`,
+      ),
+    ).toBe("refused");
 
     // Another site cannot call the route at all.
     const crossSite = await page.request.post("/api/push/subscribe", {

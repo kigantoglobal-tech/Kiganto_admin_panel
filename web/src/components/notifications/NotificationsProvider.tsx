@@ -11,10 +11,11 @@ import {
   useState,
 } from "react";
 import { useThreads } from "@/components/threads/PopoverProvider";
-import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import {
   loadActive,
   loadQuietHours,
+  markAllRead,
+  markAllSeen,
   namesOf,
   patchNotifications,
   type QuietHours,
@@ -24,10 +25,11 @@ import {
   inQuietHours,
   type NotificationRow,
   type ReadStatePatch,
+  restoreRows,
   shouldToast,
   TOAST_MS,
 } from "./model";
-import { forgetBrowserPush } from "./push";
+import { reconcilePush } from "./push";
 import { PushPrompt } from "./PushPrompt";
 import { listenToPerson } from "./realtime";
 import { Toaster, type ToastItem } from "./Toaster";
@@ -55,7 +57,16 @@ interface NotificationsContextValue {
   /** Bumped after every read: lists elsewhere (the Inbox) read again with it. */
   version: number;
   refresh: () => void;
-  patch: (ids: readonly string[], patch: ReadStatePatch) => Promise<void>;
+  /**
+   * Changes the read state of the person's own rows, shown at once. It never
+   * throws: when the write fails, the rows are put back as they were and an
+   * error toast with Retry is shown (QA D3). Resolves to whether it saved.
+   */
+  patch: (ids: readonly string[], patch: ReadStatePatch) => Promise<boolean>;
+  /** Mark all seen (the bell) or all read (the Inbox), with the same failure handling. */
+  markAll: (which: "seen" | "read") => Promise<boolean>;
+  /** An error toast in plain words, with Retry when given. */
+  reportError: (message: string, retry?: () => void) => void;
   openUpdate: (row: NotificationRow, opener?: HTMLElement | null) => void;
 }
 
@@ -76,16 +87,61 @@ export function useNotificationsOptional(): NotificationsContextValue | null {
   return useContext(NotificationsContext);
 }
 
+/**
+ * The person's unread notifications (read_at not set), for a dot or a count
+ * outside this folder, such as the sidebar's Inbox entry (P1-T19). null while
+ * loading, after a failed first load, or outside the signed-in shell: show
+ * nothing then, never 0 (G-10). Counts the active rows the bell holds (at most
+ * 100), so 100 means "100 or more".
+ */
+export function useUnreadCount(): number | null {
+  const value = useNotificationsOptional();
+  if (!value || !value.loaded) return null;
+  return value.rows.filter((r) => !r.read_at).length;
+}
+
 const DEBOUNCE_MS = 120;
 const FALLBACK_MS = 60_000;
 /** Only rows this new become toasts (a reconnect never replays old ones). */
 const TOAST_WINDOW_MS = 120_000;
+const ERROR_TOAST_MS = 12_000;
+const SAVE_FAILED = "That did not work. Nothing was changed.";
+
+/** Where the focus goes when the toast holding it goes away (QA D5). */
+function focusAfterToast(id: string) {
+  const active = document.activeElement;
+  const inside = active?.closest?.(`[data-toast-id="${CSS.escape(id)}"]`);
+  if (!inside) return;
+  window.requestAnimationFrame(() => {
+    const next =
+      document.querySelector<HTMLElement>("[data-toast-id] button") ??
+      document.querySelector<HTMLElement>("[data-notification-bell]") ??
+      document.querySelector<HTMLElement>("main");
+    next?.focus();
+  });
+}
+
+let toastSeq = 0;
+
+/** At most the newest three toasts of each kind (an Array.filter callback). */
+function capToasts(
+  t: ToastItem,
+  _i: number,
+  all: readonly ToastItem[],
+): boolean {
+  return all
+    .filter((x) => x.kind === t.kind)
+    .slice(-3)
+    .includes(t);
+}
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { viewer, bump, openThread } = useThreads();
   const me = viewer.personId;
   const [rows, setRows] = useState<NotificationRow[]>([]);
+  const rowsRef = useRef<NotificationRow[]>([]);
   const [unseen, setUnseen] = useState(0);
+  const unseenRef = useRef(0);
   const [names, setNames] = useState<Map<string, string>>(new Map());
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -105,6 +161,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       live.current = false;
     };
   }, []);
+  useEffect(() => {
+    rowsRef.current = rows;
+    unseenRef.current = unseen;
+  }, [rows, unseen]);
 
   const load = useCallback(async () => {
     timer.current = null;
@@ -134,8 +194,13 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
               ...fresh
                 .slice(0, 3)
                 .reverse()
-                .map((row) => ({ row, until: now + TOAST_MS })),
-            ].slice(-3),
+                .map((row): ToastItem => ({
+                  kind: "notification",
+                  id: `n:${row.id}`,
+                  row,
+                  until: now + TOAST_MS,
+                })),
+            ].filter(capToasts),
           );
         }
       }
@@ -191,32 +256,63 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     };
   }, [me, load, refresh, bump]);
 
-  // Sign-out: this browser's push subscription is dropped, so the next person
-  // on this device never gets this one's pushes (the row expires when the push
-  // service answers 404 or 410 to dispatch).
+  // A push subscription this browser holds for someone else is dropped (security M1).
   useEffect(() => {
-    const onSubmit = (event: SubmitEvent) => {
-      const form = event.target as HTMLFormElement | null;
-      if (form?.getAttribute("action") === SIGNOUT_PATH)
-        void forgetBrowserPush();
-    };
-    document.addEventListener("submit", onSubmit, true);
-    return () => document.removeEventListener("submit", onSubmit, true);
-  }, []);
+    void reconcilePush(me).catch(() => {});
+  }, [me]);
 
-  // Toasts last 6 seconds.
+  // Toasts last 6 seconds (errors 12); one that holds the focus waits.
   useEffect(() => {
     if (toasts.length === 0) return;
     const next = Math.min(...toasts.map((t) => t.until)) - Date.now();
     const t = setTimeout(
-      () => setToasts((list) => list.filter((x) => x.until > Date.now())),
+      () =>
+        setToasts((list) => {
+          const now = Date.now();
+          const focused = document.activeElement
+            ?.closest?.("[data-toast-id]")
+            ?.getAttribute("data-toast-id");
+          return list
+            .map((x) =>
+              x.id === focused && x.until <= now
+                ? { ...x, until: now + TOAST_MS }
+                : x,
+            )
+            .filter((x) => x.until > now);
+        }),
       Math.max(next, 0) + 20,
     );
     return () => clearTimeout(t);
   }, [toasts]);
 
+  const removeToast = useCallback((id: string) => {
+    focusAfterToast(id);
+    setToasts((list) => list.filter((t) => t.id !== id));
+  }, []);
+
+  const reportError = useCallback((message: string, retry?: () => void) => {
+    toastSeq += 1;
+    const item: ToastItem = {
+      kind: "error",
+      id: `e:${toastSeq}`,
+      message,
+      retry,
+      until: Date.now() + ERROR_TOAST_MS,
+    };
+    setToasts((list) =>
+      [
+        ...list.filter((t) => !(t.kind === "error" && t.message === message)),
+        item,
+      ].filter(capToasts),
+    );
+  }, []);
+
   const patch = useCallback(
-    async (ids: readonly string[], change: ReadStatePatch) => {
+    async function patchRows(
+      ids: readonly string[],
+      change: ReadStatePatch,
+    ): Promise<boolean> {
+      const before = rowsRef.current.filter((r) => ids.includes(r.id));
       // Shown at once; the database answer (and its hint) follow.
       setRows((list) =>
         list
@@ -229,12 +325,50 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       );
       try {
         await patchNotifications(ids, change);
+        return true;
+      } catch {
+        if (live.current) {
+          setRows((list) => restoreRows(list, before));
+          reportError(SAVE_FAILED, () => void patchRows(ids, change));
+        }
+        return false;
       } finally {
         refresh();
         bump();
       }
     },
-    [refresh, bump],
+    [refresh, bump, reportError],
+  );
+
+  const markAll = useCallback(
+    async function markAllRows(which: "seen" | "read"): Promise<boolean> {
+      const before = rowsRef.current;
+      const beforeUnseen = unseenRef.current;
+      const now = new Date().toISOString();
+      setRows((list) =>
+        list.map((r) => ({
+          ...r,
+          seen_at: r.seen_at ?? now,
+          read_at: which === "read" ? (r.read_at ?? now) : r.read_at,
+        })),
+      );
+      setUnseen(0);
+      try {
+        await (which === "read" ? markAllRead() : markAllSeen());
+        return true;
+      } catch {
+        if (live.current) {
+          setRows((list) => restoreRows(list, before));
+          setUnseen(beforeUnseen);
+          reportError(SAVE_FAILED, () => void markAllRows(which));
+        }
+        return false;
+      } finally {
+        refresh();
+        bump();
+      }
+    },
+    [refresh, bump, reportError],
   );
 
   const openUpdate = useCallback(
@@ -257,6 +391,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       version,
       refresh,
       patch,
+      markAll,
+      reportError,
       openUpdate,
     }),
     [
@@ -269,6 +405,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       version,
       refresh,
       patch,
+      markAll,
+      reportError,
       openUpdate,
     ],
   );
@@ -279,17 +417,20 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
       <Toaster
         items={toasts}
         onOpen={(item) => {
-          setToasts((list) => list.filter((t) => t.row.id !== item.row.id));
+          // The toast goes away: the window returns the focus to the bell (QA D5).
+          const bell = document.querySelector<HTMLElement>(
+            "[data-notification-bell]",
+          );
+          bell?.focus();
+          setToasts((list) => list.filter((t) => t.id !== item.id));
           if (item.row.thread_id) void openThread(item.row.thread_id);
-          else openUpdate(item.row);
+          else openUpdate(item.row, bell);
         }}
         onDone={(item) => {
-          setToasts((list) => list.filter((t) => t.row.id !== item.row.id));
+          removeToast(item.id);
           void patch([item.row.id], { done_at: new Date().toISOString() });
         }}
-        onDismiss={(item) =>
-          setToasts((list) => list.filter((t) => t.row.id !== item.row.id))
-        }
+        onDismiss={(item) => removeToast(item.id)}
       />
       <PushPrompt
         personId={me}

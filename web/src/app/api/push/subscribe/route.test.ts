@@ -39,7 +39,7 @@ vi.mock("@/lib/supabase/server", () => ({
 
 const { POST } = await import("./route");
 
-const ENDPOINT = "https://push.example.test/send/abc123";
+const ENDPOINT = "https://fcm.googleapis.com/fcm/send/abc123";
 const KEYS = { p256dh: "B".padEnd(87, "A"), auth: "a".repeat(22) };
 
 function request(body: unknown, headers: Record<string, string> = {}) {
@@ -97,7 +97,7 @@ describe("POST /api/push/subscribe", () => {
       "an http endpoint",
       {
         action: "subscribe",
-        endpoint: "http://push.example.test/x",
+        endpoint: "http://fcm.googleapis.com/fcm/send/x",
         keys: KEYS,
       },
     ],
@@ -105,7 +105,31 @@ describe("POST /api/push/subscribe", () => {
       "credentials in the endpoint",
       {
         action: "subscribe",
-        endpoint: "https://a:b@push.example.test/x",
+        endpoint: "https://a:b@fcm.googleapis.com/fcm/send/x",
+        keys: KEYS,
+      },
+    ],
+    [
+      "a host that is not a push service (M2)",
+      {
+        action: "subscribe",
+        endpoint: "https://push.example.test/send/x",
+        keys: KEYS,
+      },
+    ],
+    [
+      "an internal address",
+      {
+        action: "subscribe",
+        endpoint: "https://169.254.169.254/latest/meta-data/",
+        keys: KEYS,
+      },
+    ],
+    [
+      "a look-alike host",
+      {
+        action: "subscribe",
+        endpoint: "https://fcm.googleapis.com.evil.test/send/x",
         keys: KEYS,
       },
     ],
@@ -120,6 +144,46 @@ describe("POST /api/push/subscribe", () => {
   ])("refuses %s with 400", async (_name, body) => {
     const res = await POST(request(body));
     expect(res.status).toBe(400);
+    expect(calls).toHaveLength(0);
+  });
+
+  it("refuses a declared body over 4 KiB before reading the session (L2)", async () => {
+    const res = await POST(
+      request(
+        { action: "unsubscribe", endpoint: ENDPOINT },
+        { "content-length": "5000" },
+      ),
+    );
+    expect(res.status).toBe(413);
+    expect(getMe).not.toHaveBeenCalled();
+    expect(calls).toHaveLength(0);
+  });
+
+  it("stops reading a streamed body once it passes 4 KiB (L2)", async () => {
+    let pulled = 0;
+    const chunk = new TextEncoder().encode("x".repeat(1024));
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        pulled += 1;
+        if (pulled > 100) controller.close();
+        else controller.enqueue(chunk);
+      },
+    });
+    const req = new NextRequest("http://127.0.0.1:3000/api/push/subscribe", {
+      method: "POST",
+      headers: {
+        host: "127.0.0.1:3000",
+        origin: "http://127.0.0.1:3000",
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: stream,
+      // Node's fetch needs this for a streamed body.
+      duplex: "half",
+    });
+    const res = await POST(req);
+    expect(res.status).toBe(413);
+    expect(pulled).toBeLessThan(10);
     expect(calls).toHaveLength(0);
   });
 

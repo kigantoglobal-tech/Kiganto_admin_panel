@@ -121,10 +121,13 @@ export function SnoozeDialog({
   line,
   onClose,
   onSnooze,
+  finalFocus,
 }: {
   line: NotificationLine | null;
   onClose: () => void;
   onSnooze: (line: NotificationLine, until: Date) => void;
+  /** Where the focus goes when it closes; null for where it was (QA D5). */
+  finalFocus?: () => HTMLElement | null;
 }) {
   const [custom, setCustom] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -142,7 +145,10 @@ export function SnoozeDialog({
     >
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/20" />
-        <Dialog.Popup className="bg-card text-card-foreground fixed top-1/2 left-1/2 z-50 w-[360px] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border p-4 shadow-2xl outline-none">
+        <Dialog.Popup
+          finalFocus={finalFocus}
+          className="bg-card text-card-foreground fixed top-1/2 left-1/2 z-50 w-[360px] max-w-[calc(100vw-2rem)] -translate-x-1/2 -translate-y-1/2 rounded-2xl border p-4 shadow-2xl outline-none"
+        >
           <div className="mb-3 flex items-center gap-2">
             <Dialog.Title className="flex-1 text-sm font-semibold">
               Snooze until

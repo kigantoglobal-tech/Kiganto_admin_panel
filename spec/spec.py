@@ -128,8 +128,10 @@ E("notif_priority", "low normal high critical")
 E("alert_state", "open acknowledged snoozed resolved auto_resolved")
 E("access_status", "pending approved declined expired revoked")
 E("scope_type", "unit department brand project")
-E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend")
+E("provider", "meta google_ads ga4 search_console google_calendar google_drive google_sheets gmail whatsapp youtube linkedin kiganto_crm finance_invoice resend web_push")
 E("run_status", "running ok partial failed")
+E("delivery_state", "waiting sending sent skipped failed provider_off",
+  "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be.")
 E("import_status", "validating ready applied failed cancelled")
 E("issue_status", "open responded resolved cancelled")
 E("joiner_setup_status", "draft created cancelled")
@@ -1421,6 +1423,19 @@ snoozed_until: timestamptz @emp -- Snoozed
 push_sent_at: timestamptz @sys -- Web push sent
 email_sent_at: timestamptz @sys -- Email sent
 whatsapp_sent_at: timestamptz @sys -- WhatsApp sent
+push_state: enum:delivery_state @sys -- Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
+push_attempts: int req def:0 @sys -- Web push tries so far (at most 4: one try and 3 retries)
+push_next_at: timestamptz @sys -- Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
+push_detail: text @sys -- Web push: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+email_state: enum:delivery_state @sys -- Email delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
+email_attempts: int req def:0 @sys -- Email tries so far (at most 4: one try and 3 retries)
+email_next_at: timestamptz @sys -- Email: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
+email_detail: text @sys -- Email: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+whatsapp_state: enum:delivery_state @sys -- WhatsApp delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)
+whatsapp_attempts: int req def:0 @sys -- WhatsApp tries so far (at most 4: one try and 3 retries)
+whatsapp_next_at: timestamptz @sys -- WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)
+whatsapp_detail: text @sys -- WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data
+held_back_digest_id: uuid fk:notifications @sys -- A send cap held it back: the digest that listed it; listed again until a digest with it is sent
 """, when="Automatic", rls="Recipient only.")
 
 T("notification_preferences", "Collaboration", "Per person and kind: which channels. Critical items cannot be switched off.", """
@@ -1447,6 +1462,7 @@ endpoint: text req uniq @sys -- Push endpoint
 p256dh: text req @sys -- Key
 auth: text req @sys -- Key
 user_agent: text @sys -- Device
+expired_at: timestamptz @sys -- The push service answered 404 or 410: never used again
 """, when="When a person enables push", rls="Owner only.")
 
 T("alert_rules", "Collaboration", "Alert rule settings (seeded from spec/alert_rules.json). Thresholds are editable.", """
@@ -1468,6 +1484,7 @@ record_id: uuid @sys -- Record id
 brand_id: uuid fk:brands @sys -- For visibility
 department_id: uuid fk:departments @sys -- For visibility
 owner_id: uuid req fk:people @sys -- First responsible person
+rule_owner_id: uuid fk:people @sys -- The owner the rule names; escalation targets follow it even after a hand-over
 severity: enum:severity req @sys -- Current severity
 title: text req @sys -- e.g. Urban Threads
 detail: text req @sys -- e.g. Over daily cap: 1.09L spent of 1L
@@ -1476,10 +1493,11 @@ link_query: text @sys -- Opens the record panel
 state: enum:alert_state req def:'open' @sys/emp -- Lifecycle
 first_seen_at: timestamptz req def:now() @sys -- Raised
 last_seen_at: timestamptz req def:now() @sys -- Still true at
-acknowledged_by: uuid fk:people @emp -- I'm on it
-acknowledged_at: timestamptz @sys -- When
+acknowledged_by: uuid fk:people @sys -- I'm on it (set by the database from the caller)
+acknowledged_at: timestamptz @sys -- First I'm on it of the episode (the 24 hours run from it)
 ack_note: text @emp -- What they are doing
 snoozed_until: timestamptz @emp -- Snooze (high and critical: max 24 hours)
+snooze_seconds: int req def:0 @sys -- Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise)
 escalation_level: int def:0 @sys -- 0 owner, 1 manager, 2 head, 3 Business Head and Founder
 escalated_at: timestamptz @sys -- Last escalation
 resolved_at: timestamptz @sys -- Cleared
@@ -1585,6 +1603,7 @@ UNIQUES = {
     "thread_participants": [("pk", "thread_id person_id")],
     "message_reactions": [("pk", "message_id person_id emoji")],
     "notification_preferences": [("pk", "person_id kind")],
+    "notifications": [("where kind = 'digest'", "recipient_id group_key")],
     "ad_metrics_daily": [("unique", "ad_account_id date campaign_id")],
     "ad_spend_intraday": [("pk", "ad_account_id captured_at")],
     "social_metrics_daily": [("pk", "social_account_id date")],
@@ -2382,6 +2401,54 @@ def write_pgtap():
         f.write(body)
     return len(tests)
 
+def notification_kind_rows():
+    """NOTIFS sorted by kind, the order the generated SQL and its pin test use."""
+    return sorted(NOTIFS, key=lambda n: n[0])
+
+def write_notification_kinds_sql():
+    """The notification kinds in SQL (P1-T12). spec/notification_kinds.sql holds the two functions the
+    database reads them from; a migration copies the file verbatim (supabase/migrations/*_14_cron.sql
+    first), and supabase/tests/schema/01_notification_kinds.test.sql pins what the database returns to
+    this list, so a spec change fails the test until a new migration copies the regenerated file."""
+    rows = notification_kind_rows()
+    def prio(n): return "null" if n[1] == "by_severity" else sql_lit(n[1])
+    kinds = ",\n    ".join(f"({sql_lit(n[0])}, {prio(n)}::public.notif_priority, {'true' if n[5] else 'false'})" for n in rows)
+    chans = ",\n    ".join(f"({sql_lit(n[0])}, {'true' if n[2] else 'false'}, {sql_lit(n[3])}, {'true' if n[4] else 'false'})" for n in rows)
+    sql = ("-- Generated by spec/spec.py from NOTIFS. Do not edit by hand. A migration copies this file verbatim;\n"
+           "-- supabase/tests/schema/01_notification_kinds.test.sql pins the database to the same list.\n"
+           "-- Needs schemas threads (P1-T09) and delivery (P1-T12).\n\n"
+           f"-- Kind, default priority (null = the caller passes it: alert_raised goes by severity) and whether a\n"
+           f"-- person may mute it. {len(rows)} kinds.\n"
+           "create or replace function threads.notification_kinds()\n"
+           "  returns table (kind text, priority public.notif_priority, can_mute boolean)\n"
+           "  language sql stable set search_path = public, pg_temp as $$\n"
+           f"  values\n    {kinds};\n$$;\n\n"
+           "-- Default channels per kind (in-app is always on): push, email (now, if_unread, digest, none or\n"
+           "-- by_severity) and WhatsApp (critical items only, for people who opted in).\n"
+           "create or replace function delivery.kind_channels()\n"
+           "  returns table (kind text, push boolean, email text, whatsapp boolean)\n"
+           "  language sql stable set search_path = public, pg_temp as $$\n"
+           f"  values\n    {chans};\n$$;\n")
+    with open(os.path.join(ROOT, "spec/notification_kinds.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write(sql)
+    want_k = ",\n         ".join(f"({sql_lit(n[0])}, {'null::text' if n[1] == 'by_severity' else sql_lit(n[1]) + '::text'}, {'true' if n[5] else 'false'})" for n in rows)
+    want_c = ",\n         ".join(f"({sql_lit(n[0])}, {'true' if n[2] else 'false'}, {sql_lit(n[3])}::text, {'true' if n[4] else 'false'})" for n in rows)
+    test = ("-- Generated by spec/spec.py from NOTIFS. Fails when the notification kinds in the database drift from\n"
+            "-- the spec: copy spec/notification_kinds.sql into a new migration after changing NOTIFS.\n"
+            "begin;\nselect plan(3);\n"
+            "select results_eq(\n  $$ select k.kind, k.priority::text, k.can_mute from threads.notification_kinds() k order by k.kind collate \"C\" $$,\n"
+            f"  $$ values\n         {want_k} $$,\n"
+            f"  'threads.notification_kinds(): the {len(rows)} kinds of the spec, with priority (null = by severity) and can_mute');\n"
+            "select results_eq(\n  $$ select k.kind, k.push, k.email, k.whatsapp from delivery.kind_channels() k order by k.kind collate \"C\" $$,\n"
+            f"  $$ values\n         {want_c} $$,\n"
+            f"  'delivery.kind_channels(): push, email and WhatsApp defaults of the {len(rows)} kinds');\n"
+            "select is_empty(\n  $$ select kind from threads.notification_kinds() except select kind from delivery.kind_channels() $$,\n"
+            "  'every kind notify() accepts has delivery defaults');\n"
+            "select * from finish();\nrollback;\n")
+    d = os.path.join(ROOT, "supabase", "tests", "schema"); os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "01_notification_kinds.test.sql"), "w", encoding="utf8", newline="\n") as f:
+        f.write(test)
+
 if __name__ == "__main__":
     parse()
     # every column must have a filler
@@ -2390,6 +2457,6 @@ if __name__ == "__main__":
             if not c["by"]: problems.append(f"{t['name']}.{c['name']}: nobody fills it")
     if problems:
         print("SPEC CHECK FAILED:"); [print(" -", p) for p in problems]; sys.exit(1)
-    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); nt = write_pgtap(); n = write_templates()
+    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); nt = write_pgtap(); n = write_templates()
     ncols = sum(len(t["columns"]) for t in TABLES)
     print(f"ok: {len(TABLES)} tables, {ncols} columns, {len(ENUMS)} enums, {len(KPIS)} KPIs, {len(ALERTS)} alert rules, {len(NOTIFS)} notification kinds, {n} import templates, {nt} schema tests")

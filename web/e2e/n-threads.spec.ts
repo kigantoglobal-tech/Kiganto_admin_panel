@@ -382,12 +382,14 @@ test.describe("remarks (P1-T10)", () => {
     ) {
       reply(ESHA, seeded.testThreadsA, "N18 reply: I will share the draft");
     }
+    // Yesterday noon IST, so the separator reads "Yesterday" whatever time the run starts (a run at
+    // 23:59 IST once put now() - 1 day past midnight).
     localSql(
-      `update public.thread_messages set created_at = now() - interval '1 day' + make_interval(mins => m.rn::int)
+      `update public.thread_messages set created_at = ((date_trunc('day', now() at time zone 'Asia/Kolkata') - interval '12 hours') at time zone 'Asia/Kolkata') + make_interval(mins => m.rn::int)
        from (select id, row_number() over (order by created_at) as rn
              from public.thread_messages where thread_id = :'t'::uuid) m
        where thread_messages.id = m.id;
-       update public.threads set created_at = now() - interval '1 day' where id = :'t'::uuid;`,
+       update public.threads set created_at = ((date_trunc('day', now() at time zone 'Asia/Kolkata') - interval '12 hours') at time zone 'Asia/Kolkata') where id = :'t'::uuid;`,
       { t: seeded.testThreadsA },
     );
     seeded.testThreadsB = startThread(GAURI, {

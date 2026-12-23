@@ -719,7 +719,8 @@
     "linkedin",
     "kiganto_crm",
     "finance_invoice",
-    "resend"
+    "resend",
+    "web_push"
    ],
    "note": ""
   },
@@ -731,6 +732,17 @@
     "failed"
    ],
    "note": ""
+  },
+  "delivery_state": {
+   "values": [
+    "waiting",
+    "sending",
+    "sent",
+    "skipped",
+    "failed",
+    "provider_off"
+   ],
+   "note": "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be."
   },
   "import_status": {
    "values": [
@@ -24126,6 +24138,194 @@
      "pii": false
     },
     {
+     "name": "push_state",
+     "type": "enum:delivery_state",
+     "sql": "delivery_state",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Web push delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "push_attempts",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Web push tries so far (at most 4: one try and 3 retries)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "push_next_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Web push: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "push_detail",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Web push: why it was skipped or failed, or the provider that sent it; a short code, never personal data",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "email_state",
+     "type": "enum:delivery_state",
+     "sql": "delivery_state",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Email delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "email_attempts",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Email tries so far (at most 4: one try and 3 retries)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "email_next_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Email: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "email_detail",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Email: why it was skipped or failed, or the provider that sent it; a short code, never personal data",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "whatsapp_state",
+     "type": "enum:delivery_state",
+     "sql": "delivery_state",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "WhatsApp delivery: waiting, sending, sent, skipped, failed or provider_off (empty until dispatch decides)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "whatsapp_attempts",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "WhatsApp tries so far (at most 4: one try and 3 retries)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "whatsapp_next_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "WhatsApp: earliest next look (held for quiet hours or a delay, retry backoff, or the lease of the run that is sending)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "whatsapp_detail",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "WhatsApp: why it was skipped or failed, or the provider that sent it; a short code, never personal data",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "held_back_digest_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "notifications",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "A send cap held it back: the digest that listed it; listed again until a digest with it is sent",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -24186,7 +24386,15 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "where kind = 'digest'",
+     "columns": [
+      "recipient_id",
+      "group_key"
+     ]
+    }
+   ]
   },
   {
    "name": "notification_preferences",
@@ -24495,6 +24703,20 @@
       "sys"
      ],
      "desc": "Device",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "expired_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The push service answered 404 or 410: never used again",
      "imp": false,
      "pii": false
     },
@@ -24830,6 +25052,20 @@
      "pii": false
     },
     {
+     "name": "rule_owner_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The owner the rule names; escalation targets follow it even after a hand-over",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "severity",
      "type": "enum:severity",
      "sql": "severity",
@@ -24964,9 +25200,9 @@
      "fk": "people",
      "default": null,
      "by": [
-      "emp"
+      "sys"
      ],
-     "desc": "I'm on it",
+     "desc": "I'm on it (set by the database from the caller)",
      "imp": false,
      "pii": false
     },
@@ -24980,7 +25216,7 @@
      "by": [
       "sys"
      ],
-     "desc": "When",
+     "desc": "First I'm on it of the episode (the 24 hours run from it)",
      "imp": false,
      "pii": false
     },
@@ -25009,6 +25245,22 @@
       "emp"
      ],
      "desc": "Snooze (high and critical: max 24 hours)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "snooze_seconds",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise)",
      "imp": false,
      "pii": false
     },

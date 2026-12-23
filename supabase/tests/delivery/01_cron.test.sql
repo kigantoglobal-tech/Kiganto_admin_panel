@@ -1,12 +1,31 @@
--- P1-T12: the cron migration (*_14_cron.sql). Extensions, the pg_cron jobs, the pg_net caller and its
--- Vault secrets, and who may call what. Fixture secrets are made inside this transaction and rolled
--- back, so pg_net never sees a request (its worker reads committed rows only): no network.
+-- P1-T12: the cron migration (*_14_cron.sql). Extensions, the pg_cron jobs (scheduled only on staging or
+-- production), the pg_net caller and its Vault secrets, and who may call what. Fixture secrets and the
+-- staging jobs are made inside this transaction and rolled back, so pg_net never sees a request (its
+-- worker reads committed rows only) and pg_cron never runs a job: no network, no data changed.
 begin;
-select plan(23);
+select plan(31);
 
 select has_extension('pg_cron', 'pg_cron is created (first user: P1-T12)');
 select has_extension('pg_net', 'pg_net is created');
 
+-- Locally and in CI (app.environment not staging or production) the migration schedules nothing.
+select is((select count(*)::int from cron.job where jobname like 'kiganto-%'), 0,
+  'local stack: no kiganto-* job is scheduled (they would change the shared seed)');
+select ok(coalesce(nullif(current_setting('app.environment', true), ''), 'not set') not in ('staging', 'production'),
+  'this test database is not staging or production');
+select throws_ok($$ select private.schedule_kiganto_jobs() $$, '55000', null,
+  'scheduling is refused while app.environment is not staging or production');
+select is((select count(*)::int from cron.job where jobname like 'kiganto-%'), 0, 'and nothing was scheduled');
+
+-- As on staging (P1-T23 sets the database setting; here only for this transaction).
+select set_config('app.environment', 'staging', true);
+select is(private.schedule_kiganto_jobs(), 4, 'staging: the deploy step schedules the 4 jobs');
+create temp table jobs_first as select jobid, jobname from cron.job where jobname like 'kiganto-%';
+select is(private.schedule_kiganto_jobs(), 4, 'a second call: still 4 jobs');
+select results_eq(
+  $$ select jobid, jobname::text from cron.job where jobname like 'kiganto-%' order by jobname $$,
+  $$ select jobid, jobname::text from jobs_first order by jobname $$,
+  'the second call replaces each job in place (same job ids, no duplicates)');
 select results_eq(
   $$ select jobname::text, schedule::text, command::text, active from cron.job where jobname like 'kiganto-%' order by jobname $$,
   $$ values ('kiganto-digest', '*/15 * * * *', 'select private.call_edge_function(''digest'')', true),
@@ -18,6 +37,7 @@ select is((select count(*)::int from cron.job where jobname like 'kiganto-%' and
   'the jobs run as postgres, the owner of the functions they call');
 select is((select count(*)::int from cron.job where command ~* 'secret|bearer|https?://'), 0,
   'no URL, key or secret in any job command (they are read from Vault when the job runs)');
+select set_config('app.environment', '', true);
 
 -- The jobs' commands run (as the owner) without error. With no Vault secrets nothing is sent.
 select lives_ok($$ select threads.auto_resolve() $$, 'the auto-resolve job command runs');
@@ -68,6 +88,11 @@ select is(
   array['anon=false', 'authenticated=false', 'service_role=true', 'anon=false', 'authenticated=false', 'service_role=true',
         'anon=false', 'authenticated=false', 'service_role=true'],
   'the three RPCs: service_role only');
+select is(
+  array(select r || '=' || has_function_privilege(r, 'private.schedule_kiganto_jobs()', 'EXECUTE')
+        from unnest(array['anon', 'authenticated', 'service_role']) r order by r),
+  array['anon=false', 'authenticated=false', 'service_role=true'],
+  'private.schedule_kiganto_jobs: postgres and service_role only');
 select ok(not has_function_privilege('anon', 'private.call_edge_function(text)', 'EXECUTE')
           and not has_function_privilege('authenticated', 'private.call_edge_function(text)', 'EXECUTE')
           and not has_function_privilege('service_role', 'private.call_edge_function(text)', 'EXECUTE'),
@@ -77,7 +102,7 @@ select ok(not has_schema_privilege('anon', 'delivery', 'USAGE') and not has_sche
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace in ('delivery'::regnamespace, 'private'::regnamespace)
-       and (p.proname in ('call_edge_function') or p.pronamespace = 'delivery'::regnamespace)
+       and (p.proname in ('call_edge_function', 'schedule_kiganto_jobs') or p.pronamespace = 'delivery'::regnamespace)
        and (not exists (select 1 from unnest(coalesce(p.proconfig, '{}')) c where c like 'search_path=%')
             or (p.prosecdef and not exists (select 1 from unnest(p.proconfig) c where c like 'search_path=%pg_temp'))) $$,
   'every delivery function sets search_path; definers end it with pg_temp');

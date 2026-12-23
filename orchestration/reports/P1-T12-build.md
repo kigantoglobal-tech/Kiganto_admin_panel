@@ -348,6 +348,7 @@ No real secret is in the repository, this report or the chat. Values below are p
 
    Until both exist, the dispatch and digest jobs run every minute and every 15 minutes but send nothing. A notice is logged.
 5. **Deploy the functions** `dispatch` and `digest` with `verify_jwt = false`. `supabase/config.jsonc` already says so; the functions check the cron header themselves.
+6. **Schedule the cron jobs** (round 1b). Do this once per environment, after `alter database postgres set app.environment = 'staging'` (P1-T23) or `'production'`: `select private.schedule_kiganto_jobs();`. It returns 4 and is safe to repeat. If app.environment was already set when the migration ran, the migration has done it.
 
 ## Decisions and notes for review
 
@@ -371,3 +372,91 @@ No real secret is in the repository, this report or the chat. Values below are p
 - `supabase/config.jsonc`: `verify_jwt: false` for the two cron-called functions.
 - `.github/workflows/ci.yml`: the brief asked for the CI steps.
 - `web/src/types/database.ts`: not touched; see note 7.
+
+## Round 1b
+
+The coordinator committed round 1 as 9bcc73b. This round's changes are not committed.
+
+### 1. Cron jobs only on staging and production
+
+The hourly auto-resolve and the exited-sessions sweep change seed data, so they must not run on the shared local stack or in CI.
+
+- **The migration.** `14_cron` section F now creates `private.schedule_kiganto_jobs()` and schedules the 4 `kiganto-*` jobs only when `current_setting('app.environment', true)` is `staging` or `production`. Anywhere else, it schedules nothing and raises this NOTICE:
+
+  `kiganto cron jobs not scheduled: app.environment is <value> (only staging or production run them). On staging: select private.schedule_kiganto_jobs();`
+
+  It also unschedules any `kiganto-*` jobs that the round-1 migration left on a stack.
+- **`private.schedule_kiganto_jobs()`** is idempotent: `cron.schedule` with a name replaces that job and keeps its id. It returns the number of `kiganto-*` jobs, and it refuses with SQLSTATE 55000 unless app.environment is staging or production. It is security definer with `search_path = pg_catalog, public, pg_temp`, and only postgres and service_role can execute it. The staging deploy step is in "What the human must configure", item 6.
+- **`01_cron` now has 31 assertions.**
+  - On the local stack, nothing is scheduled, and the function is refused (55000) and schedules nothing.
+  - With `set_config('app.environment', 'staging', true)` inside the test transaction:
+    - the first call returns 4;
+    - the second call also returns 4, with the same job ids, so there are no duplicates;
+    - the names, schedules, commands and owner are as before, and no command contains a secret or URL.
+  - The setting is cleared again, and everything is rolled back.
+  - The grants assertion covers `schedule_kiganto_jobs`: anon false, authenticated false, service_role true. It is also covered by the `search_path` check.
+- **The shared stack.** When I took the lock, `cron.job` did not exist: a reset from another worktree had already dropped pg_cron, and with it the round-1 jobs. I reset again from this worktree anyway, and the count of `kiganto-*` jobs afterwards is in the run below.
+
+Shared stack, under the DB lock:
+
+```
+lock taken 12:00:30Z
+reset start 12:00:31Z head 9bcc73b
+reset exit 0 12:01:16Z
+Resetting local database...
+Finished supabase db reset on branch p1-t12.
+test start 12:01:16Z
+$ supabase test db supabase/tests/delivery supabase/tests/schema/01_notification_kinds.test.sql supabase/tests/rls/01_grants.test.sql supabase/tests/helpers/00_search_path.test.sql
+psql:.../delivery/01_cron.test.sql:51: NOTICE:  call_edge_function(dispatch): Vault secrets kiganto_functions_url and kiganto_cron_secret are not set; nothing sent
+psql:.../delivery/01_cron.test.sql:70: NOTICE:  call_edge_function(dispatch): Vault secrets kiganto_functions_url and kiganto_cron_secret are not set; nothing sent
+psql:.../delivery/01_cron.test.sql:73: NOTICE:  call_edge_function(dispatch): Vault secrets kiganto_functions_url and kiganto_cron_secret are not set; nothing sent
+.../supabase/tests/delivery/01_cron.test.sql .............. ok
+.../supabase/tests/delivery/02_dispatch.test.sql .......... ok
+.../supabase/tests/delivery/03_digest.test.sql ............ ok
+.../supabase/tests/schema/01_notification_kinds.test.sql .. ok
+.../supabase/tests/rls/01_grants.test.sql ................. ok
+.../supabase/tests/helpers/00_search_path.test.sql ........ ok
+All tests successful.
+Files=6, Tests=145,  1 wallclock secs ( 0.09 usr  0.02 sys +  0.12 cusr  0.09 csys =  0.32 CPU)
+Result: PASS
+test exit 0 12:01:22Z
+kiganto jobs after reset: 0
+released
+```
+
+- `kiganto jobs after reset: 0` is `select count(*) from cron.job where jobname like 'kiganto-%'`, run after the tests; the tests roll back the jobs they schedule.
+- The CLI does not print migration NOTICEs, so the migration's "not scheduled" notice is not in the reset log. The job count of 0 is the evidence for the local branch.
+- The lock was released, and the shared stack now has no `kiganto-*` jobs.
+
+`git status --short` (round 1b; round 1 is in 9bcc73b):
+
+```
+ M orchestration/reports/P1-T12-build.md
+ M supabase/migrations/20261223130000_14_cron.sql
+ M supabase/tests/delivery/01_cron.test.sql
+```
+
+### 2. Q-03: can a fixed Message-ID plus an `email_sent_at` check reduce Gmail duplicates?
+
+**The `email_sent_at` check: no, it adds nothing.** The duplicate risk is the ambiguous case: Gmail accepted the message, but the answer never reached us (a timeout or network error after the request went out), or the run died before it reported.
+- In that case `email_sent_at` is still null, exactly as when Gmail never got the message. Checking it before a retry cannot tell the two apart.
+- The case it could catch, a send that was confirmed and stamped, is already safe. `delivery.claim` never claims a stamped channel, and `delivery.report` applies only while `email_sent_at is null` and the attempt matches (`02_dispatch` tests 13 to 18).
+
+**The fixed Message-ID: it is already in place, but its effect cannot be proven here, so I added no code.**
+- Every try of one notification carries the same `Message-ID: <notification-<id>-email@<sender domain>>`; digests use `digest-<id>-email`.
+- Gmail mailboxes are commonly reported to collapse messages that share a Message-ID, and every recipient here is a Workspace mailbox. But neither of these is documented API behaviour that I can test offline (G-12):
+  - that Gmail keeps a Message-ID supplied through `users.messages.send`;
+  - that the receiving mailbox drops the second copy.
+
+  Treat it as best effort; a staging check could confirm it (send the same notification twice and look at the recipient's inbox).
+
+**What would actually remove the ambiguity.**
+- Before a retry, look the Message-ID up in the sender's Sent mail: `users.messages.list` with `q=rfc822msgid:<id>`. If it is found, report the send as sent without sending again.
+- That lookup needs `gmail.readonly` (the `gmail.metadata` scope does not allow `q`), which is the scope the user put off for bounce reading. So it belongs with the same TODO(Q-03): the `BounceReader` hook and `notificationIdFromMessageId()` in gmail.ts are the place for it.
+- I did not implement it, because it would ask for a scope the user has not agreed to.
+- Until then the duplicate window is small: only a Gmail send that times out after acceptance, or a run that dies within the 5-minute lease, can cause one, and on the last try a lost result fails rather than resending.
+
+### Commands (round 1b)
+
+TS (unchanged by this round), spec and web: unchanged since round 1. The migration and `01_cron` are the only files that changed, plus this report.
+

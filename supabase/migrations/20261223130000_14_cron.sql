@@ -887,16 +887,53 @@ comment on function private.call_edge_function(text) is
 revoke all on function private.call_edge_function(text) from public, anon, authenticated, service_role;
 
 -- =====================================================================================================
--- F. pg_cron jobs (UTC; IST = UTC + 5:30). cron.schedule with a name replaces a job of that name.
+-- F. pg_cron jobs (UTC; IST = UTC + 5:30), on staging and production only.
 -- =====================================================================================================
--- Jobs whose functions are not built yet (alerts.run, kpi.compute_all, syncs, housekeeping) are
--- scheduled by the tasks that build them, in their own migrations.
-select cron.schedule('kiganto-dispatch', '* * * * *', $$select private.call_edge_function('dispatch')$$);
--- Every 15 minutes: the digest goes out at each person's digest time (default 09:00 IST, Q-40).
-select cron.schedule('kiganto-digest', '*/15 * * * *', $$select private.call_edge_function('digest')$$);
--- Hourly (docs/02): done-check remarks with no answer for 3 working days resolve (P1-T09).
-select cron.schedule('kiganto-threads-auto-resolve', '7 * * * *', $$select threads.auto_resolve()$$);
--- Hourly at :02 IST: ends the sessions of people who exited or whose exit_on passed at IST midnight
--- (P1-T06 decision 5; P1-T06 security: the sweep frequency is this cron's).
-select cron.schedule('kiganto-revoke-exited-sessions', '32 * * * *',
-                     $$select count(*) from public.revoke_exited_sessions()$$);
+-- The jobs change data on their own (the hourly auto-resolve, the exit sweep), so they never run on a
+-- local stack or in CI, where several test runs share one seeded database. This migration creates the
+-- schedule function and schedules the jobs only when the database setting app.environment is staging
+-- or production (P1-T23 sets it: alter database postgres set app.environment = 'staging'). Anywhere
+-- else it schedules nothing and says so in a NOTICE. The jobs can be scheduled later, on a database
+-- whose app.environment is staging or production, with:
+--     select private.schedule_kiganto_jobs();
+-- It is idempotent (cron.schedule with a name replaces the job of that name) and returns the number of
+-- kiganto-* jobs. Jobs whose functions are not built yet (alerts.run, kpi.compute_all, syncs,
+-- housekeeping) are added here by the tasks that build them.
+create or replace function private.schedule_kiganto_jobs()
+  returns int
+  language plpgsql volatile security definer set search_path = pg_catalog, public, pg_temp as $$
+declare
+  v_env text := coalesce(nullif(current_setting('app.environment', true), ''), 'not set');
+begin
+  if v_env not in ('staging', 'production') then
+    raise exception 'kiganto cron jobs run only on staging or production (app.environment is %)', v_env
+      using errcode = '55000';
+  end if;
+  perform cron.schedule('kiganto-dispatch', '* * * * *', $j$select private.call_edge_function('dispatch')$j$);
+  -- Every 15 minutes: the digest goes out at each person's digest time (default 09:00 IST, Q-40).
+  perform cron.schedule('kiganto-digest', '*/15 * * * *', $j$select private.call_edge_function('digest')$j$);
+  -- Hourly (docs/02): done-check remarks with no answer for 3 working days resolve (P1-T09).
+  perform cron.schedule('kiganto-threads-auto-resolve', '7 * * * *', $j$select threads.auto_resolve()$j$);
+  -- Hourly at :02 IST: ends the sessions of people who exited or whose exit_on passed at IST midnight
+  -- (P1-T06 decision 5; P1-T06 security: the sweep frequency is this cron's).
+  perform cron.schedule('kiganto-revoke-exited-sessions', '32 * * * *',
+                        $j$select count(*) from public.revoke_exited_sessions()$j$);
+  return (select count(*)::int from cron.job where jobname like 'kiganto-%');
+end $$;
+comment on function private.schedule_kiganto_jobs() is
+  'Schedules the kiganto-* pg_cron jobs (idempotent). Refuses unless app.environment is staging or production.';
+revoke all on function private.schedule_kiganto_jobs() from public, anon, authenticated;
+grant execute on function private.schedule_kiganto_jobs() to service_role;
+
+do $$
+declare
+  v_env text := coalesce(nullif(current_setting('app.environment', true), ''), 'not set');
+begin
+  if v_env in ('staging', 'production') then
+    perform private.schedule_kiganto_jobs();
+  else
+    -- A stack that ran the first version of this migration had the jobs: take them away again.
+    perform cron.unschedule(j.jobid) from cron.job j where j.jobname like 'kiganto-%';
+    raise notice 'kiganto cron jobs not scheduled: app.environment is % (only staging or production run them). On staging: select private.schedule_kiganto_jobs();', v_env;
+  end if;
+end $$;

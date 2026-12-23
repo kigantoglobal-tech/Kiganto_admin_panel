@@ -483,3 +483,420 @@ assignee but not for the assignee's own delegate: that is M-1 (Medium), which sh
 P1-T04b. There are no Critical or High findings, so the change passes.
 
 PASS
+
+## Round 2
+
+**What was reviewed.** Branch `p1-t04m` at `97e43a6`. Round 2 is `d23b4ab`; `97e43a6` then merges p1-foundation
+(P1-T04 done, P1-T06r, P1-T06s).
+- The merge does not touch 03c: `git diff d23b4ab 97e43a6 -- supabase/migrations/20261222225748_03c_workflow_integrity.sql`
+  prints 0 lines.
+- Under `supabase/`, the merge adds `13b_session_check`, `13c_ban_check` and their two auth tests. 13b turns
+  `public.current_person_id()` into a plpgsql stable definer function.
+- The sha1 of the 03c file starts `a3d83354e29d`, the same as the builder's final.
+
+I worked as an attacker and changed no code. In the repository, I wrote only this section.
+
+### Method (round 2)
+
+**How the probes ran.**
+- The scripts and their outputs are in the scratch folder `sec-p1t04m-r2`. The new files are `probes_m2.sql`,
+  `probes_m2b.sql`, `probes_m2c.sql`, `catalog_m2.sql`, `race_m2.sh` and `rest_m2.sh`. The pass runners are
+  `run_p1.sh`, `run_p2.sh` and `run_p3.sh`.
+- Every database or API command ran as `bash dblock.sh run <token> ...`.
+- Each lock period started with `supabase db reset` from this worktree and checked that 03c and the two guard
+  triggers were in place.
+- Each probe sets `set local role authenticated` and the person's claims, and the harness raises if `current_user`
+  is not `authenticated`.
+- Every SQL probe file ends in `rollback`.
+- The REST calls use HS256 tokens signed with the local stack's JWT secret, read from `supabase status`, and the
+  anon key. Only their lengths are printed (55 and 153).
+
+| Period | Lock | What ran |
+|---|---|---|
+| 1, SQL | 02:03:28Z to 02:05:15Z | `run_p1.sh`: the reset; the catalogues `catalog_r2`, `catalog_m`, `catalog_m2`, `grants_t04` and `grants_p1t03`; reruns of `probes_r1`, `probes_r2` and round 1's `probes_m`; the new `probes_m2` (sections S0, A1 to A4, and B to G, R). |
+| 2, REST | 02:26:32Z to 02:36:21Z | `run_p2.sh`: resets a to e; reruns of `rest_t04`, `rest_r2`, `rest_r2b` and round 1's `rest_m`; `race_m2.sh` (12 races); the new `rest_m2.sh` (73 calls); the follow-up `probes_m2b` (X-1 to X-7). |
+| 3, SQL | not run | `run_p3.sh` with `probes_m2c` (Y-1 to Y-8, `assigned_by`) is ready, but did not run. My take returned `HELD: qa-tester P1-T04m ... since 02:36:22Z`, and the lock was still held at 03:06:31Z. I did not wait longer or touch the other lock. |
+
+Real output, period 1:
+
+```
+HEAD 97e43a6 p1-t04m dirty=0 03c sha1 a3d83354e29d start 02:03:45Z
+OK
+== reset 02:03:45Z
+reset exit 0 03c lines 1
+03c applied: 1, guard triggers: 2
+== catalogue 02:04:22Z
+catalog_r2 exit 0
+catalog_m exit 0
+catalog_m2 exit 0
+grants_t04 exit 0
+grants_p1t03 exit 0
+== probes 02:04:25Z
+probes r1 exit 0
+probes r2 exit 0
+probes m exit 0
+probes m2 exit 0
+after rollbacks: linked=0 people=14 tasks=40 handoffs=0 perf_reviews=0 delegations=0 reviews=0 studio head=- probe policies=0
+== done 02:05:09Z
+```
+
+Real output, period 2:
+
+```
+HEAD 97e43a6 p1-t04m dirty=0 start 02:26:45Z
+OK
+== reset a 02:26:45Z
+reset a exit 0 03c lines 1
+03c applied: 1, guard triggers: 2
+fixtures a exit 0 errors 0
+rest r1 exit 0
+rest r2 exit 0
+rest_post exit 0
+== reset b 02:29:00Z
+reset b exit 0 03c lines 1
+03c applied: 1, guard triggers: 2
+fixtures b exit 0 errors 0
+rest r2b exit 0
+== reset c 02:30:24Z
+reset c exit 0 03c lines 1
+03c applied: 1, guard triggers: 2
+fixtures c exit 0 errors 0
+race exit 0
+rest m exit 0
+rest_post_m exit 0
+== reset d 02:33:29Z
+reset d exit 0 03c lines 1
+03c applied: 1, guard triggers: 2
+fixtures d exit 0 errors 0
+rest m2 exit 0
+rest_post_m2 exit 0
+== reset e 02:35:27Z
+reset e exit 0 03c lines 1
+03c applied: 1, guard triggers: 2
+probes m2b exit 0 errors 0
+final: linked=0 people=14 tasks=40 handoffs=0 perf_reviews=0 delegations=0 reviews=0 studio head=- audit=544
+== done 02:36:18Z
+```
+
+**Fixtures.**
+- SEC-5 is the OH's own studio task: submitted, and due 2 days ago.
+- In the seed, only the Agency unit has a head (the DMH). To test the OH's unit delegation, A3 and `rest_m2_pre.sql`
+  set `business_units.head_person_id` to the OH for studio. The reset removes it again ("studio head=-" above).
+
+**Probe bugs** (they do not change any result):
+- S0's trigger list fails with `text || "char"`. KR-02 lists the triggers instead.
+- E-23 ran before H9 existed. X-2 repeats it correctly.
+- F-07 to F-12 found no rows, because `tasks_select` hid them from the unlinked caller. X-1 repeats them with a
+  probe-only select policy.
+- X-6-01 was rolled back before X-6-02 ran, so the two-write route in L-6 was not run. `probes_m2c` Y-3 and Y-4
+  would run it.
+- In `catalog_m2`, KR-06's "concatenation" counter and KR-07's `notnull` column are broken regexes or SQL of mine.
+  I rely on the source and on D-03 instead.
+
+### 1. The round 1 attacks, re-run
+
+| Attack | Round 1 | Round 2 |
+|---|---|---|
+| M1-19c: tl2 (the TL's approvals delegate) cancels the TL's SEC-1 | 1 | `42501 tasks: the assignee, or whoever holds their approvals delegation, moves a task only through the work steps; ...` |
+| M1-19d: tl2 approves SEC-1 | 1 | 42501, the same message |
+| M1-19e: tl2 records an approved review of SEC-1 | 1 | `42501 new row violates row-level security policy for table "reviews"` |
+| M1-19g: tl2 moves SEC-1's due date | 1 | `42501 tasks: ... does not move the due date (docs/04 §4)` |
+| REST 11, 12: tl2 PATCH SEC-1 cancelled, approved | 200, 200 | 403, 403 (rest_m rerun; rest_m2 calls 3 and 4) |
+| REST 145 and M1-15: the employee moves SEC-3's due_at +7 days | 200; kept, overdue 0 | 403; M1-15a 42501, M1-15b overdue 1 |
+| Q-14g: accepted H1, accepted_at -10 days | bh 1, dmh 1, tl2 1 | bh, dmh, oh, tl, tl2 all 42501 |
+| Q-14h: accepted_by → me | bh 1, dmh 1, tl2 1 | bh, dmh, oh, tl 42501; tl2 1 (it is already the acceptor, so no change) |
+| Q-15b: the DMH claims accepted_by afterwards | 1 | `42501 handoffs: accepted_by and accepted_at are set by the database when the handoff is accepted` |
+| REST 125, 126: the OH re-points H1 to studio, then accepts with accepted_at -5 days | 200, 200; accepted_at 5 days ago | 200, 200; accepted_at is now() (L-1 stays, as Q-35 accepts) |
+| REST 129: the OH backdates accepted_at by 30 days | 200 | 403 |
+| REST 131: the OH records done | 200 | 200 |
+| Race 3: the TL cancels SEC-3 while the employee moves it back to in_progress | the employee's write won (L-3) | `ERROR: tasks: the assignee ... moves a task only through the work steps` from `guard_tasks() line 33`; SEC-3 stays cancelled |
+| Race 3b: the TL approves SEC-3 while the employee moves it to blocked | new | the guard refuses the employee; SEC-3 stays approved |
+| Race 3c (control): the employee submits, then the TL approves | new | both succeed; SEC-3 approved |
+
+The same results hold through other routes:
+- An upsert (A1-08), a MERGE (A1-09), bulk writes (A1-10, A1-11) and a reassignment combined with a cancel in one
+  write (A1-16).
+- The DMH's unit delegation on SEC-2 (A2-02 to A2-05; REST 15 to 18) and the OH's unit delegation on SEC-5 (A3-03 to
+  A3-06; REST 22 to 24). In both, the delegate still reaches the task for plain edits (A2-06, A3-02c; REST 14, 21),
+  but cannot cancel, approve, re-date or review it.
+- A3-02 shows the seed's OH passes no studio reach through a delegation: it reaches studio by a grant, and is not
+  its head.
+
+**Status.**
+- **M-1 is closed.** The remaining three-write route is reported under N-3.
+- **L-2 is closed** for `accepted_at` and `accepted_by`. The same KPI harm is still reachable through `due_on`:
+  see L-4.
+- **L-3 is closed.**
+- The due_at residual is closed for the assignee side (B-01 to B-07, REST 26 to 28), except under the race in L-5.
+
+### 2. Looking for ways around the guards
+
+**Inserts.**
+- Tasks:
+  - tl2 cannot file a task for the TL that is already approved, closed or cancelled (A1-12 to A1-14: 42501 from the
+    policy; REST 9: 403). It can file one that is only assigned (A1-15).
+  - The guard derives `closed_at` and `reviewed_at` on every insert. C-05 is the TL filing a task already closed,
+    with closed_at and reviewed_at set 30 days back; it is stored as `closed_at now reviewed_at -`. C-07 stores
+    `closed_at - reviewed_at -`. REST 32 is the same as C-05: `closed_at` is now and `reviewed_at` is null.
+  - The employee cannot file its own task as approved, closed or cancelled, or with first_pass or approved_at set
+    (X-4, X-4b, X-4c: 42501). It can file it in any other status: see N-1.
+- Handoffs: a handoff can be filed only as requested, with accepted_by and accepted_at empty.
+  - X-5: accepted, declined and done give 42501.
+  - X-5b: accepted_at -5 days gives 42501.
+  - E-01 (already accepted) and E-02 (accepted_by only) give 42501.
+
+**Upserts, MERGE, bulk writes and writable CTEs.** All of them reach the guard, which judges the stored row.
+- Tasks: A1-08 to A1-11; B-02 to B-05 (`does not move the due date`); M1-05, M1-07 to M1-09; REST 7, 8, 27, 28.
+- C-11: a TL upsert of a closed task with `closed_at = excluded.closed_at` stores now(), which is the guard's own
+  value from the insert step.
+- Handoffs: an upsert (E-16) and a MERGE (E-18) are each sent with accepted_at 5 days back, and each stores
+  `accepted by 15 at now`. A bulk accept with accepted_at 9 days back (E-21) stores `now` on both rows.
+
+**The DMH's and the OH's unit delegations.** These are covered in section 1. There is also the R2-L5 class for tasks,
+which the builder lists: A1-25 is the TL delegating approvals to its reviewer, the DMH. The DMH is then refused on
+SEC-1 (A1-26: 42501), and the BH approves (A1-27: 1).
+
+**A delegation that ends or starts mid-transaction.**
+- Done one after the other in a single session, everything is consistent:
+  - A4-03: after the delegation ends, tl2 moving the due date affects 0 rows.
+  - A4-05: running again, it gets 42501.
+  - A4-07: starting tomorrow, it affects 0 rows.
+- Done at the same time from two sessions:
+  - Race 5: the TL holds SEC-1's row lock and ends the delegation, while tl2 moves SEC-1's due_at. tl2's write
+    succeeds. See L-5.
+  - Races 5b and 5c: the same race with a cancel or an approval is refused by the policy.
+  - Race 5d (control, no delegation): `UPDATE 0`.
+  - Race 6: the TL holds the lock and starts a delegation to the DMH, while the DMH approves. The guard refuses it,
+    so this direction fails closed.
+
+**Definer code.**
+- No function in a non-system schema writes `public.tasks` or `public.handoffs` (KR-03b: count 0).
+- No definer function that anon or authenticated can run writes anything (KR-04 is empty).
+- X-7 shows the filter is not empty by mistake: 138 definer functions outside the Supabase schemas are executable by
+  authenticated, and the bodies of 0 of them mention insert, update, delete or merge.
+- The only edge function is `revoke-sessions`.
+- So today no public definer function lets a caller drive a task or handoff write. P1-T04b's transition RPCs will
+  be definer functions, which the guards do not bind, so their review must re-apply these rules.
+
+**The unlinked caller** (a signed-in token with no person row).
+- Through the real policies it reaches nothing:
+  - SQL: F-02, F-03 (an insert) and F-04 affect 0 rows; F-05 gives 42501.
+  - REST: GET gives `200 []`; PATCH gives `200 []`; POST on tasks, handoffs and reviews gives 403 (calls 56 to 61).
+- With probe-only select and update policies, which test the guard alone (X-1):
+  - Tasks: a title edit and a work step pass (X-1-01, X-1-07), as the builder's rule 8 says. A cancel, an approval,
+    and changes to due_at, closed_at or first_pass are refused (X-1-02 to X-1-06).
+  - Handoffs: every write is refused with `handoffs: only a signed-in person changes a handoff` (X-1-08, X-1-09).
+  - X-1-12: the probe policies are gone after the rollback.
+
+### 3. The two guards
+
+From `catalog_m2.out` (KR-01, KR-02, KR-05, KR-09), `probes_m2.out` (section G) and `rest_m2.out` (calls 62, 63):
+
+| Property | `private.guard_tasks()` | `private.guard_handoffs()` |
+|---|---|---|
+| Security, volatility | invoker, volatile | invoker, volatile |
+| `search_path` | `public, pg_temp` | `public, pg_temp` |
+| Owner, ACL | postgres, `{postgres=X/postgres}` | postgres, `{postgres=X/postgres}` |
+| Executable by anon, authenticated, service_role | f, f, f | f, f, f |
+| Called directly as the employee | `42501 permission denied for function guard_tasks` | `42501 permission denied for function guard_handoffs` |
+| Over REST | `rpc/guard_tasks` with `Content-Profile: private`: `406 PGRST106 Invalid schema: private` | `rpc/guard_handoffs`: `404 PGRST202` |
+| Trigger | BEFORE INSERT OR UPDATE, for each row, enabled `O` | BEFORE UPDATE, for each row, enabled `O` |
+| RAISE statements | 7, each `using errcode = '42501', message = '<literal>'` | 5, in the same form |
+
+- **Fixed text.** I read every RAISE in 03c lines 490 to 581. Each is one string literal, with no `%` argument, no
+  `||`, and no DETAIL or HINT. KR-06 also finds no `%` in any message.
+- **Order.** BEFORE row triggers fire in name order, so `_stamp_actor` runs before the guard. After the guard, only
+  the AFTER audit trigger runs.
+- **A signed-in caller cannot get past the trigger.**
+  - `authenticated` is not a superuser, has no BYPASSRLS and is a member of no role.
+  - Both tables are owned by postgres, and `session_replication_role` has the context `superuser`.
+  - There are no views over tasks or handoffs (KR-05) and no rules on them (KR-05b).
+- **`search_path`.** The guards call only `public.current_person_id()` and `public.delegated_to_me()`, both by
+  schema-qualified name. Function names are never looked up in `pg_temp`, and REST callers cannot create objects.
+- **They read the current row.** Both are volatile plpgsql, so they see the locked row (OLD) and take a fresh
+  snapshot for each helper call. That is what closes L-3 (race 3) and makes race 6 fail closed. It is also why
+  race 5 opens, because the policy still reads the statement's older snapshot.
+
+### 4. Findings (round 2)
+
+No Critical, High or Medium findings. Three Low findings and some notes.
+
+#### L-4 Low: the agreed date `handoffs.due_on` stays writable at every status, so a late acceptance can still be recorded as on time
+
+- **Accounts.** Any writer of the handoff: the receiving TL (tl2), the requester (the TL), the BH, the DMH and the
+  OH. The BH, DMH and OH are the people BH-03, DMH-03 and OPS-02 measure.
+- **Why it matters.** BH-03 ("Handoffs accepted by due_on / handoffs due"), DMH-03 and OPS-02 ("accepted within
+  SLA") compare `accepted_at` with `due_on`. Round 2 makes `accepted_at` honest, but `due_on` can be moved to match
+  it:
+  - in `can_write_handoff`, the branch where the other writers keep their scope lets each of them change it;
+  - `guard_handoffs` never looks at it.
+- **Steps and results.**
+  - E-24 to E-27: the TL files H9 due 3 days ago. tl2 accepts today, and the guard stamps now(). tl2 then moves
+    `due_on` to today. The stored row reads `accepted accepted_on 2026-12-23 due_on 2026-12-23 within=true`.
+  - X-2-01: on the requested, late H9, `due_on` is moved to today before anyone accepts:
+    `bh 1 | dmh 1 | oh 1 | tl 1 | tl2 1`, and 0 for everyone else. X-2-02 and X-2-03: tl2 moves it and then
+    accepts. The result is `accepted due_on 2026-12-23 within=true`.
+  - E-11 and E-12 (an accepted H1, due_on ±10 days), E-15 (a done H1) and X-2-05 (a declined H9) all give the same
+    five writers 1.
+  - REST:
+    - Call 43: tl2 moves the due_on of the accepted H1 back 10 days: 200.
+    - Calls 44 to 47: the DMH, the OH, the BH and the TL send the same value, so they show only that each may write
+      the row. E-11 and E-12 show each one changing it.
+    - Call 49: the OH moves the due_on of the done H1 to today: 200.
+    - Calls 50 to 52: the TL files H9 due 2026-12-20; tl2 accepts it at 02:35:17Z; tl2 then sets `due_on` to
+      2026-12-23: 200.
+- **Fix.**
+  - In `guard_handoffs`, refuse any change to `due_on` once `old.status` is no longer `requested`.
+  - While it is requested, let only the requesting side change it: the requester, its approvals delegate, or a
+    writer over the from-department.
+  - If the receiver needs another date, it should decline, or ask the requester, rather than edit the date it is
+    measured against.
+- **Severity.** Low. Only people who already write the handoff can do this, the audit log records every change, and
+  the harm is a bent KPI, not access. It is the harm L-2 described, through another column.
+
+#### L-5 Low: a delegation that ends while the delegate's write waits on the row lock lets the delegate move the delegator's `due_at`
+
+- **Accounts.** The TL, and tl2 holding the TL's approvals delegation. The two must work together.
+- **Steps** (race 5 in `race_m2.out`):
+  - The delegation TL → tl2 `{approvals}` is running.
+  - Session A, the TL: `update tasks set title ... where SEC-1`, then `update delegations set ends_on = yesterday`,
+    holding the row lock for 4 s.
+  - Session B, tl2, 1 s later: `update tasks set due_at = due_at + 7 days where SEC-1`.
+- **Result.**
+  - `B: UPDATE 1`, `B: COMMIT`, and then `SEC-1 now: submitted, due in 7 days, assignee 09; delegation r5 ended
+    2026-12-22`.
+  - With the delegation running, tl2 gets 42501 (A1-05). Once it has ended, tl2 has no reach (A4-03 and race 5d:
+    `UPDATE 0`). Only the race lets it through.
+  - Races 5b (cancel) and 5c (approve) are refused: `new row violates row-level security policy`.
+- **Cause.**
+  - The policy (`can_write_task`) reads the statement's snapshot, in which the delegation is still running. It
+    therefore grants department reach, but it does not check `due_at`.
+  - The guard takes a fresh snapshot, in which the delegation has ended. So tl2 is not on the assignee side, and
+    the guard's due_at rule does not apply.
+  - Each of the two checks passes for a different reason. For status, first_pass and approved_at, both layers check,
+    so the race is refused.
+- **Practicality.** Over REST, each request is a single statement, so the TL cannot hold the task's row lock while
+  ending the delegation. The window is then the gap between the statement's snapshot and the guard's own reads. I
+  could not open it without two direct database sessions, which clients do not have.
+- **Fix.** Check the assignee side's `due_at` rule in `can_write_task` as well (with a `p_due_at` argument, or by
+  comparing with the stored row). Every assignee-side rule then holds on both snapshots, as the status rules do now.
+  Accepting it is also reasonable, given how hard it is to reach.
+
+#### L-6 Low: `tasks.assigned_by` (spec `@sys`) can be rewritten after insert, by the assignee too
+
+- **Accounts.** The employee (the assignee), and any writer of the task.
+- **Why it matters.**
+  - The spec says `assigned_by` is `@sys` ("Creator or delegator").
+  - `can_see_task_row` shows a task to its `assigned_by`.
+  - The guard's rule 4 (the assignee moves draft → assigned only on a task it filed for itself) reads
+    `old.assigned_by`.
+  - Of the task policies, only the insert policy checks it (`assigned_by = current_person_id()`, 03_rls_work line
+    83). `can_write_task` takes no `assigned_by` argument, and the guard does not freeze it. For comparison,
+    `handoffs.requested_by` is frozen by `can_write_handoff`.
+- **Steps and results.**
+  - X-6-01: the employee sets `assigned_by` to itself on a draft the TL filed for it: `emp: 1`.
+  - X-6-03: the TL sets `assigned_by` to the BH: `tl: 1`.
+  - Not run: the third lock period did not come, so the two effects below come from reading the code, not from
+    output.
+    - The two-write release of a draft (set `assigned_by` to itself, then move draft → assigned): the guard's line
+      496 tests `old.assigned_by = old.assignee_id`.
+    - Visibility to the person named: `can_see_task_row` (02b line 356) passes when `me.id in (p_assignee_id,
+      p_reviewer_id, p_assigned_by)`.
+    - `probes_m2c.sql` in the scratch folder is ready to confirm both.
+- **Effect.**
+  - The assignee can release a draft its TL has not issued, in two writes, which defeats rule 4 (from the code).
+  - Any writer can misattribute who assigned a task.
+  - Any writer can show the task, and its threads through `can_see_record('task')`, to any person they name (from
+    the code). The person named learns only what the writer can already see.
+- **Fix.** In `guard_tasks`, refuse a change to `assigned_by` on update (`new.assigned_by is distinct from
+  old.assigned_by`). If delegated assignment needs it, let only the database or P1-T04b's RPC set it.
+
+#### Notes N-1 to N-5 (no finding)
+
+- **N-1. The assignee can file its own task straight into a later status.**
+  - X-4: the employee filing its own task as acknowledged, in_progress, blocked, submitted, under_review or
+    changes_requested gives `emp: 1` each time. The work-step rule applies only to updates.
+  - C-08: a task filed as changes_requested gets `reviewed_at = now()`, although nobody reviewed it.
+  - No KPI reads `reviewed_at`, and first_pass and approved_at are refused on insert. So this only lets the employee
+    show a review state or a submission that did not happen.
+  - Suggestion: in the INSERT branch, keep the assignee side to draft or assigned, and stamp `reviewed_at` only on
+    an update move.
+- **N-2. Approvers still rewrite the inputs of TL-02 and EMP-01 after the outcome.** This adds to the builder's
+  approved_at residual.
+  - On an approved task (X-3-01) and on a closed task (X-3-03), the BH, the DMH and the TL can all move `due_at` by
+    30 days, and flip `first_pass` (X-3-04). REST 36: the TL backdates `approved_at` by 60 days on the closed SEC-3:
+    200.
+  - TL-02 ("Department tasks approved or closed by due_at") measures the TL, so the TL can raise its own score.
+  - Stamping `approved_at` in P1-T04b alone will not close this. `due_at`, `first_pass` and `approved_at` should be
+    frozen once a task is approved or closed.
+  - X-3-05 shows the assignee changing `effort` on a closed task. That is the builder's listed effort residual.
+- **N-3. E16 through the approvals delegate.**
+  - A1-20: tl2 reassigns the TL's SEC-1 to the employee, cancels it, and hands it back. Each write is kept, and the
+    result is `cancelled assignee 09`.
+  - The TL can do the same alone (A1-28 ends with `approved assignee 09 first_pass true`). That is the builder's
+    listed E16 residual, routed to P1-T04b.
+  - P1-T04b's fix must cover delegates too. One option is a guard rule that the assignee side never changes
+    `assignee_id`. Another is to judge outcome moves against every assignee the task had since it was submitted.
+- **N-4. The rule against re-pointing and accepting in one write exists only in the policy.**
+  - With a probe-only policy, the exec re-points H1 and accepts it in one write (F-19: 0 rows, because the row was
+    hidden; X-1-10: `exec: 1`).
+  - The real policy refuses this (Q-12a, REST 124: 403), and race 1 stays refused.
+  - If the policy is ever loosened, the guard should also check `new.status = 'accepted'` together with the
+    departments changing.
+- **N-5. Changes in behaviour, all intended.**
+  - M1-16g: the DMH moving a cancelled task straight to in_progress is now 42501 (the builder's rule 3: re-open as
+    draft or assigned; D-12 re-opens as assigned: 1).
+  - Q-11b, Q-11c, REST 134 and rest_m2 call 55: a delegate covering remarks only may now accept (R2-L5 narrowed).
+  - Q-11g: a delegation that has not started yet no longer blocks.
+  - rest_m call 136 now gives 403 only because call 134 had already accepted H2, so call 136 sent `accepted_at` on a
+    handoff that was already accepted. Call 137 (done) gives 200.
+
+### 5. Regression
+
+- **Grants and catalogues.**
+  - `grants_t04` and `grants_p1t03` have 0 changed lines against round 1.
+  - `catalog_r2` differs only by the two new triggers.
+  - `catalog_m` differs only by the migration list, which now includes 13b and 13c.
+- **H-1 and H-2.**
+  - The rerun of `rest_r2b` differs from round 1 in one line: call 21's message is now the guard's. b1 to b14, the
+    manager_id guard, are unchanged.
+  - In the `probes_r2` rerun, only E01 to E05, E07, E09, E12, E13, E15, G03, G05 and G08 change. Each changes only its
+    message, from the policy's to the guard's, except E07: the employee writing reviewed_at or closed_at, 1 → 42501.
+  - The A* probes (H-1) and the B* probes and parity sweep (H-2) are unchanged.
+- **The hidden columns.** REST 133 to 139 still give 403.
+- **The 'alert' refusal.** REST 35 still returns `can_see_record(alert)` → `false`.
+- **Round 1's P1-T04m closures.**
+  - The reruns of `probes_m` and `rest_m` differ only in the intended places (section 1, and N-5) and in message
+    text. M1-02 to M1-09, M1-16c to M1-16e, M1-17c, M1-18a, M1-18b, K-12f, and REST 1 to 3 and 5 now get the guard's
+    message.
+  - In the rerun of `rest_t04`, only one call (`emp PATCH own task approved, first_pass`, still 403) changes, and
+    only its message.
+  - Races 1, 2 and 4 are still refused: race 2 now by `guard_handoffs` ("the departments change only while the
+    handoff is requested"), and race 4 by `guard_performance_reviews`.
+- **Legitimate flows.**
+  - `probes_m2` R-01 to R-16:
+    - the employee submits; the TL requests changes and the employee resumes; the TL reviews and approves; the
+      employee closes;
+    - the TL cancels with a reason and re-opens as assigned; the employee acknowledges;
+    - tl2 accepts and records done;
+    - the employee files its own task and moves it from draft to assigned.
+    - The stored rows show `SEC-3 closed reviewed_at set closed_at set` and `H1 done by 15 at now`.
+  - `rest_m2` calls 64 to 73, the same flow over REST: `reviewed_at` is set at changes_requested and kept at the
+    approval, and `closed_at` is set at the close.
+  - Other covers that work: B-08 (the TL moves the due date), A1-17, A1-18 and A2-07 (the delegate covers the team),
+    A1-19, A3-07, E-14 and E-32.
+
+### Verdict (round 2)
+
+- **Round 1's findings.** M-1, L-2 (`accepted_at` and `accepted_by`) and L-3 are closed. L-1 is accepted (Q-35).
+- **The guards.** Both are invoker functions that a signed-in caller cannot run, with a fixed `search_path` and fixed
+  message text. No upsert, MERGE, bulk write, insert, unit delegation or definer function gets around them.
+- **New findings.** Three Low findings, none above Low:
+  - L-4: `due_on` can still be moved, which bends the handoff KPIs.
+  - L-5: a two-session race moves the delegator's `due_at`.
+  - L-6: `assigned_by` can be rewritten.
+- **Notes.** N-1 to N-5 refine the residuals the builder routed to P1-T04b.
+
+There are no Critical or High findings, so the change passes.
+
+PASS

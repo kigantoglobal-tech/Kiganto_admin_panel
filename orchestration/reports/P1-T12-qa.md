@@ -335,3 +335,128 @@ There was one scratch container, `t12qa-scratch`. It was removed with `docker rm
 - Fix: `supabase gen types typescript --local > web/src/types/database.ts` after a reset from this branch. That is a P1-T08 path, so the coordinator must widen the write paths.
 
 FAIL
+
+## Round 2
+
+Head 76b9a47, retested at fb8937f. fb8937f only adds `orchestration/reports/P1-T12-security.md`, so the code is the same. I reviewed `git diff 5cba01f 76b9a47` and the build report's "## Round 2". My new probe file is `supabase/tests/delivery/qa_p1t12_r2_probes.test.sql` (46 assertions, uncommitted, QA path).
+
+**Where the results come from.**
+- Database results come from my private scratch container and then from **kdb** (`kdb-t12qa`: 33 migrations, seeds, pgTAP), following the new per-agent database rule.
+- I queued once for the shared lock before that rule arrived. My script took it at 14:12:18Z, then I stopped it during the reset. The lock is now held by P1-T14 and is not mine. No shared-stack results are reported here.
+- Function results come from the Node Deno shim. CI runs real Deno.
+
+### Gates
+
+| Check | Result |
+|---|---|
+| kdb: 01_cron 33, 02_dispatch 48, 03_digest 24, 04_caps_and_providers 39, qa_p1t12_probes 71, notification_kinds 3, 01_grants 30, 02_policy_shape 16, 00_spec_columns 2493 | all pass (`kdb summary: files=10 tests=2802 failed_files=1`; the failed file is the one below) |
+| kdb: qa_p1t12_r2_probes | **41/46** (5 failures, 2 defects: D4, D5) |
+| Builder function tests (shim) | _shared 27/27, dispatch 13/13, digest 6/6 |
+| My `qa.test.ts`, updated for the null-channel API | 12/12 |
+| Web `pnpm test` / typecheck (local) | 42 files, 704 passed / exit 0 (D3 fixed) |
+| `python spec/spec.py` | ok, no diff |
+| CI run 51348440345 (PR #8, 76b9a47) | all 4 jobs success: Web, Edge functions, Database tests and e2e, Spec check |
+
+### Round 1 defects
+
+- **D1 fixed.**
+  - A due send on a channel that is not live becomes `provider_off`. It is not claimed and nothing is stamped.
+  - Turning the channel on later never sends it (probes 1-5). With no live channel, nothing is claimed.
+  - A mock success becomes `provider_off`, both through `delivery.report(..., strict)` and through `public.dispatch_report` as service_role (probe 15).
+  - A WhatsApp success is never stamped. `dispatch_claim(int)` is gone.
+  - In TS:
+    - with no env, or with mock, a missing key, an http APP_URL or `LIVE_CALLS=true`, the channel is null;
+    - dispatch claims with `[]` and makes no fetch;
+    - digest with email off never claims.
+  - **Remaining hole: D4, below.**
+- **D2 fixed.** Round 1 #63 passes. New case: the digest is claimed, try 1 fails, then the person mutes. The retry is not claimed and becomes `skipped/muted`.
+- **D3 fixed.** The web enums test is green locally and in CI.
+
+### Send caps (all confirmed by my own cases)
+
+- **Per recipient:**
+  - 32 pushes in a burst: 30 sent, 2 `rate_limited`;
+  - their if_unread emails: 20 sent, 12 `rate_limited`;
+  - within the rolling hour the next one is capped; an hour later one more goes.
+- **Never in a later burst.** Capped items are never claimed again: 31 pushes total after later runs.
+- **Critical allowance of 5:** 5 sent and the 6th skipped, while that person is at the push cap.
+- **Per actor, push:** 5 recipients × 25 = 125 from one actor gives 120 sent and 5 `actor_limited`.
+- **Per actor, email:** 4 × 16 = 64 gives 60 sent and 4 `actor_limited`, while all 64 pushes go.
+- **Per group:** a second item with the same group_key within the hour is `grouped` and never sent later. After the hour the group sends again.
+- **Mentions:**
+  - 21 are refused (22023) also as service_role;
+  - 20 distinct plus nulls and duplicates are accepted;
+  - the builder's file covers the update path and the escalation group trigger.
+- **held_back:**
+  - the next morning's digest lists capped unread items (13, 10 shown);
+  - an item read since then drops out;
+  - the title names the count.
+
+### New tests for round 1 survivors
+
+- **T01** (secret compared on the first byte only): now killed by `_shared` (3 failures against the baseline of 2).
+- **T04** (push host suffix without the dot): now killed by `_shared` (3 against 2).
+
+The baseline of 2 is `kinds.test.ts` reading `spec/` relative to the copy: a harness artefact, not a defect.
+
+### Mutants (caps and provider_off), 8 of 8 killed
+
+| # | Change | Killed by (failures) |
+|---|---|---|
+| R01 | `recipient_cap` push 30 → 31 | 04 (4), r2 probes (8) |
+| R02 | `critical_allowance` 5 → 6 | 04 (3), r2 (5) |
+| R03 | actor cap `>=` → `>` | 04 (3), r2 (6) |
+| R04 | claim's provider_off branch disabled (`if false`) | 04 (5), r2 (9) |
+| R05 | strict push check `= 'web_push'` → `is not null` | 04 (1), r2 (5) |
+| R06 | held_back window `1 day` → `1 hour` | 04 (1), r2 (7) |
+| R07 | TS: `LIVE_CALLS !== "1"` check removed | _shared (+2), qa (1) |
+| R08 | TS: dispatch email report provider → undefined | dispatch (3), qa (2) |
+
+### Defects
+
+**D4: a strict report on the email channel counts a success with no provider, or a malformed one, as sent.**
+- Where: `delivery.report`, lines 685-687 of `20261223130000_14_cron.sql`.
+- Cause:
+  - `v_provider` is set to null unless it matches `^[a-z_]{1,20}$`;
+  - the email branch is `v_provider in ('gmail', 'resend')`;
+  - with a null provider that is null, so `not (false or null)` is null and the provider_off branch is skipped. The push branch uses `is not distinct from` and is safe.
+- Evidence (kdb, r2 probes):
+  ```
+  not ok 12 - strict: an email success with no provider is provider_off, never stamped
+  #         have: sent/-=1
+  #         want: provider_off/provider_off=1
+  not ok 9 - ... a provider name in the wrong case ('Resend'), is not a live provider
+  #         have: provider_off/provider_off=1 | sent/-=1
+  ```
+  Probes 10 and 11 fail from the same row (cumulative counts).
+- Impact:
+  - The shipped handlers always send `gmail` or `resend` when email is live, so this is a hole in the SQL backstop rather than a live path.
+  - However, `public.dispatch_report` (service_role) and the digest report stamp `email_sent_at` with no provider.
+  - D1's guarantee, "no success without a live provider is stamped", does not hold in SQL.
+- Fix: one line, for example `coalesce(v_provider in ('gmail', 'resend'), false)`, plus a test with no provider.
+
+**D5: items capped on the day before a non-working day never appear in any digest.**
+- `held_back` covers only the last **1 day** before the digest. Digests go out on the person's working days.
+- Evidence:
+  - for a Mon-Fri person, a push capped on Friday 15 Jan 15:00 is missing from Monday 18 Jan 09:00's digest;
+  - it is not sent later either, by design;
+  - the same applies after holidays and leave.
+  ```
+  not ok 40 - Monday 09:00, the next digest of a Mon-Fri person: Friday's capped push is held back
+  #         have: none
+  #         want: 1/1
+  ```
+- This breaks "capped items appear in the next digest". Each Friday-afternoon burst is lost for anyone who does not work Saturday.
+- Fix options:
+  - a window from the person's previous digest, or from their last working day's 09:00;
+  - or `held_back` as "unread capped items not yet listed in a digest".
+
+### Notes
+
+- **L-1** (PUBLIC execute on pg_net) is still open. The builder says a migration cannot revoke it. That is a coordinator or security decision, outside this QA scope.
+- **Cleanup:**
+  - scratch container `t12qa-scratch` removed, password file deleted;
+  - `kdb-t12qa` brought down;
+  - nothing committed or pushed.
+
+FAIL

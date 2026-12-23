@@ -25052,6 +25052,20 @@
      "pii": false
     },
     {
+     "name": "rule_owner_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The owner the rule names; escalation targets follow it even after a hand-over",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "severity",
      "type": "enum:severity",
      "sql": "severity",
@@ -25186,9 +25200,9 @@
      "fk": "people",
      "default": null,
      "by": [
-      "emp"
+      "sys"
      ],
-     "desc": "I'm on it",
+     "desc": "I'm on it (set by the database from the caller)",
      "imp": false,
      "pii": false
     },
@@ -25202,7 +25216,7 @@
      "by": [
       "sys"
      ],
-     "desc": "When",
+     "desc": "First I'm on it of the episode (the 24 hours run from it)",
      "imp": false,
      "pii": false
     },
@@ -25231,6 +25245,22 @@
       "emp"
      ],
      "desc": "Snooze (high and critical: max 24 hours)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "snooze_seconds",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise)",
      "imp": false,
      "pii": false
     },

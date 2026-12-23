@@ -1484,6 +1484,7 @@ record_id: uuid @sys -- Record id
 brand_id: uuid fk:brands @sys -- For visibility
 department_id: uuid fk:departments @sys -- For visibility
 owner_id: uuid req fk:people @sys -- First responsible person
+rule_owner_id: uuid fk:people @sys -- The owner the rule names; escalation targets follow it even after a hand-over
 severity: enum:severity req @sys -- Current severity
 title: text req @sys -- e.g. Urban Threads
 detail: text req @sys -- e.g. Over daily cap: 1.09L spent of 1L
@@ -1492,10 +1493,11 @@ link_query: text @sys -- Opens the record panel
 state: enum:alert_state req def:'open' @sys/emp -- Lifecycle
 first_seen_at: timestamptz req def:now() @sys -- Raised
 last_seen_at: timestamptz req def:now() @sys -- Still true at
-acknowledged_by: uuid fk:people @emp -- I'm on it
-acknowledged_at: timestamptz @sys -- When
+acknowledged_by: uuid fk:people @sys -- I'm on it (set by the database from the caller)
+acknowledged_at: timestamptz @sys -- First I'm on it of the episode (the 24 hours run from it)
 ack_note: text @emp -- What they are doing
 snoozed_until: timestamptz @emp -- Snooze (high and critical: max 24 hours)
+snooze_seconds: int req def:0 @sys -- Snooze time granted in this episode, against its cap (24 hours high and critical, 7 days otherwise)
 escalation_level: int def:0 @sys -- 0 owner, 1 manager, 2 head, 3 Business Head and Founder
 escalated_at: timestamptz @sys -- Last escalation
 resolved_at: timestamptz @sys -- Cleared
@@ -1854,6 +1856,7 @@ NOTIFS = [
     ("remark_overdue",      "high",    1, "now",       0, 0, "A remark is past its reply-by time"),
     ("alert_raised",        "by_severity",1,"by_severity",1, 0, "A rule raised an alert you own"),
     ("alert_escalated",     "high",    1, "now",       1, 0, "An alert was escalated to you"),
+    ("alert_auto_resolved", "normal",  1, "if_unread", 0, 1, "A high or critical alert you own cleared itself"),
     ("task_assigned",       "normal",  1, "if_unread", 0, 1, "A task was assigned to you"),
     ("task_due_soon",       "normal",  1, "none",      0, 1, "A task is due in 24 hours"),
     ("task_submitted",      "normal",  1, "if_unread", 0, 1, "Work is waiting for your review"),

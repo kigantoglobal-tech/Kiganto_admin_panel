@@ -351,14 +351,14 @@ isOneToOne: false
                   ]
                 },"alerts": {
                   Row: {
-                    "ack_note": string | null,"acknowledged_at": string | null,"acknowledged_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"dedupe_key": string,"department_id": string | null,"detail": string,"escalated_at": string | null,"escalation_level": number | null,"first_seen_at": string,"id": string,"last_seen_at": string,"link_path": string,"link_query": string | null,"owner_id": string,"record_id": string | null,"record_type": string,"resolution_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"rule_code": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until": string | null,"state": Database["public"]['Enums']["alert_state"],"task_id": string | null,"title": string,"updated_at": string,"updated_by": string | null
+                    "ack_note": string | null,"acknowledged_at": string | null,"acknowledged_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"dedupe_key": string,"department_id": string | null,"detail": string,"escalated_at": string | null,"escalation_level": number | null,"first_seen_at": string,"id": string,"last_seen_at": string,"link_path": string,"link_query": string | null,"owner_id": string,"record_id": string | null,"record_type": string,"resolution_note": string | null,"resolved_at": string | null,"resolved_by": string | null,"rule_code": string,"rule_owner_id": string | null,"severity": Database["public"]['Enums']["severity"],"snooze_seconds": number,"snoozed_until": string | null,"state": Database["public"]['Enums']["alert_state"],"task_id": string | null,"title": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key": string,"department_id"?: string | null,"detail": string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path": string,"link_query"?: string | null,"owner_id": string,"record_id"?: string | null,"record_type": string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key": string,"department_id"?: string | null,"detail": string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path": string,"link_query"?: string | null,"owner_id": string,"record_id"?: string | null,"record_type": string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code": string,"rule_owner_id"?: string | null,"severity": Database["public"]['Enums']["severity"],"snooze_seconds"?: number,"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key"?: string,"department_id"?: string | null,"detail"?: string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path"?: string,"link_query"?: string | null,"owner_id"?: string,"record_id"?: string | null,"record_type"?: string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code"?: string,"severity"?: Database["public"]['Enums']["severity"],"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "ack_note"?: string | null,"acknowledged_at"?: string | null,"acknowledged_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"dedupe_key"?: string,"department_id"?: string | null,"detail"?: string,"escalated_at"?: string | null,"escalation_level"?: number | null,"first_seen_at"?: string,"id"?: string,"last_seen_at"?: string,"link_path"?: string,"link_query"?: string | null,"owner_id"?: string,"record_id"?: string | null,"record_type"?: string,"resolution_note"?: string | null,"resolved_at"?: string | null,"resolved_by"?: string | null,"rule_code"?: string,"rule_owner_id"?: string | null,"severity"?: Database["public"]['Enums']["severity"],"snooze_seconds"?: number,"snoozed_until"?: string | null,"state"?: Database["public"]['Enums']["alert_state"],"task_id"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -403,6 +403,12 @@ isOneToOne: false
 isOneToOne: false
       referencedRelation: "alert_rules"
       referencedColumns: ["code"]
+    },{
+      foreignKeyName: "alerts_rule_owner_id_fkey"
+      columns: ["rule_owner_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
     },{
       foreignKeyName: "alerts_task_id_fkey"
       columns: ["task_id"]
@@ -4895,6 +4901,57 @@ isOneToOne: false
                 }
           }
           Functions: {
+            "alert_act":
+{ Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_until"?: string }; Returns: {
+              "ack_note": string | null,
+"acknowledged_at": string | null,
+"acknowledged_by": string | null,
+"brand_id": string | null,
+"created_at": string,
+"created_by": string | null,
+"dedupe_key": string,
+"department_id": string | null,
+"detail": string,
+"escalated_at": string | null,
+"escalation_level": number | null,
+"first_seen_at": string,
+"id": string,
+"last_seen_at": string,
+"link_path": string,
+"link_query": string | null,
+"owner_id": string,
+"record_id": string | null,
+"record_type": string,
+"resolution_note": string | null,
+"resolved_at": string | null,
+"resolved_by": string | null,
+"rule_code": string,
+"rule_owner_id": string | null,
+"severity": Database["public"]['Enums']["severity"],
+"snooze_seconds": number,
+"snoozed_until": string | null,
+"state": Database["public"]['Enums']["alert_state"],
+"task_id": string | null,
+"title": string,
+"updated_at": string,
+"updated_by": string | null
+            }[]
+                          SetofOptions: {
+        from: "*"
+        to: "alerts"
+        isOneToOne: false
+        isSetofReturn: true
+      } },
+"alert_badges_for":
+{ Args: { "p_keys": Json }; Returns: {
+              "newest_alert_id": string,"open_count": number,"record_id": string,"record_type": string,"top_severity": Database["public"]['Enums']["severity"]
+            }[]
+                           },
+"alert_rules_overview":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_edit": boolean,"code": string,"editable_columns": (string)[],"enabled": boolean,"escalation": Json,"escalation_in_force": Json,"manual_resolve": boolean,"name": string,"param_defaults": Json,"params": Json,"run_bucket": string,"runs": boolean,"schedule": string,"severity": Database["public"]['Enums']["severity"]
+            }[]
+                           },
             "approve_contract":
 { Args: { "p_contract_id": string }; Returns: undefined
                            },
@@ -5053,6 +5110,9 @@ isOneToOne: false
                            },
 "can_see_alert_for":
 { Args: { "p_owner_id": string,"p_rule_code": string }; Returns: boolean
+                           },
+"can_see_alert_reached":
+{ Args: { "p_department_id": string,"p_level": number,"p_owner_id": string,"p_rule_code": string }; Returns: boolean
                            },
 "can_see_audit_row":
 { Args: { "p_table_name": string }; Returns: boolean

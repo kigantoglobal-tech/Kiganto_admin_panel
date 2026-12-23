@@ -7,6 +7,7 @@ select results_eq(
   $$ values
          ('access_decided', 'normal'::text, true),
          ('access_requested', 'normal'::text, true),
+         ('alert_auto_resolved', 'normal'::text, true),
          ('alert_escalated', 'high'::text, false),
          ('alert_raised', null::text, false),
          ('call_claim_needed', 'high'::text, false),
@@ -33,12 +34,13 @@ select results_eq(
          ('task_returned', 'high'::text, false),
          ('task_submitted', 'normal'::text, true),
          ('welcome', 'normal'::text, false) $$,
-  'threads.notification_kinds(): the 28 kinds of the spec, with priority (null = by severity) and can_mute');
+  'threads.notification_kinds(): the 29 kinds of the spec, with priority (null = by severity) and can_mute');
 select results_eq(
   $$ select k.kind, k.push, k.email, k.whatsapp from delivery.kind_channels() k order by k.kind collate "C" $$,
   $$ values
          ('access_decided', true, 'if_unread'::text, false),
          ('access_requested', true, 'if_unread'::text, false),
+         ('alert_auto_resolved', true, 'if_unread'::text, false),
          ('alert_escalated', true, 'now'::text, true),
          ('alert_raised', true, 'by_severity'::text, true),
          ('call_claim_needed', true, 'now'::text, false),
@@ -65,7 +67,7 @@ select results_eq(
          ('task_returned', true, 'if_unread'::text, false),
          ('task_submitted', true, 'if_unread'::text, false),
          ('welcome', false, 'now'::text, false) $$,
-  'delivery.kind_channels(): push, email and WhatsApp defaults of the 28 kinds');
+  'delivery.kind_channels(): push, email and WhatsApp defaults of the 29 kinds');
 select is_empty(
   $$ select kind from threads.notification_kinds() except select kind from delivery.kind_channels() $$,
   'every kind notify() accepts has delivery defaults');

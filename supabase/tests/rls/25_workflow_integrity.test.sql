@@ -234,13 +234,15 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
 -- R2-L1: a task's reviewer is someone docs/04 §3 lets approve the assignee's tasks: the Business Head, a
 -- DMH, OH or Team Lead above the assignee, the Team Lead who leads the task's department, or the brand's
 -- AM. Never the assignee; nobody names an arbitrary person.
+-- P1-T14 round 2c (coordinator, D13): the Founder is never a task's reviewer; 06_triggers_work refuses it
+-- with 22023 before this RLS check (42501) is reached, so the Founder's column reads 22023 below.
 -- =====================================================================================================
 -- The Employee files a task for themself in social media (no brand), naming each user as reviewer in turn.
 select is(pg_temp.naming('a0000000-0000-4000-8000-000000000010',
     $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at, status)
         select 'W25-S2', 'x', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), %L, now() + interval '1 day', 'assigned'
         from public.departments d where d.code = 'social_media' $q$),
-  pg_temp.want('42501 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
+  pg_temp.want('22023 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
   'R2-L1 (E17a, REST b16): an own task names as reviewer only the BH, the DMH or the TL (above the Employee); not the Sales executive or anyone else');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
     $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, due_at)
@@ -260,12 +262,12 @@ select is(pg_temp.naming('a0000000-0000-4000-8000-000000000008',
         select 'W25-A1', 'x', 'b0000000-0000-4000-8000-000000000001', d.id, d.unit_id, public.current_person_id(),
                'a0000000-0000-4000-8000-000000000010', %L, now() + interval '1 day'
         from public.departments d where d.code = 'social_media' $q$),
-  pg_temp.want('42501 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
+  pg_temp.want('22023 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
   'R2-L1: the AM''s b1 task for the Employee names the BH, the DMH, the AM (b1) or the TL; nobody else');
 -- The TL changes T2's reviewer to each user (the TL writes T2 as its department''s Team Lead).
 select is(pg_temp.naming('a0000000-0000-4000-8000-000000000009',
     $q$ update public.tasks set reviewer_id = %L where id = '25e10000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('42501 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
+  pg_temp.want('22023 1 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
   'R2-L1: a writer changing T2''s reviewer names only someone who may approve the Employee''s tasks; never the Employee');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000002',
     $q$ update public.tasks set reviewer_id = 'a0000000-0000-4000-8000-000000000013' where id = '25e10000-0000-4000-8000-000000000002' $q$),

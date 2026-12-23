@@ -188,11 +188,14 @@ select is(pg_temp.matrix($q$ update public.tasks set status = 'cancelled', cance
   pg_temp.want('0 1 1 0 0 0 0 0 1 42501 0 0 0 0'),
   'R2-M1 (E03): T1 cancelled by those who may approve it (BH, DMH, TL); never by its assignee');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
-    $q$ insert into public.tasks (id, key, title, department_id, assigned_by, assignee_id, due_at)
-        select '25e10000-0000-4000-8000-000000000001', 'W25-X', 'x', d.id, public.current_person_id(), public.current_person_id(), now()
-        from public.departments d where d.code = 'social_media'
-        on conflict (id) do update set status = 'cancelled', cancelled_reason = 'not needed' $q$),
-  '1', 'R2-M1: nor through an upsert (P1-T14 round 2b, security N-1: the sent id is replaced, so the upsert files a new self-task and never reaches T1; was 42501)');
+    $q$ with up as (
+          insert into public.tasks (id, key, title, department_id, assigned_by, assignee_id, due_at)
+          select '25e10000-0000-4000-8000-000000000001', 'W25-X', 'x', d.id, public.current_person_id(), public.current_person_id(), now()
+          from public.departments d where d.code = 'social_media'
+          on conflict (id) do update set status = 'cancelled', cancelled_reason = 'not needed'
+          returning id, status)
+        select 1 from up where id <> '25e10000-0000-4000-8000-000000000001' and status <> 'cancelled' $q$),
+  '1', 'R2-M1: nor through an upsert (P1-T14 round 2b, security N-1: the sent id is replaced, so the upsert files a new self-task under another id and never reaches T1; was 42501. Re-check 2: the row written is checked, so an upsert that cancelled T1 gives 0)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010',
     $q$ insert into public.tasks (key, title, department_id, unit_id, assigned_by, assignee_id, due_at, status, cancelled_reason)
         select 'W25-S1', 'x', d.id, d.unit_id, public.current_person_id(), public.current_person_id(), now() + interval '1 day', 'cancelled', 'x'

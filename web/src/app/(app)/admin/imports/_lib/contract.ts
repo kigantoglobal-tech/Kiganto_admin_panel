@@ -82,9 +82,13 @@ export const ERROR_CODES = [
   "import_not_ready",
   // Round 2: the file sent to apply is not the one that was checked (sha256).
   "file_changed",
+  // Round 2: another import of this person is running; nothing was written.
+  "import_busy",
   "file_too_large",
   "rate_limited",
   "outcome_unknown",
+  // Round 2: the apply was rolled back; the import is still ready.
+  "apply_not_finished",
   "try_again",
   "internal",
   // Added by the web app: the function could not be reached, or did not

@@ -151,6 +151,90 @@ describe("POST /admin/imports/validate", () => {
     expect(response.status).toBe(413);
   });
 
+  it("stops a streamed body without Content-Length past 4 MiB (security L-2)", async () => {
+    const chunk = new Uint8Array(1024 * 1024).fill(0x61);
+    let sent = 0;
+    let cancelled = false;
+    const stream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        // Endless: only the cap can stop it.
+        sent += 1;
+        controller.enqueue(chunk);
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const request = new NextRequest(`${ORIGIN}/admin/imports/validate`, {
+      method: "POST",
+      headers: {
+        host: "127.0.0.1:3000",
+        origin: ORIGIN,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: stream,
+      duplex: "half",
+    } as ConstructorParameters<typeof NextRequest>[1]);
+    expect(request.headers.get("content-length")).toBeNull();
+    const response = await handleValidate(request);
+    expect(response.status).toBe(413);
+    expect(await response.json()).toEqual({
+      ok: false,
+      error: "file_too_large",
+    });
+    expect(sent).toBeLessThanOrEqual(7);
+    expect(cancelled).toBe(true);
+    expect(validateImport).not.toHaveBeenCalled();
+  });
+
+  it("reads a streamed body without Content-Length under the cap", async () => {
+    validateImport.mockResolvedValue({ ok: false, error: "rate_limited" });
+    const bytes = new TextEncoder().encode(
+      JSON.stringify({ sheet: "people", file_name: "p.csv", csv: "a\r\n" }),
+    );
+    const stream = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, 10));
+        controller.enqueue(bytes.slice(10));
+        controller.close();
+      },
+    });
+    const request = new NextRequest(`${ORIGIN}/admin/imports/validate`, {
+      method: "POST",
+      headers: {
+        host: "127.0.0.1:3000",
+        origin: ORIGIN,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: stream,
+      duplex: "half",
+    } as ConstructorParameters<typeof NextRequest>[1]);
+    await handleValidate(request);
+    expect(validateImport).toHaveBeenCalledWith({
+      sheet: "people",
+      file_name: "p.csv",
+      csv: "a\r\n",
+    });
+  });
+
+  it("refuses a body that is not UTF-8", async () => {
+    const request = new NextRequest(`${ORIGIN}/admin/imports/validate`, {
+      method: "POST",
+      headers: {
+        host: "127.0.0.1:3000",
+        origin: ORIGIN,
+        "sec-fetch-site": "same-origin",
+        "content-type": "application/json",
+      },
+      body: new Uint8Array([0x7b, 0xff, 0xfe, 0x7d]),
+    });
+    const response = await handleValidate(request);
+    expect(response.status).toBe(400);
+    expect(validateImport).not.toHaveBeenCalled();
+  });
+
   it.each([
     [{ ok: false, error: "sheet_not_allowed" }, 403],
     [{ ok: false, error: "rate_limited", retryAfterSeconds: 598 }, 429],

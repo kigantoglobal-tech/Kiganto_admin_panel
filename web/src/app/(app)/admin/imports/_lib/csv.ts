@@ -15,10 +15,11 @@ const FORMULA_START = /^[=+\-@\t\r]/;
 
 /** One cell, safe to open in a spreadsheet. */
 export function csvCell(value: string | number | null | undefined): string {
-  if (value === null || value === undefined) return "";
-  let text = String(value);
-  if (FORMULA_START.test(text)) text = `'${text}`;
-  return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
+  const raw = value === null || value === undefined ? "" : String(value);
+  const text = FORMULA_START.test(raw) ? `'${raw}` : raw;
+  // Every cell is quoted, so a spreadsheet that splits on ";" (or another
+  // list separator) cannot cut a cell and start a formula inside it.
+  return `"${text.replaceAll('"', '""')}"`;
 }
 
 export function csvLine(cells: readonly (string | number | null)[]): string {

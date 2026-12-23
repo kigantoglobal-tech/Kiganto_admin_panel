@@ -77,6 +77,9 @@ describe("calling the import function", () => {
       apikey: "sb_publishable_test",
       "Content-Type": "application/json",
     });
+    // Security I-1: a redirect is never followed with the token.
+    expect(init.redirect).toBe("error");
+    expect(init.cache).toBe("no-store");
     expect(JSON.parse(init.body as string)).toEqual({
       sheet: "people",
       file_name: "people.csv",
@@ -178,6 +181,37 @@ describe("importFunctionUrl", () => {
         bad,
       ).toThrow(/local test runs only/);
     }
+  });
+
+  it("ignores the override on Vercel production (security L-1)", () => {
+    expect(
+      importFunctionUrl({
+        VERCEL_ENV: "production",
+        KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
+      }),
+    ).toBe("http://127.0.0.1:54321/functions/v1/import");
+    // Not even a bad value is looked at there.
+    expect(
+      importFunctionUrl({
+        VERCEL_ENV: "production",
+        KIGANTO_IMPORT_FUNCTION_URL: "https://evil.example/import",
+      }),
+    ).toBe("http://127.0.0.1:54321/functions/v1/import");
+    // Preview and local keep the local-only override.
+    expect(
+      importFunctionUrl({
+        VERCEL_ENV: "preview",
+        KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
+      }),
+    ).toBe("http://127.0.0.1:54398/import");
+  });
+
+  it("the server fetch refuses redirects in the source too (I-1)", () => {
+    const text = readFileSync(
+      join(dirname(fileURLToPath(import.meta.url)), "import-api.ts"),
+      "utf8",
+    );
+    expect(text).toMatch(/redirect: "error"/);
   });
 });
 

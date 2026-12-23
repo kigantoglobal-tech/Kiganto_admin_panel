@@ -193,7 +193,7 @@ describe("checking a file", () => {
     })[0];
     expect(download).toHaveAttribute("download", "people-problems.csv");
     expect(decodeURIComponent(download.getAttribute("href") ?? "")).toContain(
-      "3,joined_on,must be a date as YYYY-MM-DD",
+      '"3","joined_on","must be a date as YYYY-MM-DD"',
     );
     expect(refresh).toHaveBeenCalled();
   });
@@ -355,26 +355,12 @@ describe("applying", () => {
     expect(alert).toHaveTextContent("Nothing was written.");
   });
 
-  it("502 outcome_unknown says the outcome is unknown and shows the recorded note", async () => {
+  it("502 outcome_unknown (import null since round 2) says the outcome is unknown", async () => {
     const ready = importOf({});
     fetchMock
       .mockImplementationOnce(() => answer(200, { ok: true, import: ready }))
       .mockImplementationOnce(() =>
-        answer(502, {
-          ok: false,
-          error: "outcome_unknown",
-          import: {
-            ...ready,
-            status: "validating",
-            errors: [
-              {
-                row: null,
-                column: null,
-                message: "The outcome of the apply is not known.",
-              },
-            ],
-          },
-        }),
+        answer(502, { ok: false, error: "outcome_unknown" }),
       );
     renderWorkspace();
     chooseFile(FIXED_CSV);
@@ -387,11 +373,54 @@ describe("applying", () => {
       "We could not confirm whether the rows were written",
     );
     expect(alert).not.toHaveTextContent("Nothing was written");
-    expect(
-      within(alert).getAllByText("The outcome of the apply is not known.")
-        .length,
-    ).toBeGreaterThan(0);
+    expect(alert).toHaveTextContent("applied or still ready");
   });
+
+  it.each([
+    [409, "import_busy", "Another import of yours is running"],
+    [502, "apply_not_finished", "The apply did not finish"],
+  ] as const)(
+    "%i %s: nothing written, and the same checked file applies again",
+    async (status, error, title) => {
+      const ready = importOf({});
+      const applied = importOf({
+        status: "applied",
+        applied_at: "2026-12-23T06:00:00Z",
+      });
+      fetchMock
+        .mockImplementationOnce(() => answer(200, { ok: true, import: ready }))
+        .mockImplementationOnce(() =>
+          answer(status, { ok: false, error, import: ready }),
+        )
+        .mockImplementationOnce(() =>
+          answer(200, { ok: true, import: applied }),
+        );
+      renderWorkspace([
+        {
+          ...ready,
+          created_by: ME,
+          creator: null,
+          updated_at: ready.created_at,
+        },
+      ]);
+      chooseFile(FIXED_CSV);
+      fireEvent.click(screen.getByRole("button", { name: "Check file" }));
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Apply 2 rows" }),
+      );
+      const alert = await screen.findByRole("alert");
+      expect(alert).toHaveTextContent(title);
+      expect(alert).toHaveTextContent("still ready");
+      // Apply from the history sends the kept text again: no file picker.
+      fireEvent.click(
+        screen.getAllByRole("button", { name: `Apply ${ready.file_name}` })[0],
+      );
+      expect(
+        await screen.findByRole("heading", { name: /2 rows written/ }),
+      ).toBeInTheDocument();
+      expect(body(2)).toEqual({ import_id: ready.id, csv: FIXED_CSV });
+    },
+  );
 });
 
 describe("history", () => {

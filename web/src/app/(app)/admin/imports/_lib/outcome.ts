@@ -15,7 +15,8 @@ import {
  * - 200 with `{ import }` of the contract's shape: the import (ready, failed
  *   or applied; a failed import carries its row problems).
  * - Every error code of the contract is kept, with `status` (409),
- *   `retry_after_seconds` (429) and `import` (502 outcome_unknown).
+ *   `retry_after_seconds` (429) and `import` (502 apply_not_finished; it
+ *   may be null, and outcome_unknown always has null since round 2).
  * - 401 is "unauthorized" whatever the body says: the gateway answers 401
  *   with its own body before the function runs.
  * - Anything else is "bad_response" (or "internal" for a 5xx): never guessed.

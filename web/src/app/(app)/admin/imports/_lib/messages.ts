@@ -77,6 +77,17 @@ export function errorText(code: ErrorCode, context: ErrorContext): ErrorText {
         title: "This file is not the one you checked",
         detail: `Check it again before applying. ${nothing}`,
       };
+    case "import_busy":
+      return {
+        title: "Another import of yours is running",
+        detail: `Try again in a moment, when it has finished. ${nothing} The import is still ready to apply.`,
+      };
+    case "apply_not_finished":
+      return {
+        title: "The apply did not finish",
+        detail:
+          "It was rolled back, so nothing was written. The import is still ready: apply it again.",
+      };
     case "file_too_large":
       return {
         title: "The file is too large",
@@ -94,7 +105,7 @@ export function errorText(code: ErrorCode, context: ErrorContext): ErrorText {
       return {
         title: "We could not confirm whether the rows were written",
         detail:
-          "The database did not answer in time. Check the records on their page before you upload this file again. The import is kept with a note saying so.",
+          "The answer was lost and the import could not be read back. Reload this page: the history shows whether it is applied or still ready.",
       };
     case "try_again":
       return {

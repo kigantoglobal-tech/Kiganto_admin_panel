@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   csvCell,
+  csvLine,
   csvDataUrl,
   problemsCsv,
   problemsFileName,
@@ -9,25 +10,32 @@ import {
 
 describe("csvCell (P1-T18 security I-3: formula injection)", () => {
   it.each([
-    ["=HYPERLINK(1)", "'=HYPERLINK(1)"],
-    ["+91 98", "'+91 98"],
-    ["-5", "'-5"],
-    ["@SUM(A1)", "'@SUM(A1)"],
-    ["\tlead", "'\tlead"],
+    ["=HYPERLINK(1)", `"'=HYPERLINK(1)"`],
+    ["+91 98", `"'+91 98"`],
+    ["-5", `"'-5"`],
+    ["@SUM(A1)", `"'@SUM(A1)"`],
+    ["\tlead", `"'\tlead"`],
     ["\rlead", `"'\rlead"`],
   ])("prefixes %j with an apostrophe", (value, expected) => {
     expect(csvCell(value)).toBe(expected);
   });
 
-  it("leaves ordinary text alone and quotes commas, quotes and line ends", () => {
-    expect(csvCell("joined_on")).toBe("joined_on");
+  it("quotes every cell (frontend security L-3)", () => {
+    expect(csvCell("joined_on")).toBe('"joined_on"');
     expect(csvCell("must be a date as YYYY-MM-DD")).toBe(
-      "must be a date as YYYY-MM-DD",
+      '"must be a date as YYYY-MM-DD"',
     );
     expect(csvCell('a "b", c')).toBe('"a ""b"", c"');
     expect(csvCell("two\nlines")).toBe('"two\nlines"');
-    expect(csvCell(3)).toBe("3");
-    expect(csvCell(null)).toBe("");
+    expect(csvCell(3)).toBe('"3"');
+    expect(csvCell(null)).toBe('""');
+    expect(csvCell(undefined)).toBe('""');
+  });
+
+  it("keeps a semicolon cell whole, so a ';' spreadsheet cannot split out a formula (L-3)", () => {
+    expect(csvCell("a;=cmd|'/C calc'!A0")).toBe(`"a;=cmd|'/C calc'!A0"`);
+    expect(csvCell("a;=1")).toBe('"a;=1"');
+    expect(csvLine(["a;=1", "b"])).toBe('"a;=1","b"');
   });
 
   it("quotes a formula that also needs quoting, after the apostrophe", () => {
@@ -52,15 +60,17 @@ describe("problemsCsv", () => {
           message: 'list item "=HYPERLINK(1)" must be a whole number',
         },
         { row: 1, column: "=cmd", message: "unknown column" },
+        { row: 2, column: "a;=cmd|'/C calc'!A0", message: "unknown column" },
       ]),
     ).toBe(
       [
-        "row,column,problem",
-        "3,joined_on,must be a date as YYYY-MM-DD",
-        "4,whole row,already exists",
-        "whole file,,12 more problems are not listed",
-        '5,working_days,"list item ""=HYPERLINK(1)"" must be a whole number"',
-        "1,'=cmd,unknown column",
+        '"row","column","problem"',
+        '"3","joined_on","must be a date as YYYY-MM-DD"',
+        '"4","whole row","already exists"',
+        '"whole file","","12 more problems are not listed"',
+        '"5","working_days","list item ""=HYPERLINK(1)"" must be a whole number"',
+        `"1","'=cmd","unknown column"`,
+        `"2","a;=cmd|'/C calc'!A0","unknown column"`,
         "",
       ].join("\r\n"),
     );
@@ -70,7 +80,7 @@ describe("problemsCsv", () => {
 describe("templates and file names", () => {
   it("is the header row only, as templates/import has it", () => {
     expect(templateCsv(["work_email", "full_name"])).toBe(
-      "work_email,full_name\r\n",
+      '"work_email","full_name"\r\n',
     );
   });
 

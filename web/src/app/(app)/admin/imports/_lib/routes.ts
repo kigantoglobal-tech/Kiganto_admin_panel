@@ -40,6 +40,8 @@ const HTTP_STATUS: Readonly<Record<ErrorCode, number>> = {
   method_not_allowed: 502,
   import_not_ready: 409,
   file_changed: 409,
+  import_busy: 409,
+  apply_not_finished: 502,
   file_too_large: 413,
   rate_limited: 429,
   outcome_unknown: 502,
@@ -90,6 +92,44 @@ async function guard(request: NextRequest): Promise<NextResponse | null> {
 }
 
 /** The JSON body, within the function's 4 MiB, or the error to answer. */
+/**
+ * Reads the body as a stream and stops as soon as more than MAX_BODY_BYTES
+ * have arrived, also when no Content-Length was sent (chunked bodies).
+ */
+async function readCapped(
+  request: NextRequest,
+): Promise<{ text: string } | { error: ErrorCode }> {
+  if (!request.body) return { text: "" };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_BODY_BYTES) {
+        await reader.cancel().catch(() => undefined);
+        return { error: "file_too_large" };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { error: "bad_request" };
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) {
+    bytes.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  try {
+    return { text: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return { error: "bad_request" };
+  }
+}
+
 async function readJson(
   request: NextRequest,
 ): Promise<{ body: unknown } | { error: ErrorCode }> {
@@ -97,15 +137,9 @@ async function readJson(
   if (Number.isFinite(declared) && declared > MAX_BODY_BYTES) {
     return { error: "file_too_large" };
   }
-  let text: string;
-  try {
-    text = await request.text();
-  } catch {
-    return { error: "bad_request" };
-  }
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES) {
-    return { error: "file_too_large" };
-  }
+  const read = await readCapped(request);
+  if ("error" in read) return read;
+  const text = read.text;
   try {
     return { body: JSON.parse(text) as unknown };
   } catch {

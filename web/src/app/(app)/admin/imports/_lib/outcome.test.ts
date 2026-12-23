@@ -108,6 +108,28 @@ describe("outcomeFromAnswer: every error in the contract", () => {
     ).toEqual({ ok: false, error: "rate_limited", retryAfterSeconds: 598 });
   });
 
+  it("502 outcome_unknown with import null (round 2) has no import", () => {
+    expect(
+      outcomeFromAnswer(502, {
+        error: "outcome_unknown",
+        message: "x",
+        import: null,
+      }),
+    ).toEqual({ ok: false, error: "outcome_unknown" });
+  });
+
+  it("409 import_busy and 502 apply_not_finished are kept (round 2)", () => {
+    expect(
+      outcomeFromAnswer(409, { error: "import_busy", message: "x" }),
+    ).toEqual({ ok: false, error: "import_busy" });
+    expect(
+      outcomeFromAnswer(502, { error: "apply_not_finished", import: null }),
+    ).toEqual({ ok: false, error: "apply_not_finished" });
+    expect(
+      outcomeFromAnswer(502, { error: "apply_not_finished", import: IMPORT }),
+    ).toEqual({ ok: false, error: "apply_not_finished", import: IMPORT });
+  });
+
   it("502 outcome_unknown keeps the import as recorded", () => {
     const stalled = {
       ...IMPORT,

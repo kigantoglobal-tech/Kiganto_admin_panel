@@ -90,6 +90,19 @@ function personRow(n: string, name: string, code: string, joined: string) {
 const BAD_CSV = `${HEADER}\r\n${personRow("one", "Neha Demo", "KG-E1801", "2026-12-01")}\r\n${personRow("two", "Ravi Demo", "KG-E1802", "01-12-2026")}\r\n`;
 const FIXED_CSV = BAD_CSV.replace("01-12-2026", "2026-12-01");
 const CANCEL_CSV = `${HEADER}\r\n${personRow("three", "Sara Demo", "KG-E1803", "2026-12-01")}\r\n`;
+/** The same rows with one value changed: not the file that was checked (409 file_changed). */
+const CHANGED_CSV = CANCEL_CSV.replace("Sara Demo", "Sara Demos");
+/** people_private.csv for the two people HR just applied. Fictional contacts only (G-07, G-13). */
+const PRIVATE_CSV = [
+  "person_work_email,personal_email,personal_phone,date_of_birth,emergency_contact,documents_complete",
+  "e2e18.one@kigantoglobal.test,neha.home@kigantoglobal.test,+91 90000 18001,1996-04-02,Parent (+91 90000 18101),true",
+  "e2e18.two@kigantoglobal.test,ravi.home@kigantoglobal.test,+91 90000 18002,1995-09-14,Sibling (+91 90000 18102),false",
+  "",
+].join("\r\n");
+/** people_costs.csv: fictional round amounts in rupees (stored as paise). */
+const COSTS_HEADER = "person_work_email,monthly_cost_inr,effective_from";
+const HR_COSTS_CSV = `${COSTS_HEADER}\r\ne2e18.one@kigantoglobal.test,85000,2026-12-01\r\n`;
+const FINANCE_COSTS_CSV = `${COSTS_HEADER}\r\ne2e18.employee@kigantoglobal.test,90000.50,2026-12-01\r\n`;
 
 function csvFile(name: string, text: string) {
   return { name, mimeType: "text/csv", buffer: Buffer.from(text, "utf8") };
@@ -164,20 +177,54 @@ function unlink(who: Person) {
     { person: who.person, email: who.email },
   );
   if (who.fixture) {
-    localSql(`delete from public.people where id = :'person';`, {
-      person: who.person,
-    });
+    // A fixture that has acted (Finance applying people_costs) is named as
+    // actor in the append-only audit_log, so it stays, unlinked (G-02, G-17).
+    localSql(
+      `delete from public.people_costs where person_id = :'person';
+       delete from public.people where id = :'person'
+         and not exists (select 1 from public.audit_log where actor_id = :'person');`,
+      { person: who.person },
+    );
   }
 }
 
-/** What this file leaves behind in business tables: Kavya's imports and the applied rows. */
+/** What this file leaves behind in business tables: the imports and the applied rows. */
 function removeImportData() {
   localSql(
-    `delete from public.imports where created_by = :'hr';
+    `delete from public.imports where created_by in (:'hr', :'f');
+     delete from public.people_costs where person_id in (
+       select id from public.people where work_email::text like 'e2e18.%');
+     delete from public.people_private where person_id in (
+       select id from public.people where work_email::text like 'e2e18.%');
      delete from public.people where work_email::text like 'e2e18.%'
        and id not in (:'f', :'e');`,
     { hr: HR.person, f: FINANCE.person, e: EMPLOYEE.person },
   );
+}
+
+/** Checks a file of the chosen sheet and applies it; expects every row to pass. */
+async function checkAndApply(
+  page: Page,
+  sheetName: string,
+  fileName: string,
+  text: string,
+  rows: number,
+) {
+  await page.getByLabel("Sheet").selectOption(sheetName);
+  await page.getByLabel("CSV file").setInputFiles(csvFile(fileName, text));
+  await page.getByRole("button", { name: "Check file" }).click();
+  await expect(
+    page.getByRole("heading", {
+      name: `${fileName}: every row passed the check`,
+    }),
+  ).toBeVisible({ timeout: 60_000 });
+  const label = rows === 1 ? "Apply 1 row" : `Apply ${rows} rows`;
+  await page.getByRole("button", { name: label }).click();
+  await expect(
+    page.getByRole("heading", {
+      name: `${fileName}: ${rows === 1 ? "1 row" : `${rows} rows`} written`,
+    }),
+  ).toBeVisible({ timeout: 60_000 });
 }
 
 async function openImportsAs(
@@ -241,26 +288,14 @@ test.describe("imports", () => {
     await page.setViewportSize({ width: 1280, height: 900 });
     await openImportsAs(page, request, HR);
 
-    // HR may load people and people_private (may_upload, mirroring RLS);
-    // round 2 of the backend adds people_costs. Never a finance sheet.
+    // HR may load people, people_private and people_costs (round 2,
+    // may_upload mirroring RLS). Never a finance sheet.
     const sheet = page.getByLabel("Sheet");
-    await expect(sheet.locator('option[value="people"]')).toHaveText(
+    await expect(sheet.locator("option")).toHaveText([
       "People (people.csv)",
-    );
-    await expect(sheet.locator('option[value="people_private"]')).toHaveText(
       "People private (people_private.csv)",
-    );
-    const values = await sheet
-      .locator("option")
-      .evaluateAll((options) =>
-        options.map((option) => (option as HTMLOptionElement).value),
-      );
-    expect(
-      values.filter(
-        (value) =>
-          !["people", "people_private", "people_costs"].includes(value),
-      ),
-    ).toEqual([]);
+      "People costs (people_costs.csv)",
+    ]);
     await sheet.selectOption("people");
     const template = page.getByRole("link", {
       name: "Download the people.csv template",
@@ -351,7 +386,43 @@ test.describe("imports", () => {
     ).toBeVisible();
     await screenshot(page, "3-hr-history");
 
-    // 4. Cancel a ready import: nothing written, status cancelled.
+    // 4. HR loads people_private.csv for the two new people (round 2: the
+    // pii columns are importable) and people_costs.csv (round 2: HR too).
+    await checkAndApply(
+      page,
+      "people_private",
+      "people_private.csv",
+      PRIVATE_CSV,
+      2,
+    );
+    expect(
+      localSql(
+        `select string_agg(p.work_email::text || ' ' || pp.personal_email::text || ' ' || pp.date_of_birth::text || ' ' || pp.documents_complete::text, ',' order by p.work_email)
+         from public.people_private pp join public.people p on p.id = pp.person_id
+         where p.work_email::text like 'e2e18.%';`,
+      ),
+    ).toBe(
+      "e2e18.one@kigantoglobal.test neha.home@kigantoglobal.test 1996-04-02 true,e2e18.two@kigantoglobal.test ravi.home@kigantoglobal.test 1995-09-14 false",
+    );
+    await checkAndApply(
+      page,
+      "people_costs",
+      "people_costs_hr.csv",
+      HR_COSTS_CSV,
+      1,
+    );
+    // Rupees in the file, paise in the table (G-08).
+    expect(
+      localSql(
+        `select string_agg(p.work_email::text || ' ' || c.monthly_cost::text || ' ' || c.effective_from::text || ' ' || c.created_by::text, ',')
+         from public.people_costs c join public.people p on p.id = c.person_id
+         where p.work_email::text like 'e2e18.%';`,
+      ),
+    ).toBe(`e2e18.one@kigantoglobal.test 8500000 2026-12-01 ${HR.person}`);
+    await page.getByLabel("Sheet").selectOption("people");
+
+    // 5. A ready import applied after a reload with a different file:
+    // 409 file_changed, nothing written. Then cancel it.
     await page
       .getByLabel("CSV file")
       .setInputFiles(csvFile("people_cancel.csv", CANCEL_CSV));
@@ -361,6 +432,25 @@ test.describe("imports", () => {
         name: "people_cancel.csv: every row passed the check",
       }),
     ).toBeVisible({ timeout: 60_000 });
+    // After a reload the page no longer holds the checked text, so Apply
+    // asks for the file again; the person picks a changed copy.
+    await page.goto("/admin/imports");
+    const [chooser] = await Promise.all([
+      page.waitForEvent("filechooser"),
+      historyRow(page, "people_cancel.csv")
+        .getByRole("button", { name: "Apply people_cancel.csv" })
+        .click(),
+    ]);
+    await chooser.setFiles(csvFile("people_cancel.csv", CHANGED_CSV));
+    const changed = page.getByRole("alert").filter({
+      hasText: "This file is not the one you checked",
+    });
+    await expect(changed).toBeVisible({ timeout: 60_000 });
+    await expect(changed).toContainText("Check it again before applying.");
+    await expect(changed).toContainText("Nothing was written.");
+    expect(e2ePeople()).toBe("2");
+    await screenshot(page, "6-hr-file-changed");
+
     const ready = historyRow(page, "people_cancel.csv");
     await expect(ready).toContainText("Ready");
     await ready
@@ -387,7 +477,7 @@ test.describe("imports", () => {
     ).toBe("cancelled");
     expect(e2ePeople()).toBe("2");
 
-    // 5. Accessibility of the page in this state (docs/09 §7), at desktop
+    // 6. Accessibility of the page in this state (docs/09 §7), at desktop
     // and 375 px, by day and by night.
     for (const viewport of [
       { width: 1280, height: 900 },
@@ -413,35 +503,49 @@ test.describe("imports", () => {
     }
   });
 
-  test("Finance can pick finance sheets, never people", async ({
+  test("Finance can pick finance sheets, never people, and loads people_costs", async ({
     page,
     request,
   }) => {
     test.setTimeout(90_000);
     await openImportsAs(page, request, FINANCE);
-    // invoices and payments; round 2 of the backend adds people_costs.
+    // people_costs (round 2), invoices and payments, in load order; never people.
     const sheet = page.getByLabel("Sheet");
-    await expect(sheet.locator('option[value="invoices"]')).toHaveText(
+    await expect(sheet.locator("option")).toHaveText([
+      "People costs (people_costs.csv)",
       "Invoices (invoices.csv)",
-    );
-    await expect(sheet.locator('option[value="payments"]')).toHaveText(
       "Payments (payments.csv)",
-    );
-    const allowed = ["invoices", "payments", "people_costs"];
-    const values = await sheet
-      .locator("option")
-      .evaluateAll((options) =>
-        options.map((option) => (option as HTMLOptionElement).value),
-      );
-    expect(values.filter((value) => !allowed.includes(value))).toEqual([]);
-    await expect(sheet.locator('option[value="people"]')).toHaveCount(0);
-    await expect(sheet.locator('option[value="people_private"]')).toHaveCount(
-      0,
-    );
+    ]);
     await expect(
       page.getByRole("heading", { name: "No imports yet" }),
     ).toBeVisible();
     await screenshot(page, "5-finance");
+
+    // Round 2: Finance loads people_costs.csv too; the page explains the
+    // rupee column with format.ts, and the table holds paise (G-08).
+    addFixture(EMPLOYEE); // the person the cost is for
+    await sheet.selectOption("people_costs");
+    await expect(
+      page.getByText(/monthly_cost_inr is the full monthly cost/),
+    ).toContainText("85000 is ₹85,000");
+    await checkAndApply(
+      page,
+      "people_costs",
+      "people_costs_finance.csv",
+      FINANCE_COSTS_CSV,
+      1,
+    );
+    expect(
+      localSql(
+        `select c.monthly_cost::text || ' ' || c.effective_from::text || ' ' || c.created_by::text
+         from public.people_costs c where c.person_id = :'e';`,
+        { e: EMPLOYEE.person },
+      ),
+    ).toBe(`9000050 2026-12-01 ${FINANCE.person}`);
+    await expect(historyRow(page, "people_costs_finance.csv")).toContainText(
+      "Applied",
+    );
+    await screenshot(page, "7-finance-costs");
   });
 
   test("an employee gets the no-access panel", async ({ page, request }) => {

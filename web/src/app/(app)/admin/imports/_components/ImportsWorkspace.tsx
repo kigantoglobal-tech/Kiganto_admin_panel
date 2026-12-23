@@ -84,6 +84,16 @@ export function sheetLabel(sheet: string): string {
   return `${humanizeEnumValue(sheet)} (${sheet}.csv)`;
 }
 
+/**
+ * Failed applies after which the import is still ready and the checked file
+ * still applies as it is (round 2 contract): the page keeps the file text.
+ */
+const KEEPS_FILE: ReadonlySet<ErrorCode> = new Set<ErrorCode>([
+  "rate_limited",
+  "import_busy",
+  "apply_not_finished",
+]);
+
 function rowsText(count: number | null): string {
   if (count === null) return "rows";
   return `${count.toLocaleString("en-IN")} ${count === 1 ? "row" : "rows"}`;
@@ -213,8 +223,8 @@ export function ImportsWorkspace({
       import_id: importId,
       csv: text.csv,
     });
-    if (!outcome.ok && outcome.error !== "rate_limited") {
-      // A refused or unknown apply: the file must be checked again.
+    if (!outcome.ok && !KEEPS_FILE.has(outcome.error)) {
+      // A refused or unknown apply: the file must be chosen again.
       kept.current.delete(importId);
     }
     finish(text.fileName, "apply", outcome);

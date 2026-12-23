@@ -287,3 +287,198 @@ These come from the passing run and are in `orchestration/reports/P1-T18-fronten
 
 Result: PASS for the frontend half. The real function on the round 1 backend was checked end to end. Round 2 is handled in code and unit tests, and it should get one e2e rerun when it lands.
 
+
+## Round 2
+
+Inputs:
+- `orchestration/reports/P1-T18-frontend-security.md` (PASS: L-1 to L-3, I-1 to I-4);
+- the coordinator's round 2 brief;
+- the backend round 2 contract changes, from the "## Round 2" section of `P1-T18-build.md` on `p1-t18`.
+
+My round 1 work was committed by the coordinator as ef8df0c. No commits were made by me.
+
+### Merge of p1-t18
+
+I ran `git merge --no-commit --no-ff p1-t18`, with MERGE_HEAD 3e00812, which is round 2 d9f2a67 plus the README regeneration plus p1-foundation.
+
+- It merged without conflicts.
+- **The merge is staged and not committed, as the brief asks.**
+- My round 2 web changes are on top of it, unstaged.
+- The only web file the merge brings in is `web/src/types/database.ts` (`imports.file_sha256`).
+
+### Security findings
+
+**L-1:** `importFunctionUrl` ignores `KIGANTO_IMPORT_FUNCTION_URL` when `VERCEL_ENV === "production"`.
+- It does not throw, the same way `testSignInEnabled` ignores the test sign-in setting. The function used is then always the project's own.
+- Preview and local keep the loopback-only override.
+- Unit test: in production the URL is the default even with a valid or a hostile override; on preview the override is still used.
+
+**L-2:** `routes.ts` `readCapped` reads `request.body` with a stream reader.
+- As soon as more than `MAX_BODY_BYTES` have arrived, it cancels the stream and answers 413 `file_too_large`, whether or not a Content-Length was sent.
+- It then decodes with a strict UTF-8 decoder; a body that is not UTF-8 gets 400.
+- The check of the declared Content-Length stays.
+- Unit tests:
+  - an endless stream with no Content-Length gets 413 after at most 5 chunks of 1 MiB, the stream is cancelled, and the function is not called;
+  - a chunked body under the cap is read whole;
+  - a body that is not UTF-8 gets 400.
+
+**L-3:** `csvCell` now quotes every cell, empty cells included, after the formula apostrophe. This applies to both the template and the problems CSV.
+- Tests include `a;=cmd|'/C calc'!A0`, which stays one quoted cell, in `csvCell` and in `problemsCsv`, and `"a;=1","b"` from `csvLine`.
+- The function's parser reads quoted headers: `supabase/functions/import/csv.ts` accepts `"..."` values.
+
+**I-1:** the server fetch to the function now has `redirect: "error"`. A unit test checks the `RequestInit`, and a second test checks the source.
+
+**I-2:** this was **not done**. The `server-only` package is not a dependency: there is nothing in `package.json` and no `node_modules/server-only` or `.pnpm` entry. Following G-18 I did not add it. The folder's source test already fails if a client component imports the server modules, and they pull in `next/headers`.
+
+**I-3:** I left `require-me.test.ts` alone, as asked.
+
+### Backend round 2 contract changes (from its report)
+
+| # | Change | Page |
+|---|---|---|
+| 1 | 409 `file_changed` | It was already handled: "This file is not the one you checked" / "Check it again before applying. Nothing was written." The kept text is dropped, so Apply asks for the file again. |
+| 2 | 409 `import_busy` (new) | New code mapped to 409: "Another import of yours is running" / "Try again in a moment, when it has finished. Nothing was written. The import is still ready to apply." The kept text stays, so Apply from the history sends the same checked file without a file picker. |
+| 3 | 502 `apply_not_finished` (new), with `import` that may be null | New code mapped to 502: "The apply did not finish" / "It was rolled back, so nothing was written. The import is still ready: apply it again." The kept text stays. |
+| 4 | `outcome_unknown` now always comes with `import: null` | A null import is read as no import. The text is now "The answer was lost and the import could not be read back. Reload this page: the history shows whether it is applied or still ready." It never says "nothing was written". |
+| 5 | A lost apply answer can now come back as a normal 200 | No change: a 200 `{ import }` is shown by its status. |
+| 6 | A damaged file at apply gives 409 `file_changed` | Covered by #1. |
+| 7 | 409 `import_not_ready`, now also for an applied import | No change: it names the status ("It is now applied."). |
+| 8 | `validating` no longer means "claimed for an apply" | No change: "Stalled" still marks a check that never reported after 5 minutes. |
+| 9 | `may_upload` gives people_costs to HR and Finance | No code change: the picker follows `may_upload`. The e2e now pins the exact lists: HR has people, people_private and people_costs; Finance has people_costs, invoices and payments. |
+| 10 | Validate refused as `busy` is recorded failed with a whole-file problem | No change: it is shown as a failed check with its problem. |
+| 11 | Direct inserts into `imports` are refused | No change: the page never inserts. Its report says cancel (PATCH status `cancelled`) and listing are unchanged, and the e2e confirms that cancel still works as a plain update as the user. |
+| 12 | `imports.file_sha256` | Not read. It is not in the function's `import` object. |
+
+New and changed unit tests for these:
+- `outcome.test.ts`: `import_busy`, `apply_not_finished` with and without an import, and `outcome_unknown` with `import: null`.
+- `ImportsWorkspace.test.tsx`: for both `import_busy` and `apply_not_finished`, the alert appears, then Apply from the history sends the same kept text and the import is applied. The `outcome_unknown` test now uses a null import.
+- `messages.test.ts`: covers every code, including the new ones.
+
+### e2e against the round 2 function
+
+`f-imports` was extended:
+- **HR:**
+  - the picker has exactly people, people_private and people_costs;
+  - HR then imports `people_private.csv` for the two new people. The DB stores the personal email, date of birth and `documents_complete`;
+  - HR imports `people_costs.csv` for e2e18.one: 85000 rupees is stored as `8500000` paise, with `created_by` = Kavya;
+  - **file_changed:** HR checks `people_cancel.csv` and gets ready, reloads, clicks Apply in the history, and picks a changed copy in the file chooser. The 409 alert reads "This file is not the one you checked … Nothing was written.", and the people count is unchanged. The same import is then cancelled as a plain update (status cancelled).
+- **Finance:**
+  - the picker has exactly people_costs, invoices and payments;
+  - the `monthly_cost_inr` note shows "85000 is ₹85,000";
+  - Finance imports `people_costs.csv` for the employee fixture: 90000.50 rupees is stored as `9000050` paise, with `created_by` = Finance, and the history shows it as Applied.
+- All amounts, contacts and dates are fictional, and the emails are `@kigantoglobal.test`. The cost figures are made-up round numbers for fictional test people. Nothing real was entered.
+
+**Cleanup:**
+- The e2e now also deletes `people_costs` and `people_private` rows of `e2e18.*` people, and the Finance fixture's imports. This is on the local DB as postgres, like the f1 and shell specs.
+- The **Finance fixture is kept, unlinked**, once it has acted. It is named as actor in the append-only `audit_log`, so deleting it would violate the foreign key. Deleting it there is also not wanted (G-17). In CI, `supabase start` gives a fresh DB.
+
+Lock period 11:57:21Z to 12:00:14Z, with a reset from this worktree (the merge plus my changes). Only this spec was run, per the process change.
+
+```
+== reset 11:57:21Z
+reset exit=0
+auth health: 200
+== edge 11:59:00Z
+p1t18fe-edge up: rc=0
+function ready: GET templates without a token -> 401 after 2 tries
+== e2e 11:59:06Z
+$ playwright test e2e/f-imports.spec.ts
+Running 3 tests using 1 worker
+[WebServer] [imports] apply: file_changed
+  ✓  1 [chromium] › e2e\f-imports.spec.ts:283:3 › imports › HR: a people.csv with 1 bad row shows the row and column and writes nothing; the fixed file applies; history and cancel (13.2s)
+  ✓  2 [chromium] › e2e\f-imports.spec.ts:506:3 › imports › Finance can pick finance sheets, never people, and loads people_costs (7.9s)
+  ✓  3 [chromium] › e2e\f-imports.spec.ts:551:3 › imports › an employee gets the no-access panel (3.2s)
+  3 passed (1.1m)
+e2e exit=0
+== cleanup check 12:00:12Z
+people e2e18.* (not the finance fixture): 0
+finance fixture kept (acted, audit actor): 1
+imports by Kavya or the finance fixture: 0
+people_private / people_costs of e2e18.*: 0 / 0
+linked people: 0
+e2e18 identities: 0
+auth users e2e18 or kavya: 0
+p1t18fe-edge removed
+== done 12:00:14Z
+```
+
+The edge function's own log from that run (codes and counts only):
+```
+validate people: failed (2 rows, 1 with problems)
+validate people: ready (2 rows, 0 with problems)
+apply people: applied (2 rows, 0 with problems)
+validate people_private: ready (2 rows, 0 with problems)
+apply people_private: applied (2 rows, 0 with problems)
+validate people_costs: ready (1 rows, 0 with problems)
+apply people_costs: applied (1 rows, 0 with problems)
+validate people: ready (1 rows, 0 with problems)
+validate people_costs: ready (1 rows, 0 with problems)
+apply people_costs: applied (1 rows, 0 with problems)
+```
+
+The function does not log the `file_changed` refusal itself; the web server's code-only line `[imports] apply: file_changed` shows it.
+
+**Screenshots** are in `orchestration/reports/P1-T18-frontend/`:
+- 1 to 5 were taken again;
+- `6-hr-file-changed.png` (the 409 alert, with the import still Ready in the history) is new;
+- `7-finance-costs.png` is new.
+
+### Gates (final code, after the merge)
+
+```
+$ pnpm lint
+$ eslint
+lint exit=0
+$ pnpm typecheck
+Generating route types...
+✓ Types generated successfully
+typecheck exit=0
+$ pnpm format:check
+Checking formatting...
+All matched files use Prettier code style!
+format exit=0
+$ pnpm test
+ Test Files  42 passed (42)
+      Tests  704 passed (704)
+test exit=0
+$ env -u NEXT_PUBLIC_SUPABASE_URL -u NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY -u KIGANTO_TEST_SIGN_IN NEXT_TELEMETRY_DISABLED=1 pnpm build
+build exit=0
+✓ Compiled successfully in 20.9s
+├ ◐ /admin/imports
+├ ƒ /admin/imports/apply
+├ ƒ /admin/imports/validate
+```
+
+Of these, 179 tests in 8 files are under `/admin/imports`; in round 1 there were 165. `.next` was deleted before and after the build.
+
+### git status --short (round 2)
+
+- Staged, from the merge (38 entries): BUILD_PLAN.md, LOG.md, docs/04-06, the P1-T04m, P1-T04p and P1-T18 reports, scripts/perf.sh, spec/*, supabase/functions/import/*, supabase/migrations, supabase/tests, templates/import/README.md and web/src/types/database.ts.
+  - These are p1-t18's changes, not mine. My own write paths were not touched by the merge.
+- Unstaged and untracked, mine:
+
+```
+ M orchestration/reports/P1-T18-frontend-build.md
+ M orchestration/reports/P1-T18-frontend/1-hr-bad-row.png
+ M orchestration/reports/P1-T18-frontend/2-hr-ready.png
+ M orchestration/reports/P1-T18-frontend/3-hr-history.png
+ M orchestration/reports/P1-T18-frontend/4-hr-mobile.png
+ M orchestration/reports/P1-T18-frontend/5-finance.png
+ M web/e2e/f-imports.spec.ts
+ M web/src/app/(app)/admin/imports/_components/ImportsWorkspace.test.tsx
+ M web/src/app/(app)/admin/imports/_components/ImportsWorkspace.tsx
+ M web/src/app/(app)/admin/imports/_lib/contract.ts
+ M web/src/app/(app)/admin/imports/_lib/csv.test.ts
+ M web/src/app/(app)/admin/imports/_lib/csv.ts
+ M web/src/app/(app)/admin/imports/_lib/import-api.test.ts
+ M web/src/app/(app)/admin/imports/_lib/import-api.ts
+ M web/src/app/(app)/admin/imports/_lib/messages.ts
+ M web/src/app/(app)/admin/imports/_lib/outcome.test.ts
+ M web/src/app/(app)/admin/imports/_lib/outcome.ts
+ M web/src/app/(app)/admin/imports/_lib/routes.test.ts
+ M web/src/app/(app)/admin/imports/_lib/routes.ts
+?? orchestration/reports/P1-T18-frontend/6-hr-file-changed.png
+?? orchestration/reports/P1-T18-frontend/7-finance-costs.png
+```
+
+**Round 2 result: PASS.** L-1, L-2, L-3 and I-1 are fixed. I-2 was skipped because `server-only` is not a dependency. The 12 round 2 contract changes are handled. f-imports passed 3 of 3 against the round 2 function, with people_private, people_costs from HR and Finance, file_changed and cancel.

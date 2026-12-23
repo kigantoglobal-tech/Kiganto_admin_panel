@@ -16,7 +16,8 @@ import { outcomeFromAnswer, templatesFromAnswer } from "./outcome";
  * Where it is: `${NEXT_PUBLIC_SUPABASE_URL}/functions/v1/import`. For local
  * e2e runs only, KIGANTO_IMPORT_FUNCTION_URL may point at a function served
  * on this machine (for example an edge runtime of another worktree); any
- * value that is not plain http on 127.0.0.1 or localhost is refused.
+ * value that is not plain http on 127.0.0.1 or localhost is refused, and on
+ * Vercel production (VERCEL_ENV=production) the setting is ignored.
  */
 
 /** Waits for the session check and the templates. */
@@ -27,7 +28,12 @@ const LONG_TIMEOUT_MS = 90_000;
 export function importFunctionUrl(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  const override = env.KIGANTO_IMPORT_FUNCTION_URL?.trim() ?? "";
+  // Never on Vercel production (as KIGANTO_TEST_SIGN_IN): there the override
+  // is ignored and the function is always the project's own.
+  const override =
+    env.VERCEL_ENV === "production"
+      ? ""
+      : (env.KIGANTO_IMPORT_FUNCTION_URL?.trim() ?? "");
   if (override !== "") {
     if (!isLocalHttpUrl(override)) {
       throw new SupabaseConfigError(
@@ -87,6 +93,8 @@ async function call(
       },
       body: body === undefined ? undefined : JSON.stringify(body),
       cache: "no-store",
+      // A redirect is never followed: the token goes to this URL only.
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {

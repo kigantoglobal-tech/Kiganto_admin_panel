@@ -19,9 +19,9 @@ The prototype (`prototype/index.html`) is the reference for layout and wording. 
   | `--acc` | `#2451f5` | `#3d61f5` | Accent: primary buttons, focus ring, current page |
   | `--acc2` | `#1a3fd1` | `#8ea8ff` | Accent text and links |
   | `--accs` | `#eaf0ff` | `#172040` | Accent tint: selected rows, current nav item |
-  | `--ok` / `--red` / `--orn` / `--yel` / `--blu` | `#137a36` / `#d92d3a` / `#a8530a` / `#8a6700` / `#0a6fae` | `#2fb457` / `#f06060` / `#f2994a` / `#f2c94c` / `#4eb4fc` | Status only |
+  | `--ok` / `--red` / `--orn` / `--yel` / `--blu` | `#137a36` / `#d32535` / `#a8530a` / `#8a6700` / `#0a6fae` | `#2fb457` / `#f06060` / `#f2994a` / `#f2c94c` / `#4eb4fc` | Status only |
 
-  Text on the accent is white. Text colours meet WCAG 2.2 AA (4.5:1) on the canvas and on cards in both themes, measured: main text 16.7 / 18.0, secondary 5.5 / 6.3, accent text 7.8 / 8.1, white on accent 5.9 / 5.0, status colours 4.8 or more (day) and 5.8 or more (night). Tertiary grey `--ter` is `#68707f` / `#80889a`. Unit colours: Agency cobalt `#2f5bff`, Studio rose `#e8577a`, AI orange `#f2994a`, Tech green `#27a644`.
+  Text on the accent is white. Text colours meet WCAG 2.2 AA (4.5:1) on every surface they sit on (`--bg`, `--s1`, `--s2`, `--s3` and `--accs`) in both themes. Lowest ratios, day / night: main text 15.9 / 14.6, secondary 5.3 / 5.4, tertiary 4.6 / 4.5, accent text 6.9 / 7.0, white on accent 5.9 / 5.0, status colours 4.5 / 5.0. The focus ring (`--acc`) is 3:1 or more on every surface. `web/src/components/layout/theme-contrast.test.ts` measures every pair from `globals.css` and checks this table. Tertiary grey `--ter` is `#656d7c` / `#81899b`. Unit colours: Agency cobalt `#2f5bff`, Studio rose `#e8577a`, AI orange `#f2994a`, Tech green `#27a644`.
 - **Type:** Inter (or the brand font, Q-22) at 14 px for the body and 13 px in tables. Numbers use tabular figures.
 - **Density:** table rows 36 px, sidebar 240 px (collapsible to 56 px), content max-width 1440 px.
 - **Status colours:**

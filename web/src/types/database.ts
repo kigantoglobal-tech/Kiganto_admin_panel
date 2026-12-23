@@ -5266,6 +5266,11 @@ isOneToOne: false
               "person_id": string,"sessions_ended": number
             }[]
                            },
+"search_records":
+{ Args: { "p_limit"?: number,"p_query": string }; Returns: {
+              "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
+            }[]
+                           },
 "start_thread":
 { Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
                            },

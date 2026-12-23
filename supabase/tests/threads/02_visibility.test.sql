@@ -130,7 +130,7 @@ select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page',
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'content') $q$),
   pg_temp.want('1 1 1 1 1 0 0 1 1 1 0 0 0 0'), 'page content: top, DMH, OH, Head of Sales, AM, social media TL and Employee');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'tasks') $q$),
-  pg_temp.want('1 1 1 1 1 1 1 1 1 1 1 1 1 0'), 'page tasks: everyone but the Portal Admin');
+  pg_temp.want('1 1 1 1 1 1 1 1 1 1 0 0 0 0'), 'page tasks: the roles with Tasks and projects in docs/04 §3 (round 2, QA I-3: not HR, Talent, Finance or the Portal Admin)');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'reviews') $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'page reviews: the Founder and the Business Head');
 select is(pg_temp.matrix($q$ select 1 where public.can_see_thread_record('page', null, 'no_such_page')

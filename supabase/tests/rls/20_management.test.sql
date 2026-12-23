@@ -241,8 +241,8 @@ select is(pg_temp.matrix($q$ insert into public.performance_reviews (person_id, 
 select is(pg_temp.matrix($q$ update public.performance_reviews set score = 4 where id = '20300000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 1 0 1 0 0 0'), 'performance_reviews update (PR1): HR and the reviewer TL');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'acknowledged' where id = '20300000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 1 1 0 0 0 0 42501 0 0 0'),
-  'performance_reviews update (PR2, submitted): the reviewer and the employee acknowledging; HR no longer changes the status after submission (round 2, M-3)');
+  pg_temp.want('0 0 0 0 42501 1 0 0 0 0 42501 0 0 0'),
+  'performance_reviews update (PR2, submitted): only the employee acknowledges; not the reviewer (P1-T04m R2-M2), nor HR (round 2, M-3)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'draft' where id = '20300000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 0 0 0 1 42501 0 0 0 0 42501 0 0 0'),
   'R2: the employee cannot move their review back to draft; nor HR after submission (round 2, M-3: only the reviewer)');

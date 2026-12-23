@@ -54,10 +54,11 @@ insert into t09_public values
   ('can_react_to', 's'), ('can_start_remark', 's'), ('thread_rights', 's'), ('thread_badges_for', 's'),
   ('thread_defaults', 'v'), ('thread_mention_check', 'v'), ('thread_people_check', 'v'), ('start_thread', 'v'),
   ('mark_threads_read', 'v'), ('can_upload_thread_file', 's'), ('can_read_thread_file', 's'),
-  ('can_attach_to_thread', 's'), ('can_use_realtime_topic', 's'), ('is_my_upload', 's');
+  ('can_attach_to_thread', 's'), ('can_use_realtime_topic', 's'), ('is_my_upload', 's'),
+  ('can_see_thread_audit_row', 's');
 select is(
   (select count(*)::int from pg_proc p join t09_public f on f.fn = p.proname where p.pronamespace = 'public'::regnamespace),
-  18, 'the 18 P1-T09 functions exist in public, one signature each');
+  19, 'the 19 P1-T09 functions exist in public, one signature each (round 2: can_see_thread_audit_row, security H-1)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p join t09_public f on f.fn = p.proname
      where p.pronamespace = 'public'::regnamespace

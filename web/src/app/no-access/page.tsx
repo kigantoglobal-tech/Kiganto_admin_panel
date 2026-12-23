@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { io } from "next/cache";
 import Link from "next/link";
 import { Suspense } from "react";
+import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
+import { requestedScope } from "@/components/access/scope";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { buttonVariants } from "@/components/ui/button";
@@ -14,19 +16,29 @@ export const metadata: Metadata = { title: "No access · Kiganto OS" };
 /**
  * /no-access (docs/09 §4). Outside the (app) shell, so a session without a
  * person never sees any role's menu. It explains and offers Sign out.
- * TODO(P1-T17): the request access panel (F17) joins this page.
+ * With ?brand=<slug> or ?project=<code> (a link from a record the person
+ * cannot open), a person who works here also gets "Request access" with a
+ * reason (F17, P1-T17); the database decides who approves and what is shown.
  */
-export default function NoAccessPage() {
+export default function NoAccessPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   return (
     <main className="bg-muted/40 flex flex-1 items-center justify-center px-4 py-12">
       <Suspense fallback={<p className="sr-only">Checking your access</p>}>
-        <NoAccessPanel />
+        <NoAccessPanel searchParams={searchParams} />
       </Suspense>
     </main>
   );
 }
 
-async function NoAccessPanel() {
+async function NoAccessPanel({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   // Request time only, as in app/(app)/layout.tsx: the session check reads the clock.
   await io();
   let me: Me | null;
@@ -55,6 +67,26 @@ async function NoAccessPanel() {
           email, or sign out and use your company Google account.
         </p>
       </NoAccess>
+    );
+  }
+
+  const scope = requestedScope(await searchParams);
+  if (scope) {
+    return (
+      <RequestAccessPanel
+        headingLevel={1}
+        scopeType={scope.scopeType}
+        reference={scope.reference}
+        canRequest={me.role !== "portal_admin"}
+        actions={
+          <>
+            <Link href="/" className={buttonVariants({ variant: "outline" })}>
+              Go to home
+            </Link>
+            <SignOutButton />
+          </>
+        }
+      />
     );
   }
 

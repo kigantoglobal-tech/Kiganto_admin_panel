@@ -6,8 +6,13 @@ export interface NoAccessProps {
   title?: string;
   /** Why, and what the person can do about it. */
   children?: ReactNode;
-  /** Links or buttons: back home, sign out, and later the access request (F17). */
+  /** Links or buttons: back home, sign out. */
   actions?: ReactNode;
+  /**
+   * The "Request access" form with its reason (F17, components/access):
+   * shown full width under the explanation, above the actions.
+   */
+  request?: ReactNode;
   /** 1 on the /no-access page, 2 inside a page. */
   headingLevel?: 1 | 2;
   className?: string;
@@ -22,6 +27,7 @@ export function NoAccess({
   title = "You do not have access to this",
   children = "Your role does not include this page, or the record is not shared with you. Ask your team lead if you need it.",
   actions,
+  request,
   headingLevel = 2,
   className,
 }: NoAccessProps) {
@@ -41,6 +47,7 @@ export function NoAccess({
         {title}
       </Heading>
       <div className="text-muted-foreground text-sm">{children}</div>
+      {request ? <div className="w-full text-left">{request}</div> : null}
       {actions ? (
         <div className="mt-2 flex flex-wrap items-center justify-center gap-2">
           {actions}

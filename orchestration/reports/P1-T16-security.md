@@ -102,3 +102,106 @@ No High findings. M-1 should be fixed in round 2, or accepted by the coordinator
 pins the chosen behaviour.
 
 PASS
+
+## Round 2 re-check (security)
+
+Head **ecae7cb**. Its migrations are the same as 9f200b2's. The probe evidence is in P1-T16-qa.md
+"Round 2 re-check" and comes from my own `kdb-t16rc`, with every run rolled back. CI run 51423994410 on
+ecae7cb is green, including the full pgTAP suite and 81 e2e tests.
+
+### M-1: closed
+
+The leak check now counts everyone with access, whether they have signed in or not. The round 1 exploit
+(P9) is refused with 42501 (R1a), and the AM's decision still works when the Business Head has never
+signed in (R3).
+
+**How the stand-in approach holds up:**
+
+- **Rollback on every path.** The stand-in UPDATE runs in a PL/pgSQL block with an exception clause,
+  which is a subtransaction. The block's last statement always raises P0001.
+  - Any error leaves the block through the subtransaction rollback, before a handler is chosen. A handler
+    that does not match re-throws after the rollback.
+  - The handler takes only P0001 with the exact sentinel text. Any other P0001 is re-raised (R4c).
+  - A sentinel raised from inside leaves the lists null, which gives XX000 (R4d), not a silent pass.
+  - Other errors come out unchanged (R4a).
+  - A client savepoint around the call (R2) and a caller that catches the exception (R1b) changed nothing.
+  - The PL/pgSQL variables (the two lists) survive the rollback by design. Nothing else does.
+- **Stand-ins left behind.** None on any path I tried (R1 to R4: 0 changed logins). The fragile point is
+  that the always-raise is the only thing that undoes the stand-ins. Mutant X1 (drop the raise) committed
+  6 stand-in logins and survived the builder's suite. It is now pinned by the QA file
+  `triggers/qa_p1t16_r2_probes.test.sql`, which kills X1. A committed stand-in would block that person's
+  first sign-in from linking and would let `record_readers` count them. Commit the QA file with this round.
+- **Seen or used by another session.** MVCC keeps the uncommitted stand-ins out of other sessions' view.
+  Session B saw 0 committed logins while A was mid-transaction.
+  - The row locks end when the block's subtransaction aborts. B updated a never-signed-in person without
+    waiting while A's transaction was still open.
+  - A stand-in has no `auth.users` row and is never committed, so no JWT `sub` can match it and no one can
+    sign in with it.
+  - Inside the block, `person_sees` puts each stand-in's claims on and then restores the caller's.
+    Afterwards the claims are restored (R2d) and the system line's author is the caller (R2e).
+- **Triggers, audit and notifications.** The triggers on `people` are `_stamp_actor`, `audit_row_change`,
+  `audit_truncate`, `guard_people` (other columns only), `guard_people_self` and
+  `kiganto_end_sessions_on_exit` (employment and exit columns only).
+  - `audit_row_change` does fire, but its rows roll back with the block: 0 new audit rows (R2c).
+  - No notifications are created (R2c).
+  - `people` is in no publication, so Realtime gets nothing. A NOTIFY in an aborted subtransaction would be
+    dropped anyway.
+- **Definer's rights.** The owner is `postgres` (BYPASSRLS, not superuser), and `people` does not force
+  RLS. So the UPDATE reaches every person whatever the caller can see. The caller cannot choose who
+  is changed (`auth_user_id is null` plus the access rule) or the value (`gen_random_uuid()`).
+  `search_path` is pinned.
+- **Exited readers.** The stand-ins use the same `auth_hooks.person_has_access` as `record_readers`. An
+  exited person without a login gets no stand-in, which is correct because they cannot sign in. A person
+  whose `exit_on` is in the future is counted (R5).
+- **HR-private data.** Only `people.auth_user_id` is touched. `people_private` and `people_costs` are not
+  read or written. An HR reader without a login is evaluated as themself like anyone else.
+
+**Simpler method?** I considered evaluating readers from people rows directly: a `person_sees` keyed on
+the person rather than on `auth.uid()`.
+- Every `can_see_*` helper derives the person from `current_person_id()`, which uses `auth.uid()`.
+- So a person-keyed path would need either a second copy of every visibility rule, or a session setting
+  that `current_person_id()` trusts. Any caller could set such a setting: a new spoofing surface, worse
+  than the stand-in.
+- My view: keep the stand-in, with the two pins it now has (the builder's never-signed-in refusal test
+  and the QA rollback test).
+
+### Findings
+
+**R2-L1 (Low): the stand-in UPDATE costs work and locks rows on every promotion.**
+- Each promotion rewrites the row of every never-signed-in person with access (11 in the seed), fires the
+  audit trigger for each, and leaves dead tuples and WAL behind.
+- While the block runs, it holds those rows' locks. So two promotions at once run one after the other
+  through that step, and a first sign-in or an HR edit of such a person waits that long.
+- A bulk `people` update that takes the rows in another order could deadlock with it. Postgres would then
+  cancel one of the two (40P01).
+- Small at Kiganto's size. Keep an eye on it at go-live. Optional: `order by id ... for update` before the
+  UPDATE.
+
+**R2-L2 (Low): the check depends on how `record_readers` picks people.**
+- The stand-in works because `record_readers` selects people by `auth_user_id is not null`.
+- If `record_readers` later required a matching `auth.users` row, the stand-ins would be skipped, and the
+  check would fail open again without any error.
+- The builder's never-signed-in refusal test would catch that. Add a comment on `record_readers` pointing
+  to `promote_close`.
+
+**R2-I1 (Info):** a decline reason made only of U+00A0 passes the CHECK through a direct API call. The
+web form trims it. A reason made of blanks shows no data, so there is no security effect.
+
+**R2-I2 (Info):** a stand-in could collide with an existing `auth_user_id` (unique index
+`people_auth_user_id_key`). The chance is about 2^-122. A collision would fail the call with 23505 and
+change nothing.
+
+**decline_reason exposure: none found.**
+- It is readable only through `handoffs` row RLS: the requesting and receiving sides read it, and Sales,
+  HR and the Portal Admin read nothing (D9 to D13).
+- No view and no publication includes `handoffs`, and anon has no column SELECT.
+- It is not in any alert body or system line.
+- It is written only with the move from requested to declined, by signed-in callers through
+  `work_handoffs_decline` (invoker; EXECUTE revoked). Who may decline is still decided by the policy and
+  `guard_handoffs`: the requester's own decline is refused by RLS.
+
+**Round 1 L-1 to L-3:** not changed, as agreed. They still hold as Low.
+
+No High or Medium findings.
+
+PASS

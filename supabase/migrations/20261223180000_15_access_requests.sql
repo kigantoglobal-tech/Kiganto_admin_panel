@@ -449,6 +449,12 @@ create or replace function access.end_grants_of_portal_admin() returns trigger
 begin
   update public.access_grants set expires_at = now()
    where person_id = new.id and (expires_at is null or expires_at > now());
+  -- Round 3 re-check N-1: a running or future delegation from or to the new Portal Admin ends too
+  -- (yesterday), so no cover keeps reach or approvals copies across the move.
+  update public.delegations
+     set ends_on = least(ends_on, work.local_date(now()) - 1),
+         starts_on = least(starts_on, work.local_date(now()) - 1)
+   where (from_person_id = new.id or to_person_id = new.id) and ends_on >= work.local_date(now());
   return null;
 end $$;
 create trigger people_60_portal_admin_grants_end after update of role on public.people

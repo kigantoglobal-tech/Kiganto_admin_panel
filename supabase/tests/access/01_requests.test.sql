@@ -3,7 +3,7 @@
 -- self-approval, the grant and its read-time expiry, revoke, withdraw, decline, audit, the alert owner,
 -- and that grants never reach people_private, people_costs or the HR tables.
 begin;
-select plan(90);
+select plan(91);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -353,9 +353,16 @@ select is(pg_temp.val(pg_temp.p(14), $q$ select count(*) from public.tasks t joi
 -- A person who becomes the Portal Admin keeps no live grant.
 insert into public.access_grants (person_id, scope_type, scope_id, reason, expires_at)
 values (pg_temp.p(6), 'brand', 'b0000000-0000-4000-8000-000000000004', 'T17 round 3 fixture', now() + interval '5 days');
+-- ...and no delegation from or to them keeps running (round 3 re-check N-1).
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values
+  (pg_temp.p(5), pg_temp.p(6), work.local_date(now()), work.local_date(now()) + 3, '{approvals}'),
+  (pg_temp.p(6), pg_temp.p(7), work.local_date(now()) + 2, work.local_date(now()) + 5, '{remarks}');
 update public.people set role = 'portal_admin' where id = pg_temp.p(6);
 select is((select count(*)::int from public.access_grants where person_id = pg_temp.p(6) and (expires_at is null or expires_at > now())), 0,
   'backstop: a person whose role becomes the Portal Admin has every live grant ended');
+select is((select count(*)::int from public.delegations
+            where (from_person_id = pg_temp.p(6) or to_person_id = pg_temp.p(6)) and ends_on >= work.local_date(now())), 0,
+  'N-1: a running cover to them and a future cover from them both end when their role becomes the Portal Admin');
 
 select * from finish();
 rollback;

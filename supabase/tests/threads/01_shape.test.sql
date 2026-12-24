@@ -146,9 +146,9 @@ select results_eq(
      ('meeting_conflict', 'high', false), ('meeting_invite', 'normal', true), ('new_joiner', 'normal', true), ('remark_assigned', 'high', false),
      ('remark_done_check', 'high', false), ('remark_escalation', 'critical', false), ('remark_mention', 'high', false), ('remark_overdue', 'high', false),
      ('remark_reopened', 'high', false), ('remark_reply', 'normal', true), ('remark_resolved', 'low', true), ('role_changed', 'high', false),
-     ('setup_request', 'high', false), ('sheet_ready', 'normal', true), ('task_approved', 'low', true), ('task_assigned', 'normal', true),
+     ('setup_request', 'high', false), ('task_approved', 'low', true), ('task_assigned', 'normal', true),
      ('task_due_soon', 'normal', true), ('task_returned', 'high', false), ('task_submitted', 'normal', true), ('welcome', 'normal', false) $$,
-  'notification kinds: the 29 of spec/notification_kinds.json (priority null = by severity; P1-T13 round 2 adds alert_auto_resolved)');
+  'notification kinds: the 28 of spec/notification_kinds.json (priority null = by severity; P1-T13 round 2 adds alert_auto_resolved; P1-T25 removes sheet_ready)');
 
 -- ---- storage, realtime, indexes ---------------------------------------------------------------------
 select results_eq(

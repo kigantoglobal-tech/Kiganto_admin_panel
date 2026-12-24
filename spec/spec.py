@@ -139,7 +139,7 @@ E("joiner_setup_status", "draft submitted created cancelled",
   "submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2).")
 E("setup_request_kind", "department_lead unit_head scope_grant brand_account_manager brand_member project_member",
   "Reach beyond the role asked for in the New joiner panel; each goes to its approver.")
-E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody.")
+E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back.")
 E("work_sheet_status", "pending created linked sync_error archived")
 E("sheet_column_type", "text number money date yes_no list")
 
@@ -1258,7 +1258,7 @@ policies: text[] @hr -- Policies to acknowledge
 intro_meeting_at: timestamptz @hr -- Intro meeting on day one (creates a meeting with a Meet link)
 buddy_id: uuid fk:people @hr -- First-week buddy (optional)
 welcome_note: text @hr -- Short note shown on the person's first sign-in
-sheet_setup_by: enum:sheet_setup_by def:'hr' @hr -- Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none
+sheet_setup_by: enum:sheet_setup_by def:'none' @hr -- Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none. Not asked since P1-T25 (panel only); always none
 sheet_template_id: uuid fk:sheet_templates @hr -- Template for their sheet's columns (picked from role and department)
 sheet_link: text @hr -- An existing Google Sheet to link instead of making a new one
 sheet_columns: jsonb @hr -- Optional template columns turned off and columns HR added; applied on Create
@@ -1291,7 +1291,7 @@ role: enum:app_role req @founder/bh/hr -- Role it applies to
 department_id: uuid fk:departments @founder/bh/hr -- Department it applies to (null = every department of the role)
 name: text req @founder/bh/hr -- e.g. Employee · Performance ads
 row_grain: text req def:'working_day' @founder/bh/hr -- One row per working_day (default), task or post
-default_setup_by: enum:sheet_setup_by req def:'hr' @founder/bh/hr -- Who makes the sheet by default for this role
+default_setup_by: enum:sheet_setup_by req def:'none' @founder/bh/hr -- Who makes the sheet by default for this role. none since P1-T25 (panel only)
 active: boolean req def:true @founder/bh/hr -- Offered in the New joiner panel
 """, when="Rarely; seeded from spec", rls="Everyone reads. Founder, Business Head and HR write.")
 
@@ -1893,7 +1893,7 @@ NOTIFS = [
     ("new_joiner",          "normal",  1, "if_unread", 0, 1, "Someone joins your team; set their first tasks"),
     ("role_changed",        "high",    1, "now",       0, 0, "Your role or department changed; new steps are waiting"),
     ("setup_request",       "high",    1, "if_unread", 0, 0, "HR asked you to approve access or a role for a new joiner"),
-    ("sheet_ready",         "normal",  1, "none",      0, 1, "Your Google Sheet is ready, or HR added a column to it"),
+    # sheet_ready ("Your Google Sheet is ready") was removed by P1-T25 (panel only, 2026-12-24); no code sent it.
     ("digest",              "low",     0, "now",       0, 1, "Morning digest of open items"),
 ]
 

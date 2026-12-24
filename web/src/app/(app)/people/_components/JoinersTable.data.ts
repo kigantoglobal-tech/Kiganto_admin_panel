@@ -29,12 +29,6 @@ export interface JoinerRow {
   } | null;
   steps: { done: number; total: number } | null;
   approvals: { pending: number; approver: string | null } | null;
-  sheet: {
-    status: string | null;
-    rowsInvalid: number | null;
-    lastRead: string | null;
-  } | null;
-  sheetSetupBy: string | null;
 }
 
 export function joinerStatus(
@@ -56,7 +50,7 @@ export async function loadJoiners(
   const sheets = await supabase
     .from("joiner_setups_public")
     .select(
-      "id, full_name, role, department_id, joining_on, status, person_id, sheet_setup_by, created_at",
+      "id, full_name, role, department_id, joining_on, status, person_id, created_at",
     )
     .in("status", ["draft", "submitted", "created"])
     .order("joining_on", { ascending: true, nullsFirst: false })
@@ -65,7 +59,7 @@ export async function loadJoiners(
   const rows = (sheets.data ?? []).filter((s) => s.id && s.status);
   const ids = rows.map((r) => r.person_id).filter((x): x is string => !!x);
   const empty = { data: [], error: null } as const;
-  const [people, items, steps, requests, workSheets] = ids.length
+  const [people, items, steps, requests] = ids.length
     ? await Promise.all([
         supabase
           .from("people")
@@ -86,12 +80,8 @@ export async function loadJoiners(
           .from("setup_requests")
           .select("person_id, status, approver_id")
           .in("person_id", ids),
-        supabase
-          .from("work_sheets_public")
-          .select("person_id, status, rows_invalid, last_synced_at")
-          .in("person_id", ids),
       ])
-    : [empty, empty, empty, empty, empty];
+    : [empty, empty, empty, empty];
   if (people.error || items.error || steps.error || requests.error) return null;
 
   const approverIds = [
@@ -124,9 +114,6 @@ export async function loadJoiners(
       : [];
     const myRequests = s.person_id ? mine(requests.data) : [];
     const pending = myRequests.filter((r) => r.status === "pending");
-    const ws = s.person_id
-      ? mine(workSheets.error ? [] : workSheets.data)[0]
-      : undefined;
     return {
       id: s.id as string,
       name: person
@@ -161,14 +148,6 @@ export async function loadJoiners(
               : null,
           }
         : null,
-      sheet: ws
-        ? {
-            status: ws.status,
-            rowsInvalid: ws.rows_invalid,
-            lastRead: ws.last_synced_at,
-          }
-        : null,
-      sheetSetupBy: s.sheet_setup_by,
     };
   });
 }

@@ -30,6 +30,16 @@ async function loadUpdateSession() {
 
 beforeEach(() => {
   vi.spyOn(console, "warn").mockImplementation(() => {});
+  // No host signals unless a test sets one: a local run (lib/hosting.ts).
+  for (const name of [
+    "VERCEL",
+    "VERCEL_ENV",
+    "NETLIFY",
+    "CONTEXT",
+    "SITE_ID",
+  ]) {
+    vi.stubEnv(name, "");
+  }
 });
 
 afterEach(() => {
@@ -105,14 +115,18 @@ describe("updateSession and the test sign-in (/login/test)", () => {
   // request-time check runs after the shell, and a 200, have been sent. The
   // proxy answers first.
   it.each([
-    ["unset", undefined, undefined],
-    ["off", "off", undefined],
-    ["on in Vercel production", "on", "production"],
+    ["unset", undefined, {}],
+    ["off", "off", {}],
+    ["on in Vercel production", "on", { VERCEL_ENV: "production" }],
+    ["on in a Netlify function", "on", { SITE_ID: "x" }],
+    ["on in a Netlify build", "on", { NETLIFY: "true", CONTEXT: "production" }],
   ])(
     "is a 404 before the page starts when the setting is %s",
-    async (_label, setting, vercelEnv) => {
+    async (_label, setting, host) => {
       vi.stubEnv("KIGANTO_TEST_SIGN_IN", setting);
-      vi.stubEnv("VERCEL_ENV", vercelEnv);
+      for (const [name, value] of Object.entries(host ?? {})) {
+        vi.stubEnv(name, value);
+      }
       const updateSession = await loadUpdateSession();
       for (const path of [
         "/login/test",
@@ -218,6 +232,14 @@ describe("updateSession cookie flags", () => {
 
   it("writes Secure cookies on Vercel whatever X-Forwarded-Proto says (P1-T23)", async () => {
     vi.stubEnv("VERCEL", "1");
+    const cookie = await clearedCookie(`${ORIGIN}/inbox`, {
+      "x-forwarded-proto": "http",
+    });
+    expect(cookie).toMatch(/; Secure/i);
+  });
+
+  it("writes Secure cookies on Netlify whatever X-Forwarded-Proto says (P1-T27)", async () => {
+    vi.stubEnv("SITE_ID", "00000000-0000-4000-8000-000000000000");
     const cookie = await clearedCookie(`${ORIGIN}/inbox`, {
       "x-forwarded-proto": "http",
     });

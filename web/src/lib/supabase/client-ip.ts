@@ -1,6 +1,6 @@
 /**
  * The visitor's IP address, forwarded to Supabase from the server and proxy
- * clients (P1-T23, P1-T06 security L-2).
+ * clients (P1-T23, P1-T06 security L-2; host-neutral since P1-T27).
  *
  * Why: the Google code exchange (/auth/callback) and the test sign-in run on
  * the web server, so Supabase Auth would otherwise record the server's address
@@ -9,10 +9,26 @@
  * X-Forwarded-For entry, and the hosted platform appends its own hops after
  * the value it receives, so the value sent here comes first.
  *
- * Only Vercel's own header is trusted: `x-vercel-forwarded-for` is set by
- * Vercel's edge and cannot be chosen by the browser. A client-supplied
- * X-Forwarded-For is never read or passed on. Off Vercel (local `next dev`,
- * CI) nothing is forwarded.
+ * Only the host's own header is trusted, and only on that host (lib/hosting.ts):
+ * - Vercel (VERCEL is "1"): `x-vercel-forwarded-for`, set by Vercel's edge.
+ * - Netlify: `x-nf-client-connection-ip`, in serverless functions only (Server
+ *   Components, Server Actions, Route Handlers: server.ts). Sources, checked
+ *   2026-12-24: Netlify's docs do not list this header; they document
+ *   `context.ip` for functions (docs.netlify.com/build/functions/api, "ip"),
+ *   which the Next.js adapter does not pass on. Netlify staff name the header
+ *   as the one client-IP header Netlify guarantees
+ *   (answers.netlify.com/t/11203, "We make no guarantees on anything except
+ *   X-Nf-Client-Connection-Ip"), and Netlify's own local emulators replace
+ *   any client-sent value with the socket address on every request
+ *   (github.com/netlify/primitives packages/functions/dev/src/main.ts,
+ *   github.com/netlify/cli src/lib/functions/server.ts). Confirmed live by
+ *   docs/11 step 11.5.
+ * - Never in the proxy on Netlify. The proxy runs as a Netlify edge function,
+ *   and "Netlify doesn't add specific headers to edge function requests"
+ *   (docs.netlify.com/build/edge-functions/api), so a value there could only
+ *   have come from the browser.
+ * A client-supplied X-Forwarded-For or X-Real-IP is never read or passed on.
+ * Locally, in CI, or when the host is unclear, nothing is forwarded.
  *
  * The secret-key-only `sb-forwarded-for` header is not used: the secret key
  * never belongs in web/ (CLAUDE.md G-05).
@@ -22,7 +38,12 @@
  * advisory (P5-T01); a staff member could only misstate their own sign-in.
  */
 
+import { hostOf } from "@/lib/hosting";
+
 type Env = Readonly<Record<string, string | undefined>>;
+
+/** Where the Supabase client runs: a serverless function, or the proxy. */
+export type IpCaller = "server" | "proxy";
 
 const IPV4 =
   /^(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(?:\.(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
@@ -41,21 +62,37 @@ export function parseIp(value: string | null | undefined): string | null {
   return null;
 }
 
-/** The visitor's address as Vercel saw it, or null off Vercel or when unusable. */
-export function vercelClientIp(
+/**
+ * The visitor's address as the host saw it, or null when this is not a host
+ * whose header can be trusted here, or the value is not a single address.
+ */
+export function hostClientIp(
   headers: Pick<Headers, "get">,
   env: Env = process.env,
+  caller: IpCaller = "server",
+  runtime: unknown = globalThis,
 ): string | null {
-  if (env.VERCEL !== "1") return null;
-  const first = headers.get("x-vercel-forwarded-for")?.split(",")[0];
-  return parseIp(first);
+  switch (hostOf(env, runtime)) {
+    case "vercel":
+      if (env.VERCEL !== "1") return null;
+      return parseIp(headers.get("x-vercel-forwarded-for")?.split(",")[0]);
+    case "netlify":
+      if (caller !== "server") return null;
+      // One address, never a list: Netlify sets it to the connecting client.
+      return parseIp(headers.get("x-nf-client-connection-ip"));
+    case "unclear":
+    case "none":
+      return null;
+  }
 }
 
-/** Headers for createServerClient's `global.headers`: empty unless on Vercel. */
+/** Headers for createServerClient's `global.headers`: empty unless the host's header is usable. */
 export function clientIpHeaders(
   headers: Pick<Headers, "get">,
   env: Env = process.env,
+  caller: IpCaller = "server",
+  runtime: unknown = globalThis,
 ): Record<string, string> {
-  const ip = vercelClientIp(headers, env);
+  const ip = hostClientIp(headers, env, caller, runtime);
   return ip === null ? {} : { "X-Forwarded-For": ip };
 }

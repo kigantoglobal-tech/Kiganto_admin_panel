@@ -1,7 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { clientIpHeaders } from "./client-ip";
-import { authCookieOptions, isHttpsRequest, onVercel } from "./cookies";
+import {
+  alwaysSecureCookies,
+  authCookieOptions,
+  isHttpsRequest,
+} from "./cookies";
 import { describeMissingEnv, getSupabaseEnv } from "./env";
 import { NO_STORE } from "./redirect";
 import { testSignInEnabled } from "@/app/(auth)/login/test/gate";
@@ -55,12 +59,17 @@ export async function updateSession(
 
   if (env.configured) {
     const supabase = createServerClient(env.url, env.publishableKey, {
-      // Secure on https and always on Vercel, whatever X-Forwarded-Proto says
-      // (P1-T23); the visitor's address as Vercel saw it (client-ip.ts).
+      // Secure on https and always on a hosted deploy, whatever
+      // X-Forwarded-Proto says (P1-T23, P1-T27); the visitor's address as
+      // Vercel saw it. On Netlify the proxy is an edge function, which gets
+      // no Netlify headers, so it forwards none (client-ip.ts).
       cookieOptions: authCookieOptions({
-        https: isHttpsRequest(request.headers, request.url) || onVercel(),
+        https:
+          isHttpsRequest(request.headers, request.url) || alwaysSecureCookies(),
       }),
-      global: { headers: clientIpHeaders(request.headers) },
+      global: {
+        headers: clientIpHeaders(request.headers, process.env, "proxy"),
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll();

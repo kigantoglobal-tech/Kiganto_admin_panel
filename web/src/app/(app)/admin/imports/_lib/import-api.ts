@@ -1,3 +1,4 @@
+import { onHostedDeploy } from "@/lib/hosting";
 import { requireSupabaseEnv, SupabaseConfigError } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import type { ImportOutcome, Template } from "./contract";
@@ -17,8 +18,9 @@ import { outcomeFromAnswer, templatesFromAnswer } from "./outcome";
  * e2e runs only, KIGANTO_IMPORT_FUNCTION_URL may point at a function served
  * on this machine (for example an edge runtime of another worktree); any
  * value that is not plain http on 127.0.0.1 or localhost is refused, and on
- * any Vercel deployment (VERCEL_ENV set: production, preview or development)
- * the setting is ignored (P1-T18 frontend security I-5).
+ * any hosted deploy the setting is ignored: Vercel (any VERCEL_ENV), Netlify
+ * (any deploy context, build or run time), or both signals at once
+ * (onHostedDeploy in lib/hosting.ts; P1-T18 frontend security I-5, P1-T27).
  */
 
 /** Waits for the session check and the templates. */
@@ -29,12 +31,11 @@ const LONG_TIMEOUT_MS = 90_000;
 export function importFunctionUrl(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  // Never on Vercel (any VERCEL_ENV): there the override is ignored and the
-  // function is always the project's own. Local runs only.
-  const override =
-    (env.VERCEL_ENV?.trim() ?? "") !== ""
-      ? ""
-      : (env.KIGANTO_IMPORT_FUNCTION_URL?.trim() ?? "");
+  // Never on a hosted deploy (any host, any context): there the override is
+  // ignored and the function is always the project's own. Local runs only.
+  const override = onHostedDeploy(env)
+    ? ""
+    : (env.KIGANTO_IMPORT_FUNCTION_URL?.trim() ?? "");
   if (override !== "") {
     if (!isLocalHttpUrl(override)) {
       throw new SupabaseConfigError(

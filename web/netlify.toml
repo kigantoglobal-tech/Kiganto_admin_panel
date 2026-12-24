@@ -1,0 +1,16 @@
+# Netlify build settings for staging (P1-T27). This file sits in web/, the project's base
+# directory (docs/11-staging-setup.md step 2, A Netlify project). Only the deploy-staging
+# workflow deploys: it runs `netlify deploy --build --prod` from web/ after
+# `pnpm install --frozen-lockfile`, and the project's own Git builds stay stopped.
+#
+# Netlify's Next.js adapter (OpenNext) is detected and run by the build, with no settings here.
+#
+# Do not add environment variables, [[headers]] or [context.*] blocks:
+# - variables set in this file override the project's own and are not seen by functions at run
+#   time; they are set on the project instead (docs/11 step 2);
+# - Netlify applies [[headers]] only to files it serves itself, never to server-rendered pages,
+#   so the security headers are in next.config.ts.
+
+[build]
+  command = "pnpm run build"
+  publish = ".next"

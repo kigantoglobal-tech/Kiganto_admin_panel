@@ -183,28 +183,59 @@ describe("importFunctionUrl", () => {
     }
   });
 
-  it("ignores the override on every Vercel deployment (security L-1, frontend I-5)", () => {
-    for (const vercelEnv of ["production", "preview", "development"]) {
+  // P1-T27: ignored on every hosted deploy, whatever the host or context.
+  it.each([
+    ["Vercel production", { VERCEL: "1", VERCEL_ENV: "production" }],
+    ["Vercel preview", { VERCEL: "1", VERCEL_ENV: "preview" }],
+    ["Vercel development", { VERCEL: "1", VERCEL_ENV: "development" }],
+    ["Vercel, VERCEL_ENV only", { VERCEL_ENV: "preview" }],
+    ["Vercel, VERCEL only", { VERCEL: "1" }],
+    [
+      "the Netlify production build",
+      { NETLIFY: "true", CONTEXT: "production" },
+    ],
+    [
+      "a Netlify deploy-preview build",
+      { NETLIFY: "true", CONTEXT: "deploy-preview" },
+    ],
+    [
+      "a Netlify branch-deploy build",
+      { NETLIFY: "true", CONTEXT: "branch-deploy" },
+    ],
+    ["Netlify, NETLIFY only", { NETLIFY: "true" }],
+    ["Netlify, CONTEXT only", { CONTEXT: "production" }],
+    [
+      "a Netlify function at run time (SITE_ID, no CONTEXT)",
+      { SITE_ID: "00000000-0000-4000-8000-000000000000" },
+    ],
+    ["both hosts' signals", { VERCEL: "1", SITE_ID: "x" }],
+  ])(
+    "ignores the override on %s (security L-1, frontend I-5)",
+    (_label, host) => {
       expect(
         importFunctionUrl({
-          VERCEL_ENV: vercelEnv,
+          ...host,
           KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
         }),
-        vercelEnv,
       ).toBe("http://127.0.0.1:54321/functions/v1/import");
       // Not even a bad value is looked at there.
       expect(
         importFunctionUrl({
-          VERCEL_ENV: vercelEnv,
+          ...host,
           KIGANTO_IMPORT_FUNCTION_URL: "https://evil.example/import",
         }),
-        vercelEnv,
       ).toBe("http://127.0.0.1:54321/functions/v1/import");
-    }
-    // Only a local run (VERCEL_ENV unset or empty) keeps the local-only override.
+    },
+  );
+
+  it("keeps the local-only override only on a local run (no host signal set)", () => {
     expect(
       importFunctionUrl({
+        VERCEL: "",
         VERCEL_ENV: "",
+        NETLIFY: "",
+        CONTEXT: "",
+        SITE_ID: "",
         KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
       }),
     ).toBe("http://127.0.0.1:54398/import");

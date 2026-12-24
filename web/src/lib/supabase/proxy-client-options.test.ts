@@ -4,8 +4,9 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { updateSession } from "./proxy";
 
-// The options the proxy gives @supabase/ssr (P1-T23): Secure cookies on
-// Vercel and the visitor's Vercel address as X-Forwarded-For. The library is
+// The options the proxy gives @supabase/ssr (P1-T23, P1-T27): Secure cookies
+// on any host, the visitor's Vercel address as X-Forwarded-For on Vercel, and
+// nothing forwarded on Netlify (the proxy is an edge function). The library is
 // mocked so the options can be read; proxy.test.ts runs the real library.
 vi.mock("@supabase/ssr", () => ({
   createServerClient: vi.fn(() => ({
@@ -29,6 +30,7 @@ function passedOptions(): PassedOptions {
 const HEADERS = {
   "x-forwarded-proto": "http",
   "x-vercel-forwarded-for": "203.0.113.7",
+  "x-nf-client-connection-ip": "203.0.113.8",
   "x-forwarded-for": "198.51.100.66",
 };
 
@@ -39,6 +41,15 @@ beforeEach(() => {
     "sb_publishable_test-only-value",
   );
   vi.mocked(createServerClient).mockClear();
+  for (const name of [
+    "VERCEL",
+    "VERCEL_ENV",
+    "NETLIFY",
+    "CONTEXT",
+    "SITE_ID",
+  ]) {
+    vi.stubEnv(name, "");
+  }
 });
 
 afterEach(() => {
@@ -57,8 +68,16 @@ describe("updateSession client options", () => {
     });
   });
 
-  it("off Vercel: no Secure on http and nothing forwarded", async () => {
-    vi.stubEnv("VERCEL", "");
+  it("on Netlify: Secure cookies, and no header trusted in the edge proxy", async () => {
+    vi.stubEnv("SITE_ID", "00000000-0000-4000-8000-000000000000");
+    await updateSession(
+      new NextRequest("http://os.example.test/inbox", { headers: HEADERS }),
+    );
+    expect(passedOptions().cookieOptions?.secure).toBe(true);
+    expect(passedOptions().global?.headers).toEqual({});
+  });
+
+  it("locally: no Secure on http and nothing forwarded", async () => {
     await updateSession(
       new NextRequest("http://127.0.0.1:3000/inbox", { headers: HEADERS }),
     );

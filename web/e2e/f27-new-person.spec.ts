@@ -275,10 +275,17 @@ test.describe("P1-T20 a new person", () => {
       "data-value",
       "1",
     );
-    await page.goto("/tasks?view=team");
+    // My tasks lists their own task; Team tasks lists only other people's,
+    // and the colleague's task is in neither.
+    await page.goto("/tasks?view=mine");
     await expect(
       page.locator(`[data-task-key="${taskKey(OWN_TASK)}"]`).first(),
     ).toBeVisible();
+    await expect(
+      page.locator(`[data-task-key="${taskKey(COLLEAGUE_TASK)}"]`),
+    ).toHaveCount(0);
+    await page.goto("/tasks?view=team");
+    await expect(page.locator("h1").first()).toBeVisible();
     await expect(
       page.locator(`[data-task-key="${taskKey(COLLEAGUE_TASK)}"]`),
     ).toHaveCount(0);

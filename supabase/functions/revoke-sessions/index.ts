@@ -1,13 +1,14 @@
 // revoke-sessions entry point: wires handler.ts to Supabase. See handler.ts for what it does and who
-// may call it. config.jsonc sets verify_jwt = false for this function because a secret-header call
+// may call it. config.jsonc sets verify_jwt = false for this function because a signed server call
 // carries no JWT; handler.ts checks every caller itself.
 //
 // Secrets (never in code, G-06):
 //   SUPABASE_URL, SUPABASE_ANON_KEY, SUPABASE_SERVICE_ROLE_KEY  provided by Supabase to every function
 //                (checked against CLI 3.7.0, which also sets them for local serving)
-//   CRON_SECRET  optional shared secret for server callers in x-cron-secret (supabase secrets set, or
-//                supabase/functions/.env locally; set by a person). Unset: that route is off. The
-//                scheduled sweep does not use it: P1-T12's cron calls the SQL function directly.
+//   CRON_SECRET  the shared secret that signs x-cron-signature for server callers (the same project
+//                function secret as dispatch and digest; never sent itself). Unset or short: that route
+//                is off. The scheduled sweep does not use it: P1-T12's cron calls the SQL function
+//                directly.
 
 import { createClient } from "@supabase/supabase-js";
 import { handle, type RevokedRow, withRetry } from "./handler.ts";

@@ -195,8 +195,8 @@ select is(pg_temp.val_owner('a0000000-0000-4000-8000-000000000001', format($q$ s
   'H-1: can_see_thread_audit_row maps each table to its remark (live row, else the images) and fails closed when none is found');
 select is((select p.qual collate "default" from pg_policies p
            where p.schemaname = 'public' and p.tablename = 'audit_log' and p.policyname = 'audit_log_select'),
-  '(((( SELECT my_role() AS my_role) = ''founder''::app_role) OR ((( SELECT my_role() AS my_role) = ''portal_admin''::app_role) AND ( SELECT can_see_audit_row(audit_log.table_name) AS can_see_audit_row))) AND ((COALESCE(table_name, ''''::text) <> ALL (ARRAY[''threads''::text, ''thread_messages''::text, ''thread_participants''::text, ''message_reactions''::text, ''attachments''::text, ''reviews''::text])) OR ( SELECT can_read_audit_content(audit_log.id) AS can_read_audit_content)))',
-  'H-1: audit_log_select is P1-T04p''s predicate (02c) AND, for the five remark tables and reviews, can_read_audit_content(id), which holds 07c''s remark check (P1-T04b 05d, the final form)');
+  '(((( SELECT my_role() AS my_role) = ''founder''::app_role) OR (table_name IN ( SELECT private.reach_audit_tables() AS reach_audit_tables))) AND ((COALESCE(table_name, ''''::text) <> ALL (ARRAY[''threads''::text, ''thread_messages''::text, ''thread_participants''::text, ''message_reactions''::text, ''attachments''::text, ''reviews''::text])) OR ( SELECT can_read_audit_content(audit_log.id) AS can_read_audit_content)))',
+  'H-1: audit_log_select is P1-T04p''s predicate (02c, the Portal Admin''s tables as one set since P1-T04q 02d) AND, for the five remark tables and reviews, can_read_audit_content(id), which holds 07c''s remark check (P1-T04b 05d; restated by P1-T04q 02d, the final form)');
 select is(
   (select array[p.prosecdef::text, p.provolatile::text, array_to_string(p.proconfig, ','),
                 has_function_privilege('anon', p.oid, 'EXECUTE')::text, has_function_privilege('public', p.oid, 'EXECUTE')::text,

@@ -1874,7 +1874,7 @@ What happens automatically when someone is added with this role: defaults, KPIs,
 | `capacity_points_per_week` | int | default `20` | Founder, Business Head, HR | Default capacity |
 | `default_kpi_codes` | text[] |  | Founder, Business Head | KPIs on this role's scorecard (department scorecards are added by department) |
 | `get_started_steps` | jsonb | required | Founder, Business Head, HR | [{code, label, link_path, required, due_working_days}] shown to the person at first sign-in |
-| `joiner_items` | jsonb | required | HR | [{item, category, owner, due_working_days}] for HR, IT and the manager |
+| `joiner_items` | jsonb | required | Founder, Business Head, HR | [{item, category, owner, due_working_days}] for HR, IT and the manager |
 
 ### joiner_setups
 
@@ -2336,6 +2336,7 @@ Files uploaded to Supabase Storage (growth plans, SOWs, proposals). Drive links 
 | `name` | text | required | Employee | File name |
 | `mime` | text |  | System (computed or set automatically) | Type |
 | `size_bytes` | bigint |  | System (computed or set automatically) | Size (max 25 MB) |
+| `checked_mime` | text |  | System (computed or set automatically) | Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked |
 
 ### integration_connections
 

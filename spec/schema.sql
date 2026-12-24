@@ -2948,7 +2948,7 @@ comment on column public.role_profiles.daily_update_required is 'Default for new
 comment on column public.role_profiles.capacity_points_per_week is 'Default capacity [filled by: founder, bh, hr]';
 comment on column public.role_profiles.default_kpi_codes is 'KPIs on this role''s scorecard (department scorecards are added by department) [filled by: founder, bh]';
 comment on column public.role_profiles.get_started_steps is '[{code, label, link_path, required, due_working_days}] shown to the person at first sign-in [filled by: founder, bh, hr]';
-comment on column public.role_profiles.joiner_items is '[{item, category, owner, due_working_days}] for HR, IT and the manager [filled by: hr]';
+comment on column public.role_profiles.joiner_items is '[{item, category, owner, due_working_days}] for HR, IT and the manager [filled by: founder, bh, hr]';
 
 create table public.joiner_setups (
   id uuid default gen_random_uuid() primary key,
@@ -3677,6 +3677,7 @@ create table public.attachments (
   name text not null,
   mime text,
   size_bytes bigint,
+  checked_mime text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3691,6 +3692,7 @@ comment on column public.attachments.storage_path is 'Private bucket path [fille
 comment on column public.attachments.name is 'File name [filled by: emp]';
 comment on column public.attachments.mime is 'Type [filled by: sys]';
 comment on column public.attachments.size_bytes is 'Size (max 25 MB) [filled by: sys]';
+comment on column public.attachments.checked_mime is 'Type read from the file''s first bytes by the attachment-check function (P1-T07); null until checked [filled by: sys]';
 comment on column public.attachments.created_at is 'Created [filled by: sys]';
 comment on column public.attachments.created_by is 'Creator [filled by: sys]';
 comment on column public.attachments.updated_at is 'Last change [filled by: sys]';

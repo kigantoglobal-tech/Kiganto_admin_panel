@@ -216,7 +216,7 @@ select is(pg_temp.matrix($q$ insert into public.access_grants (person_id, scope_
                              values ('a0000000-0000-4000-8000-000000000010', 'brand', 'b0000000-0000-4000-8000-000000000002') returning id $q$),
   pg_temp.everyone('42501'), 'access_grants insert: nobody directly (approved access requests only)');
 select is(pg_temp.matrix($q$ update public.access_grants set reason = 'T03' $q$),
-  pg_temp.everyone('0'), 'access_grants update: nobody directly');
+  pg_temp.everyone('42501'), 'access_grants update: nobody directly (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');
 select is(pg_temp.matrix($q$ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on)
                              values ('a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000012',
                                      current_date, current_date + 1) returning id $q$),

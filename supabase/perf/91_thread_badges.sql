@@ -8,10 +8,12 @@
 -- As each of the 14 seeded users (RLS applies; median of 5 runs after one warm-up run):
 --   seed:  the six remarks of 07_badges (on KG-1001, Demo Foods, the people page and a KPI tile) and the
 --          50 keys of a busy page (the 40 seeded tasks, the 6 brands, 4 opportunities): under 50 ms.
---   worst: two remarks on every seeded task (86 remarks). Reported, no bound here: that cost is
---          P1-T04p's target (BUILD_PLAN P1-T04p).
+--   worst: two remarks on every seeded task (86 remarks), the same 50 keys: under 50 ms (P1-T04q).
+--   tasks: 50 task keys (the 40 seeded tasks and 10 more), every one with remarks: under 50 ms
+--          (BUILD_PLAN P1-T04q: "thread badges for 50 task keys with remarks on every key under 50 ms
+--          for every seeded user").
 -- Fixtures are fictional and inserted in one transaction, which is rolled back. Ends with an error
--- (psql exit code 3) if a seed timing is over its bound.
+-- (psql exit code 3) if a timing is over its bound.
 \set ON_ERROR_STOP 1
 begin;
 set local statement_timeout = 0;
@@ -97,7 +99,32 @@ select th.id, case when g = 2 and th.assignee_id is not null then th.assignee_id
        'Message ' || g
 from public.threads th cross join generate_series(1, 3) g
 where not exists (select 1 from public.thread_messages m where m.thread_id = th.id);
-insert into perf_results select 'worst case (86 remarks)', u.n, u.who, pg_temp.badge_ms(u.id, (select keys from perf_keys)), null from perf_users u;
+insert into perf_results select 'worst case (86 remarks)', u.n, u.who, pg_temp.badge_ms(u.id, (select keys from perf_keys)), 50 from perf_users u;
+
+-- 50 task keys, every one with remarks (P1-T04q): 10 more tasks (TL to Employee, social media), a note on
+-- each with a message from the TL.
+insert into public.tasks (id, key, title, unit_id, department_id, assigned_by, assignee_id, due_at)
+select md5('perf-badge-task-' || g)::uuid, 'ZZB-' || g, 'Badge task ' || g, d.unit_id, d.id,
+       'a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000010', now() + interval '3 days'
+from generate_series(1, 10) g cross join (select id, unit_id from public.departments where code = 'social_media') d;
+insert into public.threads (record_type, record_id, page_key, type)
+select 'task', t.id, 'tasks', 'note' from public.tasks t where t.key like 'ZZB-%';
+insert into public.thread_participants (thread_id, person_id, role)
+select th.id, 'a0000000-0000-4000-8000-000000000009', 'raiser' from public.threads th
+where not exists (select 1 from public.thread_messages m where m.thread_id = th.id) on conflict do nothing;
+insert into public.thread_messages (thread_id, author_id, body)
+select th.id, 'a0000000-0000-4000-8000-000000000009', 'Message 1' from public.threads th
+where not exists (select 1 from public.thread_messages m where m.thread_id = th.id);
+create temp table perf_task_keys on commit drop as
+select jsonb_agg(jsonb_build_object('record_type', 'task', 'record_id', t.id) order by t.key) as keys from public.tasks t;
+do $$ begin
+  if (select jsonb_array_length(keys) from perf_task_keys) <> 50
+     or exists (select 1 from public.tasks t where not exists (select 1 from public.threads th where th.record_id = t.id)) then
+    raise exception 'expected 50 task keys, each with a remark';
+  end if;
+end $$;
+insert into perf_results select '50 task keys, remarks on every key', u.n, u.who, pg_temp.badge_ms(u.id, (select keys from perf_task_keys)), 50
+from perf_users u;
 
 \pset pager off
 select phase, string_agg(who || ' ' || ms, ', ' order by n) as "median ms per user", max(ms) as max_ms, max(bound) as bound_ms
@@ -112,6 +139,6 @@ begin
   if v is not null then
     raise exception 'thread_badges_for over its bound: %', v;
   end if;
-  raise notice 'thread_badges_for: every seed timing under its bound';
+  raise notice 'thread_badges_for: every timing under its bound';
 end $$;
 rollback;

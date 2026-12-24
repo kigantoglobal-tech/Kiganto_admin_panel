@@ -1,6 +1,6 @@
 // dispatch (P1-T12, docs/03 §6): sends the push, email and WhatsApp copies of notifications.
 //
-// pg_cron calls it every minute through pg_net with the shared secret (x-cron-secret = CRON_SECRET);
+// pg_cron calls it every minute through pg_net signed with the shared secret (x-cron-signature, HMAC with CRON_SECRET);
 // every other caller gets 401. One run:
 //   1. claim  public.dispatch_claim(channels, n): the database decides what is due on which channel
 //             (kind defaults, preferences, quiet hours, the email delay, grouping, snoozes, expiry, send
@@ -90,7 +90,7 @@ export interface Summary {
 }
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
-  const refused = await refuseUnlessCron(req, deps.cronSecret);
+  const refused = await refuseUnlessCron(req, deps.cronSecret, "dispatch");
   if (refused) return refused;
   try {
     const summary = await runDispatch(deps);

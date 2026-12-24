@@ -177,4 +177,129 @@ Run 51472018553 on 77826f7 failed.
 - **To do:** re-run the job. If f17 fails again, look at the delegation card's "Ended" text and at the f17 retry cleanup, outside this task.
 - The D-1 fix round needs a new CI run in any case.
 
-FAIL
+Round 1 verdict: FAIL (superseded by the round 2 re-check below).
+
+## Round 2 re-check
+
+This is one combined QA and security re-check (speed rule 2) of head **8e1c152**: p1-foundation (with P1-T07) merged, plus P1-T20 round 2. I read "## Round 2" in the build report, `P1-T20-security.md`, and the new migration `20261224300200_06_triggers_people_r2.sql`. I changed nothing except this report and committed nothing.
+
+### Results
+
+| Check | Result |
+|---|---|
+| CI run 51480506752 on 8e1c152 | **success**: pgTAP `Files=101, Tests=11195 ... Result: PASS`; e2e `110 passed`; web, spec and edge jobs passed. |
+| `kdb.sh up t20q` (fresh, 58 migrations), then `kdb.sh all` | `kdb summary: files=101 tests=11195 failed_files=1`. The one failure is the known `auth/session_check` #10. |
+| The files that pin what this round touched (same run) | `triggers/person_setup` 139/139. `rls/01_grants` 35/35. `rls/27_column_guards` 103/103. `rls/30` to `rls/43` (the 14 role files): all ok, including `40_role_hr` 322/322 and `43_role_portal_admin` 323/323. |
+| `python spec/spec.py` | `ok: 113 tables, 1582 columns, ... 2502 schema tests`; no git diff. |
+| Web | typecheck clean, lint clean, format clean; `pnpm test`: `Test Files 80 passed (80)`, `Tests 1125 passed (1125)`. |
+| Mutants (4, kdb; restored, then `person_setup`, `40_role_hr` and `43_role_portal_admin` re-run: `files=3 tests=784 failed_files=0`) | 3 killed, 1 survived (below). |
+
+kdb-t20q is removed.
+
+### QA section
+
+**1. D-1: fixed.** Probe on kdb: a signed-in Employee went Employee → Team Lead → Employee → Team Lead → Employee, with a snapshot after each change.
+
+- **Steps.** Each role's own steps are restored, with the required flag from the profile:
+  - as Employee, `tasks:req`;
+  - as Team Lead, `team:req dept_targets:req`.
+
+  The other role's steps are set aside each time. No step is duplicated and none is lost.
+- **Role items.** "Set as department lead" and "Add to brands or projects" are closed and reopened in turn: always one row each, never duplicated. "Fix before joining" items are never touched.
+- **Pre-start correction** (an onboarding Team Lead joiner 10 days out, made an Employee):
+  - the only message is the original new_joiner: no role_changed and no handover;
+  - the checklist follows the corrected role: "Add to brands or projects" added, "Set as department lead" closed.
+- **Closing an item as done with the "Not needed after the role change:" prefix: acceptable for now**, since the spec has no not-applicable column. It does pollute counts:
+  - **HR-02** ("items done by due_on / items due") counts a closed item as done on time.
+  - **P1-T21's Joiners tab** "Checklist 4/9" would count it the same way.
+  - A future `joining_documents_due` alert could too. Today it only matters for role items, and for a pre-start correction.
+
+  **R2-1 (Low, routed):** whoever computes HR-02 (the KPI compute task) and P1-T21's checklist counts should leave out items whose text starts with `setup.closed_prefix()`. Better, add a spec "not applicable" column later. Not blocking.
+
+**2. L-1: fixed.**
+- An `active` person joining on the next working day gets 7 steps, 7 items, `new_joiner` and `welcome`, and raises `joiner_not_signed_in` later.
+- An onboarding joiner of a role whose `joiner_items` is `[]` gets the welcome and the alert.
+- `send_welcome`, `send_due_welcomes` and `rule_joiner_not_signed_in` no longer read `employee_onboarding_items`.
+
+**3. L-2: fixed.**
+- `private.column_guard_rules()` is exactly P1-T07's body plus one row (checked by diffing the two function bodies): `('role_profiles', 'roles', 'founder,business_head', {default_kpi_codes})`.
+- HR changing the KPIs is refused with `42501 role_profiles.default_kpi_codes: the KPIs on a role's scorecard are chosen by the Founder or the Business Head`. Saving them unchanged, and the steps, works.
+- The column comment and spec tag for `joiner_items` read `[filled by: founder, bh, hr]`.
+- The web side matches:
+  - HR gets the `"steps"` access;
+  - the KPI fieldset is disabled, with the explanation line;
+  - `updateFor` leaves `default_kpi_codes` out for HR;
+  - unit tests pass.
+
+**4. The three test gaps are closed.** Each mutant is now killed:
+- O-11 lead moving out of their department: not ok 114;
+- O-11 unit head on a direct update: not ok 113;
+- the `handover_items` gate: not ok 94, the Sales Ops brand-member case.
+
+The fourth mutant, the correction ignoring the first sign-in, survived. That is **R2-2 (Low, test gap):** no test changes the role of a joiner who signed in before their first day. Add one: role_changed and handover are still sent. Not blocking.
+
+**5. P1-T07 composition: holds.**
+- **`40_role_hr` B31/B32 (#279, #282 by id):** only the Talent rows moved from `1` to `G42501`, each with cause O in the label. That matches O-11 on the seed (Talent leads talent), and the other B31 rows are unchanged.
+- **`43_role_portal_admin` #316:** the regex now also sets aside `notifications` and `person_setup_steps` counts. I checked the rows behind it on kdb. As the Portal Admin, after an owner-written home-department move and a department grant, with another joiner added to that department:
+  - `notifications` 1 row, 0 of them someone else's;
+  - `person_setup_steps` 7 rows, 0 of them someone else's.
+
+  So the rows set aside are their own. The other person's 2 `employee_onboarding_items` the Portal Admin reads are that joiner's IT items, which the spec allows ("Portal Admin for access items"). That table is not masked, and the fixture adds no joiner.
+- Info: the mask hides the whole count for those two tables, so a future leak of other people's rows there would not show. Masking only the Portal Admin's own rows would be tighter. Not blocking.
+- All 14 role files and `01_grants` pass, on kdb and in CI.
+
+**6. L-4: noted, not blocking.**
+- A 300-joiner `import_rows` at 9.8 to 11.3 s exceeds a hosted 8 s statement timeout. It fails as a whole: one transaction, recorded failed with "split the file", nothing half-applied. So it fails safe, not silently.
+- A people file of about 150 joiners or fewer is safe today. Routed (by you) to P1-T23 and P5-T02 for a chunked apply or a row cap.
+- I did not re-measure. The builder's figures are from their own kdb.
+
+### Security section
+
+**New migration `20261224300200_06_triggers_people_r2.sql`**
+- **Definer functions:** `setup.is_joiner`, `send_welcome`, `send_due_welcomes`, `add_joiner_items`, `sync_role_items`, `apply_role`, `before_person_write`, `after_steps_statement`, and `alerts.rule_joiner_not_signed_in`.
+  - Every one pins `search_path = public, pg_temp` and has no dynamic SQL. The only `format()` builds the error message.
+  - The file ends with `revoke all on all functions in schema setup from public, anon, authenticated, service_role`.
+  - `private.column_guard_rules()` keeps P1-T07's grants (revoke from public, anon, authenticated; execute to authenticated, as before).
+  - The statement-level completion triggers use transition tables. They change only `people.setup_completed_at` through `refresh_completion`.
+- **Guards:** a probe as HR on a signed-in person:
+  - `first_sign_in_at` and `welcome_sent_at` cannot be written: `42501 ... are set by the system (spec @sys)`;
+  - `employment_status = 'onboarding'` can be written, but the role change after it still sent both role_changed messages, because `first_sign_in_at` is set.
+
+**The correction path**
+- **Back-dating `joined_on` cannot skip the handover:** a past date makes `joined_on > today` false.
+- **The first-sign-in tricks are closed:** HR cannot clear `first_sign_in_at`.
+- **R2-S1 (Low): forward-dating `joined_on` does skip it**, for someone who has never signed in. Probes C1 and C2:
+  - Jai is an existing Employee who joined 2026-02-27 and never signed in.
+  - HR set `joined_on` 5 days ahead and changed the role to sales_exec, both in one update and in two separate updates.
+  - Result: no role_changed to Jai, no handover prompt to the manager, and 7 joiner checklist items added for an existing employee.
+  - **Bounded:**
+    - HR can only do this for the roles it may set (employee, sales_exec, talent);
+    - HR can already edit `joined_on`;
+    - the handover list itself (`handover_items`) is still there;
+    - no access changes;
+    - at go-live, every existing employee has never signed in, so any of them is exposed until their first sign-in.
+  - **Suggested fix (small, in the same function):**
+    - treat it as a correction only when there is also nothing to hand over (`setup.handover_counts(p.id)` empty);
+    - and/or judge "joiner" from the old row, not the new one, for example `old.joined_on > today`, or require `created_at` after `joined_on` minus N days.
+
+  Not blocking. Route it to P1-T21, which reworks the joiner setup.
+
+**The O-11 message**
+- It reads: "Lokesh T. leads the Talent management department. Hand that over to someone else first (the Founder or the Business Head sets the lead), then change their role or department."
+- It carries the person's display name and the department or unit name. Both are readable by every signed-in person (people directory, departments).
+- It is raised only in a BEFORE UPDATE trigger, on a row the caller's RLS already lets them update, so only an authorised writer sees it. Nothing private leaks: no ids, no private fields.
+
+### Open items (all Low or Info; none blocks the merge)
+
+- R2-1: closed items count as done (HR-02, P1-T21 counts).
+- R2-2: test gap, a signed-in joiner's role change.
+- R2-S1: forward-dated `joined_on` skips role_changed and the handover prompt.
+- L-3: escalation for a Team Lead or head joiner (`TODO(P5-T02)`).
+- L-4: row cap or chunked apply (P1-T23 / P5-T02).
+- Round 1 Info I-1, I-2, I-4, I-6 as before. I-3 is fixed (plain O-11 message).
+
+### Verdict
+
+Round 1's D-1 and L-1 to L-3 (L-3 by a TODO) are resolved, and security's L-1 to L-3 are folded in. CI is green on 8e1c152, and the kdb suite matches it.
+
+PASS

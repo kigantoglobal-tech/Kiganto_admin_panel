@@ -115,12 +115,13 @@ Deno.serve((req) => {
 
     // A write to the row waits for any run of import_rows still holding it (its locking update), so
     // what comes back is what that run committed: applied, failed, or still ready (rolled back).
-    settle: (id: string) =>
+    settle: (id: string, createdBy: string) =>
       withRetry(async (signal) => {
         const { data, error, status } = await asService()
           .from("imports")
           .update({ updated_at: new Date().toISOString() })
-          .eq("id", id)
+          // Only the caller's own import, as apply already checked through RLS (security I-7).
+          .eq("id", id).eq("created_by", createdBy)
           .select(COLUMNS)
           .abortSignal(signal);
         if (error) throw new Error(`imports settle failed (${error.code ?? status})`);

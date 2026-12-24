@@ -105,8 +105,11 @@ export interface Deps {
    * holding the row, so after a lost answer it never overwrites a recorded outcome.
    */
   record(id: string, fields: Bookkeeping, from: ImportStatus[]): Promise<ImportRow | null>;
-  /** Service role: waits for any run still holding the import's row, then returns the row as stored. */
-  settle(id: string): Promise<ImportRow | null>;
+  /**
+   * Service role: waits for any run still holding the import's row, then returns the row as stored. Only
+   * the caller's own import (created_by = createdBy; P1-T18 security I-7): anything else answers null.
+   */
+  settle(id: string, createdBy: string): Promise<ImportRow | null>;
   /** One line, no tokens, emails, file contents or request bodies. */
   log(line: string): void;
 }
@@ -232,7 +235,7 @@ async function apply(
     call = await deps.runRows(authorization, id, file.headers, file.rows, true);
   } catch {
     // No answer. An apply records applied or failed in its own transaction, and settle waits for it.
-    const now = await deps.settle(id).catch(() => null);
+    const now = await deps.settle(id, me).catch(() => null);
     if (now === null) {
       deps.log(`[import] ${label}: outcome unknown`);
       return json(502, {
@@ -255,6 +258,8 @@ async function apply(
       return stored(deps, authorization, id, label);
     case "file_changed":
       return fileChanged();
+    case "file_too_large":
+      return fileTooLarge();
     case "busy":
       return json(409, { error: "import_busy", message: "Another import of yours is running. Try again when it has finished." });
     case "import_not_open":
@@ -331,6 +336,8 @@ export function readFile(sheet: string, csv: string): FileRead {
 const REASON_MESSAGES: Readonly<Record<string, string>> = {
   sheet_not_allowed: "Your role may not load this sheet.",
   too_many_rows: `The file has more than ${MAX_ROWS} rows. Split it into smaller files.`,
+  // import_rows refuses rows over 4 MiB as sent (P1-T07, P1-T18 security L-3).
+  file_too_large: "The file is too large for one import. Split it into smaller files.",
   import_not_found: "The import could not be found.",
   unknown_sheet: "This is not one of the import templates.",
   bad_rows: "The file could not be read.",

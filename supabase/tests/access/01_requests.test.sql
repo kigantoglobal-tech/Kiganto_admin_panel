@@ -226,7 +226,7 @@ select is(pg_temp.act(pg_temp.p(9), $q$ update public.access_requests set decisi
 select is(pg_temp.act(pg_temp.p(10), $q$ select public.request_access('brand', 'b0000000-0000-4000-8000-000000000003', 'More') $q$),
   '22023: You can already see this', 'no new request while the grant runs');
 select is(pg_temp.act(pg_temp.p(10), $q$ update public.access_grants set expires_at = now() + interval '1 year' $q$),
-  'ok', 'a grant holder''s direct update reaches no row (no update policy) ...');
+  '42501: permission denied for table access_grants', 'a grant holder''s direct update is refused (no UPDATE grant since P1-T07 round 2, security M-1) ...');
 select ok((select expires_at < now() + interval '31 days' from public.access_grants where request_id = (select id from req where k = 'skin')),
   '... so Jai cannot extend his grant');
 

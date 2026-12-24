@@ -39,10 +39,10 @@ function edit(over: Partial<ProfileEdit> = {}): ProfileEdit {
 }
 
 describe("who edits what (role_profiles policy and guard_columns)", () => {
-  it("Founder, Business Head and HR edit the setup; the Portal Admin the home layout; nobody else", () => {
+  it("Founder and Business Head edit the setup, HR all of it but the KPIs; the Portal Admin the home layout; nobody else", () => {
     expect(roleProfilesAccess("founder")).toBe("setup");
     expect(roleProfilesAccess("business_head")).toBe("setup");
-    expect(roleProfilesAccess("hr")).toBe("setup");
+    expect(roleProfilesAccess("hr")).toBe("steps");
     expect(roleProfilesAccess("portal_admin")).toBe("home_page");
     for (const role of [
       "employee",
@@ -64,6 +64,10 @@ describe("who edits what (role_profiles policy and guard_columns)", () => {
       capacity_points_per_week: 20,
       default_kpi_codes: ["EMP-01"],
     });
+    const steps = updateFor("steps", edit({ home_page: "home/admin" }));
+    expect(steps).not.toHaveProperty("home_page");
+    expect(steps).not.toHaveProperty("default_kpi_codes");
+    expect(steps).toMatchObject({ capacity_points_per_week: 20 });
     expect(updateFor("none", edit())).toBeNull();
   });
 });

@@ -260,3 +260,208 @@ None.
 ?? web/src/components/home/get-started-actions.ts
 ?? web/src/components/threads/Conversation.goto.test.tsx
 ```
+
+## Round 2
+
+Inputs: QA `P1-T20-qa.md` (FAIL: D-1 Medium, L-1..L-4, I-3), security `P1-T20-security.md` (PASS, 3 Low), and the coordinator's round 2 decisions. Head before the round: ee9efef.
+
+### Merge
+
+`git merge --no-commit p1-foundation` (P1-T07, the RLS suite and hardening). No conflicts; `web/src/types/database.ts` merged on its own (union). **The merge is staged, not committed** (MERGE_HEAD = p1-foundation). My round 2 work is unstaged on top.
+
+Baseline on the merged tree, before any round 2 code (fresh `kdb up`, `kdb all`): `kdb summary: files=101 tests=11192 failed_files=4`:
+- `auth/session_check` #10 (the known stand-in gap);
+- `rls/40_role_hr` #286, #289: HR changing Talent's role (B31, B32) now refused, because Talent leads talent (O-11, my round 1 rule);
+- `rls/43_role_portal_admin` #316: the home-department move now gives the Portal Admin their own get-started steps and a role_changed message;
+- `triggers/person_setup` (the new round 2 tests, run before the round 2 migration existed).
+
+### What changed
+
+New migration `supabase/migrations/20261224300200_06_triggers_people_r2.sql` (create or replace only; one trigger replaced). `setup.apply_role(uuid, text, app_role, uuid, uuid) returns jsonb` keeps its signature and its result keys (`event, joiner, steps_added, items_added, notified, problems`); one key is added: `correction` (boolean). **No signature change for P1-T21.**
+
+1. **D-1, a role change and back undoes itself.** In the change branch of `setup.apply_role`:
+   - the new role's steps that an earlier change set aside (`skipped_reason = 'Not part of your new role'`, not done) come back, with the profile's `required`;
+   - then the old role's steps the new role lacks are set aside, as before;
+   - `setup.sync_role_items`: an open `role` item that the new role's profile does not have is closed: `done_at = now()` and the text prefixed "Not needed after the role change: " (the checklist has no not-applicable column; architect's choice left open by QA). A closed item that the new role has again is reopened (prefix removed), never added twice. "Fix before joining" items are never touched.
+   - **Correction:** a joiner (see L-1) with no first sign-in and joined_on null or after today (IST). Then the whole checklist follows the corrected role (all categories are synced, the missing items added), and **no role_changed message and no handover prompt** are sent.
+   - Tests: Employee→Team Lead→Employee→Team Lead→Employee on a signed-in person (f..22), and a Team Lead joiner corrected to Employee before day one (f..26). Note: HR cannot change a Team Lead's role (P1-T04b column guards), so in the test the Founder corrects through `set_person_role`; the correction rule does not depend on who writes.
+2. **L-1, who is a joiner.** `employment_status = 'onboarding'` or `joined_on > today` (IST), at insert (`setup.is_joiner` also counts someone already welcomed). The welcome (`send_welcome`, `send_due_welcomes`) and `joiner_not_signed_in` no longer look at `employee_onboarding_items`:
+   - `send_welcome`: onboarding, or active and joining after today;
+   - `joiner_not_signed_in`: onboarding, or active and welcomed (an active future joiner is welcomed before day one, so the alert still finds them after day one).
+   - Tests: an active person joining on the next working day gets steps, checklist, new_joiner, the welcome, and later the alert; an onboarding joiner of a role whose profile checklist is `[]` gets the welcome and the alert.
+3. **L-2.**
+   - `private.column_guard_rules()`: P1-T07's body with one row added, `('role_profiles', 'roles', 'founder,business_head', {default_kpi_codes})`. `rls/27_column_guards` pins the list: the row added there.
+   - spec.py: `joiner_items` tag `@hr` → `@founder/bh/hr` (docs/02 F27 wins); `python spec/spec.py` regenerated `spec/schema.sql`, `spec/schema.json`, `docs/05`, `docs/06`; the migration sets the matching column comment.
+   - `/admin/role-profiles`: new access value `"steps"` for HR (`roleProfilesAccess`), helpers `editsSetup` / `editsKpis`; HR's KPI fieldset is disabled with the line "The Founder or the Business Head chooses the KPIs on a role's scorecard.", and `updateFor("steps", …)` does not send `default_kpi_codes`. Tests in `_lib/profile.test.ts`, `actions.test.ts`, `page.test.tsx`.
+   - pgTAP: HR saving the KPIs unchanged passes; HR changing them gets 42501; the Business Head may edit `joiner_items`.
+4. **L-3: not done; `TODO(P5-T02)`** on `alerts.rule_joiner_not_signed_in`. The engine's ladder targets are static per rule (`alerts.targets`: `team_lead` is the lead of the alert's department, falling back to the owner's manager only when the lead is the owner, here HR). There is no per-alert target such as "the record person's manager" or "the unit head unless the joiner is it", so a Team Lead or head joiner who already leads their department is still their own escalation target. Changing that is an engine change (alerts.targets or the hit type), not cheap here.
+5. **L-4, bulk people imports.**
+   - **How P1-T18 batches:** it does not. `public.import_rows` is one RPC call: one statement, one transaction, every row in its own savepoint, for the check and again for the apply (up to MAX_ROWS = 2000). The hosted 8 s statement timeout covers the whole file. On a timeout the run is recorded failed with "split the file into smaller files" (P1-T07), so nothing is half-applied.
+   - **Per-row cost cut (this round):** the completion refresh on `person_setup_steps` is a statement-level trigger (insert, update; transition tables) instead of one per step row, `apply_role` no longer refreshes a second time, and the checklist owners and due dates are found once per owner code and day count (materialized CTEs), not per item.
+   - **Measured on kdb (quiet):**
+     - one statement inserting 300 onboarding joiners (owner): 4.73 s, 3.29 s (QA round 1: 11.3 s; my instrumented run on the round 1 shape: 11.5 s);
+     - through `public.import_rows` as HR (check run, 300 joiners, people.csv columns): 11.33 s, 9.79 s; the same 300 rows as existing staff (active, joined 400 days ago, so no setup): 3.12 s, 2.23 s.
+   - **Where the rest goes** (track_functions profile of the 300-joiner import): about 15 rows per joiner, each with the platform's per-row work as the signed-in caller: `audit.log_row_change` + `audit.mask` + `audit.check_insert` ≈ 3.6 s, `public.current_person_id` (18 021 calls) → `auth_hooks.person_has_access` (19 221 calls) ≈ 3.1 s, from `audit.stamp_actor` and the audit triggers. My setup functions' own time is now about 1.5 s. Those platform functions are not P1-T20's.
+   - **Not chunked.** Splitting a people file across several `import_rows` calls would break P1-T18's one-transaction apply and its check→ready→apply state machine (one recorded outcome per upload, same file hash). That is a P1-T18 redesign, outside my paths. Even without joiners, 2000 existing-staff rows (about 7–10 ms each) would pass 8 s, so the real limit is P1-T18's MAX_ROWS for the people sheet. **For the coordinator:** a people-sheet cap of about 150 rows per file (or a chunked apply in P1-T18 / P1-T23 staging). Today a bigger file fails safely with the split message.
+6. **Test gaps** (each was a surviving mutant; all now killed, see Mutants):
+   - O-11 lead moving out of their department: HR moving the Talent lead to HR → 42501, and allowed after the lead is handed on;
+   - O-11 for a unit head on a direct update: as the owner (no other guard applies), changing the DMH's role is refused with the O-11 message (HR's direct update is already refused earlier by the P1-T04b guards, which is why a HR-based test let the mutant live);
+   - `handover_items`' `can_see_person` gate: f..22 is a brand member; Sales Ops reads that membership (1 row) but `handover_items(f..22)` gives 0; the Founder gets the brand.
+7. **I-3, the O-11 message in plain words:** "<Name> leads the <Department> department. Hand that over to someone else first (the Founder or the Business Head sets the lead), then change their role or department." (or "the <Unit> unit"). Still 42501. pgTAP pins the text pattern.
+
+### Pins changed because behaviour changed
+
+- `rls/40_role_hr`, `rls/43_role_portal_admin`: **regenerated through P1-T07's generator** (a copy of `scratchpad/t07/gen` in `scratchpad/t20gen`, pointed at this worktree; probe run of all 14 files on kdb, `parse.py`, then `final`). Generator changes:
+  - cause **O**: "P1-T20 (QA P1-T04b O-11): a department lead keeps the role until the Founder or the Business Head hands the lead on (docs/04 §7); Talent leads talent", for HR's B31 and B32 Talent rows only (a per-user, per-label cause);
+  - the Portal Admin's "no rows in any other table or view" check also sets aside their own `notifications` and `person_setup_steps` rows (the department move's role_changed message and steps), with the header comment and label saying so.
+  - The final run left no unexplained difference; 12 of the 14 files came out byte-identical.
+- `rls/27_column_guards`: the new guard row in the pinned list.
+- `triggers/person_setup`: plan 111 → 139; header updated; one label reworded ("never for existing staff").
+- The spec tag change regenerated `spec/schema.sql`, `spec/schema.json`, `docs/05-…generated.md`, `docs/06-…generated.md` (outside my write paths; generated by `python spec/spec.py`).
+
+
+### The P1-T07 composition failures (coordinator's note on PR #23)
+
+- **B31 / B32 (Talent's role changed by HR).** On this tree they are `rls/40_role_hr` #286 and #289. The test numbers match the coordinator's, and the file is the HR one: HR is the only role that the people policy lets through. In `41_role_talent` these rows are Talent changing their own row, already refused, and that file did not move. **Decision: change the expectation, not the fixture.** docs/04 §7 says a department lead keeps the post until the Founder or the Business Head hands it on, and the seed has Talent leading talent. A role file pins what each role can do on the seed as it is, so the refusal is the right answer there. In round 1 I handed the lead on in five files because their tests were about something else (a role change's effects), not about who may change a lead's role. Regenerated with cause O (above).
+- **Portal Admin #316.** I checked it on kdb (rolled back): after the owner gives the Portal Admin a home department, as the Portal Admin, `notifications` is 1 row ("role_changed: Your department is now Social media") and `person_setup_steps` is 7 rows, 0 of them someone else's. `employee_onboarding_items` is 0. **These are their own rows, so there is no reach bug.** Regenerated so the check sets their own notifications and steps aside, like their own grant and delegation rows ("P1-T20: own setup rows"; cause text in the comment and label).
+
+### Mutants (4, kdb, `triggers/person_setup.test.sql`; each restored, then the file re-run 139/139)
+
+| Mutant | Result |
+|---|---|
+| m1 O-11 department-move clause off (`if false and …`) | killed: not ok 114 (moving the Talent lead) |
+| m2 O-11 unit-head clause off (`where false`) | killed: not ok 113 (the DMH direct update). The first version of this test (HR's update) let it live; rewritten as above |
+| m3 `handover_items` gate removed (`where true`) | killed: not ok 94 (Sales Ops, brand member case) |
+| m4 D-1 restore of set-aside steps off | killed: not ok 102 (the Team Lead's required steps count again) |
+
+### Commands and output (round 2)
+
+- `python spec/spec.py`: `ok: 113 tables, 1582 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2502 schema tests`; a second run left no new diff.
+- Web (in `web/`): `pnpm typecheck` exit 0 ("✓ Types generated successfully"); `pnpm lint` exit 0; `pnpm format:check` exit 0; `pnpm test`: `Test Files 80 passed (80)`, `Tests 1125 passed (1125)`; `pnpm build`: "✓ Compiled successfully in 19.6s", exit 0.
+- kdb (fresh `kdb up t20`, then `kdb all`, timeout 2700 s): `kdb summary: files=101 tests=11195 failed_files=1`. The one failure is `auth/session_check` #10 (the known stand-in gap: "sign-out: the session's refresh tokens went with it", have 1, want 0). `triggers/person_setup` 139/139. Every role file and the grants pin, run in that same pass:
+  ```
+  ok rls/01_grants.test.sql plan=35 ok=35
+  ok rls/30_role_founder.test.sql plan=316 ok=316
+  ok rls/31_role_business_head.test.sql plan=315 ok=315
+  ok rls/32_role_digital_marketing_head.test.sql plan=321 ok=321
+  ok rls/33_role_operations_head.test.sql plan=319 ok=319
+  ok rls/34_role_sales_head.test.sql plan=317 ok=317
+  ok rls/35_role_sales_exec.test.sql plan=318 ok=318
+  ok rls/36_role_sales_ops.test.sql plan=319 ok=319
+  ok rls/37_role_account_manager.test.sql plan=316 ok=316
+  ok rls/38_role_team_lead.test.sql plan=329 ok=329
+  ok rls/39_role_employee.test.sql plan=316 ok=316
+  ok rls/40_role_hr.test.sql plan=322 ok=322
+  ok rls/41_role_talent.test.sql plan=339 ok=339
+  ok rls/42_role_finance.test.sql plan=315 ok=315
+  ok rls/43_role_portal_admin.test.sql plan=323 ok=323
+  ```
+- `web/src/types/database.ts`: merged by git (union). The round 2 migration adds nothing to schema public (setup, private and alerts only, and one column comment), so I did not take the shared lock to regenerate it.
+- No local e2e (CI runs it).
+
+### Left
+
+- L-3: `TODO(P5-T02)` (engine targets).
+- L-4: a people-sheet row cap or a chunked apply is P1-T18's / the coordinator's call (above).
+- QA I-2 (delegate copies of `setup.tell`), I-4 (a lead who exits), I-6 (`/handover` page) unchanged, as in round 1.
+- Merge staged, not committed.
+
+### git status --short (round 2)
+
+```
+M  .github/workflows/ci.yml
+M  BUILD_PLAN.md
+M  LOG.md
+M  docs/04-roles-permissions.md
+MM docs/05-data-model.generated.md
+MM docs/06-role-data-sheets-and-kpis.generated.md
+A  orchestration/reports/P1-T07-build.md
+A  orchestration/reports/P1-T07-qa.md
+A  orchestration/reports/P1-T07-security.md
+ M orchestration/reports/P1-T20-build.md
+A  scripts/README.md
+A  scripts/smoke-exposed-schemas.mjs
+A  scripts/smoke-exposed-schemas.test.mjs
+MM spec/schema.json
+MM spec/schema.sql
+MM spec/spec.py
+M  supabase/config.jsonc
+M  supabase/functions/_shared/auth.ts
+M  supabase/functions/_shared/render.test.ts
+A  supabase/functions/_shared/sniff.ts
+A  supabase/functions/attachment-check/deno.json
+A  supabase/functions/attachment-check/handler.test.ts
+A  supabase/functions/attachment-check/handler.ts
+A  supabase/functions/attachment-check/index.ts
+M  supabase/functions/digest/handler.test.ts
+M  supabase/functions/digest/handler.ts
+M  supabase/functions/digest/index.ts
+M  supabase/functions/dispatch/handler.test.ts
+M  supabase/functions/dispatch/handler.ts
+M  supabase/functions/dispatch/index.ts
+M  supabase/functions/import/handler.test.ts
+M  supabase/functions/import/handler.ts
+M  supabase/functions/import/index.ts
+M  supabase/functions/revoke-sessions/handler.test.ts
+M  supabase/functions/revoke-sessions/handler.ts
+M  supabase/functions/revoke-sessions/index.ts
+A  supabase/migrations/20261224200000_07_hardening.sql
+A  supabase/migrations/20261224201000_07_cron_signature.sql
+A  supabase/migrations/20261224202000_07_attachment_check.sql
+A  supabase/migrations/20261224203000_07_write_grants.sql
+A  supabase/migrations/20261224204000_07_delegation_split.sql
+A  supabase/perf/92_reach_growth.sql
+M  supabase/tests/access/01_requests.test.sql
+M  supabase/tests/alerts/01_engine_shape.test.sql
+M  supabase/tests/auth/ban_check.test.sql
+M  supabase/tests/auth/session_check.test.sql
+M  supabase/tests/delivery/01_cron.test.sql
+M  supabase/tests/imports/imports.test.sql
+M  supabase/tests/rls/01_grants.test.sql
+M  supabase/tests/rls/10_org.test.sql
+M  supabase/tests/rls/15_work.test.sql
+M  supabase/tests/rls/16_agency.test.sql
+M  supabase/tests/rls/20_management.test.sql
+M  supabase/tests/rls/21_people.test.sql
+M  supabase/tests/rls/22_collab.test.sql
+M  supabase/tests/rls/23_platform.test.sql
+MM supabase/tests/rls/27_column_guards.test.sql
+A  supabase/tests/rls/30_role_founder.test.sql
+A  supabase/tests/rls/31_role_business_head.test.sql
+A  supabase/tests/rls/32_role_digital_marketing_head.test.sql
+A  supabase/tests/rls/33_role_operations_head.test.sql
+A  supabase/tests/rls/34_role_sales_head.test.sql
+A  supabase/tests/rls/35_role_sales_exec.test.sql
+A  supabase/tests/rls/36_role_sales_ops.test.sql
+A  supabase/tests/rls/37_role_account_manager.test.sql
+A  supabase/tests/rls/38_role_team_lead.test.sql
+A  supabase/tests/rls/39_role_employee.test.sql
+AM supabase/tests/rls/40_role_hr.test.sql
+A  supabase/tests/rls/41_role_talent.test.sql
+A  supabase/tests/rls/42_role_finance.test.sql
+AM supabase/tests/rls/43_role_portal_admin.test.sql
+M  supabase/tests/schema/00_spec_columns.test.sql
+M  supabase/tests/threads/01_shape.test.sql
+M  supabase/tests/threads/06_attachments_realtime.test.sql
+M  supabase/tests/threads/09_sessions.test.sql
+A  supabase/tests/threads/12_attachment_check.test.sql
+ M supabase/tests/triggers/person_setup.test.sql
+M  supabase/tests/triggers/qa_p1t14_probes.test.sql
+A  supabase/tests/triggers/t07_attach_and_config.test.sql
+M  templates/import/README.md
+M  web/src/app/(app)/admin/imports/_lib/import-api.test.ts
+M  web/src/app/(app)/admin/imports/_lib/import-api.ts
+ M web/src/app/(app)/admin/role-profiles/_components/RoleProfileEditor.tsx
+ M web/src/app/(app)/admin/role-profiles/_lib/profile.test.ts
+ M web/src/app/(app)/admin/role-profiles/_lib/profile.ts
+ M web/src/app/(app)/admin/role-profiles/actions.test.ts
+ M web/src/app/(app)/admin/role-profiles/page.test.tsx
+M  web/src/components/threads/data.ts
+A  web/src/components/threads/sniff-parity.test.ts
+A  web/src/components/threads/upload-check.test.ts
+M  web/src/lib/auth/require-me.test.ts
+A  web/src/lib/supabase/config-schemas.test.ts
+M  web/src/types/database.ts
+?? supabase/migrations/20261224300200_06_triggers_people_r2.sql
+```
+(`M ` / `A ` in the first column: the staged p1-foundation merge; second column: round 1 and round 2 work.)

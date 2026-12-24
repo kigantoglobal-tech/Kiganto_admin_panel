@@ -110,6 +110,7 @@ select results_eq(
      order by 1 $$,
   $$ values ('attachments.attachments_20_guard -> private.guard_attachment_insert'),
             ('thread_messages.thread_messages_20_guard -> private.guard_message_write'),
+            ('thread_messages.thread_messages_21_attachment -> private.guard_message_attachments_checked'),
             ('thread_messages.thread_messages_30_after_insert -> threads.after_message_insert'),
             ('thread_messages.thread_messages_31_after_update -> threads.after_message_update'),
             ('threads.threads_10_fill_insert -> threads.fill_thread_insert'),
@@ -117,7 +118,7 @@ select results_eq(
             ('threads.threads_20_guard -> private.guard_thread_write'),
             ('threads.threads_30_after_insert -> threads.after_thread_insert'),
             ('threads.threads_31_after_update -> threads.after_thread_update') $$,
-  'triggers: workers fill (10, 11) before the guard checks (20); after-triggers (30, 31) add participants and notify');
+  'triggers: workers fill (10, 11) before the guard checks (20) and the attachment check (21, P1-T07); after-triggers (30, 31) add participants and notify');
 
 -- ---- column grants ----------------------------------------------------------------------------------
 select results_eq(

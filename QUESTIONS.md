@@ -90,7 +90,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 **Default:** A, from `notifications@<sign-in domain>`.
 
-**Answer:** B, Gmail API, from `admin@kigantoglobal.com` (user, 2026-12-23: the mailbox is created; the Google OAuth verification step is still in progress). Recorded by the coordinator from the user's message, which spelled the domain `kantglobal.com`; confirm the exact address before the staging secrets are set.
+**Answer:** B, Gmail API, from `admin@kigantoglobal.com` (user, 2026-12-23: the mailbox is created; the Google OAuth verification step is still in progress). Recorded by the coordinator from the user's message, which spelled the domain `kantglobal.com`; the user confirmed `admin@kigantoglobal.com` for notifications on 2026-12-24. Still open: the Gmail refresh token (Google OAuth Playground step), needed only before real email is switched on; until then email stays off or mocked.
 
 ### Q-04 Account owners
 

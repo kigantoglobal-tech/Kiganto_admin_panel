@@ -119,6 +119,16 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts ../_shared/sniff.ts
           deno test --allow-read=. handler.test.ts
+      - name: Type-check and test sheets-make (recorded Google answers, a key made by the test, no network calls)
+        working-directory: supabase/functions/sheets-make
+        run: |
+          deno check index.ts handler.ts google.ts plan.ts handler.test.ts ../_shared/fixtures/sheets/fake_google.ts
+          deno test --allow-read=../_shared/fixtures/sheets handler.test.ts
+      - name: Type-check and test sync-sheets (recorded Google answers, no network calls)
+        working-directory: supabase/functions/sync-sheets
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test --allow-read=../_shared/fixtures/sheets handler.test.ts
 
   local:
     name: Database tests and e2e against local Supabase

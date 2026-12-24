@@ -1,0 +1,142 @@
+{
+  "_note": "Fictional fixture (G-13): recorded shapes of Google's answers, scrubbed; no real file, person or key.",
+  "work_sheet_id": "f9220000-0000-4000-8000-00000000aaaa",
+  "file_id": "fixtureFileAdsJoiner0000000001",
+  "row_id_col": 12,
+  "archive": false,
+  "writer": "ads.joiner@kigantoglobal.test",
+  "columns": [
+    {
+      "id": "c0000000-0000-4000-8000-000000000001",
+      "col_key": "date",
+      "label": "Date",
+      "col_type": "date",
+      "required": true,
+      "options": null,
+      "maps_to": "daily_updates.work_date",
+      "sheet_col": 1,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000002",
+      "col_key": "brand",
+      "label": "Brand or project",
+      "col_type": "list",
+      "required": true,
+      "options": null,
+      "maps_to": "daily_update_items.brand_id",
+      "sheet_col": 2,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000003",
+      "col_key": "work",
+      "label": "What I did",
+      "col_type": "text",
+      "required": true,
+      "options": null,
+      "maps_to": "daily_updates.completed",
+      "sheet_col": 3,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000004",
+      "col_key": "hours",
+      "label": "Hours",
+      "col_type": "number",
+      "required": false,
+      "options": null,
+      "maps_to": "daily_update_items.hours",
+      "sheet_col": 4,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000005",
+      "col_key": "blockers",
+      "label": "Blockers",
+      "col_type": "text",
+      "required": false,
+      "options": null,
+      "maps_to": "daily_updates.blocker",
+      "sheet_col": 5,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000006",
+      "col_key": "platform",
+      "label": "Platform",
+      "col_type": "list",
+      "required": true,
+      "options": [
+        "Meta",
+        "Google",
+        "Instagram",
+        "YouTube",
+        "LinkedIn"
+      ],
+      "maps_to": null,
+      "sheet_col": 6,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000007",
+      "col_key": "campaign",
+      "label": "Campaign",
+      "col_type": "text",
+      "required": true,
+      "options": null,
+      "maps_to": null,
+      "sheet_col": 7,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000008",
+      "col_key": "spend",
+      "label": "Spend",
+      "col_type": "money",
+      "required": true,
+      "options": null,
+      "maps_to": "daily_updates.dept_fields",
+      "sheet_col": 8,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000009",
+      "col_key": "results",
+      "label": "Results",
+      "col_type": "number",
+      "required": true,
+      "options": null,
+      "maps_to": "daily_updates.dept_fields",
+      "sheet_col": 9,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000010",
+      "col_key": "cpr",
+      "label": "Cost per result",
+      "col_type": "money",
+      "required": false,
+      "options": null,
+      "maps_to": null,
+      "sheet_col": 10,
+      "archived": false
+    },
+    {
+      "id": "c0000000-0000-4000-8000-000000000011",
+      "col_key": "changes",
+      "label": "Changes made",
+      "col_type": "text",
+      "required": false,
+      "options": null,
+      "maps_to": null,
+      "sheet_col": 11,
+      "archived": false
+    }
+  ],
+  "choices": [
+    "Demo Foods",
+    "Test Threads",
+    "Demo Internal Lab"
+  ]
+}

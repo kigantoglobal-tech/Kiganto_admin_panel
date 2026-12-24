@@ -27,6 +27,7 @@ import type {
   PanelOptions,
 } from "./JoinerSetupPanel.data";
 import { JoinerProgressView } from "./JoinerSetupPanel.Progress";
+import { SheetStep } from "./SheetStep";
 import {
   blockingChecks,
   canSave,
@@ -526,7 +527,13 @@ function JoinerForm({
             checks={checks}
           />
         ) : stepKey === "sheet" ? (
-          <SheetStepView form={form} update={update} />
+          <SheetStep
+            setupId={setupId}
+            role={form.role}
+            departmentId={form.department_id}
+            setupBy={form.sheet_setup_by}
+            onSetupBy={(value) => update({ sheet_setup_by: value })}
+          />
         ) : stepKey === "daily" ? (
           <DailyStep form={form} update={update} />
         ) : stepKey === "week" ? (
@@ -1421,37 +1428,6 @@ function WorkStep({
         </ul>
       ) : null}
     </>
-  );
-}
-
-function SheetStepView({ form, update }: { form: JoinerForm; update: Update }) {
-  const choices: [JoinerForm["sheet_setup_by"], string][] = [
-    ["hr", "HR makes it"],
-    ["joiner", "The joiner, at first sign-in"],
-    ["none", "No sheet: they use the panel forms"],
-  ];
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-medium">
-        Who makes their Google Sheet
-      </legend>
-      {choices.map(([value, label]) => (
-        <label key={value} className="flex items-center gap-2 text-sm">
-          <input
-            type="radio"
-            name="sheet_setup_by"
-            checked={form.sheet_setup_by === value}
-            onChange={() => update({ sheet_setup_by: value })}
-          />
-          {label}
-        </label>
-      ))}
-      <p className="text-muted-foreground text-xs">
-        The choice is kept on the joiner sheet. Making the Google Sheet from the
-        template for their role and department, the column choices and the
-        header preview are not available yet.
-      </p>
-    </fieldset>
   );
 }
 

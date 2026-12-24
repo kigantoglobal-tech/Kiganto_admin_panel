@@ -533,6 +533,14 @@
     // checks the JWT (on, as for import), and the function reads as the caller through RLS.
     "attachment-check": {
       "verify_jwt": true
+    },
+    // sheets-make and sync-sheets (P1-T22) are called only by pg_cron through pg_net with the
+    // x-cron-signature header, like dispatch and digest, and refuse everything else with a 401.
+    "sheets-make": {
+      "verify_jwt": false
+    },
+    "sync-sheets": {
+      "verify_jwt": false
     }
   },
 

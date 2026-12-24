@@ -769,6 +769,7 @@
   "clears_when": "Next good read.",
   "inputs": [
    "work_sheets.status",
+   "work_sheets.sync_failures",
    "work_sheets.last_sync_error",
    "work_sheets.last_synced_at"
   ],

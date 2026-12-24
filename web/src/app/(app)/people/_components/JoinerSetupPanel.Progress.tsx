@@ -25,6 +25,7 @@ import {
   REQUEST_LABEL,
   type RequestKind,
 } from "./JoinerSetupPanel.schema";
+import { SheetProgress } from "./SheetProgress";
 
 /**
  * The panel after Create (docs/09 §8): Google account, signed in, the joiner
@@ -230,15 +231,11 @@ export function JoinerProgressView({
         <h3 id="pg-sheet" className="font-medium">
           Google Sheet
         </h3>
-        <p>
-          {progress.sheet
-            ? `${progress.sheet.status ?? "status unknown"}; ${progress.sheet.rows_synced ?? 0} rows read, ${progress.sheet.rows_invalid ?? 0} red cells${progress.sheet.last_synced_at ? `, last read ${formatDateTime(progress.sheet.last_synced_at)}` : ", not read yet"}`
-            : sheet.form.sheet_setup_by === "none"
-              ? "No sheet: they use the panel forms."
-              : sheet.form.sheet_setup_by === "joiner"
-                ? "Waiting for the joiner to make it at first sign-in."
-                : "Not made yet."}
-        </p>
+        <SheetProgress
+          personId={progress.person.id}
+          setupBy={sheet.form.sheet_setup_by}
+          canEdit={canTick}
+        />
       </section>
     </div>
   );

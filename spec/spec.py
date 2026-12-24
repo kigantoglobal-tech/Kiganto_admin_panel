@@ -1320,6 +1320,9 @@ last_synced_at: timestamptz @sys -- Last good read
 last_sync_error: text @sys -- Last failure, shown to Portal Admin
 rows_synced: int req def:0 @sys -- Rows read so far
 rows_invalid: int req def:0 @sys -- Rows that failed checks at the last read
+make_requested_at: timestamptz @sys -- When making or linking the sheet was asked for (HR's Create, the joiner's click, HR from the progress view); sheets-make picks it up
+sync_failures: int req def:0 @sys -- Failed reads in a row; work_sheet_sync_failed fires at 3 (alert rule param runs)
+row_id_col: int @sys -- Column number (A = 1) of the hidden row id column in the Google Sheet
 """, when="On Create in the joiner panel, at first sign-in, or when HR adds a sheet later", rls="The person, their manager, HR, Founder, Business Head. Portal Admin reads the status fields.")
 
 T("work_sheet_columns", "People", "The columns of one person's sheet: the template columns they keep plus any HR adds. A new column here is added to the Google Sheet at the next read; turning one off archives it and never deletes data.", """
@@ -1334,6 +1337,7 @@ source: text req def:'template' @sys -- template or custom (added by HR)
 col_order: int req @sys -- Column order
 added_by: uuid fk:people @sys -- Who added a custom column
 archived_at: timestamptz @hr -- Turned off; old rows keep the value
+sheet_col: int @sys -- Column number (A = 1) in the Google Sheet; empty until the next run writes the column
 """, when="When a sheet is made; when HR adds or turns off a column", rls="As work_sheets. HR writes.")
 
 T("work_sheet_rows", "People", "Each row read from a person's sheet. A hidden row id column keeps later edits in the sheet matched to the same row here.", """
@@ -1856,7 +1860,7 @@ A("setup_incomplete","People","Get-started steps not done","Required get-started
 A("setup_request_pending","People","Setup approval waiting","A setup request from the New joiner panel pending more than 1 working day.","Approver","Business Head","medium","Hourly","Approved or declined.","setup_requests.status setup_requests.created_at setup_requests.approver_id",{"working_days":1})
 A("joiner_setup_stale","People","Joiner sheet still a draft","A joiner sheet is still a draft 2 working days before its joining date.","HR","Business Head","medium","Daily 10:00","Created or cancelled.","joiner_setups.status joiner_setups.joining_on",{"working_days":2})
 A("work_sheet_not_made","People","Google Sheet not made yet","The person was asked to make their Google Sheet and has not, 1 working day after first sign-in.","The person","HR","low","Daily 10:00","Sheet made, or HR sets it to none.","work_sheets.status work_sheets.setup_by people.first_sign_in_at",{"working_days":1})
-A("work_sheet_sync_failed","People","Google Sheet cannot be read","Reading a person's Google Sheet failed 3 times in a row (moved, unshared or header row changed).","Portal Admin","HR","medium","Every 15 min","Next good read.","work_sheets.status work_sheets.last_sync_error work_sheets.last_synced_at",{"runs":3})
+A("work_sheet_sync_failed","People","Google Sheet cannot be read","Reading a person's Google Sheet failed 3 times in a row (moved, unshared or header row changed).","Portal Admin","HR","medium","Every 15 min","Next good read.","work_sheets.status work_sheets.sync_failures work_sheets.last_sync_error work_sheets.last_synced_at",{"runs":3})
 A("work_sheet_rows_invalid","People","Rows in a Google Sheet could not be read","At the last read, rows failed checks: a required cell is empty or a value has the wrong type.","The person","Their manager after 1 working day","low","Every 15 min","All rows pass.","work_sheets.rows_invalid work_sheet_rows.status work_sheet_rows.errors",{"working_days":1})
 A("capacity_overload","People","Person overloaded","Open effort points above 120% of capacity for 2 weeks.","Team Lead","Operations Head; feeds hiring requests.","low","Monday 09:00","Back under 120%.","tasks.effort tasks.status people.capacity_points_per_week",{"pct":120})
 
@@ -2080,6 +2084,12 @@ def write_sheets_and_kpis():
             cols = [c["name"] for c in t["columns"] if src in c["by"] and c["name"] not in ("id","created_at","created_by","updated_at","updated_by")]
             if cols: items.append(f"`{t['name']}`: {', '.join(cols)}")
         if items: L.append(f"| {filler_name(src)} | {esc('; '.join(items))} |\n")
+    # F28 (P1-T22): the per-person Google Sheet columns, the same rows supabase/seed/reference.sql seeds
+    # into sheet_templates and sheet_template_columns.
+    L.append("\n## Google Sheet columns by role (F28)\n\nEach person who fills a daily update can get one Google Sheet for their daily work (docs/02 F28). Its columns come from the template for their role and department, seeded into `sheet_templates` and `sheet_template_columns`. Columns in **bold** are required and cannot be turned off; HR can turn the others off and add their own. Money columns take rupees in the sheet and are stored as paise. A column with a target feeds that field of the day's daily update.\n\n| Template | Columns, in order |\n|---|---|\n")
+    for t in sheet_template_rows():
+        cs = ", ".join((f"**{c['label']}**" if c["required"] else c["label"]) + f" ({c['type']}" + (": " + " / ".join(c["options"]) if c["options"] else "") + ")" + (f" → `{c['maps_to']}`" if c["maps_to"] else "") for c in t["cols"])
+        L.append(f"| {esc(t['name'])} ({len(t['cols'])}) | {esc(cs)} |\n")
     L.append("\n## KPI input check\n\nEvery KPI input above was checked by `spec/spec.py` against the schema when this file was generated: ")
     L.append(f"{len(KPIS)} KPIs, {sum(len(k['inputs']) for k in KPIS)} inputs, 0 unknown columns. ")
     L.append(f"Every column has at least one named filler, so no KPI depends on a column nobody fills.\n")

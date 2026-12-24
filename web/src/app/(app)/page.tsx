@@ -11,6 +11,7 @@ import { PersonalHome } from "@/components/home/PersonalHome";
 import type { HomeContext } from "@/components/home/sections";
 import { istToday } from "@/app/(app)/updates/_lib/dates";
 import { requireMe } from "@/lib/auth/require-me";
+import { MySheetCard } from "./home/_components/MySheetCard";
 import { roleLabel } from "@/lib/enums";
 import { formatDate } from "@/lib/format";
 
@@ -69,6 +70,8 @@ export default async function HomePage() {
       </div>
       {/* P1-T20 (F27 row 8): the person's own get-started steps, while any is open. */}
       <GetStarted today={ctx.today} />
+      {/* P1-T22 (F28): the person's own Google Sheet, when they have one. */}
+      <MySheetCard />
       <Home ctx={ctx} />
     </div>
   );

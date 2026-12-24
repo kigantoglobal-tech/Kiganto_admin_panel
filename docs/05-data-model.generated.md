@@ -1994,6 +1994,9 @@ One Google Sheet per person for their daily work, in the company shared drive. M
 | `last_sync_error` | text |  | System (computed or set automatically) | Last failure, shown to Portal Admin |
 | `rows_synced` | int | required, default `0` | System (computed or set automatically) | Rows read so far |
 | `rows_invalid` | int | required, default `0` | System (computed or set automatically) | Rows that failed checks at the last read |
+| `make_requested_at` | timestamptz |  | System (computed or set automatically) | When making or linking the sheet was asked for (HR's Create, the joiner's click, HR from the progress view); sheets-make picks it up |
+| `sync_failures` | int | required, default `0` | System (computed or set automatically) | Failed reads in a row; work_sheet_sync_failed fires at 3 (alert rule param runs) |
+| `row_id_col` | int |  | System (computed or set automatically) | Column number (A = 1) of the hidden row id column in the Google Sheet |
 
 ### work_sheet_columns
 
@@ -2016,6 +2019,7 @@ The columns of one person's sheet: the template columns they keep plus any HR ad
 | `col_order` | int | required | System (computed or set automatically) | Column order |
 | `added_by` | uuid | → `people` | System (computed or set automatically) | Who added a custom column |
 | `archived_at` | timestamptz |  | HR | Turned off; old rows keep the value |
+| `sheet_col` | int |  | System (computed or set automatically) | Column number (A = 1) in the Google Sheet; empty until the next run writes the column |
 
 ### work_sheet_rows
 

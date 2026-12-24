@@ -4283,14 +4283,14 @@ isOneToOne: false
                   ]
                 },"work_sheet_columns": {
                   Row: {
-                    "added_by": string | null,"archived_at": string | null,"col_key": string,"col_order": number,"col_type": Database["public"]['Enums']["sheet_column_type"],"created_at": string,"created_by": string | null,"id": string,"label": string,"maps_to": string | null,"options": (string)[] | null,"required": boolean,"source": string,"updated_at": string,"updated_by": string | null,"work_sheet_id": string
+                    "added_by": string | null,"archived_at": string | null,"col_key": string,"col_order": number,"col_type": Database["public"]['Enums']["sheet_column_type"],"created_at": string,"created_by": string | null,"id": string,"label": string,"maps_to": string | null,"options": (string)[] | null,"required": boolean,"sheet_col": number | null,"source": string,"updated_at": string,"updated_by": string | null,"work_sheet_id": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "added_by"?: string | null,"archived_at"?: string | null,"col_key": string,"col_order": number,"col_type": Database["public"]['Enums']["sheet_column_type"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"label": string,"maps_to"?: string | null,"options"?: (string)[] | null,"required"?: boolean,"source"?: string,"updated_at"?: string,"updated_by"?: string | null,"work_sheet_id": string
+                    "added_by"?: string | null,"archived_at"?: string | null,"col_key": string,"col_order": number,"col_type": Database["public"]['Enums']["sheet_column_type"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"label": string,"maps_to"?: string | null,"options"?: (string)[] | null,"required"?: boolean,"sheet_col"?: number | null,"source"?: string,"updated_at"?: string,"updated_by"?: string | null,"work_sheet_id": string
                   }
                   Update: {
-                    "added_by"?: string | null,"archived_at"?: string | null,"col_key"?: string,"col_order"?: number,"col_type"?: Database["public"]['Enums']["sheet_column_type"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string,"maps_to"?: string | null,"options"?: (string)[] | null,"required"?: boolean,"source"?: string,"updated_at"?: string,"updated_by"?: string | null,"work_sheet_id"?: string
+                    "added_by"?: string | null,"archived_at"?: string | null,"col_key"?: string,"col_order"?: number,"col_type"?: Database["public"]['Enums']["sheet_column_type"],"created_at"?: string,"created_by"?: string | null,"id"?: string,"label"?: string,"maps_to"?: string | null,"options"?: (string)[] | null,"required"?: boolean,"sheet_col"?: number | null,"source"?: string,"updated_at"?: string,"updated_by"?: string | null,"work_sheet_id"?: string
                   }
                   Relationships: [
                     {
@@ -4395,14 +4395,14 @@ isOneToOne: false
                   ]
                 },"work_sheets": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"google_file_id": string | null,"header_locked": boolean,"id": string,"last_sync_error": string | null,"last_synced_at": string | null,"linked_existing": boolean,"made_at": string | null,"made_by": string | null,"person_id": string,"rows_invalid": number,"rows_synced": number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status": Database["public"]['Enums']["work_sheet_status"],"template_id": string | null,"updated_at": string,"updated_by": string | null,"url": string | null
+                    "created_at": string,"created_by": string | null,"google_file_id": string | null,"header_locked": boolean,"id": string,"last_sync_error": string | null,"last_synced_at": string | null,"linked_existing": boolean,"made_at": string | null,"made_by": string | null,"make_requested_at": string | null,"person_id": string,"row_id_col": number | null,"rows_invalid": number,"rows_synced": number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status": Database["public"]['Enums']["work_sheet_status"],"sync_failures": number,"template_id": string | null,"updated_at": string,"updated_by": string | null,"url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"google_file_id"?: string | null,"header_locked"?: boolean,"id"?: string,"last_sync_error"?: string | null,"last_synced_at"?: string | null,"linked_existing"?: boolean,"made_at"?: string | null,"made_by"?: string | null,"person_id": string,"rows_invalid"?: number,"rows_synced"?: number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status"?: Database["public"]['Enums']["work_sheet_status"],"template_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"google_file_id"?: string | null,"header_locked"?: boolean,"id"?: string,"last_sync_error"?: string | null,"last_synced_at"?: string | null,"linked_existing"?: boolean,"made_at"?: string | null,"made_by"?: string | null,"make_requested_at"?: string | null,"person_id": string,"row_id_col"?: number | null,"rows_invalid"?: number,"rows_synced"?: number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status"?: Database["public"]['Enums']["work_sheet_status"],"sync_failures"?: number,"template_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"google_file_id"?: string | null,"header_locked"?: boolean,"id"?: string,"last_sync_error"?: string | null,"last_synced_at"?: string | null,"linked_existing"?: boolean,"made_at"?: string | null,"made_by"?: string | null,"person_id"?: string,"rows_invalid"?: number,"rows_synced"?: number,"setup_by"?: Database["public"]['Enums']["sheet_setup_by"],"status"?: Database["public"]['Enums']["work_sheet_status"],"template_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"google_file_id"?: string | null,"header_locked"?: boolean,"id"?: string,"last_sync_error"?: string | null,"last_synced_at"?: string | null,"linked_existing"?: boolean,"made_at"?: string | null,"made_by"?: string | null,"make_requested_at"?: string | null,"person_id"?: string,"row_id_col"?: number | null,"rows_invalid"?: number,"rows_synced"?: number,"setup_by"?: Database["public"]['Enums']["sheet_setup_by"],"status"?: Database["public"]['Enums']["work_sheet_status"],"sync_failures"?: number,"template_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
                   }
                   Relationships: [
                     {
@@ -4996,7 +4996,7 @@ isOneToOne: false
                   ]
                 },"work_sheets_public": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"google_file_id": string | null,"header_locked": boolean,"id": string,"last_sync_error": string | null,"last_synced_at": string | null,"linked_existing": boolean,"made_at": string | null,"made_by": string | null,"person_id": string,"rows_invalid": number,"rows_synced": number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status": Database["public"]['Enums']["work_sheet_status"],"template_id": string | null,"updated_at": string,"updated_by": string | null,"url": string | null
+                    "created_at": string,"created_by": string | null,"google_file_id": string | null,"header_locked": boolean,"id": string,"last_sync_error": string | null,"last_synced_at": string | null,"linked_existing": boolean,"made_at": string | null,"made_by": string | null,"make_requested_at": string | null,"person_id": string,"row_id_col": number | null,"rows_invalid": number,"rows_synced": number,"setup_by": Database["public"]['Enums']["sheet_setup_by"],"status": Database["public"]['Enums']["work_sheet_status"],"sync_failures": number,"template_id": string | null,"updated_at": string,"updated_by": string | null,"url": string | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -5567,6 +5567,9 @@ isOneToOne: false
 "joiner_sheet_review":
 { Args: { "p_setup_id": string }; Returns: Json
                            },
+"make_work_sheet":
+{ Args: { "p_person_id"?: string }; Returns: string
+                           },
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
@@ -5623,8 +5626,32 @@ isOneToOne: false
 "setup_request_card":
 { Args: { "p_request_id": string }; Returns: Json
                            },
+"sheets_archived":
+{ Args: { "p_work_sheet_id": string }; Returns: boolean
+                           },
+"sheets_credentials":
+{ Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"sheets_ingest":
+{ Args: { "p_columns"?: Json,"p_header_fixed"?: number,"p_rows": Json,"p_work_sheet_id": string }; Returns: Json
+                           },
+"sheets_make_done":
+{ Args: { "p_columns": Json,"p_error"?: string,"p_file_id": string,"p_row_id_col": number,"p_url": string,"p_work_sheet_id": string }; Returns: string
+                           },
+"sheets_make_queue":
+{ Args: { "p_limit"?: number }; Returns: Json
+                           },
+"sheets_sync_failed":
+{ Args: { "p_error": string,"p_work_sheet_id": string }; Returns: number
+                           },
+"sheets_sync_queue":
+{ Args: { "p_limit"?: number }; Returns: Json
+                           },
 "start_thread":
 { Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
+                           },
+"start_work_sheet":
+{ Args: { "p_columns"?: Json,"p_link"?: string,"p_person_id": string,"p_setup_by": Database["public"]['Enums']["sheet_setup_by"],"p_template_id"?: string }; Returns: string
                            },
 "task_move":
 { Args: { "p_needed_from"?: string,"p_note"?: string,"p_score"?: number,"p_status": Database["public"]['Enums']["task_status"],"p_task_id": string }; Returns: {

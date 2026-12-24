@@ -31,6 +31,10 @@ vi.mock("@/components/home/AdminHome", () => ({
 vi.mock("@/components/home/GetStarted", () => ({
   GetStarted: () => <div data-testid="get-started">get started</div>,
 }));
+// P1-T22: the person's own Google Sheet, under Get started.
+vi.mock("./home/_components/MySheetCard", () => ({
+  MySheetCard: () => <div data-testid="my-sheet">my sheet</div>,
+}));
 
 beforeEach(() => {
   requireMe.mockReset();

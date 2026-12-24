@@ -22312,6 +22312,50 @@
      "pii": false
     },
     {
+     "name": "make_requested_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When making or linking the sheet was asked for (HR's Create, the joiner's click, HR from the progress view); sheets-make picks it up",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "sync_failures",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Failed reads in a row; work_sheet_sync_failed fires at 3 (alert rule param runs)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "row_id_col",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Column number (A = 1) of the hidden row id column in the Google Sheet",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -22571,6 +22615,20 @@
       "hr"
      ],
      "desc": "Turned off; old rows keep the value",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "sheet_col",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Column number (A = 1) in the Google Sheet; empty until the next run writes the column",
      "imp": false,
      "pii": false
     },

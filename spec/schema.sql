@@ -3131,6 +3131,9 @@ create table public.work_sheets (
   last_sync_error text,
   rows_synced int default 0 not null,
   rows_invalid int default 0 not null,
+  make_requested_at timestamptz,
+  sync_failures int default 0 not null,
+  row_id_col int,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3153,6 +3156,9 @@ comment on column public.work_sheets.last_synced_at is 'Last good read [filled b
 comment on column public.work_sheets.last_sync_error is 'Last failure, shown to Portal Admin [filled by: sys]';
 comment on column public.work_sheets.rows_synced is 'Rows read so far [filled by: sys]';
 comment on column public.work_sheets.rows_invalid is 'Rows that failed checks at the last read [filled by: sys]';
+comment on column public.work_sheets.make_requested_at is 'When making or linking the sheet was asked for (HR''s Create, the joiner''s click, HR from the progress view); sheets-make picks it up [filled by: sys]';
+comment on column public.work_sheets.sync_failures is 'Failed reads in a row; work_sheet_sync_failed fires at 3 (alert rule param runs) [filled by: sys]';
+comment on column public.work_sheets.row_id_col is 'Column number (A = 1) of the hidden row id column in the Google Sheet [filled by: sys]';
 comment on column public.work_sheets.created_at is 'Created [filled by: sys]';
 comment on column public.work_sheets.created_by is 'Creator [filled by: sys]';
 comment on column public.work_sheets.updated_at is 'Last change [filled by: sys]';
@@ -3172,6 +3178,7 @@ create table public.work_sheet_columns (
   col_order int not null,
   added_by uuid,
   archived_at timestamptz,
+  sheet_col int,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3192,6 +3199,7 @@ comment on column public.work_sheet_columns.source is 'template or custom (added
 comment on column public.work_sheet_columns.col_order is 'Column order [filled by: sys]';
 comment on column public.work_sheet_columns.added_by is 'Who added a custom column [filled by: sys]';
 comment on column public.work_sheet_columns.archived_at is 'Turned off; old rows keep the value [filled by: hr]';
+comment on column public.work_sheet_columns.sheet_col is 'Column number (A = 1) in the Google Sheet; empty until the next run writes the column [filled by: sys]';
 comment on column public.work_sheet_columns.created_at is 'Created [filled by: sys]';
 comment on column public.work_sheet_columns.created_by is 'Creator [filled by: sys]';
 comment on column public.work_sheet_columns.updated_at is 'Last change [filled by: sys]';

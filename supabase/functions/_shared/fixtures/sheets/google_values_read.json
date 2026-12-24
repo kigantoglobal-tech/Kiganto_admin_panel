@@ -1,0 +1,61 @@
+{
+  "_note": "Fictional fixture (G-13): recorded shapes of Google's answers, scrubbed; no real file, person or key. Row 2 is good; row 3 has '4,2k' in Spend; row 4 is empty; row 5 has no row id yet.",
+  "range": "'Daily work'!A1:ZZ5001",
+  "majorDimension": "ROWS",
+  "values": [
+    [
+      "Date",
+      "Brand or project",
+      "What I did",
+      "Hours",
+      "Blockers",
+      "Platform",
+      "Campaign",
+      "Spend (rupees)",
+      "Results",
+      "Cost per result",
+      "Changes made",
+      "_row_id"
+    ],
+    [
+      "2026-12-23",
+      "Demo Foods",
+      "Launched the winter campaign",
+      6,
+      "",
+      "Meta",
+      "Winter",
+      4200,
+      35,
+      "",
+      "",
+      "11111111-1111-4111-8111-111111111111"
+    ],
+    [
+      "2026-12-23",
+      "Demo Foods",
+      "Paused two ad sets",
+      1.5,
+      "",
+      "Meta",
+      "Winter",
+      "4,2k",
+      12,
+      "",
+      "",
+      "22222222-2222-4222-8222-222222222222"
+    ],
+    [],
+    [
+      "2026-12-22",
+      "Test Threads",
+      "New creatives",
+      2,
+      "Waiting for the client's logo",
+      "Google",
+      "Brand search",
+      1800,
+      4
+    ]
+  ]
+}

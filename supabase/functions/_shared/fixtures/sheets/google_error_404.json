@@ -1,0 +1,14 @@
+{
+  "_note": "Fictional fixture (G-13): recorded shapes of Google's answers, scrubbed; no real file, person or key.",
+  "error": {
+    "code": 404,
+    "message": "Requested entity was not found. fixture-detail-that-must-not-be-stored",
+    "status": "NOT_FOUND",
+    "errors": [
+      {
+        "reason": "notFound",
+        "message": "not found"
+      }
+    ]
+  }
+}

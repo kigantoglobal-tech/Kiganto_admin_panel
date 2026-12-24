@@ -1,0 +1,15 @@
+{
+  "_note": "Fictional fixture (G-13): recorded shapes of Google's answers, scrubbed; no real file, person or key.",
+  "permissions": [
+    {
+      "id": "perm-writer-01",
+      "emailAddress": "ads.joiner@kigantoglobal.test",
+      "role": "writer"
+    },
+    {
+      "id": "perm-reader-02",
+      "emailAddress": "hr@kigantoglobal.test",
+      "role": "reader"
+    }
+  ]
+}

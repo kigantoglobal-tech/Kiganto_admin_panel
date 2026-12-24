@@ -13,16 +13,36 @@ vi.mock("./_lib/history", () => ({ loadHistory: () => loadHistory() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 vi.mock("./actions", () => ({ cancelImport: vi.fn(), loadProblems: vi.fn() }));
 
+/** P1-T24: the roles that load brands.csv and brand_members.csv. */
+const BRAND_UPLOADERS = [
+  "founder",
+  "business_head",
+  "digital_marketing_head",
+  "operations_head",
+  "sales_head",
+  "account_manager",
+  "team_lead",
+] as const;
+
 /** GET /import/templates as the function answers it for each role (may_upload mirrors RLS). */
 function templatesFor(role: AppRole) {
   const allowed: Record<string, string[]> = {
     hr: ["people", "people_private"],
     finance: ["invoices", "payments"],
+    ...Object.fromEntries(
+      BRAND_UPLOADERS.map((r) => [r, ["brands", "brand_members"]]),
+    ),
   };
   return [
     { sheet: "business_units", order: 1, columns: ["code", "name"] },
     { sheet: "people", order: 7, columns: ["work_email", "full_name"] },
     { sheet: "people_private", order: 8, columns: ["person_work_email"] },
+    { sheet: "brands", order: 12, columns: ["slug", "name"] },
+    {
+      sheet: "brand_members",
+      order: 14,
+      columns: ["brand_slug", "person_work_email"],
+    },
     { sheet: "invoices", order: 24, columns: ["brand_slug", "amount_inr"] },
     { sheet: "payments", order: 25, columns: ["invoice_id", "amount_inr"] },
   ].map((item) => ({
@@ -60,13 +80,7 @@ describe("/admin/imports", () => {
     expect(loadHistory).not.toHaveBeenCalled();
   });
 
-  it.each([
-    "employee",
-    "team_lead",
-    "account_manager",
-    "talent",
-    "sales_head",
-  ] as const)(
+  it.each(["employee", "talent", "sales_exec", "sales_ops"] as const)(
     "a %s gets the no-access panel and nothing is read",
     async (role) => {
       await renderAs(role);
@@ -104,19 +118,33 @@ describe("/admin/imports", () => {
       "business_units",
       "people",
       "people_private",
+      "brands",
+      "brand_members",
       "invoices",
       "payments",
     ]);
   });
 
-  it("the Founder reads the history but loads nothing, and the templates are not asked for", async () => {
+  it.each(BRAND_UPLOADERS)(
+    "a %s can pick brands and brand_members only (P1-T24)",
+    async (role) => {
+      await renderAs(role);
+      expect(sheetOptions()).toEqual(["brands", "brand_members"]);
+      expect(loadTemplates).toHaveBeenCalledTimes(1);
+      expect(loadHistory).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("tells the Founder the history is every import, and an Account Manager it is their own", async () => {
     await renderAs("founder", "management");
-    expect(screen.queryByLabelText("Sheet")).toBeNull();
     expect(
-      screen.getByText(/can see the import history but not load files/),
+      screen.getByText(/^Every import, newest first\./),
     ).toBeInTheDocument();
-    expect(loadTemplates).not.toHaveBeenCalled();
-    expect(loadHistory).toHaveBeenCalledTimes(1);
+    cleanup();
+    await renderAs("account_manager", "account_management");
+    expect(
+      screen.getByText(/^Your imports, newest first\./),
+    ).toBeInTheDocument();
   });
 
   it("shows the error state when the templates or the history cannot be loaded", async () => {

@@ -302,8 +302,10 @@ select is(pg_temp.matrix($q$ update public.performance_reviews set score = 4.0 w
 
 -- =====================================================================================================
 -- D-2 [N27]: uploads follow docs/04 §3 (LOG.md P1-T04 round 2 decisions): the Portal Admin any sheet,
--- Finance the billing sheets (invoices, payments), HR the people sheets (people, people_private), nobody
--- else. Every import template (templates/import/*.csv, the spec's 41) as each of the 14 users.
+-- Finance the billing sheets (invoices, payments), HR the people sheets (people, people_private), and
+-- (P1-T24, user decision 2026-12-24) the Founder, the Business Head and the leads and heads brands and
+-- brand_members; nobody else. Every import template (templates/import/*.csv, the spec's 41) as each of
+-- the 14 users.
 -- =====================================================================================================
 create function pg_temp.sheets() returns text[] language sql immutable as $$
   select '{ad_accounts,allowed_email_domains,brand_contacts,brand_links,brand_members,brands,business_units,calls,client_issues,competitors,content_items,contract_services,contracts,creators,delegations,departments,growth_plans,holidays,invoices,kpi_targets,milestones,opportunities,payments,people,people_costs,people_private,projects,proposals,qc_templates,requisitions,sectors,seo_keywords,seo_sites,services,social_accounts,sow_items,sows,studio_categories,studio_items,task_templates,tasks}'::text[];
@@ -330,9 +332,17 @@ select is(array(select u.who || ' ' || pg_temp.uploads(u.id) from pg_temp.users 
                  when 'fin' then 'ok={invoices,payments,people_costs} refused=38 other=0'
                  when 'admin' then 'ok={' || (select string_agg(s, ',' order by s collate "C") from unnest(pg_temp.sheets()) s)
                                    || '} refused=0 other=0'
+                 -- P1-T24 (user decision 2026-12-24): brand uploads at go-live
+                 when 'founder' then 'ok={brand_members,brands} refused=39 other=0'
+                 when 'bh' then 'ok={brand_members,brands} refused=39 other=0'
+                 when 'dmh' then 'ok={brand_members,brands} refused=39 other=0'
+                 when 'oh' then 'ok={brand_members,brands} refused=39 other=0'
+                 when 'hos' then 'ok={brand_members,brands} refused=39 other=0'
+                 when 'am' then 'ok={brand_members,brands} refused=39 other=0'
+                 when 'tl' then 'ok={brand_members,brands} refused=39 other=0'
                  else 'ok={} refused=41 other=0' end
         from pg_temp.users u order by u.n),
-  'D-2: every template as each user: the Portal Admin all, Finance billing, HR people sheets, nobody else');
+  'D-2: every template as each user: the Portal Admin all, Finance billing, HR people sheets, the Founder, the Business Head and the leads and heads the two brand sheets (P1-T24), nobody else');
 
 select * from finish();
 rollback;

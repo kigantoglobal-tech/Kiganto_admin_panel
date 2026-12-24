@@ -4,7 +4,7 @@ import { NoAccess } from "@/components/data/NoAccess";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { ImportsWorkspace } from "./_components/ImportsWorkspace";
-import { importsAccess } from "./_lib/access";
+import { importsAccess, readsEveryImport } from "./_lib/access";
 import type { Template } from "./_lib/contract";
 import { loadHistory } from "./_lib/history";
 import { loadTemplates } from "./_lib/import-api";
@@ -19,9 +19,13 @@ export const metadata: Metadata = { title: "Imports · Kiganto OS" };
  *   a convenience: RLS decides every read and write (G-04).
  * - The sheets offered are the ones GET /import/templates marks may_upload
  *   for this person (Portal Admin every sheet; Finance invoices,
- *   payments and people_costs; HR people, people_private and people_costs). The Founder and the Business
- *   Head read the history only.
- * - The history is read as the person (RLS).
+ *   payments and people_costs; HR people, people_private and people_costs;
+ *   P1-T24: the Founder, the Business Head, the Digital Marketing Head, the
+ *   Operations Head, the Head of Sales, the Account Manager and the Team
+ *   Lead brands and brand_members). Every row is written as the person, so
+ *   each loads only the rows it may already write.
+ * - The history is read as the person (RLS): their own imports, and every
+ *   import for the Founder, the Business Head and the Portal Admin.
  */
 export default async function ImportsPage() {
   const me = await requireMe();
@@ -39,8 +43,9 @@ export default async function ImportsPage() {
           }
         >
           Imports are for HR (people and staff costs), Finance (invoices,
-          payments and staff costs) and the Portal Admin. Ask the Portal Admin
-          if you need records loaded.
+          payments and staff costs), the Founder, the Business Head and the
+          leads and heads (brands and brand members), and the Portal Admin. Ask
+          the Portal Admin if you need records loaded.
         </NoAccess>
       </div>
     );
@@ -61,6 +66,7 @@ export default async function ImportsPage() {
       sheets={sheets}
       history={history}
       meId={me.person.id}
+      everyImport={readsEveryImport(me.role)}
       now={new Date().toISOString()}
     />
   );

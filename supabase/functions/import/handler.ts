@@ -9,7 +9,9 @@
 // (deps marked "as the caller"), so RLS and the P1-T03/P1-T04 guards judge every row:
 //   * public.import_start records the upload (the only way to create one): the sheet rule (Portal
 //     Admin any, Finance invoices, payments and people_costs, HR people, people_private and
-//     people_costs) and the per-person rate limit (12 uploads per 10 minutes, docs/07 §7);
+//     people_costs; P1-T24: the Founder, Business Head, Digital Marketing Head, Operations Head, Head
+//     of Sales, Account Manager and Team Lead brands and brand_members) and the per-person rate limit
+//     (12 uploads per 10 minutes, docs/07 §7);
 //   * public.import_rows converts each row (references among the rows the caller can see, rupees to
 //     paise exactly) and inserts it as the caller, each row in a savepoint; unless this is an apply and
 //     every row passed, it undoes everything. It records its own outcome in the same transaction: a
@@ -45,11 +47,24 @@ export const MAX_CSV_CHARS = 2_000_000;
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const MAX_FILE_NAME = 200;
 
+/**
+ * P1-T24 (user decision 2026-12-24): brand uploads at go-live. Upload only: every row is still written as
+ * the uploader, so each of these roles loads only the brand and member rows it may already write.
+ */
+const BRAND_SHEETS = ["brands", "brand_members"] as const;
+
 /** Who may load which sheet: the same rule as private.import_may_load (docs/04 §3). Shown, not enforced here. */
 export const SHEETS_BY_ROLE: Readonly<Record<string, readonly string[] | "all">> = {
   portal_admin: "all",
   finance: ["invoices", "payments", "people_costs"],
   hr: ["people", "people_private", "people_costs"],
+  founder: BRAND_SHEETS,
+  business_head: BRAND_SHEETS,
+  digital_marketing_head: BRAND_SHEETS,
+  operations_head: BRAND_SHEETS,
+  sales_head: BRAND_SHEETS,
+  account_manager: BRAND_SHEETS,
+  team_lead: BRAND_SHEETS,
 };
 
 export type ImportStatus = "validating" | "ready" | "applied" | "failed" | "cancelled";

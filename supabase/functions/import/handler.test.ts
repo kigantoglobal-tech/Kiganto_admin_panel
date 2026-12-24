@@ -18,6 +18,7 @@ import {
   maxRowsFor,
   readFile,
   SHEET_MAX_ROWS,
+  SHEETS_BY_ROLE,
   refusal,
   type RowsCall,
   type RowsResult,
@@ -26,19 +27,25 @@ import {
 
 const HR = "Bearer hr-token";
 const FIN = "Bearer fin-token";
+const AM = "Bearer am-token";
+const EMP = "Bearer emp-token";
 const PEOPLE = {
   [HR]: { id: "a0000000-0000-4000-8000-000000000011", role: "hr" },
   [FIN]: { id: "a0000000-0000-4000-8000-000000000013", role: "finance" },
+  [AM]: { id: "a0000000-0000-4000-8000-000000000008", role: "account_manager" },
+  [EMP]: { id: "a0000000-0000-4000-8000-000000000010", role: "employee" },
 };
 const ALLOWED: Record<string, string[]> = {
   hr: ["people", "people_private", "people_costs"],
   finance: ["invoices", "payments", "people_costs"],
+  account_manager: ["brands", "brand_members"],
 };
 const APPLIED_AT = "2026-12-23T10:05:00.000Z";
 const fine = (rows: number, applied = false): RowsCall => ({ kind: "result", result: { ok: true, applied, rows_total: rows, rows_ok: rows, rows_error: 0, errors: [] } });
 const ID = "b0000000-0000-4000-8000-000000000001";
 const HEADER = "work_email,full_name,role,unit_code";
 const GOOD = `${HEADER}\nnew.one@kigantoglobal.test,New One,employee,agency\n`;
+const BRAND_MEMBERS = "brand_slug,person_work_email\ndemo-foods,jai.test@kigantoglobal.test\n";
 
 type Call = { fn: string; authorization?: string; apply?: boolean; rows?: CsvRow[]; headers?: string[]; createdBy?: string };
 
@@ -491,6 +498,36 @@ Deno.test("templates: 41 sheets in load order; may_upload follows the caller's r
   };
   assertEquals(await mayUpload(FIN), ["people_costs", "invoices", "payments"]);
   assertEquals(await mayUpload(HR), ["people", "people_private", "people_costs"]);
+  // P1-T24: the Account Manager is offered the two brand sheets; an employee none.
+  assertEquals(await mayUpload(AM), ["brands", "brand_members"]);
+  assertEquals(await mayUpload(EMP), []);
+});
+
+Deno.test("SHEETS_BY_ROLE mirrors private.import_may_load: P1-T24 brand sheets for the Founder, Business Head and the leads and heads", () => {
+  const brand = ["brands", "brand_members"];
+  assertEquals(JSON.parse(JSON.stringify(SHEETS_BY_ROLE)), {
+    portal_admin: "all",
+    finance: ["invoices", "payments", "people_costs"],
+    hr: ["people", "people_private", "people_costs"],
+    founder: brand,
+    business_head: brand,
+    digital_marketing_head: brand,
+    operations_head: brand,
+    sales_head: brand,
+    account_manager: brand,
+    team_lead: brand,
+  });
+  for (const role of ["sales_exec", "sales_ops", "employee", "talent"]) assertEquals(Object.hasOwn(SHEETS_BY_ROLE, role), false);
+});
+
+Deno.test("validate: an Account Manager's brand_members.csv goes to import_start and import_rows with the AM's own token", async () => {
+  const f = fakes();
+  const res = await handle(post("validate", { sheet: "brand_members", file_name: "brand_members.csv", csv: BRAND_MEMBERS }, AM), f.deps);
+  assertEquals(res.status, 200);
+  assertEquals(f.calls.filter((c) => c.fn === "startImport" || c.fn === "runRows").map((c) => `${c.fn} ${c.authorization}`), [`startImport ${AM}`, `runRows ${AM}`]);
+  const refused = await handle(post("validate", { sheet: "people", file_name: "people.csv", csv: GOOD }, AM), f.deps);
+  assertEquals(refused.status, 403);
+  assertEquals((await body(refused)).error, "sheet_not_allowed");
 });
 
 Deno.test("logs: one line per request, no token, email or file content", async () => {

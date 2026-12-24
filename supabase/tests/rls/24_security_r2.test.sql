@@ -809,7 +809,8 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
 -- sheets (people, people_private); nobody else, whatever the spec's filled-by says. Read: the Founder,
 -- the Business Head, the Portal Admin and the uploader. IMF: Finance's invoices import.
 -- Since P1-T18 round 2 an upload is made only through public.import_start (security L-1); the sheet rule
--- (private.import_may_load) is the same, and Finance also loads people_costs (26_security_r3).
+-- (private.import_may_load) is the same, and Finance also loads people_costs (26_security_r3); P1-T24
+-- adds the two brand sheets for the Founder, the Business Head and the leads and heads.
 insert into public.imports (id, sheet, file_name, created_by) values
   ('25100000-0000-4000-8000-000000000001', 'invoices', 'invoices.csv', 'a0000000-0000-4000-8000-000000000013');
 select is(pg_temp.matrix($q$ select 1 from (select public.import_start('invoices', 'invoices.csv') r) x where r ->> 'ok' = 'true' $q$),
@@ -821,9 +822,11 @@ select is(pg_temp.matrix($q$ select 1 from (select public.import_start('payments
 select is(pg_temp.matrix($q$ select 1 from (select public.import_start('people', 'people.csv') r) x where r ->> 'ok' = 'true' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 0 0 1 0 0 1'),
   'D-2: people.csv: HR ("import people") and the Portal Admin');
+-- P1-T24 (user decision 2026-12-24): the Founder, the Business Head and the leads and heads also upload
+-- brands.csv (rows still written as the uploader: supabase/tests/imports/brand_uploads.test.sql).
 select is(pg_temp.matrix($q$ select 1 from (select public.import_start('brands', 'brands.csv') r) x where r ->> 'ok' = 'true' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'),
-  'D-2: brands.csv: the Portal Admin only (Finance, the AM and the Head of Sales fill it in, but do not upload it)');
+  pg_temp.want('1 1 1 1 1 0 0 1 1 0 0 0 0 1'),
+  'D-2: brands.csv: the Portal Admin, and (P1-T24) the Founder, the Business Head, the DMH, the Operations Head, the Head of Sales, the AM and the Team Lead; not Finance, which fills two columns of it');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000013',
     $q$ update public.imports set sheet = 'brands' where id = '25100000-0000-4000-8000-000000000001' $q$),
   '42501', 'D-2: Finance cannot move its upload to a sheet it may not load');

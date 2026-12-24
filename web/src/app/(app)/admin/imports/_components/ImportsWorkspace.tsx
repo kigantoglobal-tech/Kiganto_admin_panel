@@ -52,6 +52,8 @@ export interface ImportsWorkspaceProps {
   sheets: Template[] | null;
   history: HistoryRow[] | null;
   meId: string;
+  /** The history holds every import, not only the person's own (Founder, Business Head, Portal Admin). */
+  everyImport?: boolean;
   /** The server's time when the page was rendered (ISO), for "stalled" and the year in dates. */
   now: string;
 }
@@ -104,6 +106,7 @@ export function ImportsWorkspace({
   sheets,
   history,
   meId,
+  everyImport = false,
   now,
 }: ImportsWorkspaceProps) {
   const router = useRouter();
@@ -422,6 +425,14 @@ export function ImportsWorkspace({
                   list: later sheets refer to earlier ones.
                 </li>
                 <li>
+                  Brands and brand members: only the Founder, the Business Head
+                  and the Head of Sales add brands. The Digital Marketing Head,
+                  the Operations Head and the Team Lead add people only to
+                  brands that already have a contract with a service of their
+                  unit or department, so until contracts are entered the
+                  Business Head loads brand_members.csv.
+                </li>
+                <li>
                   Never put passwords, bank, card, PAN or Aadhaar numbers in any
                   file.
                 </li>
@@ -491,7 +502,9 @@ export function ImportsWorkspace({
           <p className="text-muted-foreground text-sm">
             {access === "read"
               ? "Every import, newest first."
-              : "Your imports, newest first. To apply a ready import after a reload, choose the same file again."}
+              : everyImport
+                ? "Every import, newest first. You can apply or cancel your own. To apply a ready import after a reload, choose the same file again."
+                : "Your imports, newest first. To apply a ready import after a reload, choose the same file again."}
           </p>
         </div>
         <div aria-live="polite">

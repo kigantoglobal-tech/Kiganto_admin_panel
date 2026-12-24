@@ -119,3 +119,105 @@ Teardown: `removed kdb-t26s`.
 - Not run: local e2e (speed rule 1), web typecheck, lint and build (in the build report).
 
 PASS
+
+## Round 2 re-check (combined)
+
+Reviewer: one combined QA and security re-check (speed rule 2). Head 16be628 (round 2 commit 11e4610 plus the merge of p1-foundation ea1ee07 with P1-T24). Nothing committed, nothing remote, no `.env*` read, the shared stack not touched. Coordinator: CI run 51545846783 on 16be628 is green; I did not read CI. Database results come from my own `kdb-t26r` (fresh `up`, 71 migrations), which is now removed. The machine rebooted at 14:20 and Docker Desktop was not running, so I started it locally to run kdb. The web gates ran on the same head before that.
+
+### QA
+
+**Q-1: the call is typed (fixed).** `brandWorkLines()` in `brands/_lib/work-data.ts` takes `Database["public"]["Functions"]["brand_work_lines"]["Args"]` and reads each row column by column through `SentRow`, which is built from the generated `Returns`. I tested this with two throw-away edits to `web/src/types/database.ts`, each restored with `git checkout`:
+```
+returned column task_key -> task_keyy:  work-data.ts(93,19): error TS2551: Property 'task_key' does not exist on type 'SentRow'. Did you mean 'task_keyy'?   tsc EXIT=2
+argument p_from -> p_from_day:          work-data.ts(129,5): error TS2353: ... 'p_from' does not exist in type '{ p_brand_id: string; p_from_day: string; p_to: string; }'.   tsc EXIT=2
+```
+An unknown status sends the page to the error state: `toWorkLineRow` returns null, and `brandWorkLines` answers `{ ok: false }`, which maps to the error state. This is pinned by `work-data.test.ts` ("shows the error state for a status it does not know, never a guess", with `status: "late"`), and `isWorkDayStatus` accepts exactly the five statuses. One limit: the rpc's `data` is still `any`, because the project's clients carry no `Database` generic. The check therefore holds against the generated types, so it catches drift once `gen types` is rerun. The project-wide typed client is still a separate task, as round 1 said.
+
+**Q-2 and I-2: the new tests kill the mutants that survived round 1.** I ran my own four one-line mutants (the maximum) on `rls/44`, then restored the original:
+```
+== M1_swap            sent checked before not_on_brand          FAIL ok=45 not_ok=2  (#18, #20)   KILLED
+== M2_noend           membership to_date ignored                FAIL ok=46 not_ok=1  (#22)        KILLED
+== M3_leave_all_days  on_leave on every day (the round-1 code)  FAIL ok=46 not_ok=1  (#45)        KILLED
+== M4_no_owed         approved-leave / daily_update_owed dropped FAIL ok=46 not_ok=1 (#24)        KILLED
+== restore original   ok rls/44_brand_work_lines.test.sql plan=47 ok=47 not_ok=0
+```
+Round 1's surviving A and B are M1 and M2 here. Test #21 also pins Finance, who was never on the brand and submitted with no line, and is not listed at all.
+
+**Q-3 and L-3: `on_leave` applies only to today (fixed).** The branch is now `or (c.es = 'on_leave' and c.d = v_today)`:
+- Past days: M3 shows a past unsubmitted working day of someone on leave now stays `missing` (G-10, test #45).
+- Today: it reads `not_due` (#46).
+- Approved leave: still `not_due` through `work.daily_update_owed`, which reads `leave_requests` by date. M4 shows #24 depends on it.
+
+The header comment and docs/04 note 5 match. The builder notes a limit: #46 tells the new rule apart from having no rule only when today is a working day. Thursday 24 Dec 2026 is one, and M3 kills the round-1 behaviour on any day.
+
+**e2e keyboard check (`web/e2e/f-brand-work.spec.ts`): meaningful, not weakened.** The old check pressed Tab once per control. The new one does more:
+- It tabs until focus leaves each date input, at most 4 presses, because Chromium walks the day, month and year parts first.
+- It asserts that leaving From lands on `to`, and leaving To lands on "Show dates". A stray stop or a wrong order fails.
+- It asserts that nothing in the form has a positive tabindex.
+- The original `toBeFocused` checks are kept.
+
+ESLint on the file: exit 0. Prettier: "All matched files use Prettier code style!". Typecheck covers the file through `tsconfig` `**/*.ts`. Not run locally (speed rule 1); CI is green. One Info, R2-I-1: the Enter step is not discriminating. The page was already opened with the same `from` and `to`, so the URL assertion would pass even if Enter did nothing. It adds no false confidence to the order check. Optional: change a date before pressing Enter.
+
+**T24 merge interaction (read paths): unaffected.**
+- T24 (`2026122462*`) changes only the `brand_members_insert` and `brand_members_update` policies, adds `can_edit_brand_members` and the scope helpers, and adds a BEFORE insert/update trigger `brand_members_scope_message`.
+- It redefines none of `is_top`, `manages_brand`, `can_see_task`, `work.daily_update_owed` or `brand_members_select`, which are what `brand_work_lines` and the brand page read.
+- T24 touches no file under `web/src/app/(app)/brands`.
+
+Probe on kdb (rolled back):
+```
+policies on brand_members | brand_members_insert:INSERT, brand_members_select:SELECT, brand_members_update:UPDATE
+brand_members triggers    | _stamp_actor, audit_row_change, audit_truncate, brand_members_scope_message
+AM reads b1 members (RLS) | 3
+AM brand_work_lines b1 7d | 21 rows (due, not_due)
+AM daily_update_items rows (RLS) | 0
+```
+`rls/44`, whose fixtures insert `brand_members` rows through the new trigger, passes 47/47. The changed T24 files pass: `imports/brand_uploads` 44/44, `rls/24_security_r2` 115/115, `rls/26_security_r3` 38/38, `rls/33_role_operations_head` 319/319. docs/04 keeps notes ³ and ⁴ (T24) and ⁵ (T26), with no conflict markers.
+
+**Info R2-I-2:** a person whom HR marks `on_leave` without an approved `leave_requests` row now reads `missing` on past days of that leave. This follows the round-2 rule: past days are decided by dated leave only, and G-10 prefers a true "missing" to a hidden day. For long leave, HR should record it as a `leave_requests` row. Worth one line to the user. No code change.
+
+### Security
+
+- No new data path. Round 2 changes one `case` branch, which narrows `not_due` and widens nothing, adds tests, adds a typed client-side wrapper and changes the e2e keyboard steps.
+- Grants, the definer, `search_path` and the access check (`is_top() or manages_brand`) are unchanged. `rls/01_grants` 35/35 and `helpers/00_search_path` 9/9 pass, and `rls/44` #1 and #2 pin execute and the definer.
+- The on-leave change leaks nothing new. A past `not_due` on a working day still means approved leave or a day not owed (round-1 L-1, accepted). The current `employment_status` was already readable by every signed-in user.
+- The non-member rules (I-2) are now pinned twice: #20 and #21. A non-member's submission is not revealed.
+- Web: the wrapper passes only `p_brand_id`, `p_from` and `p_to` as the signed-in user. Errors map to the no-access or error state with no message shown. `grep service_role|SERVICE_ROLE` under `brands/`: none (G-05). The e2e fixtures are unchanged in round 2: still `localSql` refused off a local database, and `@kigantoglobal.test` accounts.
+- T24 widens `brand_members` writes only for scoped heads. The AM's read of members and the function's output are unchanged (probe above). The function reads `brand_members` as its owner and filters by `p_brand_id`, so who wrote a row doesn't change what it returns.
+- No High or Medium finding. Round-1 L-1 and L-2 stay as accepted residuals of the decision. L-3 and I-2 are closed.
+
+### Gates (real output; database results from kdb-t26r)
+
+```
+kdb kdb-t26r ready: 71 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t26
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=106 tests=11552 failed_files=1
+ok helpers/00_search_path.test.sql plan=9 ok=9
+ok rls/01_grants.test.sql plan=35 ok=35
+ok rls/02_policy_shape.test.sql plan=16 ok=16
+ok rls/03_policy_shape_t04.test.sql plan=42 ok=42
+ok rls/15_work.test.sql plan=78 ok=78
+ok rls/37_role_account_manager.test.sql plan=316 ok=316
+ok rls/44_brand_work_lines.test.sql plan=47 ok=47
+ok schema/00_spec_columns.test.sql plan=2507 ok=2507
+ok triggers/work_updates.test.sql plan=87 ok=87
+```
+The only failure is the known stand-in gap `auth/session_check` #10. All other 105 files pass.
+
+Web (`web/`, head 16be628):
+```
+== typecheck EXIT=0
+== lint EXIT=0
+All matched files use Prettier code style!
+== format:check EXIT=0
+ Test Files  90 passed (90)
+      Tests  1257 passed (1257)
+== build EXIT=0   (route ◐ /brands/[slug])
+```
+Spec: `ok: 113 tables, 1587 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2507 schema tests`; `git status --short` was empty afterwards.
+
+P1-T07 pins: `git diff origin/p1-foundation HEAD -- supabase/tests` lists only `rls/44_brand_work_lines.test.sql`. `01_grants`, `02_policy_shape`, `03_policy_shape_t04`, `00_search_path` and `00_spec_columns` pass unchanged.
+
+Teardown: `removed kdb-t26r`. The only file I changed in the worktree is this report. Not committed.
+
+PASS

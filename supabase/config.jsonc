@@ -196,8 +196,8 @@
     // match ANY one character, so "/auth/callbacks" and "/auth/callbackX/..." would pass (QA D-3,
     // security L-1). "\?" is a literal "?" (the backslash is doubled here because this is a JSON
     // string), and "**" then matches the rest of the query. The exact entries cover a callback with no
-    // query. Staging's list is set in the dashboard by P1-T23, with the same shape and never a broad
-    // "https://*.vercel.app/**". Note: Supabase Auth also accepts any URL whose host name is site_url's,
+    // query. Staging's list has the same shape and never a broad "https://*.vercel.app/**"; it is
+    // pinned by scripts/staging-settings.mjs (P1-T23), never by `supabase config push`. Note: Supabase Auth also accepts any URL whose host name is site_url's,
     // whatever the path: it compares the host name only (P1-T23 note in BUILD_PLAN).
     "additional_redirect_urls": [
       "http://127.0.0.1:3000/auth/callback",
@@ -273,8 +273,9 @@
       // Created hook refuses every email sign-up except the fictional kigantoglobal.test people, and only
       // where auth_hooks.test_sign_in_enabled() is true; such accounts are never linked to a person.
       // Production: the email provider is off (dashboard, P5-T06). Staging: on only for the test
-      // sign-in, with enable_confirmations true so nobody can make a usable account by signing up;
-      // CI makes the test accounts with the service role (P1-T23).
+      // sign-in, with enable_confirmations true so nobody can make a usable account by signing up, and
+      // the Send Email hook auth_hooks.drop_email so no auth mail leaves staging (P1-T23,
+      // scripts/staging-settings.mjs). Test accounts there are made only on kigantoglobal.test.
       "enabled": true,
       // If enabled, a user will be required to confirm any email change on both the old, and new email
       // addresses. If disabled, only the new email is required to confirm.

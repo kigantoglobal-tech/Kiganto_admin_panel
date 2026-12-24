@@ -528,7 +528,7 @@ test.describe("access requests and delegation (F17, P1-T17)", () => {
     await expect(
       tara.page
         .getByRole("article", { name: `${UDAY.name} covers for you` })
-        .getByText("Ended"),
+        .getByText("Ended", { exact: true }),
     ).toBeVisible();
     expect(
       localSql(

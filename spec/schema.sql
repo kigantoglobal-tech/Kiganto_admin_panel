@@ -2948,7 +2948,7 @@ comment on column public.role_profiles.daily_update_required is 'Default for new
 comment on column public.role_profiles.capacity_points_per_week is 'Default capacity [filled by: founder, bh, hr]';
 comment on column public.role_profiles.default_kpi_codes is 'KPIs on this role''s scorecard (department scorecards are added by department) [filled by: founder, bh]';
 comment on column public.role_profiles.get_started_steps is '[{code, label, link_path, required, due_working_days}] shown to the person at first sign-in [filled by: founder, bh, hr]';
-comment on column public.role_profiles.joiner_items is '[{item, category, owner, due_working_days}] for HR, IT and the manager [filled by: hr]';
+comment on column public.role_profiles.joiner_items is '[{item, category, owner, due_working_days}] for HR, IT and the manager [filled by: founder, bh, hr]';
 
 create table public.joiner_setups (
   id uuid default gen_random_uuid() primary key,

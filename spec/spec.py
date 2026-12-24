@@ -1238,7 +1238,7 @@ daily_update_required: boolean def:true @founder/bh/hr -- Default for new people
 capacity_points_per_week: int def:20 @founder/bh/hr -- Default capacity
 default_kpi_codes: text[] @founder/bh -- KPIs on this role's scorecard (department scorecards are added by department)
 get_started_steps: jsonb req @founder/bh/hr -- [{code, label, link_path, required, due_working_days}] shown to the person at first sign-in
-joiner_items: jsonb req @hr -- [{item, category, owner, due_working_days}] for HR, IT and the manager
+joiner_items: jsonb req @founder/bh/hr -- [{item, category, owner, due_working_days}] for HR, IT and the manager
 """, bare=True, when="Rarely; seeded from spec", rls="Everyone reads. Founder, Business Head and HR write.")
 
 T("joiner_setups", "People", "The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27.", """

@@ -224,6 +224,7 @@ select is(
         'proposals system - approved_at,approver_id',
         'role_profiles frozen - role',
         'role_profiles only portal_admin home_page',
+        'role_profiles roles founder,business_head default_kpi_codes',
         'role_profiles roles portal_admin home_page',
         'saved_views roles team_lead shared',
         'saved_views unset team_lead shared',
@@ -232,7 +233,7 @@ select is(
         'setup_requests system - joiner_setup_id',
         'social_accounts frozen - external_id,connection_status',
         'social_accounts system - last_synced_at'],
-  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp)');
+  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh)');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
      where col <> '*'
@@ -700,6 +701,9 @@ select is(
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ select public.set_person_role('a0000000-0000-4000-8000-000000000009', 'employee') $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000002', $q$ select public.set_person_role('a0000000-0000-4000-8000-000000000001', 'employee') $q$),
   '42501 42501 42501', 'set_person_role: never one''s own; HR never demotes a post holder; the BH never touches the Founder');
+-- P1-T20 (QA P1-T04b O-11): Talent leads the talent department, and a department lead keeps the role
+-- until the post is handed on; hand it on first, so this checks the role rule alone.
+update public.departments set lead_person_id = null where code = 'talent';
 insert into kept select 'ROLE', pg_temp.keep_as('a0000000-0000-4000-8000-000000000001', $q$ select public.set_person_role('a0000000-0000-4000-8000-000000000012', 'sales_exec') $q$);
 select is((select v from kept where k = 'ROLE')
   || ' ' || (select role::text || ' ' || (role_changed_at = now())::text || ' ' || (updated_by = 'a0000000-0000-4000-8000-000000000001')::text

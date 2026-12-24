@@ -5503,6 +5503,11 @@ isOneToOne: false
 "handoff_side":
 { Args: { "p_from": string,"p_requested_by": string,"p_to": string }; Returns: string
                            },
+"handover_items":
+{ Args: { "p_person_id": string }; Returns: {
+              "kind": string,"label": string,"link_path": string,"record_id": string
+            }[]
+                           },
 "import_rows":
 { Args: { "p_apply"?: boolean,"p_headers": (string)[],"p_import_id": string,"p_rows": Json }; Returns: Json
                            },
@@ -5541,6 +5546,11 @@ isOneToOne: false
                            },
 "my_unit_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"person_scorecard":
+{ Args: { "p_person_id": string }; Returns: {
+              "kpi_code": string,"name": string,"source": string
+            }[]
                            },
 "promote_thread":
 { Args: { "p_assignee_id"?: string,"p_decider_id"?: string,"p_department_id"?: string,"p_due_at"?: string,"p_kind": string,"p_message_id": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_required_by"?: string,"p_title"?: string }; Returns: {

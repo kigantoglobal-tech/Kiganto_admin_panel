@@ -12,6 +12,7 @@ import {
   lineName,
   type NotificationRow,
   notificationHref,
+  onBehalfChip,
   reasonChip,
   restoreRows,
   shouldToast,
@@ -377,5 +378,21 @@ describe("the dock the bell follows", () => {
     expect(dockSignature([{ key: page, folded: false }])).not.toBe(
       dockSignature([{ key: { ...page, pageKey: "brands" }, folded: false }]),
     );
+  });
+});
+
+describe("for whom (P1-T17 on_behalf_of)", () => {
+  const names = new Map([["p-asha", "Asha T."]]);
+  it("names the person covered", () => {
+    expect(onBehalfChip({ on_behalf_of: "p-asha" }, names)).toBe("For Asha T.");
+  });
+  it("never shows an id when the name is not known", () => {
+    expect(onBehalfChip({ on_behalf_of: "p-other" }, names)).toBe(
+      "For someone you cover",
+    );
+  });
+  it("no chip for the person's own notifications", () => {
+    expect(onBehalfChip({ on_behalf_of: null }, names)).toBeNull();
+    expect(onBehalfChip({}, names)).toBeNull();
   });
 });

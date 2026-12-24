@@ -44,7 +44,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`kpi_definitions`](05-data-model.generated.md#kpi-definitions) | Monthly review in rollout, then quarterly | weight, active |
 | [`kpi_targets`](05-data-model.generated.md#kpi-targets) | Quarterly | **kpi_code** *(template)*, **scope_type** *(template)*, scope_id *(template)*, **period_type** *(template)*, **target_value** *(template)*, baseline_value *(template)*, **effective_from** *(template)* |
 | [`requisitions`](05-data-model.generated.md#requisitions) | When a role is needed | approved_by |
-| [`role_profiles`](05-data-model.generated.md#role-profiles) | Rarely; seeded from spec | daily_update_required, capacity_points_per_week, default_kpi_codes, **get_started_steps** |
+| [`role_profiles`](05-data-model.generated.md#role-profiles) | Rarely; seeded from spec | daily_update_required, capacity_points_per_week, default_kpi_codes, **get_started_steps**, **joiner_items** |
 | [`setup_requests`](05-data-model.generated.md#setup-requests) | On Create in the setup panel; on role change | **status**, decision_note |
 | [`sheet_templates`](05-data-model.generated.md#sheet-templates) | Rarely; seeded from spec | **role**, department_id, **name**, **row_grain**, **default_setup_by**, **active** |
 | [`sheet_template_columns`](05-data-model.generated.md#sheet-template-columns) | Rarely; seeded from spec | **template_id**, **col_key**, **label**, **col_type**, **required**, options, maps_to, **col_order** |
@@ -85,7 +85,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`kpi_definitions`](05-data-model.generated.md#kpi-definitions) | Monthly review in rollout, then quarterly | weight, active |
 | [`kpi_targets`](05-data-model.generated.md#kpi-targets) | Quarterly | **kpi_code** *(template)*, **scope_type** *(template)*, scope_id *(template)*, **period_type** *(template)*, **target_value** *(template)*, baseline_value *(template)*, **effective_from** *(template)* |
 | [`requisitions`](05-data-model.generated.md#requisitions) | When a role is needed | approved_by, status |
-| [`role_profiles`](05-data-model.generated.md#role-profiles) | Rarely; seeded from spec | daily_update_required, capacity_points_per_week, default_kpi_codes, **get_started_steps** |
+| [`role_profiles`](05-data-model.generated.md#role-profiles) | Rarely; seeded from spec | daily_update_required, capacity_points_per_week, default_kpi_codes, **get_started_steps**, **joiner_items** |
 | [`setup_requests`](05-data-model.generated.md#setup-requests) | On Create in the setup panel; on role change | **status**, decision_note |
 | [`sheet_templates`](05-data-model.generated.md#sheet-templates) | Rarely; seeded from spec | **role**, department_id, **name**, **row_grain**, **default_setup_by**, **active** |
 | [`sheet_template_columns`](05-data-model.generated.md#sheet-template-columns) | Rarely; seeded from spec | **template_id**, **col_key**, **label**, **col_type**, **required**, options, maps_to, **col_order** |

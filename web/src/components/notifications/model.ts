@@ -16,7 +16,7 @@ export type NotifPriority = Enums["notif_priority"];
  * the rest) are dispatch's and are never selected.
  */
 export const NOTIFICATION_COLUMNS =
-  "id, kind, reason, title, body, link_path, link_query, record_type, record_id, thread_id, alert_id, actor_id, priority, group_key, seen_at, read_at, done_at, snoozed_until, created_at";
+  "id, kind, reason, title, body, link_path, link_query, record_type, record_id, thread_id, alert_id, actor_id, on_behalf_of, priority, group_key, seen_at, read_at, done_at, snoozed_until, created_at";
 
 export interface NotificationRow {
   id: string;
@@ -31,6 +31,8 @@ export interface NotificationRow {
   thread_id: string | null;
   alert_id: string | null;
   actor_id: string | null;
+  /** Set when the notification reached a delegate for someone away (P1-T17): the bell shows "For <name>". */
+  on_behalf_of?: string | null;
   priority: NotifPriority | null;
   group_key: string | null;
   seen_at: string | null;
@@ -438,4 +440,18 @@ export function dockSignature(
         `${[i.key.recordType, i.key.recordId ?? "", i.key.pageKey ?? "", i.key.anchor ?? ""].join("|")}:${i.folded ? "folded" : "open"}`,
     )
     .join("\n");
+}
+
+/**
+ * The "For <name>" chip of a notification a delegate gets for the person
+ * they cover (P1-T17, docs/02 F17), or null. Without the name (not loaded,
+ * or not readable) it says "For someone you cover", never an id.
+ */
+export function onBehalfChip(
+  row: Pick<NotificationRow, "on_behalf_of">,
+  names: ReadonlyMap<string, string>,
+): string | null {
+  if (!row.on_behalf_of) return null;
+  const name = names.get(row.on_behalf_of);
+  return name ? `For ${name}` : "For someone you cover";
 }

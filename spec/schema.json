@@ -20898,6 +20898,8 @@
      "fk": null,
      "default": null,
      "by": [
+      "founder",
+      "bh",
       "hr"
      ],
      "desc": "[{item, category, owner, due_working_days}] for HR, IT and the manager",

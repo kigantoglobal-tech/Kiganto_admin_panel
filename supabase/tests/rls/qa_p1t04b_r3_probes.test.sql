@@ -70,6 +70,9 @@ select is((select v from kept where k = 'P1') || ' '
   '1 revised null null', 'QA r3: re-pricing an accepted proposal clears its approval and makes it revised');
 
 -- 5. People: HR's direct role change stamps role_changed_at (not only set_person_role).
+-- P1-T20 (QA P1-T04b O-11): Talent leads the talent department, and a department lead keeps the role
+-- until the post is handed on; hand it on first, so this checks the role rule alone.
+update public.departments set lead_person_id = null where code = 'talent';
 insert into kept select 'H1', pg_temp.keep_as('a0000000-0000-4000-8000-000000000011',
   $q$ update public.people set role = 'sales_exec' where id = 'a0000000-0000-4000-8000-000000000012' $q$);
 select is((select v from kept where k = 'H1') || ' ' || (select role || ' ' || (role_changed_at = now())::text from public.people where id = 'a0000000-0000-4000-8000-000000000012'),

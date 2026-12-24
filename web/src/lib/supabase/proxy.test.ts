@@ -166,6 +166,7 @@ describe("updateSession cookie flags", () => {
       "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
       "sb_publishable_test-only-value",
     );
+    vi.stubEnv("VERCEL", "");
   });
 
   async function clearedCookie(url: string, headers: Record<string, string>) {
@@ -214,6 +215,14 @@ describe("updateSession cookie flags", () => {
       expect(response.headers.getSetCookie()).toEqual([]);
     },
   );
+
+  it("writes Secure cookies on Vercel whatever X-Forwarded-Proto says (P1-T23)", async () => {
+    vi.stubEnv("VERCEL", "1");
+    const cookie = await clearedCookie(`${ORIGIN}/inbox`, {
+      "x-forwarded-proto": "http",
+    });
+    expect(cookie).toMatch(/; Secure/i);
+  });
 
   it("leaves Secure off on local http", async () => {
     const cookie = await clearedCookie(`${ORIGIN}/inbox`, {

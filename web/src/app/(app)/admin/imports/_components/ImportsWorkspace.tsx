@@ -417,9 +417,9 @@ export function ImportsWorkspace({
                   department by code.
                 </li>
                 <li>
-                  At most {rowsText(2_000)} and 2,000,000 characters per file.
-                  Load sheets in the order of the list: later sheets refer to
-                  earlier ones.
+                  At most {rowsText(2_000)} ({rowsText(150)} for people) and
+                  2,000,000 characters per file. Load sheets in the order of the
+                  list: later sheets refer to earlier ones.
                 </li>
                 <li>
                   Never put passwords, bank, card, PAN or Aadhaar numbers in any

@@ -1267,6 +1267,7 @@ created_person_at: timestamptz @sys -- When Create was clicked
 cancelled_reason: text @hr -- Why it was cancelled
 approver_id: uuid fk:people @sys -- Who approves the sheet when HR does not add the role alone: the Business Head, or the Founder (no Business Head, or a unit head post)
 submitted_at: timestamptz @sys -- When HR sent it for approval
+submitted_by: uuid fk:people @sys -- Which HR person sent it (never its decider, nor who started it)
 decided_at: timestamptz @sys -- When the approver approved or declined it
 decision_note: text @bh/founder -- The approver's note; required to decline
 """, when="When someone is hired", rls="HR, Founder, Business Head. The planned manager reads it after Create.")

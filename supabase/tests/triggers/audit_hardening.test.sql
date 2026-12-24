@@ -364,19 +364,19 @@ $$;
 select is(
   array(select p.oid::regprocedure::text from pg_proc p where p.pronamespace = 'auth_hooks'::regnamespace
         order by p.oid::regprocedure::text collate "C"),
-  array['auth_hooks.before_user_created(jsonb)', 'auth_hooks.end_sessions(uuid,boolean)', 'auth_hooks.end_sessions_on_exit()',
+  array['auth_hooks.before_user_created(jsonb)', 'auth_hooks.drop_email(jsonb)', 'auth_hooks.end_sessions(uuid,boolean)', 'auth_hooks.end_sessions_on_exit()',
         'auth_hooks.guard_new_user()', 'auth_hooks.guard_user_update()', 'auth_hooks.is_password_account(jsonb,text)',
         'auth_hooks.is_test_address(text)', 'auth_hooks.link_person_from_identity()', 'auth_hooks.person_has_access(uuid)',
         'auth_hooks.record_sign_in()', 'auth_hooks.refusal()', 'auth_hooks.test_domain()', 'auth_hooks.test_sign_in_enabled()'],
-  'the 13 auth_hooks functions (a new one must revoke EXECUTE from PUBLIC itself, then be listed here)');
+  'the 14 auth_hooks functions (a new one must revoke EXECUTE from PUBLIC itself, then be listed here; P1-T23 added drop_email)');
 select is_empty($$ select * from pg_temp.auth_hooks_public_exec() $$,
   'no auth_hooks function is executable by PUBLIC (every one has an explicit ACL without PUBLIC)');
 select is(
   array(select p.oid::regprocedure::text || ' ' || a.grantee::regrole::text
         from pg_proc p cross join aclexplode(coalesce(p.proacl, acldefault('f', p.proowner))) a
         where p.pronamespace = 'auth_hooks'::regnamespace and a.grantee <> p.proowner order by 1),
-  array['auth_hooks.before_user_created(jsonb) supabase_auth_admin'],
-  'the only grant in auth_hooks is EXECUTE on the hook for supabase_auth_admin');
+  array['auth_hooks.before_user_created(jsonb) supabase_auth_admin', 'auth_hooks.drop_email(jsonb) supabase_auth_admin'],
+  'the only grants in auth_hooks are EXECUTE on the two hooks for supabase_auth_admin (P1-T23: drop_email, the staging Send Email hook)');
 select is_empty($$ select 1 from pg_default_acl d where d.defaclnamespace = 'auth_hooks'::regnamespace $$,
   '13_auth_hook''s per-schema default revoke left no entry: it cannot take away the global PUBLIC EXECUTE');
 -- Why the pin matters: a function added without its own revoke is executable by PUBLIC.

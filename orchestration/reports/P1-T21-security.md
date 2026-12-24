@@ -391,3 +391,130 @@ The writers that skip the insert guard are owner code: `make_person`, which runs
 One High (R2-H1): a sender who is also the Business Head's approvals delegate approves their own sheet. Three Low test gaps (MD, MS, MPA). Everything else from round 1 and the QA report is fixed. CI is green on b9bdb9f, but R2-H1 is a hole the tests do not cover.
 
 FAIL
+
+---
+
+## Round 3 re-check (combined)
+
+Reviewer: security, combined re-check on head **4633da8**. That head is round 3 (9f711cf) plus a merge of p1-foundation, which brings in P1-T23 (staging guards). P1-T23 was reviewed under its own task and passed; here I checked only that it does not touch the joiner or setup code (it does not) and that the suite stays green.
+
+Inputs:
+- "## Round 3" in `P1-T21-build.md`;
+- `20261224400400_06_joiner_sender.sql`;
+- the diff of `joiner_setup.test.sql` (only additions, plus the plan raised from 164 to 187; no earlier assertion was changed);
+- the `00_spec_columns` diff (one generated line for the new column).
+
+The shared stack was not touched. All database work ran on my private `kdb-t21s`, on a fresh up with 66 migrations. Probe scripts are `t21s_r3.sql` and `t21s_mut3.py` in the scratchpad; each runs in one transaction that ends in rollback. Not committed.
+
+**CI on 4633da8:** run 51516391165, headSha 4633da8f6ca8e29dc031d22ffb51106707eef629, conclusion **success**. Jobs:
+
+| Job | Result | Time |
+|---|---|---|
+| Database tests and e2e | pass | 8m10s |
+| Web | pass | 2m29s |
+| Edge functions | pass | 30s |
+| Spec check | pass | 16s |
+
+**kdb on a fresh up** (`kdb.sh up t21s <wt>`, then `timeout 2700 kdb.sh all t21s <wt>`):
+```
+kdb kdb-t21s ready: 66 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t21
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=103 tests=11444 failed_files=1
+```
+The only failure is the known stand-in gap. Then `kdb.sh down t21s` printed `removed kdb-t21s`.
+
+### Security section
+
+#### R2-H1 is closed
+
+Probe `t21s_r3.sql`. In the fixtures:
+- HR2 (…099) and HR3 (…098) are both the Business Head's approvals delegates, through owner-written covers;
+- the Ops Head and the Portal Admin are also the Business Head's delegates;
+- HR2 is also the Account Manager's delegate.
+
+| # | Scenario | Result |
+|---|---|---|
+| 1 | Round 2 probe: HR1 starts sheet A, HR2 sends it | row: starter Kavya T., sender Second HR, status submitted |
+| 1 | HR2 (the sender, a BH delegate) decides A | **42501**; `can_decide` false |
+| 2 | Variation: HR3 (neither starter nor sender, a BH delegate) approves A | **42501** |
+| 2 | HR3 declines A | **42501**; `can_decide` false |
+| 2 | Who was told about A | Bharat T. (the BH), and Dev T. for Bharat T. (the Ops Head delegate); no HR delegate, no Portal Admin |
+| 3 | HR1 starts and sends sheet B; HR2, HR3, HR1 and the PA delegate decide it | all **42501**; 0 Portal Admin people made |
+| 5 | HR2 (sender of A) is moved out of HR to Ops Head, stays a BH delegate, decides A | **42501**; `can_decide` false (the sender rule holds without the HR rule) |
+| 5 | The same ex-HR2 declines B (sent by HR1; control) | `declined` (a non-HR delegate who neither started nor sent it may decide) |
+| 5 | HR3 starts D, HR2 sends it; HR3 moves out of HR and decides D as a BH delegate | **42501** (the starter rule holds) |
+| 6 | After B is declined, HR3 re-sends B | `submitted_by` becomes Third HR, `created_by` stays Kavya T.; HR3 then deciding B gets **42501** |
+
+HR is excluded on every decide path:
+- There is one public decide function per object, `decide_joiner_setup` and `decide_setup_request`. Their windows are `joiner_sheet_review` and `setup_request_card`. I checked the catalogue for overloads: none.
+- Owner code applies requests and makes people only from those two decide functions and from `create_joiner` (direct roles).
+- `create_joiner` is HR only, and for an approval role it only submits.
+
+Setup requests (section 7):
+
+| Scenario | Result |
+|---|---|
+| HR1 asks for a brand for an onboarding employee; who is told | the AM only (no copy to the HR delegate) |
+| HR2, the AM's delegate, decides | **42501**; card `can_decide` false |
+| HR1 decides her own request | **42501** |
+| `senders_of` | Kavya T. |
+| HR3 files a request, moves out of HR, becomes the AM's delegate, decides it | **42501**; card false |
+| The same person declines HR1's request (control) | `declined` |
+| HR names HR2 as approver | **42501** at insert (`approver_ok` refuses HR) |
+| The AM approves (control) | `approved` |
+
+#### The new column and guard open no new hole (section 4)
+
+`authenticated` holds INSERT and UPDATE on `joiner_setups.submitted_by` through the table's existing grant, so the guard is the barrier. Every attempt was refused:
+
+| API attempt | Result |
+|---|---|
+| Insert with `submitted_by` set | 42501 "starts as a draft" |
+| Set it on a draft | 42501 |
+| Clear it on a submitted sheet, as the sender | 42501 |
+| Change it on a submitted sheet | 42501 |
+| Update through `joiner_setups_public` | 55000 |
+
+The view is not insertable or updatable, and authenticated holds SELECT on it only.
+
+The guard skips writers that are not `authenticated` (owner code), as for the other @sys columns. Only `create_joiner` sets the column, to `current_person_id()`.
+
+Decline leaves `submitted_by` as it was; the next send overwrites it. That is harmless, because nobody can decide a draft.
+
+#### Privileges
+
+All 60 `setup.*` functions are non-executable by authenticated, including the new `senders_of` and the changed `requester_of`. The five changed public RPCs are SECURITY DEFINER with `search_path=public, pg_temp`, executable by authenticated and not by anon.
+
+#### Mutants: 4, each with `joiner_setup.test.sql`; the control passed 187/187
+
+These differ from the builder's four (M1 to M4, which I did not repeat).
+
+| Mutant | Result |
+|---|---|
+| R1 `decide_joiner_setup`: HR not excluded, sender and starter checks kept | **SURVIVED** (187/187) |
+| R2 `decide_setup_request`: HR not excluded | KILLED: not ok 184 "an HR person never decides a setup request, even as the approver's delegate" |
+| R3 guard: `submitted_by` not frozen on update | KILLED: not ok 168 "the sender is the database's" |
+| R4 `decide_setup_request`: no `senders_of` check | **SURVIVED** (187/187) |
+
+**L-R3-1 (Low, test gap; fix in the next touch, or as a follow-up).** Rule (a) for sheets is not pinned on the decide function. My probe shows the code refuses an HR delegate who neither started nor sent the sheet (scenario 2, HR3). But the only sheet assertion uses HR2, who is also the sender, so the `submitted_by` check kills it on its own. Under R1, HR3 could approve HR2's sheet. That is not the user's literal rule ("never the HR sender"): two people are still involved. It is the coordinator's stricter rule (a), so I rate it Low, not High. Add one assertion: HR3 as the BH delegate on a sheet HR1 started and HR2 sent gets 42501.
+
+**Info.** R4 survives because `senders_of` is defence in depth today. For a request filed directly, the inserter is the requester. For a sheet's requests, the starter and the sender are HR, and HR is refused. It only matters once a starter has left HR, which my probe covers (scenario 5 for sheets). No action is needed.
+
+### QA section
+
+| Item | Result |
+|---|---|
+| Spec, G-03 | `submitted_by: uuid fk:people @sys` was added through spec.py, with the generated `00_spec_columns` line; CI's spec job passed. The column has an FK, an index, a comment, SELECT only, and is in the view. |
+| Notices | Approve and decline go to `coalesce(submitted_by, created_by)`, the sender (test "the HR person who sent it is told"). The review shows `submitted_by` as the sender's name. |
+| `tell_decider` | It skips HR delegates: probes 2 and 7, and the builder's test. It is still owner-only. |
+| `approver_ok` and `sheet_approver_ok` | Never HR. A project owned by HR goes to the department's TL (builder's test "an HR person who owns a project is not its approver"). |
+| Regressions | None. All earlier 164 assertions in `joiner_setup.test.sql` are unchanged and pass. The full kdb suite passed (11444 tests, the one known stand-in gap). CI is green, including e2e. Web code is not touched by round 3, apart from the regenerated `database.ts`. |
+| Pinned files from round 2 (`qa_p1t12_r3_probes`, `triggers/audit`, `rls/27`) | Not changed in round 3; green. |
+| Info R2-S1 | Unchanged, as accepted. |
+
+### Verdict
+
+R2-H1 is closed by both (a) and (b), on every decide path and in every variation tried. The new column cannot be set or cleared by the API. No High or Medium remains. One Low test gap (L-R3-1: pin HR3 as a delegate who neither started nor sent the sheet) and one Info. CI is green on 4633da8.
+
+PASS

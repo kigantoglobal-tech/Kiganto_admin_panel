@@ -1,9 +1,15 @@
 // @vitest-environment node
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { authCookieOptions, isHttpsPage, isHttpsRequest } from "./cookies";
+import {
+  authCookieOptions,
+  isHttpsPage,
+  isHttpsRequest,
+  onVercel,
+} from "./cookies";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("authCookieOptions", () => {
@@ -72,5 +78,21 @@ describe("isHttpsPage", () => {
   it("is false on an http page", () => {
     vi.stubGlobal("window", { location: { protocol: "http:" } });
     expect(isHttpsPage()).toBe(false);
+  });
+});
+
+describe("onVercel", () => {
+  it('is true only when VERCEL is exactly "1"', () => {
+    expect(onVercel({ VERCEL: "1" })).toBe(true);
+    expect(onVercel({})).toBe(false);
+    expect(onVercel({ VERCEL: "" })).toBe(false);
+    expect(onVercel({ VERCEL: "true" })).toBe(false);
+  });
+
+  it("reads process.env by default", () => {
+    vi.stubEnv("VERCEL", "1");
+    expect(onVercel()).toBe(true);
+    vi.stubEnv("VERCEL", "");
+    expect(onVercel()).toBe(false);
   });
 });

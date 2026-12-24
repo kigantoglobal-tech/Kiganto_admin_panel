@@ -46,3 +46,20 @@ test("fails when the key or URL is wrong (public must answer), and never prints 
 test("covers private, audit, threads and work at least", () => {
   for (const s of ["private", "audit", "threads", "work"]) assert.ok(INTERNAL_SCHEMAS.includes(s), s);
 });
+
+test("Q-6: passes when the REST root needs a secret key but public answers an rpc lookup (404 PGRST202)", async () => {
+  const api = fakeApi(["public", "graphql_public"]);
+  const rootNeedsSecret = async (url, init) =>
+    init.method === "GET" && url.endsWith("/rest/v1/") && init.headers["Accept-Profile"] === "public"
+      ? new Response(JSON.stringify({ message: "Access to schema is forbidden", hint: "use a secret key" }), { status: 401 })
+      : api(url, init);
+  const r = await checkExposedSchemas("https://ref.supabase.test", KEY, rootNeedsSecret);
+  assert.equal(r.ok, true, r.lines.join("\n"));
+  assert.match(r.lines[0], /^ok {3}public answers \(rpc lookup 404 PGRST202; the REST root answered 401\)/);
+});
+
+test("Q-6: a refused root with a wrong key still fails (the rpc lookup is refused too)", async () => {
+  const r = await checkExposedSchemas("https://ref.supabase.test", "wrong-key-xxxxxxxxxxxxxxxx", fakeApi(["public"]));
+  assert.equal(r.ok, false);
+  assert.match(r.lines[0], /^FAIL public did not answer \(root 401 .*rpc 401/);
+});

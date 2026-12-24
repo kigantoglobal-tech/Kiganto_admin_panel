@@ -1910,6 +1910,7 @@ The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it
 | `cancelled_reason` | text |  | HR | Why it was cancelled |
 | `approver_id` | uuid | → `people` | System (computed or set automatically) | Who approves the sheet when HR does not add the role alone: the Business Head, or the Founder (no Business Head, or a unit head post) |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When HR sent it for approval |
+| `submitted_by` | uuid | → `people` | System (computed or set automatically) | Which HR person sent it (never its decider, nor who started it) |
 | `decided_at` | timestamptz |  | System (computed or set automatically) | When the approver approved or declined it |
 | `decision_note` | text |  | Business Head, Founder | The approver's note; required to decline |
 

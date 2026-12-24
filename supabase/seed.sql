@@ -18,6 +18,14 @@
 -- Money is paise (bigint). Times are timestamptz built from Asia/Kolkata wall-clock times.
 
 -- ---------------------------------------------------------------------------------------------
+-- Guard (P1-T23, P1-T01 security M1): this must stay the FIRST statement. It raises when the
+-- database setting app.environment is 'production' (migration 23_staging_guards), so nothing below
+-- runs there; a database without the function (no migrations) fails here too. Staging sets
+-- app.environment = 'staging' (docs/11-staging-setup.md). scripts/seed-guard.test.mjs pins it.
+-- ---------------------------------------------------------------------------------------------
+select private.refuse_on_production('supabase/seed.sql');
+
+-- ---------------------------------------------------------------------------------------------
 -- Sign-in domain for the fictional people. Reserved test TLD, never a real domain.
 -- ---------------------------------------------------------------------------------------------
 insert into public.allowed_email_domains (domain) values ('kigantoglobal.test')

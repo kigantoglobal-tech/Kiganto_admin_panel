@@ -331,3 +331,63 @@ auth/session_check #10 is the known kdb stand-in gap (no GoTrue sign-out in the 
 - The e2e spec was not run locally (speed rule 1). CI runs it.
 - TODO(Q-41) items from round 1 still stand (the Google directory check, the employee code format warning).
 - The /people page is still a stand-in until P4-T06.
+
+## Round 3
+
+Input: "## Round 2 re-check" in `P1-T21-security.md` (R2-H1 High; the test gaps MD, MS, MPA; Info R2-S1). Probe: `scratchpad\t21s_r2d.sql`. The coordinator's decision was to fix both parts (a) and (b). The shared stack was not touched in this round; all database work ran on the private `kdb-t21`.
+
+### R2-H1 fix
+New migration `supabase/migrations/20261224400400_06_joiner_sender.sql`. Each function in it is round 2's latest body with only the lines marked "P1-T21 r3" changed.
+
+**(a) No HR caller ever decides, in any capacity.**
+- `decide_joiner_setup` and `decide_setup_request` refuse `my_role() in ('portal_admin', 'hr')` with 42501. That covers HR as the approver, as an approvals delegate, and as the project owner.
+- `joiner_sheet_review.can_decide` and `setup_request_card.can_decide` are false for HR.
+- `setup.approver_ok` never accepts an HR approver. A project owned by HR now goes to the department's Team Lead, whoever asked.
+- `setup.sheet_approver_ok` never accepts an HR or Portal Admin approver.
+- `setup.tell_decider` sends no decision copy to an HR delegate.
+
+**(b) The sender is recorded and excluded.**
+- `spec/spec.py` adds `joiner_setups.submitted_by: uuid fk:people @sys`, and `python spec/spec.py` was rerun.
+- The migration adds the column, its FK and index, a comment and `grant select`, and appends the column to `joiner_setups_public`.
+- `create_joiner` sets `submitted_by = me` when it sends a sheet. The guard keeps the column null on insert and frozen for API writers.
+- The sender is excluded together with `created_by` in:
+  - `decide_joiner_setup`;
+  - `setup.sheet_approver_ok`;
+  - `joiner_sheet_review.can_decide`;
+  - `setup.requester_of`, which is now `coalesce(submitted_by, created_by, r.created_by)`;
+  - the new `setup.senders_of(request)` (the starter, the sender and the inserter). `decide_setup_request` and `setup_request_card.can_decide` refuse anyone on that list.
+- The approve and decline notices now go to the sender.
+
+### Tests (`supabase/tests/triggers/joiner_setup.test.sql`, section "round 3", plan 164 to 187)
+- **The probe's exact scenario.** A second HR person (…099) is the Business Head's approvals delegate, through an owner-written cover. HR1 (…011) starts a Portal Admin draft and HR2 sends it. Results:
+  - the row records `created_by` 011 and `submitted_by` 099, and the API cannot clear `submitted_by` (42501);
+  - the Business Head and their Ops Head delegate are told, but not HR2 and not the Portal Admin;
+  - HR2's decision is refused (42501) and the window gives HR2 `can_decide` false;
+  - no Portal Admin exists until the Business Head approves; then the sender is told.
+- **MPA.** The Portal Admin, as the Business Head's approvals delegate, gets 42501 on `decide_joiner_setup`.
+- **MS.** With an owner-written non-HR sender (the Ops Head delegate), that delegate's decision is refused and the window gives them `can_decide` false. With the Business Head as sender, `sheet_approver_ok` is false. Restoring HR2 as sender makes the Ops Head delegate `can_decide` true (control).
+- **Part (a) for setup requests.** HR2, as the Account Manager's approvals delegate, gets no copy, is refused (42501), and the card gives `can_decide` false. An HR project owner is not the approver.
+- **MD.** On a project owned by employee 10, `approver_ok(10, project_member, …, person 10)` is false and `approver_ok(10, …, person J1)` is true. So the owner approves other people joining, never their own request.
+
+### Mutants (4, on kdb-t21; each applied, the file run, then the original restored. The file passed 187/187 afterwards.)
+```
+M1 R2-H1 revert (decide_joiner_setup: no HR exclusion, no submitted_by)  -> FAIL 6: 170 "R2-H1: HR2 ... cannot approve what HR2 sent", 172 "no Portal Admin was made", 174, ...
+M2 MD  approver_ok: drop "a.id is distinct from p_person"                -> FAIL 1: 186 "MD: the project's owner approves others joining it, never their own request"
+M3 MS  decide_joiner_setup: drop "or me is not distinct from js.submitted_by" -> FAIL 5: 174 "MS: whoever sent a sheet never decides it, as a delegate either", ...
+M4 MPA decide_joiner_setup: Portal Admin not excluded                     -> FAIL 3: 173 "MPA: the Portal Admin, as the Business Head's approvals delegate, cannot decide a sheet", ...
+```
+
+### Info R2-S1 (noted, nothing to do)
+An existing employee who has never signed in and has nothing to hand over is still treated as a correction when `joined_on` is moved forward. The effect is limited to which messages go out, and HR may only set base roles. As the reviewer judged, nothing changes here.
+
+### Types
+`web/src/types/database.ts` was **not** regenerated: the shared stack is held for the preview. The only change is the new `submitted_by` column on `joiner_setups` and `joiner_setups_public`. RPC signatures are unchanged, and the web does not read `submitted_by`, so typecheck passes without it. The coordinator regenerates the types after the preview.
+
+### Round 3 commands and results
+
+- `python spec/spec.py`: ok: 113 tables, 1587 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2507 schema tests.
+- Web gates (`pnpm typecheck`, `lint`, `format:check`, `test`, `build` in `web/`): all exit 0. Vitest: 85 files and 1178 tests passed. The build compiled and generated 39/39 pages.
+- `kdb.sh up t21` (fresh): ready, 65 migrations. `kdb.sh all t21` (timeout 2700 s): files=102 tests=11422 failed_files=1. The only failure is the known kdb gap `auth/session_check` #10 (refresh tokens on sign-out; the private container has no GoTrue). It is unrelated to this task and passes on the full stack and in CI.
+- `supabase/tests/triggers/joiner_setup.test.sql`: 187/187.
+- Shared stack untouched: no db reset, no gen types. Types need regenerating after the preview for `joiner_setups.submitted_by` and `joiner_setups_public.submitted_by`. No RPC signature changed, and the web does not read the new column.
+- Not committed. `kdb.sh down t21` was run at the end.

@@ -2053,14 +2053,14 @@ isOneToOne: false
                   ]
                 },"joiner_setups": {
                   Row: {
-                    "approver_id": string | null,"buddy_id": string | null,"cancelled_reason": string | null,"checks": Json | null,"created_at": string,"created_by": string | null,"created_person_at": string | null,"decided_at": string | null,"decision_note": string | null,"department_id": string | null,"draft": Json | null,"full_name": string,"id": string,"intro_meeting_at": string | null,"joining_on": string | null,"manager_id": string | null,"person_id": string | null,"policies": (string)[] | null,"role": Database["public"]['Enums']["app_role"] | null,"sheet_columns": Json | null,"sheet_link": string | null,"sheet_setup_by": Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id": string | null,"status": Database["public"]['Enums']["joiner_setup_status"],"step": number | null,"submitted_at": string | null,"tools": (string)[] | null,"updated_at": string,"updated_by": string | null,"welcome_note": string | null,"work_email": string
+                    "approver_id": string | null,"buddy_id": string | null,"cancelled_reason": string | null,"checks": Json | null,"created_at": string,"created_by": string | null,"created_person_at": string | null,"decided_at": string | null,"decision_note": string | null,"department_id": string | null,"draft": Json | null,"full_name": string,"id": string,"intro_meeting_at": string | null,"joining_on": string | null,"manager_id": string | null,"person_id": string | null,"policies": (string)[] | null,"role": Database["public"]['Enums']["app_role"] | null,"sheet_columns": Json | null,"sheet_link": string | null,"sheet_setup_by": Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id": string | null,"status": Database["public"]['Enums']["joiner_setup_status"],"step": number | null,"submitted_at": string | null,"submitted_by": string | null,"tools": (string)[] | null,"updated_at": string,"updated_by": string | null,"welcome_note": string | null,"work_email": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "approver_id"?: string | null,"buddy_id"?: string | null,"cancelled_reason"?: string | null,"checks"?: Json | null,"created_at"?: string,"created_by"?: string | null,"created_person_at"?: string | null,"decided_at"?: string | null,"decision_note"?: string | null,"department_id"?: string | null,"draft"?: Json | null,"full_name": string,"id"?: string,"intro_meeting_at"?: string | null,"joining_on"?: string | null,"manager_id"?: string | null,"person_id"?: string | null,"policies"?: (string)[] | null,"role"?: Database["public"]['Enums']["app_role"] | null,"sheet_columns"?: Json | null,"sheet_link"?: string | null,"sheet_setup_by"?: Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id"?: string | null,"status"?: Database["public"]['Enums']["joiner_setup_status"],"step"?: number | null,"submitted_at"?: string | null,"tools"?: (string)[] | null,"updated_at"?: string,"updated_by"?: string | null,"welcome_note"?: string | null,"work_email": string
+                    "approver_id"?: string | null,"buddy_id"?: string | null,"cancelled_reason"?: string | null,"checks"?: Json | null,"created_at"?: string,"created_by"?: string | null,"created_person_at"?: string | null,"decided_at"?: string | null,"decision_note"?: string | null,"department_id"?: string | null,"draft"?: Json | null,"full_name": string,"id"?: string,"intro_meeting_at"?: string | null,"joining_on"?: string | null,"manager_id"?: string | null,"person_id"?: string | null,"policies"?: (string)[] | null,"role"?: Database["public"]['Enums']["app_role"] | null,"sheet_columns"?: Json | null,"sheet_link"?: string | null,"sheet_setup_by"?: Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id"?: string | null,"status"?: Database["public"]['Enums']["joiner_setup_status"],"step"?: number | null,"submitted_at"?: string | null,"submitted_by"?: string | null,"tools"?: (string)[] | null,"updated_at"?: string,"updated_by"?: string | null,"welcome_note"?: string | null,"work_email": string
                   }
                   Update: {
-                    "approver_id"?: string | null,"buddy_id"?: string | null,"cancelled_reason"?: string | null,"checks"?: Json | null,"created_at"?: string,"created_by"?: string | null,"created_person_at"?: string | null,"decided_at"?: string | null,"decision_note"?: string | null,"department_id"?: string | null,"draft"?: Json | null,"full_name"?: string,"id"?: string,"intro_meeting_at"?: string | null,"joining_on"?: string | null,"manager_id"?: string | null,"person_id"?: string | null,"policies"?: (string)[] | null,"role"?: Database["public"]['Enums']["app_role"] | null,"sheet_columns"?: Json | null,"sheet_link"?: string | null,"sheet_setup_by"?: Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id"?: string | null,"status"?: Database["public"]['Enums']["joiner_setup_status"],"step"?: number | null,"submitted_at"?: string | null,"tools"?: (string)[] | null,"updated_at"?: string,"updated_by"?: string | null,"welcome_note"?: string | null,"work_email"?: string
+                    "approver_id"?: string | null,"buddy_id"?: string | null,"cancelled_reason"?: string | null,"checks"?: Json | null,"created_at"?: string,"created_by"?: string | null,"created_person_at"?: string | null,"decided_at"?: string | null,"decision_note"?: string | null,"department_id"?: string | null,"draft"?: Json | null,"full_name"?: string,"id"?: string,"intro_meeting_at"?: string | null,"joining_on"?: string | null,"manager_id"?: string | null,"person_id"?: string | null,"policies"?: (string)[] | null,"role"?: Database["public"]['Enums']["app_role"] | null,"sheet_columns"?: Json | null,"sheet_link"?: string | null,"sheet_setup_by"?: Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id"?: string | null,"status"?: Database["public"]['Enums']["joiner_setup_status"],"step"?: number | null,"submitted_at"?: string | null,"submitted_by"?: string | null,"tools"?: (string)[] | null,"updated_at"?: string,"updated_by"?: string | null,"welcome_note"?: string | null,"work_email"?: string
                   }
                   Relationships: [
                     {
@@ -2104,6 +2104,12 @@ isOneToOne: false
       columns: ["sheet_template_id"]
 isOneToOne: false
       referencedRelation: "sheet_templates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_submitted_by_fkey"
+      columns: ["submitted_by"]
+isOneToOne: false
+      referencedRelation: "people"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "joiner_setups_updated_by_fkey"
@@ -4680,7 +4686,7 @@ isOneToOne: false
                   ]
                 },"joiner_setups_public": {
                   Row: {
-                    "approver_id": string | null,"buddy_id": string | null,"cancelled_reason": string | null,"checks": Json | null,"created_at": string,"created_by": string | null,"created_person_at": string | null,"decided_at": string | null,"decision_note": string | null,"department_id": string | null,"draft": Json | null,"full_name": string,"id": string,"intro_meeting_at": string | null,"joining_on": string | null,"manager_id": string | null,"person_id": string | null,"policies": (string)[] | null,"role": Database["public"]['Enums']["app_role"] | null,"sheet_columns": Json | null,"sheet_link": string | null,"sheet_setup_by": Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id": string | null,"status": Database["public"]['Enums']["joiner_setup_status"],"step": number | null,"submitted_at": string | null,"tools": (string)[] | null,"updated_at": string,"updated_by": string | null,"welcome_note": string | null,"work_email": string
+                    "approver_id": string | null,"buddy_id": string | null,"cancelled_reason": string | null,"checks": Json | null,"created_at": string,"created_by": string | null,"created_person_at": string | null,"decided_at": string | null,"decision_note": string | null,"department_id": string | null,"draft": Json | null,"full_name": string,"id": string,"intro_meeting_at": string | null,"joining_on": string | null,"manager_id": string | null,"person_id": string | null,"policies": (string)[] | null,"role": Database["public"]['Enums']["app_role"] | null,"sheet_columns": Json | null,"sheet_link": string | null,"sheet_setup_by": Database["public"]['Enums']["sheet_setup_by"] | null,"sheet_template_id": string | null,"status": Database["public"]['Enums']["joiner_setup_status"],"step": number | null,"submitted_at": string | null,"submitted_by": string | null,"tools": (string)[] | null,"updated_at": string,"updated_by": string | null,"welcome_note": string | null,"work_email": string
                   }
                   ComputedFields: never
                   Relationships: [
@@ -4725,6 +4731,12 @@ isOneToOne: false
       columns: ["sheet_template_id"]
 isOneToOne: false
       referencedRelation: "sheet_templates"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "joiner_setups_submitted_by_fkey"
+      columns: ["submitted_by"]
+isOneToOne: false
+      referencedRelation: "people"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "joiner_setups_updated_by_fkey"

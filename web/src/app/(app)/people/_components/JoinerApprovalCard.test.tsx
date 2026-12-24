@@ -43,7 +43,6 @@ const REVIEW: JoinerReview = {
   introMeetingAt: null,
   buddy: null,
   welcomeNote: null,
-  sheetSetupBy: "hr",
   requests: [
     {
       label: "Lead of Social media",

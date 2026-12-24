@@ -21,10 +21,9 @@ export const JOINER_STEPS = [
   { n: 2, key: "private", label: "Private" },
   { n: 3, key: "job", label: "Job" },
   { n: 4, key: "work", label: "Work setup" },
-  { n: 5, key: "sheet", label: "Google Sheet" },
-  { n: 6, key: "daily", label: "Daily work and KPIs" },
-  { n: 7, key: "week", label: "First week" },
-  { n: 8, key: "review", label: "Review" },
+  { n: 5, key: "daily", label: "Daily work and KPIs" },
+  { n: 6, key: "week", label: "First week" },
+  { n: 7, key: "review", label: "Review" },
 ] as const;
 
 export type JoinerStepKey = (typeof JOINER_STEPS)[number]["key"];
@@ -61,8 +60,6 @@ export const EMPLOYMENT_TYPES = [
   "consultant",
 ] as const;
 
-export const SHEET_SETUP = ["hr", "joiner", "none"] as const;
-
 /**
  * The roles HR adds alone (P1-T21 round 2, user decision "approval first"):
  * Create makes the person at once. Any other role is sent to the Business
@@ -87,7 +84,7 @@ export function countedItems<T extends { item: string }>(
   return items.filter((i) => !i.item.startsWith(NOT_NEEDED_PREFIX));
 }
 
-/** A role profile's defaults for step ⑥ (QA L-1). */
+/** A role profile's defaults for step ⑤ (QA L-1). */
 export interface RoleDefaults {
   role: AppRole;
   capacity_points_per_week: number | null;
@@ -196,7 +193,6 @@ export const joinerFormSchema = z.strictObject({
   working_days: z.array(z.number().int().min(1).max(7)).max(7),
   joining_override_reason: text(300),
   requests: z.array(setupRequestDraftSchema).max(30),
-  sheet_setup_by: z.enum(SHEET_SETUP),
   daily_update_required: z.boolean(),
   capacity_points_per_week: z.number().int().min(0).max(200),
   intro_meeting_at: z.union([
@@ -247,7 +243,6 @@ export function emptyForm(): JoinerForm {
     working_days: [1, 2, 3, 4, 5, 6],
     joining_override_reason: "",
     requests: [],
-    sheet_setup_by: "hr",
     daily_update_required: true,
     capacity_points_per_week: 20,
     intro_meeting_at: "",
@@ -299,7 +294,6 @@ export interface JoinerRowWrite {
   intro_meeting_at: string | null;
   buddy_id: string | null;
   welcome_note: string | null;
-  sheet_setup_by: (typeof SHEET_SETUP)[number];
   step: number;
   draft: Record<string, unknown>;
 }
@@ -322,7 +316,6 @@ export function rowFromForm(form: JoinerForm, step: number): JoinerRowWrite {
     intro_meeting_at: istLocalToIso(form.intro_meeting_at),
     buddy_id: orNull(form.buddy_id),
     welcome_note: orNull(form.welcome_note.trim()),
-    sheet_setup_by: form.sheet_setup_by,
     step: Math.min(Math.max(Math.trunc(step), 1), JOINER_STEPS.length),
     draft,
   };
@@ -340,7 +333,6 @@ export interface JoinerRowRead {
   intro_meeting_at: string | null;
   buddy_id: string | null;
   welcome_note: string | null;
-  sheet_setup_by: string | null;
   draft: unknown;
 }
 
@@ -367,11 +359,6 @@ export function formFromRow(row: JoinerRowRead): JoinerForm {
     intro_meeting_at: isoToIstLocal(row.intro_meeting_at),
     buddy_id: row.buddy_id ?? "",
     welcome_note: row.welcome_note ?? "",
-    sheet_setup_by: SHEET_SETUP.includes(
-      row.sheet_setup_by as (typeof SHEET_SETUP)[number],
-    )
-      ? row.sheet_setup_by
-      : "hr",
   });
   // Field by field, so one old or odd value does not throw the whole draft away.
   const out = { ...base } as Record<string, unknown>;

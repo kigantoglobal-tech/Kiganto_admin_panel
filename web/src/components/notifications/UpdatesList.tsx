@@ -38,8 +38,7 @@ export function UpdatesList({
         <BellOff aria-hidden="true" className="text-muted-foreground size-6" />
         <p className="text-sm font-semibold">No updates</p>
         <p className="text-muted-foreground text-xs">
-          Approvals, new joiners, Google Sheet updates and alerts for you show
-          here.
+          Approvals, new joiners and alerts for you show here.
         </p>
       </div>
     );

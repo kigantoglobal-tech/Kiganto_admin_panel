@@ -36,7 +36,11 @@
 --            due           today, before the cut-off (work.daily_update_due), not submitted yet;
 --            not_due       no update was owed: before joining or after exit_on, a day off, a holiday, approved
 --                          leave, or daily_update_required is off. One word for all of these, so the reason
---                          (leave is not the AM's to read, docs/04 §3 Leave) is not shown;
+--                          (leave is not the AM's to read, docs/04 §3 Leave) is not shown. Approved leave
+--                          decides every day (work.daily_update_owed reads leave_requests by date); the
+--                          person's current employment_status 'on_leave' is a fact about now, so it counts
+--                          for today only and never turns an earlier missed day into not_due (G-10; P1-T26
+--                          round 2, QA Q-3, security L-3);
 --            not_on_brand  not a member that day and no line for the brand that day (whether they submitted
 --                          an update is not shown either).
 --            There is no late or submitted time: submitted_at and is_late are not the AM's (decision).
@@ -110,7 +114,7 @@ begin
            when not c.required
                 or (c.joined_on is not null and c.d < c.joined_on) or c.d < c.created_on
                 or (c.exit_on is not null and c.d > c.exit_on)
-                or c.es = 'on_leave'
+                or (c.es = 'on_leave' and c.d = v_today)
                 or not coalesce(work.daily_update_owed(c.d, c.pid), false) then 'not_due'
            when c.d = v_today and now() < work.daily_update_due(c.d) then 'due'
            else 'missing'

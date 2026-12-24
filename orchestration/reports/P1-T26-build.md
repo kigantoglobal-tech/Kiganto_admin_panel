@@ -154,3 +154,60 @@ Started from ffa3678: types regenerated, the hand-typed cast removed.
    - A unit assertion pins the region.
 
 Gates: typecheck exit 0; lint exit 0; format check "All matched files use Prettier code style!"; `pnpm test`: 89 files, 1245 tests passed; `pnpm build`: exit 0. e2e not run locally.
+
+## 8. Round 2 (QA Q-1, Q-2, Q-3; security I-2, L-3; CI run 51542669109)
+
+Started from ebcc71d plus the two review commits. The migration is unmerged, so `20261224640000_26_brand_work_lines.sql` was edited in place.
+
+1. **Q-1: the rpc call is typed** (`brands/_lib/work-data.ts`). The project-wide client is unchanged.
+   - I tried `.returns<WorkLineRow[]>()` and `.overrideTypes<…>()` first. On this untyped client, both still give `data` an error-variant union, so neither yields a clean `WorkLineRow[]`.
+   - Instead, a local wrapper `brandWorkLines()` takes `Database["public"]["Functions"]["brand_work_lines"]["Args"]`.
+   - It reads each row column by column from the generated `Returns` row type, with nullability as the SQL returns it.
+   - I proved it with a throw-away rename: `row.task_keyy` gives TS2551. The file was restored.
+   - An unknown status shows the error state; it is not guessed (`isWorkDayStatus` in `work.ts`).
+   - New `work-data.test.ts`, 4 tests: the call and its args, 42501 → no access, another error → error, an unknown status → error.
+2. **Q-2 / I-2: four new pgTAP tests** in `rls/44`, now 47 tests.
+   - The Sales executive, a non-member, submitted wd(2) with only a no-brand line. That day reads `not_on_brand`, with no line.
+   - Finance, never on the brand, submitted wd(1) with no line, and is not listed at all.
+   - A membership (the Operations Head) ends on wd(2): wd(1) reads `not_on_brand`, and wd(2) is still on the brand.
+3. **Q-3 / L-3: leave.** The `on_leave` check now applies to today only: `or (c.es = 'on_leave' and c.d = v_today)`.
+   - I kept it for today rather than dropping it. `employment_status` is a fact about now, and the merged team board treats today the same way.
+   - Past days are decided by approved `leave_requests` through `work.daily_update_owed`, which reads leave by date. That already covers real leave, so an earlier missed working day stays `missing` (G-10).
+   - The header comment says so.
+   - Two tests: with the Employee on leave now, wd(2) (only a draft) is still `missing`, and today reads `not_due`.
+   - Limit: the today test only separates this from "no check at all" when today is a working day. The past-day test kills the round-1 behaviour on any day.
+4. **CI e2e `f-brand-work.spec.ts:341`.** In Chromium, Tab walks the day, month and year parts of a date input. The keyboard check now:
+   - tabs until focus leaves each control, at most 4 presses each, and records which control holds focus;
+   - asserts the order From → To → Show dates;
+   - asserts that nothing in the form has a positive tabindex;
+   - presses Enter on the button and checks the URL keeps `from` and `to`, with the section still `ok`.
+
+Mutants (3 of the 4 allowed, on the new rules; all killed; the original was restored and re-passed):
+```
+== A sent checked before not_on_brand   FAIL ok=45 not_ok=2 (#18, #20)
+== B membership end date ignored        FAIL ok=46 not_ok=1 (#22)
+== C on_leave on every day (round 1)    FAIL ok=46 not_ok=1 (#45)
+kdb summary: files=1 tests=47 failed_files=0   (after restore)
+```
+
+Gates:
+- `kdb.sh all` on a fresh up:
+  ```
+  kdb kdb-t26 ready: 68 migrations
+  FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1   (known stand-in gap #10)
+  kdb summary: files=105 tests=11508 failed_files=1
+  ok rls/44_brand_work_lines.test.sql plan=47 ok=47
+  ```
+  The kdb container is removed.
+- `python spec/spec.py`: ok, with no diff.
+- Web: typecheck exit 0; eslint exit 0; "All matched files use Prettier code style!"; `pnpm test`: 90 files, 1249 tests passed; `pnpm build`: exit 0.
+- e2e: not run locally.
+
+Files this round:
+- `supabase/migrations/20261224640000_26_brand_work_lines.sql`
+- `supabase/tests/rls/44_brand_work_lines.test.sql`
+- `web/src/app/(app)/brands/_lib/work-data.ts`
+- `web/src/app/(app)/brands/_lib/work.ts`
+- `web/src/app/(app)/brands/_lib/work-data.test.ts` (new)
+- `web/e2e/f-brand-work.spec.ts`
+- this report

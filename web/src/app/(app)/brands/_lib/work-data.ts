@@ -1,7 +1,8 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
-import type { WorkLineRow } from "./work";
+import type { Database } from "@/types/database";
+import { isWorkDayStatus, type WorkLineRow } from "./work";
 
 /**
  * Reads for "Work on this brand" (P1-T26), as the signed-in person (G-04,
@@ -66,6 +67,56 @@ function nameOf(p: PersonEmbed | null | undefined): string | null {
   return p ? p.display_name || p.full_name : null;
 }
 
+// The project's clients carry no Database generic, so supabase.rpc() is
+// untyped (P1-T26 QA Q-1). This one call is typed from the generated types
+// instead: the arguments are the function's Args, and each returned row is
+// read column by column from its Returns, so a renamed or dropped column
+// fails the typecheck once the types are regenerated. Nullability is the
+// SQL's (gen types marks every returned column non-null; the line and task
+// columns are null on a day without a line).
+type BrandWorkLinesFn = Database["public"]["Functions"]["brand_work_lines"];
+type BrandWorkLinesRow = BrandWorkLinesFn["Returns"][number];
+
+/** A row as the database sent it; null where the SQL can return null. */
+type SentRow = { [K in keyof BrandWorkLinesRow]: BrandWorkLinesRow[K] | null };
+
+function toWorkLineRow(row: SentRow): WorkLineRow | null {
+  if (!row.person_id || !row.day || !isWorkDayStatus(row.status)) return null;
+  return {
+    person_id: row.person_id,
+    person_name: row.person_name ?? "",
+    on_brand: row.on_brand === true,
+    day: row.day,
+    status: row.status,
+    line_id: row.line_id ?? null,
+    task_id: row.task_id ?? null,
+    task_key: row.task_key ?? null,
+    task_title: row.task_title ?? null,
+    task_hidden: row.task_hidden === true,
+    hours: row.hours ?? null,
+  };
+}
+
+async function brandWorkLines(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  args: BrandWorkLinesFn["Args"],
+): Promise<
+  { ok: true; rows: WorkLineRow[] } | { ok: false; code: string | undefined }
+> {
+  const { data, error } = await supabase.rpc("brand_work_lines", args);
+  if (error) return { ok: false, code: (error as { code?: string }).code };
+  const sent: SentRow[] = Array.isArray(data) ? data : [];
+  const rows: WorkLineRow[] = [];
+  for (const row of sent) {
+    const typed = toWorkLineRow(row);
+    // A status the page does not know means the SQL changed: show the error
+    // state rather than guess (G-10).
+    if (!typed) return { ok: false, code: undefined };
+    rows.push(typed);
+  }
+  return { ok: true, rows };
+}
+
 export async function loadBrandWork(
   brandId: string,
   from: string,
@@ -73,15 +124,13 @@ export async function loadBrandWork(
 ): Promise<BrandWorkLoad> {
   await requireMe();
   const supabase = await createClient();
-  const lines = await supabase.rpc("brand_work_lines", {
+  const lines = await brandWorkLines(supabase, {
     p_brand_id: brandId,
     p_from: from,
     p_to: to,
   });
-  if (lines.error) {
-    return lines.error.code === "42501"
-      ? { state: "no_access" }
-      : { state: "error" };
+  if (!lines.ok) {
+    return lines.code === "42501" ? { state: "no_access" } : { state: "error" };
   }
 
   const [members, tasks] = await Promise.all([
@@ -182,7 +231,7 @@ export async function loadBrandWork(
 
   return {
     state: "ok",
-    lines: lines.data ?? [],
+    lines: lines.rows,
     members: memberRaw.map((m) => ({
       id: m.id,
       person: nameOf(m.person) ?? "Someone you cannot see",

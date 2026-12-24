@@ -335,14 +335,43 @@ test.describe("P1-T26 work on this brand", () => {
     const form = section.getByRole("form", {
       name: "Dates for the work on this brand",
     });
+    // Chromium's Tab first walks the day, month and year parts inside one
+    // type="date" input, so tab until focus leaves it (at most 4 presses per
+    // control) and record which control holds focus each time. The order
+    // must be From, then To, then Show dates; nothing in the form may jump
+    // the order with a positive tabindex. Enter on the button submits.
+    await expect(
+      form.locator("[tabindex]:not([tabindex='0']):not([tabindex='-1'])"),
+    ).toHaveCount(0);
+    const focused = () =>
+      am.evaluate(() => {
+        const el = document.activeElement as HTMLElement | null;
+        return el?.getAttribute("name") ?? el?.textContent?.trim() ?? "";
+      });
+    async function tabUntilLeaving(name: string): Promise<string> {
+      for (let i = 0; i < 4; i += 1) {
+        await am.keyboard.press("Tab");
+        const now = await focused();
+        if (now !== name) return now;
+      }
+      return name;
+    }
     await form.getByLabel("From").focus();
     await expect(form.getByLabel("From")).toBeFocused();
-    await am.keyboard.press("Tab");
+    expect(await tabUntilLeaving("from")).toBe("to");
     await expect(form.getByLabel("To")).toBeFocused();
-    await am.keyboard.press("Tab");
+    expect(await tabUntilLeaving("to")).toBe("Show dates");
     await expect(
       form.getByRole("button", { name: "Show dates" }),
     ).toBeFocused();
+    await am.keyboard.press("Enter");
+    await expect(am).toHaveURL(
+      (u) =>
+        u.pathname === `/brands/${BRAND.slug}` &&
+        u.searchParams.get("from") === missing &&
+        u.searchParams.get("to") === logged,
+    );
+    await expect(section).toHaveAttribute("data-brand-work", "ok");
     await expectNoAxeViolations(am, "/brands/[slug] work on this brand");
 
     // 2. Another Account Manager, only an observer on the brand: the brand

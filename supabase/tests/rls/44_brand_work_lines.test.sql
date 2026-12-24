@@ -21,7 +21,7 @@
 -- Fixtures are fictional (G-13), in this rolled-back transaction. Days are relative to today (IST), so the
 -- file passes on any day: wd(n) is the Employee's n-th last working day before today.
 begin;
-select plan(41);
+select plan(47);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -130,6 +130,18 @@ insert into public.daily_update_items (id, daily_update_id, task_id, brand_id, h
   ('26300000-0000-4000-8000-000000000006', '26200000-0000-4000-8000-000000000002', null, pg_temp.b(1), 4),
   ('26300000-0000-4000-8000-000000000007', '26200000-0000-4000-8000-000000000003', null, pg_temp.b(2), 2),
   ('26300000-0000-4000-8000-000000000008', '26200000-0000-4000-8000-000000000004', null, pg_temp.b(1), 1.25);
+-- Round 2 (QA Q-2, security I-2): submissions that must not show.
+--   the Sales executive (not a member of b1 in the range) also submitted wd(2), with only a no-brand line;
+--   Finance (13), never on b1, submitted wd(1) with no line at all.
+insert into public.daily_updates (id, person_id, work_date, completed, no_blocker, submitted_at) values
+  ('26200000-0000-4000-8000-000000000005', pg_temp.p(6), pg_temp.wd(2), 'T26SECRET exec 2', true, now() - interval '1 day'),
+  ('26200000-0000-4000-8000-000000000006', pg_temp.p(13), pg_temp.wd(1), 'T26SECRET fin', true, now() - interval '1 day');
+insert into public.daily_update_items (id, daily_update_id, task_id, brand_id, hours) values
+  ('26300000-0000-4000-8000-000000000009', '26200000-0000-4000-8000-000000000005', null, null, 2);
+-- A membership that ends inside the range: the Operations Head (04) on b1 until wd(2).
+insert into public.brand_members (id, brand_id, person_id, role_on_brand, from_date, to_date) values
+  ('26100000-0000-4000-8000-000000000002', pg_temp.b(1), pg_temp.p(4), 'reviewer',
+   pg_temp.today() - 200, pg_temp.wd(2));
 -- A task event on KG-1001 (b1), for the history check.
 insert into public.task_events (id, task_id, actor_id, kind, from_value, to_value) values
   ('26400000-0000-4000-8000-000000000001', 'd0000000-0000-4000-8000-000000000001', pg_temp.p(9), 'priority', 'normal', 'high');
@@ -228,6 +240,23 @@ select is(pg_temp.val_as(pg_temp.p(8), format($q$
     select count(*)::text from public.brand_work_lines(%L, %L, %L) where person_id = %L $q$,
     pg_temp.b(1), pg_temp.wd(3), pg_temp.wd(1), pg_temp.p(13))),
   '0', 'someone neither on the brand nor logging to it is not listed');
+select is(pg_temp.val_as(pg_temp.p(8), format($q$
+    select string_agg(status || ' ' || on_brand || ' ' || coalesce(line_id::text, 'no line'), ',') from public.brand_work_lines(%L, %L, %L)
+    where person_id = %L and day = %L $q$, pg_temp.b(1), pg_temp.wd(3), pg_temp.wd(1), pg_temp.p(6), pg_temp.wd(2))),
+  'not_on_brand false no line',
+  'a non-member who submitted that day with no line for the brand reads not_on_brand (the submission is not shown)');
+select is(pg_temp.val_as(pg_temp.p(8), format($q$
+    select count(*)::text from public.brand_work_lines(%L, %L, %L) where person_id = %L $q$,
+    pg_temp.b(1), pg_temp.wd(3), pg_temp.wd(1), pg_temp.p(13))),
+  '0', 'someone never on the brand who submitted an update with no line for it is not listed at all');
+select is(pg_temp.val_as(pg_temp.p(8), format($q$
+    select string_agg(status || ' ' || on_brand, ',') from public.brand_work_lines(%L, %L, %L)
+    where person_id = %L and day = %L $q$, pg_temp.b(1), pg_temp.wd(3), pg_temp.wd(1), pg_temp.p(4), pg_temp.wd(1))),
+  'not_on_brand false', 'a membership that ended inside the range: the day after its end reads not_on_brand');
+select is(pg_temp.val_as(pg_temp.p(8), format($q$
+    select string_agg(on_brand::text, ',') from public.brand_work_lines(%L, %L, %L)
+    where person_id = %L and day = %L $q$, pg_temp.b(1), pg_temp.wd(3), pg_temp.wd(1), pg_temp.p(4), pg_temp.wd(2))),
+  'true', 'the same membership: its last day is still on the brand');
 -- Approved leave on wd(3): not_due, the same word as a day off, so the reason is not shown.
 insert into public.leave_requests (person_id, from_date, to_date, kind, reason, status)
 values (pg_temp.p(10), pg_temp.wd(3), pg_temp.wd(3), 'casual', 'T26SECRET leave', 'approved');
@@ -307,6 +336,19 @@ select is(pg_temp.run_as(pg_temp.p(8), format('select * from public.brand_work_l
   '22023', 'more than 31 days: 22023');
 select is(pg_temp.run_as(pg_temp.p(8), format('select * from public.brand_work_lines(%L, %L, %L)', pg_temp.b(1), pg_temp.today(), pg_temp.today() - 1)),
   '22023', 'from after to: 22023');
+
+-- Round 2 (QA Q-3, security L-3): the current status 'on_leave' never turns an earlier missed day into
+-- not_due (G-10); approved leave (leave_requests by date) still does. It counts for today only.
+update public.people set employment_status = 'on_leave' where id = pg_temp.p(10);
+select is(pg_temp.val_as(pg_temp.p(8), format($q$
+    select string_agg(status, ',') from public.brand_work_lines(%L, %L, %L)
+    where person_id = %L and day = %L $q$, pg_temp.b(1), pg_temp.wd(3), pg_temp.wd(1), pg_temp.p(10), pg_temp.wd(2))),
+  'missing', 'on leave now: an earlier working day with no submitted update is still missing');
+select is(pg_temp.val_as(pg_temp.p(8), format($q$
+    select string_agg(status, ',') from public.brand_work_lines(%L, %L, %L)
+    where person_id = %L and day = %L $q$, pg_temp.b(1), pg_temp.today() - 3, pg_temp.today(), pg_temp.p(10), pg_temp.today())),
+  'not_due', 'on leave now: today is not due');
+update public.people set employment_status = 'active' where id = pg_temp.p(10);
 
 -- exited: nothing at all
 update public.people set employment_status = 'exited', exit_on = pg_temp.today() - 1 where id = pg_temp.p(8);

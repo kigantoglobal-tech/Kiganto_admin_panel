@@ -13,6 +13,21 @@ import { addDays, daysBetween, isIsoDay } from "../../updates/_lib/dates";
 export type WorkDayStatus =
   "submitted" | "missing" | "due" | "not_due" | "not_on_brand";
 
+const WORK_DAY_STATUSES: readonly WorkDayStatus[] = [
+  "submitted",
+  "missing",
+  "due",
+  "not_due",
+  "not_on_brand",
+];
+
+export function isWorkDayStatus(value: unknown): value is WorkDayStatus {
+  return (
+    typeof value === "string" &&
+    (WORK_DAY_STATUSES as readonly string[]).includes(value)
+  );
+}
+
 /** One row of public.brand_work_lines: a person's day, and one of its lines or none. */
 export interface WorkLineRow {
   person_id: string;

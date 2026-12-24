@@ -263,14 +263,16 @@ test.describe("P1-T21 the New joiner panel", () => {
         name: new RegExp(`Make them the lead of ${DESK.name}`),
       })
       .check();
-    // ⑤ Google Sheet, ⑥ daily work, ⑦ first week.
-    await step(page, /^5 Google Sheet/);
-    await panel
-      .getByRole("radio", { name: "The joiner, at first sign-in" })
-      .check();
-    await step(page, /^6 Daily work/);
+    // Panel only (P1-T25): seven steps, no Google Sheet step.
+    const steps = panel.getByRole("navigation", { name: "Joiner sheet steps" });
+    await expect(steps.getByRole("button")).toHaveCount(7);
+    await expect(
+      steps.getByRole("button", { name: /Google Sheet/ }),
+    ).toHaveCount(0);
+    // ⑤ daily work, ⑥ first week.
+    await step(page, /^5 Daily work/);
     await panel.getByLabel("Capacity points per week").fill("15");
-    await step(page, /^7 First week/);
+    await step(page, /^6 First week/);
     await panel.getByRole("checkbox", { name: "Laptop" }).check();
     await panel.getByLabel("Intro meeting (IST)").fill(`${istDate(10)}T10:30`);
     await panel.getByLabel("Add a policy").fill("E2E21 desk handbook");
@@ -313,16 +315,12 @@ test.describe("P1-T21 the New joiner panel", () => {
         name: new RegExp(`Make them the lead of ${DESK.name}`),
       }),
     ).toBeChecked();
-    await step(page, /^5 Google Sheet/);
-    await expect(
-      again.getByRole("radio", { name: "The joiner, at first sign-in" }),
-    ).toBeChecked();
-    await step(page, /^6 Daily work/);
+    await step(page, /^5 Daily work/);
     await expect(again.getByLabel("Daily update on")).toBeChecked();
     await expect(again.getByLabel("Capacity points per week")).toHaveValue(
       "15",
     );
-    await step(page, /^7 First week/);
+    await step(page, /^6 First week/);
     await expect(again.getByRole("checkbox", { name: "Laptop" })).toBeChecked();
     await expect(again.getByLabel("Intro meeting (IST)")).toHaveValue(
       `${istDate(10)}T10:30`,
@@ -334,8 +332,9 @@ test.describe("P1-T21 the New joiner panel", () => {
       "Welcome to the desk.",
     );
 
-    // ⑧ Review: Create waits for the checks (no manager).
-    await step(page, /^8 Review/);
+    // ⑦ Review: Create waits for the checks (no manager).
+    await step(page, /^7 Review/);
+    await expect(again.getByText(/Google Sheet/)).toHaveCount(0);
     await saved(page);
     const send = again.getByRole("button", { name: "Send for approval" });
     await expect(send).toBeDisabled();
@@ -345,7 +344,7 @@ test.describe("P1-T21 the New joiner panel", () => {
     // The manager; then Create sends the sheet to the Business Head.
     await step(page, /^3 Job/);
     await again.getByLabel(/^Manager/).selectOption(CHITRA);
-    await step(page, /^8 Review/);
+    await step(page, /^7 Review/);
     await saved(page);
     await expect(again.locator("#create-blocked")).toHaveText(
       /Create sends this sheet to Bharat T\. to approve/,
@@ -367,6 +366,13 @@ test.describe("P1-T21 the New joiner panel", () => {
         { id: sheetId, bh: BHARAT.id },
       ),
     ).toBe("submitted true true");
+    // Panel only (P1-T25): the sheet carries no Google Sheet choice (the column keeps its default).
+    expect(
+      localSql(
+        `select sheet_setup_by from public.joiner_setups where id = :'id';`,
+        { id: sheetId },
+      ),
+    ).toBe("none");
     expect(
       localSql(
         `select count(*) from public.people where lower(work_email) = lower(:'email');`,
@@ -397,6 +403,8 @@ test.describe("P1-T21 the New joiner panel", () => {
     await expect(
       dialog.getByText("HR adds them after your approval"),
     ).toBeVisible();
+    // Panel only (P1-T25): nothing to approve about a Google Sheet.
+    await expect(dialog.getByText(/Google Sheet/)).toHaveCount(0);
     await expectNoAxeViolations(page, "Joiner approval window");
     await dialog.getByRole("button", { name: "Approve and create" }).click();
     await expect(dialog.getByRole("status")).toHaveText(/^Approved: /, {

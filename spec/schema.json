@@ -790,7 +790,7 @@
     "joiner",
     "none"
    ],
-   "note": "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody."
+   "note": "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back."
   },
   "work_sheet_status": {
    "values": [
@@ -21158,11 +21158,11 @@
      "sql": "sheet_setup_by",
      "flags": [],
      "fk": null,
-     "default": "'hr'",
+     "default": "'none'",
      "by": [
       "hr"
      ],
-     "desc": "Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none",
+     "desc": "Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none. Not asked since P1-T25 (panel only); always none",
      "imp": false,
      "pii": false
     },
@@ -21763,13 +21763,13 @@
       "req"
      ],
      "fk": null,
-     "default": "'hr'",
+     "default": "'none'",
      "by": [
       "founder",
       "bh",
       "hr"
      ],
-     "desc": "Who makes the sheet by default for this role",
+     "desc": "Who makes the sheet by default for this role. none since P1-T25 (panel only)",
      "imp": false,
      "pii": false
     },

@@ -4,6 +4,7 @@ import {
   fireEvent,
   render,
   screen,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JoinerSheet, PanelOptions } from "./JoinerSetupPanel.data";
@@ -17,6 +18,7 @@ import {
   hasPrivate,
   istLocalToIso,
   isoToIstLocal,
+  JOINER_STEPS,
   joinerFormSchema,
   parseChecks,
   PRIVATE_KEYS,
@@ -111,7 +113,7 @@ function sheetWith(
   return {
     id: SHEET_ID,
     status: "draft",
-    step: 8,
+    step: 7,
     form: {
       ...emptyForm(),
       work_email: "new.lead@kigantoglobal.test",
@@ -190,6 +192,24 @@ describe("the joiner form schema (security M1)", () => {
     expect(joinerFormSchema.safeParse(sneaky).success).toBe(false);
   });
 
+  it("has seven steps and no Google Sheet step or field (P1-T25, panel only)", () => {
+    expect(JOINER_STEPS.map((s) => s.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(JOINER_STEPS.map((s) => s.key)).toEqual([
+      "person",
+      "private",
+      "job",
+      "work",
+      "daily",
+      "week",
+      "review",
+    ]);
+    expect(Object.keys(joinerFormSchema.shape)).not.toContain("sheet_setup_by");
+    const stray = { ...emptyForm(), sheet_setup_by: "hr" };
+    expect(joinerFormSchema.safeParse(stray).success).toBe(false);
+    expect(rowFromForm(emptyForm(), 9)).not.toHaveProperty("sheet_setup_by");
+    expect(rowFromForm(emptyForm(), 9).step).toBe(7);
+  });
+
   it("writes a row whose draft holds no private key", () => {
     const row = rowFromForm(
       {
@@ -220,7 +240,6 @@ describe("the joiner form schema (security M1)", () => {
       intro_meeting_at: "2027-01-04T05:00:00Z",
       buddy_id: null,
       welcome_note: null,
-      sheet_setup_by: "odd",
       draft: {
         designation: "Executive",
         capacity_points_per_week: "lots",
@@ -229,7 +248,8 @@ describe("the joiner form schema (security M1)", () => {
     });
     expect(form.designation).toBe("Executive");
     expect(form.capacity_points_per_week).toBe(20);
-    expect(form.sheet_setup_by).toBe("hr");
+    // Panel only (P1-T25): the form has no Google Sheet choice.
+    expect(form).not.toHaveProperty("sheet_setup_by");
     expect(form.intro_meeting_at).toBe("2027-01-04T10:30");
     expect(form).not.toHaveProperty("personal_phone");
   });
@@ -264,7 +284,7 @@ describe("the joiner form schema (security M1)", () => {
     expect(parseChecks(null)).toBeNull();
   });
 
-  it("knows the roles HR adds alone, and each role's step 6 defaults", () => {
+  it("knows the roles HR adds alone, and each role's step 5 defaults", () => {
     expect(
       ["employee", "sales_exec", "talent"].every((r) =>
         isDirectRole(r as never),
@@ -431,7 +451,7 @@ describe("JoinerSetupPanel", () => {
     fireEvent.change(screen.getByLabelText(/Personal phone/), {
       target: { value: "+91 00000 11111" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /^8 Review/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^7 Review/ }));
     const create = screen.getByRole("button", { name: "Create" });
     expect((create as HTMLButtonElement).disabled).toBe(true);
     expect(screen.getByText("Saving the draft…")).toBeTruthy();
@@ -547,10 +567,16 @@ describe("JoinerSetupPanel", () => {
       screen.getByText(/Create sends this sheet to Bharat T\. to approve/),
     ).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    // Panel only (P1-T25): seven steps, and the review names no Google Sheet.
+    const steps = screen.getByRole("navigation", {
+      name: "Joiner sheet steps",
+    });
+    expect(within(steps).getAllByRole("button").length).toBe(7);
+    expect(screen.queryByText(/google sheet/i)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
     expect(screen.getByText(/You add these after the approval/)).toBeTruthy();
     expect(screen.queryByLabelText(/Personal phone/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /^8 Review/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^7 Review/ }));
     await act(async () => {
       vi.advanceTimersByTime(AUTOSAVE_MS + 10);
     });
@@ -664,7 +690,7 @@ describe("JoinerSetupPanel", () => {
     expect(push).not.toHaveBeenCalled();
   });
 
-  it("takes step 6 from the role profile and keeps the lead request on their own department (QA L-1, L-2)", async () => {
+  it("takes step 5 from the role profile and keeps the lead request on their own department (QA L-1, L-2)", async () => {
     const DEPT2 = "c1000000-0000-4000-8000-000000000002";
     render(
       <JoinerSetupPanel

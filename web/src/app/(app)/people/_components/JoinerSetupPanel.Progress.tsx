@@ -28,8 +28,8 @@ import {
 
 /**
  * The panel after Create (docs/09 §8): Google account, signed in, the joiner
- * checklist (HR ticks items), get-started steps, approvals, the Google Sheet,
- * the private details (HR adds them here when the sheet was approved first),
+ * checklist (HR ticks items), get-started steps, approvals, the private
+ * details (HR adds them here when the sheet was approved first),
  * and a thread badge for remarks about the joiner. Missing data is shown as
  * missing (G-10).
  */
@@ -224,21 +224,6 @@ export function JoinerProgressView({
             ))}
           </ul>
         )}
-      </section>
-
-      <section aria-labelledby="pg-sheet" className="flex flex-col gap-1">
-        <h3 id="pg-sheet" className="font-medium">
-          Google Sheet
-        </h3>
-        <p>
-          {progress.sheet
-            ? `${progress.sheet.status ?? "status unknown"}; ${progress.sheet.rows_synced ?? 0} rows read, ${progress.sheet.rows_invalid ?? 0} red cells${progress.sheet.last_synced_at ? `, last read ${formatDateTime(progress.sheet.last_synced_at)}` : ", not read yet"}`
-            : sheet.form.sheet_setup_by === "none"
-              ? "No sheet: they use the panel forms."
-              : sheet.form.sheet_setup_by === "joiner"
-                ? "Waiting for the joiner to make it at first sign-in."
-                : "Not made yet."}
-        </p>
       </section>
     </div>
   );

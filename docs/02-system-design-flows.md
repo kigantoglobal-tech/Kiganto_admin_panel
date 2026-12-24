@@ -39,7 +39,7 @@ This replaces v1 ([Claude Doc, rev 17](https://claude.ai/artifact/S5GdACjnUKQfDk
 | F25 | Bringing existing sheets in (imports) | Portal Admin, HR, Account Managers | 1 |
 | F26 | AI and Tech delivery | AI and Tech teams | 4 |
 | F27 | Adding a person: everything set up from email and role | HR, system | 1 |
-| F28 | Each person's Google Sheet for daily work | HR, every person, system | 1 |
+| F28 | Each person's Google Sheet for daily work (**parked**: panel only, see F28) | HR, every person, system | — |
 
 Each flow below lists: the trigger, the steps, the records written, the alerts, and the KPIs it feeds.
 
@@ -355,7 +355,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ### F27. Adding a person: everything is set up from the email and role
 
-- **Trigger:** HR opens **People, + New joiner**. A side panel opens with the **joiner sheet** (docs/09 §8): person, private details, job and role, work setup, Google Sheet, daily work and KPIs, first week, then review. It saves as a draft, and **Create** starts everything below. Existing staff can be loaded in bulk with `people.csv`, which runs the same setup. The person's Google Workspace account must exist (Q-41).
+- **Trigger:** HR opens **People, + New joiner**. A side panel opens with the **joiner sheet** (docs/09 §8): person, private details, job and role, work setup, daily work and KPIs, first week, then review. It saves as a draft, and **Create** starts everything below. Existing staff can be loaded in bulk with `people.csv`, which runs the same setup. The person's Google Workspace account must exist (Q-41).
 - **Reach beyond the role** that HR asks for (department lead, brands to take over, units to oversee, brands to join) becomes `setup_requests`. Each goes to the person allowed to approve it, and approval applies it at once.
 - **What the system does by itself** (a trigger on `people` runs `setup.apply_role(person)`):
 
@@ -363,7 +363,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 |---|---|---|
 | 1 | Sign-in allowed | The email is now on the allowlist, so Google sign-in works on the joining date |
 | 2 | Access | Comes from the role and department through RLS. Nothing is copied or granted by hand. A Team Lead sees their department, an Account Manager their brands, an employee their own work |
-| 3 | Their "sheets" | The forms for their role appear on their pages: daily update (with their department's extra fields), tasks, and the role's own sheets as listed in `docs/06`. **Plus one Google Sheet for their daily work** when HR chose it in the panel, with columns for their role and department (F28). The database stays the source of truth: the sheet is read into it |
+| 3 | Their "sheets" | The forms for their role appear on their pages: daily update (with their department's extra fields), tasks, and the role's own sheets as listed in `docs/06`. Panel only (user decision 2026-12-24): daily work is entered in the panel; no per-person Google Sheets; the P1-T22 design is parked on branch p1-t22. |
 | 4 | Home page and menu | Set by role (`role_profiles.home_page`) |
 | 5 | Defaults | Daily update on or off, capacity, notification preferences, quiet hours |
 | 6 | KPIs | Their role's scorecard is attached (`role_profiles.default_kpi_codes`, plus department scorecards for Team Leads), with role-level targets. It shows "tracking only" until targets exist |
@@ -382,7 +382,9 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Alerts:** `joiner_setup_stale`, `setup_request_pending`, `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due`.
 - **KPIs:** HR-01, HR-02.
 
-### F28. Each person's Google Sheet for daily work
+### F28. Each person's Google Sheet for daily work (parked)
+
+> **Parked.** Panel only (user decision 2026-12-24): daily work is entered in the panel; no per-person Google Sheets; the P1-T22 design is parked on branch p1-t22. The design below is kept for reference only; nothing in Phase 1 builds it.
 
 - **Trigger:** step ⑤ of the New joiner panel (docs/09 §8), or HR adds a sheet later from the person's progress view. HR picks who makes it:
   - **HR, now:** the sheet is made on Create and the link goes in the welcome email;
@@ -413,7 +415,7 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `sync-meta`, `sync-google-ads` (edge) | hourly :00; nightly 7-day backfill 03:00 | Ad accounts, campaigns, metrics, intraday spend |
 | `sync-social`, `sync-seo` (edge) | 02:00 | Instagram, Facebook, YouTube, LinkedIn, GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
-| `sync-sheets` (edge) | every 15 min | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28) |
+| `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
 | `daily-client-report` (edge) | 07:30 | Client daily reports |
 | `kpi.compute_all()` | 01:00 | KPI measurements |

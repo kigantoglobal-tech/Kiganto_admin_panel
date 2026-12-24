@@ -72,6 +72,7 @@ function refresh() {
 
 const saveSchema = z.strictObject({
   id: id.optional(),
+  // 8 is still taken from a tab opened before P1-T25 (seven steps); rowFromForm clamps it.
   step: z.number().int().min(1).max(8),
   form: joinerFormSchema,
 });

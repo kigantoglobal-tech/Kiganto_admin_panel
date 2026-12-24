@@ -27,7 +27,7 @@
 | Email (Resend or Gmail API) | API key, or a Workspace service account sending as the sender | bounces (webhook) | emails | on event | `notifications` | 1 |
 | Web Push | VAPID keys | — | push messages | on event | `push_subscriptions` | 1 |
 | Google Drive | links only (phase 1); optional Picker later | — | — | — | `brand_links`, `*_url` columns | 1 |
-| Google Sheets and Drive (people sheets) | Service account, a member of the shared drive "People sheets" (no domain-wide delegation needed) | changed rows of each person's sheet | make the sheet, header row, protection, validation, sharing; add columns | 15 min; on Create | `work_sheets`, `work_sheet_columns`, `work_sheet_rows` | 1 |
+| Google Sheets and Drive (people sheets), **parked: panel only (F28)** | Service account, a member of the shared drive "People sheets" (no domain-wide delegation needed) | changed rows of each person's sheet | make the sheet, header row, protection, validation, sharing; add columns | 15 min; on Create | `work_sheets`, `work_sheet_columns`, `work_sheet_rows` | 1 |
 | Meta Ad Library, Google Ads Transparency Center | see note | see note | — | weekly | `competitor_snapshots` | 3 |
 
 ## Notes per provider
@@ -72,7 +72,9 @@
   - **domain-wide delegation** (one service account acting for each user; simplest, needs a Workspace admin); or
   - **per-user OAuth consent** (each person connects their calendar once).
 
-### Google Sheets: one sheet per person (F28)
+### Google Sheets: one sheet per person (F28, parked)
+
+> **Parked.** Panel only (user decision 2026-12-24): daily work is entered in the panel; no per-person Google Sheets; the P1-T22 design is parked on branch p1-t22. The design below is kept for reference only.
 
 - **Where:** a shared drive owned by the company, folder `settings.people_sheets_folder` (Q-42). Sheets in a shared drive stay with the company when someone leaves.
 - **Access:** one Google Cloud service account, added to that shared drive as Content manager. It needs the Sheets API and Drive API scopes `spreadsheets` and `drive.file`. Its key is in Vault and is never in `web/`.

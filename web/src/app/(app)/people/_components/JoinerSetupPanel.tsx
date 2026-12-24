@@ -104,7 +104,7 @@ export interface JoinerSetupPanelProps {
 
 /**
  * The New joiner side panel (docs/09 §8): 560 px on the right (full screen on
- * a phone), with the People list still in view. Eight steps, autosaved as a
+ * a phone), with the People list still in view. Seven steps, autosaved as a
  * draft; live checks from the database; a review preview; Create. After
  * Create it shows the progress view instead of the form.
  */
@@ -525,8 +525,6 @@ function JoinerForm({
             options={options}
             checks={checks}
           />
-        ) : stepKey === "sheet" ? (
-          <SheetStepView form={form} update={update} />
         ) : stepKey === "daily" ? (
           <DailyStep form={form} update={update} />
         ) : stepKey === "week" ? (
@@ -1424,37 +1422,6 @@ function WorkStep({
   );
 }
 
-function SheetStepView({ form, update }: { form: JoinerForm; update: Update }) {
-  const choices: [JoinerForm["sheet_setup_by"], string][] = [
-    ["hr", "HR makes it"],
-    ["joiner", "The joiner, at first sign-in"],
-    ["none", "No sheet: they use the panel forms"],
-  ];
-  return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="text-sm font-medium">
-        Who makes their Google Sheet
-      </legend>
-      {choices.map(([value, label]) => (
-        <label key={value} className="flex items-center gap-2 text-sm">
-          <input
-            type="radio"
-            name="sheet_setup_by"
-            checked={form.sheet_setup_by === value}
-            onChange={() => update({ sheet_setup_by: value })}
-          />
-          {label}
-        </label>
-      ))}
-      <p className="text-muted-foreground text-xs">
-        The choice is kept on the joiner sheet. Making the Google Sheet from the
-        template for their role and department, the column choices and the
-        header preview are not available yet.
-      </p>
-    </fieldset>
-  );
-}
-
 function DailyStep({ form, update }: { form: JoinerForm; update: Update }) {
   return (
     <>
@@ -1655,14 +1622,6 @@ function ReviewStep({
       form.daily_update_required
         ? `On, ${form.capacity_points_per_week} capacity points a week`
         : "Off",
-    ],
-    [
-      "Google Sheet",
-      form.sheet_setup_by === "hr"
-        ? "HR makes it (noted on the sheet; making it from Kiganto OS is not available yet)"
-        : form.sheet_setup_by === "joiner"
-          ? "The joiner makes it (noted on the sheet; not available yet)"
-          : "No sheet",
     ],
     ["KPI scorecard", "The role's scorecard, targets set later by the manager"],
     [

@@ -83,7 +83,7 @@
 | `issue_status` | open, responded, resolved, cancelled |  |
 | `joiner_setup_status` | draft, submitted, created, cancelled | submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2). |
 | `setup_request_kind` | department_lead, unit_head, scope_grant, brand_account_manager, brand_member, project_member | Reach beyond the role asked for in the New joiner panel; each goes to its approver. |
-| `sheet_setup_by` | hr, joiner, none | Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. |
+| `sheet_setup_by` | hr, joiner, none | Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. Unused since 2026-12-24 (P1-T25, panel only: daily work is entered in the panel); kept so the feature can come back. |
 | `work_sheet_status` | pending, created, linked, sync_error, archived |  |
 | `sheet_column_type` | text, number, money, date, yes_no, list |  |
 
@@ -1901,7 +1901,7 @@ The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it
 | `intro_meeting_at` | timestamptz |  | HR | Intro meeting on day one (creates a meeting with a Meet link) |
 | `buddy_id` | uuid | → `people` | HR | First-week buddy (optional) |
 | `welcome_note` | text |  | HR | Short note shown on the person's first sign-in |
-| `sheet_setup_by` | enum sheet_setup_by | default `'hr'` | HR | Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none |
+| `sheet_setup_by` | enum sheet_setup_by | default `'none'` | HR | Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none. Not asked since P1-T25 (panel only); always none |
 | `sheet_template_id` | uuid | → `sheet_templates` | HR | Template for their sheet's columns (picked from role and department) |
 | `sheet_link` | text |  | HR | An existing Google Sheet to link instead of making a new one |
 | `sheet_columns` | jsonb |  | HR | Optional template columns turned off and columns HR added; applied on Create |
@@ -1949,7 +1949,7 @@ Column templates for the per-person Google Sheet, one per role and department (d
 | `department_id` | uuid | → `departments` | Founder, Business Head, HR | Department it applies to (null = every department of the role) |
 | `name` | text | required | Founder, Business Head, HR | e.g. Employee · Performance ads |
 | `row_grain` | text | required, default `'working_day'` | Founder, Business Head, HR | One row per working_day (default), task or post |
-| `default_setup_by` | enum sheet_setup_by | required, default `'hr'` | Founder, Business Head, HR | Who makes the sheet by default for this role |
+| `default_setup_by` | enum sheet_setup_by | required, default `'none'` | Founder, Business Head, HR | Who makes the sheet by default for this role. none since P1-T25 (panel only) |
 | `active` | boolean | required, default `true` | Founder, Business Head, HR | Offered in the New joiner panel |
 
 ### sheet_template_columns

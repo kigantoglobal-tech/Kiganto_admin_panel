@@ -248,7 +248,7 @@ test.describe("P1-T22 each person's Google Sheet", () => {
     await panel.getByLabel("Role").selectOption("employee");
     await panel.getByLabel("Department").selectOption(adsDepartment());
     await panel.getByLabel("Manager").selectOption(CHITRA);
-    await panel.getByLabel("Joining date").fill(istDate(5));
+    await panel.getByLabel("Joining date", { exact: true }).fill(istDate(5));
     await saved(page);
 
     // ⑤ Google Sheet: HR, now; the Ads template's 11 columns; required ones locked on.

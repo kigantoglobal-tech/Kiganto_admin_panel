@@ -114,12 +114,24 @@ describe("/admin/role-profiles", () => {
     expect(
       within(form).getByRole("checkbox", { name: /EMP-01/ }),
     ).toBeChecked();
+    // The KPIs are the Founder's and the Business Head's (spec @founder/bh).
+    expect(
+      within(form).getByRole("checkbox", { name: /EMP-01/ }),
+    ).toBeDisabled();
     // A department scorecard KPI is not offered on a role profile.
     expect(within(form).queryByText("SOC-01")).toBeNull();
     expect(screen.getByRole("link", { name: "Employee" })).toHaveAttribute(
       "aria-current",
       "page",
     );
+  });
+
+  it("the Founder chooses the KPIs", async () => {
+    await renderAs("founder");
+    const form = screen.getByRole("form", { name: "Employee role profile" });
+    expect(
+      within(form).getByRole("checkbox", { name: /EMP-01/ }),
+    ).toBeEnabled();
   });
 
   it("the Portal Admin sets the home layout only", async () => {

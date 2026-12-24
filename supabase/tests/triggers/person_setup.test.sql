@@ -1,5 +1,5 @@
--- P1-T20: person setup automation (docs/02 F27), migrations 20261224300000_06_triggers_people.sql and
--- 20261224300100_09_alert_rules_people.sql.
+-- P1-T20: person setup automation (docs/02 F27), migrations 20261224300000_06_triggers_people.sql,
+-- 20261224300100_09_alert_rules_people.sql and 20261224300200_06_triggers_people_r2.sql (round 2).
 --   shape     the people triggers and their order, the setup schema is the owner's only;
 --   14 roles  one joiner (onboarding) per role: get-started steps, joiner checklist with owners and due
 --             dates, KPI scorecard, the role profile's defaults, the manager's new_joiner message, no
@@ -12,13 +12,17 @@
 --   profiles  role_profiles values checked for API writers;
 --   change    employee to team_lead: access moves at once, old work listed by handover_items, the new
 --             role's steps and role items, role_changed to the person and the manager;
---   O-11      a department lead or unit head keeps the role until the post is handed on;
+--   D-1       a role change and back undoes itself (steps back, old role items closed, reopened);
+--             HR correcting a joiner's role before day one sends nothing and swaps the checklist;
+--   O-11      a department lead or unit head keeps the role (and a lead the department) until the post
+--             is handed on; the refusal in plain words; handover_items' can_see_person gate;
+--   L-1       a joiner is onboarding or joining later, whatever the profile's checklist;
 --   auth      staff auth accounts only from Google sign-in on a real domain (P1-T06 guard, pinned);
 --   alerts    joiner_not_signed_in and setup_incomplete raise, own and clear;
 --   SEC-I1    the daily update reminder skips people who never signed in.
 -- Fixtures are fictional, inserted in this rolled-back transaction.
 begin;
-select plan(111);
+select plan(139);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -334,6 +338,17 @@ select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011',
 select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
             $q$ update public.role_profiles set default_kpi_codes = array['EMP-01', 'NOPE-99'] where role = 'employee' $q$),
           '22023', 'Founder: a KPI code that does not exist is refused');
+-- L-2: the KPIs are the Founder's and the Business Head's (spec @founder/bh, guard_columns); the
+-- checklists are also theirs and HR's (docs/02 F27, spec @founder/bh/hr).
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011',
+            $q$ update public.role_profiles set default_kpi_codes = default_kpi_codes where role = 'employee' $q$),
+          '1', 'HR: saving the KPIs unchanged passes (the guard looks at changes only)');
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011',
+            $q$ update public.role_profiles set default_kpi_codes = array['EMP-01'] where role = 'employee' $q$),
+          '42501', 'L-2: HR cannot change the KPIs on a role''s scorecard');
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000002',
+            $q$ update public.role_profiles set joiner_items = joiner_items where role = 'employee' $q$),
+          '1', 'L-2: the Business Head may edit the joiner checklist');
 select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011',
             $q$ update public.role_profiles set get_started_steps = get_started_steps || '[{"code": "buddy", "label": "Meet your buddy", "link_path": "/calendar", "required": false, "due_working_days": 2}]' where role = 'employee' $q$),
           '1', 'HR: a good step is saved');
@@ -399,6 +414,81 @@ select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
 select is((select capacity_points_per_week from public.people where id = 'f2000000-0000-4000-8000-000000000008'), 10,
           'capacity follows: 20 (the Account Manager default) becomes 10 (the head default)');
 
+-- handover_items: the can_see_person gate. f..22 is a member of a brand; Sales Ops reads every brand's
+-- members (can_see_brand) but is outside f..22's line, so gets nothing.
+insert into public.brand_members (brand_id, person_id, role_on_brand, from_date)
+select b.id, 'f2000000-0000-4000-8000-000000000022', 'executor', work.local_date(now()) from public.brands b order by b.slug limit 1;
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000007',
+            $q$ select count(*)::text from public.brand_members where person_id = 'f2000000-0000-4000-8000-000000000022' $q$),
+          '1', 'Sales Ops reads the brand membership');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000007',
+            $q$ select count(*)::text from public.handover_items('f2000000-0000-4000-8000-000000000022') $q$),
+          '0', 'handover_items: still nothing for Sales Ops (not in their line)');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000001',
+            $q$ select count(*)::text from public.handover_items('f2000000-0000-4000-8000-000000000022') where kind = 'brand' $q$),
+          '1', 'the Founder (who may see the person) gets the brand in the handover list');
+
+-- ---------------------------------------------------------------- D-1: a role change and back undoes itself
+-- f..22 (Team Lead since above, signed in) goes back to Employee, to Team Lead again, and back.
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
+            $q$ select public.set_person_role('f2000000-0000-4000-8000-000000000022', 'employee') $q$),
+          '1', 'D-1: the Founder makes the Team Lead an Employee again');
+select is((select string_agg(s.step_code, ',' order by s.step_code) from public.person_setup_steps s
+           where s.person_id = 'f2000000-0000-4000-8000-000000000022' and s.skipped_reason = 'Not part of your new role'),
+          'dept_targets,team,templates', 'D-1: only the Team Lead''s own steps are set aside now');
+select is(array(select s.step_code from public.person_setup_steps s
+                where s.person_id = 'f2000000-0000-4000-8000-000000000022' and s.required and s.skipped_reason is null order by 1),
+          array(select x ->> 'code' from public.role_profiles r, jsonb_array_elements(r.get_started_steps) x
+                where r.role = 'employee' and coalesce((x ->> 'required')::boolean, true) order by 1),
+          'D-1: every required step of the Employee profile counts again (set aside by the first change, back now)');
+select is((select string_agg(item || ' ' || (done_at is not null), ', ' order by item) from public.employee_onboarding_items
+           where person_id = 'f2000000-0000-4000-8000-000000000022'),
+          'Add to brands or projects false, Not needed after the role change: Set as department lead true',
+          'D-1: the Team Lead''s "Set as department lead" item is closed, marked not needed; the Employee''s role item is added');
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
+            $q$ select public.set_person_role('f2000000-0000-4000-8000-000000000022', 'team_lead') $q$),
+          '1', 'D-1: and a Team Lead once more');
+select is((select string_agg(item || ' ' || (done_at is not null), ', ' order by item) from public.employee_onboarding_items
+           where person_id = 'f2000000-0000-4000-8000-000000000022'),
+          'Not needed after the role change: Add to brands or projects true, Set as department lead false',
+          'D-1: the closed item is reopened, not added twice; the Employee''s role item is closed in turn');
+select is((select string_agg(s.step_code, ',' order by s.step_code) from public.person_setup_steps s
+           where s.person_id = 'f2000000-0000-4000-8000-000000000022' and s.required and s.skipped_reason is null and s.done_at is null
+             and s.step_code in ('dept_targets', 'team')),
+          'dept_targets,team', 'D-1: the Team Lead''s required steps count again');
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
+            $q$ select public.set_person_role('f2000000-0000-4000-8000-000000000022', 'employee') $q$),
+          '1', 'D-1: back to Employee for the tests below');
+
+-- ---------------------------------------------------------------- D-1: HR corrects a joiner's role before day one
+-- f..26: entered as a Team Lead joining in 10 days (manager the Business Head), never signed in; the
+-- Founder fixes the role to Employee (HR may not change a Team Lead's role: P1-T04b column guards).
+insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, joined_on)
+select 'f2000000-0000-4000-8000-000000000026', 'p1t20.fixed@kigantoglobal.test', 'Fixed Joiner', 'team_lead',
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000002', work.local_date(now()) + 10
+from public.departments d where d.code = 'social_media';
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
+            $q$ select public.set_person_role('f2000000-0000-4000-8000-000000000026', 'employee') $q$),
+          '1', 'correction: the Founder fixes the joiner''s role before they start');
+select is((select count(*)::int from public.notifications
+           where kind = 'role_changed' and (recipient_id = 'f2000000-0000-4000-8000-000000000026'
+                                            or link_query = 'person=f2000000-0000-4000-8000-000000000026')),
+          0, 'correction: no role_changed to the joiner and no handover prompt to the manager');
+select is(array(select e.item from public.employee_onboarding_items e
+                where e.person_id = 'f2000000-0000-4000-8000-000000000026' and e.done_at is null order by 1),
+          array(select btrim(i ->> 'item') from public.role_profiles r, jsonb_array_elements(r.joiner_items) i
+                where r.role = 'employee' order by 1),
+          'correction: the open checklist is the Employee profile''s');
+select is((select string_agg(item, ', ' order by item) from public.employee_onboarding_items
+           where person_id = 'f2000000-0000-4000-8000-000000000026' and done_at is not null and item like 'Not needed%'
+             and item like '%Set as department lead'),
+          'Not needed after the role change: Set as department lead', 'correction: the Team Lead''s items are closed');
+select is(array(select s.step_code from public.person_setup_steps s
+                where s.person_id = 'f2000000-0000-4000-8000-000000000026' and s.required and s.skipped_reason is null order by 1),
+          array(select x ->> 'code' from public.role_profiles r, jsonb_array_elements(r.get_started_steps) x
+                where r.role = 'employee' and coalesce((x ->> 'required')::boolean, true) order by 1),
+          'correction: the required steps are the Employee profile''s');
+
 -- ---------------------------------------------------------------- O-11: post holders
 select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
             $q$ select public.set_person_role('a0000000-0000-4000-8000-000000000011', 'employee') $q$),
@@ -409,6 +499,26 @@ select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
 select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011',
             $q$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000012' $q$),
           '42501', 'O-11: HR cannot move Talent (leads talent) to employee either');
+select throws_like($$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000011' $$,
+                   '% leads the % department. Hand that over to someone else first%',
+                   'O-11: the refusal says in plain words who leads what and what to do first');
+-- A unit head on a direct update (as the owner, as a migration or the service role could: no other
+-- guard applies, so only O-11 refuses).
+select throws_like($$ update public.people set role = 'employee' where id = 'a0000000-0000-4000-8000-000000000003' $$,
+                   '% leads the % unit. Hand that over to someone else first%',
+                   'O-11: a direct update cannot change the role of the Digital Marketing Head while they head the agency unit');
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011',
+            $q$ update public.people set department_id = (select id from public.departments where code = 'hr')
+                where id = 'a0000000-0000-4000-8000-000000000012' $q$),
+          '42501', 'O-11: nor move the Talent lead out of the department they lead');
+update public.departments set lead_person_id = null where code = 'talent';
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011',
+            $q$ update public.people set department_id = (select id from public.departments where code = 'hr')
+                where id = 'a0000000-0000-4000-8000-000000000012' $q$),
+          '1', 'O-11: once the lead is handed on, the move goes through');
+update public.people set department_id = (select id from public.departments where code = 'talent')
+where id = 'a0000000-0000-4000-8000-000000000012';
+update public.departments set lead_person_id = 'a0000000-0000-4000-8000-000000000012' where code = 'talent';
 update public.departments set lead_person_id = null where code = 'hr';
 select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000001',
             $q$ select public.set_person_role('a0000000-0000-4000-8000-000000000011', 'employee') $q$),
@@ -445,7 +555,7 @@ select is((select string_agg(owner_id || ' ' || record_type || ' ' || title, ', 
           'joiner_not_signed_in: owned by HR, on the person');
 select is((select count(*)::int from alerts.rule_joiner_not_signed_in(now()) h
            where h.record_id::text like 'a0000000-%' or h.record_id = 'f2000000-0000-4000-8000-000000000022'), 0,
-          'never for existing staff (no joiner checklist)');
+          'never for existing staff (active, joined long ago, never welcomed)');
 select is((select count(*)::int from alerts.rule_joiner_not_signed_in(
              (work.add_working_days(work.local_date(now()) - 10, 2, 'f2000000-0000-4000-8000-000000000024') + time '09:59') at time zone 'Asia/Kolkata')
            where record_id = 'f2000000-0000-4000-8000-000000000024'), 0,
@@ -477,6 +587,36 @@ select is((select string_agg(code || ' ' || bucket, ', ' order by code) from ale
           'joiner_not_signed_in daily, setup_incomplete daily', 'both rules are registered, daily');
 select is(alerts.ladder('setup_incomplete'), '[{"to": ["manager"], "level": 1, "after_working_days": 2}]'::jsonb,
           'setup_incomplete: their manager after 2 more working days');
+
+-- ---------------------------------------------------------------- L-1: who is a joiner
+-- An active person joining on the next working day is a joiner: steps, checklist, the manager's
+-- message and the welcome; and joiner_not_signed_in once day one has passed.
+insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id, manager_id, employment_status, joined_on)
+select 'f2000000-0000-4000-8000-000000000027', 'p1t20.activenew@kigantoglobal.test', 'Active Newcomer', 'Active N.', 'employee',
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000009', 'active', work.add_working_days(work.local_date(now()), 1)
+from public.departments d where d.code = 'social_media';
+select is((select (select count(*) from public.person_setup_steps where person_id = p.id) > 0
+                  and (select count(*) from public.employee_onboarding_items where person_id = p.id) > 0
+                  and p.welcome_sent_at is not null
+                  and exists (select 1 from public.notifications n where n.kind = 'new_joiner' and n.title like 'Active N.%')
+           from public.people p where p.id = 'f2000000-0000-4000-8000-000000000027'),
+          true, 'L-1: active but joining later is a joiner (steps, checklist, new_joiner, welcome)');
+select is((select count(*)::int from alerts.rule_joiner_not_signed_in(
+             (work.add_working_days(work.add_working_days(work.local_date(now()), 1), 2, 'f2000000-0000-4000-8000-000000000027') + time '10:00') at time zone 'Asia/Kolkata')
+           where record_id = 'f2000000-0000-4000-8000-000000000027'), 1,
+          'L-1: and raises joiner_not_signed_in when they have not signed in two working days after day one');
+-- An onboarding joiner of a role whose profile has an empty checklist still gets the welcome and the alert.
+update public.role_profiles set joiner_items = '[]' where role = 'sales_ops';
+insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id, manager_id, joined_on)
+select 'f2000000-0000-4000-8000-000000000028', 'p1t20.nolist@kigantoglobal.test', 'No List', 'No L.', 'sales_ops',
+       d.unit_id, d.id, 'a0000000-0000-4000-8000-000000000005', work.local_date(now()) - 10
+from public.departments d where d.code = 'sales';
+select is((select count(*)::int from public.employee_onboarding_items where person_id = 'f2000000-0000-4000-8000-000000000028'), 0,
+          'L-1: the profile''s checklist is empty, so the joiner has none');
+select is((select count(*)::int from public.notifications where recipient_id = 'f2000000-0000-4000-8000-000000000028' and kind = 'welcome'), 1,
+          'L-1: they still get the welcome');
+select is((select count(*)::int from alerts.rule_joiner_not_signed_in(now()) where record_id = 'f2000000-0000-4000-8000-000000000028'), 1,
+          'L-1: and joiner_not_signed_in');
 
 -- ---------------------------------------------------------------- SEC-I1: reminders only for people who signed in
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, employment_status, joined_on)

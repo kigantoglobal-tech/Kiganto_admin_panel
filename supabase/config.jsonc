@@ -518,14 +518,21 @@
     "revoke-sessions": {
       "verify_jwt": false
     },
-    // dispatch and digest (P1-T12) are called only by pg_cron through pg_net with the x-cron-secret
-    // header (Vault: kiganto_cron_secret; function secret CRON_SECRET) and refuse everything else with
-    // a 401. That call carries no JWT, so the gateway check is off for them.
+    // dispatch and digest (P1-T12) are called only by pg_cron through pg_net with the x-cron-signature
+    // header (a timestamp and its HMAC with the shared secret, P1-T07; Vault: kiganto_cron_secret;
+    // function secret CRON_SECRET) and refuse everything else with a 401. That call carries no JWT, so
+    // the gateway check is off for them.
     "dispatch": {
       "verify_jwt": false
     },
     "digest": {
       "verify_jwt": false
+    },
+    // attachment-check (P1-T07, P1-T10 review L-2) is called from the browser with the signed-in
+    // person's JWT right after an upload; it confirms the file's type from its first bytes. The gateway
+    // checks the JWT (on, as for import), and the function reads as the caller through RLS.
+    "attachment-check": {
+      "verify_jwt": true
     }
   },
 

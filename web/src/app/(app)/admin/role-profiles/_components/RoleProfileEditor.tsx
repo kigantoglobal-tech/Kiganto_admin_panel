@@ -7,6 +7,8 @@ import { Button } from "@/components/ui/button";
 import { type AppRole, roleLabel } from "@/lib/enums";
 import { saveRoleProfile } from "../actions";
 import {
+  editsKpis,
+  editsSetup,
   HOME_PAGES,
   JOINER_CATEGORIES,
   type JoinerItem,
@@ -67,7 +69,8 @@ export function RoleProfileEditor({
   } | null>(null);
   const [busy, startTransition] = useTransition();
 
-  const setup = access === "setup";
+  const setup = editsSetup(access);
+  const kpisEditable = editsKpis(access);
   const roleName = roleLabel(profile.role);
   const kpiChoices = kpis.filter(
     (kpi) =>
@@ -206,12 +209,21 @@ export function RoleProfileEditor({
             ? "A Team Lead also gets their department's scorecard, added by department."
             : "Targets are set later by the manager; until then the KPIs show as tracking only."}
         </p>
+        {setup && !kpisEditable ? (
+          <p className="text-muted-foreground" data-kpis-readonly="">
+            The Founder or the Business Head chooses the KPIs on a role&apos;s
+            scorecard.
+          </p>
+        ) : null}
         {kpiChoices.length === 0 ? (
           <p className="text-muted-foreground" data-empty="">
             No KPIs are defined for this role.
           </p>
         ) : (
-          <fieldset className="grid gap-2 sm:grid-cols-2" disabled={!setup}>
+          <fieldset
+            className="grid gap-2 sm:grid-cols-2"
+            disabled={!kpisEditable}
+          >
             <legend className="sr-only">
               KPIs on the {roleName} scorecard
             </legend>

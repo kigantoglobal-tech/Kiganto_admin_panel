@@ -13,9 +13,11 @@
 --      reached (security L-1), the outcome recorded in the run's transaction (L-2), the checked file
 --      (file_sha256), the functions that may write imports (I-4), and QA's test gaps (S02-S04, S10,
 --      S15, S24)
+--   L  P1-T07 (security L-3): list cells capped at 100 items and built in one pass; a body over 4 MiB
+--      refused before any work; a run cancelled by the statement timeout recorded failed, not repeatable
 -- Fixtures are fictional and live in this rolled-back transaction. Users: the 14 seeded people.
 begin;
-select plan(89);
+select plan(95);
 
 -- ---- sign-in (the harness of 24_security_r2 and 26_security_r3) ----------------------------------------
 update public.people set auth_user_id = id
@@ -159,8 +161,9 @@ select is(
           and (p.proname like 'import\_%' or p.proname = 'imports_bookkeeping') and p.prosecdef order by 1),
   array['import_start(text,text)', 'private.import_record(uuid,import_status,import_status,integer,integer,integer,jsonb,text)'],
   'A1b: only import_start (creates imports) and import_record (bookkeeping) are definer; import_rows, which writes target rows, is invoker');
-select ok((select proconfig @> array['statement_timeout=60s'] from pg_proc where oid = 'public.import_rows(uuid,text[],jsonb,boolean)'::regprocedure),
-  'A2: import_rows has its own 60 s statement timeout');
+select is((select array_to_string(proconfig, ' | ') from pg_proc where oid = 'public.import_rows(uuid,text[],jsonb,boolean)'::regprocedure),
+  'search_path=public, pg_temp',
+  'A2 (P1-T07, security I-6): import_rows sets only its search_path; no statement_timeout of its own (the caller''s 8 s applies, since the timer starts with the statement)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)
@@ -634,6 +637,44 @@ select is(
    from users u where u.who in ('emp', 'tl', 'am', 'admin', 'hr', 'fin')),
   'am 0 tl 0 emp 0 hr 2 fin 2 admin 0',  -- H3 and H16 (H15's insert is undone by run_as)
   'H17: the Employee, Team Lead, Account Manager and Portal Admin still read no people_costs rows; HR and Finance read them');
+
+-- =====================================================================================================
+-- L. P1-T07: the run budget (security L-3)
+-- =====================================================================================================
+select is(pg_temp.hr_rows(jsonb_build_array(
+    pg_temp.r(2, array['p1t07.one@kigantoglobal.test', 'One', 'employee', 'agency', 'social_media', 'isha.test@kigantoglobal.test',
+                       '2026-12-01', (select string_agg('1', ';') from generate_series(1, 101)), 'true', '20'])), false) -> 'errors',
+  '[{"row": 2, "column": "working_days", "message": "has 101 list items; at most 100 are allowed"}]'::jsonb,
+  'L1: a list cell with 101 items is refused in its column, before any item is converted');
+select is(pg_temp.hr_rows(jsonb_build_array(
+    pg_temp.r(2, array['p1t07.two@kigantoglobal.test', 'Two', 'employee', 'agency', 'social_media', 'isha.test@kigantoglobal.test',
+                       '2026-12-01', (select string_agg(((g % 7) + 1)::text, ' ; ') from generate_series(1, 100) g) || ';;', 'true', '20'])), false)
+          ->> 'status',
+  'ready', 'L2: 100 items (blanks between semicolons not counted) still convert');
+select is(pg_temp.call_as('a0000000-0000-4000-8000-000000000011',
+    $q$ select private.import_cell('1;2;x;4', 'smallint[]'::regtype, -1, false) $q$) ->> 'message',
+  'list item "x" must be a whole number', 'L3: one exception block per cell still names the item that failed');
+insert into answers select 'big_id', to_jsonb(pg_temp.fresh('a0000000-0000-4000-8000-000000000011', 'people'));
+insert into answers select 'big', pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v #>> '{}')::uuid from answers where k = 'big_id'),
+  (select v from h where k = 'people'), jsonb_build_array(pg_temp.r(2, array[repeat('x', 4 * 1024 * 1024)])), false);
+select is((select (v ->> 'reason') || ' ' || (v ->> 'limit_bytes') || ' ' || i.status::text || ' ' || coalesce(i.rows_total::text, '-')
+           from answers a, public.imports i where a.k = 'big' and i.id = (select (v #>> '{}')::uuid from answers where k = 'big_id')),
+  'file_too_large 4194304 validating -', 'L4: a body over 4 MiB is refused before any work and records nothing');
+-- A check stopped by the statement timeout: 400 valid rows take seconds; the timeout here is 300 ms.
+insert into answers select 'slow_id', to_jsonb(pg_temp.fresh('a0000000-0000-4000-8000-000000000011', 'people'));
+insert into answers select 'slow_rows', (select jsonb_agg(pg_temp.r(g + 1, array['p1t07.slow' || g || '@kigantoglobal.test', 'Slow ' || g, 'employee',
+  'agency', 'social_media', 'isha.test@kigantoglobal.test', '2026-12-01', '1;2;3;4;5', 'true', '20']) order by g) from generate_series(1, 400) g);
+set local statement_timeout = '300ms';
+insert into answers select 'slow', pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v #>> '{}')::uuid from answers where k = 'slow_id'),
+  (select v from h where k = 'people'), (select v from answers where k = 'slow_rows'), false);
+set local statement_timeout = 0;
+select is((select (v ->> 'status') || ' ' || (v ->> 'reason') || ' ' || i.status::text || ' ' || i.rows_total::text || ' ' || i.rows_ok::text
+                  || ' ' || (select count(*) from public.people where work_email like 'p1t07.slow%')
+           from answers a, public.imports i where a.k = 'slow' and i.id = (select (v #>> '{}')::uuid from answers where k = 'slow_id')),
+  'failed timed_out failed 400 0 0', 'L5: a check cancelled by the statement timeout is recorded failed in its own transaction, and writes no row');
+select is(pg_temp.rows('a0000000-0000-4000-8000-000000000011', (select (v #>> '{}')::uuid from answers where k = 'slow_id'),
+                       (select v from h where k = 'people'), (select v from answers where k = 'slow_rows'), false) ->> 'reason',
+  'import_not_open', 'L6: so the same upload cannot be run again at once (a new attempt needs a new, rate-limited upload)');
 
 select * from finish();
 rollback;

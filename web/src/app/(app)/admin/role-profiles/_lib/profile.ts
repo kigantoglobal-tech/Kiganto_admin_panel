@@ -16,14 +16,29 @@ import { APP_ROLES, type AppRole } from "@/lib/enums";
 export const ROLE_PROFILE_COLUMNS =
   "role, home_page, daily_update_required, capacity_points_per_week, default_kpi_codes, get_started_steps, joiner_items";
 
-/** What a person may change on this page. */
-export type ProfileAccess = "none" | "home_page" | "setup";
+/**
+ * What a person may change on this page: "setup" (Founder, Business Head)
+ * the defaults, KPIs, steps and checklist; "steps" (HR) the same but the KPIs
+ * (spec default_kpi_codes @founder/bh, guard_columns); "home_page" (Portal
+ * Admin) the home layout only.
+ */
+export type ProfileAccess = "none" | "home_page" | "steps" | "setup";
 
 export function roleProfilesAccess(role: AppRole): ProfileAccess {
   if (role === "portal_admin") return "home_page";
-  if (role === "founder" || role === "business_head" || role === "hr")
-    return "setup";
+  if (role === "founder" || role === "business_head") return "setup";
+  if (role === "hr") return "steps";
   return "none";
+}
+
+/** The steps, checklist and defaults: the Founder, the Business Head and HR. */
+export function editsSetup(access: ProfileAccess): boolean {
+  return access === "setup" || access === "steps";
+}
+
+/** The KPIs on a role's scorecard: the Founder and the Business Head only. */
+export function editsKpis(access: ProfileAccess): boolean {
+  return access === "setup";
 }
 
 /** The home layouts a role can point at (components/home/model.ts LAYOUT_OF). */
@@ -194,16 +209,18 @@ export function profileProblem(
 
 /**
  * The columns this person's save sends: the Portal Admin only the home page;
- * the Founder, the Business Head and HR everything but the home page. The
- * database refuses anything else anyway (guard_columns).
+ * the Founder and the Business Head everything but the home page; HR that
+ * without the KPIs. The database refuses anything else anyway (guard_columns).
  */
 export function updateFor(access: ProfileAccess, edit: ProfileEdit) {
   if (access === "home_page") return { home_page: edit.home_page };
-  if (access === "setup")
+  if (editsSetup(access))
     return {
       daily_update_required: edit.daily_update_required,
       capacity_points_per_week: edit.capacity_points_per_week,
-      default_kpi_codes: edit.default_kpi_codes,
+      ...(editsKpis(access)
+        ? { default_kpi_codes: edit.default_kpi_codes }
+        : {}),
       get_started_steps: edit.get_started_steps.map((step) => ({
         ...step,
         label: step.label.trim(),

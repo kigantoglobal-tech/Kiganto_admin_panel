@@ -2,7 +2,7 @@
 // public.digest_claim (one digest a day; a stamped one is never claimed again) and the mock email
 // provider. No network (G-12). The SQL is tested in supabase/tests/delivery/03_digest.test.sql.
 import { assert, assertEquals } from "@std/assert";
-import { CRON_SECRET_HEADER, MIN_SECRET_LENGTH } from "../_shared/auth.ts";
+import { CRON_SECRET_HEADER, CRON_SIGNATURE_HEADER, cronSignature, MIN_SECRET_LENGTH } from "../_shared/auth.ts";
 import { createMockEmailProvider, type EmailProvider } from "../_shared/email.ts";
 import { type ClaimedDigest, type Deps, type DigestReport, handle, runDigest } from "./handler.ts";
 
@@ -75,21 +75,30 @@ function digest(extra: Partial<ClaimedDigest> = {}): Omit<ClaimedDigest, "attemp
   };
 }
 
-const cron = (headers: Record<string, string> = { [CRON_SECRET_HEADER]: SECRET }) =>
-  new Request("http://localhost/functions/v1/digest", { method: "POST", headers, body: "{}" });
+/** A POST as pg_cron sends it (signed now for digest), or with the given headers instead. */
+const cron = async (headers?: Record<string, string>) =>
+  new Request("http://localhost/functions/v1/digest", {
+    method: "POST",
+    headers: headers ?? { [CRON_SIGNATURE_HEADER]: await cronSignature(SECRET, Math.floor(Date.now() / 1000), "digest") },
+    body: "{}",
+  });
 
-Deno.test("digest: refused without the cron secret", async () => {
+Deno.test("digest: refused without a fresh signature for digest", async () => {
   const s = setup();
-  assertEquals((await handle(cron({}), s.deps)).status, 401);
-  assertEquals((await handle(cron({ Authorization: "Bearer fixture.jwt" }), s.deps)).status, 401);
+  assertEquals((await handle(await cron({}), s.deps)).status, 401);
+  assertEquals((await handle(await cron({ Authorization: "Bearer fixture.jwt" }), s.deps)).status, 401);
+  // P1-T07 (P1-T12 security L-1): the secret itself is no longer accepted, nor dispatch's signature
+  assertEquals((await handle(await cron({ [CRON_SECRET_HEADER]: SECRET }), s.deps)).status, 401);
+  const dispatchSig = await cronSignature(SECRET, Math.floor(Date.now() / 1000), "dispatch");
+  assertEquals((await handle(await cron({ [CRON_SIGNATURE_HEADER]: dispatchSig }), s.deps)).status, 401);
   assertEquals(s.email.sent.length, 0);
 });
 
 Deno.test("digest twice: one email, stamped; the second run sends nothing", async () => {
   const s = setup();
-  const a = await handle(cron(), s.deps);
+  const a = await handle(await cron(), s.deps);
   assertEquals(await a.json(), { ok: true, claimed: 1, sent: 1, retry: 0, failed: 0, reported: 1 });
-  const b = await handle(cron(), s.deps);
+  const b = await handle(await cron(), s.deps);
   assertEquals(await b.json(), { ok: true, claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0 });
   assertEquals(s.email.sent.length, 1);
   assertEquals(s.store.rows.get(D1)?.state, "sent");
@@ -105,7 +114,7 @@ Deno.test("digest with email off (QA D1, security L-7): claims with email not li
     flags.push(emailLive);
     return s.store.claim(limit, emailLive);
   };
-  assertEquals(await (await handle(cron(), s.deps)).json(), { ok: true, claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0 });
+  assertEquals(await (await handle(await cron(), s.deps)).json(), { ok: true, claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0 });
   assertEquals(flags, [false], "one claim, telling the database email is not live");
   assertEquals([...s.store.rows.values()].map((r) => r.state), ["provider_off"], "the due digest is recorded provider_off");
   assertEquals(s.store.reports.length, 0);
@@ -116,7 +125,7 @@ Deno.test("digest with email off (QA D1, security L-7): claims with email not li
   assertEquals(noApp.logs.length, 1, "the warning");
   // a live run logs no warning
   const live = setup();
-  await handle(cron(), live.deps);
+  await handle(await cron(), live.deps);
   assertEquals(live.logs.some((l) => l.includes("warning")), false);
 });
 
@@ -152,5 +161,5 @@ Deno.test("digest: no address or no sections is not sent; a database error is a 
   assertEquals(s.store.reports[0].map((x) => x.detail), ["no_address", "nothing"]);
   assertEquals(s.email.sent.length, 0);
   const broken = setup({ claim: () => Promise.reject(new Error("db down")) });
-  assertEquals((await handle(cron(), broken.deps)).status, 500);
+  assertEquals((await handle(await cron(), broken.deps)).status, 500);
 });

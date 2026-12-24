@@ -121,6 +121,101 @@ describe("pages and Server Functions under (app)", () => {
     );
   });
 
+  /**
+   * Route handlers (P1-T18 frontend security I-3): one under app/(app) calls
+   * requireMe() itself or hands the request to a module it imports that does
+   * (for example _lib/routes.ts, whose own tests pin the order). Handlers
+   * outside (app) are listed here with the reason they need no person.
+   */
+  const routeExceptions: Record<string, string> = {
+    "app/auth/callback/route.ts":
+      "Google sign-in returns here before there is a session to check",
+    "app/auth/signout/route.ts":
+      "signing out needs no person; it refuses posts from other origins",
+    "app/api/push/subscribe/route.ts":
+      "P1-T11: a JSON API, not a page: it answers 401 signed_out (getMe) instead of redirecting, and RLS on push_subscriptions decides",
+  };
+  const routes = source.filter(({ path }) => /(^|\/)route\.tsx?$/.test(path));
+  const byPath = new Map(source.map((file) => [file.path, file.text]));
+  const callsRequireMe = (text: string) =>
+    /await requireMe\(/.test(text) &&
+    text.includes('from "@/lib/auth/require-me"');
+  function importedModules(path: string, text: string): string[] {
+    const dir = path.split("/").slice(0, -1);
+    return [...text.matchAll(/from "((?:\.{1,2}\/|@\/)[^"]+)"/g)].flatMap(
+      ([, spec]) => {
+        const parts = spec.startsWith("@/")
+          ? spec.slice(2).split("/")
+          : [...dir, ...spec.split("/")];
+        const out: string[] = [];
+        for (const part of parts) {
+          if (part === "..") out.pop();
+          else if (part !== ".") out.push(part);
+        }
+        const base = out.join("/");
+        return [`${base}.ts`, `${base}.tsx`, `${base}/index.ts`].filter((p) =>
+          byPath.has(p),
+        );
+      },
+    );
+  }
+
+  it("finds the route handlers (the scan works)", () => {
+    expect(routes.map(({ path }) => path)).toEqual(
+      expect.arrayContaining([
+        "app/(app)/admin/imports/validate/route.ts",
+        "app/(app)/admin/imports/apply/route.ts",
+        ...Object.keys(routeExceptions),
+      ]),
+    );
+  });
+
+  it("route handlers under (app) call requireMe() or delegate to a module that does", () => {
+    const missing = routes
+      .filter(({ path }) => path.startsWith("app/(app)/"))
+      .filter(
+        ({ path, text }) =>
+          !callsRequireMe(text) &&
+          !importedModules(path, text).some((m) =>
+            callsRequireMe(byPath.get(m) ?? ""),
+          ),
+      )
+      .map(({ path }) => path);
+    expect(missing).toEqual([]);
+  });
+
+  it("route handlers outside (app) are exactly the listed exceptions", () => {
+    const outside = routes
+      .map(({ path }) => path)
+      .filter((path) => !path.startsWith("app/(app)/"))
+      .sort();
+    expect(outside).toEqual(Object.keys(routeExceptions).sort());
+  });
+
+  it("the push subscribe route checks the person itself (getMe, 401 when signed out)", () => {
+    const text = byPath.get("app/api/push/subscribe/route.ts") ?? "";
+    expect(text).toMatch(/await getMe\(/);
+    expect(text).toContain('from "@/lib/auth/me"');
+    expect(text).toMatch(
+      /if \(!me\) return answer\(\{ ok: false, error: "signed_out" \}\)/,
+    );
+  });
+
+  it("the delegation check is not vacuous: a handler importing nothing is caught", () => {
+    const fake = {
+      path: "app/(app)/x/route.ts",
+      text: "export async function GET() {}",
+    };
+    expect(callsRequireMe(fake.text)).toBe(false);
+    expect(importedModules(fake.path, fake.text)).toEqual([]);
+    expect(
+      importedModules(
+        "app/(app)/admin/imports/validate/route.ts",
+        byPath.get("app/(app)/admin/imports/validate/route.ts") ?? "",
+      ),
+    ).toContain("app/(app)/admin/imports/_lib/routes.ts");
+  });
+
   it("all call requireMe()", () => {
     const missing = [...pages, ...serverFunctions]
       .filter(

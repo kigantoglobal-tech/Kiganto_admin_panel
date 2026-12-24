@@ -211,7 +211,7 @@ select is(pg_temp.matrix('select 1 from public.attachments'),
 select is(pg_temp.matrix($q$ insert into public.attachments (record_type, record_id, storage_path, name)
     values ('task', 'd0000000-0000-4000-8000-000000000001', 't04/x.pdf', 'x.pdf') $q$),
   pg_temp.everyone('42501'), 'attachments insert: nobody until the storage work (P1-T09)');
-select is(pg_temp.matrix('update public.attachments set name = name'), pg_temp.everyone('0'), 'attachments update: nobody');
+select is(pg_temp.matrix('update public.attachments set name = name'), pg_temp.everyone('42501'), 'attachments update: nobody (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');
 
 -- =====================================================================================================
 -- integrations, sync runs, imports
@@ -226,7 +226,7 @@ select is(pg_temp.matrix('select 1 from public.sync_runs'),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'), 'sync_runs: Founder, BH, the Portal Admin');
 select is(pg_temp.matrix($q$ insert into public.sync_runs (provider, job) values ('meta', 'x') $q$),
   pg_temp.everyone('42501'), 'sync_runs insert: jobs only');
-select is(pg_temp.matrix('update public.sync_runs set error = error'), pg_temp.everyone('0'), 'sync_runs update: nobody');
+select is(pg_temp.matrix('update public.sync_runs set error = error'), pg_temp.everyone('42501'), 'sync_runs update: nobody (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');
 -- IM1 by HR (people), IM2 by the AM (brands, from before round 2): the uploader; the Founder, the
 -- Business Head (docs/04 §3 R; round 2, QA D-2) and the Portal Admin read all.
 select is(pg_temp.matrix('select 1 from public.imports'),

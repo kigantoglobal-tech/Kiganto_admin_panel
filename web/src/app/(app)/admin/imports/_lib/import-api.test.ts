@@ -183,24 +183,28 @@ describe("importFunctionUrl", () => {
     }
   });
 
-  it("ignores the override on Vercel production (security L-1)", () => {
+  it("ignores the override on every Vercel deployment (security L-1, frontend I-5)", () => {
+    for (const vercelEnv of ["production", "preview", "development"]) {
+      expect(
+        importFunctionUrl({
+          VERCEL_ENV: vercelEnv,
+          KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
+        }),
+        vercelEnv,
+      ).toBe("http://127.0.0.1:54321/functions/v1/import");
+      // Not even a bad value is looked at there.
+      expect(
+        importFunctionUrl({
+          VERCEL_ENV: vercelEnv,
+          KIGANTO_IMPORT_FUNCTION_URL: "https://evil.example/import",
+        }),
+        vercelEnv,
+      ).toBe("http://127.0.0.1:54321/functions/v1/import");
+    }
+    // Only a local run (VERCEL_ENV unset or empty) keeps the local-only override.
     expect(
       importFunctionUrl({
-        VERCEL_ENV: "production",
-        KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
-      }),
-    ).toBe("http://127.0.0.1:54321/functions/v1/import");
-    // Not even a bad value is looked at there.
-    expect(
-      importFunctionUrl({
-        VERCEL_ENV: "production",
-        KIGANTO_IMPORT_FUNCTION_URL: "https://evil.example/import",
-      }),
-    ).toBe("http://127.0.0.1:54321/functions/v1/import");
-    // Preview and local keep the local-only override.
-    expect(
-      importFunctionUrl({
-        VERCEL_ENV: "preview",
+        VERCEL_ENV: "",
         KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
       }),
     ).toBe("http://127.0.0.1:54398/import");

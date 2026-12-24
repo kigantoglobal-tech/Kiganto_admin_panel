@@ -114,6 +114,11 @@ jobs:
         run: |
           deno check index.ts handler.ts csv.ts templates.ts templates.gen.ts handler.test.ts csv.test.ts templates.test.ts
           deno test --allow-read=../../../templates,../../migrations,. handler.test.ts csv.test.ts templates.test.ts
+      - name: Type-check and test attachment-check (mocked, no network calls from the tests; reads its own index.ts)
+        working-directory: supabase/functions/attachment-check
+        run: |
+          deno check index.ts handler.ts handler.test.ts ../_shared/sniff.ts
+          deno test --allow-read=. handler.test.ts
 
   local:
     name: Database tests and e2e against local Supabase

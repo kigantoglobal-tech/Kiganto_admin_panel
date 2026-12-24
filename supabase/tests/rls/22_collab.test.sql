@@ -281,7 +281,7 @@ select is(pg_temp.matrix('select 1 from public.alert_events'),
   pg_temp.want('2 2 1 0 0 0 0 1 1 1 1 0 0 1'), 'alert_events: as the alert');
 select is(pg_temp.matrix($q$ insert into public.alert_events (alert_id, kind) values ('22300000-0000-4000-8000-000000000001', 'note') $q$),
   pg_temp.everyone('42501'), 'alert_events insert: the alert engine only');
-select is(pg_temp.matrix('update public.alert_events set note = note'), pg_temp.everyone('0'), 'alert_events update: nobody');
+select is(pg_temp.matrix('update public.alert_events set note = note'), pg_temp.everyone('42501'), 'alert_events update: nobody (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');
 
 -- can_see_record refuses record_type 'alert' (LOG P1-T04 decision 9), so alerts_select cannot recurse.
 -- AL4 (inserted here, after the counts above) is an alert about AL1 (record_type alert), owned by Talent.

@@ -20898,6 +20898,8 @@
      "fk": null,
      "default": null,
      "by": [
+      "founder",
+      "bh",
       "hr"
      ],
      "desc": "[{item, category, owner, due_working_days}] for HR, IT and the manager",
@@ -25975,6 +25977,20 @@
       "sys"
      ],
      "desc": "Size (max 25 MB)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "checked_mime",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked",
      "imp": false,
      "pii": false
     },

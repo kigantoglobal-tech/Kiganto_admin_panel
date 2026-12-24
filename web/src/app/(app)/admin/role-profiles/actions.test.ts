@@ -73,12 +73,13 @@ describe("saveRoleProfile", () => {
     expect(calls).toEqual([]);
   });
 
-  it("HR: saves the setup columns of that role, as the person, never the home page", async () => {
+  it("HR: saves the setup columns of that role, as the person, never the home page or the KPIs", async () => {
     requireMe.mockResolvedValue(meFor("hr", "hr"));
     await expect(saveRoleProfile(EDIT)).resolves.toEqual({ ok: true });
     expect(calls[0]).toEqual(["from", "role_profiles"]);
     const update = calls[1][1] as Record<string, unknown>;
     expect(update).not.toHaveProperty("home_page");
+    expect(update).not.toHaveProperty("default_kpi_codes");
     expect(update.get_started_steps).toEqual([
       {
         code: "profile",
@@ -93,6 +94,14 @@ describe("saveRoleProfile", () => {
       ["select", "role"],
     ]);
     expect(revalidatePath).toHaveBeenCalledWith("/admin/role-profiles");
+  });
+
+  it("the Business Head: the KPIs too", async () => {
+    requireMe.mockResolvedValue(meFor("business_head"));
+    await saveRoleProfile(EDIT);
+    const update = calls[1][1] as Record<string, unknown>;
+    expect(update).toHaveProperty("default_kpi_codes");
+    expect(update).not.toHaveProperty("home_page");
   });
 
   it("the Portal Admin: the home page only", async () => {

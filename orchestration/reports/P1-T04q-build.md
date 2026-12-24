@@ -517,3 +517,84 @@ Housekeeping:
 AM supabase/tests/triggers/qa_p1t16_r2_probes.test.sql
 ```
 The `A` on the P1-T16 probe is from the staged merge; the `M` is my edit.
+
+## Round 3
+
+Tree: p1-t04q at b11d8d8 (p1-foundation with P1-T07 merged by the coordinator), plus the changes below. Not committed.
+
+### R3.1 Changed files
+- NEW `supabase/migrations/20261224210000_02e_rls_perf_portal_admin.sql` (reserved range). 02d is not edited.
+- `supabase/tests/rls/90_perf.test.sql`: plan 52 to 53; a Portal Admin fixture in section 5 and new test #35; the #51 md5 pins updated (the old #51 and #52 are now #52 and #53).
+
+### R3.2 Diff against the latest rules (P1-T07)
+`20261224203000_07_write_grants` redefines four rules that 02d's set form inverts. In each, the only change is the Portal Admin exclusion:
+
+| rule (latest = 07_write_grants) | change | 02d copy that inverts it |
+|---|---|---|
+| private.department_ids | `me ... where m.role <> 'portal_admin'` | department_holders (and work_department_holders through it) |
+| private.unit_ids | same | unit_holders (and work_unit_holders) |
+| public.can_see_brand_row | `when me.role = 'portal_admin' then false` | brand_reach_holders |
+| private.reach_brands | `me ... where m.role <> 'portal_admin'` | brand_reach_holders, and delivery_holders through it |
+
+None of the copies uses the other functions P1-T07 changed: `delegated_to_me` (back to the raw predicate in 07_delegation_split), `access.delegates_of`, `can_decide_access_request` and the `alerts_update` policy. I checked that no latest body of any pinned rule or copy mentions `delegat*` (the delegation branches copy department_ids and unit_ids, not delegated_to_me), so these are not added to #51. `readable_record_ids` calls the `private.reach_*` sets and copies the policy text of tasks, brands and projects. That text did not change (the policy md5s still match), so it needs no change.
+
+Did #51 catch the drift? Yes. On the merged tree before 02e, 90_perf gave `not ok 51` with exactly the four rules: can_see_brand_row f515c874..., department_ids f8373f29..., reach_brands bf2062bb..., unit_ids a58c7532... (pinned c43db437, 95e5fbc5, dde1c9bf, 6657a624). Nothing else failed: the seed fixture had no Portal Admin rows, so #28 had nothing to show.
+
+### R3.3 The fix (02e)
+`department_holders`, `unit_holders` and `brand_reach_holders` keep 02d's body text unchanged. Each is wrapped as `select h.id from (<02d body>) h (id) join public.people x on x.id = h.id and x.role <> 'portal_admin'`, with a comment naming the P1-T07 rule it follows. This is the inverse of the "`me` has no rows for the Portal Admin" change. The holders built on them (work_department_holders, work_unit_holders, delivery_holders, readers_of) follow without a change.
+
+Signature, `stable`, `security definer`, `search_path = public, pg_temp` and `rows 10` are unchanged. The owner-only execute is restated (`revoke all ... from public, anon, authenticated`).
+
+New md5 values: department_holders f8f637fd9e47ed29288f4716af224f92, unit_holders b0d505e0f0ae9da89f2ec287fb6507f2, brand_reach_holders b09d4ad9a6893433d7c84589d75ebe4d. They are pinned in #52 with the four new rule hashes and a comment saying where each comes from.
+
+### R3.4 Red before green, and the new Portal Admin test (#35)
+Fixture, all written as the owner:
+- the Portal Admin (a…14) holds live department (social media), unit (agency) and brand (b1) grants;
+- a brand membership on b2;
+- approvals covers from the social media TL (a…09) and from the DMH who heads agency (a…03);
+- a home department of social media.
+
+#35 checks that, for 2 tasks, b1, b2, b5 and a project, the Portal Admin is in neither `record_readers` nor P1-T09's `person_sees` loop. #28 (set form equals the loop for every fixture record) covers the rest.
+
+| tree | 90_perf result |
+|---|---|
+| merged, before 02e | `not ok 28` (the Portal Admin listed by the set form on 30+ tasks, not by the loop); `not ok 35` (have `{{t,f},{t,f},{t,f},{t,f},{t,f},{t,f}}`); `not ok 52` (md5) |
+| with 02e | 53/53 |
+
+Mutants (2 used, 4 allowed):
+- R3M1 restores 02d's brand_reach_holders: fails [28 35 52].
+- R3M2 restores 02d's unit_holders: fails [28 35 52].
+
+### R3.5 Equivalence on the merged seed (QA's seedparity.sql, all 14 users)
+
+| run | BADGES (14 users) | READERS brand / opportunity / page / person / task | CHILD TOTAL |
+|---|---|---|---|
+| QA's file unchanged | differ 0 | 6 / 8 / 16 / 14 / 40 records, each differ 0 | 294 pairs, differ 0 |
+| plus the Portal Admin case (3 owner-written grants, a membership, 2 covers, home department; scratch `seedparity_pa.sql`) | differ 0 | each differ 0 | 294 pairs, differ 0 |
+
+So the set form gives the same readers as the real rules, with no extra Portal Admin. The child-table row count changes (101 to 109) but there are still no differences. The extra rows are the Portal Admin's own grant and delegation rows, which the old and new policies agree on.
+
+### R3.6 P1-T07's files on this tree
+These passed in the full run (they ran with 02e):
+- rls/01_grants: 35/35 (M-1 revokes and the attachments column list);
+- rls/43_role_portal_admin: 323/323 (including §7b, owner-written grants and cover);
+- rls/40_role_hr: 322/322; rls/41_role_talent: 339/339; rls/42_role_finance: 315/315;
+- access/01_requests: 91/91; access/02_delegations: 63/63.
+
+Every other role file also passed.
+
+### R3.7 Gates
+- `python spec/spec.py`: `ok: 113 tables, 1582 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2502 schema tests`, with no generated-file diff. Web is not touched.
+- `kdb.sh all` on a fresh `up` (57 migrations, 02e applied, checked through prosrc): `kdb summary: files=100 tests=11090 failed_files=1`. The only failure is the known `auth/session_check.test.sql` #10.
+
+### R3.8 `bash scripts/perf.sh` once on kdb-t4qb (rc=0; the machine is loaded)
+- 90_perf_timing: PERF PASS, all 112 timings within bounds.
+- 91_thread_badges: every timing under bound. Max 23.88 ms (50 keys), 28.53 ms (seed), 30.75 ms (86 remarks); bound 50.
+- 92_reach_growth: PERF PASS (56).
+- 92_readers_audit: PERF PASS (51 bounded).
+  - record_readers: 2.3 to 8.4 ms; opportunity (unbounded, person by person) 392.1 ms.
+  - audit: Founder latest 50 0.5 ms, next 50 1.0 ms; Admin own tables 5.3 ms.
+  - children: worst 47.5 ms (task_events, Employee), bound 100.
+
+### R3.9 Housekeeping
+kdb-t4qb is removed (`docker ps` shows no t4q container). `git status`: ` M supabase/tests/rls/90_perf.test.sql`, `?? supabase/migrations/20261224210000_02e_rls_perf_portal_admin.sql`, plus this report. Scratch (not in the repo) is `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t4qb\`: r3_pre.out, r3_red.out, r3_green.out, mut3.out, sp_plain.out, sp_pa.out, all3.log, perf3.out.

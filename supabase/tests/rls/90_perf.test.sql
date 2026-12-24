@@ -35,7 +35,7 @@
 -- scripts/perf.sh.
 -- Fixtures are fictional and inserted as postgres in this rolled-back transaction.
 begin;
-select plan(52);
+select plan(53);
 set local statement_timeout = 0;
 set local track_functions = 'all';
 
@@ -527,6 +527,26 @@ insert into public.access_grants (id, person_id, scope_type, scope_id, expires_a
   ('9a020000-0000-4000-8000-000000000023', 'a0000000-0000-4000-8000-000000000010', 'brand',
    'b0000000-0000-4000-8000-000000000004', now() - interval '1 hour');
 update public.departments set lead_person_id = '9a080000-0000-4000-8000-000000000003' where code = 'seo';
+-- The Portal Admin with business rows written past the panel (P1-T04q round 3; P1-T07 round 2, P1-T17 D-1
+-- residual and N-3): live department, unit and brand grants, a brand membership, approvals covers from the TL
+-- (social media) and the DMH (head of agency), and a home department, all written as the owner. The real
+-- rules (department_ids, unit_ids, can_see_brand_row, reach_brands) give the Portal Admin nothing from any of
+-- them, so neither may the set form (20261224210000_02e).
+insert into public.access_grants (id, person_id, scope_type, scope_id, expires_at) values
+  ('9a020000-0000-4000-8000-000000000031', 'a0000000-0000-4000-8000-000000000014', 'department',
+   (select id from public.departments where code = 'social_media'), null),
+  ('9a020000-0000-4000-8000-000000000032', 'a0000000-0000-4000-8000-000000000014', 'unit',
+   (select unit_id from public.departments where code = 'social_media'), null),
+  ('9a020000-0000-4000-8000-000000000033', 'a0000000-0000-4000-8000-000000000014', 'brand',
+   'b0000000-0000-4000-8000-000000000001', null);
+insert into public.brand_members (id, brand_id, person_id, role_on_brand, from_date)
+values ('9a030000-0000-4000-8000-000000000014', 'b0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000014',
+        'observer', '2026-01-01');
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('a0000000-0000-4000-8000-000000000009', 'a0000000-0000-4000-8000-000000000014', work.local_date(now()) - 1, work.local_date(now()) + 1, '{approvals}'),
+  ('a0000000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000014', work.local_date(now()) - 1, work.local_date(now()) + 1, '{approvals}');
+update public.people set department_id = (select id from public.departments where code = 'social_media')
+where id = 'a0000000-0000-4000-8000-000000000014';
 -- loop_readers: P1-T09's record_readers, unchanged (everyone with a login and access, person_sees each).
 create function pg_temp.loop_readers(p_type text, p_id uuid, p_page text) returns uuid[] language plpgsql as $$
 declare v uuid[] := '{}'; r uuid;
@@ -601,6 +621,14 @@ select is(
      'a0000000-0000-4000-8000-000000000004' = any (threads.record_readers('task', '9a070000-0000-4000-8000-000000000003', null))]),
   array[false, false, false, false, false, false, true],
   'lapsed department, unit and brand grants and a delegation from a lead without access give no reader; the OH''s live unit grant on tech does');
+select is(
+  (select array_agg(array['a0000000-0000-4000-8000-000000000014' = any (threads.record_readers(v.t, v.id::uuid, null)),
+                          'a0000000-0000-4000-8000-000000000014' = any (pg_temp.loop_readers(v.t, v.id::uuid, null))] order by v.n)::text
+   from (values (1, 'task', '9a070000-0000-4000-8000-000000000001'), (2, 'task', '9a070000-0000-4000-8000-000000000004'),
+                (3, 'brand', 'b0000000-0000-4000-8000-000000000001'), (4, 'brand', 'b0000000-0000-4000-8000-000000000002'),
+                (5, 'brand', 'b0000000-0000-4000-8000-000000000005'), (6, 'project', '9a040000-0000-4000-8000-000000000001')) v (n, t, id)),
+  '{{f,f},{f,f},{f,f},{f,f},{f,f},{f,f}}',
+  'the Portal Admin''s owner-written grants, membership, covers and home department make them a reader of nothing, in the set form as in person_sees (T90-1, T90-4, b1, b2, b5, T90-P1)');
 
 -- =====================================================================================================
 -- 6. thread_badges_for and readable_record_ids (P1-T04q)
@@ -823,8 +851,10 @@ select is_empty(
 select is_empty(
   $$ select v.f || ': md5 now ' || coalesce(h.h, 'missing') || ', pinned ' || v.h
      from (values
+  -- the rules (department_ids, unit_ids, can_see_brand_row and reach_brands as P1-T07's 20261224203000_07_write_grants
+  -- leaves them: no reach for the Portal Admin)
   ('auth_hooks.person_has_access(uuid)', 'a51e037d46cc608bc339152c3cb51dbe'),
-  ('public.can_see_brand_row(uuid, uuid)', 'c43db437dde3efaded9f41ce26590a36'),
+  ('public.can_see_brand_row(uuid, uuid)', 'f515c8749b102414d6aca92212e7c67c'),
   ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
   ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),
   ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '541f8c4098a2a4009e1fa4dd0b43363b'),
@@ -833,31 +863,32 @@ select is_empty(
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
   ('private.can_read_record_content(text, uuid)', '1759a9a7dea4d4503e31aac5ce16ffde'),
   ('private.delivery_brand(uuid)', 'b4dcbbd9b739e0b576f3dde4fc4afb33'),
-  ('private.department_ids(boolean)', '95e5fbc55d561ce104e41e4d1ffe765c'),
+  ('private.department_ids(boolean)', 'f8373f2900ee0faa9ab28f6e96f01b27'),
   ('private.in_project(uuid)', '7faa2b986660df007479dfd2a56700e6'),
   ('private.in_project_team(uuid)', 'e28b9a44ceb5b89d635631f5f7c05695'),
   ('private.me()', '86e862d6fdd892325b652eaebef89cf4'),
-  ('private.reach_brands()', 'dde1c9bfe05fdb8bb1d1de11e929bf72'),
+  ('private.reach_brands()', 'bf2062bba8dd647bf4ad134fc42368af'),
   ('private.reach_delivery_brands()', '6f601f724ef3a22dc026b660e320739b'),
   ('private.reach_line_people()', '586d9a3e9d965529d3cc040c1c954775'),
   ('private.reach_project_teams()', 'c8b7e9aa67d067b7b799fbb384e4e462'),
   ('private.reach_projects()', '781eacf9d952aa87ff078ec3b81875ab'),
   ('private.reach_work_departments()', 'ae6ce885a2274a194b9b29891f3f8d26'),
   ('private.reach_work_units()', 'b942cc7be8e3e3e2ab49d6657b661237'),
-  ('private.unit_ids(boolean)', '6657a62448aa82c876400da25d2c44e9'),
+  ('private.unit_ids(boolean)', 'a58c7532c9206dee1ecb6118530cd272'),
   ('private.work_department_ids()', '9dc3b1c91b25bfb4ff8afa2a4bbc587a'),
   ('private.work_unit_ids()', '5621aef3f2edf4cfc4e56ff924bae17d'),
   ('threads.person_sees(uuid, text, uuid, text)', 'd27777545fb0b65b64ab7da27828302a'),
-  -- the copies (02d)
-  ('private.brand_reach_holders(uuid)', '3a0e35b4dbdce9241374a876285e848f'),
+  -- the copies (02d; department_holders, unit_holders and brand_reach_holders as 02e re-mirrors them after
+  -- P1-T07's 07_write_grants, round 3)
+  ('private.brand_reach_holders(uuid)', 'b09d4ad9a6893433d7c84589d75ebe4d'),
   ('private.delivery_holders(uuid)', '291bda353824af878805d931e46aec39'),
-  ('private.department_holders(uuid)', 'b27454881663b85414c11f2c65eb8876'),
+  ('private.department_holders(uuid)', 'f8f637fd9e47ed29288f4716af224f92'),
   ('private.line_holders(uuid)', 'cd9e3035f5e0c081f5cc0ca2039b03c5'),
   ('private.project_holders(uuid, boolean)', 'b4f42e5f01964eddc9d4ef2b02437453'),
   ('private.readable_record_ids(text, uuid[])', '9580447d5c693b8461d4f60cdd5b627c'),
   ('private.readers_of(text, uuid, text)', 'f44d45ff6f174cd95f0d3af3599e979b'),
   ('private.signed_in_people()', '5351ff1fadec2dd10583d429f30dac80'),
-  ('private.unit_holders(uuid, public.app_role[])', '762bbe651b9f5fe3e98346a4cefe9e93'),
+  ('private.unit_holders(uuid, public.app_role[])', 'b0d505e0f0ae9da89f2ec287fb6507f2'),
   ('private.work_department_holders(uuid)', '44e6c767d33937d924f37095eccd06a5'),
   ('private.work_unit_holders(uuid)', '2d7010c7dff458d5f157329d446485f4')
      ) v (f, h)

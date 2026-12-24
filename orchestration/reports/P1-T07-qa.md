@@ -192,3 +192,89 @@ Probes are in the scratchpad: `t07q_probe1.sql` (HR and Founder per task) and `t
 2. Q-2 and Q-3 can be a follow-up (per-row update counts; update matrices for brand_members, brand_links, sectors and proposal_follow_ups).
 
 PASS
+
+## Round 3 re-check
+
+This is one combined QA and security re-check, on head **7c4a72a** (round 3, the input `## Round 3` in P1-T07-build.md). I changed no code and committed nothing. The evidence comes from a fresh kdb (`kdb-t07q`, 55 migrations), which is now removed.
+
+### QA
+
+**Q-1 is fixed.**
+- `public.delegated_to_me` is byte-identical to p1-foundation's body in 02_rls_helpers (I diffed it), and the live definition contains no `portal_admin`.
+- I re-ran my probe from the first review (`t07q_probe2.sql`): the Employee reports to the Portal Admin, and the Portal Admin holds an owner-written approvals cover from the Employee. Approving the Employee's leave now gives `42501` (it was `1` on 680dadf). Without the cover it still gives `1`.
+- `43` #319 (control, 1) and #320 (refused under the cover, 42501) pin this. The old #317 asserted `delegated_to_me = false`, which was the inverted value. The new #317 asserts the raw value (true) plus `can_decide_access_request` false.
+
+**Q-2 is fixed.**
+- §8.1 now runs one update per task and reports `n: keys refused: key=SQLSTATE`.
+- HR pins `2: 1031 1032 refused: 1033=G42501 1034=G42501`.
+- The other 13 files pass with their earlier sets: in `kdb.sh all` every role file passes, and the plans are unchanged except 43, which went from 321 to 323.
+
+**Q-5 is fixed.**
+- The Founder, BH and TL headers say `delegations`.
+- The header explains that C cases are not counted.
+
+**Q-3, Q-4 and Q-6** stay follow-ups, as decided.
+
+### Security
+
+**The caller classification is complete.** I grepped every migration and also swept the live database: `pg_proc.prosrc`, `pg_policies` qual and with_check, and `pg_views.definition`, matching `delegated_to_me|delegates_of|public.delegations`.
+
+The live sweep found 16 functions, 1 policy and 0 views. Each is classified as follows:
+- **Protective, raw (correct):**
+  - can_decide_request_of: `not delegated_to_me`;
+  - can_write_task and can_write_task_columns: `not` / the assignee side;
+  - private.guard_tasks: the assignee side;
+  - can_write_handoff: `not`;
+  - handoff_side: `req_block`;
+  - can_review: `not (... delegated_to_me(subject))`.
+
+  None of them is filtered.
+- **Widening, the Portal Admin excluded:**
+  - can_decide_access_request (round 3 line);
+  - policy alerts_update (round 3 line, in USING and in WITH CHECK);
+  - access.delegates_of (round 2);
+  - private.department_ids and private.unit_ids (their delegation branches sit inside `me`, which is filtered since round 2);
+  - threads.notify (routes through delegates_of).
+- **Display:** access_requests_overview.
+  - `routed_to_me` and `on_behalf_of_name` are labels. A person's name is allowed for the Portal Admin (docs/04 §1).
+  - `can_decide` comes from can_decide_access_request.
+  - Its row filter already admits the Portal Admin by role, which is the select policy's rule. A cover adds no rows.
+- **Writes and lifecycle, not reach:** end_delegation; access.end_grants_of_portal_admin (P1-T17, ends the Portal Admin's covers); delegated_to_me itself.
+
+No widening caller was missed, and nothing else reads `public.delegations`: the grep for unqualified `from` or `join delegations` found nothing. No web or edge code calls `delegated_to_me`; it appears only in `database.ts` types.
+
+**alerts_update keeps every earlier condition.**
+- Against 15_access_requests section H, the new text adds only `and (select public.my_role()) is distinct from 'portal_admin'` inside the delegate branch, in both USING and WITH CHECK.
+- `can_see_alert_for` (the owner's line and top) and `can_see_record` are unchanged.
+- For an exited caller, `delegated_to_me` is already false (`private.me()` is empty, so coalesce gives false), so `IS DISTINCT FROM` with a null role cannot open the branch.
+
+**The #21 re-pin hides nothing.**
+- The old and new expected strings in `alerts/01_engine_shape` differ only by the conjunct `(( SELECT my_role() AS my_role) IS DISTINCT FROM 'portal_admin'::app_role)`, in qual and in with_check.
+- Mutant: alerts_update re-created without that line is caught by #21 (`FAIL plan=27 ok=26 not_ok=1`). 43 and access/02_delegations stayed green under it, so this exclusion is pinned by policy text, not by behaviour. That is acceptable (Low): a Portal Admin acting as an alerts delegate already needs an owner-written cover and a record they can see.
+- Restored by re-applying 20261224204000; control: 3 files, 413 tests, failed_files=0.
+
+**can_decide_access_request:** against 15's body, the only change is the one line inside the cover branch. The top, line manager and Team Lead branches are untouched. The builder's mutant without the line is caught by 43 #317, which I read and confirmed: at #317 the Portal Admin is not yet the Employee's manager, so only the new line makes the result false.
+
+### Gate output (real)
+
+- **`kdb.sh all`, fresh up of 7c4a72a** (timeout 2700 s):
+  ```
+  kdb kdb-t07q ready: 55 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t07
+  FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+  not ok 10 - sign-out: the session's refresh tokens went with it
+  kdb summary: files=100 tests=11056 failed_files=1
+  ```
+  The one failure is the known stand-in gap. Within the run: `ok rls/43_role_portal_admin.test.sql plan=323 ok=323`, and `ok rls/40_role_hr` and `alerts/01_engine_shape` passed.
+- **Mutants (1, within the limit of 4):** the alerts_update Portal Admin line removed is caught by 01_engine_shape #21 (above).
+- **`python spec/spec.py`:** `ok: 113 tables, 1582 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2502 schema tests`, and no diff.
+- **CI run 51469933414 on 7c4a72a:** completed success.
+  - Database tests and e2e: success;
+  - Edge functions (deno): success;
+  - Web: success;
+  - Spec check and key guard: success.
+
+Probes: `t07q_probe2.sql` (Q-1) and `t07q_probe3.sql` (the live caller sweep), both in the scratchpad.
+
+No High or Medium finding remains. Open: Q-3, Q-4 and Q-6 (follow-ups). The alerts_update exclusion has no behavioural pin (Low).
+
+PASS

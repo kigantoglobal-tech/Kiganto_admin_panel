@@ -135,3 +135,139 @@ Mutants (4). The SQL mutants were each run as `begin;` plus the mutated object p
 Cleanup: `kdb.sh down t23s` printed `removed kdb-t23s`, and `docker ps -a` shows no t23s container. The scratch mutant files are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t23s-mut` (no secrets).
 
 PASS
+
+## Round 2 re-check (combined)
+
+Reviewer: combined QA + security re-check (speed rule 2). Worktree `admin_panel-p1-t23`, head **e76f6c3** (PR #24), compared with 8a4f48a. I changed nothing in the tree except this section, and I committed nothing. Nothing remote was run: no `supabase link`, `db push`, `vercel`, Management API call or web read. No `.env*` file was read. The scripts ran only offline: their tests, `plan`, `--fixture`, and a local fake `fetch`. I did not touch the shared Supabase stack and started no kdb. Local e2e was not run.
+
+**Scope.** `git diff 8a4f48a..e76f6c3 --stat` lists 9 files:
+- `.github/workflows/deploy-staging.yml` and `docs/11-staging-setup.md`;
+- `scripts/README.md`, `scripts/staging-settings.mjs` and `scripts/staging-settings.test.mjs`;
+- 3 fixtures, one of them new;
+- the build report.
+
+`git diff --stat -- supabase web` is empty. No SQL and no `web/` file changed, so round 1's kdb results (102 files, only the known session_check #10 gap) and the web gates stand.
+
+### Security
+
+| Finding | Status | Evidence |
+|---|---|---|
+| M-1, CI token scope | **Fixed** | See the M-1 notes below. |
+| M-2, apply and ban-probe check their own target | **Fixed, fail-closed** | `refuseUnlessStaging` runs `runPreflight` before any other request. See the M-2 notes below. |
+| L-1, secrets at job level | **Fixed** | See the L-1 notes below. |
+| L-2, seed guard is a deny-list | No change needed | This was a recommendation for P5-T06 only. |
+| L-3, email provider on | **Fixed** | `external_email_enabled: false` is pinned, and `PROVIDERS_ON` holds Google only. `plan` prints `external_email_enabled = false`, and the drift test now treats email on as a FAIL. `drop_email` stays pinned on. |
+| L-4, other hooks and SMTP | **Fixed** | Any `hook_*_enabled` outside the two pinned hooks is a FAIL in `check`, and `apply` turns it off. The test covers 5 named hook kinds and one invented kind. Custom SMTP and an email rate limit above 30 are WARNs, with a reason I accept: `drop_email` means SMTP is never used. |
+| L-5, Vercel team token | **Fixed (doc)** | Step 2.6 says production goes in a separate Vercel team with its own token. |
+
+**M-1 notes.** Step 3.1 now mints the token from a dedicated CI user who belongs only to the staging organisation.
+- The step explains the reason: a token can do whatever its user can, in every organisation the user belongs to.
+- It forbids inviting the CI user to any other organisation, and it requires production (P5-T06) in a separate organisation.
+- The wrong sentence is gone.
+- The role is Administrator. A stolen token could therefore still manage the staging organisation, for example invite members or create projects. It still cannot reach production, which is what M-1 asked for.
+- Whether Developer would be enough is live check 10 in the build report. Administrator errs toward working.
+
+**M-2 notes.** I probed this with a fake `fetch` (scratch `t23r2-check/m2probe.mjs`): 23 preflight answers, each one run through both `runApply` and `runBanProbe`.
+- These answers were refused, and no other request was sent: `'Staging '`, `'staging '`, `' staging'`, `'staging2'`, `'STAGING'`, `'production'`, `''`, a null value, an empty array, `[{}]`, `[null]`, a null body, a non-JSON body, two rows with the second saying staging, HTTP 500, HTTP 401, HTTP 403 with a body that says staging, and a network error.
+- Three malformed row shapes make the preflight **throw** before any other request: a bare string row, an `r` that is not JSON, and `r = "null"`. Through the CLI that means exit 1 and nothing sent; I checked this with a fixture copy whose preflight was `["staging"]`, which exited 1. See R2-I1.
+- Only the two controls went on: `staging`, and `staging` inside an `r` string.
+- Through the CLI, `ban-probe --fixture` with `preflight-production.json` printed the preflight FAIL, then `FAIL ban probe refused: ... nothing was changed`, and exited 1.
+- The workflow's `apply` step still comes after the job's own preflight step, so the deploy now checks twice.
+
+**L-1 notes.** A PyYAML walk of the workflow found **no `secrets.` value in any job-level or top-level `env`**. Job env holds only `STAGING_APP_ORIGIN`, `INCLUDE_ALL`, `VERCEL_TELEMETRY_DISABLED`, `SMOKE_APP_ORIGIN` and `BAN_PROBE`.
+- No secret is passed through `with:` to any action.
+- No `${{ }}` appears inside a `run:` block.
+- The setup actions and `npm install -g vercel` get no env secrets.
+- `vercel build` gets only the two IDs, which are not secrets.
+- Actions are still pinned by tag, as in ci.yml. The header says so, and pinning by SHA is left as a repository-wide change.
+
+New Info notes (none blocks):
+- **R2-I1.** `firstRow` calls `JSON.parse` on an `r` string. Odd row shapes therefore end in an uncaught exception and a stack trace instead of a plain `FAIL preflight` line. This is fail-closed (exit 1, nothing sent) and prints no secret. Optionally, catch the error in `runPreflight` and print a plain FAIL line.
+- **R2-I2.** Step-level secrets inside one job are defence in depth, not isolation. The Build step runs `web/`'s dependency scripts on the same runner, and they could tamper with what the next step runs (for example the globally installed `vercel` binary or `PATH`). The Deploy step then runs that with `VERCEL_TOKEN`. Real isolation would be a build job that uploads `.vercel/output` and a deploy job that installs nothing from `web/`. This suits P5-T06 (production), and is not needed for staging.
+- **R2-I3.** Recorded for the P5-T06 list: production gets its own Supabase organisation and Vercel team with separate tokens (step 3.1.3 and step 2.6 now say so).
+
+### QA
+
+**Q-1, step numbers: fixed.**
+- docs/11 has 12 `### N.` headings in order, and the "What is needed" list matches them one for one.
+- All 20 citations in the workflow and `staging-settings.mjs` use the form `step N, <heading>)`. I checked each one by hand against what the line is about:
+  - "not set": step 4;
+  - the project reference: step 3;
+  - the origin: step 1;
+  - Vercel: step 2;
+  - app.environment and jwt_secret: step 5;
+  - the function secrets and LIVE_CALLS: step 6;
+  - Vault: step 7;
+  - cron: step 9;
+  - Google: step 10;
+  - linked and ban probe: step 11.
+  
+  All are correct.
+- The cron WARN now gives the fix, and step 9.5 has that line. `private.schedule_kiganto_jobs()` uses named `cron.schedule` calls, so "safe to run again; it replaces the jobs" is true. It is owned by postgres, so the SQL Editor can run it.
+
+**Q-2: fixed.** The new step 8 turns Google off if docs/10 step 8.8 turned it on, keeps the client values for step 10, and requires `select count(*) from auth.users` to be 0, reporting the number only.
+
+**Q-3: fixed.** Step 2.4.7 sets Ignored Build Step to "Don't build anything", or disconnects the repository. The `git.deploymentEnabled` sentence now says why it is not enough on its own.
+
+**N-1 to N-4: all done.**
+- N-1: the Pro seat is mentioned under Q-31.
+- N-2: step 1.4.
+- N-3: `LIVE_CALLS` is a WARN, it is gone from the fixture, and the good fixture is asserted to give 0 WARNs. I confirmed with `check --fixture`, which printed 0 `WARN` lines.
+- N-4: "lower-case" in step 3.3, plus a bash regex refusal in the workflow and the script message.
+
+**The step-number test, mutants (4).** Each mutant ran on a scratch `git archive e76f6c3`; the worktree was not touched.
+
+| # | Mutant | Result |
+|---|---|---|
+| M1 | workflow `step 4, GitHub Actions secrets…` → `step 6, GitHub Actions secrets…` (wrong number, old topic) | killed: `docs/11 step 6 is "edge function secrets", not "GitHub Actions secrets and one variable"` |
+| M2 | Vault WARN `step 7, Vault secrets)` → `step 8)` (bare number, the round-1 style) | killed: `a step must be cited as "step N, <its heading>)"` |
+| M3 | docs/11 `### 7. Vault secrets` renamed `### 7. Database keys` (the docs drift, the code does not) | killed: `docs/11 step 7 is "database keys", not "Vault secrets"` |
+| M4 | workflow "Not set" line → `step 6, Edge Function secrets` (wrong place, but a valid pair) | **survived, as expected** |
+
+The test catches a renumbering, a renamed heading and a bare number. It cannot judge whether a valid step-and-heading pair fits the message (M4). That is why I checked all 20 citations by hand, above.
+- The pattern is case-sensitive, so a future `Step 6` or `§6` would not be checked. Today there is none in the scanned files.
+- Adding a 13th step fails `headings.size === 12` on purpose, which forces the citations to be revisited.
+
+**docs/11 readability after the renumbering.** I checked every cross-reference inside docs/11:
+- step 1 to step 9;
+- 2.4.7;
+- the step 4 table (3.1 to 3.4, 2.6, 2.5, 2.4.2, 2.4.4);
+- 5 and 6 to 7;
+- 8 to 10;
+- 9.4 to 10 and 11;
+- 9.5 to 1;
+- 9.6 to 10.
+
+I also checked the docs/10 references (7, 7.4, 7.5, 8.6, 8.8) against docs/10's text. All are correct. The page reads in order for a non-expert, and each step says where to click and what to expect.
+
+Two nits, neither blocking:
+- 9.5 opens with "If a step fails, read its FAIL line", but its first bullet is a WARN.
+- 3.1 nests four numbered sub-steps under a "Why" bullet. That renders fine, but the table cites "step 3.1" for the token, which is really sub-step 3.1.4.
+
+**`vercel build` with no token: likely to work.**
+- After `vercel pull`, the project settings and the Preview env are local in `.vercel/`.
+- `vercel build` is a local build that needs the API only to pull missing settings. As I recall, the CLI does not ask a token for `build`. I could not verify that offline: no Vercel CLI is installed here, and I downloaded nothing.
+- Vercel's own GitHub Actions example passes `--token` to every command, including build. So this is the one deviation from the documented flow.
+- If it fails, the Build step fails plainly, before any deploy or alias. Nothing half-done reaches the staging host.
+- **Fallback:** add `VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}` to the Build step only, and pass `--token "$VERCEL_TOKEN"`. That gives back the L-1 exposure to `web/` dependency scripts in that one step. It is acceptable for staging (see R2-I2 for the stronger fix).
+- It is live check 9 in the build report.
+
+**Regression gates (real output).**
+- `node --test scripts/` (Node v26.15.1): `tests 35`, `pass 35`, `fail 0`. Round 1 had 29 tests.
+- CLI, offline, against the good fixture:
+  - `apply`, `check`, `ban-probe` and `preflight` each end in `PASS`;
+  - `plan` prints the pinned set with no token.
+- YAML: both workflows parse with PyYAML.
+  - deploy-staging: `on=['push','workflow_dispatch']`, `permissions={'contents':'read'}`, jobs ci → database → web → verify.
+  - ci.yml is unchanged in round 2.
+- `bash -n` on every `run:` block of both workflows: `run blocks 39 bash -n failures 0`. Each block was written with LF endings and checked with Git Bash.
+- `python spec/spec.py`: exit 0, with no change to the tree.
+- `git status --short` was empty before this section was appended.
+
+Scratch files, with no secrets: `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t23r2-check` (`m2probe.mjs`, `yamlcheck.py`, `bashn.py`, the `fx` fixture copy). No container was started.
+
+### Verdict
+
+Every round-1 finding is fixed in substance, not only reworded: M-1, M-2, L-1, L-3, L-4 and L-5 from security, and Q-1 to Q-3 and N-1 to N-4 from QA. There are no new High or Medium findings, and three Info notes (R2-I1 to R2-I3). The live checks in the build report (round 1 items 1 to 8, round 2 items 9 and 10) remain for the first staging run, and CI on PR #24 remains the merge gate.
+
+PASS

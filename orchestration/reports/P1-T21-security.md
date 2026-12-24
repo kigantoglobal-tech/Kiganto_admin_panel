@@ -188,3 +188,206 @@ The only failure is the known stand-in gap `auth/session_check` #10. Every other
 - `kdb.sh down t21s`: `removed kdb-t21s`. No scratch container is left.
 
 FAIL
+
+---
+
+## Round 2 re-check (combined security and QA) on b9bdb9f
+
+Reviewer: security, combined re-check (speed rule 2). The head is **b9bdb9f**, which is eb1f9fa plus a 3-line e2e locator fix (`#create-blocked`). It changes no SQL and no app code, so the probes below, run on eb1f9fa's migrations, hold for b9bdb9f. Not committed.
+
+Inputs:
+- `P1-T21-build.md` "## Round 2";
+- the user decision "approval first";
+- migrations `20261224400200_06_joiner_approval_columns.sql` and `20261224400300_06_triggers_joiners_r2.sql`;
+- the web changes;
+- the three pinned test files.
+
+All database evidence is from my private `kdb-t21s` (64 migrations). Probe scripts are in the scratchpad: `t21s_r2a.sql`, `t21s_r2b.sql`, `t21s_r2c.sql`, `t21s_r2d.sql` and `t21s_mut2.py`. Each one runs in one transaction that ends in `rollback`.
+
+**CI on b9bdb9f:** run 51510122574, headSha b9bdb9f2709f19b3cab9fceea21c3415de2211f2, conclusion **success**. All four jobs passed: database tests and e2e 8m21s, web 2m33s, edge functions 24s, spec check 7s.
+
+**kdb on a fresh up** (`kdb.sh up t21s` then `timeout 2700 kdb.sh all t21s`):
+```
+kdb kdb-t21s ready: 64 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t21
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=102 tests=11398 failed_files=1
+```
+The only failure is the known stand-in gap `auth/session_check` #10. `kdb.sh down t21s`: `removed kdb-t21s`.
+
+### Security section
+
+#### R2-H1 (High): "never the HR sender" checks the HR person who started the draft, not the one who sent it
+
+`decide_joiner_setup`, `joiner_sheet_review.can_decide` and `setup.sheet_approver_ok` exclude `js.created_by`, the person whose insert first filed the draft. `setup.requester_of` uses the same column for setup requests. `create_joiner` does not record who sent the sheet. Any HR person may edit and send any draft. So an HR person who is the Business Head's approvals delegate can send a draft another HR person started, and then approve it.
+
+Probe `t21s_r2d.sql`:
+- a second HR (`…099`) becomes the Business Head's approvals delegate, through an owner-written cover, as the Business Head would set it before leave;
+- HR1 (`…011`) starts a Portal Admin draft;
+- HR2 sends it.
+
+```
+HR2 sends the HR1 draft                  | <null>                 (submitted)
+submitted row                            | created_by Kavya T. | updated_by Second HR | submitted
+HR2 (BH delegate) approves what HR2 sent | created
+pa2 person                               | portal_admin
+```
+
+The result: one HR person creates a Portal Admin, or any other non-HR role, with no other person's approval. That is the H-1 outcome the user's decision ("never the HR sender") is meant to stop. The precondition is that the Business Head names an HR person as their approvals delegate; delegating approvals to HR during leave is a natural setup. HR cannot write that cover itself: P1-T17 allows HR only remarks-only covers.
+
+Fix:
+- Exclude the person who sent the sheet as well as `created_by`, in `decide_joiner_setup`, `sheet_approver_ok`, `joiner_sheet_review.can_decide` and `setup.requester_of`. `updated_by` at submission is the sender, because the guard freezes a submitted sheet to API writes, but a spec `submitted_by` (@sys) column is cleaner.
+- Simpler still: refuse any HR caller as the decider of a joiner sheet, which also matches "never HR".
+- Pin it with this scenario.
+
+#### Test gaps: three of my four round-2 mutants survived
+
+Each mutant ran in one transaction with `triggers/joiner_setup.test.sql` (164 assertions). A control run of the unchanged file gave 164/164.
+
+```
+MD  approver_ok: the person may approve (drop "a.id is distinct from p_person")      ok=164 not_ok=0  SURVIVED
+MS  decide_joiner_setup: the sender may decide (drop "or me is not distinct from js.created_by")  ok=164  SURVIVED
+MPA decide_joiner_setup: Portal Admin not excluded                                     ok=164 not_ok=0  SURVIVED
+MM  make_person: a pending lead/unit post allowed                                      not ok 105  KILLED
+```
+
+- **MD, Low.** The coordinator asked whether the joiner-decides-own test kills MD. It does not.
+  - #529 passes through `decide_setup_request`'s own `me = r.person_id` check.
+  - #581 names employee 10 as approver of a `brand_member` request, which `approver_ok` refuses anyway, because 10 is neither the brand's AM nor a TL.
+  - Isolate it: the person must hold the approver post themself, for example a `project_member` request for an employee who owns the project.
+- **MS and MPA, Low.**
+  - "HR, who sent it, cannot approve it" (#342) and "the Portal Admin cannot" (#348) pass because neither is the approver or a delegate.
+  - No assertion makes the Portal Admin, or the sender, the Business Head's approvals delegate for a sheet.
+  - The code does refuse the Portal Admin today: probe `PA delegate decides | 42501`. But nothing pins that, and MS hides R2-H1.
+
+#### H-1 (round 1): fixed on every path tried, apart from R2-H1
+
+Probe `t21s_r2a.sql`, as HR, for every role (people rows: 0 for every role until approval):
+
+| Role | Create result | Status, approver |
+|---|---|---|
+| Account Manager, Sales Head, Sales Ops, Team Lead, HR, Finance, Portal Admin | null | submitted, the Business Head |
+| DMH, Operations Head | null | submitted, the Founder |
+| Founder, Business Head | 22023 "HR cannot add a Founder or a Business Head" | stays a draft |
+
+Other paths:
+
+| Path | Result |
+|---|---|
+| Direct `people` insert, role finance | 42501 "needs the Founder or the Business Head" |
+| `set_person_role` employee to finance | 42501 |
+| `joiner_setups` status submitted to created | 42501 |
+| Status draft to submitted | 42501 |
+| Set `approver_id` | 42501 |
+| Edit a submitted sheet | 42501 |
+| Private step sent with an approval role | 22023 |
+| HR decides own submission | 42501 |
+| Founder decides a Business Head sheet | 42501 |
+| Department lead decides | 42501 |
+| Portal Admin as the Business Head's approvals delegate decides | 42501 |
+| Portal Admin as delegate: `joiner_sheet_review` | null |
+
+- **No reach before approval.**
+  - No TL or DMH person exists while the sheet waits: TL2 has 0 people and 0 requests before the decision.
+  - `make_person` refuses to leave a department-lead or unit-head post pending (mutant MM killed by #105).
+  - After approval, `can_lead_department` is true. The builder's pin of this is in `joiner_setup.test.sql`. `private.department_ids` and `unit_ids` are unchanged and md5-pinned in `90_perf`.
+- **One transaction.**
+  - Approval by the Business Head's Ops Head delegate created everything at once:
+    - the person, `team_lead/onboarding`;
+    - 1 `people_private` row (empty);
+    - 8 checklist items and 9 steps;
+    - the meeting;
+    - `department_lead:approved:Approved with the joiner sheet`, applied (`is_lead t`);
+    - the sheet `created`, with "(decided by Dev T. for Bharat T.)".
+  - An approval whose checks turned red (a duplicated employee code) raised 22023. The sheet stayed `submitted` and no person was made.
+  - Everything runs inside one plpgsql call, so any raise rolls all of it back.
+
+#### M-1 and security L-1: fixed
+
+Probe `t21s_r2c.sql`. The draft sent was every round-1 variant plus more:
+- `Personal_Email`, `personalEmail`, `dob`, `PERSONAL_PHONE`, `" personal_email "`, `private{}`;
+- `designation{personal_phone}`, `display_name[...]`;
+- `working_days[1,{dob},[..]]`;
+- `requests[{…Emergency_Contact, note{dob}}, "bare string", [{personal_email}]]`;
+- `notes{"date_of_birth "}`.
+
+The stored draft was `{"location": "Pune", "requests": [{"kind": "brand_member", "scope_id": "…"}], "working_days": [1]}`. Audit rows holding any of the values: 0.
+
+The work email at `@gmail.test` was refused with 22023 on insert, and on update of an existing row. Audit rows holding it: 0.
+
+#### Security L-2, L-3 and L-4 in behaviour; the builder's "API inserts only" decision
+
+Probe `t21s_r2b.sql`, HR inserting setup requests directly:
+
+| Request | Result |
+|---|---|
+| For herself | 42501 "Nobody files a setup request for themself" |
+| `scope_grant` for an employee | 22023 role fit |
+| Department lead on another department | 22023 |
+| Founder named while a Business Head exists | 42501 |
+| A TL's insert | 42501 |
+
+Project owners and deciders:
+- For a project owned by the Portal Admin, and for one owned by HR (the requester), `approver_of` gives the department's TL. `approver_ok` is false for the Portal Admin and false for HR.
+- HR naming herself, or the Portal Admin, as approver: 42501.
+- The person (emp 10) deciding: 42501. HR, the requester, deciding: 42501.
+- The Portal Admin as the TL's delegate: card null, decide 42501.
+- The DMH delegate: `can_decide true`, approved, with the note "fine (Decided by Chitra T. for Isha T.)".
+
+**The decision is sound.** The rules check only API inserts, but `setup.apply_request` re-checks role fit, and the TL's own department, for every writer, before anything takes effect. An owner-written `unit_head` request for an employee, approved by the Founder, gave 22023 "no longer fits", and the employee did not become unit head.
+
+The writers that skip the insert guard are owner code: `make_person`, which runs `joiner_checks` first, migrations and edge functions. The worst they can leave is a pending request that notifies its approver but can never be applied.
+
+`private.check_setup_request` is executable by authenticated, but `private` is not an API schema: `config.jsonc` lists `public` and `graphql_public` only. It also returns nothing for anyone but HR.
+
+#### QA D-1 notifier `setup.tell_decider`: owner-only, and it leaks nothing
+
+- **Not executable** by authenticated, anon or service_role (catalog check; pinned in `qa_p1t12_r3_probes` #17).
+- Every one of the 59 `setup.*` functions is non-executable by authenticated. All new functions pin `search_path=public, pg_temp`, with no dynamic SQL. Identity always comes from `current_person_id()`.
+- **Recipients:**
+  - the approver;
+  - their `access.delegates_of(approver, cover_of(kind))`, which never names the Portal Admin (P1-T07);
+  - never the caller, the person or the requester (`p_not`).
+- **Probe:** after an owner-written Business Head to Portal Admin approvals cover, the notifications for a new sheet went only to the Business Head, plus a copy to the Ops Head delegate with `on_behalf_of` set to the Business Head. The Portal Admin got none.
+- **Content:** the joiner's name, the role label, the joining date and the sender's name. No private value, no work email, no note.
+- **Why not `threads.notify`:** its read check would drop the Business Head for HR-only `joiner_setup` records. That is a fair reason. The delegate reads the sheet only through `joiner_sheet_review`, which returns null for the Portal Admin and for anyone who is not HR, the Founder, the Business Head, the approver or their delegate.
+
+#### Grants pin and other checks
+
+- No new table. The 4 new `joiner_setups` columns are SELECT-granted only; the guard refuses API writes to them, and they are set by definer functions.
+- INSERT and UPDATE grants are unchanged, so P1-T07's generic pin is unaffected; `rls/01_grants` is green in kdb and CI.
+- `save_joiner_private` is HR only and for created sheets only; a fifth key gives 22023. `joiner_private_status` returns booleans only.
+- `joiner_sheet_review` now shows draft fields to the Founder, the Business Head and the delegate. That is acceptable, because the allowlist means the draft can no longer hold the private step.
+
+#### The three pinned files: none is weakened
+
+- **`qa_p1t12_r3_probes` #17.** It still pins the exact list of functions that insert notifications, now with `tell_decider` instead of `tell_request`, and asserts the new function is owner-only. The plan is unchanged.
+- **`triggers/audit`.** Only the fixture's email domain changed, which L-1 requires. It still asserts that `draft` is `[masked]` and that the other columns are kept.
+- **`rls/27` #88.**
+  - The expected string is unchanged.
+  - Each probe request now fits its person's role, which L-2 requires.
+  - The 42501 refusals still test the approver rule (HR as department-lead approver, the Business Head as unit-head approver, the Portal Admin as brand-member approver), not a role-fit side effect, which would give 22023.
+
+### QA section
+
+| Item | Result |
+|---|---|
+| D-1 delegation | Fixed (probes above): delegates get copies with `on_behalf_of`, may decide requests and sheets, and the note records "decided by X for Y". Never the Portal Admin. |
+| D-2 Save and close | Fixed in code. `close()` waits for a running save, then saves pending changes. It confirms before losing typed private details, or a draft that cannot be saved. The e2e passed in CI. |
+| L-1 capacity | Fixed. `make_person` falls back to `role_profiles`, and the panel prefills it; pgTAP #407 and #514. |
+| L-2 department-lead scope | Fixed (probe, and #300 and #577). |
+| L-3 review wording | The text now says the sheet choice is only noted and the welcome note is not shown yet. Checked in code only. |
+| L-4 ⌘K "New joiner" | Added for HR (`paletteActions`). |
+| L-5 thread badge on drafts | Left to P5-T02, as the coordinator said. |
+| L-6 role change | Fixed. Pending requests that no longer fit are withdrawn and their notifications closed; #635 to #639. |
+| L-7 checklist ticks | Fixed (#435; probe: TL2's items). |
+| L-8 e2e reload | The rewritten spec checks every saved field after a reload; it passed in CI. |
+| P1-T20 R2-S1 | Fixed with `setup.nothing_to_hand_over` (#647). Info: an existing employee who never signed in and has nothing to hand over is still treated as a correction when `joined_on` is moved forward. This is bounded: it affects only messages, and HR may only set base roles. |
+| P1-T20 R2-2 | Test added (#666). |
+| P1-T20 R2-1 | `countedItems` uses "Not needed after the role change: ", the same string as `setup.closed_prefix()`. |
+
+### Verdict
+
+One High (R2-H1): a sender who is also the Business Head's approvals delegate approves their own sheet. Three Low test gaps (MD, MS, MPA). Everything else from round 1 and the QA report is fixed. CI is green on b9bdb9f, but R2-H1 is a hole the tests do not cover.
+
+FAIL

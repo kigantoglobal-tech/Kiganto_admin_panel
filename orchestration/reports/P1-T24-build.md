@@ -145,3 +145,117 @@ Each was restored, and the test then passed 22/22. The four-mutant budget was sp
 ?? supabase/migrations/20261224621000_24_brand_member_assign.sql
 ?? supabase/tests/imports/brand_uploads.test.sql
 ```
+
+## Round 2
+
+Both first reviews failed: security on H-1, M-1, M-2 and L-1; QA on D1 to D4. Round 2 applies the architect's decisions of 2026-12-24. Before any change I merged origin/p1-foundation, commit 43e9a6f. The merge was clean (P1-T25, the Playwright workers=1 CI fix and the updated P1-T24 row came in), and `python spec/spec.py` left the generated files unchanged. Nothing was committed or pushed. The shared stack was not touched, and I ran everything on my own kdb `kdb-t24`, which I removed at the end.
+
+### What changed
+
+**New migration `supabase/migrations/20261224622000_24_brand_member_scope_r2.sql`.** The two earlier P1-T24 migrations are unchanged; this one narrows them.
+
+- **`private.brand_member_scope()`** (new; definer; authenticated cannot run it). The caller's own area, home or led only:
+  - DMH and Ops Head: the units they head (`business_units.head_person_id`), plus their home unit unless it is `management`;
+  - Team Lead: its home department plus the departments it leads (`departments.lead_person_id`);
+  - it never reads `access_grants` or delegations.
+  - This closes M-1 and L-1.
+- **`public.can_edit_brand_members`** (re-defined; same signature, so the generated types do not change). The checks run in this order:
+  1. a null brand is refused;
+  2. `can_edit_brand` is asked first (QA D2): a blank person then reaches the NOT NULL check, so the message is "is required" again;
+  3. a null person is refused;
+  4. any role other than the three scoped ones is refused;
+  5. **the caller itself is refused** (H-1);
+  6. `account_manager` as role_on_brand is refused;
+  7. **the Founder or the Business Head as the person is refused**.
+  - Then, for the DMH and Ops Head: the person's unit and a live contract line of the brand must be in the **same** unit of the scope. A live line means a draft, active or paused contract whose line has not ended. A department, if named, must belong to that unit.
+  - For the Team Lead: the person's department, the row's department and a live line's department must be the **same** department of the scope.
+- **`private.brand_member_line_in_scope(uuid)`** (new; definer; authenticated may run it; not exposed by RPC because it is in `private`) and the trigger **`brand_members_scope_message`** (BEFORE INSERT OR UPDATE, invoker). This is QA D3.
+  - The refusal text for the scoped roles is "No live contract line of your unit or department on this brand yet. Ask the Business Head to add this person, or add the contract first."
+  - It fires only when `current_user = 'authenticated'`. Definer flows such as the New joiner approvals are untouched.
+  - It fires only for the DMH, Ops Head and TL when `can_edit_brand` is false and the brand has no live line of their scope. In that case the policy is false too, so the trigger refuses nothing that RLS would allow.
+  - For a hidden brand id it gives the same answer as for a brand that does not exist, because a brand with a live line of the caller's scope is always visible to that caller. So it is no oracle.
+  - I did not name it `guard_*`: it decides nothing RLS does not decide. So the guard_ pins in `02_policy_shape` and `27_column_guards` are unchanged and pass.
+
+**Other files**
+- `docs/04-roles-permissions.md` footnote ⁴: rewritten to the narrowed rule. It covers home or led scope only (no grants or delegations), the same unit or department rule, never self, Founder or BH, never `account_manager`, and contracts first with the exact refusal text.
+- `spec/spec.py` (QA D3, and the fix to the order note):
+  - The README order note now names the exception: `brand_members.csv` (14) comes before contracts (16 and 17), so at go-live the Business Head loads it.
+  - The "Who loads a sheet" paragraph is rewritten in plain words, quoting the refusal.
+  - The loader notes now read "units it heads, once contracts exist" and "own or led department, once contracts exist". The doubled brackets are fixed ("Digital Marketing Head (Agency; units it heads, ...)").
+  - The brand_members `rls=` text and the IMPORT_LOADERS comment are updated.
+  - Regenerated: `templates/import/README.md`, `spec/schema.json`, `docs/05-data-model.generated.md`.
+- Web (QA D3, D4, N2):
+  - `ImportsWorkspace.tsx`: a new "How to fill the file" bullet says only the Founder, BH and HoS add brands, and that the DMH, Ops Head and TL add people only once a contract of their unit or department exists, so until then the BH loads brand_members.csv.
+  - `_lib/messages.ts`: the `sheet_not_allowed` detail now names the brand sheets.
+  - `ImportsWorkspace.test.tsx`: a new test for the bullet; the 403 case now checks "load brands and brand members".
+
+**Tests**
+- `supabase/tests/imports/brand_uploads.test.sql`: plan 35 → 44.
+  - C7 and C9 now expect the contracts-first text. C9 now uses the TL's own department person (jai) on demo-foods (QA D1).
+  - Section D is rewritten as D1–D22. New fictional fixtures: Tech, SEO, performance and social people, and the brands p1t24-tech, p1t24-mixed and p1t24-perf. p1t24-mixed has an ended Tech line, an ended social line, and lines on a cancelled contract.
+  - The OH heads Studio and Tech only in a fixture; the TL also leads SEO in a fixture.
+  - The direct-SQL insert and update tests by brand id are D11 and D12 (M-2, D1).
+  - Self-assignment refused for all three roles, by upload and in the panel: D2, D6, D8, D13. A self row written by the Founder can be ended only by can_edit_brand writers: D14.
+  - The seed grants and a delegation give the OH no scope, and its reach ends with the delegation: D3, D4.
+  - A read grant gives the TL no right to staff, and nothing outlives its expiry: D9, D10.
+  - The Founder or BH as the assignee is refused: D2, D6, D8, D13.
+  - QA D2 ("is required") is D15. The helper and trigger shape is D21.
+- `supabase/tests/rls/33_role_operations_head.test.sql`: **3 pins changed (intended).** W11 and A03 (×2): the OH inserting a brand_members row on demo-foods. It is still refused with 42501, but the new message trigger now says why. That file's harness reads any 42501 not worded "new row violates / permission denied" as `G42501`, so the expectation changed from `42501` to `G42501`, with the reason in each label. The P1-T07 generic pins (`01_grants`, `02_policy_shape`, `03_policy_shape_t04`) are unchanged.
+
+### Per role, round 2 (brand_members)
+
+| Role | Loads / writes | Refused (examples, all pinned) |
+|---|---|---|
+| Founder, Business Head | every row (can_edit_brand) | none |
+| Head of Sales, AM | unchanged (any brand; own brands) | AM: other brands |
+| DMH | Agency people on brands with a live Agency line | Studio brand, Studio or Sales person, another unit's department, `account_manager`, itself, Founder or BH, brand with no Agency line (told why) |
+| Operations Head | people of units it **heads** on brands with a live line of that same unit; in the seed it heads none, so nothing until `head_person_id` is set | anything through its Studio and Tech grants or a delegation; a Tech person on a Studio-only brand; ended or cancelled lines; itself, Founder, BH |
+| Team Lead | people of its home or led department, for that department, on brands with a live line of it | another department's line, an ended or cancelled line, another department's person, another or no department, `account_manager`, itself, Founder; read grants give nothing |
+
+**Go-live, in plain words (QA D3 accepted):** the DMH, Ops Head and TL can assign only once contracts exist, so at go-live the Business Head loads all members.
+
+**Seed note:** the Ops Head's reach in the seed comes only from grants, which are now never scope, and it heads no unit. So it can assign nobody until someone sets it as head of a unit. That is intended by "home or led only", but it should be stated to the user.
+
+### Gates (real output)
+
+| Gate | Result |
+|---|---|
+| `python spec/spec.py` (run twice) | `ok: 113 tables, 1587 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2507 schema tests`; stable |
+| `kdb.sh all` on a fresh `up` | `kdb kdb-t24 ready: 70 migrations`; `kdb summary: files=105 tests=11505 failed_files=2`. The first failure is `auth/session_check` #10 (known stand-in gap). The second was `rls/33_role_operations_head` 316/319, the 3 pins above. After that pin change, re-run on the same fresh database: `ok rls/33_role_operations_head.test.sql plan=319 ok=319`. `imports/brand_uploads` 44/44, `01_grants` 35/35, `02_policy_shape` 16/16, `03_policy_shape_t04` 42/42, `27_column_guards` 103/103, `helpers/00_search_path` 9/9, `schema/00_spec_columns` 2507/2507 |
+| Import function tests (Node shim) | `40 passed, 0 failed (40 tests)`; tsc exit 0 (`handler.ts` unchanged) |
+| Web `typecheck` / `lint` / `format:check` | exit 0 / exit 0 / "All matched files use Prettier code style!" |
+| Web `test` | `Test Files 87 passed (87)`, `Tests 1217 passed (1217)` |
+| Web `build` | exit 0, "✓ Compiled successfully in 11.4s" |
+| Types | no change: `can_edit_brand_members` keeps its signature, and the new functions are in `private` |
+
+### Mutants (4, on 24_brand_member_scope_r2, against brand_uploads; each restored, then 44/44)
+
+| # | Mutation | Result |
+|---|---|---|
+| m1 | DMH/Ops: drop "the line's unit = the person's unit" (M-2) | killed: D6, D11, D12 |
+| m2 | TL: drop "the line's department = the person's department" (QA D1) | killed: D8, D11, D12 |
+| m3 | DMH/Ops: drop "the line has not ended" (QA D1) | killed: D6, D11, D12 |
+| m4 | drop "never themselves" (H-1) | killed: D2, D8, D13 (+2) |
+
+### Open points
+
+- The rule "never the Founder or BH as the person" cannot be isolated with today's units: no service belongs to `management`, so the same-unit clause already refuses them. It is kept as defence in depth.
+- L-2 (null department duplicates) predates T24 and is unchanged.
+- This is an access change, so it needs the second security and QA reviews.
+
+### git status --short (round 2)
+
+```
+ M docs/04-roles-permissions.md
+ M docs/05-data-model.generated.md
+ M spec/schema.json
+ M spec/spec.py
+ M supabase/tests/imports/brand_uploads.test.sql
+ M supabase/tests/rls/33_role_operations_head.test.sql
+ M templates/import/README.md
+ M web/src/app/(app)/admin/imports/_components/ImportsWorkspace.test.tsx
+ M web/src/app/(app)/admin/imports/_components/ImportsWorkspace.tsx
+ M web/src/app/(app)/admin/imports/_lib/messages.ts
+?? supabase/migrations/20261224622000_24_brand_member_scope_r2.sql
+```
+(plus `M orchestration/reports/P1-T24-build.md` for this section)

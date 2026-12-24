@@ -425,6 +425,14 @@ export function ImportsWorkspace({
                   list: later sheets refer to earlier ones.
                 </li>
                 <li>
+                  Brands and brand members: only the Founder, the Business Head
+                  and the Head of Sales add brands. The Digital Marketing Head,
+                  the Operations Head and the Team Lead add people only to
+                  brands that already have a contract with a service of their
+                  unit or department, so until contracts are entered the
+                  Business Head loads brand_members.csv.
+                </li>
+                <li>
                   Never put passwords, bank, card, PAN or Aadhaar numbers in any
                   file.
                 </li>

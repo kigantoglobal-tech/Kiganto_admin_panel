@@ -137,6 +137,17 @@ describe("checking a file", () => {
     expect(screen.queryByText(/monthly_cost_inr is/)).toBeNull();
   });
 
+  it("says contracts come first for the scoped brand member loaders (P1-T24 round 2, QA D3)", () => {
+    renderWorkspace();
+    expect(
+      screen.getByText(
+        /add people only to brands that already have a contract/,
+      ),
+    ).toHaveTextContent(
+      "until contracts are entered the Business Head loads brand_members.csv",
+    );
+  });
+
   it("asks for a file first", async () => {
     renderWorkspace();
     fireEvent.click(screen.getByRole("button", { name: "Check file" }));
@@ -248,7 +259,7 @@ describe("checking a file", () => {
       403,
       { ok: false, error: "sheet_not_allowed" },
       "Your role may not load this sheet",
-      "HR loads people",
+      "load brands and brand members",
     ],
     [
       413,

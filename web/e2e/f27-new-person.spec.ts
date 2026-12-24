@@ -286,7 +286,7 @@ test.describe("P1-T20 a new person", () => {
     // Ticking a step: the database stamps it.
     await page.goto("/");
     await list
-      .getByRole("button", { name: `Mark "${profile[0]}" done` })
+      .getByRole("button", { name: `Mark done: ${profile[0]}` })
       .click();
     await expect(list.locator('[data-step="profile"]')).toHaveAttribute(
       "data-step-state",

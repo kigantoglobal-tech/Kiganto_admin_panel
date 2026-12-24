@@ -61,9 +61,7 @@ export function GetStartedStepControls({
             variant={done ? "ghost" : "outline"}
             disabled={busy}
             aria-pressed={done}
-            aria-label={
-              done ? `Mark "${label}" not done` : `Mark "${label}" done`
-            }
+            aria-label={done ? `Done: ${label}` : `Mark done: ${label}`}
             onClick={() => run(() => setStepDone(stepId, !done))}
           >
             {done ? (

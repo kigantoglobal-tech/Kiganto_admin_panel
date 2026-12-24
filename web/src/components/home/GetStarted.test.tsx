@@ -110,12 +110,12 @@ describe("GetStarted (F27 row 8)", () => {
     ).toBeInTheDocument();
     expect(
       within(section).queryByRole("button", {
-        name: 'Mark "Write your first daily update" done',
+        name: "Mark done: Write your first daily update",
       }),
     ).toBeNull();
     expect(
       within(section).getByRole("button", {
-        name: 'Mark "Complete your profile" done',
+        name: "Mark done: Complete your profile",
       }),
     ).toBeInTheDocument();
     // A done step is not a link any more.

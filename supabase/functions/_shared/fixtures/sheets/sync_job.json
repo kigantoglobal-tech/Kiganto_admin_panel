@@ -4,7 +4,7 @@
   "file_id": "fixtureFileAdsJoiner0000000001",
   "row_id_col": 12,
   "archive": false,
-  "writer": "ads.joiner@kigantoglobal.test",
+  "access": null,
   "columns": [
     {
       "id": "c0000000-0000-4000-8000-000000000001",

@@ -373,3 +373,219 @@ Where the tests ran:
 - **Validation lists are not refreshed.** The brand validation list is set when the sheet is made and when a column is added. A new brand later is not added to the dropdown, but the database still accepts it. A refresh on each run would cost one batchUpdate per sheet.
 - **No thread badge for sheets.** `work_sheet` is not a thread record type (`threads.record_types()`). The sheet view sits inside the person's progress panel, which has the person's badge, and the sheet alerts open in their own window.
 - **The cron interval is fixed.** `settings.sheet_sync_minutes` is not read (decision 6).
+
+## Round 2
+
+Fixes for `P1-T22-security.md` (H-1, M-1 to M-3, L-1, L-3 to L-5) and `P1-T22-qa.md` (QA-1 to QA-5). The worktree was on 0e3136b; nothing is committed.
+
+**Merge.** As the coordinator asked, I ran `git merge --no-commit --no-ff origin/p1-foundation` (1a86cbe: P1-T21 round 3, P1-T23):
+- `ci.yml` merged on its own: T23's `workflow_call` and both sheet deno steps are kept.
+- Two generated files conflicted (`docs/06-…generated.md`, `00_spec_columns.test.sql`). I took one side and ran `python spec/spec.py`, which rebuilt them.
+- `database.ts` merged on its own; my lines are added on top.
+
+The merge is staged and not committed (MERGE_HEAD is set). My round 2 changes are unstaged on top of it.
+
+### What changed
+
+**Must fix**
+
+1. **H-1: one Google file belongs to one person.**
+   - New unique partial index `work_sheets_google_file_id_key` on `(google_file_id) where google_file_id is not null`. It covers archived sheets too.
+   - `sheets.file_in_use(file, except)` is used in three places:
+     - `check_choice`, which runs for step ⑤ and for `sheets.start`, refuses with 22023: "This Google Sheet is already someone's sheet in Kiganto OS: link another one";
+     - `sheets_make_done` returns `refused` and records `make: file_in_use`; the sheet stays pending;
+     - `sheets_make_started` returns `refused`.
+   - pgTAP:
+     - `start_work_sheet` with J1's file gets 22023, and nothing is started;
+     - step ⑤ with J1's link gets 22023;
+     - `sheets_make_done` with another sheet's file gets `refused`, and the sheet stays pending;
+     - an insert with a duplicate file gets 23505.
+2. **M-1 / QA-4: rows that leave the sheet.**
+   - `sheets_ingest` now gets the full read. Rows that are not in it are set to `status = 'removed'` with an update, never a delete, and their days are filled again. A row that comes back is `ok` again.
+   - `fill_day`:
+     - counts only `ok` rows;
+     - when no good row is left on a day it owns, it puts that update back to not submitted (content cleared, `submitted_at` null) and clears the brand hours, so missing shows as missing (G-10);
+     - ownership is decided from the pointers as they were before the read (`p_owned`), so a moved row leaves nothing stale on its old day whichever day is filled first;
+     - an empty draft may be taken; the person's own panel update is still never touched.
+   - After the loop, a good row that points to another day's update has that pointer cleared.
+   - The `_row_id` column gets a warning-only protected range (`ROW_ID_PROTECTION`).
+   - Probe pinned in pgTAP:
+     - delete and retype under a new id: the old row becomes `removed`, and Spend stays 8,400, not 12,600;
+     - a row moved to an earlier day: each day has 4,200;
+     - removing the last row of a day: the update goes back to not submitted, with no hours;
+     - undoing the removal: the row counts again.
+3. **M-2: no duplicate spreadsheets.**
+   - New column `make_claimed_at`, a 10-minute lease. `sheets_make_queue` is now volatile: it takes rows `for update of ws skip locked`, stamps the claim and hands the job out. `sheets_make_done` lets the claim go.
+   - New RPC `sheets_make_started(id, file_id)` keeps the new file id as soon as `files.create` returns. The queue hands it back as `file_id`, and `makeOne` carries on with that file without creating another.
+   - A retry does not add the same protected ranges twice: `sheets()` now reads `protectedRanges.description`.
+   - Tests:
+     - Shim test: three runs with a refused share make one `files.create`, and the protections are sent as `[2, 0, 0]`.
+     - pgTAP:
+       - a second queue call at once gets nothing;
+       - the file is kept;
+       - a second file is refused;
+       - a failed later step keeps the file;
+       - the retry gets the same `file_id` and finishes with `made`.
+4. **M-3: reader access follows people.** This is a full reconcile, built and tested against fixtures.
+   - New column `access_changed_at`.
+   - Trigger `sheets_people_access`, after an update of `manager_id`, `work_email`, `employment_status`, `exit_on` or `role` on `people`, marks:
+     - the person's own sheet;
+     - every sheet, when the person is or was HR;
+     - their reports' sheets, when they are a manager.
+   - `sheets_sync_queue` also marks sheets where someone's `exit_on` passed since the last read, because no row changes at that moment. It sends `access: {changed_at, writer, readers}`.
+   - sync-sheets `reconcileAccess`, built on the pure `planAccess`:
+     - lists the permissions;
+     - changes a wrong role;
+     - adds the missing people;
+     - removes any other direct user permission: a former manager, an HR person who left, an old work address;
+     - then calls the new `sheets_access_done(id, changed_at)`, which clears the mark only when nothing newer came in.
+   - Never touched: the service account, owners and organizers, permissions inherited from the shared drive, and non-user permissions.
+   - On exit, the same reconcile runs with no writer and the person as a reader. It replaces `makeReader`.
+   - `google.ts` now sends DELETE to one URL shape only, `drive/v3/files/<id>/permissions/<id>?supportsAllDrives=true` (`PERMISSION_URL`). No row, column, sheet or file is ever deleted, and `assertNoDelete` is unchanged.
+5. **QA-1: the e2e labels.**
+   - The radio is now `/^HR makes it/`.
+   - The panel fields are anchored like `f27-joiner-panel.spec.ts`: `/^Work email/`, `/^Full name/`, `/^Role/`, `/^Department/`, `/^Manager/`, and Joining date exact (coordinator's e0c0abd).
+   - I checked every other label against the current panel. Step ② for a direct role (employee) still shows the private fields; the f28 joiner is an employee.
+   - Typecheck, lint and format pass. Not run locally (speed rule).
+6. **QA-2: the bad value is shown.**
+   - `errors[]` now carries `raw`, the text as typed, at most 60 characters, and only when not empty. This is a spec comment change on `work_sheet_rows.errors`, not a new column.
+   - `SheetProgress` shows `raw` in the red cell instead of "empty". `MySheetCard` adds `(you typed "4,2k")`.
+   - The unit fixtures now use the real shape: the failing value is not in `cells`, it is in `errors[].raw`. The e2e checks the typed value on Home and in the panel.
+   - The panel's latest-rows query reads `status = 'ok'` only, so removed rows are not shown.
+7. **QA-3: role or department changed after step ⑤.**
+   - The step ⑤ trigger also fires on `role` and `department_id`. When those (or the template) change and the columns do not, it calls the new `sheets.clean_choice`:
+     - off keys the new template lacks, or has as required, are dropped;
+     - a column of HR's own whose name clashes becomes "<name> (own)", or is dropped if that name is taken too.
+   - `sheets.start` always cleans first, so stale keys never raise.
+   - pgTAP:
+     - J4 (Ads, cpr off, custom "Reels") is moved to Social media: the choice becomes `{"off": [], "custom": [{"label": "Reels (own)", …}]}`, Create works, and the sheet has 12 columns;
+     - J5 is changed to a Social media Team Lead (the approval path): Create sends it, the approver gets `created`, and the sheet has 13 columns.
+8. **QA-5: the submitted_at test can fail now.** Before the later read, the test sets the update's `submitted_at` to `now() - 3 hours`, then checks that it is unchanged.
+
+**Should fix**
+
+- **L-1:** new helpers `sheets.readers_of` and `sheets.writer_of`. They keep only addresses that pass `setup.domain_allowed` (P1-T21's check), that have access, and they lower-case them. If there is no writer, `makeOne` stops with `writer_email_not_allowed` before creating anything. pgTAP checks that with the domain changed, there is no writer and no reader. A shim test checks that nothing is sent.
+- **L-3:** sheets-make and sync-sheets take `live` (LIVE_CALLS). When it is off, neither the queue nor `sheets_credentials` is called. Shim tests count the calls (0 and 0).
+- **L-4:** pgTAP checks that the Portal Admin, and the person themselves, get 42501 from `start_work_sheet`. It also checks that an HR person whose `exit_on` passed is not a reader, and that every sheet's access is then marked.
+- **L-5:** a column HR adds always gets the database's key, `c_<order>`, whatever key is asked for. pgTAP asks for `hours` and gets `c_12`.
+
+### Open items (routed, not fixed)
+
+For P5-T02 or the go-live notes:
+- **QA-6:** a panel edit of an update the sheet filled is overwritten by the next changed read. Options: make it read-only in the form ("From your Google Sheet"), or stop `fill_day` when the update was edited after its last fill.
+- **QA-7:** fixed by M-2. A sheet that keeps failing is still retried every 15 minutes, now always on the same file. A cap on tries can come later.
+- **QA-9:** step ⑤ is saved by its own button, apart from the autosave. The "No sheet" text promises "HR can still make a sheet later", but no button calls `start_work_sheet` yet. Either add the button or change the words.
+- **Sec L-2:** the shared drive "People sheets" should have the service account as its only member, plus at most the Founder and HR as managers by decision. Otherwise every drive member reads every sheet. Pinning the folder's `driveId` is a later hardening.
+- **Sec L-1, second half:** linked sheets keep whatever sharing they had (possibly "anyone with the link"). The reconcile removes direct user permissions nobody is entitled to, but it does not touch `anyone` or `domain` permissions. Refusing to link such a sheet needs a permissions read at link time.
+
+For the human checklist:
+- **QA-8:** the Sheets read quota per user per project (60 a minute by default). One run reads each sheet twice, so past about 30 sheets a run may get `rate_limited (429)`. Check Google's current quota page and raise it or pace the reads before go-live.
+
+To check on staging:
+- **drive.file and linked sheets:** with the `drive.file` scope, Drive may refuse permission changes on a linked file the app did not create. The linked sheet would then fail at the share step every run, without creating files (M-2). The reconcile would fail the same way. Check this on staging before relying on linking. The fallback is the broader `drive` scope, or linking only sheets that the owner shares with the service account as editor.
+
+### Types (for the coordinator's regeneration)
+
+- New columns in `work_sheets`: `make_claimed_at timestamptz null` and `access_changed_at timestamptz null`. They are in Row, Insert and Update. They are not in `work_sheets_public`.
+- New RPCs, service_role only:
+  - `sheets_make_started(p_work_sheet_id uuid, p_file_id text) returns text`;
+  - `sheets_access_done(p_work_sheet_id uuid, p_changed_at timestamptz) returns boolean`.
+- Changed: `sheets_make_queue` is now volatile, with the same signature.
+
+I added these by hand to `web/src/types/database.ts`, on top of p1-foundation's merged file. Please regenerate under the lock.
+
+### Commands run and real output (round 2)
+
+```
+$ python spec/spec.py
+ok: 113 tables, 1593 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2514 schema tests
+```
+
+Edge functions under the Node shim (CI runs real deno), and tsc with the Deno declarations:
+```
+$ node t22shim/run.mjs sheets-make handler.test.ts
+12 passed, 0 failed (12 tests)
+$ node t22shim/run.mjs sync-sheets handler.test.ts
+9 passed, 0 failed (9 tests)
+$ tsc -p t22tsc/tsconfig.json
+tsc_rc=0
+```
+
+Web gates (`web/`, merged tree):
+```
+typecheck_rc=0
+$ eslint            lint_rc=0
+$ prettier --check .   All matched files use Prettier code style!
+pnpm test           Test Files  90 passed (90)   Tests  1226 passed (1226)   test_rc=0
+pnpm build          ✓ Compiled successfully in 11.9s   build_rc=0
+```
+
+**pgTAP, while building.** This run was on kdb-t22, brought up from the merged tree. The one later fix (the jsonb brackets in `sheets_ingest`) was applied by re-running that function's definition. The full run on a fresh up is below.
+```
+$ kdb.sh test t22 … sheets/01_sheets.test.sql
+kdb summary: files=1 tests=114 failed_files=0
+```
+
+**Mutants.** There were 4, each a one-line `create or replace` on kdb-t22 against `sheets/01`, then restored from the migration:
+
+| Mutant | Result |
+|---|---|
+| M1 `sheets.file_in_use` always false (H-1) | caught: not ok 81, 83, 84 (and 3 more) |
+| M2 `sheets_ingest` never marks rows removed (M-1/QA-4) | caught: not ok 67, 68, 69 (9 in all) |
+| M3 `fill_day` leaves an update when no good row is left | caught: not ok 74, 76 |
+| M4 `sheets.clean_choice` does nothing (QA-3) | caught: not ok 96, 97, 99 (8 in all) |
+
+**pgTAP, full run** on a fresh kdb of the merged tree:
+- `kdb.sh reset t22`: `kdb kdb-t22 ready: 67 migrations`.
+- Then `timeout 2700 kdb.sh all t22`. These tests all came from kdb:
+```
+ok delivery/01_cron.test.sql plan=36 ok=36 not_ok=0 errors=0
+ok rls/01_grants.test.sql plan=35 ok=35 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2514 ok=2514 not_ok=0 errors=0
+ok sheets/01_sheets.test.sql plan=114 ok=114 not_ok=0 errors=0
+ok triggers/joiner_setup.test.sql plan=187 ok=187 not_ok=0 errors=0
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=104 tests=11565 failed_files=1
+```
+The only failure is the known kdb stand-in gap (`auth/session_check` #10).
+
+After the full run I added one comment block (round 2 contents) to the migration's header. It is outside every function and changes nothing that runs.
+
+`kdb.sh down t22`: `removed kdb-t22`.
+
+### git status --short (round 2, unstaged on top of the staged merge)
+
+The p1-foundation merge is staged and not committed. Paths it changed alone are not listed. `MM` means the merge changed the path and so did I.
+
+```
+MM docs/05-data-model.generated.md
+MM docs/06-role-data-sheets-and-kpis.generated.md
+ M orchestration/reports/P1-T22-build.md
+MM spec/schema.json
+MM spec/schema.sql
+MM spec/spec.py
+ M supabase/functions/_shared/fixtures/sheets/google_permissions.json
+ M supabase/functions/_shared/fixtures/sheets/make_job.json
+ M supabase/functions/_shared/fixtures/sheets/sync_job.json
+ M supabase/functions/sheets-make/google.ts
+ M supabase/functions/sheets-make/handler.test.ts
+ M supabase/functions/sheets-make/handler.ts
+ M supabase/functions/sheets-make/index.ts
+ M supabase/functions/sheets-make/plan.ts
+ M supabase/functions/sync-sheets/handler.test.ts
+ M supabase/functions/sync-sheets/handler.ts
+ M supabase/functions/sync-sheets/index.ts
+ M supabase/migrations/20261224500000_07_sheets.sql
+MM supabase/tests/schema/00_spec_columns.test.sql
+ M supabase/tests/sheets/01_sheets.test.sql
+ M web/e2e/f28-people-sheets.spec.ts
+ M web/src/app/(app)/home/_components/MySheetCard.test.tsx
+ M web/src/app/(app)/home/_components/MySheetCard.tsx
+ M web/src/app/(app)/people/_components/SheetProgress.actions.ts
+ M web/src/app/(app)/people/_components/SheetProgress.test.tsx
+ M web/src/app/(app)/people/_components/SheetProgress.tsx
+ M web/src/app/(app)/people/_components/SheetStep.schema.ts
+ M web/src/app/(app)/people/_components/SheetStep.test.tsx
+MM web/src/types/database.ts
+```

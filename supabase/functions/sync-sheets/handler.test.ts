@@ -4,9 +4,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { cronSignature } from "../_shared/auth.ts";
 import { fakeFetch, fixture, standardRoutes, throwawayCredentials } from "../_shared/fixtures/sheets/fake_google.ts";
-import { createGoogleApi } from "../sheets-make/google.ts";
+import { createGoogleApi, PERMISSION_URL } from "../sheets-make/google.ts";
 import type { MakeDone } from "../sheets-make/handler.ts";
-import type { IngestRow, Place, SyncJob } from "../sheets-make/plan.ts";
+import { type IngestRow, type Permission, type Place, planAccess, type SyncJob } from "../sheets-make/plan.ts";
 import { FUNCTION_NAME, handle, type SyncDb } from "./handler.ts";
 
 const SECRET = "fixture-cron-secret-".padEnd(48, "x");
@@ -24,21 +24,25 @@ function fakeDb(jobs: SyncJob[], creds: { client_email: string; private_key: str
   const ingested: { id: string; rows: IngestRow[]; columns: Place[]; headerFixed: number }[] = [];
   const failed: [string, string][] = [];
   const archived: string[] = [];
+  const accessDone: [string, string][] = [];
   const done: MakeDone[] = [];
+  const calls = { syncQueue: 0, credentials: 0 };
   const db: SyncDb = {
-    credentials: () => Promise.resolve(creds),
+    credentials: () => { calls.credentials += 1; return Promise.resolve(creds); },
     makeQueue: () => Promise.resolve([]),
+    makeStarted: () => Promise.resolve("kept"),
     makeDone: (d) => { done.push(d); return Promise.resolve("made"); },
-    syncQueue: () => Promise.resolve(jobs),
+    syncQueue: () => { calls.syncQueue += 1; return Promise.resolve(jobs); },
     ingest: (id, rows, columns, headerFixed) => {
       order.push("ingest");
       ingested.push({ id, rows, columns, headerFixed });
       return Promise.resolve({ rows: rows.length, invalid: 1, changed: rows.length });
     },
     syncFailed: (id, error) => { failed.push([id, error]); return Promise.resolve(failed.length); },
+    accessDone: (id, at) => { accessDone.push([id, at]); return Promise.resolve(true); },
     archived: (id) => { archived.push(id); return Promise.resolve(true); },
   };
-  return { db, ingested, failed, archived, done };
+  return { db, ingested, failed, archived, accessDone, done, calls };
 }
 
 let n = 0;
@@ -56,15 +60,15 @@ async function run(job: SyncJob, extraRoutes: Parameters<typeof fakeFetch>[0] = 
   const f = fakeDb([job], creds, order);
   const logs: string[] = [];
   const res = await handle(await signedPost(), {
-    cronSecret: SECRET, db: f.db, log: (l) => logs.push(l), nowS: () => NOW, newId,
+    cronSecret: SECRET, live: true, db: f.db, log: (l) => logs.push(l), nowS: () => NOW, newId,
     google: (c) => createGoogleApi(c, wrapped, () => NOW),
   });
   return { res, seen, order, logs, ...f };
 }
 
-const noDelete = (seen: { method: string; body: unknown }[]) => {
+const noDelete = (seen: { method: string; url: string; body: unknown }[]) => {
   for (const s of seen) {
-    assert(s.method !== "DELETE", "no DELETE request");
+    assert(s.method !== "DELETE" || PERMISSION_URL.test(s.url), "DELETE only for a Drive permission");
     const reqs = (s.body as { requests?: Record<string, unknown>[] })?.requests ?? [];
     for (const r of reqs) for (const k of Object.keys(r)) assert(!/^delete|cutPaste/i.test(k), `no ${k}`);
   }
@@ -73,9 +77,19 @@ const noDelete = (seen: { method: string; body: unknown }[]) => {
 Deno.test("refuses a call without a fresh cron signature", async () => {
   const f = fakeDb([], null, []);
   const res = await handle(new Request("http://localhost/x", { method: "POST" }), {
-    cronSecret: SECRET, db: f.db, log: () => {}, nowS: () => NOW, newId, google: () => null,
+    cronSecret: SECRET, live: true, db: f.db, log: () => {}, nowS: () => NOW, newId, google: () => null,
   });
   assertEquals(res.status, 401);
+});
+
+Deno.test("LIVE_CALLS off: no sheet is read and the key is not fetched (L-3)", async () => {
+  const job = await fixture<SyncJob>("sync_job.json");
+  const f = fakeDb([job], null, []);
+  const res = await handle(await signedPost(), {
+    cronSecret: SECRET, live: false, db: f.db, log: () => {}, nowS: () => NOW, newId, google: () => null,
+  });
+  assertEquals((await res.json()).off, true);
+  assertEquals([f.calls.syncQueue, f.calls.credentials, f.ingested.length], [0, 0, 0]);
 });
 
 Deno.test("the read: \"4,2k\" in Spend goes to the database as text; the empty row is skipped; a row gets its id", async () => {
@@ -120,7 +134,7 @@ Deno.test("a repeated or malformed row id gets a new one (never two rows on one 
   const { creds } = await throwawayCredentials();
   const { fetchFn } = fakeFetch(await standardRoutes(grid));
   const f = fakeDb([job], creds, []);
-  await handle(await signedPost(), { cronSecret: SECRET, db: f.db, log: () => {}, nowS: () => NOW, newId, google: (c) => createGoogleApi(c, fetchFn, () => NOW) });
+  await handle(await signedPost(), { cronSecret: SECRET, live: true, db: f.db, log: () => {}, nowS: () => NOW, newId, google: (c) => createGoogleApi(c, fetchFn, () => NOW) });
   const ids = f.ingested[0].rows.map((r) => r.id);
   assertEquals(new Set(ids).size, ids.length);
   assertEquals(ids[0], "11111111-1111-4111-8111-111111111111");
@@ -135,14 +149,44 @@ Deno.test("a failed read: sheets_sync_failed with a short code, nothing ingested
   assert(!logs.join(" ").includes("fixture-detail"));
 });
 
-Deno.test("someone who left: their access becomes read only (never removed), then the sheet is archived", async () => {
-  const job = { ...(await fixture<SyncJob>("sync_job.json")), archive: true };
-  const { archived, ingested, seen } = await run(job);
+Deno.test("M-3: the manager changed: the old manager and an old address lose access, the new manager reads", async () => {
+  const access = { changed_at: "2026-12-24T05:00:00.123456+00:00", writer: "ads.joiner@kigantoglobal.test", readers: ["hr@kigantoglobal.test", "isha.lead@kigantoglobal.test"] };
+  const job = { ...(await fixture<SyncJob>("sync_job.json")), access };
+  const { seen, ingested, accessDone } = await run(job);
+  assertEquals(ingested.length, 1, "the read happens as usual");
+  const del = seen.filter((s) => s.method === "DELETE").map((s) => s.url.split("/permissions/")[1].split("?")[0]);
+  assertEquals(del.sort(), ["perm-reader-03", "perm-writer-04"], "the former manager and the old work address");
+  const added = seen.filter((s) => s.method === "POST" && /\/permissions\?/.test(s.url)).map((s) => [(s.body as any).emailAddress, (s.body as any).role]);
+  assertEquals(added, [["isha.lead@kigantoglobal.test", "reader"]]);
+  assertEquals(seen.filter((s) => s.method === "PATCH").length, 0);
+  assertEquals(accessDone, [[job.work_sheet_id, access.changed_at]], "the database is told, with the change it was given");
+  noDelete(seen);
+});
+
+Deno.test("planAccess: the service account, drive members and other kinds of permission are never touched", () => {
+  const perms: Permission[] = [
+    { id: "w", email: "Person@Kigantoglobal.test", role: "reader", type: "user", inherited: false },
+    { id: "sa", email: "svc@fixture.test", role: "writer", type: "user", inherited: false },
+    { id: "own", email: "owner@kigantoglobal.test", role: "owner", type: "user", inherited: false },
+    { id: "drv", email: "member@kigantoglobal.test", role: "reader", type: "user", inherited: true },
+    { id: "dom", email: "", role: "reader", type: "domain", inherited: false },
+    { id: "old", email: "old.lead@kigantoglobal.test", role: "commenter", type: "user", inherited: false },
+  ];
+  assertEquals(planAccess(perms, { changed_at: null, writer: "person@kigantoglobal.test", readers: ["member@kigantoglobal.test", "hr@kigantoglobal.test"] }, "SVC@fixture.test"),
+    { add: [["hr@kigantoglobal.test", "reader"]], change: [["w", "writer"]], remove: ["old"] });
+});
+
+Deno.test("someone who left: they keep reading their sheet (writer to reader), then the sheet is archived", async () => {
+  const access = { changed_at: null, writer: null, readers: ["ads.joiner@kigantoglobal.test", "dm.head@kigantoglobal.test", "hr@kigantoglobal.test"] };
+  const job = { ...(await fixture<SyncJob>("sync_job.json")), archive: true, access };
+  const { archived, ingested, seen, accessDone } = await run(job);
   assertEquals(archived, [job.work_sheet_id]);
   assertEquals(ingested.length, 0);
   const patch = seen.filter((s) => s.method === "PATCH");
   assertEquals(patch.length, 1);
   assert(patch[0].url.includes("/permissions/perm-writer-01"));
   assertEquals(patch[0].body, { role: "reader" });
+  assertEquals(seen.filter((s) => s.method === "DELETE").length, 1, "only the old address loses access");
+  assertEquals(accessDone, [], "nothing to hand back for an exit");
   noDelete(seen);
 });

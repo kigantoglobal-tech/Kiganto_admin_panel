@@ -3136,6 +3136,8 @@ create table public.work_sheets (
   make_requested_at timestamptz,
   sync_failures int default 0 not null,
   row_id_col int,
+  make_claimed_at timestamptz,
+  access_changed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3161,6 +3163,8 @@ comment on column public.work_sheets.rows_invalid is 'Rows that failed checks at
 comment on column public.work_sheets.make_requested_at is 'When making or linking the sheet was asked for (HR''s Create, the joiner''s click, HR from the progress view); sheets-make picks it up [filled by: sys]';
 comment on column public.work_sheets.sync_failures is 'Failed reads in a row; work_sheet_sync_failed fires at 3 (alert rule param runs) [filled by: sys]';
 comment on column public.work_sheets.row_id_col is 'Column number (A = 1) of the hidden row id column in the Google Sheet [filled by: sys]';
+comment on column public.work_sheets.make_claimed_at is 'When a sheets-make run took the make (a 10-minute lease, so two runs never make the same sheet twice) [filled by: sys]';
+comment on column public.work_sheets.access_changed_at is 'When who may open the sheet changed (manager, HR, work email, exit); the next sync-sheets run moves the Google permissions [filled by: sys]';
 comment on column public.work_sheets.created_at is 'Created [filled by: sys]';
 comment on column public.work_sheets.created_by is 'Creator [filled by: sys]';
 comment on column public.work_sheets.updated_at is 'Last change [filled by: sys]';
@@ -3236,8 +3240,8 @@ comment on column public.work_sheet_rows.sheet_row is 'Row number in the sheet a
 comment on column public.work_sheet_rows.row_date is 'Value of the Date column [filled by: sys]';
 comment on column public.work_sheet_rows.brand_id is 'From the Brand or project column when it names a brand [filled by: sys]';
 comment on column public.work_sheet_rows.cells is '{column key: value} as read; money converted to paise [filled by: sys]';
-comment on column public.work_sheet_rows.status is 'ok or invalid [filled by: sys]';
-comment on column public.work_sheet_rows.errors is '[{column key, message}] shown as red cells to the person and HR [filled by: sys]';
+comment on column public.work_sheet_rows.status is 'ok, invalid, or removed (not in the sheet at the last read; kept, never deleted, and no longer counted) [filled by: sys]';
+comment on column public.work_sheet_rows.errors is '[{column key, message, raw: the text as typed, 60 characters at most}] shown as red cells to the person and HR [filled by: sys]';
 comment on column public.work_sheet_rows.daily_update_id is 'The daily update this row filled, if any (Q-42) [filled by: sys]';
 comment on column public.work_sheet_rows.read_at is 'When it was read [filled by: sys]';
 comment on column public.work_sheet_rows.created_at is 'Created [filled by: sys]';

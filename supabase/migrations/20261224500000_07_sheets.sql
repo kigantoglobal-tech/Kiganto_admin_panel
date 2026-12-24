@@ -23,6 +23,14 @@
 --      unchanged); pg_cron kiganto-sync-sheets every 15 minutes (settings.sheet_sync_minutes).
 --   G. Alert rules work_sheet_not_made, work_sheet_sync_failed, work_sheet_rows_invalid (P1-T13 engine).
 --
+-- Round 2 (P1-T22-security.md, P1-T22-qa.md): one Google file per sheet record (unique index, refused in
+-- check_choice, sheets.start, sheets_make_done, sheets_make_started; H-1); the make queue claims its jobs
+-- (make_claimed_at) and a created file is kept at once (sheets_make_started; M-2); rows that leave the
+-- sheet are marked removed and their days filled again (M-1, QA-4); who may open a sheet follows people
+-- (trigger sheets_people_access, access_changed_at, sheets_access_done; M-3) on allowed domains only
+-- (L-1); a red cell keeps what was typed (QA-2); step ⑤ is made to fit a new role or department (QA-3);
+-- HR's column keys are the database's (L-5).
+--
 -- Never: no function here deletes a row of any table, and the edge functions never send a delete to
 -- Google (a row, a column or a file). A turned-off column is archived; its old values stay on the rows.
 -- Nothing here reads or writes a password or token; the service account key stays in Vault
@@ -39,11 +47,23 @@ comment on column public.work_sheets.make_requested_at is 'When making or linkin
 comment on column public.work_sheets.sync_failures is 'Failed reads in a row; work_sheet_sync_failed fires at 3 (alert rule param runs) [filled by: sys]';
 comment on column public.work_sheets.row_id_col is 'Column number (A = 1) of the hidden row id column in the Google Sheet [filled by: sys]';
 comment on column public.work_sheet_columns.sheet_col is 'Column number (A = 1) in the Google Sheet; empty until the next run writes the column [filled by: sys]';
+-- Round 2 (security M-2, M-3): the make lease and the access to move.
+alter table public.work_sheets add column if not exists make_claimed_at timestamptz;
+alter table public.work_sheets add column if not exists access_changed_at timestamptz;
+comment on column public.work_sheets.make_claimed_at is 'When a sheets-make run took the make (a 10-minute lease, so two runs never make the same sheet twice) [filled by: sys]';
+comment on column public.work_sheets.access_changed_at is 'When who may open the sheet changed (manager, HR, work email, exit); the next sync-sheets run moves the Google permissions [filled by: sys]';
+-- Round 2 (QA-4, security M-1; QA-2): rows that leave the sheet are marked, and a red cell keeps what was typed.
+comment on column public.work_sheet_rows.status is 'ok, invalid, or removed (not in the sheet at the last read; kept, never deleted, and no longer counted) [filled by: sys]';
+comment on column public.work_sheet_rows.errors is '[{column key, message, raw: the text as typed, 60 characters at most}] shown as red cells to the person and HR [filled by: sys]';
+-- Round 2 (security H-1): one Google file belongs to one person's sheet, archived sheets included, so a
+-- colleague's sheet is never shared with someone else or read into their record.
+create unique index if not exists work_sheets_google_file_id_key on public.work_sheets (google_file_id)
+  where google_file_id is not null;
 alter table public.work_sheets add constraint work_sheets_sync_failures_check check (sync_failures >= 0);
 alter table public.work_sheets add constraint work_sheets_row_id_col_check check (row_id_col is null or row_id_col between 1 and 18278);
 alter table public.work_sheet_columns add constraint work_sheet_columns_sheet_col_check check (sheet_col is null or sheet_col between 1 and 18278);
 
-grant select (make_requested_at, sync_failures, row_id_col) on public.work_sheets to authenticated;
+grant select (make_requested_at, sync_failures, row_id_col, make_claimed_at, access_changed_at) on public.work_sheets to authenticated;
 
 create or replace view public.work_sheets_public with (security_invoker = true) as
 select ws.id, ws.person_id, ws.template_id, ws.setup_by, ws.status, h.google_file_id, h.url, ws.linked_existing,
@@ -79,6 +99,82 @@ create or replace function sheets.file_id_of(p_link text) returns text
   language sql immutable set search_path = public, pg_temp as $$
   select (regexp_match(btrim(coalesce(p_link, '')),
                        '^https://docs\.google\.com/spreadsheets/d/([A-Za-z0-9_-]{20,120})(/[^[:space:]]*)?([?#][^[:space:]]*)?$'))[1];
+$$;
+
+-- Round 2 (security H-1): a Google file already on a sheet record (any person's, archived ones included),
+-- other than p_except.
+create or replace function sheets.file_in_use(p_file text, p_except uuid default null) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select p_file is not null
+     and exists (select 1 from public.work_sheets w where w.google_file_id = p_file and w.id is distinct from p_except);
+$$;
+
+-- Round 2 (QA-3): step ⑤'s choice made fit a template after the role or department changed. The column
+-- keys the template does not have, or has as required, leave the "off" list (so its required columns are
+-- back on); a column of HR's own whose name the template already uses becomes "<name> (own)" (dropped if
+-- that is taken too). Anything else is kept as it is for check_choice to judge.
+create or replace function sheets.clean_choice(p_template uuid, p_columns jsonb) returns jsonb
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_off jsonb;
+  v_custom jsonb := '[]';
+  v_labels text[];
+  v_label text;
+  c jsonb;
+begin
+  if p_columns is null or jsonb_typeof(p_columns) <> 'object' or p_template is null then
+    return p_columns;
+  end if;
+  if jsonb_typeof(p_columns -> 'off') = 'array' then
+    select coalesce(jsonb_agg(e), '[]') into v_off
+    from jsonb_array_elements(p_columns -> 'off') e
+    where jsonb_typeof(e) = 'string'
+      and exists (select 1 from public.sheet_template_columns tc
+                  where tc.template_id = p_template and tc.col_key = e #>> '{}' and not tc.required);
+  end if;
+  select coalesce(array_agg(lower(btrim(tc.label))), '{}') into v_labels
+  from public.sheet_template_columns tc
+  where tc.template_id = p_template
+    and not (tc.col_key = any (array(select jsonb_array_elements_text(coalesce(v_off, '[]')))));
+  if jsonb_typeof(p_columns -> 'custom') = 'array' then
+    for c in select e from jsonb_array_elements(p_columns -> 'custom') e loop
+      if jsonb_typeof(c) = 'object' and jsonb_typeof(c -> 'label') = 'string' then
+        v_label := btrim(c ->> 'label');
+        if lower(v_label) = any (v_labels) then
+          v_label := left(v_label, 54) || ' (own)';
+          if lower(v_label) = any (v_labels) then
+            continue;
+          end if;
+          c := c || jsonb_build_object('label', v_label);
+        end if;
+        v_labels := v_labels || lower(v_label);
+      end if;
+      v_custom := v_custom || jsonb_build_array(c);
+    end loop;
+  end if;
+  return p_columns - 'off' - 'custom'
+         || case when p_columns ? 'off' then jsonb_build_object('off', coalesce(v_off, '[]')) else '{}' end
+         || case when p_columns ? 'custom' then jsonb_build_object('custom', v_custom) else '{}' end;
+end $$;
+
+-- Who reads a person's sheet in Google: their manager and HR, with access, on an allowed company domain
+-- (round 2, security L-1: setup.domain_allowed, P1-T21's work email check). Lower case, sorted.
+create or replace function sheets.readers_of(p_person uuid) returns text[]
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select array(
+    select distinct lower(x.work_email::text) from public.people x
+    join public.people p on p.id = p_person
+    where x.work_email is not null and x.id <> p.id and auth_hooks.person_has_access(x.id)
+      and (x.id = p.manager_id or x.role = 'hr') and setup.domain_allowed(x.work_email::text)
+    order by 1);
+$$;
+
+-- The person's own address when they may write to their sheet (access, allowed domain), else null.
+create or replace function sheets.writer_of(p_person uuid) returns text
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select lower(p.work_email::text) from public.people p
+  where p.id = p_person and p.work_email is not null and p.employment_status <> 'exited'
+    and auth_hooks.person_has_access(p.id) and setup.domain_allowed(p.work_email::text);
 $$;
 
 -- The brands and projects a person works on: the Brand or project list (spec sheet_template_columns.options).
@@ -241,6 +337,10 @@ begin
   if p_link is not null and btrim(p_link) <> '' and sheets.file_id_of(p_link) is null then
     raise exception using errcode = '22023', message = 'The link must be a Google Sheets link (https://docs.google.com/spreadsheets/d/...)';
   end if;
+  -- Round 2 (security H-1): never a file another person's sheet already uses.
+  if sheets.file_in_use(sheets.file_id_of(p_link)) then
+    raise exception using errcode = '22023', message = 'This Google Sheet is already someone''s sheet in Kiganto OS: link another one';
+  end if;
   if p_columns is null then
     return;
   end if;
@@ -350,6 +450,7 @@ declare
   v_template uuid;
   v_file text := sheets.file_id_of(p_link);
   v_ws uuid;
+  v_columns jsonb;
 begin
   select * into p from public.people x where x.id = p_person;
   if p.id is null or p.employment_status = 'exited' or coalesce(p_setup_by, 'none') = 'none' then
@@ -359,7 +460,10 @@ begin
   if v_template is null then
     return null;  -- no template for this role: the panel says so and offers no sheet
   end if;
-  perform sheets.check_choice(v_template, p_link, p_columns);
+  -- Round 2 (QA-3): keys left from another role or department never stop Create (or the approval).
+  v_columns := sheets.clean_choice(v_template, p_columns);
+  -- Round 2 (security H-1): a linked file that another person's sheet uses is refused here (check_choice).
+  perform sheets.check_choice(v_template, p_link, v_columns);
   insert into public.work_sheets (person_id, template_id, setup_by, status, linked_existing, google_file_id, url)
   values (p.id, v_template, p_setup_by, 'pending', v_file is not null, v_file,
           case when v_file is not null then 'https://docs.google.com/spreadsheets/d/' || v_file || '/edit' end)
@@ -372,7 +476,7 @@ begin
                                          col_order, added_by)
   select v_ws, c.col_key, c.label, c.col_type, c.required, c.options, c.maps_to, c.source, c.col_order,
          case when c.source = 'custom' then p_actor end
-  from sheets.columns_from(v_template, p_columns) c;
+  from sheets.columns_from(v_template, v_columns) c;
   if p_setup_by = 'hr' then
     perform sheets.request_make(v_ws, p_actor);
   else
@@ -390,16 +494,31 @@ end $$;
 -- Step ⑤ on the joiner sheet, for every writer: the link and the columns are checked when they change.
 create or replace function sheets.before_joiner_setup_sheet() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_template uuid;
 begin
-  if tg_op = 'INSERT' or (new.sheet_link, new.sheet_columns, new.sheet_template_id)
-                         is distinct from (old.sheet_link, old.sheet_columns, old.sheet_template_id) then
+  if tg_op = 'INSERT' or (new.sheet_link, new.sheet_columns, new.sheet_template_id, new.role, new.department_id)
+                         is distinct from (old.sheet_link, old.sheet_columns, old.sheet_template_id, old.role,
+                                           old.department_id) then
     new.sheet_link := nullif(btrim(coalesce(new.sheet_link, '')), '');
     if new.sheet_template_id is not null
        and not exists (select 1 from public.sheet_templates t where t.id = new.sheet_template_id and t.active) then
       raise exception using errcode = '22023', message = 'Pick a sheet template that is in use';
     end if;
-    perform sheets.check_choice(coalesce(new.sheet_template_id, sheets.template_for(new.role, new.department_id)),
-                                new.sheet_link, new.sheet_columns);
+    v_template := coalesce(new.sheet_template_id, sheets.template_for(new.role, new.department_id));
+    -- Round 2 (QA-3): the role, department or template changed under a saved step ⑤: the choice is made
+    -- to fit the new template (keys it lacks dropped, its required columns back on, a clashing name of
+    -- HR's own renamed), so Create and the approval never fail on keys of the old template.
+    if tg_op = 'UPDATE' and new.sheet_columns is not distinct from old.sheet_columns
+       and (new.role, new.department_id, new.sheet_template_id)
+           is distinct from (old.role, old.department_id, old.sheet_template_id) then
+      new.sheet_columns := sheets.clean_choice(v_template, new.sheet_columns);
+    end if;
+    -- An unchanged link is not refused again (a sheet can only collide with itself after Create).
+    perform sheets.check_choice(v_template,
+                                case when tg_op = 'INSERT' or new.sheet_link is distinct from old.sheet_link
+                                     then new.sheet_link end,
+                                new.sheet_columns);
   end if;
   return new;
 end $$;
@@ -433,7 +552,7 @@ begin
     new.status := 'pending'; new.google_file_id := null; new.url := null; new.made_by := null; new.made_at := null;
     new.header_locked := true; new.last_synced_at := null; new.last_sync_error := null; new.rows_synced := 0;
     new.rows_invalid := 0; new.make_requested_at := null; new.sync_failures := 0; new.row_id_col := null;
-    new.linked_existing := false;
+    new.linked_existing := false; new.make_claimed_at := null; new.access_changed_at := null;
     return new;
   end if;
   new.person_id := old.person_id; new.status := old.status; new.google_file_id := old.google_file_id;
@@ -442,6 +561,7 @@ begin
   new.rows_synced := old.rows_synced; new.rows_invalid := old.rows_invalid;
   new.make_requested_at := old.make_requested_at; new.sync_failures := old.sync_failures;
   new.row_id_col := old.row_id_col; new.linked_existing := old.linked_existing;
+  new.make_claimed_at := old.make_claimed_at; new.access_changed_at := old.access_changed_at;
   if old.status <> 'pending' then
     new.template_id := old.template_id;
   end if;
@@ -486,9 +606,11 @@ begin
     end if;
     new.source := 'custom'; new.added_by := public.current_person_id(); new.maps_to := null;
     new.sheet_col := null; new.archived_at := null;
-    if coalesce(btrim(new.col_key), '') = '' or new.col_key !~ '^[a-z][a-z0-9_]{0,39}$'
-       or exists (select 1 from public.work_sheet_columns c where c.work_sheet_id = new.work_sheet_id and c.col_key = new.col_key) then
-      new.col_key := 'c_' || new.col_order::text;
+    -- Round 2 (security L-5): the key is always the database's, c_<order>, so a column of HR's own never
+    -- takes a key the daily update reads by name (hours, work, brand, blockers, ...).
+    new.col_key := 'c_' || new.col_order::text;
+    if exists (select 1 from public.work_sheet_columns c where c.work_sheet_id = new.work_sheet_id and c.col_key = new.col_key) then
+      new.col_key := new.col_key || '_' || v_n::text;
     end if;
   end if;
   if new.col_type = 'list' then
@@ -626,35 +748,77 @@ create or replace function sheets.folder_id() returns text
 $$;
 
 -- Sheets asked for and not made yet, with what sheets-make needs: the name, who it is shared with (the
--- person writes; their manager and HR read), the columns and the person's brands and projects.
+-- person writes; their manager and HR read; only addresses on an allowed company domain, round 2 security
+-- L-1), the columns and the person's brands and projects.
+-- Round 2 (security M-2): each sheet handed out is claimed (make_claimed_at, a 10-minute lease; the rows
+-- are taken with skip locked), so two runs at once (HR's Create and the 15-minute run) never make the
+-- same sheet twice; a file the make already created (sheets_make_started) comes back as file_id, so a
+-- retry carries on with that file instead of creating another.
 create or replace function public.sheets_make_queue(p_limit int default 20) returns jsonb
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce(jsonb_agg(j order by (j ->> 'requested_at')), '[]'::jsonb) from (
-    select jsonb_build_object(
-      'work_sheet_id', ws.id,
-      'requested_at', ws.make_requested_at,
-      'title', left(coalesce(nullif(btrim(p.display_name), ''), p.full_name), 80) || ' · Daily work',
-      'linked_file_id', case when ws.linked_existing then ws.google_file_id end,
-      'folder_id', sheets.folder_id(),
-      'writer', p.work_email::text,
-      'readers', to_jsonb(array(
-         select distinct x.work_email::text from public.people x
-         where x.work_email is not null and auth_hooks.person_has_access(x.id) and x.id <> p.id
-           and (x.id = p.manager_id or x.role = 'hr')
-         order by 1)),
-      'columns', sheets.columns_json(ws.id),
-      'choices', to_jsonb(array(select c.name from sheets.choices(p.id) c))) as j
-    from public.work_sheets ws
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_ids uuid[];
+begin
+  with c as (
+    select ws.id from public.work_sheets ws
     join public.people p on p.id = ws.person_id
     where ws.status = 'pending' and ws.make_requested_at is not null and ws.setup_by <> 'none'
       and p.employment_status <> 'exited'
-    order by ws.make_requested_at
-    limit greatest(1, least(coalesce(p_limit, 20), 100))) q;
-$$;
+      and (ws.make_claimed_at is null or ws.make_claimed_at < now() - interval '10 minutes')
+    order by ws.make_requested_at, ws.id
+    limit greatest(1, least(coalesce(p_limit, 20), 100))
+    for update of ws skip locked
+  ), u as (
+    update public.work_sheets w set make_claimed_at = now() from c where w.id = c.id returning w.id
+  )
+  select coalesce(array_agg(u.id), '{}') into v_ids from u;
+  return (
+    select coalesce(jsonb_agg(jsonb_build_object(
+             'work_sheet_id', ws.id,
+             'requested_at', ws.make_requested_at,
+             'title', left(coalesce(nullif(btrim(p.display_name), ''), p.full_name), 80) || ' · Daily work',
+             'linked_file_id', case when ws.linked_existing then ws.google_file_id end,
+             'file_id', case when not ws.linked_existing then ws.google_file_id end,
+             'folder_id', sheets.folder_id(),
+             'writer', sheets.writer_of(p.id),
+             'readers', to_jsonb(sheets.readers_of(p.id)),
+             'columns', sheets.columns_json(ws.id),
+             'choices', to_jsonb(array(select c.name from sheets.choices(p.id) c)))
+             order by ws.make_requested_at, ws.id), '[]'::jsonb)
+    from public.work_sheets ws
+    join public.people p on p.id = ws.person_id
+    where ws.id = any (v_ids));
+end $$;
 
--- sheets-make's answer. A failure keeps the request (the next run tries again) and counts towards
--- work_sheet_sync_failed. Success: created (or linked), the place of each column, the get-started step
--- ticked, and sheet_ready to the person.
+-- Round 2 (security M-2): sheets-make keeps a new file's id as soon as Drive gives it, before the rest of
+-- the make. A later step that fails leaves the id here, and the next run carries on with the same file.
+-- 'kept', or 'skipped' (not a pending sheet the system makes), or 'refused' (another file is kept already,
+-- or the file is another sheet's: security H-1).
+create or replace function public.sheets_make_started(p_work_sheet_id uuid, p_file_id text) returns text
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  ws public.work_sheets;
+begin
+  if coalesce(p_file_id, '') !~ '^[A-Za-z0-9_-]{20,120}$' then
+    raise exception using errcode = '22023', message = 'sheets_make_started: a file id is needed';
+  end if;
+  select * into ws from public.work_sheets x where x.id = p_work_sheet_id for update;
+  if ws.id is null or ws.status <> 'pending' or ws.linked_existing then
+    return 'skipped';
+  end if;
+  if ws.google_file_id is not distinct from p_file_id then
+    return 'kept';
+  end if;
+  if ws.google_file_id is not null or sheets.file_in_use(p_file_id, ws.id) then
+    return 'refused';
+  end if;
+  update public.work_sheets set google_file_id = p_file_id where id = ws.id;
+  return 'kept';
+end $$;
+
+-- sheets-make's answer. A failure keeps the request (the next run tries again, on the file it kept) and
+-- counts towards work_sheet_sync_failed. Success: created (or linked), the place of each column, the
+-- get-started step ticked, and sheet_ready to the person. The claim is let go either way.
 create or replace function public.sheets_make_done(p_work_sheet_id uuid, p_file_id text, p_url text, p_row_id_col int,
                                                    p_columns jsonb, p_error text default null)
   returns text
@@ -668,7 +832,7 @@ begin
   end if;
   if p_error is not null then
     update public.work_sheets
-       set sync_failures = sync_failures + 1, last_sync_error = left('make: ' || p_error, 200)
+       set sync_failures = sync_failures + 1, last_sync_error = left('make: ' || p_error, 200), make_claimed_at = null
      where id = ws.id;
     insert into public.sync_runs (provider, job, finished_at, status, rows_in, rows_upserted, error)
     values ('google_sheets', 'sheets-make', now(), 'failed', 0, 0, left(p_error, 200));
@@ -678,10 +842,21 @@ begin
      or coalesce(p_url, '') !~ '^https://docs\.google\.com/spreadsheets/d/' then
     raise exception using errcode = '22023', message = 'sheets_make_done: a file id, link and row id column are needed';
   end if;
+  -- Round 2 (security H-1): the file is this sheet's own (the linked or kept one) and no other sheet's.
+  if (ws.google_file_id is not null and ws.google_file_id <> p_file_id) or sheets.file_in_use(p_file_id, ws.id) then
+    update public.work_sheets
+       set sync_failures = sync_failures + 1, last_sync_error = 'make: file_in_use', make_claimed_at = null
+     where id = ws.id;
+    insert into public.sync_runs (provider, job, finished_at, status, rows_in, rows_upserted, error)
+    values ('google_sheets', 'sheets-make', now(), 'failed', 0, 0, 'file_in_use');
+    return 'refused';
+  end if;
   update public.work_sheets
      set status = case when linked_existing then 'linked' else 'created' end::public.work_sheet_status,
          google_file_id = p_file_id, url = p_url, made_at = now(), row_id_col = p_row_id_col,
-         header_locked = true, sync_failures = 0, last_sync_error = null
+         header_locked = true, sync_failures = 0, last_sync_error = null, make_claimed_at = null,
+         -- The make shared it with the list read at the claim; a change after that waits for sync-sheets.
+         access_changed_at = case when access_changed_at <= make_claimed_at then null else access_changed_at end
    where id = ws.id;
   update public.work_sheet_columns c
      set sheet_col = (e ->> 'sheet_col')::int
@@ -697,30 +872,96 @@ begin
   return 'made';
 end $$;
 
--- Sheets to read: made or linked (or failing), not of someone who left. Sheets of people who left come
--- with archive = true: the function makes the person a reader and calls sheets_archived.
+-- Sheets to read: made or linked (or failing). Round 2 (security M-3): a sheet whose access changed
+-- (access_changed_at, from sheets_people_access) comes with "access": the writer and readers it should
+-- have; sync-sheets moves the Google permissions to that set and calls sheets_access_done. Someone who
+-- left comes with archive = true and the access of a reader. Access that ended by date (an exit_on that
+-- passed since the last read, of the person, their manager or an HR person) changes no row, so it is
+-- marked here.
 create or replace function public.sheets_sync_queue(p_limit int default 200) returns jsonb
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce(jsonb_agg(j), '[]'::jsonb) from (
-    select jsonb_build_object(
-      'work_sheet_id', ws.id,
-      'file_id', ws.google_file_id,
-      'row_id_col', ws.row_id_col,
-      'archive', p.employment_status = 'exited',
-      'writer', p.work_email::text,
-      'columns', sheets.columns_json(ws.id),
-      'choices', to_jsonb(array(select c.name from sheets.choices(p.id) c))) as j
-    from public.work_sheets ws
-    join public.people p on p.id = ws.person_id
-    where ws.status in ('created', 'linked', 'sync_error') and ws.google_file_id is not null and ws.row_id_col is not null
-    order by ws.last_synced_at nulls first, ws.id
-    limit greatest(1, least(coalesce(p_limit, 200), 1000))) q;
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  update public.work_sheets ws set access_changed_at = now()
+   where ws.status in ('created', 'linked', 'sync_error') and ws.access_changed_at is null
+     and ws.last_synced_at is not null
+     and exists (select 1 from public.people p
+                 join public.people x on x.id = p.id or x.id = p.manager_id or x.role = 'hr'
+                 where p.id = ws.person_id and x.exit_on is not null
+                   and ((x.exit_on + 1)::timestamp at time zone work.time_zone()) > ws.last_synced_at
+                   and ((x.exit_on + 1)::timestamp at time zone work.time_zone()) <= now());
+  return (
+    select coalesce(jsonb_agg(j), '[]'::jsonb) from (
+      select jsonb_build_object(
+        'work_sheet_id', ws.id,
+        'file_id', ws.google_file_id,
+        'row_id_col', ws.row_id_col,
+        'archive', p.employment_status = 'exited',
+        'access', case when ws.access_changed_at is not null or p.employment_status = 'exited' then
+          jsonb_build_object(
+            'changed_at', ws.access_changed_at,
+            'writer', w.writer,
+            -- Without the right to write (left, or access ended), the person keeps reading their sheet.
+            'readers', to_jsonb(array(
+               select distinct r from unnest(sheets.readers_of(p.id)
+                 || case when w.writer is null and p.work_email is not null and setup.domain_allowed(p.work_email::text)
+                         then array[lower(p.work_email::text)] else '{}'::text[] end) r
+               order by 1))) end,
+        'columns', sheets.columns_json(ws.id),
+        'choices', to_jsonb(array(select c.name from sheets.choices(p.id) c))) as j
+      from public.work_sheets ws
+      join public.people p on p.id = ws.person_id
+      cross join lateral (select sheets.writer_of(p.id) as writer) w
+      where ws.status in ('created', 'linked', 'sync_error') and ws.google_file_id is not null and ws.row_id_col is not null
+      order by ws.last_synced_at nulls first, ws.id
+      limit greatest(1, least(coalesce(p_limit, 200), 1000))) q);
+end $$;
+
+-- Round 2 (security M-3): sync-sheets moved the sheet's permissions to the set it was given. Cleared only
+-- when no newer change came in meanwhile.
+create or replace function public.sheets_access_done(p_work_sheet_id uuid, p_changed_at timestamptz) returns boolean
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  update public.work_sheets set access_changed_at = null
+   where id = p_work_sheet_id and access_changed_at is not null and access_changed_at <= p_changed_at
+  returning true;
 $$;
+
+-- Round 2 (security M-3): who may open a sheet follows the people table (docs/04 §7: "When a manager
+-- changes, sheets-make moves the reader permission at the next run"). The person's own sheet when their
+-- manager, address or employment changes; the sheets they read when they are HR (every sheet) or a
+-- manager (their reports') and their address or employment changes.
+create or replace function sheets.after_people_access() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if (new.manager_id, new.work_email, new.employment_status, new.exit_on)
+     is distinct from (old.manager_id, old.work_email, old.employment_status, old.exit_on) then
+    update public.work_sheets set access_changed_at = now()
+     where person_id = new.id and status <> 'archived' and access_changed_at is distinct from now();
+  end if;
+  if (new.work_email, new.employment_status, new.exit_on, new.role)
+     is distinct from (old.work_email, old.employment_status, old.exit_on, old.role) then
+    if old.role = 'hr' or new.role = 'hr' then
+      update public.work_sheets set access_changed_at = now()
+       where person_id <> new.id and status <> 'archived' and access_changed_at is distinct from now();
+    else
+      update public.work_sheets ws set access_changed_at = now()
+        from public.people x
+       where x.id = ws.person_id and x.manager_id = new.id and ws.status <> 'archived'
+         and ws.access_changed_at is distinct from now();
+    end if;
+  end if;
+  return null;
+end $$;
+create trigger sheets_people_access after update of manager_id, work_email, employment_status, exit_on, role
+  on public.people for each row execute function sheets.after_people_access();
+revoke all on function sheets.after_people_access() from public, anon, authenticated, service_role;
 
 -- One day's daily update from the sheet's good rows (Q-42: a good row for a working day counts as that
 -- day's update). Not for a day after today or a day the person does not owe an update. An update the
--- person wrote in the panel (no sheet row points to it) is left as it is.
-create or replace function sheets.fill_day(p_work_sheet uuid, p_person uuid, p_day date, p_now timestamptz) returns uuid
+-- person wrote in the panel is left as it is. The sheet's own updates are the ones its rows filled
+-- (p_owned: those pointed to before this read, so a row moved to another day leaves its old day to the
+-- sheet whichever day is filled first) and an empty draft.
+create or replace function sheets.fill_day(p_work_sheet uuid, p_person uuid, p_day date, p_now timestamptz,
+                                           p_owned uuid[] default '{}') returns uuid
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   du public.daily_updates;
@@ -734,12 +975,30 @@ begin
     return null;
   end if;
   select * into du from public.daily_updates x where x.person_id = p_person and x.work_date = p_day for update;
-  if du.id is not null and not exists (select 1 from public.work_sheet_rows w where w.daily_update_id = du.id) then
+  if du.id is not null
+     and not (du.id = any (coalesce(p_owned, '{}'))
+              or exists (select 1 from public.work_sheet_rows w where w.daily_update_id = du.id)
+              or (du.submitted_at is null and du.completed is null and du.in_progress is null and du.pending is null
+                  and du.blocker is null and du.next_step is null
+                  and coalesce(du.dept_fields, '{}'::jsonb) = '{}'::jsonb)) then
     return null;
   end if;
   if not exists (select 1 from public.work_sheet_rows w
                  where w.work_sheet_id = p_work_sheet and w.row_date = p_day and w.status = 'ok') then
-    return null;
+    if du.id is null then
+      return null;
+    end if;
+    -- Round 2 (QA-4, security M-1): no good row of the sheet is left on this day (removed from the sheet,
+    -- moved to another day, or now red). The update the sheet wrote goes back to not submitted, so
+    -- missing shows as missing (G-10) and nothing stale keeps counting. Kept, never deleted.
+    update public.daily_updates
+       set completed = null, blocker = null, no_blocker = false, dept_fields = null, submitted_at = null, is_late = false
+     where id = du.id
+       and (completed, blocker, no_blocker, dept_fields, submitted_at, is_late)
+           is distinct from (null::text, null::text, false, null::jsonb, null::timestamptz, false);
+    update public.daily_update_items set hours = null
+     where daily_update_id = du.id and task_id is null and hours is not null;
+    return du.id;
   end if;
   select left(string_agg(case when nullif(w.cells ->> 'brand', '') is not null
                               then (w.cells ->> 'brand') || ': ' else '' end || (w.cells ->> 'work'),
@@ -806,11 +1065,15 @@ end $$;
 
 -- One read of a sheet (sync-sheets, docs/08 "Read"). The function has already written back the row ids,
 -- put back a changed header and added new columns; it sends:
---   p_rows     [{"row": <sheet row number>, "id": "<row id>", "cells": {"<col_key>": "<text as read>"}}]
+--   p_rows     [{"row": <sheet row number>, "id": "<row id>", "cells": {"<col_key>": "<text as read>"}}]: every
+--              row of the sheet that is not empty (a full read)
 --   p_columns  [{"id": <column id>, "sheet_col": <n>}] for the columns it wrote this run (they get
 --              sheet_col, and the person gets sheet_ready when the sheet was already made)
 --   p_header_fixed  how many header cells it put back (logged in sync_runs)
--- Every cell is checked; rows are upserted by (sheet, row id); good rows fill their day's update.
+-- Every cell is checked; rows are upserted by (sheet, row id); good rows fill their day's update. A red
+-- cell keeps what was typed (errors[].raw, 60 characters; QA-2). Round 2 (QA-4, security M-1): a row
+-- that is not in the read any more (deleted, cleared, or moved under a new id) is marked removed, never
+-- deleted, and its day is filled again without it.
 create or replace function public.sheets_ingest(p_work_sheet_id uuid, p_rows jsonb, p_columns jsonb default '[]',
                                                 p_header_fixed int default 0)
   returns jsonb
@@ -827,13 +1090,17 @@ declare
   chk record;
   v_cells jsonb;
   v_errors jsonb;
+  v_raw text;
   v_brand uuid;
   v_date date;
   v_key text;
+  v_keys text[] := '{}';
   v_n int := 0;
   v_bad int := 0;
   v_changed int := 0;
+  v_removed int := 0;
   v_days date[] := '{}';
+  v_owned uuid[];
   d date;
   v_filled int := 0;
 begin
@@ -863,6 +1130,7 @@ begin
     if v_key is null or v_key !~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' then
       raise exception using errcode = '22023', message = 'sheets_ingest: every row needs its row id';
     end if;
+    v_keys := v_keys || v_key;
     v_cells := '{}'; v_errors := '[]'; v_brand := null; v_date := null;
     for c in select col.* from public.work_sheet_columns col
              where col.work_sheet_id = ws.id and col.archived_at is null and col.sheet_col is not null
@@ -870,7 +1138,10 @@ begin
       select * into chk from sheets.check_cell(c.col_type, c.required, c.options, c.maps_to,
                                                r -> 'cells' ->> c.col_key, v_today, v_choices);
       if chk.error is not null then
-        v_errors := v_errors || jsonb_build_object('col_key', c.col_key, 'message', chk.error);
+        -- QA-2: what was typed, so the person and HR see the bad value beside the reason.
+        v_raw := left(btrim(coalesce(r -> 'cells' ->> c.col_key, '')), 60);
+        v_errors := v_errors || (jsonb_build_object('col_key', c.col_key, 'message', chk.error)
+                                 || case when v_raw <> '' then jsonb_build_object('raw', v_raw) else '{}'::jsonb end);
       elsif chk.value is not null then
         v_cells := v_cells || jsonb_build_object(c.col_key, chk.value);
         if c.maps_to = 'daily_updates.work_date' then
@@ -907,28 +1178,46 @@ begin
     from u;
   end loop;
 
-  -- The days whose rows changed get their update filled again.
+  -- Rows no longer in the sheet: removed (kept, never deleted; a row that comes back is ok again).
+  with gone as (
+    update public.work_sheet_rows w set status = 'removed'
+     where w.work_sheet_id = ws.id and w.status <> 'removed' and not (w.row_key = any (v_keys))
+    returning w.row_date)
+  select count(*)::int, v_days || coalesce(array_agg(gone.row_date) filter (where gone.row_date is not null), '{}')
+    into v_removed, v_days
+  from gone;
+
+  -- The days whose rows changed get their update filled again. The updates the sheet filled before this
+  -- read stay the sheet's, whichever day is filled first.
+  v_owned := array(select distinct w.daily_update_id from public.work_sheet_rows w
+                   where w.work_sheet_id = ws.id and w.daily_update_id is not null);
   foreach d in array array(select distinct x from unnest(v_days) x order by 1) loop
-    if sheets.fill_day(ws.id, ws.person_id, d, v_now) is not null then
+    if sheets.fill_day(ws.id, ws.person_id, d, v_now, v_owned) is not null then
       v_filled := v_filled + 1;
     end if;
   end loop;
+  -- A good row that moved to a day the sheet did not fill (the person's own update there, or a day not
+  -- owed) no longer points to its old day's update.
+  update public.work_sheet_rows w set daily_update_id = null
+    from public.daily_updates du
+   where w.work_sheet_id = ws.id and w.status = 'ok' and du.id = w.daily_update_id
+     and du.work_date is distinct from w.row_date;
 
   update public.work_sheets
      set status = case when linked_existing then 'linked' else 'created' end::public.work_sheet_status,
          last_synced_at = v_now, last_sync_error = null, sync_failures = 0,
-         rows_synced = (select count(*) from public.work_sheet_rows w where w.work_sheet_id = ws.id),
+         rows_synced = (select count(*) from public.work_sheet_rows w where w.work_sheet_id = ws.id and w.status <> 'removed'),
          rows_invalid = v_bad
    where id = ws.id;
   insert into public.sync_runs (provider, job, started_at, finished_at, status, rows_in, rows_upserted, error)
-  values ('google_sheets', 'sync-sheets', v_now, clock_timestamp(), 'ok', v_n, v_changed,
+  values ('google_sheets', 'sync-sheets', v_now, clock_timestamp(), 'ok', v_n, v_changed + v_removed,
           case when coalesce(p_header_fixed, 0) > 0 then 'header put back: ' || p_header_fixed::text || ' cells' end);
   if coalesce(cardinality(v_added), 0) > 0 then
     perform setup.tell(ws.person_id, 'sheet_ready', 'HR added a column to your Google Sheet',
                        left('New: ' || array_to_string(v_added, ', ') || '.', 280), '/', null);
   end if;
-  return jsonb_build_object('rows', v_n, 'invalid', v_bad, 'changed', v_changed, 'days_filled', v_filled,
-                            'columns_added', coalesce(cardinality(v_added), 0));
+  return jsonb_build_object('rows', v_n, 'invalid', v_bad, 'changed', v_changed, 'removed', v_removed,
+                            'days_filled', v_filled, 'columns_added', coalesce(cardinality(v_added), 0));
 end $$;
 
 -- A read that failed (moved out of the drive, unshared, header unreadable). Only a short code is kept.
@@ -948,24 +1237,27 @@ begin
   return coalesce(v_n, 0);
 end $$;
 
--- The person left (F24): the function made them a reader; the sheet is kept in the shared drive.
+-- The person left (F24): the function moved their access to read only; the sheet is kept in the shared
+-- drive.
 create or replace function public.sheets_archived(p_work_sheet_id uuid) returns boolean
   language sql volatile security definer set search_path = public, pg_temp as $$
-  update public.work_sheets ws set status = 'archived'
+  update public.work_sheets ws set status = 'archived', access_changed_at = null
   where ws.id = p_work_sheet_id and ws.status <> 'archived'
     and exists (select 1 from public.people p where p.id = ws.person_id and p.employment_status = 'exited')
   returning true;
 $$;
 
 revoke all on function public.sheets_credentials(), public.sheets_make_queue(int),
+  public.sheets_make_started(uuid, text),
   public.sheets_make_done(uuid, text, text, int, jsonb, text), public.sheets_sync_queue(int),
   public.sheets_ingest(uuid, jsonb, jsonb, int), public.sheets_sync_failed(uuid, text),
-  public.sheets_archived(uuid)
+  public.sheets_access_done(uuid, timestamptz), public.sheets_archived(uuid)
   from public, anon, authenticated;
 grant execute on function public.sheets_credentials(), public.sheets_make_queue(int),
+  public.sheets_make_started(uuid, text),
   public.sheets_make_done(uuid, text, text, int, jsonb, text), public.sheets_sync_queue(int),
   public.sheets_ingest(uuid, jsonb, jsonb, int), public.sheets_sync_failed(uuid, text),
-  public.sheets_archived(uuid)
+  public.sheets_access_done(uuid, timestamptz), public.sheets_archived(uuid)
   to service_role;
 
 revoke all on function sheets.template_for(public.app_role, uuid), sheets.file_id_of(text), sheets.choices(uuid),
@@ -973,7 +1265,8 @@ revoke all on function sheets.template_for(public.app_role, uuid), sheets.file_i
   sheets.check_cell(public.sheet_column_type, boolean, text[], text, text, date, text[]),
   sheets.check_choice(uuid, text, jsonb), sheets.columns_from(uuid, jsonb), sheets.request_make(uuid, uuid),
   sheets.start(uuid, public.sheet_setup_by, uuid, text, jsonb, uuid), sheets.columns_json(uuid), sheets.folder_id(),
-  sheets.fill_day(uuid, uuid, date, timestamptz)
+  sheets.fill_day(uuid, uuid, date, timestamptz, uuid[]), sheets.file_in_use(text, uuid),
+  sheets.clean_choice(uuid, jsonb), sheets.readers_of(uuid), sheets.writer_of(uuid)
   from public, anon, authenticated, service_role;
 
 -- =====================================================================================================

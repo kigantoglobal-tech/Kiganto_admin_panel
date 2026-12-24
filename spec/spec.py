@@ -1324,6 +1324,8 @@ rows_invalid: int req def:0 @sys -- Rows that failed checks at the last read
 make_requested_at: timestamptz @sys -- When making or linking the sheet was asked for (HR's Create, the joiner's click, HR from the progress view); sheets-make picks it up
 sync_failures: int req def:0 @sys -- Failed reads in a row; work_sheet_sync_failed fires at 3 (alert rule param runs)
 row_id_col: int @sys -- Column number (A = 1) of the hidden row id column in the Google Sheet
+make_claimed_at: timestamptz @sys -- When a sheets-make run took the make (a 10-minute lease, so two runs never make the same sheet twice)
+access_changed_at: timestamptz @sys -- When who may open the sheet changed (manager, HR, work email, exit); the next sync-sheets run moves the Google permissions
 """, when="On Create in the joiner panel, at first sign-in, or when HR adds a sheet later", rls="The person, their manager, HR, Founder, Business Head. Portal Admin reads the status fields.")
 
 T("work_sheet_columns", "People", "The columns of one person's sheet: the template columns they keep plus any HR adds. A new column here is added to the Google Sheet at the next read; turning one off archives it and never deletes data.", """
@@ -1349,8 +1351,8 @@ sheet_row: int @sys -- Row number in the sheet at the last read
 row_date: date @sys -- Value of the Date column
 brand_id: uuid fk:brands @sys -- From the Brand or project column when it names a brand
 cells: jsonb req @sys -- {column key: value} as read; money converted to paise
-status: text req def:'ok' @sys -- ok or invalid
-errors: jsonb @sys -- [{column key, message}] shown as red cells to the person and HR
+status: text req def:'ok' @sys -- ok, invalid, or removed (not in the sheet at the last read; kept, never deleted, and no longer counted)
+errors: jsonb @sys -- [{column key, message, raw: the text as typed, 60 characters at most}] shown as red cells to the person and HR
 daily_update_id: uuid fk:daily_updates @sys -- The daily update this row filled, if any (Q-42)
 read_at: timestamptz req @sys -- When it was read
 """, when="Every read", rls="As work_sheets. Only the sync job writes.")

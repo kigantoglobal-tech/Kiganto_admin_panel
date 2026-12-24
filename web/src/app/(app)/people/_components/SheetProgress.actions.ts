@@ -136,7 +136,8 @@ export async function loadSheetView(personId: unknown): Promise<SheetLoad> {
       .from("work_sheet_rows")
       .select("id, sheet_row, row_date, status, cells, errors, read_at")
       .eq("work_sheet_id", s.id)
-      .neq("status", "invalid")
+      // Good rows only: a row removed from the sheet is kept but no longer shown or counted.
+      .eq("status", "ok")
       .order("row_date", { ascending: false, nullsFirst: false })
       .limit(ROWS_SHOWN),
   ]);

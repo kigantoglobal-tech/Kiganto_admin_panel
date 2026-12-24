@@ -63,12 +63,14 @@ const MADE: SheetView = {
       sheet_row: 3,
       row_date: "2026-12-23",
       status: "invalid",
-      cells: { date: "2026-12-23", work: "Paused two ad sets", spend: "4,2k" },
+      // The real shape (sheets_ingest): a failing value is not in cells; what was typed is errors[].raw.
+      cells: { date: "2026-12-23", work: "Paused two ad sets" },
       errors: [
         {
           col_key: "spend",
           message:
             "Not an amount in rupees: write digits, for example 4200 or 4,200",
+          raw: "4,2k",
         },
       ],
       read_at: "2026-12-24T04:03:00Z",
@@ -120,6 +122,7 @@ describe("SheetProgress", () => {
     const cells = red.querySelectorAll("[data-cell-error]");
     expect(cells).toHaveLength(1);
     expect(cells[0]).toHaveTextContent("4,2k");
+    expect(cells[0]).not.toHaveTextContent("empty");
     expect(cells[0]).toHaveTextContent("Not an amount in rupees");
     const good = within(rows).getAllByRole("row")[2];
     expect(good.querySelectorAll("[data-cell-error]")).toHaveLength(0);

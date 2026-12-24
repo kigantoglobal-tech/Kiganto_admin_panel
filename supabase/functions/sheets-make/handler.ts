@@ -11,8 +11,13 @@
 // and the row id column are added at the right end; nothing of its own is moved or removed.
 //
 // The answer goes to public.sheets_make_done: the file id, link and the place of each column, or a
-// short error code (never a body, a token or a cell). Without credentials, or without LIVE_CALLS=1,
-// nothing is called and the requests stay queued.
+// short error code (never a body, a token or a cell). Without LIVE_CALLS=1 nothing is read (not even the
+// service account key, round 2 security L-3) and the requests stay queued; without credentials nothing
+// is called.
+//
+// Round 2 (security M-2): the queue claims each sheet (a 10-minute lease), so two runs never make the
+// same sheet; a new file's id is kept (sheets_make_started) the moment Drive gives it, so a step that
+// fails later is retried on that file, never by creating another.
 
 import { refuseUnlessCron, json } from "../_shared/auth.ts";
 import { type Credentials, GoogleError, type GoogleApi } from "./google.ts";
@@ -33,11 +38,15 @@ export interface MakeDone {
 export interface MakeDb {
   credentials(): Promise<Credentials | null>;
   makeQueue(limit: number): Promise<MakeJob[]>;
+  /** Keeps a new file's id on the pending sheet: "kept", "skipped" or "refused". */
+  makeStarted(workSheetId: string, fileId: string): Promise<string>;
   makeDone(done: MakeDone): Promise<string>;
 }
 
 export interface MakeDeps {
   cronSecret: string | undefined;
+  /** LIVE_CALLS=1: only then is the queue read, the key fetched and Google called. */
+  live: boolean;
   db: MakeDb;
   /** The Google client for these credentials, or null when live calls are off. */
   google: (creds: Credentials) => GoogleApi | null;
@@ -62,16 +71,26 @@ export function errorCode(e: unknown): string {
 export const sheetUrl = (fileId: string) => `https://docs.google.com/spreadsheets/d/${fileId}/edit`;
 
 /** Makes (or links) one sheet in Google. Returns what sheets_make_done records. */
-export async function makeOne(api: GoogleApi, job: MakeJob): Promise<Omit<MakeDone, "error">> {
+export async function makeOne(
+  api: GoogleApi,
+  job: MakeJob,
+  keep: (fileId: string) => Promise<string> = () => Promise.resolve("kept"),
+): Promise<Omit<MakeDone, "error">> {
   let fileId: string;
   let layout: Layout;
   let rename = false;
+  // Security L-1: only an allowed company address is shared with; without one nothing is made.
+  if (!job.writer) throw new GoogleError("writer_email_not_allowed", 0);
   if (job.linked_file_id) {
     fileId = job.linked_file_id;
+  } else if (job.file_id) {
+    fileId = job.file_id; // made by an earlier run that failed later: carry on with it (M-2)
+    rename = true;
   } else {
     if (!job.folder_id) throw new GoogleError("folder_not_set", 0); // TODO(Q-42): the shared drive folder
     fileId = await api.createSpreadsheet(job.title, job.folder_id);
     rename = true;
+    if ((await keep(fileId)) !== "kept") throw new GoogleError("file_not_kept", 0);
   }
   const first = (await api.sheets(fileId))[0];
   if (!first) throw new GoogleError("no_sheet", 0);
@@ -84,15 +103,21 @@ export async function makeOne(api: GoogleApi, job: MakeJob): Promise<Omit<MakeDo
   }
   await api.batchUpdate(fileId, makeRequests(first, layout, job.columns, job.choices, api.serviceEmail, rename));
   await api.valuesWrite(fileId, layout.header.map(([col, text]) => ({ range: a1(title, `${colLetter(col)}1`), values: [[text]] })));
-  await api.share(fileId, job.writer, "writer");
+  const writer = job.writer;
+  await api.share(fileId, writer, "writer");
   for (const reader of job.readers) {
-    if (reader.toLowerCase() !== job.writer.toLowerCase()) await api.share(fileId, reader, "reader");
+    if (reader.toLowerCase() !== writer.toLowerCase()) await api.share(fileId, reader, "reader");
   }
   return { work_sheet_id: job.work_sheet_id, file_id: fileId, url: sheetUrl(fileId), row_id_col: layout.rowIdCol, columns: layout.places };
 }
 
 /** The make queue, one sheet at a time. Used by this function and by sync-sheets. */
 export async function runMake(deps: Omit<MakeDeps, "cronSecret">): Promise<MakeSummary> {
+  if (!deps.live) {
+    // L-3: with live calls off, the queue is not claimed and the key never leaves Vault.
+    deps.log(`[${FUNCTION_NAME}] Google calls are off (LIVE_CALLS); nothing read or sent`);
+    return { queued: 0, made: 0, failed: 0, off: true };
+  }
   const jobs = await deps.db.makeQueue(QUEUE_LIMIT);
   const summary: MakeSummary = { queued: jobs.length, made: 0, failed: 0, off: false };
   if (jobs.length === 0) return summary;
@@ -100,12 +125,12 @@ export async function runMake(deps: Omit<MakeDeps, "cronSecret">): Promise<MakeS
   const api = creds ? deps.google(creds) : null;
   if (!api) {
     summary.off = true;
-    deps.log(`[${FUNCTION_NAME}] ${jobs.length} queued; Google calls are off (no service account or LIVE_CALLS); nothing sent`);
+    deps.log(`[${FUNCTION_NAME}] ${jobs.length} queued; no service account in Vault; nothing sent`);
     return summary;
   }
   for (const job of jobs) {
     try {
-      const done = await makeOne(api, job);
+      const done = await makeOne(api, job, (fileId) => deps.db.makeStarted(job.work_sheet_id, fileId));
       await deps.db.makeDone({ ...done, error: null });
       summary.made += 1;
     } catch (e) {

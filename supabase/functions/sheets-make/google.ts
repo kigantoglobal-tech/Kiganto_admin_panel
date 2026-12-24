@@ -7,16 +7,19 @@
 //   token   POST https://oauth2.googleapis.com/token, grant_type jwt-bearer, an RS256 assertion signed
 //           with the key (WebCrypto). Scopes: spreadsheets and drive.file only. Kept in memory until a
 //           minute before it expires.
-//   Drive   files.create (a new spreadsheet in the folder), permissions.create / list / update.
+//   Drive   files.create (a new spreadsheet in the folder), permissions.create / list / update / delete
+//           (delete only for a user permission: who may open the sheet, round 2 security M-3).
 //   Sheets  spreadsheets.get (sheet ids and titles), spreadsheets.batchUpdate (header, protection,
 //           validation, hidden row id column, new columns), values.get, values.batchUpdate.
 //
-// Never: this client refuses to send a DELETE, and refuses any batchUpdate request whose kind deletes
-// (deleteDimension, deleteRange, deleteSheet, deleteProtectedRange, ...). Nothing is ever deleted in a
-// sheet (docs/08 "Never"). Errors carry a short code (HTTP status and Google's reason), never a body,
+// Never: this client refuses any batchUpdate request whose kind deletes (deleteDimension, deleteRange,
+// deleteSheet, deleteProtectedRange, ...) and sends DELETE to one URL shape only, a Drive permission
+// (files/<id>/permissions/<id>): taking away someone's access, never a row, column, sheet or file.
+// Nothing is ever deleted in a sheet (docs/08 "Never"). Errors carry a short code (HTTP status and Google's reason), never a body,
 // a token or a cell value.
 
 import { encode as b64url } from "../_shared/base64url.ts";
+import type { Permission } from "./plan.ts";
 
 export type FetchLike = (input: string, init: RequestInit) => Promise<Response>;
 
@@ -47,6 +50,8 @@ export interface SheetProps {
   sheetId: number;
   title: string;
   columnCount: number;
+  /** Descriptions of its protected ranges (so a retry does not add them twice). */
+  protections: string[];
 }
 
 export interface GoogleApi {
@@ -57,9 +62,14 @@ export interface GoogleApi {
   valuesGet(fileId: string, range: string): Promise<unknown[][]>;
   valuesWrite(fileId: string, data: { range: string; values: unknown[][] }[]): Promise<void>;
   share(fileId: string, email: string, role: "writer" | "reader"): Promise<void>;
-  /** Makes every writer that is `email` a reader (on exit, F24). Never removes a permission. */
-  makeReader(fileId: string, email: string): Promise<void>;
+  permissions(fileId: string): Promise<Permission[]>;
+  updatePermission(fileId: string, permissionId: string, role: "writer" | "reader"): Promise<void>;
+  /** Takes a user's access away (the only DELETE this client sends). */
+  removePermission(fileId: string, permissionId: string): Promise<void>;
 }
+
+/** The one URL a DELETE may go to: a Drive permission of a file. */
+export const PERMISSION_URL = /^https:\/\/www\.googleapis\.com\/drive\/v3\/files\/[A-Za-z0-9_-]+\/permissions\/[A-Za-z0-9_-]+\?supportsAllDrives=true$/;
 
 const FORBIDDEN_KIND = /^delete/i;
 
@@ -143,8 +153,8 @@ export function createGoogleApi(creds: Credentials, fetchFn: FetchLike, nowS: ()
     return cached.token;
   }
 
-  async function call(method: "GET" | "POST" | "PATCH" | "PUT", url: string, body?: unknown): Promise<unknown> {
-    if ((method as string) === "DELETE") throw new GoogleError("refused_delete", 0);
+  async function call(method: "GET" | "POST" | "PATCH" | "PUT" | "DELETE", url: string, body?: unknown): Promise<unknown> {
+    if (method === "DELETE" && !PERMISSION_URL.test(url)) throw new GoogleError("refused_delete", 0);
     const res = await fetchFn(url, {
       method,
       headers: { Authorization: `Bearer ${await token()}`, "Content-Type": "application/json" },
@@ -170,12 +180,18 @@ export function createGoogleApi(creds: Credentials, fetchFn: FetchLike, nowS: ()
     async sheets(fileId) {
       const out = await call(
         "GET",
-        `${SHEETS_URL}/${encodeURIComponent(fileId)}?fields=sheets.properties(sheetId,title,gridProperties.columnCount)`,
-      ) as { sheets?: { properties?: { sheetId?: number; title?: string; gridProperties?: { columnCount?: number } } }[] };
+        `${SHEETS_URL}/${encodeURIComponent(fileId)}?fields=sheets(properties(sheetId,title,gridProperties.columnCount),protectedRanges.description)`,
+      ) as {
+        sheets?: {
+          properties?: { sheetId?: number; title?: string; gridProperties?: { columnCount?: number } };
+          protectedRanges?: { description?: string }[];
+        }[];
+      };
       return (out.sheets ?? []).map((s) => ({
         sheetId: s.properties?.sheetId ?? 0,
         title: s.properties?.title ?? "Sheet1",
         columnCount: s.properties?.gridProperties?.columnCount ?? 26,
+        protections: (s.protectedRanges ?? []).map((p) => p.description ?? "").filter((d) => d !== ""),
       }));
     },
     async batchUpdate(fileId, requests) {
@@ -206,20 +222,34 @@ export function createGoogleApi(creds: Credentials, fetchFn: FetchLike, nowS: ()
         { type: "user", role, emailAddress: email },
       );
     },
-    async makeReader(fileId, email) {
+    async permissions(fileId) {
       const out = await call(
         "GET",
-        `${DRIVE_URL}/${encodeURIComponent(fileId)}/permissions?supportsAllDrives=true&fields=permissions(id,emailAddress,role)`,
-      ) as { permissions?: { id?: string; emailAddress?: string; role?: string }[] };
-      for (const p of out.permissions ?? []) {
-        if (p.id && p.emailAddress?.toLowerCase() === email.toLowerCase() && p.role === "writer") {
-          await call(
-            "PATCH",
-            `${DRIVE_URL}/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(p.id)}?supportsAllDrives=true`,
-            { role: "reader" },
-          );
-        }
-      }
+        `${DRIVE_URL}/${encodeURIComponent(fileId)}/permissions?supportsAllDrives=true&pageSize=100` +
+          "&fields=permissions(id,emailAddress,role,type,permissionDetails(inherited))",
+      ) as {
+        permissions?: { id?: string; emailAddress?: string; role?: string; type?: string; permissionDetails?: { inherited?: boolean }[] }[];
+      };
+      return (out.permissions ?? []).filter((p) => typeof p.id === "string").map((p) => ({
+        id: p.id as string,
+        email: p.emailAddress ?? "",
+        role: p.role ?? "",
+        type: p.type ?? "",
+        inherited: (p.permissionDetails ?? []).length > 0 && (p.permissionDetails ?? []).every((d) => d.inherited === true),
+      }));
+    },
+    async updatePermission(fileId, permissionId, role) {
+      await call(
+        "PATCH",
+        `${DRIVE_URL}/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(permissionId)}?supportsAllDrives=true`,
+        { role },
+      );
+    },
+    async removePermission(fileId, permissionId) {
+      await call(
+        "DELETE",
+        `${DRIVE_URL}/${encodeURIComponent(fileId)}/permissions/${encodeURIComponent(permissionId)}?supportsAllDrives=true`,
+      );
     },
   };
 }

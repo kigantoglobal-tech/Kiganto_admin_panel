@@ -35,6 +35,7 @@ Deno.serve((req) => {
   const store: MakeDb = {
     credentials: async () => (await rpc("sheets_credentials")) as { client_email: string; private_key: string } | null,
     makeQueue: async (limit) => ((await rpc("sheets_make_queue", { p_limit: limit })) ?? []) as MakeJob[],
+    makeStarted: async (id, fileId) => String(await rpc("sheets_make_started", { p_work_sheet_id: id, p_file_id: fileId })),
     makeDone: async (d) =>
       String(await rpc("sheets_make_done", {
         p_work_sheet_id: d.work_sheet_id, p_file_id: d.file_id, p_url: d.url, p_row_id_col: d.row_id_col,
@@ -43,6 +44,7 @@ Deno.serve((req) => {
   };
   return handle(req, {
     cronSecret: Deno.env.get("CRON_SECRET"),
+    live,
     db: store,
     google: (creds) => (live ? createGoogleApi(creds, fetch) : null),
     log: (line) => console.log(line),

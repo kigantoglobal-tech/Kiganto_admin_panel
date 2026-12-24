@@ -1998,6 +1998,8 @@ One Google Sheet per person for their daily work, in the company shared drive. M
 | `make_requested_at` | timestamptz |  | System (computed or set automatically) | When making or linking the sheet was asked for (HR's Create, the joiner's click, HR from the progress view); sheets-make picks it up |
 | `sync_failures` | int | required, default `0` | System (computed or set automatically) | Failed reads in a row; work_sheet_sync_failed fires at 3 (alert rule param runs) |
 | `row_id_col` | int |  | System (computed or set automatically) | Column number (A = 1) of the hidden row id column in the Google Sheet |
+| `make_claimed_at` | timestamptz |  | System (computed or set automatically) | When a sheets-make run took the make (a 10-minute lease, so two runs never make the same sheet twice) |
+| `access_changed_at` | timestamptz |  | System (computed or set automatically) | When who may open the sheet changed (manager, HR, work email, exit); the next sync-sheets run moves the Google permissions |
 
 ### work_sheet_columns
 
@@ -2039,8 +2041,8 @@ Each row read from a person's sheet. A hidden row id column keeps later edits in
 | `row_date` | date |  | System (computed or set automatically) | Value of the Date column |
 | `brand_id` | uuid | → `brands` | System (computed or set automatically) | From the Brand or project column when it names a brand |
 | `cells` | jsonb | required | System (computed or set automatically) | {column key: value} as read; money converted to paise |
-| `status` | text | required, default `'ok'` | System (computed or set automatically) | ok or invalid |
-| `errors` | jsonb |  | System (computed or set automatically) | [{column key, message}] shown as red cells to the person and HR |
+| `status` | text | required, default `'ok'` | System (computed or set automatically) | ok, invalid, or removed (not in the sheet at the last read; kept, never deleted, and no longer counted) |
+| `errors` | jsonb |  | System (computed or set automatically) | [{column key, message, raw: the text as typed, 60 characters at most}] shown as red cells to the person and HR |
 | `daily_update_id` | uuid | → `daily_updates` | System (computed or set automatically) | The daily update this row filled, if any (Q-42) |
 | `read_at` | timestamptz | required | System (computed or set automatically) | When it was read |
 

@@ -137,8 +137,15 @@ describe("the column model", () => {
     expect(sheetStatusText("pending", "hr", true)).toBe(
       "Being made: ready within 15 minutes",
     );
-    expect(parseErrors([{ col_key: "spend", message: "x" }, 3])).toEqual([
+    expect(
+      parseErrors([
+        { col_key: "spend", message: "x" },
+        3,
+        { col_key: "hours", message: "y", raw: "lots", extra: "dropped" },
+      ]),
+    ).toEqual([
       { col_key: "spend", message: "x" },
+      { col_key: "hours", message: "y", raw: "lots" },
     ]);
   });
 });

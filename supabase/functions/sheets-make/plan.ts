@@ -29,11 +29,22 @@ export interface MakeJob {
   work_sheet_id: string;
   title: string;
   linked_file_id: string | null;
+  /** A file an earlier run of this make created and kept (sheets_make_started): carry on with it. */
+  file_id: string | null;
   folder_id: string | null;
-  writer: string;
+  /** The person's address, or null when they may not write (no access, or not an allowed domain). */
+  writer: string | null;
   readers: string[];
   columns: Column[];
   choices: string[];
+}
+
+/** Who should have the sheet in Google (round 2, security M-3): the database's expected set. */
+export interface Access {
+  /** When the change was recorded (handed back to sheets_access_done); null for an exit with no change. */
+  changed_at: string | null;
+  writer: string | null;
+  readers: string[];
 }
 
 /** One entry of public.sheets_sync_queue(). */
@@ -42,12 +53,59 @@ export interface SyncJob {
   file_id: string;
   row_id_col: number;
   archive: boolean;
-  writer: string;
+  /** Present when the permissions must move (manager, HR, address or exit changed). */
+  access: Access | null;
   columns: Column[];
   choices: string[];
 }
 
+/** A Drive permission as permissions.list gives it. */
+export interface Permission {
+  id: string;
+  email: string;
+  role: string;
+  type: string;
+  /** Inherited from the shared drive (its members): never changed here. */
+  inherited: boolean;
+}
+
+export interface AccessPlan {
+  add: [string, "writer" | "reader"][];
+  change: [string, "writer" | "reader"][];
+  remove: string[];
+}
+
+const MANAGED_ROLES = new Set(["writer", "commenter", "reader"]);
+
+/**
+ * The permission changes that bring a sheet to the expected set: the person writes, their manager and
+ * HR read, and nobody else keeps a direct user permission (a former manager, an HR person who left, an
+ * old work address). Untouched: the service account, owners and organizers, and permissions inherited
+ * from the shared drive. Removing a permission is not a data delete: no row, column or file is touched.
+ */
+export function planAccess(existing: Permission[], access: Access, serviceEmail: string): AccessPlan {
+  const lc = (e: string) => e.trim().toLowerCase();
+  const expected = new Map<string, "writer" | "reader">();
+  for (const r of access.readers) expected.set(lc(r), "reader");
+  if (access.writer) expected.set(lc(access.writer), "writer");
+  const plan: AccessPlan = { add: [], change: [], remove: [] };
+  const has = new Set<string>();
+  for (const p of existing) {
+    if (p.type !== "user" || !p.email) continue;
+    const email = lc(p.email);
+    has.add(email);
+    if (p.inherited || email === lc(serviceEmail) || !MANAGED_ROLES.has(p.role)) continue;
+    const want = expected.get(email);
+    if (!want) plan.remove.push(p.id);
+    else if (p.role !== want) plan.change.push([p.id, want]);
+  }
+  for (const [email, role] of expected) if (!has.has(email)) plan.add.push([email, role]);
+  return plan;
+}
+
 export const ROW_ID_HEADER = "_row_id";
+export const HEADER_PROTECTION = "Header row: changed only by Kiganto OS";
+export const ROW_ID_PROTECTION = "Row ids: changed only by Kiganto OS";
 export const SHEET_TITLE = "Daily work";
 /** Rows that carry validation (data rows 2 to 2000). */
 export const VALIDATED_ROWS = 2000;
@@ -192,7 +250,7 @@ export function growRequest(sheetId: number, columnCount: number, maxCol: number
 
 /** Everything a make sends in one batchUpdate: title, frozen and protected header, hidden row id, validation. */
 export function makeRequests(
-  sheet: { sheetId: number; columnCount: number },
+  sheet: { sheetId: number; columnCount: number; protections?: string[] },
   layout: Layout,
   columns: Column[],
   choices: string[],
@@ -208,16 +266,32 @@ export function makeRequests(
   requests.push({
     updateSheetProperties: { properties: { sheetId: sheet.sheetId, gridProperties: { frozenRowCount: 1 } }, fields: "gridProperties.frozenRowCount" },
   });
-  requests.push({
-    addProtectedRange: {
-      protectedRange: {
-        range: { sheetId: sheet.sheetId, startRowIndex: 0, endRowIndex: 1 },
-        description: "Header row: changed only by Kiganto OS",
-        warningOnly: false,
-        editors: { users: [serviceEmail] },
+  // A retry on a file it already set up (round 2, M-2) does not add the same protection twice.
+  const have = new Set(sheet.protections ?? []);
+  if (!have.has(HEADER_PROTECTION)) {
+    requests.push({
+      addProtectedRange: {
+        protectedRange: {
+          range: { sheetId: sheet.sheetId, startRowIndex: 0, endRowIndex: 1 },
+          description: HEADER_PROTECTION,
+          warningOnly: false,
+          editors: { users: [serviceEmail] },
+        },
       },
-    },
-  });
+    });
+  }
+  // The hidden row id column (round 2, security M-1): a warning before anyone edits it by hand.
+  if (!have.has(ROW_ID_PROTECTION)) {
+    requests.push({
+      addProtectedRange: {
+        protectedRange: {
+          range: { sheetId: sheet.sheetId, startRowIndex: 1, startColumnIndex: layout.rowIdCol - 1, endColumnIndex: layout.rowIdCol },
+          description: ROW_ID_PROTECTION,
+          warningOnly: true,
+        },
+      },
+    });
+  }
   requests.push({
     updateDimensionProperties: {
       range: { sheetId: sheet.sheetId, dimension: "COLUMNS", startIndex: layout.rowIdCol - 1, endIndex: layout.rowIdCol },

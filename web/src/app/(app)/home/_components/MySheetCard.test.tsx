@@ -40,6 +40,7 @@ const DATA: MySheetData = {
           col_key: "spend",
           message:
             "Not an amount in rupees: write digits, for example 4200 or 4,200",
+          raw: "4,2k",
         },
       ],
     },
@@ -63,7 +64,9 @@ describe("MySheetCard", () => {
     ).toHaveAttribute("href", DATA.sheet.url);
     expect(screen.getByText(/1 row has a red cell/)).toBeInTheDocument();
     expect(
-      screen.getByText(/Row 3 .*Spend: Not an amount in rupees/),
+      screen.getByText(
+        /Row 3 .*Spend: Not an amount in rupees.*you typed "4,2k"/,
+      ),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Create my Google Sheet" }),

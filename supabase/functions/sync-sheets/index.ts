@@ -33,6 +33,7 @@ Deno.serve((req) => {
   const store: SyncDb = {
     credentials: async () => (await rpc("sheets_credentials")) as { client_email: string; private_key: string } | null,
     makeQueue: async (limit) => ((await rpc("sheets_make_queue", { p_limit: limit })) ?? []) as MakeJob[],
+    makeStarted: async (id, fileId) => String(await rpc("sheets_make_started", { p_work_sheet_id: id, p_file_id: fileId })),
     makeDone: async (d) =>
       String(await rpc("sheets_make_done", {
         p_work_sheet_id: d.work_sheet_id, p_file_id: d.file_id, p_url: d.url, p_row_id_col: d.row_id_col,
@@ -44,10 +45,13 @@ Deno.serve((req) => {
         p_work_sheet_id: id, p_rows: rows, p_columns: columns, p_header_fixed: headerFixed,
       })) as Record<string, number>,
     syncFailed: async (id, error) => Number(await rpc("sheets_sync_failed", { p_work_sheet_id: id, p_error: error })),
+    accessDone: async (id, changedAt) =>
+      Boolean(await rpc("sheets_access_done", { p_work_sheet_id: id, p_changed_at: changedAt })),
     archived: async (id) => Boolean(await rpc("sheets_archived", { p_work_sheet_id: id })),
   };
   return handle(req, {
     cronSecret: Deno.env.get("CRON_SECRET"),
+    live,
     db: store,
     google: (creds) => (live ? createGoogleApi(creds, fetch) : null),
     newId: () => crypto.randomUUID(),

@@ -22370,6 +22370,34 @@
      "pii": false
     },
     {
+     "name": "make_claimed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When a sheets-make run took the make (a 10-minute lease, so two runs never make the same sheet twice)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "access_changed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When who may open the sheet changed (manager, HR, work email, exit); the next sync-sheets run moves the Google permissions",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -22860,7 +22888,7 @@
      "by": [
       "sys"
      ],
-     "desc": "ok or invalid",
+     "desc": "ok, invalid, or removed (not in the sheet at the last read; kept, never deleted, and no longer counted)",
      "imp": false,
      "pii": false
     },
@@ -22874,7 +22902,7 @@
      "by": [
       "sys"
      ],
-     "desc": "[{column key, message}] shown as red cells to the person and HR",
+     "desc": "[{column key, message, raw: the text as typed, 60 characters at most}] shown as red cells to the person and HR",
      "imp": false,
      "pii": false
     },

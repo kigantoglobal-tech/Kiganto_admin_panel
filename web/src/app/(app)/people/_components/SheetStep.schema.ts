@@ -206,6 +206,8 @@ export function sheetStatusText(
 export interface CellError {
   col_key: string;
   message: string;
+  /** What was typed in the cell (60 characters at most); absent when it was empty. */
+  raw?: string;
 }
 
 /** work_sheet_rows.errors, read safely. */
@@ -219,5 +221,12 @@ export function parseErrors(raw: unknown): CellError[] {
         typeof (e as CellError).col_key === "string" &&
         typeof (e as CellError).message === "string",
     )
-    .slice(0, 60);
+    .slice(0, 60)
+    .map((e) => ({
+      col_key: e.col_key,
+      message: e.message,
+      ...(typeof e.raw === "string" && e.raw !== ""
+        ? { raw: e.raw.slice(0, 60) }
+        : {}),
+    }));
 }

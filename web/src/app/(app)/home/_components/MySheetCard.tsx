@@ -36,7 +36,7 @@ export interface MySheetData {
     id: string;
     sheet_row: number | null;
     row_date: string | null;
-    errors: { col_key: string; message: string }[];
+    errors: { col_key: string; message: string; raw?: string }[];
   }[];
 }
 
@@ -152,6 +152,7 @@ export function MySheetView({ data }: { data: MySheetData }) {
                     Row {r.sheet_row ?? "?"}
                     {r.row_date ? ` (${formatDate(r.row_date)})` : ""},{" "}
                     {labels[e.col_key] ?? e.col_key}: {e.message}
+                    {e.raw ? ` (you typed "${e.raw}")` : ""}
                   </li>
                 )),
               )}

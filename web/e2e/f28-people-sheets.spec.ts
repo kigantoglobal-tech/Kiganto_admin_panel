@@ -235,8 +235,8 @@ test.describe("P1-T22 each person's Google Sheet", () => {
     await page.goto("/people");
     await page.getByRole("link", { name: "New joiner" }).click();
     const panel = page.getByRole("complementary", { name: /New joiner/ });
-    await panel.getByLabel("Work email").fill(JOINER.email);
-    await panel.getByLabel("Full name").fill(JOINER.name);
+    await panel.getByLabel(/^Work email/).fill(JOINER.email);
+    await panel.getByLabel(/^Full name/).fill(JOINER.name);
     await saved(page);
     setupId = new URL(page.url()).searchParams.get("joiner") ?? "";
     expect(setupId).toMatch(UUID);
@@ -245,15 +245,15 @@ test.describe("P1-T22 each person's Google Sheet", () => {
     await panel.getByLabel("Personal phone").fill(PRIVATE_PHONE);
     await panel.getByLabel("Emergency contact").fill(PRIVATE_CONTACT);
     await step(page, /^3 Job/);
-    await panel.getByLabel("Role").selectOption("employee");
-    await panel.getByLabel("Department").selectOption(adsDepartment());
-    await panel.getByLabel("Manager").selectOption(CHITRA);
+    await panel.getByLabel(/^Role/).selectOption("employee");
+    await panel.getByLabel(/^Department/).selectOption(adsDepartment());
+    await panel.getByLabel(/^Manager/).selectOption(CHITRA);
     await panel.getByLabel("Joining date", { exact: true }).fill(istDate(5));
     await saved(page);
 
     // ⑤ Google Sheet: HR, now; the Ads template's 11 columns; required ones locked on.
     await step(page, /^5 Google Sheet/);
-    await panel.getByRole("radio", { name: /HR, now/ }).check();
+    await panel.getByRole("radio", { name: /^HR makes it/ }).check();
     const preview = panel.getByRole("figure", { name: "Header row preview" });
     await expect(preview.getByRole("columnheader")).toHaveCount(11);
     await expect(
@@ -342,7 +342,7 @@ test.describe("P1-T22 each person's Google Sheet", () => {
     ).toBeVisible();
     await expect(card.getByText(/1 row has a red cell/)).toBeVisible();
     await expect(
-      card.getByText(/Spend: Not an amount in rupees/),
+      card.getByText(/Spend: Not an amount in rupees.*you typed "4,2k"/),
     ).toBeVisible();
     await expectNoAxeViolations(page, "Home with My Google Sheet");
     await page.context().close();

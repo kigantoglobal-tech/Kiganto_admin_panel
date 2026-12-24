@@ -301,8 +301,10 @@ export function SheetRows({ sheet }: { sheet: SheetView }) {
               {shown.map((c) => {
                 const err = r.errors.find((e) => e.col_key === c.col_key);
                 const v = r.cells[c.col_key];
-                const text =
-                  c.col_type === "date" && typeof v === "string" && v
+                // A red cell shows what was typed (QA-2): the value never passed, so it is not in cells.
+                const text = err
+                  ? (err.raw ?? "")
+                  : c.col_type === "date" && typeof v === "string" && v
                     ? formatDate(v)
                     : c.col_type === "money" && typeof v === "number"
                       ? formatRupees(v)

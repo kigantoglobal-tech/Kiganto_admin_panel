@@ -4,12 +4,79 @@
     {
       "id": "perm-writer-01",
       "emailAddress": "ads.joiner@kigantoglobal.test",
-      "role": "writer"
+      "role": "writer",
+      "type": "user",
+      "permissionDetails": [
+        {
+          "inherited": false
+        }
+      ]
     },
     {
       "id": "perm-reader-02",
       "emailAddress": "hr@kigantoglobal.test",
-      "role": "reader"
+      "role": "reader",
+      "type": "user",
+      "permissionDetails": [
+        {
+          "inherited": false
+        }
+      ]
+    },
+    {
+      "id": "perm-reader-03",
+      "emailAddress": "dm.head@kigantoglobal.test",
+      "role": "reader",
+      "type": "user",
+      "permissionDetails": [
+        {
+          "inherited": false
+        }
+      ]
+    },
+    {
+      "id": "perm-writer-04",
+      "emailAddress": "ads.joiner.old@kigantoglobal.test",
+      "role": "writer",
+      "type": "user",
+      "permissionDetails": [
+        {
+          "inherited": false
+        }
+      ]
+    },
+    {
+      "id": "perm-sa-05",
+      "emailAddress": "kiganto-sheets@fixture-project.iam.gserviceaccount.test",
+      "role": "writer",
+      "type": "user",
+      "permissionDetails": [
+        {
+          "inherited": false
+        }
+      ]
+    },
+    {
+      "id": "perm-drive-06",
+      "emailAddress": "drive.manager@kigantoglobal.test",
+      "role": "organizer",
+      "type": "user",
+      "permissionDetails": [
+        {
+          "inherited": true
+        }
+      ]
+    },
+    {
+      "id": "perm-drive-07",
+      "emailAddress": "drive.member@kigantoglobal.test",
+      "role": "reader",
+      "type": "user",
+      "permissionDetails": [
+        {
+          "inherited": true
+        }
+      ]
     }
   ]
 }

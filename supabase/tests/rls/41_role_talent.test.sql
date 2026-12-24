@@ -17,7 +17,8 @@
 -- column guard shape (27..29_column_guards), per-module matrices for all 14 users (10..23).
 -- Answers: rows read or changed, 42501 refused by RLS or a grant, G42501 refused by a column guard or a
 -- definer check, another SQLSTATE as raised. Fictional rows only (G-13), in a rolled-back transaction.
--- Tables this role may insert into (QA P1-T03 A cases, without RETURNING): none.
+-- Tables this role may insert into (QA P1-T03 A cases, without RETURNING; C cases such as a delegation of
+-- its own are not counted): none.
 begin;
 select plan(339);
 
@@ -171,8 +172,8 @@ select is((pg_temp.value(pg_temp.me(), 'select string_agg(code, '' '' order by c
   '§8.1 opportunities, by code');
 select is((pg_temp.value(pg_temp.me(), 'select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from public.tasks'))::text, '2: 1033 1034',
   '§8.1 tasks: count, then keys KG-<n>');
-select is((pg_temp.value(pg_temp.me(), 'with u as (update public.tasks set title = title returning key) select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from u'))::text, '2: 1033 1034',
-  '§8.1 tasks this role may update (a no-op update on every task): count, then keys');
+select is(((select count(*) filter (where s.r = '1') || ': ' || coalesce(string_agg(substr(s.key, 4), ' ' order by s.key) filter (where s.r = '1'), '') || coalesce(' refused: ' || string_agg(substr(s.key, 4) || '=' || s.r, ' ' order by s.key) filter (where s.r not in ('0', '1')), '') from (select t.key, pg_temp.run_as(pg_temp.me(), format('update public.tasks set title = title where key = %L', t.key)) as r from public.tasks t) s))::text, '2: 1033 1034',
+  '§8.1 tasks this role may update (a no-op update of each task, one statement per task; round 3, QA Q-2): count, then keys, then any refused by a guard (key=SQLSTATE)');
 
 -- ==== 2. QA P1-T03 rounds 1 to 3 ===============================================================
 -- QA fixtures, round 1 (matrix.sql), as QA wrote them:

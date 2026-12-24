@@ -442,3 +442,67 @@ Input: CI run 51459533381 on a6682cf (the coordinator's merge of p1-foundation w
 | `kdb.sh all t07` (timeout 2700 s) | `kdb summary: files=96 tests=10870 failed_files=1`. The only failure is the known `auth/session_check` #10 (sign-out refresh-token stand-in gap). |
 | Targeted before the full run | `30_role_founder` 316/316, `40_role_hr` 322/322, `qa_p1t14_probes` 77/77, `t07_attach_and_config` 9/9 |
 | revoke-sessions (Node shim) | `18 passed, 0 failed (18 tests)` |
+
+## Round 3
+
+Input: `orchestration/reports/P1-T07-qa.md` (PASS with Q-1 Medium) on 81a6b18. I fixed Q-1, Q-2 and Q-5. Q-3, Q-4 and Q-6 are follow-ups, as asked.
+
+### R3.1 Q-1: delegated_to_me is a protection as well as a source of reach
+
+New migration `supabase/migrations/20261224204000_07_delegation_split.sql`:
+- `public.delegated_to_me` goes back to **p1-foundation's raw body**, unchanged from 02_rls_helpers. Every negated caller has its block back.
+- The Portal Admin exclusion moves to the callers where a delegation **widens** what the caller may do. Each is p1-foundation's latest body plus only the lines marked "P1-T07 r3".
+
+Every caller, from a grep over all migrations, with the latest definition of each:
+
+| Caller (latest definition) | Use | Class | After round 3 |
+|---|---|---|---|
+| `public.can_decide_request_of` (02b) | `not delegated_to_me(p_person_id)`: never decide a delegator's leave or HR request | protective | raw |
+| `public.can_write_task` (05c) | `not delegated_to_me(assignee, 'approvals')` | protective | raw |
+| `public.can_write_task_columns` (05c) | the delegate counts on the assignee side (no due-date or assignee change) | protective | raw |
+| `private.guard_tasks` (05c) | the same assignee side | protective | raw |
+| `public.can_write_handoff` (03c) | `not delegated_to_me(requested_by, 'approvals')` | protective | raw |
+| `public.handoff_side` (05c) | the requester's delegate is blocked (`req_block`) | protective | raw |
+| `public.can_review` (05c) | `not (… delegated_to_me(subject, 'approvals'))` | protective | raw |
+| `public.can_decide_access_request` (15) | the routed approver's delegate decides | **widening** | `and me.role <> 'portal_admin'` |
+| policy `alerts_update` (15, section H) | a delegate with an alerts cover acts on the delegator's alert (if they can see the record) | **widening** | `and my_role() is distinct from 'portal_admin'` (using and with check) |
+| `access.delegates_of` (15; changed in round 2) | who gets a cover's routed copies (`threads.notify`) | **widening** (routing) | already excluded in round 2 |
+| `public.access_requests_overview` (15) | the routed_to_me and on_behalf_of labels; `can_decide` comes from `can_decide_access_request` | display | unchanged, follows the exclusion |
+
+Round 2's other helpers (`department_ids`, `unit_ids`, `can_see_brand_row`, `reach_brands`) widen only, so they keep their exclusion.
+
+**Pins in `43_role_portal_admin` §7b**. The old #317 asserted `delegated_to_me = false`, which is the inverted behaviour. Now:
+- **#317** asserts behaviour. `can_see_brand_row` is false; `department_ids`, `unit_ids` and `reach_brands` are empty. The TL's approvals cover is real (`delegated_to_me` = true, the raw predicate), and `access.approver_of(Employee)` is the TL, yet `can_decide_access_request(Employee)` is **false** for the Portal Admin.
+- **#319 (control).** The Employee's line manager is set to the Portal Admin, as the owner, and the Employee files a leave request. The Portal Admin approves it: `1`.
+- **#320.** Once the Employee has an owner-written approvals cover to the Portal Admin, the same approval gives **42501**. `can_decide_request_of` refuses a delegator's request, as with p1-foundation's body.
+- Plan 321 → 323.
+
+`alerts/01_engine_shape` #21 pins the `alerts_update` policy text. It is re-pinned to the new text, with the label "never the Portal Admin (P1-T07 round 3)".
+
+### R3.2 Q-2 and Q-5 (through the generator, all 14 role files)
+
+- **Q-2.** The §8.1 "tasks this role may update" check now runs one `update … where key = k` per task. It prints `n: keys`, plus ` refused: key=SQLSTATE` when a guard refuses a row.
+  - **HR:** `2: 1031 1032 refused: 1033=G42501 1034=G42501`. HR's own tasks are pinned again, and the P1-T14 flow-guard refusal is visible.
+  - **Every other role's value is byte-identical to before.** I compared old and new values for all 14 files; only HR's changed.
+- **Q-5.** The header's table parse now skips a `[r3 …]` tag, so the Founder, BH and TL headers say `delegations`. The header also says C cases (such as one's own delegation) are not counted, which covers the Employee "none" remark.
+- Generator final run: no unexplained difference.
+
+### R3.3 Mutants (2, both caught)
+
+| Mutant | Caught by |
+|---|---|
+| `delegated_to_me` back to its round 2 body (Portal Admin filtered) | 43 #317 and #320: `FAIL plan=323 ok=321 not_ok=2` |
+| `can_decide_access_request` without the Portal Admin line | 43 #317: `FAIL plan=323 ok=322 not_ok=1` |
+
+Control after restoring: `ok rls/43_role_portal_admin.test.sql plan=323 ok=323`.
+
+### R3.4 Gate output (real)
+
+| Gate | Result |
+|---|---|
+| `kdb.sh up t07` (fresh, 81a6b18 plus round 3) | `kdb kdb-t07 ready: 55 migrations`. I checked that the round 3 bodies are live: `can_decide_access_request` has the marker, and `delegated_to_me` has no `portal_admin`. |
+| `kdb.sh all t07` (timeout 2700 s) | `kdb summary: files=100 tests=11056 failed_files=2`. The failures are the known `auth/session_check` #10, and `alerts/01_engine_shape` #21 (the policy-text pin above), re-pinned after the run. Re-run: `ok alerts/01_engine_shape.test.sql plan=27 ok=27`. |
+| Before the full run | `43_role_portal_admin` 323/323, `40_role_hr` 322/322 |
+| `python spec/spec.py` | `ok: 113 tables, 1582 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2502 schema tests`, no diff |
+
+After the full run I changed only one comment in the new migration's header. It now says that `delegated_to_me` is p1-foundation's body exactly; no SQL changed.

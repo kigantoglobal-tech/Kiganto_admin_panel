@@ -17,10 +17,10 @@
 -- column guard shape (27..29_column_guards), per-module matrices for all 14 users (10..23).
 -- Answers: rows read or changed, 42501 refused by RLS or a grant, G42501 refused by a column guard or a
 -- definer check, another SQLSTATE as raised. Fictional rows only (G-13), in a rolled-back transaction.
--- Tables this role may insert into (QA P1-T03 A cases, without RETURNING): allowed_email_domains,
--- business_units, departments, sectors, services.
+-- Tables this role may insert into (QA P1-T03 A cases, without RETURNING; C cases such as a delegation of
+-- its own are not counted): allowed_email_domains, business_units, departments, sectors, services.
 begin;
-select plan(321);
+select plan(323);
 
 -- ---- sign-in harness -------------------------------------------------------------------------------
 -- The 14 seeded people are linked to fictional auth ids equal to their person ids (as every rls file does;
@@ -172,8 +172,8 @@ select is((pg_temp.value(pg_temp.me(), 'select string_agg(code, '' '' order by c
   '§8.1 opportunities, by code');
 select is((pg_temp.value(pg_temp.me(), 'select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from public.tasks'))::text, '1: 1040',
   '§8.1 tasks: count, then keys KG-<n>');
-select is((pg_temp.value(pg_temp.me(), 'with u as (update public.tasks set title = title returning key) select count(*) || '': '' || coalesce(string_agg(substr(key, 4), '' '' order by key), '''') from u'))::text, '1: 1040',
-  '§8.1 tasks this role may update (a no-op update on every task): count, then keys');
+select is(((select count(*) filter (where s.r = '1') || ': ' || coalesce(string_agg(substr(s.key, 4), ' ' order by s.key) filter (where s.r = '1'), '') || coalesce(' refused: ' || string_agg(substr(s.key, 4) || '=' || s.r, ' ' order by s.key) filter (where s.r not in ('0', '1')), '') from (select t.key, pg_temp.run_as(pg_temp.me(), format('update public.tasks set title = title where key = %L', t.key)) as r from public.tasks t) s))::text, '1: 1040',
+  '§8.1 tasks this role may update (a no-op update of each task, one statement per task; round 3, QA Q-2): count, then keys, then any refused by a guard (key=SQLSTATE)');
 
 -- ==== 2. QA P1-T03 rounds 1 to 3 ===============================================================
 -- QA fixtures, round 1 (matrix.sql), as QA wrote them:
@@ -661,10 +661,23 @@ insert into public.access_grants (person_id, scope_type, scope_id, reason) value
 insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
   values ('a0000000-0000-4000-8000-000000000009', pg_temp.me(), (now() at time zone 'Asia/Kolkata')::date - 1, (now() at time zone 'Asia/Kolkata')::date + 7, array['approvals']);
 update public.people set department_id = (select id from public.departments where code = 'social_media') where id = pg_temp.me();
+create function pg_temp.pa_leave_setup() returns boolean language sql as $f$
+  update public.people set manager_id = pg_temp.me() where id = 'a0000000-0000-4000-8000-000000000010';
+  insert into public.leave_requests (id, person_id, from_date, to_date, kind, status)
+    values ('77070000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', (now() at time zone 'Asia/Kolkata')::date + 10, (now() at time zone 'Asia/Kolkata')::date + 11, 'casual', 'pending');
+  select true;
+$f$;
+create function pg_temp.pa_leave_delegate() returns boolean language sql as $f$
+  insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
+    values ('a0000000-0000-4000-8000-000000000010', pg_temp.me(), (now() at time zone 'Asia/Kolkata')::date, (now() at time zone 'Asia/Kolkata')::date + 3, array['approvals']);
+  select true;
+$f$;
 select is((pg_temp.value(pg_temp.me(), $r$ select (select count(*) from public.tasks) || ' tasks ' || (select count(*) from public.brands) || ' brands ' || (select count(*) from public.projects) || ' projects ' || (select count(*) from public.opportunities) || ' opportunities' $r$))::text, ((select reach from pa_before))::text, 'P1-T07 round 2: owner-written grants (brand, department, unit), an approvals cover and a home department add no tasks, brands, projects or opportunities');
 select is((regexp_replace(pg_temp.seen(pg_temp.me()), '(access_grants|delegations)=[0-9]+ ', '', 'g'))::text, ((select seen from pa_before))::text, 'P1-T07 round 2: and no rows in any other table or view (their own grant and delegation rows aside)');
-select is(((select array[public.can_see_brand_row('b0000000-0000-4000-8000-000000000001', null)::text, cardinality(private.department_ids(true))::text, cardinality(private.unit_ids(true))::text, public.delegated_to_me('a0000000-0000-4000-8000-000000000009', 'approvals')::text, (select count(*) from private.reach_brands())::text]::text from (select set_config('request.jwt.claims', json_build_object('sub', pg_temp.me(), 'role', 'authenticated')::text, true)) x))::text, ('{false,0,0,false,0}')::text, 'P1-T07 round 2: the helpers: can_see_brand_row false, department_ids and unit_ids empty (home included), delegated_to_me false, reach_brands empty');
+select is(((select array[public.can_see_brand_row('b0000000-0000-4000-8000-000000000001', null)::text, cardinality(private.department_ids(true))::text, cardinality(private.unit_ids(true))::text, public.delegated_to_me('a0000000-0000-4000-8000-000000000009', 'approvals')::text, (access.approver_of('a0000000-0000-4000-8000-000000000010') = 'a0000000-0000-4000-8000-000000000009')::text, public.can_decide_access_request('a0000000-0000-4000-8000-000000000010')::text, (select count(*) from private.reach_brands())::text]::text from (select set_config('request.jwt.claims', json_build_object('sub', pg_temp.me(), 'role', 'authenticated')::text, true)) x))::text, ('{false,0,0,true,true,false,0}')::text, 'P1-T07 round 2: the helpers: can_see_brand_row false, department_ids and unit_ids empty (home included), reach_brands empty; the TL''s cover is real (delegated_to_me stays the raw predicate, round 3, QA Q-1) but does not let the Portal Admin decide the access request routed to the TL (the Employee''s)');
 select is(((select (pg_temp.me() = any (access.delegates_of('a0000000-0000-4000-8000-000000000009', 'approvals')))::text from (select set_config('request.jwt.claims', '', true)) x))::text, ('false')::text, 'P1-T07 round 2: access.delegates_of never routes the TL''s approvals copies to the Portal Admin');
+select is(((select pg_temp.run_as(pg_temp.me(), $r$ update public.leave_requests set status = 'approved' where id = '77070000-0000-4000-8000-000000000001' $r$) from (select 1) x where (select pg_temp.pa_leave_setup())))::text, ('1')::text, 'P1-T07 round 2: (round 3, QA Q-1) as the Employee''s line manager, the Portal Admin approves the Employee''s leave (control)');
+select is(((select pg_temp.run_as(pg_temp.me(), $r$ update public.leave_requests set status = 'approved' where id = '77070000-0000-4000-8000-000000000001' $r$) from (select 1) x where (select pg_temp.pa_leave_delegate())))::text, ('42501')::text, 'P1-T07 round 2: (round 3, QA Q-1) not once the Employee has delegated approvals to them: can_decide_request_of still refuses a delegator''s request');
 
 -- ==== 8. Exited (docs/04 §8 item 7; auth_hooks.person_has_access) ===========================
 update public.people set exit_on = (now() at time zone 'Asia/Kolkata')::date - 1 where id = pg_temp.me();

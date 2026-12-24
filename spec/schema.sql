@@ -80,7 +80,7 @@ create type public.run_status as enum ('running', 'ok', 'partial', 'failed');
 create type public.delivery_state as enum ('waiting', 'sending', 'sent', 'skipped', 'failed', 'provider_off');
 create type public.import_status as enum ('validating', 'ready', 'applied', 'failed', 'cancelled');
 create type public.issue_status as enum ('open', 'responded', 'resolved', 'cancelled');
-create type public.joiner_setup_status as enum ('draft', 'created', 'cancelled');
+create type public.joiner_setup_status as enum ('draft', 'submitted', 'created', 'cancelled');
 create type public.setup_request_kind as enum ('department_lead', 'unit_head', 'scope_grant', 'brand_account_manager', 'brand_member', 'project_member');
 create type public.sheet_setup_by as enum ('hr', 'joiner', 'none');
 create type public.work_sheet_status as enum ('pending', 'created', 'linked', 'sync_error', 'archived');
@@ -2974,13 +2974,17 @@ create table public.joiner_setups (
   person_id uuid,
   created_person_at timestamptz,
   cancelled_reason text,
+  approver_id uuid,
+  submitted_at timestamptz,
+  decided_at timestamptz,
+  decision_note text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
   updated_by uuid default current_person_id()
 );
 alter table public.joiner_setups enable row level security;
-comment on table public.joiner_setups is 'The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27.';
+comment on table public.joiner_setups is 'The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27. For a role HR does not add alone (anything but employee, sales executive and talent) Create sends it to the Business Head, or the Founder, who approves it and so creates the person.';
 comment on column public.joiner_setups.id is 'Primary key [filled by: sys]';
 comment on column public.joiner_setups.work_email is 'Company Google address of the new joiner [filled by: hr]';
 comment on column public.joiner_setups.full_name is 'Name [filled by: hr]';
@@ -2988,7 +2992,7 @@ comment on column public.joiner_setups.role is 'Planned role [filled by: hr]';
 comment on column public.joiner_setups.department_id is 'Planned department [filled by: hr]';
 comment on column public.joiner_setups.manager_id is 'Planned manager [filled by: hr]';
 comment on column public.joiner_setups.joining_on is 'Joining date [filled by: hr]';
-comment on column public.joiner_setups.status is 'draft, created, cancelled [filled by: hr, sys]';
+comment on column public.joiner_setups.status is 'draft, submitted (waiting for the approver), created, cancelled [filled by: hr, sys]';
 comment on column public.joiner_setups.step is 'Step HR was last on; the panel reopens there [filled by: sys]';
 comment on column public.joiner_setups.draft is 'Every panel field while a draft. Private fields move to people_private on Create and are removed from here [filled by: hr]';
 comment on column public.joiner_setups.checks is 'Live checks: domain allowed, email not used, Google account found, manager set, department set, joining date set [filled by: sys]';
@@ -3004,6 +3008,10 @@ comment on column public.joiner_setups.sheet_columns is 'Optional template colum
 comment on column public.joiner_setups.person_id is 'Set on Create [filled by: sys]';
 comment on column public.joiner_setups.created_person_at is 'When Create was clicked [filled by: sys]';
 comment on column public.joiner_setups.cancelled_reason is 'Why it was cancelled [filled by: hr]';
+comment on column public.joiner_setups.approver_id is 'Who approves the sheet when HR does not add the role alone: the Business Head, or the Founder (no Business Head, or a unit head post) [filled by: sys]';
+comment on column public.joiner_setups.submitted_at is 'When HR sent it for approval [filled by: sys]';
+comment on column public.joiner_setups.decided_at is 'When the approver approved or declined it [filled by: sys]';
+comment on column public.joiner_setups.decision_note is 'The approver''s note; required to decline [filled by: bh, founder]';
 comment on column public.joiner_setups.created_at is 'Created [filled by: sys]';
 comment on column public.joiner_setups.created_by is 'Creator [filled by: sys]';
 comment on column public.joiner_setups.updated_at is 'Last change [filled by: sys]';
@@ -4206,6 +4214,7 @@ alter table public.joiner_setups add foreign key (manager_id) references public.
 alter table public.joiner_setups add foreign key (buddy_id) references public.people(id);
 alter table public.joiner_setups add foreign key (sheet_template_id) references public.sheet_templates(id);
 alter table public.joiner_setups add foreign key (person_id) references public.people(id);
+alter table public.joiner_setups add foreign key (approver_id) references public.people(id);
 alter table public.joiner_setups add foreign key (created_by) references public.people(id);
 alter table public.joiner_setups add foreign key (updated_by) references public.people(id);
 alter table public.setup_requests add foreign key (joiner_setup_id) references public.joiner_setups(id);
@@ -4489,6 +4498,7 @@ create index on public.joiner_setups (manager_id);
 create index on public.joiner_setups (buddy_id);
 create index on public.joiner_setups (sheet_template_id);
 create index on public.joiner_setups (person_id);
+create index on public.joiner_setups (approver_id);
 create index on public.setup_requests (joiner_setup_id);
 create index on public.setup_requests (person_id);
 create index on public.setup_requests (handover_from_id);

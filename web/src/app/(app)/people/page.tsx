@@ -7,6 +7,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
+import { JoinerApprovalWindow } from "./_components/JoinerApprovalCard";
 import { JoinerSetupPanel } from "./_components/JoinerSetupPanel";
 import {
   type JoinerProgress,
@@ -35,7 +36,9 @@ function one(value: string | string[] | undefined): string | null {
  * Joiners tab until then. HR fills joiner sheets; the Founder and the
  * Business Head read them (joiner_setups RLS). ?joiner=<id> (or new) opens
  * the panel; ?setup_request=<id> opens a setup request in the centred window
- * for its approver, from the bell, an email or an alert.
+ * for its approver, from the bell, an email or an alert; ?joiner_approval=<id>
+ * opens a joiner sheet sent for approval the same way (P1-T21 round 2: a role
+ * HR does not add alone is approved by the Business Head or the Founder).
  *
  * requireMe() first. Every read is as the person; the database decides
  * every write (G-04).
@@ -51,11 +54,16 @@ export default async function PeoplePage({
   const requestParam = one(params.setup_request);
   const requestId =
     requestParam && UUID.test(requestParam) ? requestParam : null;
+  const approvalParam = one(params.joiner_approval);
+  const approvalId =
+    approvalParam && UUID.test(approvalParam) ? approvalParam : null;
   const isHr = me.role === "hr";
   const seesJoiners = ["hr", "founder", "business_head"].includes(me.role);
 
   const requestWindow = requestId ? (
     <SetupRequestWindow requestId={requestId} closeHref="/people" />
+  ) : approvalId ? (
+    <JoinerApprovalWindow setupId={approvalId} closeHref="/people" />
   ) : null;
 
   if (!seesJoiners) {

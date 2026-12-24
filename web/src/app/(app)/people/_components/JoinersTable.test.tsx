@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { JoinerRow } from "./JoinersTable.data";
 import { joinerStatus } from "./JoinersTable.data";
+import { countedItems } from "./JoinerSetupPanel.schema";
 import { daysUntil, joiningSoon, JoinersTable } from "./JoinersTable";
 
 vi.mock("@/components/threads/ThreadBadge", () => ({
@@ -55,10 +56,23 @@ describe("JoinersTable helpers", () => {
     expect(joiningSoon({ ...DRAFT, status: "created" }, "2026-12-24")).toBe(
       false,
     );
+    expect(joiningSoon({ ...DRAFT, status: "submitted" }, "2026-12-24")).toBe(
+      true,
+    );
+  });
+
+  it("leaves out the items a role change made unnecessary (R2-1)", () => {
+    expect(
+      countedItems([
+        { item: "Access: Laptop" },
+        { item: "Not needed after the role change: Set as department lead" },
+      ]).map((i) => i.item),
+    ).toEqual(["Access: Laptop"]);
   });
 
   it("reads the status from the sheet and the person", () => {
     expect(joinerStatus("draft", undefined)).toBe("draft");
+    expect(joinerStatus("submitted", undefined)).toBe("submitted");
     const p = { first_sign_in_at: null, setup_completed_at: null };
     expect(joinerStatus("created", p)).toBe("created");
     expect(joinerStatus("created", { ...p, first_sign_in_at: "x" })).toBe(

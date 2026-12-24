@@ -8,7 +8,11 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { flattenNav, navForRole } from "@/lib/nav";
-import { CommandPalette, SEARCH_DEBOUNCE_MS } from "./CommandPalette";
+import {
+  CommandPalette,
+  paletteActions,
+  SEARCH_DEBOUNCE_MS,
+} from "./CommandPalette";
 import type { SearchResponse } from "./search-results";
 
 const push = vi.fn();
@@ -150,5 +154,23 @@ describe("CommandPalette", () => {
     expect(screen.getByRole("status")).toHaveTextContent(
       "Search did not work this time.",
     );
+  });
+
+  it("offers HR a New joiner action, and nobody else (P1-T21 QA L-4)", () => {
+    expect(paletteActions("account_manager")).toEqual([]);
+    expect(paletteActions("portal_admin")).toEqual([]);
+    render(
+      <CommandPalette
+        open
+        onOpenChange={vi.fn()}
+        pages={flattenNav(navForRole("hr"))}
+        actions={paletteActions("hr")}
+      />,
+    );
+    const input = screen.getByRole("combobox");
+    fireEvent.change(input, { target: { value: "joiner" } });
+    const option = screen.getByRole("option", { name: /New joiner/ });
+    fireEvent.click(option);
+    expect(push).toHaveBeenCalledWith("/people?joiner=new");
   });
 });

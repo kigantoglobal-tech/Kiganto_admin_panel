@@ -9,7 +9,9 @@ import { APP_ROLES, type AppRole } from "@/lib/enums";
  * emergency contact) is NOT part of this form: it is never autosaved, never
  * kept in joiner_setups.draft and never sent with a save (P1-T02/T05 security
  * M1). It lives in the browser until Create, which sends it once to
- * public.create_joiner, and that writes it straight to people_private. The
+ * public.create_joiner, and that writes it straight to people_private. For a
+ * role that is approved first, HR adds it after the approval, from the
+ * progress view (public.save_joiner_private). The
  * save schema is strict, so a stray private key is refused, and the database
  * strips those keys from the draft anyway (06_triggers_joiners).
  */
@@ -60,6 +62,47 @@ export const EMPLOYMENT_TYPES = [
 ] as const;
 
 export const SHEET_SETUP = ["hr", "joiner", "none"] as const;
+
+/**
+ * The roles HR adds alone (P1-T21 round 2, user decision "approval first"):
+ * Create makes the person at once. Any other role is sent to the Business
+ * Head (or the Founder) to approve; the database decides the same
+ * (setup.direct_roles).
+ */
+export const DIRECT_ROLES: readonly AppRole[] = [
+  "employee",
+  "sales_exec",
+  "talent",
+];
+export function isDirectRole(role: AppRole | ""): boolean {
+  return role !== "" && DIRECT_ROLES.includes(role);
+}
+
+/** The text P1-T20 puts before a checklist item a role change made unnecessary. */
+export const NOT_NEEDED_PREFIX = "Not needed after the role change: ";
+/** The checklist items that count (R2-1): not the ones a role change made unnecessary. */
+export function countedItems<T extends { item: string }>(
+  items: readonly T[],
+): T[] {
+  return items.filter((i) => !i.item.startsWith(NOT_NEEDED_PREFIX));
+}
+
+/** A role profile's defaults for step ⑥ (QA L-1). */
+export interface RoleDefaults {
+  role: AppRole;
+  capacity_points_per_week: number | null;
+  daily_update_required: boolean | null;
+}
+export function defaultsFor(
+  role: AppRole | "",
+  profiles: readonly RoleDefaults[],
+): Pick<JoinerForm, "capacity_points_per_week" | "daily_update_required"> {
+  const p = profiles.find((x) => x.role === role);
+  return {
+    capacity_points_per_week: p?.capacity_points_per_week ?? 20,
+    daily_update_required: p?.daily_update_required ?? true,
+  };
+}
 
 /** What HR may ask for in step ④, by role (docs/09 §8 "Step ④ by role"); the database checks the same. */
 export function requestKindsFor(role: AppRole | ""): RequestKind[] {
@@ -353,11 +396,17 @@ export interface JoinerApprover {
   label: string;
   approver_id: string | null;
   approver_name: string | null;
+  /** Approved together with the sheet (the sheet's approver is this request's approver). */
+  with_sheet?: boolean;
 }
 export interface JoinerChecks {
   items: JoinerCheck[];
   approvers: JoinerApprover[];
   blocking: number;
+  /** HR adds this role alone (Create makes the person); null before a role is picked. */
+  direct?: boolean | null;
+  sheet_approver_id?: string | null;
+  sheet_approver_name?: string | null;
 }
 
 const checkSchema = z.object({
@@ -376,10 +425,14 @@ const checksSchema = z.object({
         label: z.string(),
         approver_id: z.string().nullable(),
         approver_name: z.string().nullable(),
+        with_sheet: z.boolean().optional().catch(undefined),
       }),
     )
     .catch([]),
   blocking: z.number().catch(0),
+  direct: z.boolean().nullable().optional().catch(null),
+  sheet_approver_id: z.string().nullable().optional().catch(null),
+  sheet_approver_name: z.string().nullable().optional().catch(null),
 });
 
 /** The checks as the database stored them; null when there are none yet. */
@@ -391,6 +444,27 @@ export function parseChecks(value: unknown): JoinerChecks | null {
 /** Only checks that hold up Create, not yet green. */
 export function blockingChecks(checks: JoinerChecks | null): JoinerCheck[] {
   return (checks?.items ?? []).filter((c) => c.blocking && !c.ok);
+}
+
+/**
+ * Whether the domain check of this email is green: the live answer for the
+ * typed email, else the saved checks when the email is the saved one. null
+ * while nothing has answered yet.
+ */
+export function domainOk(
+  email: string,
+  live: { email: string; checks: JoinerCheck[] } | null,
+  saved: { email: string; checks: JoinerChecks | null },
+): boolean | null {
+  const typed = email.trim().toLowerCase();
+  const from =
+    live && live.email.trim().toLowerCase() === typed
+      ? live.checks
+      : saved.email.trim().toLowerCase() === typed
+        ? (saved.checks?.items ?? null)
+        : null;
+  const check = from?.find((c) => c.code === "domain");
+  return check ? check.ok : null;
 }
 
 /** A draft can be saved once it has a work email and a name (both are required columns). */

@@ -8,7 +8,7 @@ import {
   type Viewer,
 } from "@/components/threads/PopoverProvider";
 import { flattenNav, type NavEntry } from "@/lib/nav";
-import { CommandPalette } from "./CommandPalette";
+import { CommandPalette, paletteActions } from "./CommandPalette";
 import { MobileNav } from "./MobileNav";
 import type { ShellPerson } from "./shell-types";
 import { Sidebar } from "./Sidebar";
@@ -88,6 +88,7 @@ export function AppShell({
         open={paletteOpen}
         onOpenChange={setPaletteOpen}
         pages={flattenNav(entries)}
+        actions={paletteActions(viewer?.role)}
       />
     </div>
   );

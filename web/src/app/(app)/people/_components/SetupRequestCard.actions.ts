@@ -12,8 +12,10 @@ import { REQUEST_LABEL, type RequestKind } from "./JoinerSetupPanel.schema";
  * Server Functions of the setup request card (P1-T21, docs/09 §8 "Each
  * request reaches its approver ... in the window in the middle of whatever
  * page they are on"). The read is as the signed-in person (RLS on
- * setup_requests); the decision is public.decide_setup_request, which works
- * out again whether the caller may decide and applies the change (G-04).
+ * public.setup_request_card); the decision is public.decide_setup_request,
+ * which works out again whether the caller may decide and applies the change
+ * (G-04). Both let the approver's approvals delegate act, never the Portal
+ * Admin, the requester or the joiner.
  */
 
 export interface SetupRequestView {
@@ -26,6 +28,8 @@ export interface SetupRequestView {
   current: string | null;
   note: string | null;
   approverName: string;
+  /** Set when the viewer decides as the approver's approvals delegate. */
+  onBehalfOfName: string | null;
   status:
     "pending" | "approved" | "declined" | "expired" | "revoked" | "withdrawn";
   decidedAt: string | null;
@@ -50,6 +54,62 @@ async function me() {
   }
 }
 
+const cardSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  joiner_name: z.string().nullable().catch(null),
+  joining_on: z.string().nullable().catch(null),
+  role: z.string().nullable().catch(null),
+  scope_name: z.string().catch("a record you cannot open"),
+  current: z.string().nullable().catch(null),
+  note: z.string().nullable().catch(null),
+  approver_name: z.string().nullable().catch(null),
+  on_behalf_of_name: z.string().nullable().catch(null),
+  status: z
+    .enum([
+      "pending",
+      "approved",
+      "declined",
+      "expired",
+      "revoked",
+      "withdrawn",
+    ])
+    .catch("pending"),
+  decided_at: z.string().nullable().catch(null),
+  decision_note: z.string().nullable().catch(null),
+  can_decide: z.boolean().catch(false),
+});
+
+/** The database's card as the window shows it; null when it does not fit. */
+export async function parseCard(
+  value: unknown,
+): Promise<SetupRequestView | null> {
+  const parsed = cardSchema.safeParse(value);
+  if (!parsed.success) return null;
+  const r = parsed.data;
+  return {
+    id: r.id,
+    joinerName: r.joiner_name ?? "New joiner",
+    joiningOn: r.joining_on,
+    role: r.role,
+    ask: REQUEST_LABEL[r.kind as RequestKind] ?? r.kind,
+    scopeName: r.scope_name,
+    current: r.current,
+    note: r.note,
+    approverName: r.approver_name ?? "the approver",
+    onBehalfOfName: r.on_behalf_of_name,
+    status: r.status,
+    decidedAt: r.decided_at,
+    decisionNote: r.decision_note,
+    canDecide: r.can_decide,
+  };
+}
+
+/**
+ * One request as public.setup_request_card gives it: for those who may read
+ * it and for the approver's approvals delegate (never the Portal Admin), with
+ * can_decide worked out as decide_setup_request decides (QA D-1).
+ */
 export async function loadSetupRequest(input: unknown): Promise<LoadResult> {
   const viewer = await me();
   if (!viewer) {
@@ -62,94 +122,18 @@ export async function loadSetupRequest(input: unknown): Promise<LoadResult> {
   if (!parsed.success)
     return { ok: false, message: "Check the link you opened" };
   const supabase = await createClient();
-  const { data: r, error } = await supabase
-    .from("setup_requests")
-    .select(
-      "id, person_id, kind, scope_id, note, approver_id, status, decided_at, decision_note, handover_from_id",
-    )
-    .eq("id", parsed.data)
-    .maybeSingle();
+  const { data, error } = await supabase.rpc("setup_request_card", {
+    p_request_id: parsed.data,
+  });
   if (error) return { ok: false, message: joinerMessage("load", error) };
-  if (!r) {
+  const request = data ? await parseCard(data) : null;
+  if (!request) {
     return {
       ok: false,
       message: "This request is not shared with you, or it does not exist.",
     };
   }
-  const peopleIds = [r.person_id, r.approver_id, r.handover_from_id].filter(
-    (x): x is string => !!x,
-  );
-  const [people, department, unit, brand, project] = await Promise.all([
-    supabase
-      .from("people")
-      .select("id, full_name, display_name, role, joined_on")
-      .in("id", peopleIds),
-    supabase
-      .from("departments")
-      .select("name, lead_person_id")
-      .eq("id", r.scope_id)
-      .maybeSingle(),
-    supabase
-      .from("business_units")
-      .select("name, head_person_id")
-      .eq("id", r.scope_id)
-      .maybeSingle(),
-    supabase.from("brands").select("name").eq("id", r.scope_id).maybeSingle(),
-    supabase.from("projects").select("name").eq("id", r.scope_id).maybeSingle(),
-  ]);
-  const nameOf = (pid: string | null | undefined) => {
-    const p = (people.data ?? []).find((x) => x.id === pid);
-    return p ? (p.display_name ?? p.full_name) : null;
-  };
-  const extraIds = [
-    department.data?.lead_person_id,
-    unit.data?.head_person_id,
-  ].filter((x): x is string => !!x && !peopleIds.includes(x));
-  if (extraIds.length) {
-    const more = await supabase
-      .from("people")
-      .select("id, full_name, display_name, role, joined_on")
-      .in("id", extraIds);
-    people.data?.push(...(more.data ?? []));
-  }
-  const joiner = (people.data ?? []).find((p) => p.id === r.person_id);
-  const scopeName =
-    department.data?.name ??
-    unit.data?.name ??
-    brand.data?.name ??
-    project.data?.name ??
-    "a record you cannot open";
-  const kind = r.kind as RequestKind;
-  const current =
-    kind === "department_lead"
-      ? department.data?.lead_person_id
-        ? `${nameOf(department.data.lead_person_id) ?? "Someone"} is the ${scopeName} lead today`
-        : `${scopeName} has no lead today`
-      : kind === "unit_head"
-        ? unit.data?.head_person_id
-          ? `${nameOf(unit.data.head_person_id) ?? "Someone"} heads ${scopeName} today`
-          : `${scopeName} has no head today`
-        : kind === "brand_account_manager" && r.handover_from_id
-          ? `Handed over from ${nameOf(r.handover_from_id) ?? "the current Account Manager"}`
-          : null;
-  return {
-    ok: true,
-    request: {
-      id: r.id,
-      joinerName: nameOf(r.person_id) ?? "New joiner",
-      joiningOn: joiner?.joined_on ?? null,
-      role: joiner?.role ?? null,
-      ask: REQUEST_LABEL[kind] ?? kind,
-      scopeName,
-      current,
-      note: r.note,
-      approverName: nameOf(r.approver_id) ?? "the approver",
-      status: (r.status ?? "pending") as SetupRequestView["status"],
-      decidedAt: r.decided_at,
-      decisionNote: r.decision_note,
-      canDecide: r.status === "pending" && r.approver_id === viewer.person.id,
-    },
-  };
+  return { ok: true, request };
 }
 
 const decideSchema = z.strictObject({

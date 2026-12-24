@@ -28,6 +28,7 @@ const REQUEST: SetupRequestView = {
   current: "Lead T. is the Social media lead today",
   note: null,
   approverName: "Bharat T.",
+  onBehalfOfName: null,
   status: "pending",
   decidedAt: null,
   decisionNote: null,
@@ -105,6 +106,17 @@ describe("SetupRequestCard", () => {
     expect(screen.getByRole("alert").textContent).toBe(
       "This request was already decided",
     );
+  });
+
+  it("tells a delegate whom they decide for (QA D-1)", async () => {
+    await renderCard({ ...REQUEST, onBehalfOfName: "Harish T." });
+    expect(screen.getByText("For Harish T., whom you cover.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approve" })).toBeTruthy();
+  });
+
+  it("shows a withdrawn request as withdrawn (QA L-6)", async () => {
+    await renderCard({ ...REQUEST, status: "withdrawn", canDecide: false });
+    expect(screen.getByRole("status").textContent).toMatch(/^Withdrawn/);
   });
 
   it("only the approver gets the buttons", async () => {

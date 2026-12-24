@@ -81,7 +81,7 @@
 | `delivery_state` | waiting, sending, sent, skipped, failed, provider_off | One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be. |
 | `import_status` | validating, ready, applied, failed, cancelled |  |
 | `issue_status` | open, responded, resolved, cancelled |  |
-| `joiner_setup_status` | draft, created, cancelled |  |
+| `joiner_setup_status` | draft, submitted, created, cancelled | submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2). |
 | `setup_request_kind` | department_lead, unit_head, scope_grant, brand_account_manager, brand_member, project_member | Reach beyond the role asked for in the New joiner panel; each goes to its approver. |
 | `sheet_setup_by` | hr, joiner, none | Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody. |
 | `work_sheet_status` | pending, created, linked, sync_error, archived |  |
@@ -1878,7 +1878,7 @@ What happens automatically when someone is added with this role: defaults, KPIs,
 
 ### joiner_setups
 
-The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27.
+The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27. For a role HR does not add alone (anything but employee, sales executive and talent) Create sends it to the Business Head, or the Founder, who approves it and so creates the person.
 
 - **Updated:** When someone is hired
 - **Who can see it (RLS):** HR, Founder, Business Head. The planned manager reads it after Create.
@@ -1892,7 +1892,7 @@ The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it
 | `department_id` | uuid | → `departments` | HR | Planned department |
 | `manager_id` | uuid | → `people` | HR | Planned manager |
 | `joining_on` | date |  | HR | Joining date |
-| `status` | enum joiner_setup_status | required, default `'draft'` | HR, System (computed or set automatically) | draft, created, cancelled |
+| `status` | enum joiner_setup_status | required, default `'draft'` | HR, System (computed or set automatically) | draft, submitted (waiting for the approver), created, cancelled |
 | `step` | int | default `1` | System (computed or set automatically) | Step HR was last on; the panel reopens there |
 | `draft` | jsonb |  | HR | Every panel field while a draft. Private fields move to people_private on Create and are removed from here |
 | `checks` | jsonb |  | System (computed or set automatically) | Live checks: domain allowed, email not used, Google account found, manager set, department set, joining date set |
@@ -1908,6 +1908,10 @@ The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it
 | `person_id` | uuid | → `people` | System (computed or set automatically) | Set on Create |
 | `created_person_at` | timestamptz |  | System (computed or set automatically) | When Create was clicked |
 | `cancelled_reason` | text |  | HR | Why it was cancelled |
+| `approver_id` | uuid | → `people` | System (computed or set automatically) | Who approves the sheet when HR does not add the role alone: the Business Head, or the Founder (no Business Head, or a unit head post) |
+| `submitted_at` | timestamptz |  | System (computed or set automatically) | When HR sent it for approval |
+| `decided_at` | timestamptz |  | System (computed or set automatically) | When the approver approved or declined it |
+| `decision_note` | text |  | Business Head, Founder | The approver's note; required to decline |
 
 ### setup_requests
 

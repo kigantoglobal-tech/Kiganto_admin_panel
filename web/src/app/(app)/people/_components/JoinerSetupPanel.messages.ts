@@ -7,7 +7,15 @@
  */
 
 export type JoinerAction =
-  "save" | "check" | "create" | "cancel" | "tick" | "decide" | "load";
+  | "save"
+  | "check"
+  | "create"
+  | "cancel"
+  | "tick"
+  | "decide"
+  | "load"
+  | "private"
+  | "approve";
 
 const FAILED: Readonly<Record<JoinerAction, string>> = {
   save: "The draft could not be saved. Your typing is kept; try again.",
@@ -17,6 +25,8 @@ const FAILED: Readonly<Record<JoinerAction, string>> = {
   tick: "The item could not be ticked. Try again.",
   decide: "The decision could not be saved. Try again.",
   load: "This request could not be loaded.",
+  private: "The private details could not be saved. Try again.",
+  approve: "The decision on the joiner sheet could not be saved. Try again.",
 };
 
 const REFUSED: Readonly<Record<JoinerAction, string>> = {
@@ -27,6 +37,8 @@ const REFUSED: Readonly<Record<JoinerAction, string>> = {
   tick: "You cannot tick this item.",
   decide: "You cannot decide this request.",
   load: "You cannot open this request.",
+  private: "Only HR adds the private details.",
+  approve: "You cannot decide this joiner sheet.",
 };
 
 /** Database texts that are not written for people. */

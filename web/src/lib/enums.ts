@@ -317,6 +317,7 @@ export const STATUS_TONES: ToneMap = {
   },
   joiner_setup_status: {
     draft: "neutral",
+    submitted: "info",
     created: "ok",
     cancelled: "neutral",
   },

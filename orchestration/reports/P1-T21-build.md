@@ -166,3 +166,168 @@ e2e: `web/e2e/f27-joiner-panel.spec.ts` typechecked, linted and formatted. Not r
 - ⌘K "New joiner" is not added (the command palette is outside the write paths).
 - The capacity field in step ⑥ starts at 20, not the role profile's value. The people trigger (P1-T20) applies the role default when 20 and true are sent.
 - The /people page is a stand-in until P4-T06.
+
+## Round 2
+
+Inputs: `orchestration/reports/P1-T21-security.md` (H-1, M-1, L-1..L-4) and `P1-T21-qa.md` (D-1, D-2, L-1..L-8, R2-1, R2-2, R2-S1), and the user decision on H-1, "approval first". Head 3aad4ae (p1-foundation with P1-T07, P1-T04q and P1-T20 merged). Nothing is committed.
+
+### What changed
+
+**Schema (G-03).** `spec/spec.py`: `joiner_setup_status` gains `submitted`; `joiner_setups` gains `approver_id`, `submitted_at`, `decided_at` (@sys) and `decision_note` (@bh/founder). `python spec/spec.py` regenerated docs/05, docs/06, spec/schema.json, spec/schema.sql and 00_spec_columns. There are two new migrations, sorted after P1-T20's. Each `create or replace` was diffed against the latest body first.
+- `20261224400200_06_joiner_approval_columns.sql`: the enum value, the 4 columns, FK and index, comments, `grant select` on the 4 columns, and `joiner_setups_public` with the 4 columns appended. `draft` stays the only hidden column, so 03_policy_shape_t04's list of 35 is unchanged.
+- `20261224400300_06_triggers_joiners_r2.sql`: everything else.
+
+**H-1, approval first (user decision).**
+- `create_joiner` stays HR only, and HR can never pick Founder or Business Head. For `employee`, `sales_exec` and `talent` (`setup.direct_roles()`) it creates the person at once, as in round 1.
+- For any other role it creates nothing. It refuses a non-empty private step (22023), sets the sheet to `submitted` with `approver_id`, and returns null. The approver is the Business Head; the Founder approves when there is no Business Head, or when the joiner is a unit-level post (DMH, OH, or a `unit_head` request). The approver and their approvals delegates are told: kind `setup_request`, record `joiner_setup`, link `/people?joiner_approval=<id>`.
+- A submitted sheet is frozen for the API. HR can only cancel it, with a reason; that also closes the approver's notifications.
+- `joiner_sheet_review(id)` gives the approver the whole sheet, the open checks and `can_decide`. The private step is never stored, so it is never in the review. HR, the Founder, the Business Head and the approver's delegate can read it; the Portal Admin and anyone else get null.
+- `decide_joiner_setup(id, approve, note)`:
+  - Who can decide: the approver, or their `approvals` delegate. Never the Portal Admin, and never the HR person who sent the sheet. The Founder cannot decide a sheet the Business Head owns.
+  - A decline needs a note. The sheet goes back to HR as a draft with the note, and HR gets an `access_decided` notification.
+  - An approval re-runs the checks, then calls `setup.make_person` in one transaction. That creates: the person, an empty people_private row, the checklist, the steps, the tool and policy items, the intro meeting, and the setup requests. Every request whose approver is the sheet's approver is inserted as `approved` ("Approved with the joiner sheet") and applied. HR is told "Approved: <name> is in Kiganto OS. Add their private details".
+- `make_person` raises 22023 if a `department_lead` or `unit_head` request would stay pending. So a TL or DMH person never exists with a pending post. That is how "TL and DMH get lead or unit reach only once approved" holds; a pending request gives no reach because no TL or DMH person exists until the approval.
+  - Pinned in joiner_setup.test.sql: no person and no request while the sheet is submitted; `can_lead_department` is true only after approval; a `make_person` without the approver raises.
+  - `private.department_ids` and `unit_ids` are not changed (md5-pinned in 90_perf, with mirrored inverses).
+- `save_joiner_private(id, private)`, HR only, works on a created sheet. It upserts people_private, never the sheet: empty fields keep what is there, and a fifth key such as salary, bank, PAN or Aadhaar gives 22023. `joiner_private_status(id)` returns booleans only.
+
+**M-1.** `setup.strip_private` is now an allowlist at every depth:
+- Top level: only the 13 panel keys (`setup.draft_keys()`, the same as the web's DRAFT_KEYS), with plain values.
+- `requests[]`: objects only, each keeping only `kind`, `scope_id`, `role_on_brand` and `note`.
+- `working_days[]`: numbers or strings only.
+- Tested with the probe variants: Personal_Email, personalEmail, dob, PERSONAL_PHONE, `" personal_email "`, `notes{"date_of_birth "}`, `designation{personal_phone}`, `working_days[{dob}]`, `requests[].Emergency_Contact`, `requests[].extra`, and a request that is a bare string. None are kept, and no audit row holds them.
+
+**Security L-1.** A draft insert, or a change of `work_email`, on a domain that is not allowed gives 22023 ("…saved once the domain check is green"). The address is never stored or audited. The panel keeps it in the browser: the save waits with "Not saved: the work email needs an allowed domain" and goes once the live check is green.
+
+**Security L-2, L-3, L-4, QA L-2.** HR's direct setup-request insert is checked by `private.check_setup_request`, a definer function called from the invoker trigger `setup_requests_30_rules` (API writers only, like the other guards):
+- the person is here;
+- the person is not the requester or the caller (42501);
+- the kind fits the person's role, for every kind (22023);
+- a `department_lead` request names the person's own department (22023);
+- `setup.approver_ok` accepts the approver (42501). The approver is never the Portal Admin, never the requester and never the person; for `project_member` the owner counts only when not the Portal Admin and not the requester, else the department's Team Lead.
+
+`setup.apply_request` checks the role fit again for every writer before any request takes effect. `decide_setup_request` refuses the Portal Admin, the person and the requester.
+
+**QA D-1.** `setup.tell_decider` notifies the approver and copies their `access.delegates_of(approver, 'approvals')` with `on_behalf_of`. That list never includes the Portal Admin.
+- Not `threads.notify`: its `person_sees` check drops the Business Head for `joiner_setup` records, which only HR may read as content.
+- A delegate with `delegated_to_me(approver, 'approvals')` may decide a setup request or a sheet. The Portal Admin, the requester and the subject never can. A delegate's decision note says "(Decided by X for Y)", and every copy is marked done.
+- `setup_request_card(id)` is the window's read. It shows names only of brands and projects the viewer can see, and `can_decide` as the decision RPC computes it.
+- The Portal Admin exclusion is in the callers (P1-T07 r3 made `delegated_to_me` the raw predicate again).
+
+**QA L-1.** `make_person` takes capacity and the daily update from `role_profiles` when the draft has none. The panel sets both from the profile when the role is picked (`loadPanelOptions` reads `role_profiles`).
+
+**QA L-6.** A role change withdraws the pending requests that no longer fit: status `withdrawn`, decided_at set, a note, and their notifications closed (`setup.withdraw_unfit_requests`, called from `apply_role`'s change branch). Approving a withdrawn request or one that does not fit gives 22023. The role check covers `unit_head` and `scope_grant` too.
+
+**QA L-7.** "Set as department lead" and "Set as head of the … unit" are ticked when the request is applied. "Policies assigned" is ticked when the policy rows are made.
+
+**R2-S1.** `apply_role` treats a change as a correction only if the person is still a joiner (not signed in, before day one) *and* has nothing to hand over (`setup.nothing_to_hand_over`: no open work, no post, nobody reporting to them). The body is P1-T20 r2's, copied verbatim, with two lines marked "P1-T21 r2". Test: Jai, who is on brands, with joined_on moved 30 days ahead, still gets role_changed and the manager's handover prompt.
+
+**R2-2.** Test: a joiner who signed in before day one gets role_changed, and the manager gets the handover prompt.
+
+**R2-1.** The Joiners tab and the progress view leave out checklist items with the prefix "Not needed after the role change: " (`countedItems`).
+
+**Alerts.** `joiner_setup_stale` covers submitted sheets too. They are owned by the approver (else the Business Head, else the Founder), with the title "Joiner sheet waiting for approval: …" and the link `joiner_approval=`.
+
+**Web.**
+- Panel:
+  - For an approval role, Create reads "Send for approval", with the approver's name.
+  - The private step shows a note instead of inputs for an approval role, and Create is blocked while private text is typed.
+  - A submitted sheet shows "Sent to X for approval", frozen, with Cancel.
+  - A declined draft shows the approver's note.
+  - The progress view has a Private details form (`save_joiner_private`; it shows only which fields are filled).
+- QA D-2: "Save and close" and ✕ wait for a running save, save what is pending, and use `window.confirm` before losing typed private details or an unsavable draft.
+- QA L-2: changing the department in step ③ replaces the lead request.
+- QA L-3: the review and the Google Sheet step now say the sheet choice is only noted (making the sheet is P1-T22), and that the welcome note is kept but not shown yet.
+- New `JoinerApprovalCard.tsx`, `JoinerApproval.actions.ts`, `JoinerApprovalWindow`:
+  - `?joiner_approval=<id>` on /people, for any signed-in person; the RPC decides who sees it;
+  - inside the UpdateWindow when the record_type is `joiner_setup`;
+  - "Approve and create" is off while a check is red;
+  - a decline needs a note.
+- `SetupRequestCard` reads `setup_request_card`, shows "For X, whom you cover." and a withdrawn status.
+- The Joiners tab shows "Waiting for approval".
+- `lib/enums.ts` gives `joiner_setup_status.submitted` the tone `info`. This is a type error otherwise.
+- QA L-4: a ⌘K "Actions" group with "New joiner" (`/people?joiner=new`) for HR only (`paletteActions`).
+
+**e2e (`web/e2e/f27-joiner-panel.spec.ts`, rewritten; written, typechecked, linted and formatted, not run locally per speed rule 1):**
+- HR fills every step for a Team Lead. A home-domain email is held and never stored (L-1).
+- After a reload every saved field is back (L-8): person, job, working days, lead request, sheet choice, daily update and capacity, tool, intro meeting, added policy, welcome note.
+- Create is off without a manager. Then "Send for approval": submitted, BH approver, no person, and a notification linking `joiner_approval=`.
+- The BH approves in the centred window "Approve a new joiner". Then the person (code, capacity 15), the people_private row, the Laptop item, the steps, the meeting, the department_lead request approved by the BH, and the desk's lead all exist.
+- HR adds the private step in the progress view. people_private holds it; no draft or audit row does.
+
+### Files other tasks pin, changed (and why)
+- `supabase/tests/delivery/qa_p1t12_r3_probes.test.sql` (#17): setup's owner-only notifier list is now `digest_claim,notify,send_update_reminders,tell,tell_decider` (`tell_request` is dropped), and the owner-only assertion names `setup.tell_decider(uuid, text, text, text, text, text, uuid, uuid[])`. Plan unchanged (68).
+- `supabase/tests/triggers/audit.test.sql`: the joiner fixture email is now `test.joiner@kigantoglobal.test` (L-1 refuses a domain that is not allowed).
+- `supabase/tests/rls/27_column_guards.test.sql` #88 (P1-T04b): each probe request now fits its person's role (department_lead: TL 09 on social_media; unit_head: DMH 03 on studio; brand_account_manager: AM 08 on b..02; brand_member: employee 10). The expected string is unchanged.
+- `supabase/tests/triggers/joiner_setup.test.sql` (mine): rewritten. Plan 164.
+
+### Outside the write paths (stated per G-01)
+- `web/src/components/layout/CommandPalette.tsx`, `AppShell.tsx` and `CommandPalette.test.tsx`: QA L-4, the ⌘K "New joiner" entry for HR.
+- `web/src/lib/enums.ts`: one tone line for the new enum value.
+- `web/src/components/notifications/UpdateWindow.tsx`: the joiner approval card (it was already edited in round 1 for the setup request card).
+- `web/src/types/database.ts`: regenerated.
+
+### Left to P5-T02 (as the coordinator said)
+QA L-5 (a thread badge on drafts), security I-2, and showing the welcome note at first sign-in.
+
+### Commands and results
+
+```
+python spec/spec.py
+ok: 113 tables, 1586 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2506 schema tests
+(a second run leaves the same diff: no further change)
+
+kdb test (kdb-t21, fresh up: "kdb kdb-t21 ready: 64 migrations")
+ok rls/21_people.test.sql        plan=83  ok=83
+ok rls/24_security_r2.test.sql   plan=115 ok=115
+ok triggers/joiner_setup.test.sql plan=164 ok=164
+ok rls/27_column_guards.test.sql plan=103 ok=103
+ok rls/01_grants.test.sql        plan=35  ok=35
+ok rls/90_perf.test.sql          plan=53  ok=53
+rls/30..43 (P1-T07 role files), run explicitly:
+ok 30_role_founder 316/316, 31_role_business_head 315/315, 32_role_digital_marketing_head 321/321,
+   33_role_operations_head 319/319, 34_role_sales_head 317/317, 35_role_sales_exec 318/318,
+   36_role_sales_ops 319/319, 37_role_account_manager 316/316, 38_role_team_lead 329/329,
+   39_role_employee 316/316, 40_role_hr 322/322, 41_role_talent 339/339, 42_role_finance 315/315,
+   43_role_portal_admin 323/323
+kdb summary: files=14 tests=4485 failed_files=0
+```
+
+The role files did not move, so they were not regenerated (t20gen not needed).
+
+An earlier `kdb all` in this round failed rls/21_people and rls/24_security_r2. Their owner-written fixtures (a sales_exec with scope_grant or brand_member) were refused by the first version of the request rules, which ran for every writer. The rules now run for API writers only, like every other guard; `apply_request` still checks the role fit for every writer.
+
+Mutants (4; each applied to kdb-t21, joiner_setup.test.sql run, then the original restored, and the file passed 164/164 again):
+```
+M1 every role direct (setup.direct_roles = all)      -> FAIL 43 not ok (38, 39, 54 "a unit head post goes to the Founder", ...)
+M2 strip_private passes the draft through             -> FAIL 14 not ok (7 "M1: the private keys are removed", 8, 12, 13, 16, ...)
+M3 no role fit on HR's direct request                 -> FAIL not ok 124 "L-2: oversight for an employee is refused (role fit)"
+M4 no domain refusal on save                          -> FAIL not ok 34, 35, 36 (L-1)
+```
+
+Shared stack: one lock period. `dblock take`, then `supabase db reset` from this worktree ("Finished supabase db reset on branch p1-t21."), then `supabase gen types typescript --local`, then `release` (status `free`). The `database.ts` diff covers the 4 joiner_setups and view columns, the 2 new FKs, the 5 new RPCs (decide_joiner_setup, joiner_private_status, joiner_sheet_review, save_joiner_private, setup_request_card) and the enum value. The gen ran before `private.check_setup_request` was added; `private` is not in the types, so nothing changes.
+
+Web (`pnpm <gate>` in web/, final tree):
+```
+typecheck exit 0
+lint exit 0
+format:check exit 0
+test exit 0      Test Files 85 passed (85), Tests 1178 passed (1178)
+build exit 0     ✓ Compiled successfully in 30.3s; ✓ Generating static pages (39/39)
+```
+
+Full run, fresh up, final tree (`kdb up t21` then `kdb all`, timeout 2700 s):
+```
+kdb kdb-t21 ready: 64 migrations from C:/Users/ADMIN/Downloads/admin_panel-p1-t21
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=102 tests=11398 failed_files=1
+```
+auth/session_check #10 is the known kdb stand-in gap (no GoTrue sign-out in the private container). It failed the same way at this round's baseline on the merged head, before any round-2 change. Everything else passes, including rls/30–43, 01_grants, 90_perf, 03_policy_shape_t04 and 00_spec_columns.
+
+`kdb.sh down t21` was run at the end. Nothing was committed or pushed.
+
+### Open
+- The e2e spec was not run locally (speed rule 1). CI runs it.
+- TODO(Q-41) items from round 1 still stand (the Google directory check, the employee code format warning).
+- The /people page is still a stand-in until P4-T06.

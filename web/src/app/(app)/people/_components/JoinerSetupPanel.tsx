@@ -11,9 +11,9 @@ import {
   useRef,
   useState,
 } from "react";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { APP_ROLES, type AppRole, roleLabel } from "@/lib/enums";
-import { formatDate, formatTime } from "@/lib/format";
+import { formatDate, formatDateTime, formatTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   cancelJoiner,
@@ -30,10 +30,13 @@ import { JoinerProgressView } from "./JoinerSetupPanel.Progress";
 import {
   blockingChecks,
   canSave,
+  defaultsFor,
+  domainOk,
   EMPLOYMENT_TYPES,
   EMPTY_PRIVATE,
   emptyForm,
   hasPrivate,
+  isDirectRole,
   type JoinerCheck,
   type JoinerChecks,
   type JoinerForm,
@@ -81,6 +84,7 @@ const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 
 type SaveState =
   | { kind: "idle" }
+  | { kind: "held" }
   | { kind: "waiting" }
   | { kind: "saving" }
   | { kind: "saved"; at: string }
@@ -121,12 +125,20 @@ export function JoinerSetupPanel({
       {sheet && sheet.status !== "draft" ? (
         <>
           <PanelHeader title={`Joiner · ${name}`} closeHref={closeHref} />
-          {sheet.status === "created" ? (
+          {sheet.status === "submitted" ? (
+            <SubmittedView
+              sheet={sheet}
+              options={options}
+              canCancel={canEdit}
+              closeHref={closeHref}
+            />
+          ) : sheet.status === "created" ? (
             <JoinerProgressView
               sheet={sheet}
               progress={progress}
               options={options}
               canTick={canEdit}
+              canAddPrivate={canEdit}
             />
           ) : (
             <div className="p-4 text-sm" data-cancelled="">
@@ -146,7 +158,7 @@ export function JoinerSetupPanel({
           <PanelHeader title={`New joiner · ${name}`} closeHref={closeHref} />
           <p className="p-4 text-sm">
             Only HR fills in joiner sheets. You will see the progress here after
-            HR clicks Create.
+            the person is created.
           </p>
         </>
       )}
@@ -158,10 +170,13 @@ function PanelHeader({
   title,
   status,
   closeHref,
+  onClose,
 }: {
   title: string;
   status?: ReactNode;
   closeHref: string;
+  /** When set, closing runs this (the form flushes its autosave first) instead of a plain link. */
+  onClose?: () => void;
 }) {
   return (
     <div className="flex items-center gap-2 border-b px-4 py-3">
@@ -169,13 +184,24 @@ function PanelHeader({
         {title}
       </h2>
       {status}
-      <Link
-        href={closeHref}
-        className="hover:bg-accent flex size-9 items-center justify-center rounded-lg"
-      >
-        <X aria-hidden="true" className="size-4" />
-        <span className="sr-only">Close the panel</span>
-      </Link>
+      {onClose ? (
+        <button
+          type="button"
+          onClick={onClose}
+          className="hover:bg-accent flex size-9 items-center justify-center rounded-lg"
+        >
+          <X aria-hidden="true" className="size-4" />
+          <span className="sr-only">Close the panel</span>
+        </button>
+      ) : (
+        <Link
+          href={closeHref}
+          className="hover:bg-accent flex size-9 items-center justify-center rounded-lg"
+        >
+          <X aria-hidden="true" className="size-4" />
+          <span className="sr-only">Close the panel</span>
+        </Link>
+      )}
     </div>
   );
 }
@@ -212,65 +238,16 @@ function JoinerForm({
   // change came in while it ran. One save runs at a time, so a new sheet is
   // inserted once.
   const [revision, setRevision] = useState(0);
-  const latest = useRef({ form, step, revision, id: sheet?.id ?? null });
+  const [savedEmail, setSavedEmail] = useState(sheet?.form.work_email ?? "");
+  const latest = useRef({
+    form,
+    step,
+    revision,
+    id: sheet?.id ?? null,
+    domain: null as boolean | null,
+  });
   const inFlight = useRef(false);
-  useEffect(() => {
-    latest.current = { ...latest.current, form, step, revision };
-  }, [form, step, revision]);
-
-  const touch = useCallback(() => {
-    setRevision((n) => n + 1);
-    setSave({ kind: "waiting" });
-  }, []);
-  const update = useCallback(
-    (patch: Partial<JoinerForm>) => {
-      setForm((current) => ({ ...current, ...patch }));
-      touch();
-    },
-    [touch],
-  );
-
-  // Autosave the form (never the private step).
-  const runSave = useCallback(async () => {
-    if (inFlight.current) return;
-    const { form: value, step: stepNow, revision: rev } = latest.current;
-    if (!canSave(value)) {
-      setSave({ kind: "idle" });
-      return;
-    }
-    inFlight.current = true;
-    setSave({ kind: "saving" });
-    const result = await saveJoinerDraft({
-      id: latest.current.id ?? undefined,
-      step: stepNow,
-      form: value,
-    });
-    inFlight.current = false;
-    if (!result.ok) {
-      setSave({ kind: "error", message: result.message });
-      return;
-    }
-    if (!latest.current.id) {
-      latest.current.id = result.id;
-      setSetupId(result.id);
-      window.history.replaceState(null, "", `/people?joiner=${result.id}`);
-    }
-    setChecks(result.checks);
-    if (latest.current.revision === rev) {
-      setSave({ kind: "saved", at: result.savedAt });
-    } else {
-      // Something changed while saving: save again.
-      setSave({ kind: "waiting" });
-      void runSaveRef.current();
-    }
-  }, []);
-  const runSaveRef = useRef(runSave);
-
-  useEffect(() => {
-    if (revision === 0) return;
-    const timer = setTimeout(() => void runSave(), AUTOSAVE_MS);
-    return () => clearTimeout(timer);
-  }, [revision, runSave]);
+  const savedRevision = useRef(0);
 
   // The live email check, as HR types.
   const typedEmail = form.work_email.trim();
@@ -288,6 +265,123 @@ function JoinerForm({
   }, [typedEmail]);
   const emailChecks =
     emailAnswer && emailAnswer.email === typedEmail ? emailAnswer.checks : null;
+  // Security L-1: the work email is stored only once its domain check is
+  // green; until then it stays in the browser.
+  const domain = domainOk(form.work_email, emailAnswer, {
+    email: savedEmail,
+    checks,
+  });
+
+  useEffect(() => {
+    latest.current = { ...latest.current, form, step, revision, domain };
+  }, [form, step, revision, domain]);
+
+  const touch = useCallback(() => {
+    setRevision((n) => n + 1);
+    setSave({ kind: "waiting" });
+  }, []);
+  const update = useCallback(
+    (patch: Partial<JoinerForm>) => {
+      setForm((current) => ({ ...current, ...patch }));
+      touch();
+    },
+    [touch],
+  );
+
+  // Autosave the form (never the private step). Resolves true once the
+  // current revision is saved.
+  const runSave = useCallback(async (): Promise<boolean> => {
+    if (inFlight.current) return false;
+    const {
+      form: value,
+      step: stepNow,
+      revision: rev,
+      domain: domainNow,
+    } = latest.current;
+    if (!canSave(value)) {
+      setSave({ kind: "idle" });
+      return false;
+    }
+    if (domainNow !== true) {
+      setSave({ kind: "held" });
+      return false;
+    }
+    inFlight.current = true;
+    setSave({ kind: "saving" });
+    const result = await saveJoinerDraft({
+      id: latest.current.id ?? undefined,
+      step: stepNow,
+      form: value,
+    });
+    inFlight.current = false;
+    if (!result.ok) {
+      setSave({ kind: "error", message: result.message });
+      return false;
+    }
+    if (!latest.current.id) {
+      latest.current.id = result.id;
+      setSetupId(result.id);
+      window.history.replaceState(null, "", `/people?joiner=${result.id}`);
+    }
+    setChecks(result.checks);
+    setSavedEmail(value.work_email);
+    savedRevision.current = rev;
+    if (latest.current.revision === rev) {
+      setSave({ kind: "saved", at: result.savedAt });
+      return true;
+    }
+    // Something changed while saving: save again.
+    setSave({ kind: "waiting" });
+    return runSaveRef.current();
+  }, []);
+  const runSaveRef = useRef(runSave);
+
+  useEffect(() => {
+    if (revision === 0) return;
+    const timer = setTimeout(() => void runSave(), AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [revision, runSave]);
+
+  // A save held for the domain check goes once the check is green.
+  useEffect(() => {
+    if (domain === true && save.kind === "held") void runSave();
+  }, [domain, save.kind, runSave]);
+
+  // QA D-2: Save and close (and the cross) save what is pending first, and
+  // warn before typed private details or an unsavable draft are lost.
+  const [closing, setClosing] = useState(false);
+  async function close() {
+    if (
+      hasPrivate(priv) &&
+      !window.confirm(
+        "The private details you typed are not saved. They are added with Create or after the approval. Close and lose them?",
+      )
+    ) {
+      return;
+    }
+    setClosing(true);
+    for (let i = 0; inFlight.current && i < 100; i++) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    const blank =
+      !latest.current.form.work_email.trim() &&
+      !latest.current.form.full_name.trim();
+    let ok = blank || latest.current.revision === savedRevision.current;
+    if (!ok) ok = await runSave();
+    setClosing(false);
+    if (
+      !ok &&
+      !window.confirm(
+        canSave(latest.current.form) && latest.current.domain === true
+          ? "The last changes could not be saved. Close and lose them?"
+          : "This draft is not saved: it needs the full name and a work email on an allowed domain. Close and lose it?",
+      )
+    ) {
+      return;
+    }
+    router.push(closeHref, { scroll: false });
+    router.refresh();
+  }
 
   // Typed private details are lost on a reload: say so first.
   useEffect(() => {
@@ -318,25 +412,36 @@ function JoinerForm({
   });
   const privateCheck = privateStepSchema.safeParse(priv);
   const pending = save.kind === "waiting" || save.kind === "saving";
+  // H-1 (user decision "approval first"): HR creates employees, sales
+  // executives and talent at once; any other role is sent to its approver.
+  const direct = isDirectRole(form.role);
+  const approverName = checks?.sheet_approver_name ?? "the Business Head";
   const createBlockedBy: string | null = !setupId
     ? "Add the work email and the full name first"
-    : pending
-      ? "Saving the draft…"
-      : save.kind === "error"
-        ? "Save the draft first"
-        : !checks
-          ? "The checks have not run yet"
-          : blocking.length > 0
-            ? `Fix ${blocking.length} ${blocking.length === 1 ? "check" : "checks"} first`
-            : !privateCheck.success
-              ? "Check the private details"
-              : null;
+    : save.kind === "held"
+      ? "Use a work email on an allowed domain: the draft is saved once that check is green"
+      : pending
+        ? "Saving the draft…"
+        : save.kind === "error"
+          ? "Save the draft first"
+          : !checks
+            ? "The checks have not run yet"
+            : blocking.length > 0
+              ? `Fix ${blocking.length} ${blocking.length === 1 ? "check" : "checks"} first`
+              : !direct && hasPrivate(priv)
+                ? "Clear the private details in step 2 first: you add them after the approval"
+                : !privateCheck.success
+                  ? "Check the private details"
+                  : null;
 
   async function create() {
     if (!setupId || createBlockedBy) return;
     setCreating(true);
     setCreateError(null);
-    const result = await createJoiner({ id: setupId, private: priv });
+    const result = await createJoiner({
+      id: setupId,
+      private: direct ? priv : EMPTY_PRIVATE,
+    });
     setCreating(false);
     if (!result.ok) {
       setCreateError(result.message);
@@ -358,7 +463,22 @@ function JoinerForm({
         title={`New joiner · ${form.full_name.trim() || "new person"}`}
         status={<SaveStatus state={save} />}
         closeHref={closeHref}
+        onClose={() => void close()}
       />
+      {sheet?.decisionNote ? (
+        <div
+          role="note"
+          data-declined=""
+          className="border-status-attention/40 bg-status-attention/5 border-b px-4 py-2 text-sm"
+        >
+          Declined
+          {sheet.decidedAt ? ` ${formatDateTime(sheet.decidedAt)}` : ""}
+          {sheet.approverId
+            ? ` by ${options.people.find((p) => p.id === sheet.approverId)?.name ?? "the approver"}`
+            : ""}
+          : {sheet.decisionNote}. Change the sheet and send it again.
+        </div>
+      ) : null}
       <nav aria-label="Joiner sheet steps" className="border-b px-3 py-2">
         <ol className="flex flex-wrap gap-1">
           {JOINER_STEPS.map((s) => (
@@ -390,7 +510,12 @@ function JoinerForm({
         {stepKey === "person" ? (
           <PersonStep form={form} update={update} />
         ) : stepKey === "private" ? (
-          <PrivateStepView value={priv} onChange={setPriv} />
+          <PrivateStepView
+            value={priv}
+            onChange={setPriv}
+            role={form.role}
+            approverName={approverName}
+          />
         ) : stepKey === "job" ? (
           <JobStep form={form} update={update} options={options} />
         ) : stepKey === "work" ? (
@@ -412,6 +537,8 @@ function JoinerForm({
             options={options}
             checks={checks}
             priv={priv}
+            direct={direct}
+            approverName={approverName}
           />
         )}
         {stepChecks.length > 0 ? <CheckList checks={stepChecks} /> : null}
@@ -422,7 +549,13 @@ function JoinerForm({
               disabled={createBlockedBy !== null || creating}
               aria-describedby="create-blocked"
             >
-              {creating ? "Creating…" : "Create"}
+              {creating
+                ? direct
+                  ? "Creating…"
+                  : "Sending…"
+                : direct
+                  ? "Create"
+                  : "Send for approval"}
             </Button>
             <p
               id="create-blocked"
@@ -430,7 +563,9 @@ function JoinerForm({
               aria-live="polite"
             >
               {createBlockedBy ??
-                "Create makes the person and starts everything above, in one go."}
+                (direct
+                  ? "Create makes the person and starts everything above, in one go."
+                  : `Create sends this sheet to ${approverName} to approve. Their approval makes the person and starts everything above; then you add the private details.`)}
             </p>
             {createError ? (
               <p role="alert" className="text-status-critical text-sm">
@@ -450,12 +585,13 @@ function JoinerForm({
         ) : null}
       </section>
       <div className="flex items-center gap-2 border-t px-4 py-3">
-        <Link
-          href={closeHref}
-          className={buttonVariants({ variant: "outline" })}
+        <Button
+          variant="outline"
+          onClick={() => void close()}
+          disabled={closing}
         >
-          Save and close
-        </Link>
+          {closing ? "Saving…" : "Save and close"}
+        </Button>
         <span className="flex-1" />
         <Button
           variant="outline"
@@ -483,16 +619,19 @@ function SaveStatus({ state }: { state: SaveState }) {
         ? "Saving…"
         : state.kind === "waiting"
           ? "Changes not saved yet"
-          : state.kind === "error"
-            ? state.message
-            : "Add the work email and name to save a draft";
+          : state.kind === "held"
+            ? "Not saved: the work email needs an allowed domain"
+            : state.kind === "error"
+              ? state.message
+              : "Add the work email and name to save a draft";
   return (
     <span
       aria-live="polite"
       data-save-state={state.kind}
       className={cn(
         "text-muted-foreground max-w-[220px] truncate text-xs",
-        state.kind === "error" && "text-status-critical",
+        (state.kind === "error" || state.kind === "held") &&
+          "text-status-critical",
       )}
     >
       {text}
@@ -659,11 +798,46 @@ function PersonStep({ form, update }: { form: JoinerForm; update: Update }) {
 function PrivateStepView({
   value,
   onChange,
+  role,
+  approverName,
 }: {
   value: PrivateStep;
   onChange: (next: PrivateStep) => void;
+  role: AppRole | "";
+  approverName: string;
 }) {
   const set = (patch: Partial<PrivateStep>) => onChange({ ...value, ...patch });
+  if (role !== "" && !isDirectRole(role)) {
+    return (
+      <div
+        role="note"
+        data-private-later=""
+        className="border-status-attention/40 bg-status-attention/5 flex flex-col gap-2 rounded-lg border p-3 text-sm"
+      >
+        <p className="font-medium">
+          You add these after the approval. Never enter salary, bank, PAN or
+          Aadhaar here.
+        </p>
+        <p className="text-muted-foreground">
+          A {roleLabel(role)} is approved by {approverName} first, and the
+          private details are never kept in the sheet they read. Once the person
+          is created, you are told, and you add the personal email, phone, date
+          of birth and emergency contact from this panel.
+        </p>
+        {hasPrivate(value) ? (
+          <div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => onChange(EMPTY_PRIVATE)}
+            >
+              Clear what was typed
+            </Button>
+          </div>
+        ) : null}
+      </div>
+    );
+  }
   return (
     <>
       <div
@@ -676,7 +850,8 @@ function PrivateStepView({
         <p className="text-muted-foreground mt-1">
           These details are not saved in the draft. They go straight to the
           person&apos;s private record when you click Create. If you close or
-          reload the page before Create, type them again.
+          reload the page before Create, type them again. For a role that is
+          approved first, you add them after the approval.
         </p>
       </div>
       <Field label="Personal email">
@@ -774,12 +949,14 @@ function JobStep({
             id={id}
             className={inputClass}
             value={form.role}
-            onChange={(e) =>
+            onChange={(e) => {
+              const role = e.target.value as AppRole | "";
               update({
-                role: e.target.value as AppRole | "",
+                role,
                 requests: [],
-              })
-            }
+                ...(role ? defaultsFor(role, options.roleProfiles) : {}),
+              });
+            }}
           >
             <option value="">Pick a role</option>
             {APP_ROLES.filter(
@@ -822,12 +999,20 @@ function JobStep({
               const dept = options.departments.find(
                 (d) => d.id === e.target.value,
               );
+              const hadLead = form.requests.some(
+                (r) => r.kind === "department_lead",
+              );
               update({
                 department_id: e.target.value,
                 ...(dept && !form.unit_id ? { unit_id: dept.unit_id } : {}),
-                requests: form.requests.filter(
-                  (r) => r.kind !== "department_lead",
-                ),
+                // QA L-2: a lead request names their own department, so a
+                // new department replaces it.
+                requests: [
+                  ...form.requests.filter((r) => r.kind !== "department_lead"),
+                  ...(hadLead && dept
+                    ? [{ kind: "department_lead" as const, scope_id: dept.id }]
+                    : []),
+                ],
               });
             }}
           >
@@ -1241,7 +1426,7 @@ function WorkStep({
 
 function SheetStepView({ form, update }: { form: JoinerForm; update: Update }) {
   const choices: [JoinerForm["sheet_setup_by"], string][] = [
-    ["hr", "HR, now: the sheet is made when you click Create"],
+    ["hr", "HR makes it"],
     ["joiner", "The joiner, at first sign-in"],
     ["none", "No sheet: they use the panel forms"],
   ];
@@ -1262,9 +1447,9 @@ function SheetStepView({ form, update }: { form: JoinerForm; update: Update }) {
         </label>
       ))}
       <p className="text-muted-foreground text-xs">
-        The columns come from the template for their role and department. The
-        column choices and the preview of the header row are not available yet;
-        the choice above is kept on the joiner sheet.
+        The choice is kept on the joiner sheet. Making the Google Sheet from the
+        template for their role and department, the column choices and the
+        header preview are not available yet.
       </p>
     </fieldset>
   );
@@ -1431,17 +1616,29 @@ function ReviewStep({
   options,
   checks,
   priv,
+  direct,
+  approverName,
 }: {
   form: JoinerForm;
   options: PanelOptions;
   checks: JoinerChecks | null;
   priv: PrivateStep;
+  direct: boolean;
+  approverName: string;
 }) {
   const nameOf = (id: string) =>
     options.people.find((p) => p.id === id)?.name ?? "not set";
   const dept = options.departments.find((d) => d.id === form.department_id);
   const tools = options.tools.filter((t) => form.tools.includes(t.code));
   const rows: [string, ReactNode][] = [
+    [
+      "Created by",
+      !form.role
+        ? "Role not set"
+        : direct
+          ? "You, when you click Create"
+          : `${approverName}, who approves this sheet; you send it with Create`,
+    ],
     [
       "Signs in",
       form.joining_on
@@ -1462,9 +1659,9 @@ function ReviewStep({
     [
       "Google Sheet",
       form.sheet_setup_by === "hr"
-        ? "Made by HR on Create"
+        ? "HR makes it (noted on the sheet; making it from Kiganto OS is not available yet)"
         : form.sheet_setup_by === "joiner"
-          ? "Made by the joiner at first sign-in"
+          ? "The joiner makes it (noted on the sheet; not available yet)"
           : "No sheet",
     ],
     ["KPI scorecard", "The role's scorecard, targets set later by the manager"],
@@ -1477,19 +1674,24 @@ function ReviewStep({
       "Approvals",
       checks?.approvers.length
         ? checks.approvers
-            .map((a) => `${a.label} (${a.approver_name ?? "nobody yet"})`)
+            .map(
+              (a) =>
+                `${a.label} (${a.with_sheet ? "approved with the sheet" : (a.approver_name ?? "nobody yet")})`,
+            )
             .join("; ")
         : "None",
     ],
     [
       "Messages",
-      `The manager is told now; the welcome email goes 1 working day before joining${form.intro_meeting_at ? "; the intro meeting is booked" : ""}`,
+      `The manager is told when the person is created${form.intro_meeting_at ? "; the intro meeting is booked" : ""}. The welcome note is kept on the sheet; showing it at first sign-in is not available yet`,
     ],
     [
       "Private details",
-      hasPrivate(priv)
-        ? "Saved to the private record on Create"
-        : "None typed (HR can add them later)",
+      !direct
+        ? "You add them after the approval"
+        : hasPrivate(priv)
+          ? "Saved to the private record on Create"
+          : "None typed (you can add them later)",
     ],
   ];
   return (
@@ -1501,6 +1703,46 @@ function ReviewStep({
         </div>
       ))}
     </dl>
+  );
+}
+
+/** A sheet sent for approval: frozen until its approver decides (HR may still cancel it). */
+function SubmittedView({
+  sheet,
+  options,
+  canCancel,
+  closeHref,
+}: {
+  sheet: JoinerSheet;
+  options: PanelOptions;
+  canCancel: boolean;
+  closeHref: string;
+}) {
+  const router = useRouter();
+  const approver =
+    options.people.find((p) => p.id === sheet.approverId)?.name ??
+    "the approver";
+  return (
+    <div className="flex flex-col gap-3 p-4 text-sm" data-submitted="">
+      <p className="font-medium">
+        Sent to {approver} for approval
+        {sheet.submittedAt ? ` ${formatDateTime(sheet.submittedAt)}` : ""}.
+      </p>
+      <p className="text-muted-foreground">
+        Nothing is created yet. When {approver} approves, the person is created
+        with everything on the sheet, and you are told to add the private
+        details. A decline comes back here as a draft, with the note.
+      </p>
+      {canCancel ? (
+        <CancelSheet
+          id={sheet.id}
+          onDone={() => {
+            router.replace(closeHref);
+            router.refresh();
+          }}
+        />
+      ) : null}
+    </div>
   );
 }
 

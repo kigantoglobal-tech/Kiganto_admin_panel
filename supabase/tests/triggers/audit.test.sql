@@ -150,7 +150,7 @@ select is((pg_temp.last_audit()).after ->> 'secret_ref', '[masked]', 'integratio
 select is((pg_temp.last_audit()).after ->> 'account_ref', 'test-sender', 'integration_connections: account_ref kept');
 -- joiner_setups.draft (round 2, security review M1): the autosaved private step never reaches the log.
 insert into public.joiner_setups (id, work_email, full_name, draft)
-values ('e1000000-0000-4000-8000-000000000004', 'test.joiner@example.test', 'Test Joiner',
+values ('e1000000-0000-4000-8000-000000000004', 'test.joiner@kigantoglobal.test', 'Test Joiner',
         '{"personal_email": "joiner.private@example.test", "personal_phone": "+91-00000-33333", "date_of_birth": "1999-09-09"}');
 select is((pg_temp.last_audit()).after -> 'draft', '"[masked]"'::jsonb, 'joiner_setups: draft masked on insert');
 select is((pg_temp.last_audit()).after ->> 'full_name', 'Test Joiner', 'joiner_setups: other columns kept');

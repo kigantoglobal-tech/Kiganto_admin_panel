@@ -1,15 +1,17 @@
 import type { AppRole } from "@/lib/enums";
 import type { createClient } from "@/lib/supabase/server";
+import { countedItems } from "./JoinerSetupPanel.schema";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 /**
  * The Joiners tab (docs/09 §8 "Joiners tab"): one row per joiner sheet that
- * is a draft or created, with the checklist, get-started and approval
+ * is a draft, sent for approval or created, with the checklist, get-started and approval
  * progress of the person it made. Read as the signed-in person (RLS).
  */
 
-export type JoinerStatus = "draft" | "created" | "signed_in" | "set_up";
+export type JoinerStatus =
+  "draft" | "submitted" | "created" | "signed_in" | "set_up";
 
 export interface JoinerRow {
   id: string;
@@ -41,6 +43,7 @@ export function joinerStatus(
     | { first_sign_in_at: string | null; setup_completed_at: string | null }
     | undefined,
 ): JoinerStatus {
+  if (sheetStatus === "submitted") return "submitted";
   if (sheetStatus === "draft" || !person) return "draft";
   if (person.setup_completed_at) return "set_up";
   if (person.first_sign_in_at) return "signed_in";
@@ -55,7 +58,7 @@ export async function loadJoiners(
     .select(
       "id, full_name, role, department_id, joining_on, status, person_id, sheet_setup_by, created_at",
     )
-    .in("status", ["draft", "created"])
+    .in("status", ["draft", "submitted", "created"])
     .order("joining_on", { ascending: true, nullsFirst: false })
     .limit(200);
   if (sheets.error) return null;
@@ -113,7 +116,8 @@ export async function loadJoiners(
     const person = (people.data ?? []).find((p) => p.id === s.person_id);
     const mine = <T extends { person_id: string }>(list: readonly T[] | null) =>
       (list ?? []).filter((x) => x.person_id === s.person_id);
-    const myItems = s.person_id ? mine(items.data) : [];
+    // R2-1: an item a role change made unnecessary does not count.
+    const myItems = s.person_id ? countedItems(mine(items.data)) : [];
     const open = myItems.find((i) => !i.done_at);
     const mySteps = s.person_id
       ? mine(steps.data).filter((x) => x.required ?? true)

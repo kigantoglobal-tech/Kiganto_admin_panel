@@ -13,31 +13,36 @@ import {
   requireLocalSupabaseUrl,
 } from "./helpers/local-db";
 
-// P1-T21 (docs/09 §8, docs/02 F27), against local Supabase:
-// 1. HR opens /people, clicks New joiner and fills the side panel for a Team
-//    Lead; the draft saves by itself and survives a reload (the private step
-//    does not: it is never in the draft).
-// 2. Create stays off until the checks pass (no manager yet), then Create
-//    makes, in one go: the person, the private row, the checklist with the
-//    tool items, the get-started steps, the intro meeting and a
-//    department-lead request to the Business Head.
-// 3. The Business Head opens the request in the centred window
-//    (/people?setup_request=<id>, the link the bell and alerts use) and
-//    approves: the department's lead changes at once.
-// 4. The private values never reach joiner_setups.draft (security M1).
+// P1-T21 (docs/09 §8, docs/02 F27; round 2: approval first), against local
+// Supabase:
+// 1. HR opens /people, clicks New joiner and fills every step of the side
+//    panel for a Team Lead. A work email on a domain that is not allowed is
+//    never saved (security L-1). The draft saves by itself, and after a
+//    reload every saved field is back (QA L-8). The private step is not
+//    asked for: a Team Lead is approved first, and HR adds it afterwards.
+//    Create stays off until the checks pass (no manager yet), then it sends
+//    the sheet to the Business Head: nothing is created yet (security H-1).
+// 2. The Business Head opens the sheet in the centred window
+//    (/people?joiner_approval=<id>, the link the bell uses) and approves: in
+//    one go the person, the private row, the checklist with the tool items,
+//    the get-started steps, the intro meeting and the department-lead post
+//    (approved with the sheet) exist, and the department's lead changes.
+// 3. HR is told, opens the joiner and adds the private step, which goes
+//    straight to people_private; no private value reaches
+//    joiner_setups.draft or the audit log (security M1).
 //
 // Settings (names only), as f27-new-person.spec.ts: NEXT_PUBLIC_SUPABASE_URL
 // (local only), NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on,
 // E2E_TEST_PASSWORD, E2E_DATABASE_URL (local only), E2E_PSQL (optional).
 //
 // People: an HR fixture made for this file (e2e21000-...-01), and the seeded
-// Business Head (Bharat T.), the approver docs/04 §7 names. The Team Lead
-// leads a department made for this file ("E2E21 desk"), so no seeded
+// Business Head (Bharat T.), the approver of a Team Lead's sheet. The Team
+// Lead leads a department made for this file ("E2E21 desk"), so no seeded
 // department changes lead. Each run uses a new joiner email, so a retry
 // starts clean. Cleanup (afterAll): both accounts are unlinked and deleted;
-// the joiner, the sheet and the request stay until the next
-// `supabase db reset` (no delete on business tables, G-17). Fictional data
-// only (G-13); never salary, bank, PAN or Aadhaar.
+// the joiner and the sheet stay until the next `supabase db reset` (no
+// delete on business tables, G-17). Fictional data only (G-13); never
+// salary, bank, PAN or Aadhaar.
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -73,7 +78,9 @@ const DESK = { code: "e2e21_desk", name: "E2E21 desk" };
 const RUN = Date.now().toString(36);
 const JOINER = {
   email: `e2e21.lead.${RUN}@kigantoglobal.test`,
+  homeEmail: `e2e21.lead.${RUN}@example.test`,
   name: `E2E21 Lead ${RUN}`,
+  code: `E21-${RUN}`.slice(0, 20),
 };
 // Fictional private values (G-13).
 const PRIVATE_PHONE = "+91 00000 21021";
@@ -191,7 +198,6 @@ test.describe("P1-T21 the New joiner panel", () => {
   test.describe.configure({ mode: "serial" });
 
   let sheetId = "";
-  let requestId = "";
 
   test.beforeAll(() => {
     makeFixtures();
@@ -201,10 +207,10 @@ test.describe("P1-T21 the New joiner panel", () => {
     unlink(BHARAT);
   });
 
-  test("HR fills the panel; the draft survives a reload; Create waits for the checks, then makes everything", async ({
+  test("HR fills every step; a reload keeps every field; Create sends a Team Lead for approval", async ({
     browser,
   }) => {
-    test.setTimeout(180_000);
+    test.setTimeout(240_000);
     const page = await signInAs(browser, HR);
     await page.goto("/people");
     await expect(
@@ -214,85 +220,189 @@ test.describe("P1-T21 the New joiner panel", () => {
     const panel = page.getByRole("complementary", { name: /New joiner/ });
     await expect(panel).toBeVisible();
 
-    // ① Person: the draft saves itself once the email and name are in.
-    await panel.getByLabel("Work email").fill(JOINER.email);
-    await panel.getByLabel("Full name").fill(JOINER.name);
+    // ① Person. Security L-1: a personal address is not saved.
+    await panel.getByLabel(/^Work email/).fill(JOINER.homeEmail);
+    await panel.getByLabel(/^Full name/).fill(JOINER.name);
+    await expect(page.locator('[data-save-state="held"]')).toBeVisible({
+      timeout: 20_000,
+    });
+    expect(
+      localSql(
+        `select count(*) from public.joiner_setups where lower(work_email) = lower(:'email');`,
+        { email: JOINER.homeEmail },
+      ),
+    ).toBe("0");
+    await panel.getByLabel(/^Work email/).fill(JOINER.email);
     await saved(page);
     await expect(page).toHaveURL(/\?joiner=[0-9a-f-]{36}$/);
     sheetId = new URL(page.url()).searchParams.get("joiner") ?? "";
     expect(sheetId).toMatch(UUID);
-
-    // ② Private: typed, but never saved in the draft.
-    await step(page, /^2 Private/);
-    await expect(
-      panel.getByText(
-        "HR only. Never enter salary, bank, PAN or Aadhaar here.",
-      ),
-    ).toBeVisible();
-    await panel.getByLabel("Personal phone").fill(PRIVATE_PHONE);
+    await panel.getByLabel("Employee code").fill(JOINER.code);
+    await panel.getByLabel("Location").fill("Pune");
+    await panel.getByLabel("Work phone").fill("+91 00000 21000");
 
     // ③ Job: a Team Lead of the E2E21 desk, joining in 10 days, no manager yet.
     await step(page, /^3 Job/);
-    await panel.getByLabel("Role").selectOption("team_lead");
-    await panel.getByLabel("Department").selectOption(deskId());
-    await panel.getByLabel("Joining date").fill(istDate(10));
-    // ④ Work setup: lead the desk (a request to the Business Head).
+    await panel.getByLabel(/^Role/).selectOption("team_lead");
+    await panel.getByLabel(/^Department/).selectOption(deskId());
+    await panel.getByLabel("Designation").fill("Desk lead");
+    await panel.getByLabel("Employment type").selectOption("contract");
+    await panel.getByLabel(/^Joining date/).fill(istDate(10));
+    await panel.getByLabel("Probation ends").fill(istDate(100));
+    await panel.getByRole("checkbox", { name: "Sat" }).uncheck();
+    // ② Private: a Team Lead is approved first, so nothing is asked here.
+    await step(page, /^2 Private/);
+    await expect(
+      panel.getByText(/You add these after the approval/),
+    ).toBeVisible();
+    await expect(panel.getByLabel("Personal phone")).toHaveCount(0);
+    // ④ Work setup: lead the desk (approved with the sheet).
     await step(page, /^4 Work setup/);
     await panel
       .getByRole("checkbox", {
         name: new RegExp(`Make them the lead of ${DESK.name}`),
       })
       .check();
-    // ⑦ First week: a tool and the intro meeting.
+    // ⑤ Google Sheet, ⑥ daily work, ⑦ first week.
+    await step(page, /^5 Google Sheet/);
+    await panel
+      .getByRole("radio", { name: "The joiner, at first sign-in" })
+      .check();
+    await step(page, /^6 Daily work/);
+    await panel.getByLabel("Capacity points per week").fill("15");
     await step(page, /^7 First week/);
     await panel.getByRole("checkbox", { name: "Laptop" }).check();
     await panel.getByLabel("Intro meeting (IST)").fill(`${istDate(10)}T10:30`);
+    await panel.getByLabel("Add a policy").fill("E2E21 desk handbook");
+    await panel.getByRole("button", { name: "Add policy" }).click();
+    await panel.getByLabel("Welcome note").fill("Welcome to the desk.");
     await saved(page);
     await expectNoAxeViolations(page, "New joiner panel");
 
-    // M1: the draft holds none of the private step.
-    expect(
-      localSql(
-        `select (draft::text like '%' || :'phone' || '%')::text from public.joiner_setups where id = :'id';`,
-        { id: sheetId, phone: PRIVATE_PHONE },
-      ),
-    ).toBe("false");
-
-    // The draft survives a reload (the private step does not).
+    // QA L-8: after a reload, every saved field is back.
     await page.reload();
     const again = page.getByRole("complementary", { name: /New joiner/ });
     await step(page, /^1 Person/);
-    await expect(again.getByLabel("Work email")).toHaveValue(JOINER.email);
-    await expect(again.getByLabel("Full name")).toHaveValue(JOINER.name);
-    await step(page, /^2 Private/);
-    await expect(again.getByLabel("Personal phone")).toHaveValue("");
+    await expect(again.getByLabel(/^Work email/)).toHaveValue(JOINER.email);
+    await expect(again.getByLabel(/^Full name/)).toHaveValue(JOINER.name);
+    await expect(again.getByLabel("Display name")).toHaveValue(
+      `E2E21 ${RUN.charAt(0).toUpperCase()}.`,
+    );
+    await expect(again.getByLabel("Employee code")).toHaveValue(JOINER.code);
+    await expect(again.getByLabel("Location")).toHaveValue("Pune");
+    await expect(again.getByLabel("Work phone")).toHaveValue("+91 00000 21000");
+    await step(page, /^3 Job/);
+    await expect(again.getByLabel(/^Role/)).toHaveValue("team_lead");
+    await expect(again.getByLabel(/^Department/)).toHaveValue(deskId());
+    await expect(again.getByLabel(/^Unit/)).toHaveValue(
+      localSql(`select unit_id from public.departments where code = :'code';`, {
+        code: DESK.code,
+      }),
+    );
+    await expect(again.getByLabel("Designation")).toHaveValue("Desk lead");
+    await expect(again.getByLabel("Employment type")).toHaveValue("contract");
+    await expect(again.getByLabel(/^Joining date/)).toHaveValue(istDate(10));
+    await expect(again.getByLabel("Probation ends")).toHaveValue(istDate(100));
+    await expect(
+      again.getByRole("checkbox", { name: "Sat" }),
+    ).not.toBeChecked();
+    await expect(again.getByRole("checkbox", { name: "Fri" })).toBeChecked();
+    await step(page, /^4 Work setup/);
+    await expect(
+      again.getByRole("checkbox", {
+        name: new RegExp(`Make them the lead of ${DESK.name}`),
+      }),
+    ).toBeChecked();
+    await step(page, /^5 Google Sheet/);
+    await expect(
+      again.getByRole("radio", { name: "The joiner, at first sign-in" }),
+    ).toBeChecked();
+    await step(page, /^6 Daily work/);
+    await expect(again.getByLabel("Daily update on")).toBeChecked();
+    await expect(again.getByLabel("Capacity points per week")).toHaveValue(
+      "15",
+    );
+    await step(page, /^7 First week/);
+    await expect(again.getByRole("checkbox", { name: "Laptop" })).toBeChecked();
+    await expect(again.getByLabel("Intro meeting (IST)")).toHaveValue(
+      `${istDate(10)}T10:30`,
+    );
+    await expect(
+      again.getByRole("checkbox", { name: "E2E21 desk handbook" }),
+    ).toBeChecked();
+    await expect(again.getByLabel("Welcome note")).toHaveValue(
+      "Welcome to the desk.",
+    );
 
     // ⑧ Review: Create waits for the checks (no manager).
     await step(page, /^8 Review/);
     await saved(page);
-    const create = again.getByRole("button", { name: "Create" });
-    await expect(create).toBeDisabled();
+    const send = again.getByRole("button", { name: "Send for approval" });
+    await expect(send).toBeDisabled();
     await expect(again.getByText(/^Fix \d+ checks? first$/)).toBeVisible();
     await expect(again.getByText("Pick a manager")).toBeVisible();
 
-    // The manager, and the private step typed again.
+    // The manager; then Create sends the sheet to the Business Head.
     await step(page, /^3 Job/);
-    await again.getByLabel("Manager").selectOption(CHITRA);
-    await step(page, /^2 Private/);
-    await again.getByLabel("Personal phone").fill(PRIVATE_PHONE);
-    await again.getByLabel("Emergency contact").fill(PRIVATE_CONTACT);
+    await again.getByLabel(/^Manager/).selectOption(CHITRA);
     await step(page, /^8 Review/);
     await saved(page);
-    await expect(create).toBeEnabled();
-    await create.click();
-    await expect(page.locator("[data-progress]")).toBeVisible({
+    await expect(
+      again.getByText(/Create sends this sheet to Bharat T\. to approve/),
+    ).toBeVisible();
+    await expect(send).toBeEnabled();
+    await send.click();
+    await expect(page.locator("[data-submitted]")).toBeVisible({
       timeout: 30_000,
     });
     await expect(
-      page.getByRole("heading", { name: /Joiner checklist/ }),
+      page.getByText(/Sent to Bharat T\. for approval/),
     ).toBeVisible();
 
-    // What Create made.
+    // H-1: sent, nothing made, no lead reach.
+    expect(
+      localSql(
+        `select status || ' ' || (approver_id = :'bh')::text || ' ' || (person_id is null)::text
+         from public.joiner_setups where id = :'id';`,
+        { id: sheetId, bh: BHARAT.id },
+      ),
+    ).toBe("submitted true true");
+    expect(
+      localSql(
+        `select count(*) from public.people where lower(work_email) = lower(:'email');`,
+        { email: JOINER.email },
+      ),
+    ).toBe("0");
+    expect(
+      localSql(
+        `select link_query from public.notifications
+         where recipient_id = :'bh' and record_type = 'joiner_setup' and record_id = :'id' and done_at is null;`,
+        { id: sheetId, bh: BHARAT.id },
+      ),
+    ).toBe(`joiner_approval=${sheetId}`);
+    await page.context().close();
+  });
+
+  test("the Business Head approves in the centred window; the person and everything exist, and the lead changes", async ({
+    browser,
+  }) => {
+    test.skip(sheetId === "", "needs the sheet from the first test");
+    test.setTimeout(120_000);
+    const page = await signInAs(browser, BHARAT);
+    await page.goto(`/people?joiner_approval=${sheetId}`);
+    const dialog = page.getByRole("dialog", { name: "Approve a new joiner" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByText(`${JOINER.name}, Team Lead`)).toBeVisible();
+    await expect(dialog.getByText(DESK.name).first()).toBeVisible();
+    await expect(
+      dialog.getByText("HR adds them after your approval"),
+    ).toBeVisible();
+    await expectNoAxeViolations(page, "Joiner approval window");
+    await dialog.getByRole("button", { name: "Approve and create" }).click();
+    await expect(dialog.getByRole("status")).toHaveText(/^Approved: /, {
+      timeout: 30_000,
+    });
+
     const person = localSql(
       `select person_id from public.joiner_setups where id = :'id' and status = 'created';`,
       { id: sheetId },
@@ -300,17 +410,18 @@ test.describe("P1-T21 the New joiner panel", () => {
     expect(person).toMatch(UUID);
     expect(
       localSql(
-        `select role || ' ' || employment_status || ' ' || (manager_id = :'chitra')::text
+        `select role || ' ' || employment_status || ' ' || (manager_id = :'chitra')::text || ' '
+                || coalesce(employee_code, '-') || ' ' || capacity_points_per_week
          from public.people where id = :'p';`,
         { p: person, chitra: CHITRA },
       ),
-    ).toBe("team_lead onboarding true");
+    ).toBe(`team_lead onboarding true ${JOINER.code} 15`);
     expect(
       localSql(
-        `select personal_phone from public.people_private where person_id = :'p';`,
+        `select count(*) from public.people_private where person_id = :'p';`,
         { p: person },
       ),
-    ).toBe(PRIVATE_PHONE);
+    ).toBe("1");
     expect(
       localSql(
         `select count(*) from public.employee_onboarding_items where person_id = :'p' and item = 'Access: Laptop';`,
@@ -331,13 +442,50 @@ test.describe("P1-T21 the New joiner panel", () => {
         { p: person },
       ),
     ).toBe("1");
-    requestId = localSql(
-      `select id from public.setup_requests
-       where person_id = :'p' and kind = 'department_lead' and status = 'pending' and approver_id = :'bh';`,
-      { p: person, bh: BHARAT.id },
+    expect(
+      localSql(
+        `select status || ' ' || (approver_id = :'bh')::text from public.setup_requests
+         where person_id = :'p' and kind = 'department_lead';`,
+        { p: person, bh: BHARAT.id },
+      ),
+    ).toBe("approved true");
+    expect(
+      localSql(
+        `select (lead_person_id = :'p')::text from public.departments where code = :'code';`,
+        { p: person, code: DESK.code },
+      ),
+    ).toBe("true");
+    await page.context().close();
+  });
+
+  test("HR adds the private step after the approval; it never reaches the sheet or the audit log", async ({
+    browser,
+  }) => {
+    test.skip(sheetId === "", "needs the sheet from the first test");
+    const page = await signInAs(browser, HR);
+    await page.goto(`/people?joiner=${sheetId}`);
+    const details = page.locator("[data-private-details]");
+    await expect(details).toBeVisible({ timeout: 20_000 });
+    await expect(details.getByText(/Not filled yet/)).toBeVisible();
+    await details.getByLabel("Personal phone").fill(PRIVATE_PHONE);
+    await details.getByLabel("Emergency contact").fill(PRIVATE_CONTACT);
+    await details
+      .getByRole("button", { name: "Save the private details" })
+      .click();
+    await expect(details.getByRole("status")).toHaveText(
+      "Saved to the private record.",
     );
-    expect(requestId).toMatch(UUID);
-    // M1, after Create: neither the draft nor any audit row holds a private value.
+    const person = localSql(
+      `select person_id from public.joiner_setups where id = :'id';`,
+      { id: sheetId },
+    );
+    expect(
+      localSql(
+        `select personal_phone || ' | ' || emergency_contact from public.people_private where person_id = :'p';`,
+        { p: person },
+      ),
+    ).toBe(`${PRIVATE_PHONE} | ${PRIVATE_CONTACT}`);
+    // M1: neither the draft nor any audit row holds a private value.
     expect(
       localSql(
         `select count(*) from public.joiner_setups
@@ -352,29 +500,6 @@ test.describe("P1-T21 the New joiner panel", () => {
             or coalesce(before::text, '') || coalesce(after::text, '') like '%E2E21 Contact%';`,
       ),
     ).toBe("0");
-    await page.context().close();
-  });
-
-  test("the Business Head approves in the centred window; the lead changes", async ({
-    browser,
-  }) => {
-    test.skip(requestId === "", "needs the request from the first test");
-    const page = await signInAs(browser, BHARAT);
-    await page.goto(`/people?setup_request=${requestId}`);
-    const dialog = page.getByRole("dialog", { name: "Setup request" });
-    await expect(dialog).toBeVisible();
-    await expect(dialog.getByText(new RegExp(DESK.name)).first()).toBeVisible();
-    await expectNoAxeViolations(page, "Setup request window");
-    await dialog.getByRole("button", { name: "Approve" }).click();
-    await expect(dialog.getByRole("status")).toHaveText(/^Approved/);
-    expect(
-      localSql(
-        `select (d.lead_person_id = r.person_id)::text
-         from public.setup_requests r, public.departments d
-         where r.id = :'r' and d.code = :'code' and r.status = 'approved';`,
-        { r: requestId, code: DESK.code },
-      ),
-    ).toBe("true");
     await page.context().close();
   });
 });

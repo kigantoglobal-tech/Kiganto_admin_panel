@@ -751,19 +751,21 @@ select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ update public.access_requests set status = 'approved' where id = '27e70000-0000-4000-8000-000000000004' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ update public.access_requests set decision_note = 'More context (fictional)' where id = '27e70000-0000-4000-8000-000000000004' $q$),
   '22023 22023', 'L-4: a declined access request is not flipped to approved (P1-T17: a decided request is frozen, its note included)');
--- Setup requests (L-7): the approver docs/04 §7 gives the kind.
+-- Setup requests (L-7): the approver docs/04 §7 gives the kind. (P1-T21 r2, security L-2: each request is
+-- for someone whose role asks for that kind, so the department lead is the Team Lead (09) of their own
+-- department, the unit head the DMH (03), the brand's AM an Account Manager (08); was the employee 10.)
 select is(
   (select string_agg(k || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
              format($q$ insert into public.setup_requests (person_id, kind, scope_id, approver_id)
-                        values ('a0000000-0000-4000-8000-000000000010', %L, %L, %L) $q$, k, s, a)), ', ' order by k, a)
-   from (values ('department_lead', (select id from public.departments where code = 'seo')::text, 'a0000000-0000-4000-8000-000000000002'),
-                ('department_lead', (select id from public.departments where code = 'seo')::text, 'a0000000-0000-4000-8000-000000000011'),
-                ('unit_head', (select id from public.business_units where code = 'studio')::text, 'a0000000-0000-4000-8000-000000000001'),
-                ('unit_head', (select id from public.business_units where code = 'studio')::text, 'a0000000-0000-4000-8000-000000000002'),
-                ('brand_account_manager', 'b0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000005'),
-                ('brand_member', 'b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000008'),
-                ('brand_member', 'b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000009'),
-                ('brand_member', 'b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000014')) v(k, s, a)),
+                        values (%L, %L, %L, %L) $q$, p, k, s, a)), ', ' order by k, a)
+   from (values ('a0000000-0000-4000-8000-000000000009', 'department_lead', (select id from public.departments where code = 'social_media')::text, 'a0000000-0000-4000-8000-000000000002'),
+                ('a0000000-0000-4000-8000-000000000009', 'department_lead', (select id from public.departments where code = 'social_media')::text, 'a0000000-0000-4000-8000-000000000011'),
+                ('a0000000-0000-4000-8000-000000000003', 'unit_head', (select id from public.business_units where code = 'studio')::text, 'a0000000-0000-4000-8000-000000000001'),
+                ('a0000000-0000-4000-8000-000000000003', 'unit_head', (select id from public.business_units where code = 'studio')::text, 'a0000000-0000-4000-8000-000000000002'),
+                ('a0000000-0000-4000-8000-000000000008', 'brand_account_manager', 'b0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000005'),
+                ('a0000000-0000-4000-8000-000000000010', 'brand_member', 'b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000008'),
+                ('a0000000-0000-4000-8000-000000000010', 'brand_member', 'b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000009'),
+                ('a0000000-0000-4000-8000-000000000010', 'brand_member', 'b0000000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000014')) v(p, k, s, a)),
   'brand_account_manager 1, brand_member 1, brand_member 1, brand_member 42501, department_lead 1, department_lead 42501, unit_head 1, unit_head 42501',
   'L-7: HR names only the approver of the kind (BH, Founder, Head of Sales, the brand''s AM or the joiner''s TL)');
 insert into public.setup_requests (id, person_id, kind, scope_id, approver_id) values

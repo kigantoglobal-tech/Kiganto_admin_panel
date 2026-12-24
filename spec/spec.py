@@ -135,7 +135,8 @@ E("delivery_state", "waiting sending sent skipped failed provider_off",
   "One channel of one notification (dispatch, P1-T12). Empty until dispatch decides; waiting = a retry is due at *_next_at; provider_off = it was due while that channel had no live provider, so it was never sent and never will be.")
 E("import_status", "validating ready applied failed cancelled")
 E("issue_status", "open responded resolved cancelled")
-E("joiner_setup_status", "draft created cancelled")
+E("joiner_setup_status", "draft submitted created cancelled",
+  "submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2).")
 E("setup_request_kind", "department_lead unit_head scope_grant brand_account_manager brand_member project_member",
   "Reach beyond the role asked for in the New joiner panel; each goes to its approver.")
 E("sheet_setup_by", "hr joiner none", "Who makes a person's Google Sheet: HR on Create, the joiner at first sign-in, or nobody.")
@@ -1241,14 +1242,14 @@ get_started_steps: jsonb req @founder/bh/hr -- [{code, label, link_path, require
 joiner_items: jsonb req @founder/bh/hr -- [{item, category, owner, due_working_days}] for HR, IT and the manager
 """, bare=True, when="Rarely; seeded from spec", rls="Everyone reads. Founder, Business Head and HR write.")
 
-T("joiner_setups", "People", "The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27.", """
+T("joiner_setups", "People", "The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27. For a role HR does not add alone (anything but employee, sales executive and talent) Create sends it to the Business Head, or the Founder, who approves it and so creates the person.", """
 work_email: citext req @hr -- Company Google address of the new joiner
 full_name: text req @hr -- Name
 role: enum:app_role @hr -- Planned role
 department_id: uuid fk:departments @hr -- Planned department
 manager_id: uuid fk:people @hr -- Planned manager
 joining_on: date @hr -- Joining date
-status: enum:joiner_setup_status req def:'draft' @hr/sys -- draft, created, cancelled
+status: enum:joiner_setup_status req def:'draft' @hr/sys -- draft, submitted (waiting for the approver), created, cancelled
 step: int def:1 @sys -- Step HR was last on; the panel reopens there
 draft: jsonb @hr -- Every panel field while a draft. Private fields move to people_private on Create and are removed from here
 checks: jsonb @sys -- Live checks: domain allowed, email not used, Google account found, manager set, department set, joining date set
@@ -1264,6 +1265,10 @@ sheet_columns: jsonb @hr -- Optional template columns turned off and columns HR 
 person_id: uuid fk:people @sys -- Set on Create
 created_person_at: timestamptz @sys -- When Create was clicked
 cancelled_reason: text @hr -- Why it was cancelled
+approver_id: uuid fk:people @sys -- Who approves the sheet when HR does not add the role alone: the Business Head, or the Founder (no Business Head, or a unit head post)
+submitted_at: timestamptz @sys -- When HR sent it for approval
+decided_at: timestamptz @sys -- When the approver approved or declined it
+decision_note: text @bh/founder -- The approver's note; required to decline
 """, when="When someone is hired", rls="HR, Founder, Business Head. The planned manager reads it after Create.")
 
 T("setup_requests", "People", "Reach beyond the role that HR asks for in the setup panel (department lead, unit head, units to oversee, brands, projects). Each goes to the person allowed to approve it; approval applies it.", """

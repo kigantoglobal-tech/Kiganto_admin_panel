@@ -22,7 +22,10 @@ import { joinerMessage } from "./JoinerSetupPanel.messages";
  * every rule (G-04). Only plain sentences go back to the panel.
  *
  * A save never carries the private step: the save schema has no such field
- * and is strict. The private step is sent once, with Create.
+ * and is strict. The private step is sent once, with Create, for a role HR
+ * adds alone; for any other role Create sends the sheet for approval and HR
+ * adds the private step after it (saveJoinerPrivate), straight to
+ * people_private.
  */
 
 export type SaveResult =
@@ -32,7 +35,19 @@ export type EmailResult =
   { ok: true; checks: JoinerCheck[] } | { ok: false; message: string };
 export type PlainResult = { ok: true } | { ok: false; message: string };
 export type CreateResult =
-  { ok: true; personId: string } | { ok: false; message: string };
+  | { ok: true; personId: string; sent: false }
+  | { ok: true; personId: null; sent: true }
+  | { ok: false; message: string };
+export type PrivateStatusResult =
+  | { ok: true; filled: Record<(typeof PRIVATE_FIELDS)[number], boolean> }
+  | { ok: false; message: string };
+
+const PRIVATE_FIELDS = [
+  "personal_email",
+  "personal_phone",
+  "date_of_birth",
+  "emergency_contact",
+] as const;
 
 const id = z.guid();
 
@@ -123,7 +138,11 @@ export async function checkJoinerEmail(input: unknown): Promise<EmailResult> {
   return { ok: true, checks: checks?.items ?? [] };
 }
 
-/** Create, in one transaction (public.create_joiner); the private step goes with it, once. */
+/**
+ * Create, in one transaction (public.create_joiner); the private step goes
+ * with it, once. For a role that is approved first the database sends the
+ * sheet to its approver instead and returns no person (sent: true).
+ */
 export async function createJoiner(input: unknown): Promise<CreateResult> {
   const denied = await signedIn();
   if (denied) return denied;
@@ -139,9 +158,7 @@ export async function createJoiner(input: unknown): Promise<CreateResult> {
           : "Check the form",
     };
   }
-  const priv = Object.fromEntries(
-    Object.entries(parsed.data.private).filter(([, value]) => value !== ""),
-  );
+  const priv = privateValues(parsed.data.private);
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("create_joiner", {
     p_setup_id: parsed.data.id,
@@ -149,7 +166,61 @@ export async function createJoiner(input: unknown): Promise<CreateResult> {
   });
   if (error) return { ok: false, message: joinerMessage("create", error) };
   refresh();
-  return { ok: true, personId: data };
+  return data
+    ? { ok: true, personId: data, sent: false }
+    : { ok: true, personId: null, sent: true };
+}
+
+function privateValues(value: Record<string, string>) {
+  return Object.fromEntries(
+    Object.entries(value).filter(([, v]) => v.trim() !== ""),
+  );
+}
+
+/** After the approval (or later): HR adds the private step, straight to people_private. */
+export async function saveJoinerPrivate(input: unknown): Promise<PlainResult> {
+  const denied = await signedIn();
+  if (denied) return denied;
+  const parsed = z
+    .strictObject({ id, private: privateStepSchema })
+    .safeParse(input);
+  if (!parsed.success) {
+    return { ok: false, message: "Check the private details" };
+  }
+  const priv = privateValues(parsed.data.private);
+  if (Object.keys(priv).length === 0) {
+    return { ok: false, message: "Type at least one of the details" };
+  }
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("save_joiner_private", {
+    p_setup_id: parsed.data.id,
+    p_private: priv,
+  });
+  if (error) return { ok: false, message: joinerMessage("private", error) };
+  refresh();
+  return { ok: true };
+}
+
+/** Which private fields a created joiner has: true or false only, never the values. */
+export async function loadJoinerPrivateStatus(
+  input: unknown,
+): Promise<PrivateStatusResult> {
+  const denied = await signedIn();
+  if (denied) return denied;
+  const parsed = id.safeParse(input);
+  if (!parsed.success) return { ok: false, message: "Check the sheet" };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("joiner_private_status", {
+    p_setup_id: parsed.data,
+  });
+  if (error) return { ok: false, message: joinerMessage("private", error) };
+  const row = (data ?? {}) as Record<string, unknown>;
+  return {
+    ok: true,
+    filled: Object.fromEntries(
+      PRIVATE_FIELDS.map((k) => [k, row[k] === true]),
+    ) as Record<(typeof PRIVATE_FIELDS)[number], boolean>,
+  };
 }
 
 /** Cancel a draft, with a reason. */

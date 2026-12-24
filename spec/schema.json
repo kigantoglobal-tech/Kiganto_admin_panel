@@ -767,10 +767,11 @@
   "joiner_setup_status": {
    "values": [
     "draft",
+    "submitted",
     "created",
     "cancelled"
    ],
-   "note": ""
+   "note": "submitted = sent to the Business Head or the Founder, for a role HR does not add alone (P1-T21 round 2)."
   },
   "setup_request_kind": {
    "values": [
@@ -20912,7 +20913,7 @@
   {
    "name": "joiner_setups",
    "module": "People",
-   "purpose": "The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27.",
+   "purpose": "The new joiner sheet. HR fills it in the New joiner side panel (docs/09 §8); it is a draft until HR clicks Create, which creates the person and starts everything in F27. For a role HR does not add alone (anything but employee, sales executive and talent) Create sends it to the Business Head, or the Founder, who approves it and so creates the person.",
    "nk": null,
    "when": "When someone is hired",
    "rls": "HR, Founder, Business Head. The planned manager reads it after Create.",
@@ -21035,7 +21036,7 @@
       "hr",
       "sys"
      ],
-     "desc": "draft, created, cancelled",
+     "desc": "draft, submitted (waiting for the approver), created, cancelled",
      "imp": false,
      "pii": false
     },
@@ -21246,6 +21247,63 @@
       "hr"
      ],
      "desc": "Why it was cancelled",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approver_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who approves the sheet when HR does not add the role alone: the Business Head, or the Founder (no Business Head, or a unit head post)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "submitted_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When HR sent it for approval",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "decided_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the approver approved or declined it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "decision_note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "bh",
+      "founder"
+     ],
+     "desc": "The approver's note; required to decline",
      "imp": false,
      "pii": false
     },

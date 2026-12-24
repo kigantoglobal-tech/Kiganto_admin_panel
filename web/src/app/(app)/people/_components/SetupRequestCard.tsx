@@ -109,6 +109,11 @@ export function SetupRequestCard({
           {r.role ? `, ${roleLabel(r.role as AppRole)}` : ""}
           {r.joiningOn ? `, joining ${formatDate(r.joiningOn)}` : ""}.
         </p>
+        {r.onBehalfOfName ? (
+          <p className="text-muted-foreground" data-on-behalf-of="">
+            For {r.onBehalfOfName}, whom you cover.
+          </p>
+        ) : null}
       </div>
       {r.current ? <p>{r.current}.</p> : null}
       {r.note ? <p>Note from HR: {r.note}</p> : null}
@@ -119,7 +124,11 @@ export function SetupRequestCard({
             r.status === "approved" ? "text-status-ok" : "text-status-critical"
           }
         >
-          {r.status === "approved" ? "Approved" : "Declined"}
+          {r.status === "approved"
+            ? "Approved"
+            : r.status === "withdrawn"
+              ? "Withdrawn"
+              : "Declined"}
           {r.decidedAt ? ` ${formatDateTime(r.decidedAt)}` : ""}
           {r.decisionNote ? `: ${r.decisionNote}` : ""}
         </p>

@@ -5,6 +5,7 @@ import {
   type JoinerChecks,
   type JoinerForm,
   parseChecks,
+  type RoleDefaults,
 } from "./JoinerSetupPanel.schema";
 
 type Client = Awaited<ReturnType<typeof createClient>>;
@@ -57,12 +58,14 @@ export interface PanelOptions {
   scopes: ScopeOption[];
   tools: ToolOption[];
   policies: string[];
+  /** Step ⑥ defaults per role (QA L-1). */
+  roleProfiles: RoleDefaults[];
 }
 
 export async function loadPanelOptions(
   supabase: Client,
 ): Promise<PanelOptions | null> {
-  const [units, departments, people, scopes, tools, policies] =
+  const [units, departments, people, scopes, tools, policies, profiles] =
     await Promise.all([
       supabase
         .from("business_units")
@@ -82,6 +85,9 @@ export async function loadPanelOptions(
       supabase.rpc("joiner_scope_options"),
       supabase.from("settings").select("value").eq("key", "joiner_tools"),
       supabase.from("policy_acknowledgements").select("policy").limit(500),
+      supabase
+        .from("role_profiles")
+        .select("role, capacity_points_per_week, daily_update_required"),
     ]);
   if (units.error || departments.error || people.error) return null;
   const toolList = Array.isArray(tools.data?.[0]?.value)
@@ -129,12 +135,17 @@ export async function loadPanelOptions(
     policies: [
       ...new Set((policies.data ?? []).map((p) => p.policy).filter(Boolean)),
     ].sort(),
+    roleProfiles: (profiles.error ? [] : (profiles.data ?? [])).map((p) => ({
+      role: p.role,
+      capacity_points_per_week: p.capacity_points_per_week,
+      daily_update_required: p.daily_update_required,
+    })),
   };
 }
 
 export interface JoinerSheet {
   id: string;
-  status: "draft" | "created" | "cancelled";
+  status: "draft" | "submitted" | "created" | "cancelled";
   step: number;
   form: JoinerForm;
   checks: JoinerChecks | null;
@@ -142,6 +153,11 @@ export interface JoinerSheet {
   createdPersonAt: string | null;
   cancelledReason: string | null;
   updatedAt: string;
+  /** Approval first (P1-T21 round 2): who approves it, when it was sent and decided, the note. */
+  approverId: string | null;
+  submittedAt: string | null;
+  decidedAt: string | null;
+  decisionNote: string | null;
 }
 
 export async function loadJoinerSheet(
@@ -151,7 +167,7 @@ export async function loadJoinerSheet(
   const { data, error } = await supabase
     .from("joiner_setups_public")
     .select(
-      "id, work_email, full_name, role, department_id, manager_id, joining_on, status, step, draft, checks, tools, policies, intro_meeting_at, buddy_id, welcome_note, sheet_setup_by, person_id, created_person_at, cancelled_reason, updated_at",
+      "id, work_email, full_name, role, department_id, manager_id, joining_on, status, step, draft, checks, tools, policies, intro_meeting_at, buddy_id, welcome_note, sheet_setup_by, person_id, created_person_at, cancelled_reason, updated_at, approver_id, submitted_at, decided_at, decision_note",
     )
     .eq("id", id)
     .maybeSingle();
@@ -181,6 +197,10 @@ export async function loadJoinerSheet(
     createdPersonAt: data.created_person_at,
     cancelledReason: data.cancelled_reason,
     updatedAt: data.updated_at ?? "",
+    approverId: data.approver_id,
+    submittedAt: data.submitted_at,
+    decidedAt: data.decided_at,
+    decisionNote: data.decision_note,
   };
 }
 

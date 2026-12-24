@@ -8,6 +8,7 @@ import type { JoinerRow, JoinerStatus } from "./JoinersTable.data";
 
 const STATUS_TEXT: Readonly<Record<JoinerStatus, string>> = {
   draft: "Draft",
+  submitted: "Waiting for approval",
   created: "Created",
   signed_in: "Signed in",
   set_up: "Set up",
@@ -22,13 +23,17 @@ export function daysUntil(day: string | null, today: string): number | null {
   return Math.round((b - a) / 86_400_000);
 }
 
-/** Red when it joins within 2 days and is still a draft (docs/09 §8; the alert itself is joiner_setup_stale). */
+/** Red when it joins within 2 days and is still a draft or waiting for approval (docs/09 §8; the alert itself is joiner_setup_stale). */
 export function joiningSoon(
   row: Pick<JoinerRow, "status" | "joiningOn">,
   today: string,
 ) {
   const d = daysUntil(row.joiningOn, today);
-  return row.status === "draft" && d !== null && d <= 2;
+  return (
+    (row.status === "draft" || row.status === "submitted") &&
+    d !== null &&
+    d <= 2
+  );
 }
 
 /**

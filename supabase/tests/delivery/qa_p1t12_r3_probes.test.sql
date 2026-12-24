@@ -153,11 +153,11 @@ select is((select count(*)::int from information_schema.column_privileges
 select is((select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p
            where p.prosrc ~* 'insert\s+into\s+public\.notifications' and p.pronamespace::regnamespace::text not in ('pg_temp')
              and p.pronamespace::regnamespace::text !~ '^pg_temp'),
-          'digest_claim,notify,send_update_reminders,tell,tell_request', 'only five functions insert notifications: threads.notify, delivery.digest_claim, private.send_update_reminders (P1-T15), setup.tell (P1-T20) and setup.tell_request (P1-T21), all owner-only');
-select ok(not has_function_privilege('authenticated', 'setup.tell_request(uuid)', 'execute')
-          and not has_function_privilege('anon', 'setup.tell_request(uuid)', 'execute')
-          and not has_function_privilege('service_role', 'setup.tell_request(uuid)', 'execute'),
-  'setup.tell_request (P1-T21) is owner-only too');
+          'digest_claim,notify,send_update_reminders,tell,tell_decider', 'only five functions insert notifications: threads.notify, delivery.digest_claim, private.send_update_reminders (P1-T15), setup.tell (P1-T20) and setup.tell_decider (P1-T21 r2: the approver and their approvals delegates), all owner-only');
+select ok(not has_function_privilege('authenticated', 'setup.tell_decider(uuid, text, text, text, text, text, uuid, uuid[])', 'execute')
+          and not has_function_privilege('anon', 'setup.tell_decider(uuid, text, text, text, text, text, uuid, uuid[])', 'execute')
+          and not has_function_privilege('service_role', 'setup.tell_decider(uuid, text, text, text, text, text, uuid, uuid[])', 'execute'),
+  'setup.tell_decider (P1-T21 r2) is owner-only too');
 
 -- ======== D4. nulls and odd values never count as live or sent (Tuesday 2 Mar 2027) ========
 select pg_temp.mk('02', 'remark_overdue', 'high', '2027-03-02 10:00');

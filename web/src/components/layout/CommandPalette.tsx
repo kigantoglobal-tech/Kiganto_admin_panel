@@ -8,6 +8,7 @@ import {
   Search,
   SquareCheckBig,
   Target,
+  UserPlus,
   UserRound,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -20,7 +21,7 @@ import {
   useState,
 } from "react";
 import { StatusChip } from "@/components/data/StatusChip";
-import { isEnumValue, roleLabel } from "@/lib/enums";
+import { type AppRole, isEnumValue, roleLabel } from "@/lib/enums";
 import type { NavLink } from "@/lib/nav";
 import { cn } from "@/lib/utils";
 import { NAV_ICONS } from "./nav-icons";
@@ -115,6 +116,39 @@ function pageOptions(pages: readonly NavLink[], needle: string): Option[] {
     }));
 }
 
+/** Things to do from the palette, by role (P1-T21 QA L-4: HR starts a new joiner). */
+export interface PaletteAction {
+  id: string;
+  label: string;
+  href: string;
+}
+export function paletteActions(
+  role: AppRole | null | undefined,
+): PaletteAction[] {
+  return role === "hr"
+    ? [{ id: "new_joiner", label: "New joiner", href: "/people?joiner=new" }]
+    : [];
+}
+
+function actionOptions(
+  actions: readonly PaletteAction[],
+  needle: string,
+): Option[] {
+  return actions
+    .filter(
+      (action) =>
+        needle === "" ||
+        action.label.toLowerCase().includes(needle.toLowerCase()),
+    )
+    .map((action) => ({
+      key: `action:${action.id}`,
+      group: "Actions",
+      href: action.href,
+      label: action.label,
+      icon: UserPlus,
+    }));
+}
+
 type Remote = { query: string; response: SearchResponse };
 
 function useIsMac(): boolean {
@@ -157,10 +191,13 @@ export function CommandPalette({
   open,
   onOpenChange,
   pages,
+  actions = [],
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   pages: readonly NavLink[];
+  /** Role actions shown above the pages (paletteActions). */
+  actions?: readonly PaletteAction[];
 }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -197,6 +234,7 @@ export function CommandPalette({
   const results = answered?.status === "ok" ? answered.results : [];
 
   const options: Option[] = [
+    ...actionOptions(actions, needle),
     ...pageOptions(pages, needle),
     ...SEARCH_KINDS.flatMap((kind) =>
       results.filter((result) => result.kind === kind).map(recordOption),

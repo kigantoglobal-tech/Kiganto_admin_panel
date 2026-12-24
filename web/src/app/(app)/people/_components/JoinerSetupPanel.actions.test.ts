@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
-import { createJoiner, saveJoinerDraft } from "./JoinerSetupPanel.actions";
+import {
+  createJoiner,
+  loadJoinerPrivateStatus,
+  saveJoinerDraft,
+  saveJoinerPrivate,
+} from "./JoinerSetupPanel.actions";
 import { emptyForm } from "./JoinerSetupPanel.schema";
 
 const requireMe = vi.fn();
@@ -101,7 +106,7 @@ describe("createJoiner", () => {
           emergency_contact: "",
         },
       }),
-    ).resolves.toEqual({ ok: true, personId: "p-new" });
+    ).resolves.toEqual({ ok: true, personId: "p-new", sent: false });
     expect(calls).toEqual([
       [
         "rpc",
@@ -126,6 +131,24 @@ describe("createJoiner", () => {
     expect(calls).toEqual([]);
   });
 
+  it("says when the database sent the sheet for approval instead (H-1)", async () => {
+    result = { data: null, error: null };
+    await expect(
+      createJoiner({
+        id: ID,
+        private: {
+          personal_email: "",
+          personal_phone: "",
+          date_of_birth: "",
+          emergency_contact: "",
+        },
+      }),
+    ).resolves.toEqual({ ok: true, personId: null, sent: true });
+    expect(calls).toEqual([
+      ["rpc", "create_joiner", { p_setup_id: ID, p_private: {} }],
+    ]);
+  });
+
   it("passes on the database's plain refusal", async () => {
     result = {
       data: null,
@@ -146,6 +169,62 @@ describe("createJoiner", () => {
     expect(out).toEqual({
       ok: false,
       message: "Fix the checks before Create: Pick a manager",
+    });
+  });
+});
+
+describe("the private step after the approval", () => {
+  it("sends only the typed fields to save_joiner_private", async () => {
+    result = { data: "saved", error: null };
+    await expect(
+      saveJoinerPrivate({
+        id: ID,
+        private: {
+          personal_email: "",
+          personal_phone: "+91 00000 11111",
+          date_of_birth: "",
+          emergency_contact: "",
+        },
+      }),
+    ).resolves.toEqual({ ok: true });
+    expect(calls).toEqual([
+      [
+        "rpc",
+        "save_joiner_private",
+        { p_setup_id: ID, p_private: { personal_phone: "+91 00000 11111" } },
+      ],
+    ]);
+  });
+
+  it("refuses an empty save and any other field", async () => {
+    const empty = {
+      personal_email: "",
+      personal_phone: "",
+      date_of_birth: "",
+      emergency_contact: "",
+    };
+    expect((await saveJoinerPrivate({ id: ID, private: empty })).ok).toBe(
+      false,
+    );
+    expect(
+      (await saveJoinerPrivate({ id: ID, private: { ...empty, pan: "1" } })).ok,
+    ).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("learns only which fields are filled", async () => {
+    result = {
+      data: { personal_email: true, personal_phone: false, extra: "x" },
+      error: null,
+    };
+    await expect(loadJoinerPrivateStatus(ID)).resolves.toEqual({
+      ok: true,
+      filled: {
+        personal_email: true,
+        personal_phone: false,
+        date_of_birth: false,
+        emergency_contact: false,
+      },
     });
   });
 });

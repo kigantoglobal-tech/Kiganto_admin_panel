@@ -9,7 +9,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { JoinerSheet, PanelOptions } from "./JoinerSetupPanel.data";
 import {
   blockingChecks,
+  defaultsFor,
+  domainOk,
   emptyForm,
+  isDirectRole,
   formFromRow,
   hasPrivate,
   istLocalToIso,
@@ -28,6 +31,8 @@ import {
 } from "./JoinerSetupPanel";
 
 const saveJoinerDraft = vi.fn();
+const saveJoinerPrivate = vi.fn();
+const loadJoinerPrivateStatus = vi.fn();
 const checkJoinerEmail = vi.fn();
 const createJoiner = vi.fn();
 const cancelJoiner = vi.fn();
@@ -38,11 +43,14 @@ vi.mock("./JoinerSetupPanel.actions", () => ({
   createJoiner: (input: unknown) => createJoiner(input),
   cancelJoiner: (input: unknown) => cancelJoiner(input),
   tickJoinerItem: (input: unknown) => tickJoinerItem(input),
+  saveJoinerPrivate: (input: unknown) => saveJoinerPrivate(input),
+  loadJoinerPrivateStatus: (input: unknown) => loadJoinerPrivateStatus(input),
 }));
 const replace = vi.fn();
 const refresh = vi.fn();
+const push = vi.fn();
 vi.mock("next/navigation", () => ({
-  useRouter: () => ({ replace, refresh }),
+  useRouter: () => ({ replace, refresh, push }),
 }));
 vi.mock("@/components/threads/ThreadBadge", () => ({
   ThreadBadge: () => null,
@@ -76,9 +84,30 @@ const OPTIONS: PanelOptions = {
   scopes: [],
   tools: [{ code: "laptop", label: "Laptop", owner: "portal_admin" }],
   policies: ["Code of conduct"],
+  roleProfiles: [
+    {
+      role: "team_lead",
+      capacity_points_per_week: 12,
+      daily_update_required: true,
+    },
+    {
+      role: "employee",
+      capacity_points_per_week: 24,
+      daily_update_required: true,
+    },
+  ],
+};
+const DOMAIN_OK = {
+  code: "domain",
+  ok: true,
+  blocking: true,
+  text: "Domain allowed",
 };
 
-function sheetWith(blocking: number): JoinerSheet {
+function sheetWith(
+  blocking: number,
+  role: JoinerSheet["form"]["role"] = "team_lead",
+): JoinerSheet {
   return {
     id: SHEET_ID,
     status: "draft",
@@ -87,7 +116,7 @@ function sheetWith(blocking: number): JoinerSheet {
       ...emptyForm(),
       work_email: "new.lead@kigantoglobal.test",
       full_name: "New Lead",
-      role: "team_lead",
+      role,
       department_id: DEPT,
       manager_id: "p3",
       joining_on: "2027-01-04",
@@ -109,11 +138,18 @@ function sheetWith(blocking: number): JoinerSheet {
       ],
       approvers: [],
       blocking,
+      direct: isDirectRole(role),
+      sheet_approver_id: isDirectRole(role) ? null : "p2",
+      sheet_approver_name: isDirectRole(role) ? null : "Bharat T.",
     },
     personId: null,
     createdPersonAt: null,
     cancelledReason: null,
     updatedAt: "2026-12-24T05:00:00Z",
+    approverId: null,
+    submittedAt: null,
+    decidedAt: null,
+    decisionNote: null,
   };
 }
 
@@ -124,12 +160,15 @@ beforeEach(() => {
     createJoiner,
     cancelJoiner,
     tickJoinerItem,
+    saveJoinerPrivate,
+    loadJoinerPrivateStatus,
     replace,
     refresh,
+    push,
   ]) {
     fn.mockReset();
   }
-  checkJoinerEmail.mockResolvedValue({ ok: true, checks: [] });
+  checkJoinerEmail.mockResolvedValue({ ok: true, checks: [DOMAIN_OK] });
   saveJoinerDraft.mockResolvedValue({
     ok: true,
     id: SHEET_ID,
@@ -140,6 +179,7 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+  vi.restoreAllMocks();
 });
 
 describe("the joiner form schema (security M1)", () => {
@@ -224,6 +264,40 @@ describe("the joiner form schema (security M1)", () => {
     expect(parseChecks(null)).toBeNull();
   });
 
+  it("knows the roles HR adds alone, and each role's step 6 defaults", () => {
+    expect(
+      ["employee", "sales_exec", "talent"].every((r) =>
+        isDirectRole(r as never),
+      ),
+    ).toBe(true);
+    expect(isDirectRole("team_lead")).toBe(false);
+    expect(isDirectRole("finance")).toBe(false);
+    expect(isDirectRole("")).toBe(false);
+    expect(defaultsFor("team_lead", OPTIONS.roleProfiles)).toEqual({
+      capacity_points_per_week: 12,
+      daily_update_required: true,
+    });
+    expect(
+      defaultsFor("hr", OPTIONS.roleProfiles).capacity_points_per_week,
+    ).toBe(20);
+  });
+
+  it("reads the domain check of the typed email, live or saved (security L-1)", () => {
+    const saved = {
+      email: "a@kigantoglobal.test",
+      checks: { items: [DOMAIN_OK], approvers: [], blocking: 0 },
+    };
+    expect(domainOk("A@kigantoglobal.test ", null, saved)).toBe(true);
+    expect(domainOk("b@gmail.test", null, saved)).toBeNull();
+    expect(
+      domainOk(
+        "b@gmail.test",
+        { email: "b@gmail.test", checks: [{ ...DOMAIN_OK, ok: false }] },
+        saved,
+      ),
+    ).toBe(false);
+  });
+
   it("knows when private details were typed", () => {
     expect(
       hasPrivate({
@@ -286,6 +360,9 @@ describe("JoinerSetupPanel", () => {
       (screen.getByLabelText(/Display name/) as HTMLInputElement).value,
     ).toBe("New L.");
     await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+    await act(async () => {
       vi.advanceTimersByTime(AUTOSAVE_MS + 10);
     });
     expect(saveJoinerDraft).toHaveBeenCalledTimes(1);
@@ -315,7 +392,7 @@ describe("JoinerSetupPanel", () => {
     render(
       <JoinerSetupPanel
         options={OPTIONS}
-        sheet={sheetWith(1)}
+        sheet={sheetWith(1, "employee")}
         progress={null}
         canEdit
         closeHref="/people"
@@ -329,14 +406,18 @@ describe("JoinerSetupPanel", () => {
 
   it("waits for the save, then sends the private step with Create only", async () => {
     vi.useFakeTimers();
-    const sheet = sheetWith(0);
+    const sheet = sheetWith(0, "employee");
     saveJoinerDraft.mockResolvedValue({
       ok: true,
       id: SHEET_ID,
       checks: sheet.checks,
       savedAt: "2026-12-24T05:01:00Z",
     });
-    createJoiner.mockResolvedValue({ ok: true, personId: "p-new" });
+    createJoiner.mockResolvedValue({
+      ok: true,
+      personId: "p-new",
+      sent: false,
+    });
     render(
       <JoinerSetupPanel
         options={OPTIONS}
@@ -408,5 +489,225 @@ describe("JoinerSetupPanel", () => {
       />,
     );
     expect(screen.getByText("Reason: Offer withdrawn")).toBeTruthy();
+  });
+
+  it("never stores a work email on a domain that is not allowed (security L-1)", async () => {
+    vi.useFakeTimers();
+    checkJoinerEmail.mockResolvedValue({
+      ok: true,
+      checks: [{ ...DOMAIN_OK, ok: false, text: "Use a company domain" }],
+    });
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={null}
+        progress={null}
+        canEdit
+        closeHref="/people"
+      />,
+    );
+    fireEvent.change(screen.getByLabelText(/Work email/), {
+      target: { value: "someone@gmail.test" },
+    });
+    fireEvent.change(screen.getByLabelText(/Full name/), {
+      target: { value: "Home Address" },
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(600);
+    });
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_MS + 10);
+    });
+    expect(saveJoinerDraft).not.toHaveBeenCalled();
+    expect(
+      screen.getByText("Not saved: the work email needs an allowed domain"),
+    ).toBeTruthy();
+  });
+
+  it("sends a Team Lead for approval, without the private step (H-1)", async () => {
+    vi.useFakeTimers();
+    const sheet = sheetWith(0, "team_lead");
+    saveJoinerDraft.mockResolvedValue({
+      ok: true,
+      id: SHEET_ID,
+      checks: sheet.checks,
+      savedAt: "2026-12-24T05:01:00Z",
+    });
+    createJoiner.mockResolvedValue({ ok: true, personId: null, sent: true });
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={sheet}
+        progress={null}
+        canEdit
+        closeHref="/people"
+      />,
+    );
+    expect(
+      screen.getByText(/Create sends this sheet to Bharat T\. to approve/),
+    ).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Create" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
+    expect(screen.getByText(/You add these after the approval/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Personal phone/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^8 Review/ }));
+    await act(async () => {
+      vi.advanceTimersByTime(AUTOSAVE_MS + 10);
+    });
+    await act(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Send for approval" }),
+      );
+    });
+    expect(createJoiner).toHaveBeenCalledWith({
+      id: SHEET_ID,
+      private: {
+        personal_email: "",
+        personal_phone: "",
+        date_of_birth: "",
+        emergency_contact: "",
+      },
+    });
+    expect(replace).toHaveBeenCalledWith(`/people?joiner=${SHEET_ID}`, {
+      scroll: false,
+    });
+  });
+
+  it("shows a sheet waiting for approval as frozen, with its approver", () => {
+    render(
+      <JoinerSetupPanel
+        options={{
+          ...OPTIONS,
+          people: [
+            ...OPTIONS.people,
+            {
+              id: "p2",
+              name: "Bharat T.",
+              role: "business_head",
+              department_id: null,
+              unit_id: UNIT,
+            },
+          ],
+        }}
+        sheet={{
+          ...sheetWith(0),
+          status: "submitted",
+          approverId: "p2",
+          submittedAt: "2026-12-24T05:00:00Z",
+        }}
+        progress={null}
+        canEdit
+        closeHref="/people"
+      />,
+    );
+    expect(screen.getByText(/Sent to Bharat T\. for approval/)).toBeTruthy();
+    expect(screen.queryByLabelText(/Work email/)).toBeNull();
+    expect(
+      screen.getByRole("button", { name: "Cancel this joiner sheet" }),
+    ).toBeTruthy();
+  });
+
+  it("shows the approver's note on a declined sheet", () => {
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={{ ...sheetWith(0), decisionNote: "Check the joining date" }}
+        progress={null}
+        canEdit
+        closeHref="/people"
+      />,
+    );
+    expect(screen.getByText(/Check the joining date/)).toBeTruthy();
+  });
+
+  it("saves what is pending before Save and close (QA D-2)", async () => {
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={sheetWith(0, "employee")}
+        progress={null}
+        canEdit
+        closeHref="/people"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^1 Person/ }));
+    fireEvent.change(screen.getByLabelText(/^Location/), {
+      target: { value: "Pune" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save and close" }));
+    });
+    expect(saveJoinerDraft).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(saveJoinerDraft.mock.calls[0])).toContain("Pune");
+    expect(push).toHaveBeenCalledWith("/people", { scroll: false });
+  });
+
+  it("warns before typed private details are lost on close (QA D-2)", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    render(
+      <JoinerSetupPanel
+        options={OPTIONS}
+        sheet={sheetWith(0, "employee")}
+        progress={null}
+        canEdit
+        closeHref="/people"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^2 Private/ }));
+    fireEvent.change(screen.getByLabelText(/Personal phone/), {
+      target: { value: "+91 00000 11111" },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Close the panel" }));
+    });
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(push).not.toHaveBeenCalled();
+  });
+
+  it("takes step 6 from the role profile and keeps the lead request on their own department (QA L-1, L-2)", async () => {
+    const DEPT2 = "c1000000-0000-4000-8000-000000000002";
+    render(
+      <JoinerSetupPanel
+        options={{
+          ...OPTIONS,
+          departments: [
+            ...OPTIONS.departments,
+            { id: DEPT2, name: "Seo", unit_id: UNIT, lead_person_id: null },
+          ],
+        }}
+        sheet={{
+          ...sheetWith(0, "employee"),
+          form: {
+            ...sheetWith(0, "employee").form,
+            capacity_points_per_week: 24,
+          },
+        }}
+        progress={null}
+        canEdit
+        closeHref="/people"
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^3 Job/ }));
+    fireEvent.change(screen.getByLabelText(/^Role/), {
+      target: { value: "team_lead" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: /^4 Work setup/ }));
+    fireEvent.click(
+      screen.getByLabelText(/Make them the lead of Social media/),
+    );
+    fireEvent.click(screen.getByRole("button", { name: /^3 Job/ }));
+    fireEvent.change(screen.getByLabelText(/^Department/), {
+      target: { value: DEPT2 },
+    });
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save and close" }));
+    });
+    const sent = saveJoinerDraft.mock.calls.at(-1)?.[0] as {
+      form: { capacity_points_per_week: number; requests: unknown[] };
+    };
+    expect(sent.form.capacity_points_per_week).toBe(12);
+    expect(sent.form.requests).toEqual([
+      { kind: "department_lead", scope_id: DEPT2 },
+    ]);
   });
 });

@@ -1,0 +1,151 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
+import { createJoiner, saveJoinerDraft } from "./JoinerSetupPanel.actions";
+import { emptyForm } from "./JoinerSetupPanel.schema";
+
+const requireMe = vi.fn();
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+
+// A stand-in for the client: records every call, answers `result`.
+const calls: [string, ...unknown[]][] = [];
+let result: { data: unknown; error: { code: string; message: string } | null };
+function builder() {
+  const chain: Record<string, (...args: unknown[]) => unknown> = {};
+  for (const name of ["insert", "update", "eq"]) {
+    chain[name] = (...args: unknown[]) => {
+      calls.push([name, ...args]);
+      return chain;
+    };
+  }
+  chain.select = (...args: unknown[]) => {
+    calls.push(["select", ...args]);
+    return Promise.resolve(result);
+  };
+  return chain;
+}
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    from: (table: string) => {
+      calls.push(["from", table]);
+      return builder();
+    },
+    rpc: (name: string, args: unknown) => {
+      calls.push(["rpc", name, args]);
+      return Promise.resolve(result);
+    },
+  }),
+}));
+
+const ID = "f9100000-0000-4000-8000-000000000001";
+const FORM = {
+  ...emptyForm(),
+  work_email: "new.lead@kigantoglobal.test",
+  full_name: "New Lead",
+};
+
+beforeEach(() => {
+  calls.length = 0;
+  requireMe.mockReset();
+  requireMe.mockResolvedValue(meFor("hr", "hr"));
+  result = {
+    data: [{ id: ID, checks: null, updated_at: "2026-12-24T05:00:00Z" }],
+    error: null,
+  };
+});
+
+describe("saveJoinerDraft (security M1)", () => {
+  it("inserts the first save as the person, with no private key in the draft", async () => {
+    await expect(saveJoinerDraft({ step: 1, form: FORM })).resolves.toEqual({
+      ok: true,
+      id: ID,
+      checks: null,
+      savedAt: "2026-12-24T05:00:00Z",
+    });
+    const insert = calls.find(([n]) => n === "insert")?.[1] as {
+      draft: Record<string, unknown>;
+    };
+    expect(calls[0]).toEqual(["from", "joiner_setups"]);
+    expect(Object.keys(insert.draft)).not.toContain("personal_phone");
+  });
+
+  it("refuses a save that carries a private field", async () => {
+    const result = await saveJoinerDraft({
+      id: ID,
+      step: 2,
+      form: { ...FORM, personal_phone: "+91 00000 11111" },
+    });
+    expect(result.ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it("checks the session first", async () => {
+    requireMe.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
+    await expect(saveJoinerDraft({ step: 1, form: FORM })).rejects.toThrow(
+      "NEXT_REDIRECT",
+    );
+    expect(calls).toEqual([]);
+  });
+});
+
+describe("createJoiner", () => {
+  it("sends only the typed private fields, once, to create_joiner", async () => {
+    result = { data: "p-new", error: null };
+    await expect(
+      createJoiner({
+        id: ID,
+        private: {
+          personal_email: "",
+          personal_phone: "+91 00000 11111",
+          date_of_birth: "",
+          emergency_contact: "",
+        },
+      }),
+    ).resolves.toEqual({ ok: true, personId: "p-new" });
+    expect(calls).toEqual([
+      [
+        "rpc",
+        "create_joiner",
+        { p_setup_id: ID, p_private: { personal_phone: "+91 00000 11111" } },
+      ],
+    ]);
+  });
+
+  it("refuses any other private field (never salary, bank, PAN or Aadhaar)", async () => {
+    const result = await createJoiner({
+      id: ID,
+      private: {
+        personal_email: "",
+        personal_phone: "",
+        date_of_birth: "",
+        emergency_contact: "",
+        salary: "1",
+      },
+    });
+    expect(result).toEqual({ ok: false, message: "Check the private details" });
+    expect(calls).toEqual([]);
+  });
+
+  it("passes on the database's plain refusal", async () => {
+    result = {
+      data: null,
+      error: {
+        code: "22023",
+        message: "Fix the checks before Create: Pick a manager",
+      },
+    };
+    const out = await createJoiner({
+      id: ID,
+      private: {
+        personal_email: "",
+        personal_phone: "",
+        date_of_birth: "",
+        emergency_contact: "",
+      },
+    });
+    expect(out).toEqual({
+      ok: false,
+      message: "Fix the checks before Create: Pick a manager",
+    });
+  });
+});

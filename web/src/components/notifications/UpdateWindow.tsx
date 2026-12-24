@@ -4,6 +4,7 @@ import { Dialog } from "@base-ui/react/dialog";
 import { ArrowLeft, ArrowRight, Check, X } from "lucide-react";
 import Link from "next/link";
 import { type RefObject, useEffect, useRef } from "react";
+import { SetupRequestCard } from "@/app/(app)/people/_components/SetupRequestCard";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { formatDateTime } from "@/lib/format";
 import { type NotificationRow, notificationHref, reasonChip } from "./model";
@@ -81,6 +82,10 @@ export function UpdateView({
             No more detail in this update.
           </p>
         )}
+        {row.record_type === "setup_request" && row.record_id ? (
+          // P1-T21: a setup request is approved or declined right here (docs/09 §8).
+          <SetupRequestCard requestId={row.record_id} />
+        ) : null}
       </div>
       <div className="flex flex-wrap gap-2 border-t p-3">
         <Link href={href} onClick={onClose} className={buttonVariants()}>

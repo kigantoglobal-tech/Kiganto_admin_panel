@@ -154,7 +154,9 @@ values ('e1000000-0000-4000-8000-000000000004', 'test.joiner@example.test', 'Tes
         '{"personal_email": "joiner.private@example.test", "personal_phone": "+91-00000-33333", "date_of_birth": "1999-09-09"}');
 select is((pg_temp.last_audit()).after -> 'draft', '"[masked]"'::jsonb, 'joiner_setups: draft masked on insert');
 select is((pg_temp.last_audit()).after ->> 'full_name', 'Test Joiner', 'joiner_setups: other columns kept');
-update public.joiner_setups set draft = draft || '{"emergency_contact": "Test contact +91-00000-44444"}'
+-- P1-T21: the private keys never reach the draft at all (setup.strip_private); the designation is a
+-- normal draft field, so the update still changes the draft.
+update public.joiner_setups set draft = draft || '{"emergency_contact": "Test contact +91-00000-44444", "designation": "Executive"}'
 where id = 'e1000000-0000-4000-8000-000000000004';
 select is((pg_temp.last_audit()).before ->> 'draft', '[masked]', 'joiner_setups: draft masked in before');
 select is((pg_temp.last_audit()).after ->> 'draft', '[masked, changed]', 'joiner_setups: a changed draft says [masked, changed]');

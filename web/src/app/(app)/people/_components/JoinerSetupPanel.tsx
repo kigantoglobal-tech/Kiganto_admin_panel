@@ -1,0 +1,1553 @@
+"use client";
+
+import { Check, CircleAlert, Lock, Plus, Trash2, X } from "lucide-react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { APP_ROLES, type AppRole, roleLabel } from "@/lib/enums";
+import { formatDate, formatTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  cancelJoiner,
+  checkJoinerEmail,
+  createJoiner,
+  saveJoinerDraft,
+} from "./JoinerSetupPanel.actions";
+import type {
+  JoinerProgress,
+  JoinerSheet,
+  PanelOptions,
+} from "./JoinerSetupPanel.data";
+import { JoinerProgressView } from "./JoinerSetupPanel.Progress";
+import {
+  blockingChecks,
+  canSave,
+  EMPLOYMENT_TYPES,
+  EMPTY_PRIVATE,
+  emptyForm,
+  hasPrivate,
+  type JoinerCheck,
+  type JoinerChecks,
+  type JoinerForm,
+  JOINER_STEPS,
+  type JoinerStepKey,
+  MEMBER_ROLES,
+  type PrivateStep,
+  privateStepSchema,
+  REQUEST_APPROVER,
+  REQUEST_LABEL,
+  type RequestKind,
+  requestKindsFor,
+  ROLE_CARD,
+  suggestDisplayName,
+} from "./JoinerSetupPanel.schema";
+
+/** Autosave a moment after the last change (docs/09 §8: every field saves by itself). */
+export const AUTOSAVE_MS = 1200;
+
+/** Which checks belong to which step (the review step shows them all). */
+const STEP_CHECKS: Partial<Record<JoinerStepKey, string[]>> = {
+  person: [
+    "domain",
+    "email_new",
+    "google_account",
+    "name",
+    "employee_code",
+    "employee_code_format",
+  ],
+  job: ["role", "unit", "department", "manager", "joining"],
+  work: ["requests"],
+  week: ["tools", "buddy", "intro_meeting"],
+};
+
+const MANAGING_ROLES: readonly AppRole[] = [
+  "founder",
+  "business_head",
+  "digital_marketing_head",
+  "operations_head",
+  "sales_head",
+  "team_lead",
+];
+
+const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+
+type SaveState =
+  | { kind: "idle" }
+  | { kind: "waiting" }
+  | { kind: "saving" }
+  | { kind: "saved"; at: string }
+  | { kind: "error"; message: string };
+
+export interface JoinerSetupPanelProps {
+  options: PanelOptions;
+  /** The saved sheet, or null for a new one. */
+  sheet: JoinerSheet | null;
+  /** After Create: what has happened since. */
+  progress: JoinerProgress | null;
+  /** HR edits; the Founder and the Business Head read the progress view. */
+  canEdit: boolean;
+  /** Where Close goes. */
+  closeHref: string;
+}
+
+/**
+ * The New joiner side panel (docs/09 §8): 560 px on the right (full screen on
+ * a phone), with the People list still in view. Eight steps, autosaved as a
+ * draft; live checks from the database; a review preview; Create. After
+ * Create it shows the progress view instead of the form.
+ */
+export function JoinerSetupPanel({
+  options,
+  sheet,
+  progress,
+  canEdit,
+  closeHref,
+}: JoinerSetupPanelProps) {
+  const name = sheet?.form.full_name || "new person";
+  return (
+    <aside
+      aria-labelledby="joiner-panel-title"
+      data-joiner-panel=""
+      className="bg-card text-card-foreground fixed inset-0 z-40 flex flex-col border-l shadow-2xl sm:inset-y-0 sm:right-0 sm:left-auto sm:w-[560px]"
+    >
+      {sheet && sheet.status !== "draft" ? (
+        <>
+          <PanelHeader title={`Joiner · ${name}`} closeHref={closeHref} />
+          {sheet.status === "created" ? (
+            <JoinerProgressView
+              sheet={sheet}
+              progress={progress}
+              options={options}
+              canTick={canEdit}
+            />
+          ) : (
+            <div className="p-4 text-sm" data-cancelled="">
+              <p className="font-medium">This joiner sheet was cancelled.</p>
+              {sheet.cancelledReason ? (
+                <p className="text-muted-foreground mt-1">
+                  Reason: {sheet.cancelledReason}
+                </p>
+              ) : null}
+            </div>
+          )}
+        </>
+      ) : canEdit ? (
+        <JoinerForm options={options} sheet={sheet} closeHref={closeHref} />
+      ) : (
+        <>
+          <PanelHeader title={`New joiner · ${name}`} closeHref={closeHref} />
+          <p className="p-4 text-sm">
+            Only HR fills in joiner sheets. You will see the progress here after
+            HR clicks Create.
+          </p>
+        </>
+      )}
+    </aside>
+  );
+}
+
+function PanelHeader({
+  title,
+  status,
+  closeHref,
+}: {
+  title: string;
+  status?: ReactNode;
+  closeHref: string;
+}) {
+  return (
+    <div className="flex items-center gap-2 border-b px-4 py-3">
+      <h2 id="joiner-panel-title" className="flex-1 truncate font-semibold">
+        {title}
+      </h2>
+      {status}
+      <Link
+        href={closeHref}
+        className="hover:bg-accent flex size-9 items-center justify-center rounded-lg"
+      >
+        <X aria-hidden="true" className="size-4" />
+        <span className="sr-only">Close the panel</span>
+      </Link>
+    </div>
+  );
+}
+
+function JoinerForm({
+  options,
+  sheet,
+  closeHref,
+}: {
+  options: PanelOptions;
+  sheet: JoinerSheet | null;
+  closeHref: string;
+}) {
+  const router = useRouter();
+  const [form, setForm] = useState<JoinerForm>(
+    () => sheet?.form ?? emptyForm(),
+  );
+  const [step, setStep] = useState<number>(() => sheet?.step ?? 1);
+  const [priv, setPriv] = useState<PrivateStep>(EMPTY_PRIVATE);
+  const [checks, setChecks] = useState<JoinerChecks | null>(
+    sheet?.checks ?? null,
+  );
+  const [emailAnswer, setEmailAnswer] = useState<{
+    email: string;
+    checks: JoinerCheck[];
+  } | null>(null);
+  const [save, setSave] = useState<SaveState>(
+    sheet ? { kind: "saved", at: sheet.updatedAt } : { kind: "idle" },
+  );
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [setupId, setSetupId] = useState<string | null>(sheet?.id ?? null);
+  // Every change bumps the revision; a save only counts as current when no
+  // change came in while it ran. One save runs at a time, so a new sheet is
+  // inserted once.
+  const [revision, setRevision] = useState(0);
+  const latest = useRef({ form, step, revision, id: sheet?.id ?? null });
+  const inFlight = useRef(false);
+  useEffect(() => {
+    latest.current = { ...latest.current, form, step, revision };
+  }, [form, step, revision]);
+
+  const touch = useCallback(() => {
+    setRevision((n) => n + 1);
+    setSave({ kind: "waiting" });
+  }, []);
+  const update = useCallback(
+    (patch: Partial<JoinerForm>) => {
+      setForm((current) => ({ ...current, ...patch }));
+      touch();
+    },
+    [touch],
+  );
+
+  // Autosave the form (never the private step).
+  const runSave = useCallback(async () => {
+    if (inFlight.current) return;
+    const { form: value, step: stepNow, revision: rev } = latest.current;
+    if (!canSave(value)) {
+      setSave({ kind: "idle" });
+      return;
+    }
+    inFlight.current = true;
+    setSave({ kind: "saving" });
+    const result = await saveJoinerDraft({
+      id: latest.current.id ?? undefined,
+      step: stepNow,
+      form: value,
+    });
+    inFlight.current = false;
+    if (!result.ok) {
+      setSave({ kind: "error", message: result.message });
+      return;
+    }
+    if (!latest.current.id) {
+      latest.current.id = result.id;
+      setSetupId(result.id);
+      window.history.replaceState(null, "", `/people?joiner=${result.id}`);
+    }
+    setChecks(result.checks);
+    if (latest.current.revision === rev) {
+      setSave({ kind: "saved", at: result.savedAt });
+    } else {
+      // Something changed while saving: save again.
+      setSave({ kind: "waiting" });
+      void runSaveRef.current();
+    }
+  }, []);
+  const runSaveRef = useRef(runSave);
+
+  useEffect(() => {
+    if (revision === 0) return;
+    const timer = setTimeout(() => void runSave(), AUTOSAVE_MS);
+    return () => clearTimeout(timer);
+  }, [revision, runSave]);
+
+  // The live email check, as HR types.
+  const typedEmail = form.work_email.trim();
+  useEffect(() => {
+    if (!typedEmail.includes("@")) return;
+    const timer = setTimeout(async () => {
+      const result = await checkJoinerEmail({
+        email: typedEmail,
+        id: latest.current.id ?? undefined,
+      });
+      if (result.ok)
+        setEmailAnswer({ email: typedEmail, checks: result.checks });
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [typedEmail]);
+  const emailChecks =
+    emailAnswer && emailAnswer.email === typedEmail ? emailAnswer.checks : null;
+
+  // Typed private details are lost on a reload: say so first.
+  useEffect(() => {
+    if (!hasPrivate(priv)) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [priv]);
+
+  const stepKey = JOINER_STEPS[step - 1]?.key ?? "person";
+  const goTo = (n: number) => {
+    setStep(Math.min(Math.max(n, 1), JOINER_STEPS.length));
+    touch();
+  };
+
+  const allChecks = useMemo(() => {
+    const items = checks?.items ?? [];
+    if (!emailChecks) return items;
+    // The typed email's live answer replaces the saved one until the next save.
+    return items
+      .filter((c) => c.code !== "domain" && c.code !== "email_new")
+      .concat(emailChecks);
+  }, [checks, emailChecks]);
+  const blocking = blockingChecks({
+    items: allChecks,
+    approvers: [],
+    blocking: 0,
+  });
+  const privateCheck = privateStepSchema.safeParse(priv);
+  const pending = save.kind === "waiting" || save.kind === "saving";
+  const createBlockedBy: string | null = !setupId
+    ? "Add the work email and the full name first"
+    : pending
+      ? "Saving the draft…"
+      : save.kind === "error"
+        ? "Save the draft first"
+        : !checks
+          ? "The checks have not run yet"
+          : blocking.length > 0
+            ? `Fix ${blocking.length} ${blocking.length === 1 ? "check" : "checks"} first`
+            : !privateCheck.success
+              ? "Check the private details"
+              : null;
+
+  async function create() {
+    if (!setupId || createBlockedBy) return;
+    setCreating(true);
+    setCreateError(null);
+    const result = await createJoiner({ id: setupId, private: priv });
+    setCreating(false);
+    if (!result.ok) {
+      setCreateError(result.message);
+      return;
+    }
+    setPriv(EMPTY_PRIVATE);
+    router.replace(`/people?joiner=${setupId}`, { scroll: false });
+    router.refresh();
+  }
+
+  const stepChecks =
+    stepKey === "review"
+      ? allChecks
+      : allChecks.filter((c) => (STEP_CHECKS[stepKey] ?? []).includes(c.code));
+
+  return (
+    <>
+      <PanelHeader
+        title={`New joiner · ${form.full_name.trim() || "new person"}`}
+        status={<SaveStatus state={save} />}
+        closeHref={closeHref}
+      />
+      <nav aria-label="Joiner sheet steps" className="border-b px-3 py-2">
+        <ol className="flex flex-wrap gap-1">
+          {JOINER_STEPS.map((s) => (
+            <li key={s.key}>
+              <button
+                type="button"
+                onClick={() => goTo(s.n)}
+                aria-current={s.n === step ? "step" : undefined}
+                className={cn(
+                  "rounded-full border px-2.5 py-1 text-xs",
+                  s.n === step
+                    ? "bg-primary text-primary-foreground border-primary"
+                    : "hover:bg-muted",
+                )}
+              >
+                {s.n} {s.label}
+                {s.key === "private" ? (
+                  <Lock aria-hidden="true" className="ml-1 inline size-3" />
+                ) : null}
+              </button>
+            </li>
+          ))}
+        </ol>
+      </nav>
+      <section
+        aria-label={JOINER_STEPS[step - 1]?.label}
+        className="flex flex-1 flex-col gap-4 overflow-y-auto p-4"
+      >
+        {stepKey === "person" ? (
+          <PersonStep form={form} update={update} />
+        ) : stepKey === "private" ? (
+          <PrivateStepView value={priv} onChange={setPriv} />
+        ) : stepKey === "job" ? (
+          <JobStep form={form} update={update} options={options} />
+        ) : stepKey === "work" ? (
+          <WorkStep
+            form={form}
+            update={update}
+            options={options}
+            checks={checks}
+          />
+        ) : stepKey === "sheet" ? (
+          <SheetStepView form={form} update={update} />
+        ) : stepKey === "daily" ? (
+          <DailyStep form={form} update={update} />
+        ) : stepKey === "week" ? (
+          <WeekStep form={form} update={update} options={options} />
+        ) : (
+          <ReviewStep
+            form={form}
+            options={options}
+            checks={checks}
+            priv={priv}
+          />
+        )}
+        {stepChecks.length > 0 ? <CheckList checks={stepChecks} /> : null}
+        {stepKey === "review" ? (
+          <div className="flex flex-col gap-2 border-t pt-3">
+            <Button
+              onClick={() => void create()}
+              disabled={createBlockedBy !== null || creating}
+              aria-describedby="create-blocked"
+            >
+              {creating ? "Creating…" : "Create"}
+            </Button>
+            <p
+              id="create-blocked"
+              className="text-muted-foreground text-xs"
+              aria-live="polite"
+            >
+              {createBlockedBy ??
+                "Create makes the person and starts everything above, in one go."}
+            </p>
+            {createError ? (
+              <p role="alert" className="text-status-critical text-sm">
+                {createError}
+              </p>
+            ) : null}
+            {setupId ? (
+              <CancelSheet
+                id={setupId}
+                onDone={() => {
+                  router.replace(closeHref);
+                  router.refresh();
+                }}
+              />
+            ) : null}
+          </div>
+        ) : null}
+      </section>
+      <div className="flex items-center gap-2 border-t px-4 py-3">
+        <Link
+          href={closeHref}
+          className={buttonVariants({ variant: "outline" })}
+        >
+          Save and close
+        </Link>
+        <span className="flex-1" />
+        <Button
+          variant="outline"
+          onClick={() => goTo(step - 1)}
+          disabled={step === 1}
+        >
+          Back
+        </Button>
+        <Button
+          onClick={() => goTo(step + 1)}
+          disabled={step === JOINER_STEPS.length}
+        >
+          Next
+        </Button>
+      </div>
+    </>
+  );
+}
+
+function SaveStatus({ state }: { state: SaveState }) {
+  const text =
+    state.kind === "saved"
+      ? `Draft saved ${formatTime(state.at)}`
+      : state.kind === "saving"
+        ? "Saving…"
+        : state.kind === "waiting"
+          ? "Changes not saved yet"
+          : state.kind === "error"
+            ? state.message
+            : "Add the work email and name to save a draft";
+  return (
+    <span
+      aria-live="polite"
+      data-save-state={state.kind}
+      className={cn(
+        "text-muted-foreground max-w-[220px] truncate text-xs",
+        state.kind === "error" && "text-status-critical",
+      )}
+    >
+      {text}
+    </span>
+  );
+}
+
+function CheckList({ checks }: { checks: JoinerCheck[] }) {
+  return (
+    <ul aria-label="Checks" className="flex flex-col gap-1 text-sm">
+      {checks.map((c) => (
+        <li
+          key={c.code}
+          data-check={c.code}
+          data-ok={c.ok}
+          className={cn(
+            "flex items-start gap-1.5",
+            c.ok
+              ? "text-status-ok"
+              : c.blocking
+                ? "text-status-critical"
+                : "text-status-attention",
+          )}
+        >
+          {c.ok ? (
+            <Check aria-hidden="true" className="mt-0.5 size-4" />
+          ) : (
+            <CircleAlert aria-hidden="true" className="mt-0.5 size-4" />
+          )}
+          <span>
+            <span className="sr-only">
+              {c.ok ? "Passed: " : c.blocking ? "Blocks Create: " : "Warning: "}
+            </span>
+            {c.text}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Fields
+// ---------------------------------------------------------------------------
+
+const inputClass =
+  "bg-background focus-visible:ring-ring/50 h-9 w-full rounded-lg border px-2.5 text-sm outline-none focus-visible:ring-3";
+
+function Field({
+  label,
+  hint,
+  required,
+  children,
+}: {
+  label: string;
+  hint?: ReactNode;
+  required?: boolean;
+  children: (id: string) => ReactNode;
+}) {
+  const id = `jf-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
+  return (
+    <div className="flex flex-col gap-1">
+      <label htmlFor={id} className="text-sm font-medium">
+        {label}
+        {required ? (
+          <span aria-hidden="true" className="text-status-critical">
+            {" "}
+            *
+          </span>
+        ) : null}
+      </label>
+      {children(id)}
+      {hint ? <p className="text-muted-foreground text-xs">{hint}</p> : null}
+    </div>
+  );
+}
+
+type Update = (patch: Partial<JoinerForm>) => void;
+
+function PersonStep({ form, update }: { form: JoinerForm; update: Update }) {
+  return (
+    <>
+      <Field label="Work email" required hint="Their company Google address.">
+        {(id) => (
+          <input
+            id={id}
+            type="email"
+            autoComplete="off"
+            className={inputClass}
+            value={form.work_email}
+            onChange={(e) => update({ work_email: e.target.value })}
+            required
+          />
+        )}
+      </Field>
+      <Field label="Full name" required>
+        {(id) => (
+          <input
+            id={id}
+            className={inputClass}
+            value={form.full_name}
+            onChange={(e) => {
+              const full = e.target.value;
+              const autoName =
+                form.display_name === "" ||
+                form.display_name === suggestDisplayName(form.full_name);
+              update({
+                full_name: full,
+                ...(autoName ? { display_name: suggestDisplayName(full) } : {}),
+              });
+            }}
+            required
+          />
+        )}
+      </Field>
+      <Field label="Display name" hint="Filled in from the full name.">
+        {(id) => (
+          <input
+            id={id}
+            className={inputClass}
+            value={form.display_name}
+            onChange={(e) => update({ display_name: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field label="Employee code" hint="For example KG-0001.">
+        {(id) => (
+          <input
+            id={id}
+            className={inputClass}
+            value={form.employee_code}
+            onChange={(e) => update({ employee_code: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field label="Location">
+        {(id) => (
+          <input
+            id={id}
+            className={inputClass}
+            value={form.location}
+            onChange={(e) => update({ location: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field
+        label="Work phone"
+        hint="An office number. The person turns WhatsApp alerts on in their own settings."
+      >
+        {(id) => (
+          <input
+            id={id}
+            type="tel"
+            className={inputClass}
+            value={form.work_phone}
+            onChange={(e) => update({ work_phone: e.target.value })}
+          />
+        )}
+      </Field>
+    </>
+  );
+}
+
+function PrivateStepView({
+  value,
+  onChange,
+}: {
+  value: PrivateStep;
+  onChange: (next: PrivateStep) => void;
+}) {
+  const set = (patch: Partial<PrivateStep>) => onChange({ ...value, ...patch });
+  return (
+    <>
+      <div
+        role="note"
+        className="border-status-attention/40 bg-status-attention/5 rounded-lg border p-3 text-sm"
+      >
+        <p className="font-medium">
+          HR only. Never enter salary, bank, PAN or Aadhaar here.
+        </p>
+        <p className="text-muted-foreground mt-1">
+          These details are not saved in the draft. They go straight to the
+          person&apos;s private record when you click Create. If you close or
+          reload the page before Create, type them again.
+        </p>
+      </div>
+      <Field label="Personal email">
+        {(id) => (
+          <input
+            id={id}
+            type="email"
+            autoComplete="off"
+            className={inputClass}
+            value={value.personal_email}
+            onChange={(e) => set({ personal_email: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field label="Personal phone">
+        {(id) => (
+          <input
+            id={id}
+            type="tel"
+            autoComplete="off"
+            className={inputClass}
+            value={value.personal_phone}
+            onChange={(e) => set({ personal_phone: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field label="Date of birth">
+        {(id) => (
+          <input
+            id={id}
+            type="date"
+            className={inputClass}
+            value={value.date_of_birth}
+            onChange={(e) => set({ date_of_birth: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field label="Emergency contact" hint="Name and number.">
+        {(id) => (
+          <input
+            id={id}
+            autoComplete="off"
+            className={inputClass}
+            value={value.emergency_contact}
+            onChange={(e) => set({ emergency_contact: e.target.value })}
+          />
+        )}
+      </Field>
+    </>
+  );
+}
+
+/** The manager docs/09 §8 suggests: the department lead, or the unit head for heads and Team Leads. */
+export function suggestedManager(
+  form: Pick<JoinerForm, "role" | "department_id" | "unit_id">,
+  options: Pick<PanelOptions, "departments" | "units">,
+): string | null {
+  const dept = options.departments.find((d) => d.id === form.department_id);
+  const unitId = form.unit_id || dept?.unit_id || "";
+  const unit = options.units.find((u) => u.id === unitId);
+  if (form.role === "employee" && dept?.lead_person_id) {
+    return dept.lead_person_id;
+  }
+  return unit?.head_person_id ?? dept?.lead_person_id ?? null;
+}
+
+function JobStep({
+  form,
+  update,
+  options,
+}: {
+  form: JoinerForm;
+  update: Update;
+  options: PanelOptions;
+}) {
+  const nameOf = (id: string | null) =>
+    options.people.find((p) => p.id === id)?.name ?? null;
+  const suggestion = suggestedManager(form, options);
+  const managers = options.people.filter((p) =>
+    MANAGING_ROLES.includes(p.role),
+  );
+  return (
+    <>
+      <Field
+        label="Role"
+        required
+        hint={
+          form.role
+            ? ROLE_CARD[form.role]
+            : "Each role sets what the person sees and fills."
+        }
+      >
+        {(id) => (
+          <select
+            id={id}
+            className={inputClass}
+            value={form.role}
+            onChange={(e) =>
+              update({
+                role: e.target.value as AppRole | "",
+                requests: [],
+              })
+            }
+          >
+            <option value="">Pick a role</option>
+            {APP_ROLES.filter(
+              (r) => r !== "founder" && r !== "business_head",
+            ).map((r) => (
+              <option key={r} value={r}>
+                {roleLabel(r)}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Unit" required>
+        {(id) => (
+          <select
+            id={id}
+            className={inputClass}
+            value={form.unit_id}
+            onChange={(e) => update({ unit_id: e.target.value })}
+          >
+            <option value="">Pick a unit</option>
+            {options.units.map((u) => (
+              <option key={u.id} value={u.id}>
+                {u.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field
+        label="Department"
+        required={form.role === "team_lead" || form.role === "employee"}
+      >
+        {(id) => (
+          <select
+            id={id}
+            className={inputClass}
+            value={form.department_id}
+            onChange={(e) => {
+              const dept = options.departments.find(
+                (d) => d.id === e.target.value,
+              );
+              update({
+                department_id: e.target.value,
+                ...(dept && !form.unit_id ? { unit_id: dept.unit_id } : {}),
+                requests: form.requests.filter(
+                  (r) => r.kind !== "department_lead",
+                ),
+              });
+            }}
+          >
+            <option value="">No department</option>
+            {options.departments.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Designation">
+        {(id) => (
+          <input
+            id={id}
+            className={inputClass}
+            value={form.designation}
+            onChange={(e) => update({ designation: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field
+        label="Manager"
+        required
+        hint={
+          suggestion && suggestion !== form.manager_id ? (
+            <>
+              Suggested: {nameOf(suggestion)}.{" "}
+              <button
+                type="button"
+                className="text-link underline underline-offset-4"
+                onClick={() => update({ manager_id: suggestion })}
+              >
+                Use {nameOf(suggestion)}
+              </button>
+            </>
+          ) : suggestion ? (
+            "Suggested from the department or unit."
+          ) : undefined
+        }
+      >
+        {(id) => (
+          <select
+            id={id}
+            className={inputClass}
+            value={form.manager_id}
+            onChange={(e) => update({ manager_id: e.target.value })}
+          >
+            <option value="">Pick a manager</option>
+            {managers.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name} ({roleLabel(p.role)})
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Employment type">
+        {(id) => (
+          <select
+            id={id}
+            className={inputClass}
+            value={form.employment_type}
+            onChange={(e) =>
+              update({
+                employment_type: e.target
+                  .value as JoinerForm["employment_type"],
+              })
+            }
+          >
+            {EMPLOYMENT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {t.replace("_", " ").replace(/^./, (c) => c.toUpperCase())}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <Field label="Joining date" required>
+        {(id) => (
+          <input
+            id={id}
+            type="date"
+            className={inputClass}
+            value={form.joining_on}
+            onChange={(e) => update({ joining_on: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field
+        label="Reason for a joining date in the past"
+        hint="Only needed when the joining date has passed."
+      >
+        {(id) => (
+          <input
+            id={id}
+            className={inputClass}
+            value={form.joining_override_reason}
+            onChange={(e) =>
+              update({ joining_override_reason: e.target.value })
+            }
+          />
+        )}
+      </Field>
+      <Field label="Probation ends">
+        {(id) => (
+          <input
+            id={id}
+            type="date"
+            className={inputClass}
+            value={form.probation_ends_on}
+            onChange={(e) => update({ probation_ends_on: e.target.value })}
+          />
+        )}
+      </Field>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-medium">Working days</legend>
+        <div className="flex flex-wrap gap-2">
+          {WEEKDAYS.map((label, i) => {
+            const day = i + 1;
+            const on = form.working_days.includes(day);
+            return (
+              <label key={label} className="flex items-center gap-1 text-sm">
+                <input
+                  type="checkbox"
+                  checked={on}
+                  onChange={() =>
+                    update({
+                      working_days: on
+                        ? form.working_days.filter((d) => d !== day)
+                        : [...form.working_days, day].sort(),
+                    })
+                  }
+                />
+                {label}
+              </label>
+            );
+          })}
+        </div>
+      </fieldset>
+    </>
+  );
+}
+
+function WorkStep({
+  form,
+  update,
+  options,
+  checks,
+}: {
+  form: JoinerForm;
+  update: Update;
+  options: PanelOptions;
+  checks: JoinerChecks | null;
+}) {
+  const kinds = requestKindsFor(form.role);
+  const nameOf = (id: string | null | undefined) =>
+    options.people.find((p) => p.id === id)?.name ?? null;
+  const approverFor = (kind: RequestKind, scope: string) =>
+    checks?.approvers.find((a) => a.kind === kind && a.scope_id === scope)
+      ?.approver_name ?? null;
+  const [scope, setScope] = useState("");
+  const [roleOnBrand, setRoleOnBrand] =
+    useState<(typeof MEMBER_ROLES)[number]>("executor");
+  const [note, setNote] = useState("");
+
+  if (!form.role) {
+    return <p className="text-sm">Pick the role in step 3 first.</p>;
+  }
+  if (kinds.length === 0) {
+    return (
+      <p className="text-sm">
+        Nothing extra for {roleLabel(form.role)}: their reach comes from the
+        role.
+        {form.role === "sales_exec"
+          ? " Sales Operations adds them to lead routing after Create."
+          : ""}
+      </p>
+    );
+  }
+
+  const add = (kind: RequestKind, scopeId: string) => {
+    if (!scopeId) return;
+    if (form.requests.some((r) => r.kind === kind && r.scope_id === scopeId)) {
+      return;
+    }
+    update({
+      requests: [
+        ...form.requests,
+        {
+          kind,
+          scope_id: scopeId,
+          ...(kind === "brand_member" ? { role_on_brand: roleOnBrand } : {}),
+          ...(note.trim() ? { note: note.trim() } : {}),
+        },
+      ],
+    });
+    setScope("");
+    setNote("");
+  };
+  const remove = (i: number) =>
+    update({ requests: form.requests.filter((_, n) => n !== i) });
+
+  const dept = options.departments.find((d) => d.id === form.department_id);
+  const scopeName = (kind: RequestKind, id: string) => {
+    if (kind === "department_lead" || kind === "scope_grant") {
+      const d = options.departments.find((x) => x.id === id);
+      if (d) return d.name;
+    }
+    if (kind === "unit_head" || kind === "scope_grant") {
+      const u = options.units.find((x) => x.id === id);
+      if (u) return u.name;
+    }
+    return options.scopes.find((s) => s.id === id)?.name ?? "Unknown";
+  };
+
+  return (
+    <>
+      <p className="text-muted-foreground text-sm">
+        Each item becomes a setup request to the person allowed to approve it.
+        Approval applies it at once.
+      </p>
+      {kinds.includes("department_lead") ? (
+        dept ? (
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.requests.some(
+                (r) => r.kind === "department_lead" && r.scope_id === dept.id,
+              )}
+              onChange={(e) =>
+                e.target.checked
+                  ? add("department_lead", dept.id)
+                  : update({
+                      requests: form.requests.filter(
+                        (r) => r.kind !== "department_lead",
+                      ),
+                    })
+              }
+            />
+            <span>
+              Make them the lead of {dept.name}
+              <span className="text-muted-foreground block text-xs">
+                {dept.lead_person_id
+                  ? `${nameOf(dept.lead_person_id)} is the ${dept.name} lead today.`
+                  : `${dept.name} has no lead today.`}{" "}
+                Approver: {REQUEST_APPROVER.department_lead}.
+              </span>
+            </span>
+          </label>
+        ) : (
+          <p className="text-sm">Pick their department in step 3 first.</p>
+        )
+      ) : null}
+      {kinds
+        .filter((k) => k !== "department_lead")
+        .map((kind) => {
+          const choices =
+            kind === "unit_head"
+              ? options.units.map((u) => ({
+                  id: u.id,
+                  name: u.name,
+                  detail: u.head_person_id
+                    ? `${nameOf(u.head_person_id)} heads it today`
+                    : "no head today",
+                }))
+              : kind === "scope_grant"
+                ? [
+                    ...options.units.map((u) => ({
+                      id: u.id,
+                      name: `${u.name} (unit)`,
+                      detail: "",
+                    })),
+                    ...options.departments.map((d) => ({
+                      id: d.id,
+                      name: d.name,
+                      detail: "",
+                    })),
+                  ]
+                : options.scopes
+                    .filter((s) =>
+                      kind === "project_member"
+                        ? s.kind === "project"
+                        : s.kind === "brand",
+                    )
+                    .map((s) => ({
+                      id: s.id,
+                      name: s.name,
+                      detail: s.holder_name
+                        ? kind === "brand_account_manager"
+                          ? `from ${s.holder_name}`
+                          : `held by ${s.holder_name}`
+                        : "",
+                    }));
+          return (
+            <fieldset
+              key={kind}
+              className="flex flex-col gap-2 rounded-lg border p-3"
+            >
+              <legend className="px-1 text-sm font-medium">
+                {REQUEST_LABEL[kind]}
+              </legend>
+              <p className="text-muted-foreground text-xs">
+                Approver: {REQUEST_APPROVER[kind]}.
+              </p>
+              <div className="flex flex-wrap items-end gap-2">
+                <label className="flex min-w-[200px] flex-1 flex-col gap-1 text-xs">
+                  Pick one
+                  <select
+                    className={inputClass}
+                    value={scope}
+                    onChange={(e) => setScope(e.target.value)}
+                  >
+                    <option value="">Choose</option>
+                    {choices.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.name}
+                        {c.detail ? ` · ${c.detail}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {kind === "brand_member" ? (
+                  <label className="flex flex-col gap-1 text-xs">
+                    Their role on it
+                    <select
+                      className={inputClass}
+                      value={roleOnBrand}
+                      onChange={(e) =>
+                        setRoleOnBrand(
+                          e.target.value as (typeof MEMBER_ROLES)[number],
+                        )
+                      }
+                    >
+                      {MEMBER_ROLES.map((r) => (
+                        <option key={r} value={r}>
+                          {r.replace("_", " ")}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ) : null}
+              </div>
+              {kind === "brand_account_manager" ? (
+                <label className="flex flex-col gap-1 text-xs">
+                  Handover note
+                  <input
+                    className={inputClass}
+                    value={note}
+                    onChange={(e) => setNote(e.target.value)}
+                  />
+                </label>
+              ) : null}
+              <div>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => add(kind, scope)}
+                  disabled={!scope}
+                >
+                  <Plus aria-hidden="true" />
+                  Add
+                </Button>
+              </div>
+              {choices.length === 0 ? (
+                <p className="text-muted-foreground text-xs">
+                  Nothing to pick yet.
+                </p>
+              ) : null}
+            </fieldset>
+          );
+        })}
+      {form.requests.length > 0 ? (
+        <ul aria-label="Setup requests" className="flex flex-col gap-1 text-sm">
+          {form.requests.map((r, i) => (
+            <li
+              key={`${r.kind}-${r.scope_id}`}
+              className="flex items-center gap-2 rounded-lg border px-2 py-1"
+            >
+              <span className="flex-1">
+                {REQUEST_LABEL[r.kind]}: {scopeName(r.kind, r.scope_id)}
+                {r.role_on_brand
+                  ? ` as ${r.role_on_brand.replace("_", " ")}`
+                  : ""}
+                <span className="text-muted-foreground block text-xs">
+                  Approver:{" "}
+                  {approverFor(r.kind, r.scope_id) ??
+                    `${REQUEST_APPROVER[r.kind]} (worked out on save)`}
+                </span>
+              </span>
+              {r.kind !== "department_lead" ? (
+                <button
+                  type="button"
+                  onClick={() => remove(i)}
+                  className="hover:bg-accent flex size-8 items-center justify-center rounded-lg"
+                >
+                  <Trash2 aria-hidden="true" className="size-4" />
+                  <span className="sr-only">
+                    Remove {scopeName(r.kind, r.scope_id)}
+                  </span>
+                </button>
+              ) : null}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+    </>
+  );
+}
+
+function SheetStepView({ form, update }: { form: JoinerForm; update: Update }) {
+  const choices: [JoinerForm["sheet_setup_by"], string][] = [
+    ["hr", "HR, now: the sheet is made when you click Create"],
+    ["joiner", "The joiner, at first sign-in"],
+    ["none", "No sheet: they use the panel forms"],
+  ];
+  return (
+    <fieldset className="flex flex-col gap-2">
+      <legend className="text-sm font-medium">
+        Who makes their Google Sheet
+      </legend>
+      {choices.map(([value, label]) => (
+        <label key={value} className="flex items-center gap-2 text-sm">
+          <input
+            type="radio"
+            name="sheet_setup_by"
+            checked={form.sheet_setup_by === value}
+            onChange={() => update({ sheet_setup_by: value })}
+          />
+          {label}
+        </label>
+      ))}
+      <p className="text-muted-foreground text-xs">
+        The columns come from the template for their role and department. The
+        column choices and the preview of the header row are not available yet;
+        the choice above is kept on the joiner sheet.
+      </p>
+    </fieldset>
+  );
+}
+
+function DailyStep({ form, update }: { form: JoinerForm; update: Update }) {
+  return (
+    <>
+      <label className="flex items-center gap-2 text-sm">
+        <input
+          type="checkbox"
+          checked={form.daily_update_required}
+          onChange={(e) => update({ daily_update_required: e.target.checked })}
+        />
+        Daily update on
+      </label>
+      <Field
+        label="Capacity points per week"
+        hint="From the role profile; change it if this person carries less or more."
+      >
+        {(id) => (
+          <input
+            id={id}
+            type="number"
+            min={0}
+            max={200}
+            className={inputClass}
+            value={form.capacity_points_per_week}
+            onChange={(e) =>
+              update({
+                capacity_points_per_week: Math.max(
+                  0,
+                  Math.min(200, Math.trunc(Number(e.target.value) || 0)),
+                ),
+              })
+            }
+          />
+        )}
+      </Field>
+      <p className="text-sm">
+        KPI targets: set later by the manager. The scorecard shows
+        &quot;tracking only&quot; until targets exist.
+      </p>
+    </>
+  );
+}
+
+function WeekStep({
+  form,
+  update,
+  options,
+}: {
+  form: JoinerForm;
+  update: Update;
+  options: PanelOptions;
+}) {
+  const [policy, setPolicy] = useState("");
+  const policies = [...new Set([...options.policies, ...form.policies])];
+  const toggle = (list: string[], value: string) =>
+    list.includes(value) ? list.filter((x) => x !== value) : [...list, value];
+  return (
+    <>
+      <Field
+        label="Intro meeting (IST)"
+        hint="A meeting on the joining day with the joiner, their manager and the buddy."
+      >
+        {(id) => (
+          <input
+            id={id}
+            type="datetime-local"
+            className={inputClass}
+            value={form.intro_meeting_at}
+            onChange={(e) => update({ intro_meeting_at: e.target.value })}
+          />
+        )}
+      </Field>
+      <Field label="Buddy">
+        {(id) => (
+          <select
+            id={id}
+            className={inputClass}
+            value={form.buddy_id}
+            onChange={(e) => update({ buddy_id: e.target.value })}
+          >
+            <option value="">No buddy</option>
+            {options.people.map((p) => (
+              <option key={p.id} value={p.id}>
+                {p.name}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-medium">Tools and access needed</legend>
+        <p className="text-muted-foreground text-xs">
+          Access requests only, never passwords. Each becomes a checklist item
+          for its owner.
+        </p>
+        {options.tools.map((t) => (
+          <label key={t.code} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.tools.includes(t.code)}
+              onChange={() => update({ tools: toggle(form.tools, t.code) })}
+            />
+            {t.label}
+          </label>
+        ))}
+      </fieldset>
+      <fieldset className="flex flex-col gap-1">
+        <legend className="text-sm font-medium">Policies to acknowledge</legend>
+        {policies.map((p) => (
+          <label key={p} className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={form.policies.includes(p)}
+              onChange={() => update({ policies: toggle(form.policies, p) })}
+            />
+            {p}
+          </label>
+        ))}
+        <div className="flex items-end gap-2">
+          <label className="flex flex-1 flex-col gap-1 text-xs">
+            Add a policy
+            <input
+              className={inputClass}
+              value={policy}
+              onChange={(e) => setPolicy(e.target.value)}
+            />
+          </label>
+          <Button
+            variant="outline"
+            onClick={() => {
+              const p = policy.trim();
+              if (p && !form.policies.includes(p)) {
+                update({ policies: [...form.policies, p] });
+              }
+              setPolicy("");
+            }}
+            disabled={!policy.trim()}
+          >
+            Add policy
+          </Button>
+        </div>
+      </fieldset>
+      <Field label="Welcome note" hint="Shown on their first sign-in.">
+        {(id) => (
+          <textarea
+            id={id}
+            rows={3}
+            className={cn(inputClass, "h-auto py-2")}
+            value={form.welcome_note}
+            onChange={(e) => update({ welcome_note: e.target.value })}
+          />
+        )}
+      </Field>
+    </>
+  );
+}
+
+function ReviewStep({
+  form,
+  options,
+  checks,
+  priv,
+}: {
+  form: JoinerForm;
+  options: PanelOptions;
+  checks: JoinerChecks | null;
+  priv: PrivateStep;
+}) {
+  const nameOf = (id: string) =>
+    options.people.find((p) => p.id === id)?.name ?? "not set";
+  const dept = options.departments.find((d) => d.id === form.department_id);
+  const tools = options.tools.filter((t) => form.tools.includes(t.code));
+  const rows: [string, ReactNode][] = [
+    [
+      "Signs in",
+      form.joining_on
+        ? `From ${formatDate(form.joining_on)}, with Google at ${form.work_email || "their work email"}`
+        : "Joining date not set",
+    ],
+    ["Sees and fills", form.role ? ROLE_CARD[form.role] : "Role not set"],
+    [
+      "Role",
+      `${form.role ? roleLabel(form.role) : "not set"}${dept ? ` · ${dept.name}` : ""} · manager ${form.manager_id ? nameOf(form.manager_id) : "not set"}`,
+    ],
+    [
+      "Daily update",
+      form.daily_update_required
+        ? `On, ${form.capacity_points_per_week} capacity points a week`
+        : "Off",
+    ],
+    [
+      "Google Sheet",
+      form.sheet_setup_by === "hr"
+        ? "Made by HR on Create"
+        : form.sheet_setup_by === "joiner"
+          ? "Made by the joiner at first sign-in"
+          : "No sheet",
+    ],
+    ["KPI scorecard", "The role's scorecard, targets set later by the manager"],
+    [
+      "Joiner checklist",
+      `The role's items, plus ${tools.length} ${tools.length === 1 ? "tool" : "tools"}${tools.length ? `: ${tools.map((t) => t.label).join(", ")}` : ""}`,
+    ],
+    ["Get-started steps", "The role's steps, due from their first sign-in"],
+    [
+      "Approvals",
+      checks?.approvers.length
+        ? checks.approvers
+            .map((a) => `${a.label} (${a.approver_name ?? "nobody yet"})`)
+            .join("; ")
+        : "None",
+    ],
+    [
+      "Messages",
+      `The manager is told now; the welcome email goes 1 working day before joining${form.intro_meeting_at ? "; the intro meeting is booked" : ""}`,
+    ],
+    [
+      "Private details",
+      hasPrivate(priv)
+        ? "Saved to the private record on Create"
+        : "None typed (HR can add them later)",
+    ],
+  ];
+  return (
+    <dl className="grid grid-cols-[130px_1fr] gap-x-3 gap-y-2 text-sm">
+      {rows.map(([term, detail]) => (
+        <div key={term} className="contents">
+          <dt className="text-muted-foreground">{term}</dt>
+          <dd>{detail}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
+function CancelSheet({ id, onDone }: { id: string; onDone: () => void }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  if (!open) {
+    return (
+      <div>
+        <Button variant="ghost" size="sm" onClick={() => setOpen(true)}>
+          Cancel this joiner sheet
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="flex flex-col gap-2 rounded-lg border p-3">
+      <label className="flex flex-col gap-1 text-sm">
+        Why is it cancelled?
+        <input
+          className={inputClass}
+          value={reason}
+          onChange={(e) => setReason(e.target.value)}
+        />
+      </label>
+      {error ? (
+        <p role="alert" className="text-status-critical text-sm">
+          {error}
+        </p>
+      ) : null}
+      <div className="flex gap-2">
+        <Button
+          variant="outline"
+          disabled={!reason.trim()}
+          onClick={async () => {
+            const result = await cancelJoiner({ id, reason });
+            if (result.ok) onDone();
+            else setError(result.message);
+          }}
+        >
+          Cancel the sheet
+        </Button>
+        <Button variant="outline" onClick={() => setOpen(false)}>
+          Keep it
+        </Button>
+      </div>
+    </div>
+  );
+}

@@ -162,7 +162,7 @@ select is((pg_temp.live('task_blocked:d9000000-0000-4000-8000-000000000701')).es
 
 -- ---------------------------------------------------------------- alert_rules_overview
 select is(pg_temp.val(pg_temp.p(10), 'select count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where runs) from public.alert_rules_overview()'),
-          '45 0 13', 'overview: every rule; an employee edits none; 13 run so far (P1-T20 added 2)');
+          '45 0 15', 'overview: every rule; an employee edits none; 15 run so far (P1-T20 and P1-T21 added 2 each)');
 select is(pg_temp.val(pg_temp.p(2), 'select count(*) filter (where can_edit) || '' '' || min(array_to_string(editable_columns, '','')) from public.alert_rules_overview()'),
           '45 enabled,severity,params,escalation,manual_resolve', 'overview: the Business Head edits every rule and column');
 select is(pg_temp.val(pg_temp.p(14), 'select string_agg(code || '' '' || array_to_string(editable_columns, '',''), ''; '' order by code) from public.alert_rules_overview() where can_edit'),

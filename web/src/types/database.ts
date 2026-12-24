@@ -5447,6 +5447,9 @@ isOneToOne: false
 "can_write_task_columns":
 { Args: { "p_assigned_by": string,"p_assignee_id": string,"p_due_at": string,"p_id": string }; Returns: boolean
                            },
+"create_joiner":
+{ Args: { "p_private"?: Json,"p_setup_id": string }; Returns: string
+                           },
 "current_person_id":
 { Args: Record<PropertyKey, never>; Returns: string
                            },
@@ -5478,6 +5481,9 @@ isOneToOne: false
         isOneToOne: false
         isSetofReturn: true
       } },
+"decide_setup_request":
+{ Args: { "p_approve": boolean,"p_note"?: string,"p_request_id": string }; Returns: string
+                           },
 "delegated_to_me":
 { Args: { "p_person_id": string,"p_what"?: string }; Returns: boolean
                            },
@@ -5528,6 +5534,17 @@ isOneToOne: false
                            },
 "is_top":
 { Args: Record<PropertyKey, never>; Returns: boolean
+                           },
+"joiner_email_check":
+{ Args: { "p_email": string,"p_setup_id"?: string }; Returns: Json
+                           },
+"joiner_scope_options":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "holder_id": string,"holder_name": string,"id": string,"kind": string,"name": string
+            }[]
+                           },
+"joiner_setup_checks":
+{ Args: { "p_setup_id": string }; Returns: Json
                            },
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean

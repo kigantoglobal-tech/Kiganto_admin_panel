@@ -419,14 +419,14 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
     // Two grouped updates and one more, for Updates (written as the system writes them).
     if (
       localSql(
-        `select count(*) from public.notifications where recipient_id = :'b'::uuid and group_key = 'e2e11:sheet';`,
+        `select count(*) from public.notifications where recipient_id = :'b'::uuid and group_key = 'e2e11:tasks';`,
         { b: BINA.id },
       ) === "0"
     ) {
       localSql(
         `insert into public.notifications (recipient_id, kind, reason, title, body, link_path, priority, group_key, created_at)
-         values (:'b'::uuid, 'sheet_ready', 'review', 'Your Google Sheet has a new column', 'HR added Client calls.', '/tasks', 'normal', 'e2e11:sheet', now() - interval '20 minutes'),
-                (:'b'::uuid, 'sheet_ready', 'review', 'Your Google Sheet has a new column', 'HR added Shoot days.', '/tasks', 'normal', 'e2e11:sheet', now() - interval '19 minutes'),
+         values (:'b'::uuid, 'task_assigned', 'review', 'New tasks for this week', 'Draft the client calls list.', '/tasks', 'normal', 'e2e11:tasks', now() - interval '20 minutes'),
+                (:'b'::uuid, 'task_assigned', 'review', 'New tasks for this week', 'Plan the shoot days.', '/tasks', 'normal', 'e2e11:tasks', now() - interval '19 minutes'),
                 (:'b'::uuid, 'new_joiner', 'review', 'Someone joins your team on Monday', null, '/people', 'normal', null, now() - interval '18 minutes');`,
         { b: BINA.id },
       );
@@ -816,10 +816,10 @@ test.describe("notifications and the Inbox (P1-T11)", () => {
     // Updates: J, E (done) and H (snooze).
     await page.getByRole("tab", { name: /^Updates/ }).click();
     const updates = page.getByRole("list", { name: "Updates" });
-    const sheet = updates.getByRole("button", {
-      name: /Your Google Sheet has a new column \(2\)\s?, 2 updates/,
+    const grouped = updates.getByRole("button", {
+      name: /New tasks for this week \(2\)\s?, 2 updates/,
     });
-    await expect(sheet).toBeVisible();
+    await expect(grouped).toBeVisible();
     await page.getByRole("heading", { name: "Inbox" }).click();
     await page.keyboard.press("j");
     const first = updates.locator("[data-update-row]").first();

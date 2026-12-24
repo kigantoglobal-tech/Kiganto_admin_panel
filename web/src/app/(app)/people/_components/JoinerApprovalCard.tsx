@@ -75,14 +75,6 @@ export function reviewRows(r: JoinerReview): [string, ReactNode][] {
       r.introMeetingAt ? formatDateTime(r.introMeetingAt) : "Not booked",
     ],
     ["Buddy", r.buddy ?? "No buddy"],
-    [
-      "Google Sheet",
-      r.sheetSetupBy === "none"
-        ? "No sheet"
-        : r.sheetSetupBy === "joiner"
-          ? "The joiner makes it"
-          : "HR makes it",
-    ],
     ["Welcome note", r.welcomeNote || "None"],
     ["Private details", "HR adds them after your approval"],
   ];

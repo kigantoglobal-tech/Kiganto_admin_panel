@@ -48,7 +48,6 @@ export interface JoinerReview {
   introMeetingAt: string | null;
   buddy: string | null;
   welcomeNote: string | null;
-  sheetSetupBy: string | null;
   requests: JoinerReviewRequest[];
   problems: string[];
   warnings: string[];
@@ -95,7 +94,6 @@ const reviewSchema = z.object({
   intro_meeting_at: str,
   buddy: str,
   welcome_note: str,
-  sheet_setup_by: str,
   requests: z
     .array(
       z.object({
@@ -149,7 +147,6 @@ export async function parseReview(
     introMeetingAt: r.intro_meeting_at,
     buddy: r.buddy,
     welcomeNote: r.welcome_note,
-    sheetSetupBy: r.sheet_setup_by,
     requests: r.requests.map((q) => ({
       label: q.label,
       approverName: q.approver_name,

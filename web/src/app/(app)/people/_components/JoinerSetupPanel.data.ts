@@ -58,7 +58,7 @@ export interface PanelOptions {
   scopes: ScopeOption[];
   tools: ToolOption[];
   policies: string[];
-  /** Step ⑥ defaults per role (QA L-1). */
+  /** Step ⑤ defaults per role (QA L-1). */
   roleProfiles: RoleDefaults[];
 }
 
@@ -167,7 +167,7 @@ export async function loadJoinerSheet(
   const { data, error } = await supabase
     .from("joiner_setups_public")
     .select(
-      "id, work_email, full_name, role, department_id, manager_id, joining_on, status, step, draft, checks, tools, policies, intro_meeting_at, buddy_id, welcome_note, sheet_setup_by, person_id, created_person_at, cancelled_reason, updated_at, approver_id, submitted_at, decided_at, decision_note",
+      "id, work_email, full_name, role, department_id, manager_id, joining_on, status, step, draft, checks, tools, policies, intro_meeting_at, buddy_id, welcome_note, person_id, created_person_at, cancelled_reason, updated_at, approver_id, submitted_at, decided_at, decision_note",
     )
     .eq("id", id)
     .maybeSingle();
@@ -189,7 +189,6 @@ export async function loadJoinerSheet(
       intro_meeting_at: data.intro_meeting_at,
       buddy_id: data.buddy_id,
       welcome_note: data.welcome_note,
-      sheet_setup_by: data.sheet_setup_by,
       draft: data.draft,
     }),
     checks: parseChecks(data.checks),
@@ -240,19 +239,13 @@ export interface JoinerProgress {
   items: ProgressItem[];
   steps: ProgressStep[];
   requests: ProgressRequest[];
-  sheet: {
-    status: string | null;
-    rows_synced: number | null;
-    rows_invalid: number | null;
-    last_synced_at: string | null;
-  } | null;
 }
 
 export async function loadJoinerProgress(
   supabase: Client,
   personId: string,
 ): Promise<JoinerProgress | "error"> {
-  const [person, items, steps, requests, sheet] = await Promise.all([
+  const [person, items, steps, requests] = await Promise.all([
     supabase
       .from("people")
       .select(
@@ -277,11 +270,6 @@ export async function loadJoinerProgress(
       )
       .eq("person_id", personId)
       .order("created_at"),
-    supabase
-      .from("work_sheets_public")
-      .select("status, rows_synced, rows_invalid, last_synced_at")
-      .eq("person_id", personId)
-      .limit(1),
   ]);
   if (person.error || items.error || steps.error || requests.error) {
     return "error";
@@ -322,6 +310,5 @@ export async function loadJoinerProgress(
       decided_at: r.decided_at,
       decision_note: r.decision_note,
     })),
-    sheet: sheet.error ? null : (sheet.data?.[0] ?? null),
   };
 }

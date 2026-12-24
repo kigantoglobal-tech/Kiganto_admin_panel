@@ -25,8 +25,6 @@ const DRAFT: JoinerRow = {
   checklist: null,
   steps: null,
   approvals: null,
-  sheet: null,
-  sheetSetupBy: "hr",
 };
 const CREATED: JoinerRow = {
   ...DRAFT,
@@ -44,7 +42,6 @@ const CREATED: JoinerRow = {
   },
   steps: { done: 0, total: 9 },
   approvals: { pending: 1, approver: "Bharat T." },
-  sheetSetupBy: "joiner",
 };
 
 describe("JoinersTable helpers", () => {
@@ -104,8 +101,9 @@ describe("JoinersTable", () => {
     expect(screen.getByText("Still a draft")).toBeTruthy();
     expect(screen.getByText("Next: Access: Laptop (Admin T.)")).toBeTruthy();
     expect(screen.getByText("1 waiting on Bharat T.")).toBeTruthy();
-    expect(screen.getByText("Waiting for joiner")).toBeTruthy();
     expect(screen.getAllByText("After Create").length).toBe(3);
+    // Panel only (P1-T25): no Google Sheet column.
+    expect(screen.queryByText(/google sheet/i)).toBeNull();
     // A thread badge on the person once they exist (G-15).
     expect(document.querySelectorAll("[data-badge]").length).toBe(1);
   });

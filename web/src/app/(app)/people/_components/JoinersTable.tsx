@@ -2,7 +2,7 @@ import Link from "next/link";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { roleLabel } from "@/lib/enums";
-import { formatDate, formatDateTime } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { JoinerRow, JoinerStatus } from "./JoinersTable.data";
 
@@ -83,9 +83,6 @@ export function JoinersTable({
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
               Approvals
-            </th>
-            <th scope="col" className="px-3 py-2 font-medium">
-              Google Sheet
             </th>
             <th scope="col" className="px-3 py-2 font-medium">
               <span className="sr-only">Remarks</span>
@@ -169,27 +166,6 @@ export function JoinersTable({
                     )
                   ) : (
                     <span className="text-muted-foreground">After Create</span>
-                  )}
-                </td>
-                <td className="px-3 py-1.5">
-                  {row.sheet ? (
-                    <>
-                      {row.sheet.status ?? "Status unknown"}
-                      <span className="text-muted-foreground block text-xs">
-                        {row.sheet.rowsInvalid
-                          ? `${row.sheet.rowsInvalid} red cells · `
-                          : ""}
-                        {row.sheet.lastRead
-                          ? `read ${formatDateTime(row.sheet.lastRead)}`
-                          : "not read yet"}
-                      </span>
-                    </>
-                  ) : row.sheetSetupBy === "none" ? (
-                    "No sheet"
-                  ) : row.sheetSetupBy === "joiner" && row.personId ? (
-                    "Waiting for joiner"
-                  ) : (
-                    <span className="text-muted-foreground">Not made yet</span>
                   )}
                 </td>
                 <td className="px-3 py-1.5">

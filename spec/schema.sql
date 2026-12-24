@@ -2967,7 +2967,7 @@ create table public.joiner_setups (
   intro_meeting_at timestamptz,
   buddy_id uuid,
   welcome_note text,
-  sheet_setup_by public.sheet_setup_by default 'hr',
+  sheet_setup_by public.sheet_setup_by default 'none',
   sheet_template_id uuid,
   sheet_link text,
   sheet_columns jsonb,
@@ -3002,7 +3002,7 @@ comment on column public.joiner_setups.policies is 'Policies to acknowledge [fil
 comment on column public.joiner_setups.intro_meeting_at is 'Intro meeting on day one (creates a meeting with a Meet link) [filled by: hr]';
 comment on column public.joiner_setups.buddy_id is 'First-week buddy (optional) [filled by: hr]';
 comment on column public.joiner_setups.welcome_note is 'Short note shown on the person''s first sign-in [filled by: hr]';
-comment on column public.joiner_setups.sheet_setup_by is 'Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none [filled by: hr]';
+comment on column public.joiner_setups.sheet_setup_by is 'Who makes their Google Sheet: HR on Create, the joiner at first sign-in, or none. Not asked since P1-T25 (panel only); always none [filled by: hr]';
 comment on column public.joiner_setups.sheet_template_id is 'Template for their sheet''s columns (picked from role and department) [filled by: hr]';
 comment on column public.joiner_setups.sheet_link is 'An existing Google Sheet to link instead of making a new one [filled by: hr]';
 comment on column public.joiner_setups.sheet_columns is 'Optional template columns turned off and columns HR added; applied on Create [filled by: hr]';
@@ -3064,7 +3064,7 @@ create table public.sheet_templates (
   department_id uuid,
   name text not null,
   row_grain text default 'working_day' not null,
-  default_setup_by public.sheet_setup_by default 'hr' not null,
+  default_setup_by public.sheet_setup_by default 'none' not null,
   active boolean default true not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -3078,7 +3078,7 @@ comment on column public.sheet_templates.role is 'Role it applies to [filled by:
 comment on column public.sheet_templates.department_id is 'Department it applies to (null = every department of the role) [filled by: founder, bh, hr]';
 comment on column public.sheet_templates.name is 'e.g. Employee · Performance ads [filled by: founder, bh, hr]';
 comment on column public.sheet_templates.row_grain is 'One row per working_day (default), task or post [filled by: founder, bh, hr]';
-comment on column public.sheet_templates.default_setup_by is 'Who makes the sheet by default for this role [filled by: founder, bh, hr]';
+comment on column public.sheet_templates.default_setup_by is 'Who makes the sheet by default for this role. none since P1-T25 (panel only) [filled by: founder, bh, hr]';
 comment on column public.sheet_templates.active is 'Offered in the New joiner panel [filled by: founder, bh, hr]';
 comment on column public.sheet_templates.created_at is 'Created [filled by: sys]';
 comment on column public.sheet_templates.created_by is 'Creator [filled by: sys]';

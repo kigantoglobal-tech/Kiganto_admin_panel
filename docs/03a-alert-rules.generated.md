@@ -85,5 +85,4 @@ In-app (bell, inbox, toast) is always on. `if_unread` sends email only if the it
 | `new_joiner` | normal | yes | if_unread | no | yes | Someone joins your team; set their first tasks |
 | `role_changed` | high | yes | now | no | no | Your role or department changed; new steps are waiting |
 | `setup_request` | high | yes | if_unread | no | no | HR asked you to approve access or a role for a new joiner |
-| `sheet_ready` | normal | yes | none | no | yes | Your Google Sheet is ready, or HR added a column to it |
 | `digest` | low | no | now | no | yes | Morning digest of open items |

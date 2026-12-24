@@ -27,14 +27,13 @@ select results_eq(
          ('remark_resolved', 'low'::text, true),
          ('role_changed', 'high'::text, false),
          ('setup_request', 'high'::text, false),
-         ('sheet_ready', 'normal'::text, true),
          ('task_approved', 'low'::text, true),
          ('task_assigned', 'normal'::text, true),
          ('task_due_soon', 'normal'::text, true),
          ('task_returned', 'high'::text, false),
          ('task_submitted', 'normal'::text, true),
          ('welcome', 'normal'::text, false) $$,
-  'threads.notification_kinds(): the 29 kinds of the spec, with priority (null = by severity) and can_mute');
+  'threads.notification_kinds(): the 28 kinds of the spec, with priority (null = by severity) and can_mute');
 select results_eq(
   $$ select k.kind, k.push, k.email, k.whatsapp from delivery.kind_channels() k order by k.kind collate "C" $$,
   $$ values
@@ -60,14 +59,13 @@ select results_eq(
          ('remark_resolved', false, 'none'::text, false),
          ('role_changed', true, 'now'::text, false),
          ('setup_request', true, 'if_unread'::text, false),
-         ('sheet_ready', true, 'none'::text, false),
          ('task_approved', false, 'none'::text, false),
          ('task_assigned', true, 'if_unread'::text, false),
          ('task_due_soon', true, 'none'::text, false),
          ('task_returned', true, 'if_unread'::text, false),
          ('task_submitted', true, 'if_unread'::text, false),
          ('welcome', false, 'now'::text, false) $$,
-  'delivery.kind_channels(): push, email and WhatsApp defaults of the 29 kinds');
+  'delivery.kind_channels(): push, email and WhatsApp defaults of the 28 kinds');
 select is_empty(
   $$ select kind from threads.notification_kinds() except select kind from delivery.kind_channels() $$,
   'every kind notify() accepts has delivery defaults');

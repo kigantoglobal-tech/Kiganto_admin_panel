@@ -292,16 +292,6 @@ export const NOTIFICATION_KINDS: readonly KindSpec[] = [
     text: "HR asked you to approve access or a role for a new joiner",
   },
   {
-    kind: "sheet_ready",
-    label: "Google Sheet ready",
-    priority: "normal",
-    push: true,
-    email: "none",
-    whatsapp: false,
-    can_mute: true,
-    text: "Your Google Sheet is ready, or HR added a column to it",
-  },
-  {
     kind: "digest",
     label: "Morning digest",
     priority: "low",

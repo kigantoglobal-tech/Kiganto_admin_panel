@@ -281,3 +281,85 @@ Never paste a secret into chat. Secrets go only in the password manager and the 
     - the sign-in IP is your own;
     - the cookie is Secure.
 11. Run the workflow by hand with `ban_probe` ticked. Expect "ok ban probe".
+
+## Round 2
+
+Fixes for `P1-T23-security.md` (PASS with M-1, M-2, L-1, L-3, L-4, L-5) and `P1-T23-qa.md` (FAIL on Q-1 to Q-3, plus notes N-1 to N-4). Only the files below changed. No SQL and no `web/` file changed, so kdb and the web gates were not re-run (their round 1 results stand). Nothing remote was run. No `.env*` file was read. Nothing was committed.
+
+**The checklist is renumbered.** A new step 8, "Google off and no accounts yet", comes before the first deploy. Old steps 8 to 11 are now 9 to 12, and docs/11 is the source for numbers. The numbered human checklist in the round 1 section above uses the old numbers; docs/11 supersedes it.
+
+### What changed
+
+| Finding | Fix | Where |
+|---|---|---|
+| Sec M-1 | Step 3.1 is rewritten. The CI token comes from a dedicated Supabase user that is a member of the staging organisation only, with role Administrator: Developer cannot change Auth settings or function secrets, per Supabase's access-control page. The step says why in plain words: a token can do whatever its user can, in every organisation the user belongs to. It also says the user must never be invited to another organisation, and that production (P5-T06) must be in a separate organisation. The sentence "Production lives in its own organisation" is gone. | docs/11 step 3.1 |
+| Sec M-2 | `runApply` and `runBanProbe` call `runPreflight` first. If the target does not say `staging`, they stop with `FAIL apply refused` or `FAIL ban probe refused` and send nothing. There are two fixture tests (new `fixtures/staging-settings/preflight-production.json`, selected through a new `files` argument of `fixtureFetch`). They assert that no PATCH was sent, that only the preflight query ran, and that on staging the preflight runs first. | `staging-settings.mjs`, its test, the fixture |
+| Sec L-1 | Every secret moved from job-level to step-level `env:`, only on the steps that use it. The setup actions, the Vercel CLI install and `vercel build` see no token. The build gets no `VERCEL_TOKEN`, because the settings were already pulled into `.vercel/`; this is live check 9 below. Actions stay pinned by tag, because ci.yml is not pinned by SHA; the workflow header says so. | `deploy-staging.yml` |
+| Sec L-3 | `external_email_enabled: false` is pinned, and `PROVIDERS_ON` is Google only, so `apply` turns email sign-ups off and `check` fails if they are on. `drop_email` stays pinned on. The docs/11 notes say a future staging e2e task turns email on in this script. | `staging-settings.mjs`, docs/11 Notes |
+| Sec L-4 | `check` FAILs when any `hook_*_enabled` other than `before_user_created` and `send_email` is true. The pattern also catches hook kinds added later. `apply` turns such a hook off. Custom SMTP (`smtp_host` set) is a WARN, and an email rate limit above 30 stays a WARN. I did not pin these two: with `drop_email` on, SMTP is unused, and the hosted email limit can only be changed with custom SMTP. | `staging-settings.mjs` |
+| Sec L-5 | Step 2.6: production goes in a separate Vercel team with its own token. A team token reaches every project in its team. | docs/11 step 2.6 |
+| QA Q-1 | Every FAIL or WARN line that sends the human to the checklist now cites `docs/11-staging-setup.md step N, <heading>`, with N corrected. The workflow's "not set" lines and the script's function-secret line point to step 4 and step 6. Vault is step 7. The cron WARN says to run `select private.schedule_kiganto_jobs();` (safe to repeat), and step 9.5 now has that line. The jwt_secret FAIL names the reset command. A new test reads the `### N.` headings of docs/11, checks that they run 1 to 12, then finds every `step N` in the workflow, `staging-settings.mjs`, the three smoke scripts and `scripts/README.md`. Each must be written as `step N, <topic>)`, and the topic must be part of heading N. It finds 20 citations and fails if there are fewer than 15. | workflow, script, test, docs/11 step 9.5 |
+| QA Q-2 | New step 8: if Google is on (docs/10 step 8.8), turn it off until step 10. Then `select count(*) from auth.users;` must be 0; if not, stop and report the number only. | docs/11 step 8 |
+| QA Q-3 | New step 2.4.7: Settings, Git, Ignored Build Step, "Don't build anything", or disconnect the repository. The sentence "only the workflow deploys" is corrected: `vercel.json` is read from the commit being pushed, so 2.4.7 is what covers every branch. | docs/11 step 2 |
+| QA N-1 | The Founder's Vercel seat is a paid Pro seat, part of the budget (Q-31). | docs/11 step 2.4.4 |
+| QA N-2 | Do not use the project's production domain as the staging origin. | docs/11 step 1.4 |
+| QA N-3 | `check` WARNs when `LIVE_CALLS` is among the function secrets, citing step 6. `LIVE_CALLS` was removed from the fixture `secrets.json`. The good-fixture test now also asserts the finished project gives no WARN at all. | script, fixture, test |
+| QA N-4 | Step 3.3 says "exactly 20 lower-case letters and digits". The database job's settings step now refuses any other `STAGING_PROJECT_REF` before anything runs, citing step 3. The script's message says lower case and cites step 3. | docs/11, workflow, script |
+
+Hand check of docs/11's own cross-references after renumbering. Each was compared with its target:
+- inside docs/11: 1 (step 9 alias), 2.4.7, 3.4, 5.1, 6 and 7 (CRON_SECRET and Vault), 8 (step 10 twice), 9.4 (steps 10 and 11), 9.5 (step 1), 9.6 (step 10);
+- the step 4 table: 2.4.2, 2.4.4, 2.5, 2.6, 3.1 to 3.4;
+- docs/10: 7, 7.4, 7.5, 8.6 and 8.8 (8.8 is "Turn Google on", 8.6 is the staging client).
+
+### Commands and real output
+
+`node --test scripts/` (Node 26):
+```
+ℹ tests 35
+ℹ suites 0
+ℹ pass 35
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+```
+There were 29 tests in round 1. The 6 new ones: apply refused on production; ban-probe refused on production; other hooks FAIL and are turned off; SMTP and rate-limit WARNs; the LIVE_CALLS WARN; the step-citation test. Existing tests gained assertions: email off is pinned, email on is drift, and the good fixture has no WARN.
+
+The workflow was parsed with PyYAML, and every `run:` block was put through `bash -n`: all exit 0. The step env lists, as printed:
+- database: only the settings, preflight, link, dry-run, push, functions and apply steps carry `SUPABASE_ACCESS_TOKEN` and `STAGING_PROJECT_REF`; only settings, link, dry-run and push carry `SUPABASE_DB_PASSWORD`;
+- web: only settings, pull and deploy carry `VERCEL_TOKEN`; build carries only the two IDs;
+- verify: each step has only its own secrets;
+- job-level env holds only `STAGING_APP_ORIGIN`, `SMOKE_APP_ORIGIN`, `INCLUDE_ALL`, `BAN_PROBE` and `VERCEL_TELEMETRY_DISABLED`.
+
+The new ref check, run in bash: `abcdefghijklmnopqrst` passes; `ABCDEFGHIJKLMNOPQRST`, `abc` and an empty value are refused. actionlint is not installed and was not downloaded.
+
+`python spec/spec.py`: exit 0.
+
+Mutants, on a scratch copy at `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t23r2-mut` (the worktree was not touched):
+
+| # | Mutant | Result |
+|---|---|---|
+| M1 | `runApply` skips the preflight | killed: "apply checks its own target first ..." |
+| M2 | `runBanProbe` skips the preflight | killed: "ban-probe checks its own target first ..." |
+| M3 | other hooks are ignored (`hooksOn = []`) | killed: "any other Auth hook that is on FAILs ..." |
+| M4 | the Vault WARN cites step 8 instead of 7 | killed: "every checklist step the code cites exists in docs/11 ..." |
+
+I also ran a fifth mutant, one over the limit of 4: the step 8 heading shortened to "Google off". It survived, as expected, because no code line cites step 8 (it is a human-only step). I'm noting it here because it went over the limit.
+
+### Left for the first live run (in addition to round 1's list)
+
+9. `vercel build` with no token works after `vercel pull`. Vercel's documentation implies the token is needed only to pull missing settings. If a CLI version needs it, the Build step fails plainly. The fix would be to add `VERCEL_TOKEN` to that one step.
+10. The Administrator role is enough for every call the CI user makes: `db push`, `functions deploy`, the Auth and Realtime PATCH, `/secrets` and `database/query`.
+
+`git status --short` at the end:
+```
+ M .github/workflows/deploy-staging.yml
+ M docs/11-staging-setup.md
+ M scripts/README.md
+ M scripts/fixtures/staging-settings/auth.json
+ M scripts/fixtures/staging-settings/secrets.json
+ M scripts/staging-settings.mjs
+ M scripts/staging-settings.test.mjs
+?? scripts/fixtures/staging-settings/preflight-production.json
+ M orchestration/reports/P1-T23-build.md
+```

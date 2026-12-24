@@ -13,20 +13,24 @@ The code side is done: `.github/workflows/deploy-staging.yml` migrates the stagi
 5. `app.environment` on the staging database
 6. Edge Function secrets
 7. Vault secrets
-8. The `staging` branch and the first deploy
-9. Google sign-in on staging
-10. The Founder on staging and the live checks
-11. The ban check
+8. Google off and no accounts yet
+9. The `staging` branch and the first deploy
+10. Google sign-in on staging
+11. The Founder on staging and the live checks
+12. The ban check
 
-Do the steps in this order. Steps 1 to 7 can be done today; step 8 needs the P1-T23 branch merged into `p1-foundation` first.
+Do the steps in this order. Steps 1 to 8 can be done today; step 9 needs the P1-T23 branch merged into `p1-foundation` first.
+
+When a deploy fails or warns, its line ends with the step of this page to look at, for example `(docs/11-staging-setup.md step 6, Edge Function secrets)`.
 
 ## Steps
 
 ### 1. The staging app address
 
-1. Choose the address staging will be served on, for example `https://kiganto-os-staging.vercel.app`. A `*.vercel.app` name is first come, first served: if step 8 says it is taken, choose another.
+1. Choose the address staging will be served on, for example `https://kiganto-os-staging.vercel.app`. A `*.vercel.app` name is first come, first served: if step 9 says it is taken, choose another.
 2. Write it down exactly: `https://`, the host, and nothing after it (no `/`, no path). This page calls it **the staging origin**.
 3. Nothing else may ever be served on that host name. Supabase Auth accepts a sign-in return to any page on the site URL's host, so another app there could catch sign-in codes.
+4. Do not use the Vercel project's **production** domain as the staging origin. Vercel gives the project one when it is created (`<project name>.vercel.app`, for example `kiganto-os.vercel.app`), and any domain assigned to **Production** in **Settings**, **Domains** is one too. Vercel's Standard Protection does not cover every production domain, so staging could be open to everyone, and the deploy's protection check would fail.
 
 ### 2. A Vercel project
 
@@ -42,7 +46,7 @@ Do the steps in this order. Steps 1 to 7 can be done today; step 8 needs the P1-
    2. **General**: copy the **Project ID** (`prj_…`) into the password manager as `VERCEL_PROJECT_ID`.
    3. **Functions**, **Function Region**: Mumbai, `bom1`. (`web/vercel.json` pins it too.)
    4. **Deployment Protection**:
-      - **Vercel Authentication**: on, **Standard Protection**. Only members of the Vercel team can open staging. The Founder must be a team member (Team **Settings**, **Members**, **Invite**).
+      - **Vercel Authentication**: on, **Standard Protection**. Only members of the Vercel team can open staging. The Founder must be a team member (Team **Settings**, **Members**, **Invite**). On Pro every member is a paid seat, so the Founder's seat is part of the running-cost budget (Q-31).
       - **Protection Bypass for Automation**: click **Add**, then copy the secret into the password manager as `VERCEL_AUTOMATION_BYPASS_SECRET`. CI uses it for the smoke checks.
    5. **Environment Variables**: add each of these for **Preview** only (untick Production and Development):
       - `NEXT_PUBLIC_SUPABASE_URL` = `https://<project reference>.supabase.co`;
@@ -50,17 +54,23 @@ Do the steps in this order. Steps 1 to 7 can be done today; step 8 needs the P1-
       - optional: `NEXT_PUBLIC_VAPID_PUBLIC_KEY` = the staging VAPID **public** key, if push should work on staging.
       - Do **not** add `KIGANTO_TEST_SIGN_IN`. The test sign-in stays off on staging until a task adds staging e2e.
    6. If you chose a custom domain instead of `*.vercel.app` in step 1: **Domains**, **Add Domain**, type it, leave it unassigned to Production, and create the DNS record Vercel shows.
+   7. **Git**, **Ignored Build Step**: set **Behavior** to **Don't build anything**, then **Save**. Without this, Vercel builds every push to every branch through its own GitHub connection, with the Preview settings (which point at the staging database), and a push to the default branch builds a Production deployment. Instead of this setting you may **Disconnect** the repository on the same page: the workflow deploys without the Git connection.
 5. Team **Settings**, **General**: copy the **Team ID** (`team_…`) into the password manager as `VERCEL_ORG_ID`.
 6. Your avatar, **Account Settings**, **Tokens**: **Create Token**, name `kiganto-os staging deploy`, scope the team, expiry 90 days. Copy it once into the password manager as `VERCEL_TOKEN`. Put a reminder in your calendar to renew it.
+   - A Vercel token works on every project of the team it is scoped to. When production is set up (P5-T06), put the production Vercel project in a **separate Vercel team** with its own token. If production shared this team, this staging token could deploy over production.
 
-After the P1-T23 merge, `web/vercel.json` turns Vercel's own Git deployments off: only the workflow deploys.
+Only the GitHub workflow deploys staging, because of 2.4.7. `web/vercel.json` also says `git.deploymentEnabled: false`, but Vercel reads that file from the commit being pushed, so it does nothing for branches that do not have it yet. The setting in 2.4.7 covers every branch.
 
 ### 3. Supabase values for CI
 
-1. [supabase.com/dashboard](https://supabase.com/dashboard), your avatar, **Account preferences**, **Access Tokens**, **Generate new token**. Name it `kiganto-os GitHub deploy`. Copy it once into the password manager as `SUPABASE_ACCESS_TOKEN`.
-   - This token can act on every project of your Supabase account. Production lives in its own organisation (P5-T06); revoke this token if it ever leaks.
+1. The CI token comes from a **separate Supabase user that belongs only to the staging organisation**, never from your own account.
+   - **Why:** a Supabase access token can do everything its user can do, in every organisation and project that user is a member of. It is not limited to one project. Your own account will also be in the production organisation (P5-T06), so a token made from it would open production too. The token sits in GitHub, where anyone with write access to the repository could reach it. A token from a user who is only in the staging organisation can, at worst, touch staging.
+   1. Make the CI user: in a private browser window, sign up at [supabase.com/dashboard](https://supabase.com/dashboard) with a company mailbox you control that is not your own login (for example a group address for CI). Save its password in the password manager and turn on two-factor sign-in (**Account preferences**, **Security**).
+   2. In your own account: the `Kiganto Global` organisation that holds `kiganto-os-staging` (docs/10 step 7), **Settings**, **Team**, **Invite**: the CI user's address, role **Administrator** (the deploy changes Auth settings and function secrets, which **Developer** cannot). Accept the invitation in the private window.
+   3. Never invite the CI user to any other organisation. Production (P5-T06) must be created in a **separate organisation** that the CI user is not a member of; this step only protects production while that holds.
+   4. Signed in as the CI user: your avatar, **Account preferences**, **Access Tokens**, **Generate new token**. Name it `kiganto-os GitHub deploy`. Copy it once into the password manager as `SUPABASE_ACCESS_TOKEN`. Revoke it at once if it ever leaks.
 2. The database password from docs/10 step 7.4 is `STAGING_DB_PASSWORD`. If it is lost: project `kiganto-os-staging`, **Project Settings**, **Database**, **Reset database password**.
-3. The project reference from docs/10 step 7.5 is `STAGING_PROJECT_REF` (20 letters and digits).
+3. The project reference from docs/10 step 7.5 is `STAGING_PROJECT_REF`: exactly 20 lower-case letters and digits. Copy it from the address bar as it is; the deploy refuses anything else.
 4. **Project Settings**, **API Keys**: the **publishable** key (`sb_publishable_…`) is `STAGING_SUPABASE_PUBLISHABLE_KEY`.
 
 ### 4. GitHub Actions secrets and one variable
@@ -99,7 +109,7 @@ GitHub Free has no deployment environments for private repositories, so these ar
    ```
 
    Expected: `staging` and `true`.
-3. If step 1 says "permission denied", stop and tell the coordinator: the deploy refuses to run without it, the cron jobs need it, and the seed guard relies on it.
+3. If 5.1 says "permission denied", stop and tell the coordinator: the deploy refuses to run without it, the cron jobs need it, and the seed guard relies on it.
 
 The workflow's first step refuses to touch a database that does not say `staging`, so this step is also what stops a wrong project reference from being migrated or seeded.
 
@@ -123,22 +133,36 @@ The workflow's first step refuses to touch a database that does not say `staging
    - name `kiganto_cron_secret`, secret: the same value as `CRON_SECRET` (step 6).
 2. The settings check compares the two through their digests and prints only "match" or "differs".
 
-### 8. The `staging` branch and the first deploy
+### 8. Google off and no accounts yet
+
+docs/10 step 8.8 may already have turned Google on in the staging project, before the hook that decides who may sign in existed there. Until step 10, Google must be off:
+
+1. Supabase, project `kiganto-os-staging`, **Authentication**, **Sign In / Providers**, **Google**. If it is on, turn it off and click **Save**. Keep the client ID and secret in the password manager; step 10 needs them again.
+2. **SQL Editor**, **New query**. Run:
+
+   ```sql
+   select count(*) from auth.users;
+   ```
+
+   Expected: `0`. If it is more than 0, stop and tell the coordinator the number (not the addresses): those accounts were made before the hook could check them.
+
+### 9. The `staging` branch and the first deploy
 
 1. Wait until the coordinator says P1-T23 is merged into `p1-foundation`.
 2. GitHub, the repository, **Code**, the branch menu, **View all branches**, **New branch**: name `staging`, source `p1-foundation`. Click **Create new branch**. This push starts the first deploy.
 3. Open **Actions**, **Deploy staging**, and the new run. It takes about 40 minutes: CI (about 30), then **Migrate the staging database and pin its settings**, **Deploy web/ to Vercel**, **Smoke checks and the settings check**.
-4. Expected at the end: every job green. In the last job, `WARN` lines are fine at this point: "Google is off" (step 9) and "nobody linked yet" (step 10).
+4. Expected at the end: every job green. In the last job, `WARN` lines are fine at this point: "Google is off" (step 10) and "nobody linked yet" (step 11).
 5. If a step fails, read its `FAIL` line: it names the setting and the step of this page. Common ones:
+   - `WARN db no kiganto cron jobs`: the background jobs were not scheduled (for example `app.environment` was set after the first push). In the **SQL Editor** run `select private.schedule_kiganto_jobs();` (safe to run again; it replaces the jobs), then **Re-run all jobs**.
    - `vercel alias set` fails: the `*.vercel.app` name is taken. Choose another (step 1), update the `STAGING_APP_ORIGIN` variable and `APP_URL`, then **Re-run all jobs**.
    - "inserted before the last migration": a migration sorts before one already applied. Ask the coordinator; the run can be started by hand (**Run workflow**, branch `staging`, tick `include_all`).
-6. From now on, staging changes only by merging into `staging` (GitHub Free cannot protect the branch; P5-T06 adds protection). Do not change Auth URL settings, hooks, providers or Realtime "Allow public access" by hand: the next deploy puts the pinned values back.
+6. From now on, staging changes only by merging into `staging` (GitHub Free cannot protect the branch; P5-T06 adds protection). Do not change Auth URL settings, hooks, providers or Realtime "Allow public access" by hand: the next deploy puts the pinned values back. Google is the one exception: you turn it on in step 10, and the deploy leaves it as it is.
 
-### 9. Google sign-in on staging
+### 10. Google sign-in on staging
 
 The first deploy has turned on both Auth hooks (`before_user_created`, and `drop_email`, which sends no auth email at all on staging). Check, then turn Google on:
 
-1. Supabase, **Authentication**, **Hooks**: **Before User Created** is on with `auth_hooks.before_user_created`, and **Send Email** is on with `auth_hooks.drop_email`. If either is off, stop: Google must not be on without the first.
+1. Supabase, **Authentication**, **Hooks**: **Before User Created** is on with `auth_hooks.before_user_created`, and **Send Email** is on with `auth_hooks.drop_email`. No other hook is on (the deploy turns others off and its check fails on one). If either of the two is off, stop: Google must not be on without the first.
 2. **Authentication**, **Sign In / Providers**, **Google**:
    - turn Google on;
    - paste the **Kiganto OS staging** client ID and secret from the password manager (docs/10 step 8.6);
@@ -146,7 +170,7 @@ The first deploy has turned on both Auth hooks (`before_user_created`, and `drop
    - click **Save**.
 3. Google Cloud, **Google Auth Platform**, **Clients**, **Kiganto OS staging**: the authorised redirect URI is exactly `https://<project reference>.supabase.co/auth/v1/callback`.
 
-### 10. The Founder on staging and the live checks
+### 11. The Founder on staging and the live checks
 
 1. Supabase **SQL Editor**: give the seeded Founder row your real work address (staging only; never in the repository, G-13):
 
@@ -175,14 +199,15 @@ The first deploy has turned on both Auth hooks (`before_user_created`, and `drop
 6. **Secure cookie:** in the browser's developer tools, **Application**, **Cookies**, the staging origin: the `sb-…-auth-token` cookie has **Secure** ticked.
 7. Tell the coordinator the results (yes or no for each), never a value from the password manager.
 
-### 11. The ban check
+### 12. The ban check
 
 1. GitHub **Actions**, **Deploy staging**, **Run workflow**: branch `staging`, tick **ban_probe**, click **Run workflow**.
 2. The last job prints `ok   ban probe: a linked person reads as themselves, and as nobody once banned (rolled back)`. The probe runs inside one transaction that always ends in an error, so nothing it does is kept (P1-T06s I-3).
 
 ## Notes
 
-- **Mail on staging.** No auth email leaves staging: the Send Email hook `auth_hooks.drop_email` drops every one (magic links, recovery, email change, confirmations). Nothing there needs one: staff use Google, and the fictional test accounts are on `kigantoglobal.test`, which has no mailboxes. This closes P1-T06 security L-5 and R2-I1. App notifications stay mocked while `LIVE_CALLS` is unset.
+- **Mail on staging.** No auth email leaves staging: the Send Email hook `auth_hooks.drop_email` drops every one (magic links, recovery, email change, confirmations). Nothing there needs one: staff use Google. This closes P1-T06 security L-5 and R2-I1. App notifications stay mocked while `LIVE_CALLS` is unset (the check warns if it is set).
+- **Sign-in methods on staging.** Google only. The email provider (the fictional test sign-in) stays off, pinned by `scripts/staging-settings.mjs`, until a task adds staging e2e and turns it on there (P1-T23 security L-3).
 - **People imports** take at most 150 rows per file on the people sheet (other sheets 2,000), so one file stays well inside the hosted 8 s statement timeout. Split larger files.
 - **The local stack** (`supabase start`) is started only from the checkout that holds `supabase/.env` (P1-T06g S-1). Staging is never started locally.
-- **What the deploy checks every time** (`scripts/README.md`): exposed schemas, public Realtime channels refused, deployment protection on, no open redirect, the test sign-in off, every pinned Auth setting, Realtime private only, `app.environment`, `jwt_secret` unset, Vault and function secrets present and matching, cron jobs scheduled, and that the access check can read bans.
+- **What the deploy checks every time** (`scripts/README.md`): exposed schemas, public Realtime channels refused, deployment protection on, no open redirect, the test sign-in off, every pinned Auth setting, no Auth hook but the two, no other sign-in provider, Realtime private only, `app.environment`, `jwt_secret` unset, Vault and function secrets present and matching, cron jobs scheduled, and that the access check can read bans.

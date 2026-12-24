@@ -27,9 +27,15 @@ export const API = "https://api.supabase.com";
 export const HOOK_BEFORE_USER_CREATED = "pg-functions://postgres/auth_hooks/before_user_created";
 export const HOOK_SEND_EMAIL = "pg-functions://postgres/auth_hooks/drop_email";
 export const PASSWORD_CHARS = "abcdefghijklmnopqrstuvwxyz:ABCDEFGHIJKLMNOPQRSTUVWXYZ:0123456789";
-/** Providers that stay on: Google for staff, email for the fictional test sign-in only. */
-export const PROVIDERS_ON = new Set(["external_google_enabled", "external_email_enabled"]);
+/**
+ * The provider that may be on: Google, for staff (the human turns it on: docs/11 step 10, Google sign-in on staging).
+ * The email provider stays off until a task adds a staging e2e sign-in and turns it on here (P1-T23 security L-3).
+ */
+export const PROVIDERS_ON = new Set(["external_google_enabled"]);
 const PROVIDER_KEY = /^external_[a-z0-9_]+_enabled$/;
+/** The Auth hooks this script turns on; any other hook that is on FAILs the check (security L-4). */
+export const HOOKS_ON = new Set(["hook_before_user_created_enabled", "hook_send_email_enabled"]);
+const HOOK_KEY = /^hook_[a-z0-9_]+_enabled$/;
 const SECRETISH = /secret|password|token|key$|_key_|smtp_pass/i;
 
 /** The staging origin, or an error message: https, a host, no port 443 noise, no path, query or user. */
@@ -54,8 +60,8 @@ export function parseOrigin(value) {
  * The pinned Auth settings (BUILD_PLAN P1-T23; P1-T06 security M-1, L-5, R2-I1; P1-T06g L-1, L-3):
  * the site URL is the exact app origin and the allow-list holds only its callback (Supabase Auth accepts
  * any URL on the site URL's host, so nothing else may be served there); confirmations and secure email
- * change on; manual linking, anonymous and phone off; Google plus the email provider (test sign-in)
- * only; both hooks on; no mail leaves (drop_email); same password and token rules as config.jsonc.
+ * change on; manual linking, anonymous, phone and email off (Google only); both hooks on and no
+ * other; no mail leaves (drop_email); same password and token rules as config.jsonc.
  */
 export function pinnedAuth(origin) {
   return {
@@ -68,7 +74,9 @@ export function pinnedAuth(origin) {
     security_manual_linking_enabled: false, // L-3 (P1-T06g)
     external_anonymous_users_enabled: false,
     external_phone_enabled: false,
-    external_email_enabled: true, // the test sign-in only; the hook refuses everyone but kigantoglobal.test
+    // Off until a staging e2e task needs the test sign-in (security L-3): nothing on staging uses it, and
+    // while on, anyone with the publishable key could make unconfirmed accounts for seeded .test addresses.
+    external_email_enabled: false,
     external_google_skip_nonce_check: false,
     external_google_email_optional: false,
     password_min_length: 12,
@@ -86,11 +94,12 @@ export function pinnedAuth(origin) {
 /** Realtime: private channels only ("Allow public access" off; P1-T09). */
 export const PINNED_REALTIME = { private_only: true };
 
-/** What apply sends: the pinned settings plus every other provider that is on, turned off. */
+/** What apply sends: the pinned settings plus every other provider and Auth hook that is on, turned off. */
 export function authPatch(origin, current = {}) {
   const patch = pinnedAuth(origin);
   for (const [k, v] of Object.entries(current)) {
-    if (PROVIDER_KEY.test(k) && !PROVIDERS_ON.has(k) && v === true) patch[k] = false;
+    if (v !== true || k in patch) continue;
+    if ((PROVIDER_KEY.test(k) && !PROVIDERS_ON.has(k)) || (HOOK_KEY.test(k) && !HOOKS_ON.has(k))) patch[k] = false;
   }
   return patch;
 }
@@ -121,14 +130,23 @@ export function checkAuth(origin, auth) {
   else if (on.length > 0) fail(`auth providers on that must be off: ${on.join(", ")}`);
   else lines.push(`ok   auth every other provider is off (${others.length} checked)`);
   if (auth.saml_enabled === true) fail("auth saml_enabled is true, want false");
+  const hooks = Object.keys(auth).filter((k) => HOOK_KEY.test(k) && !HOOKS_ON.has(k));
+  const hooksOn = hooks.filter((k) => auth[k] === true);
+  if (hooksOn.length > 0) fail(`auth hooks on that must be off: ${hooksOn.join(", ")} (Authentication, Hooks; only before_user_created and drop_email)`);
+  else lines.push(`ok   auth no other Auth hook is on (${hooks.length} checked)`);
   if (auth.external_google_enabled === true) {
     lines.push("ok   auth Google is on");
   } else {
-    lines.push("WARN auth Google is off: turn it on after the first deploy (docs/11-staging-setup.md step 9)");
+    lines.push(`WARN auth Google is off: turn it on after the first deploy (docs/11-staging-setup.md step 10, Google sign-in on staging)`);
+  }
+  // Not pinned: with drop_email on, Auth sends no mail through SMTP, and the hosted email rate limit can
+  // be changed only with custom SMTP. Both are WARNs so a change is seen (security L-4, R2-I1).
+  if (typeof auth.smtp_host === "string" && auth.smtp_host.trim() !== "") {
+    lines.push("WARN auth custom SMTP is configured; staging needs none (all auth mail is dropped): remove it in Authentication, Emails, SMTP");
   }
   const limit = auth.rate_limit_email_sent;
   if (typeof limit === "number" && limit > 30) {
-    lines.push(`WARN auth rate_limit_email_sent is ${limit} per hour; keep it low (R2-I1; mail is dropped anyway)`);
+    lines.push(`WARN auth rate_limit_email_sent is ${limit} per hour; keep it at 30 or lower (R2-I1; mail is dropped anyway)`);
   }
   return { ok, lines };
 }
@@ -160,8 +178,11 @@ export function checkFunctionSecrets(origin, secrets, db) {
   for (const name of ["APP_URL", "CRON_SECRET"]) {
     if (!byName.has(name)) {
       ok = false;
-      lines.push(`FAIL function secret ${name} is not set (Edge Functions, Secrets; docs/11-staging-setup.md step 7)`);
+      lines.push(`FAIL function secret ${name} is not set (Edge Functions, Secrets; docs/11-staging-setup.md step 6, Edge Function secrets)`);
     }
+  }
+  if (byName.has("LIVE_CALLS")) {
+    lines.push(`WARN function secret LIVE_CALLS is set: staging must mock every email, push and WhatsApp send; delete it (docs/11-staging-setup.md step 6, Edge Function secrets)`);
   }
   const appUrl = byName.get("APP_URL");
   if (typeof appUrl === "string" && HEX64.test(appUrl)) {
@@ -212,16 +233,16 @@ export function checkDatabase(db) {
       lines.push(`${level} ${failLine}`);
     }
   };
-  rule(db.app_environment === "staging", "db app.environment = staging", `db app.environment is ${JSON.stringify(db.app_environment)}, want "staging" (docs/11-staging-setup.md step 5)`);
-  rule(db.jwt_secret_set === false, "db app.settings.jwt_secret is not set at database level", "db app.settings.jwt_secret is set at database level: any SQL role can read it (P1-T05b note); reset it");
+  rule(db.app_environment === "staging", "db app.environment = staging", `db app.environment is ${JSON.stringify(db.app_environment)}, want "staging" (docs/11-staging-setup.md step 5, app.environment)`);
+  rule(db.jwt_secret_set === false, "db app.settings.jwt_secret is not set at database level", `db app.settings.jwt_secret is set at database level: any SQL role can read it (P1-T05b note); run alter database postgres reset app.settings.jwt_secret; (docs/11-staging-setup.md step 5, app.environment)`);
   rule(db.owner_reads_auth === true, "db the access check's owner reads auth.users and auth.sessions (bans and sign-outs end access)", "db the owner of public.current_person_id() cannot read auth.users or auth.sessions on this host (P1-T06s I-3)");
   rule(db.hooks_callable === true, "db supabase_auth_admin may call both Auth hooks", "db supabase_auth_admin cannot call auth_hooks.before_user_created or drop_email (migrations not applied?)");
   rule(db.reference_loaded === true, "db reference data loaded (seed/reference.sql)", "db no business units: the seeds did not load (db push --include-seed)");
   rule(db.test_domain_allowed === true, "db kigantoglobal.test is an allowed domain (fictional seed)", "db the fictional domain is missing: seed.sql did not load", "WARN");
-  rule(db.vault_functions_url_ok === true, "db Vault kiganto_functions_url is this project's functions URL", "db Vault kiganto_functions_url is missing or not https://<ref>.supabase.co/functions/v1 (step 8)", "WARN");
-  rule(db.vault_cron_secret_long === true, "db Vault kiganto_cron_secret is set (32 characters or more)", "db Vault kiganto_cron_secret is missing or shorter than 32 characters (step 8)", "WARN");
-  rule(Number(db.cron_jobs) > 0, `db ${db.cron_jobs} kiganto cron jobs active`, "db no kiganto cron jobs: run select private.schedule_kiganto_jobs(); after the secrets (step 8)", "WARN");
-  rule(Number(db.linked_people) > 0, `db ${db.linked_people} linked person(s)`, "db nobody linked yet: the Founder's Google sign-in is step 10", "WARN");
+  rule(db.vault_functions_url_ok === true, "db Vault kiganto_functions_url is this project's functions URL", `db Vault kiganto_functions_url is missing or not https://<ref>.supabase.co/functions/v1 (docs/11-staging-setup.md step 7, Vault secrets)`, "WARN");
+  rule(db.vault_cron_secret_long === true, "db Vault kiganto_cron_secret is set (32 characters or more)", `db Vault kiganto_cron_secret is missing or shorter than 32 characters (docs/11-staging-setup.md step 7, Vault secrets)`, "WARN");
+  rule(Number(db.cron_jobs) > 0, `db ${db.cron_jobs} kiganto cron jobs active`, `db no kiganto cron jobs: run select private.schedule_kiganto_jobs(); in the SQL Editor, safe to repeat (docs/11-staging-setup.md step 9, the first deploy)`, "WARN");
+  rule(Number(db.linked_people) > 0, `db ${db.linked_people} linked person(s)`, `db nobody linked yet: the Founder's Google sign-in comes later (docs/11-staging-setup.md step 11, The Founder on staging)`, "WARN");
   return { ok, lines };
 }
 
@@ -248,7 +269,7 @@ end $probe$`;
 export function readBanProbe(message) {
   const m = /kiganto-ban-probe: (no-linked-person|before=(true|false) after=(true|false))/.exec(String(message ?? ""));
   if (!m) return { ok: false, lines: ["FAIL ban probe: unexpected answer (it must end in its own exception; nothing was kept)"] };
-  if (m[1] === "no-linked-person") return { ok: true, lines: ["WARN ban probe skipped: nobody is linked yet (after step 10)"] };
+  if (m[1] === "no-linked-person") return { ok: true, lines: [`WARN ban probe skipped: nobody is linked yet (run it after docs/11-staging-setup.md step 11, The Founder on staging)`] };
   if (m[2] === "true" && m[3] === "false") return { ok: true, lines: ["ok   ban probe: a linked person reads as themselves, and as nobody once banned (rolled back)"] };
   return { ok: false, lines: [`FAIL ban probe: before ban ${m[2] === "true" ? "linked" : "not linked"}, after ban ${m[3] === "true" ? "STILL a person" : "nobody"}`] };
 }
@@ -317,7 +338,19 @@ export async function runCheck(api, origin, ref) {
   return out;
 }
 
+/**
+ * apply and ban-probe write to the project, so each checks its own target first (security M-2): the
+ * database must say app.environment = 'staging', whoever runs it and from wherever. Null means go on.
+ */
+async function refuseUnlessStaging(api, what) {
+  const pre = await runPreflight(api);
+  if (pre.ok) return null;
+  return { ok: false, lines: [...pre.lines, `FAIL ${what} refused: the target is not the staging database; nothing was changed`] };
+}
+
 export async function runApply(api, origin) {
+  const refused = await refuseUnlessStaging(api, "apply");
+  if (refused) return refused;
   const lines = [];
   const current = await api.get("/config/auth");
   if (!current.ok) return { ok: false, lines: [`FAIL reading the Auth settings: ${current.status} ${current.error}`] };
@@ -347,26 +380,31 @@ export async function runPreflight(api) {
   const env = firstRow(q.data).app_environment;
   return env === "staging"
     ? { ok: true, lines: ["ok   preflight: the target database says app.environment = staging"] }
-    : { ok: false, lines: [`FAIL preflight: the target database says app.environment = ${JSON.stringify(env)}; nothing is pushed unless it is "staging" (docs/11-staging-setup.md step 5)`] };
+    : { ok: false, lines: [`FAIL preflight: the target database says app.environment = ${JSON.stringify(env)}; nothing is changed unless it is "staging" (docs/11-staging-setup.md step 5, app.environment)`] };
 }
 
 export async function runBanProbe(api) {
+  const refused = await refuseUnlessStaging(api, "ban probe");
+  if (refused) return refused;
   const q = await api.query(BAN_PROBE, { readOnly: false });
   if (q.ok) return { ok: false, lines: ["FAIL ban probe: the probe did not raise (it must; check the database)"] };
   return readBanProbe(q.error);
 }
 
 export function planLines(origin) {
-  const lines = ["plan: PATCH /v1/projects/<ref>/config/auth with these settings, plus every other provider that is on set to false:"];
+  const lines = ["plan: PATCH /v1/projects/<ref>/config/auth with these settings, plus every other provider and Auth hook that is on set to false:"];
   for (const [k, v] of Object.entries(pinnedAuth(origin))) lines.push(`  ${k} = ${show(k, v)}`);
   lines.push("plan: PATCH /v1/projects/<ref>/config/realtime with private_only = true");
   lines.push("plan: nothing else is changed; Google's client ID and secret stay a dashboard step (never in code)");
   return lines;
 }
 
-/** A fake fetch that answers from <dir>/{auth,realtime,postgrest,secrets,db,preflight,ban-probe}.json. */
-export function fixtureFetch(dir, sent = []) {
-  const load = (name) => JSON.parse(readFileSync(join(dir, `${name}.json`), "utf8"));
+/**
+ * A fake fetch that answers from <dir>/{auth,realtime,postgrest,secrets,db,preflight,ban-probe}.json.
+ * `files` swaps one answer for another file, e.g. { preflight: "preflight-production" }.
+ */
+export function fixtureFetch(dir, sent = [], files = {}) {
+  const load = (name) => JSON.parse(readFileSync(join(dir, `${files[name] ?? name}.json`), "utf8"));
   return async (url, init) => {
     const path = new URL(url).pathname.replace(/^\/v1\/projects\/[^/]+/, "");
     const body = init.body ? JSON.parse(init.body) : undefined;
@@ -407,7 +445,7 @@ if (isMain) {
   const token = fixture ? "fixture-token-not-a-credential" : (process.env.SUPABASE_ACCESS_TOKEN ?? "");
   const ref = process.env.STAGING_PROJECT_REF ?? "";
   if (token.length < 20 || !/^[a-z0-9]{20}$/.test(ref)) {
-    console.error("staging-settings: set SUPABASE_ACCESS_TOKEN and STAGING_PROJECT_REF (20 lower-case letters and digits)");
+    console.error(`staging-settings: set SUPABASE_ACCESS_TOKEN and STAGING_PROJECT_REF, the project reference: exactly 20 lower-case letters and digits (docs/11-staging-setup.md step 3, Supabase values for CI)`);
     process.exit(2);
   }
   const api = managementApi({ token, ref, fetchImpl: fixture ? fixtureFetch(fixture) : fetch });

@@ -7,6 +7,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 import {
+  BAN_PROBE,
+  PREFLIGHT_QUERY,
   authPatch,
   checkAuth,
   checkDatabase,
@@ -20,6 +22,7 @@ import {
   readBanProbe,
   runApply,
   runCheck,
+  runBanProbe,
   runPreflight,
 } from "./staging-settings.mjs";
 
@@ -58,6 +61,7 @@ test("the recorded good project passes check, and the output holds no token, sec
   for (const s of fixture("secrets")) assert.ok(!text.includes(s.value), "a digest was printed");
   assert.ok(!text.includes(fixture("db")[0].r.vault_cron_secret_sha256));
   assert.ok(!text.includes(TOKEN) && !text.includes("fixture-hidden-value"));
+  assert.deepEqual(r.lines.filter((l) => l.startsWith("WARN")), [], "the finished project gives no WARN");
 });
 
 test("the pins: site URL, allow-list, confirmations, secure email change, linking, providers, hooks", () => {
@@ -69,6 +73,8 @@ test("the pins: site URL, allow-list, confirmations, secure email change, linkin
   assert.equal(p.security_manual_linking_enabled, false);
   assert.equal(p.external_anonymous_users_enabled, false);
   assert.equal(p.external_phone_enabled, false);
+  assert.equal(p.external_email_enabled, false, "email sign-ups off until a staging e2e task (security L-3)");
+  assert.equal(p.hook_send_email_enabled, true, "drop_email stays on");
   assert.equal(p.hook_before_user_created_uri, "pg-functions://postgres/auth_hooks/before_user_created");
   assert.equal(p.hook_send_email_uri, "pg-functions://postgres/auth_hooks/drop_email");
   assert.ok(!Object.keys(p).some((k) => /secret|client_id/.test(k)), "no credential is ever pinned");
@@ -84,6 +90,7 @@ test("each drift is a FAIL naming the setting", () => {
     ["security_manual_linking_enabled", true],
     ["external_anonymous_users_enabled", true],
     ["external_phone_enabled", true],
+    ["external_email_enabled", true],
     ["hook_send_email_enabled", false],
     ["hook_before_user_created_uri", "pg-functions://postgres/public/other"],
   ];
@@ -98,6 +105,34 @@ test("each drift is a FAIL naming the setting", () => {
   assert.ok(failures(checkAuth(ORIGIN, renamed)).some((l) => l.includes("missing")), "a missing field fails closed");
   const reordered = checkAuth(ORIGIN, { ...good, uri_allow_list: `${ORIGIN}/auth/callback\\?**, ${ORIGIN}/auth/callback` });
   assert.equal(reordered.ok, true, "order and spaces in the allow-list do not matter");
+});
+
+test("any other Auth hook that is on FAILs, and apply turns it off (security L-4)", () => {
+  for (const hook of ["hook_custom_access_token_enabled", "hook_mfa_verification_attempt_enabled", "hook_password_verification_attempt_enabled", "hook_send_sms_enabled", "hook_after_user_created_enabled", "hook_some_new_kind_enabled"]) {
+    const r = checkAuth(ORIGIN, { ...fixture("auth"), [hook]: true });
+    assert.equal(r.ok, false, hook);
+    assert.ok(failures(r).some((l) => l.includes(hook)), hook);
+    assert.equal(authPatch(ORIGIN, { ...fixture("auth"), [hook]: true })[hook], false, hook);
+  }
+  assert.ok(checkAuth(ORIGIN, fixture("auth")).lines.some((l) => l.startsWith("ok   auth no other Auth hook is on (5 checked)")));
+});
+
+test("custom SMTP and a high email rate limit are WARNs, not silent (security L-4)", () => {
+  const smtp = checkAuth(ORIGIN, { ...fixture("auth"), smtp_host: "smtp.example.test" });
+  assert.equal(smtp.ok, true);
+  assert.ok(smtp.lines.some((l) => l.startsWith("WARN auth custom SMTP")));
+  const rate = checkAuth(ORIGIN, { ...fixture("auth"), rate_limit_email_sent: 100 });
+  assert.ok(rate.lines.some((l) => l.startsWith("WARN auth rate_limit_email_sent is 100")));
+  assert.ok(!checkAuth(ORIGIN, fixture("auth")).lines.some((l) => l.startsWith("WARN")));
+});
+
+test("LIVE_CALLS set on staging is a WARN naming the checklist step", () => {
+  const cron = sha("one-value-for-both-places-0123456789abcdef");
+  const base = [{ name: "APP_URL", value: sha(ORIGIN) }, { name: "CRON_SECRET", value: cron }];
+  const clean = checkFunctionSecrets(ORIGIN, base, { vault_cron_secret_sha256: cron });
+  assert.ok(!clean.lines.some((l) => l.includes("LIVE_CALLS")));
+  const live = checkFunctionSecrets(ORIGIN, [...base, { name: "LIVE_CALLS", value: sha("1") }], { vault_cron_secret_sha256: cron });
+  assert.ok(live.lines.some((l) => l.startsWith("WARN function secret LIVE_CALLS is set") && l.includes("step 6, Edge Function secrets")));
 });
 
 test("Google off is a WARN until the human turns it on; the secret is never shown", () => {
@@ -163,6 +198,69 @@ test("preflight refuses anything but app.environment = staging", async () => {
     const r = await runPreflight(managementApi({ token: TOKEN, ref: REF, fetchImpl }));
     assert.equal(r.ok, ok, env);
   }
+});
+
+/** Records every request a fixture-backed client makes: [{method, path, query}]. */
+function recording(files) {
+  const requests = [];
+  const sent = [];
+  const inner = fixtureFetch(FIXTURES, sent, files);
+  const fetchImpl = async (url, init) => {
+    const body = init.body ? JSON.parse(init.body) : {};
+    requests.push({ method: init.method, path: new URL(url).pathname.replace(/^\/v1\/projects\/[^/]+/, ""), query: body.query });
+    return inner(url, init);
+  };
+  return { api: managementApi({ token: TOKEN, ref: REF, fetchImpl }), requests, sent };
+}
+
+test("apply checks its own target first and changes nothing unless it says staging (security M-2)", async () => {
+  const prod = recording({ preflight: "preflight-production" });
+  const r = await runApply(prod.api, ORIGIN);
+  assert.equal(r.ok, false);
+  assert.ok(r.lines.some((l) => l.includes('app.environment = "production"')), r.lines.join("\n"));
+  assert.ok(r.lines.some((l) => l.startsWith("FAIL apply refused")));
+  assert.deepEqual(prod.sent, [], "nothing was PATCHed");
+  assert.deepEqual(prod.requests.map((q) => q.query), [PREFLIGHT_QUERY], "only the preflight query ran");
+  const ok = recording();
+  assert.equal((await runApply(ok.api, ORIGIN)).ok, true);
+  assert.equal(ok.requests[0].query, PREFLIGHT_QUERY, "the preflight runs before anything else");
+  assert.equal(ok.sent.length, 2);
+});
+
+test("ban-probe checks its own target first and never runs the probe unless it says staging (security M-2)", async () => {
+  const prod = recording({ preflight: "preflight-production" });
+  const r = await runBanProbe(prod.api);
+  assert.equal(r.ok, false);
+  assert.ok(r.lines.some((l) => l.startsWith("FAIL ban probe refused")));
+  assert.ok(!prod.requests.some((q) => q.query === BAN_PROBE), "the probe was not sent");
+  const ok = recording();
+  const good = await runBanProbe(ok.api);
+  assert.equal(good.ok, true, good.lines.join("\n"));
+  assert.deepEqual(ok.requests.map((q) => q.query), [PREFLIGHT_QUERY, BAN_PROBE]);
+});
+
+test("every checklist step the code cites exists in docs/11 with that topic (QA Q-1)", () => {
+  const read = (rel) => readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
+  const headings = new Map();
+  for (const m of read("../docs/11-staging-setup.md").matchAll(/^### (\d+)\. (.+)$/gm)) headings.set(Number(m[1]), m[2].replaceAll("`", "").toLowerCase());
+  assert.equal(headings.size, 12);
+  assert.deepEqual([...headings.keys()], [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], "the steps are numbered in order");
+  const files = ["../.github/workflows/deploy-staging.yml", "./staging-settings.mjs", "./smoke-app.mjs", "./smoke-realtime.mjs", "./smoke-exposed-schemas.mjs", "./README.md"];
+  let cited = 0;
+  for (const file of files) {
+    const text = read(file);
+    for (const m of text.matchAll(/\bsteps? \d+/g)) {
+      const at = text.slice(m.index);
+      const c = /^step (\d+)(?:\.\d+)*, ([^)\n]+)\)/.exec(at);
+      const where = `${file}: "${at.slice(0, 70).split("\n")[0]}"`;
+      assert.ok(c, `a step must be cited as "step N, <its heading>)": ${where}`);
+      const heading = headings.get(Number(c[1]));
+      assert.ok(heading, `docs/11 has no step ${c[1]}: ${where}`);
+      assert.ok(heading.includes(c[2].trim().toLowerCase()), `docs/11 step ${c[1]} is "${heading}", not "${c[2]}": ${where}`);
+      cited += 1;
+    }
+  }
+  assert.ok(cited >= 15, `only ${cited} citations found`);
 });
 
 test("ban probe: only before=true after=false passes; no linked person is a WARN", () => {

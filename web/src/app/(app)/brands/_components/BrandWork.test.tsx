@@ -197,6 +197,13 @@ describe("Work on this brand", () => {
     expect(within(rows[1]).getByText("Current")).toBeInTheDocument();
     expect(within(rows[2]).getByText("Farhan T.")).toBeInTheDocument();
     expect(within(rows[2]).queryByText("Current")).not.toBeInTheDocument();
+    // The sideways-scrolling wrapper is a named, focusable region (axe
+    // scrollable-region-focusable at 375 px).
+    expect(
+      screen.getByRole("region", {
+        name: "People assigned to the brand, scrolls sideways",
+      }),
+    ).toHaveAttribute("tabindex", "0");
   });
 
   it("lists every task with its status, a remark badge and its history", async () => {

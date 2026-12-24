@@ -135,12 +135,12 @@ function addFixture(who: Person) {
 function addBrand() {
   localSql(
     `insert into public.brands (id, slug, name, kind, status, account_manager_id)
-     values (:'brand', :'slug', :'name', 'client', 'active', :'am')
+     values (:'brand'::uuid, :'slug'::text, :'name'::text, 'client', 'active', :'am'::uuid)
      on conflict (id) do update set account_manager_id = excluded.account_manager_id, status = 'active';
      insert into public.brand_members (brand_id, person_id, role_on_brand, from_date)
-     values (:'brand', :'am', 'account_manager', current_date - 30),
-            (:'brand', :'other', 'observer', current_date - 30),
-            (:'brand', :'worker', 'executor', current_date - 30);`,
+     values (:'brand'::uuid, :'am'::uuid, 'account_manager'::public.member_role, current_date - 30),
+            (:'brand'::uuid, :'other'::uuid, 'observer'::public.member_role, current_date - 30),
+            (:'brand'::uuid, :'worker'::uuid, 'executor'::public.member_role, current_date - 30);`,
     {
       brand: BRAND.id,
       slug: BRAND.slug,
@@ -193,8 +193,10 @@ function unlink(who: Person) {
 /** What this file leaves in business tables: the worker's updates and the brand's memberships. */
 function removeData() {
   localSql(
-    `delete from public.daily_updates where person_id in (:'am', :'other', :'worker');
-     delete from public.brand_members where brand_id = :'brand';`,
+    `delete from public.daily_update_items where daily_update_id in (select id from public.daily_updates
+       where person_id in (:'am'::uuid, :'other'::uuid, :'worker'::uuid));
+     delete from public.daily_updates where person_id in (:'am'::uuid, :'other'::uuid, :'worker'::uuid);
+     delete from public.brand_members where brand_id = :'brand'::uuid;`,
     {
       am: AM.person,
       other: OTHER_AM.person,
@@ -221,10 +223,12 @@ function addUpdate(day: string) {
   localSql(
     `with du as (
        insert into public.daily_updates (person_id, work_date, completed, blocker, no_blocker, next_step, submitted_at)
-       values (:'worker', :'day', :'secret', :'blocker', false, 'E2E26 next', now() - interval '1 day')
+       values (:'worker'::uuid, :'day'::date, :'secret'::text, :'blocker'::text, false, 'E2E26 next',
+               now() - interval '1 day')
        returning id)
      insert into public.daily_update_items (daily_update_id, brand_id, hours)
-     select id, :'brand', 2.5 from du union all select id, null, 3 from du;`,
+     select id, :'brand'::uuid, 2.5::numeric from du
+     union all select id, null::uuid, 3::numeric from du;`,
     {
       worker: WORKER.person,
       day,

@@ -306,7 +306,12 @@ export function Members({ members }: { members: BrandMemberRow[] }) {
           People appear here when they are added to the brand.
         </EmptyState>
       ) : (
-        <div className="bg-card overflow-x-auto rounded-xl border">
+        <div
+          role="region"
+          aria-label="People assigned to the brand, scrolls sideways"
+          tabIndex={0}
+          className="bg-card focus-visible:ring-ring/50 overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+        >
           <table className="w-full text-sm">
             <caption className="sr-only">
               People assigned to the brand, current and past

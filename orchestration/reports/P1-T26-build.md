@@ -138,3 +138,19 @@ e2e: `web/e2e/f-brand-work.spec.ts` was not run locally (speed rule 1). Its fixt
 ?? web/src/app/(app)/brands/_lib/
 ```
 (plus this report, `orchestration/reports/P1-T26-build.md`)
+
+## 7. CI fix round (run 51539773247 on ffa3678)
+
+Started from ffa3678: types regenerated, the hand-typed cast removed.
+
+1. **`f-brand-work.spec.ts` fixture SQL.**
+   - The cause was `:'brand'` in a `union all` select, which resolved to text.
+   - Every psql variable in the fixture inserts now has an explicit cast (`::uuid`, `::date`, `::text`, `::public.member_role`), and so do the hours (`::numeric`). This covers `addBrand`, `addUpdate` and `removeData`.
+   - `removeData` now deletes the fixture's `daily_update_items` before their `daily_updates`.
+2. **axe `scrollable-region-focusable` at 375 px (`n-threads.spec.ts:1035`).**
+   - The only overflow container added in P1-T26 is the members table wrapper (`overflow-x-auto`).
+   - It is now `role="region"`, `aria-label="People assigned to the brand, scrolls sideways"`, `tabIndex={0}`, with a focus-visible ring.
+   - The per-person line tables and the task list have no overflow container.
+   - A unit assertion pins the region.
+
+Gates: typecheck exit 0; lint exit 0; format check "All matched files use Prettier code style!"; `pnpm test`: 89 files, 1245 tests passed; `pnpm build`: exit 0. e2e not run locally.

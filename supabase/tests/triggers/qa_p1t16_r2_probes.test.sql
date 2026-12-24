@@ -100,8 +100,13 @@ select is(pg_temp.promote('a0000000-0000-4000-8000-000000000002', '16500000-0000
   '42501', 'the Business Head cannot carry the remark to a never-signed-in sales executive');
 
 -- Something inside the block fails: the error comes out, the stand-ins are undone.
+-- Since P1-T04q (02d), record_readers computes task, brand, project, page and person readers as a set in
+-- private.readers_of and asks person_sees only for the other types, so the failure is injected in both.
 create or replace function threads.person_sees(p_person uuid, p_record_type text, p_record_id uuid, p_page_key text)
   returns boolean language plpgsql volatile security definer set search_path = public, pg_temp as $f$
+begin raise exception using errcode = '22012', message = 'qa: a reader check failed'; end $f$;
+create or replace function private.readers_of(p_record_type text, p_record_id uuid, p_page_key text)
+  returns uuid[] language plpgsql stable security definer set search_path = public, pg_temp as $f$
 begin raise exception using errcode = '22012', message = 'qa: a reader check failed'; end $f$;
 select is(pg_temp.promote('a0000000-0000-4000-8000-000000000009', '16500000-0000-4000-8000-000000000002', 'task',
   ', p_assignee_id => ''a0000000-0000-4000-8000-000000000010''::uuid'),
@@ -109,6 +114,9 @@ select is(pg_temp.promote('a0000000-0000-4000-8000-000000000009', '16500000-0000
 -- The block's own sentinel raised from inside: the lists are missing, so the call stops (not a silent pass).
 create or replace function threads.person_sees(p_person uuid, p_record_type text, p_record_id uuid, p_page_key text)
   returns boolean language plpgsql volatile security definer set search_path = public, pg_temp as $f$
+begin raise exception 'promote: undo the stand-in logins'; end $f$;
+create or replace function private.readers_of(p_record_type text, p_record_id uuid, p_page_key text)
+  returns uuid[] language plpgsql stable security definer set search_path = public, pg_temp as $f$
 begin raise exception 'promote: undo the stand-in logins'; end $f$;
 select is(pg_temp.promote('a0000000-0000-4000-8000-000000000009', '16500000-0000-4000-8000-000000000002', 'task',
   ', p_assignee_id => ''a0000000-0000-4000-8000-000000000010''::uuid'),

@@ -197,3 +197,168 @@ Mutants: 4, applied with `create or replace` and restored afterwards; see L-4. A
 `kdb.sh down t22s`: `removed kdb-t22s`.
 
 FAIL
+
+## Round 2 re-check (combined)
+
+Reviewer: one combined QA and security re-check (speed rule 2). Worktree `admin_panel-p1-t22`, branch p1-t22, head 57a8a8c (PR #25).
+
+Scope:
+- I judged the round 2 commit, `git diff ea8d9a1..57a8a8c`.
+- The merge ea8d9a1 changes nothing beyond the T22 side. `git diff --name-only 1a86cbe ea8d9a1` lists exactly the files that the T22 side changed since the merge base.
+- Round 2 edited the unmerged migration `20261224500000_07_sheets.sql` in place. That is allowed, because the migration is not on p1-foundation.
+
+What I did not do:
+- I committed nothing and called nothing remote.
+- I read no `.env*` file.
+- I did not touch the shared stack and ran no local e2e.
+
+All database work ran on my own kdb (`kdb-t22r`), which is now removed.
+
+### Verdict
+
+Every finding of the first reviews is fixed on the path it was reported on, H-1 included, and no High is left.
+
+One new Medium (N-1) applies only once LIVE_CALLS=1. sync-sheets reads whichever tab is first. Since the M-1 fix, a tab that the person moves to the front makes a single read mark every row removed and reset every daily update the sheet filled.
+
+The rest are Lows. **PASS**, with N-1 to be fixed before LIVE_CALLS=1.
+
+### Security
+
+| Finding | Status | Evidence (kdb-t22r probes, each in a rolled-back transaction unless noted) |
+|---|---|---|
+| H-1 one file, two people | **Fixed** | Person 10's sheet is made on file F (`make_started` kept, then `make_done` made). Then every path tries F for someone else:<br>- `start_work_sheet` (HR): 22023 "already someone's sheet";<br>- `sheets.start` called directly as owner: 22023;<br>- step ⑤ insert and update of `joiner_setups.sheet_link`: 22023;<br>- `sheets_make_started` and `sheets_make_done` on another pending sheet: `refused`, and the sheet stays `pending none make: file_in_use`;<br>- a linked sheet's `make_done` with a different file: `refused`;<br>- HR's direct `update work_sheets set google_file_id/url/linked_existing`: the guard keeps `none false`;<br>- HR's direct insert with F: stored as `null pending linked=false`;<br>- the sheet of someone who left (archived), linked to person 09: 22023.<br>Variants:<br>- surrounding spaces, `#gid=0`, `?usp=sharing` and `/copy`: 22023 in use;<br>- a tab or newline around the link, `DOCS.`, `/u/0/d/` and `%2F`: 22023 not a Sheets link;<br>- the upper-case variant is accepted as a different file. That is correct, because Drive file ids are case-sensitive, so the upper-case id names another (or no) file.<br>The unique index is the backstop (pgTAP 23505). |
+| M-1 removed rows keep counting | **Fixed** | Day D1, Spend 4,200, `submitted_at` set 30 h back. Then:<br>- **delete and retype** (X gone, Y with the same content): `removed 1`, D1 stays `420000 sub=00:09`, no double, first `submitted_at` kept;<br>- **moved to D2:** D1 becomes `nospend sub=null hrs=null compl=null` and D2 becomes `420000`;<br>- **last row removed** (empty read): D2 goes back to not submitted;<br>- **the row comes back:** counted again;<br>- the person's own panel update on D3 is never taken (`days_filled 0`).<br>**Partial read:** see N-1 and N-2. |
+| M-2 duplicate spreadsheets | **Fixed** | Rows were committed in my kdb, with two real sessions:<br>- A held its claim open for 6 s, and B got `0 job(s) in 395 ms` without blocking;<br>- after A committed, B got 0 (the lease);<br>- **lease expired mid-make:** A kept F1 and the lease expired. B was handed `file_id` F1. A's `make_done` gave `made` and B's gave `skipped`. One file.<br>- **Three failing runs:** shim test "a share Google refuses, three runs": `files.create` once, protections `[2, 0, 0]`. |
+| M-3 reader access never moved | **Fixed** | Probes:<br>- **manager change** 09 to 03: the sheet is marked, and access is `writer jai, readers [chitra, kavya]` (old manager out);<br>- `sheets_access_done` with an older stamp: null (kept); with its own stamp: true;<br>- **old work email:** the writer becomes the new address. The shim test removes the old address;<br>- **HR leaving** by status: kavya is no longer a reader;<br>- **HR exit_on passing** since the last read (set with triggers off, as a day passing would): the queue marks it, and kavya is out;<br>- **the person's own exit_on passing:** `writer null`, and the person is kept as a reader;<br>- a person **promoted to HR** by update: marked.<br>**DELETE** goes only to `drive/v3/files/<id>/permissions/<id>?supportsAllDrives=true` (anchored `PERMISSION_URL`). The only caller is `removePermission`. A path-escaping id is refused (shim test). Nothing PATCHes or trashes a file.<br>**Nobody outside the allowed set is added:** `planAccess` adds only the set the database gives. That set is filtered by `setup.domain_allowed` and access. Probe: with gmail addresses, `writer null` and no gmail reader. Owners, organizers, the service account, drive members and non-user permissions are never touched (shim test, and my mutant M4). |
+| L-1 | Fixed | `readers_of` and `writer_of` filter by domain and access. A null writer means nothing is made (`writer_email_not_allowed`, shim: 0 calls). The second half (linked sheets with `anyone` sharing) is routed in the build report. |
+| L-3 | Fixed | With LIVE_CALLS off, the queue and `sheets_credentials` are not called (shim asserts `[0, 0, 0, 0]` and `[0, 0, 0]`). `live` is `LIVE_CALLS === "1"` in both `index.ts`. |
+| L-4 | Fixed | pgTAP: start_work_sheet by the Portal Admin and by the person gets 42501, and an HR person who left is not a reader. |
+| L-5 | Fixed | HR asks for the keys `hours`, `work`, `brand`, `blockers` and `date` with `maps_to = daily_update_items.hours`, and gets `c_11` to `c_15` with `maps_to=null`. An update cannot change the key or target. |
+
+**New findings**
+
+- **N-1 (Medium, live only): sync-sheets reads and writes the first tab, whatever it is.**
+  - **What happens:** `syncOne` takes `(await api.sheets(id))[0]`. If the person moves another tab (say "Notes") to the front, the next run treats it as the daily sheet.
+  - **Shim probe** (`planSync` on such a grid):
+    ```
+    header cells overwritten in the Notes tab: 12 ('Notes'!A1 … 'Notes'!K1 'Notes'!L1)
+    row ids written over column L of the Notes tab: 'Notes'!L2 'Notes'!L3
+    rows handed to sheets_ingest: 2
+    ```
+    The overwriting of the other tab's header and column L dates from round 1; nobody caught it then. It goes against docs/08 "nothing is ever deleted in a sheet".
+  - **Database probe:** since round 2, the same read marks every real row removed and resets every daily update the sheet filled:
+    ```
+    R7 wrong tab read: {"rows": 2, "changed": 2, "invalid": 2, "removed": 2, "days_filled": 2}
+    D1 after R7 | nospend sub=null late=false hrs=null compl=null
+    D2 after R7 | nospend sub=null late=false hrs=null compl=null
+    ```
+    When the tab goes back, the days are filled again with `submitted_at` = that run and `is_late` derived again (`sub=06:09 late=true`). The original times are lost.
+  - **Fix:**
+    - keep the Daily work tab's `sheetId` from the make (spec first, G-03) and read only that tab. If it has gone, use `sheets_sync_failed('tab_missing')`;
+    - or at least refuse the read when `_row_id` is not at `row_id_col`;
+    - and as a safety valve, do not mark rows removed when a read finds none of the known row ids.
+  - Add this to the LIVE_CALLS=1 checklist if it is not fixed in this PR.
+- **N-2 (Low): the 5,000-row guard cannot fire.**
+  - The read range is `A1:ZZ5001`, so a grid has at most 5,000 data rows, and `grid.length - 1 > MAX_ROWS` never holds (shim: a full read gives "5000 rows, no too_many_rows").
+  - Rows below sheet row 5,001 are silently not read. Since round 2, rows pushed down there (new rows inserted at the top, or a long-lived sheet) are marked removed.
+  - **Fix:** read `A1:ZZ5002` so the guard can fire.
+- **N-3 (Low, live only): a reconcile that keeps failing is never alerted.**
+  - `reconcileAccess` runs after `sheets_ingest`, which resets `sync_failures` to 0, so the catch's `sheets_sync_failed` sets it back to 1 each run. The sheet flaps between created and sync_error, and `work_sheet_sync_failed` (at 3) never fires.
+  - The build report's own staging note expects Drive to refuse permission changes on linked files under `drive.file`. A former manager would then keep access with no alert.
+  - **Fix:** count access failures on their own (or reconcile before ingest), and alert.
+- **N-4 (Low, fails closed): a new HR person who is inserted is not marked.**
+  - The trigger is `after update` only. A new HR person inserted by Create is not marked on existing sheets (probe: "not marked"). New sheets do list them (`readers_of` includes them).
+  - They get reader access only when something later changes on that sheet or on them, for example onboarding to active.
+  - This is less access, not more. Mark every sheet on insert of an HR person.
+- **N-5 (Low, test gap): the newer-change guard is untested.** Mutant M3 (drop `access_changed_at <= p_changed_at` in `sheets_access_done`) survived. The code is right (probe: an older stamp returns null). Add one assertion: a change after the stamp stays marked.
+- **Info:** a run whose lease expired before it kept its file gets `refused`, and its error `make_done` clears `make_claimed_at` while the newer run is still making (probe: "claimed=f", then a third claim gets `file_id` F2). That run carries on with the same file, so no extra spreadsheet is made beyond the first run's one orphan. It needs a make longer than 10 minutes, past the edge wall-clock limit, so it is not reachable today.
+
+### QA
+
+| Finding | Status | Evidence |
+|---|---|---|
+| QA-1 e2e labels | **Fixed** | I checked every locator in `f28-people-sheets.spec.ts` against the merged panel:<br>- the labels "Work email", "Full name", "Role", "Department", "Manager" and "Joining date" (exact; the `*` is aria-hidden);<br>- the steps `1`–`8` from `JOINER_STEPS`;<br>- the radio "HR makes it: the sheet is made when the person is created" (the only radio whose name starts with "HR makes it": the Review line is text, not a radio);<br>- "Header row preview", `[data-progress]`, "Rows read", `[data-cell-error]`, "Add a column", "Written by the next read", "My Google Sheet" and `you typed`.<br>The spec is in `tsc` (`**/*.ts`) and passes eslint and prettier. Not run locally (speed rule); CI is the gate. |
+| QA-2 red cell shown empty | **Fixed** | `errors[].raw` (60 characters, only when not empty); pgTAP shows `"raw": "4,2k"`. SheetProgress shows `raw` in the red cell, and MySheetCard adds `(you typed "4,2k")`. The unit fixtures use the real shape. |
+| QA-3 role or department change after step ⑤ | **Fixed** for the reported case | Probe, Ads with `cpr` off plus "Reels", moved to Social media: `{"off": [], "custom": [{"label": "Reels (own)", …}]}`. pgTAP covers Create and the approval. Residual: Q-1 below. |
+| QA-4 | **Fixed** | See M-1. |
+| QA-5 | **Fixed** | The test now sets `submitted_at` to 3 hours earlier before the read. My probe confirms that a delete and retype keeps the first stamp. |
+| QA-6 to QA-9 | Routed (build report) | Unchanged. QA-7 is now bounded by M-2. |
+
+**New findings**
+
+- **Q-1 (Low, residual of QA-3): a role or department with no sheet template refuses the change.**
+  - Probe:
+    - HR saves an Ads employee with `cpr` off;
+    - moving the department to `sales`, or the role to `finance` (no template), gives **22023 "Required columns cannot be turned off"**;
+    - choosing "No sheet" first does not help.
+  - **Cause:** `clean_choice` returns the choice unchanged when the template is null, and `check_choice` then judges the off keys against no template.
+  - Step ⑤ then shows "no template" and has no Save button, so HR must switch the role back, turn the column on and save first.
+  - Roles without a template: the heads, finance, the founder, the Portal Admin, and employees outside the 7 departments.
+  - **Fix (one line):** with no template, drop `off`, either in `clean_choice` or by skipping the off-key check in `check_choice`.
+- **Q-2 (Low, wording): the Review step still says the sheet is not made.**
+  - The Review step reads "HR makes it (noted on the sheet; making it from Kiganto OS is not available yet)" (`JoinerSetupPanel.tsx:1638`, also the joiner line at 1640). Create now makes the record and asks for the make.
+  - **Fix:** say what Create does.
+- **Info:** a row removed and then restored is filled again with that run's `submitted_at`, so its `is_late` is derived again. This follows the G-10 rule (a day with no row is not submitted).
+
+### Mutants (4, on kdb-t22r or a scratch copy of the functions, each restored)
+
+| Mutant | Result |
+|---|---|
+| M1 `sheets_make_queue`: the lease condition becomes `true` | caught: not ok 34 |
+| M2 `sheets.after_people_access`: the HR branch becomes `if false` | caught: not ok 113 |
+| M3 `sheets_access_done`: drop `and access_changed_at <= p_changed_at` | **survived** (N-5) |
+| M4 `planAccess`: drop `\|\| !MANAGED_ROLES.has(p.role)` (owners and organizers managed) | caught: "planAccess: the service account, drive members and other kinds of permission are never touched" |
+
+### Commands and output
+
+pgTAP, full suite on a fresh kdb of 57a8a8c:
+- `kdb.sh up t22r <worktree>` printed `kdb kdb-t22r ready: 67 migrations`.
+- Then `timeout 2700 kdb.sh all t22r <worktree>`, before any probe or mutant:
+```
+ok delivery/01_cron.test.sql plan=36 ok=36 not_ok=0 errors=0
+ok rls/01_grants.test.sql plan=35 ok=35 not_ok=0 errors=0
+ok rls/02_policy_shape.test.sql plan=16 ok=16 not_ok=0 errors=0
+ok rls/03_policy_shape_t04.test.sql plan=42 ok=42 not_ok=0 errors=0
+ok schema/00_spec_columns.test.sql plan=2514 ok=2514 not_ok=0 errors=0
+ok sheets/01_sheets.test.sql plan=114 ok=114 not_ok=0 errors=0
+ok triggers/joiner_setup.test.sql plan=187 ok=187 not_ok=0 errors=0
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=104 tests=11565 failed_files=1
+```
+The only failure is the known kdb stand-in gap (`auth/session_check` #10).
+
+Edge functions, under the Node shim (copy of `t22shim`) and tsc with the Deno declarations:
+```
+sheets-make handler.test.ts   12 passed, 0 failed (12 tests)
+sync-sheets handler.test.ts    9 passed, 0 failed (9 tests)
+tsc_rc=0
+```
+
+Web (`web/`, 57a8a8c):
+```
+=== typecheck rc=0
+=== lint rc=0
+=== format:check rc=0     All matched files use Prettier code style!
+=== test rc=0             Test Files 90 passed (90)   Tests 1226 passed (1226)
+eslint e2e/f28-people-sheets.spec.ts rc=0; prettier --check: All matched files use Prettier code style!
+```
+
+Spec:
+```
+$ python spec/spec.py
+ok: 113 tables, 1593 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2514 schema tests
+$ git status --short        # (empty)
+```
+
+Probe files are in the scratchpad's `t22r/` folder:
+- `probe1.sql` (H-1);
+- `probe2.sql` and `probe2b.sql` (M-1, M-3);
+- `probe3.sql` (QA-3, L-5);
+- `m2.sh` (M-2, two sessions);
+- `mut.sh`;
+- `tabprobe/tab.test.ts` (N-1, N-2).
+
+`kdb.sh down t22r`: `removed kdb-t22r`.
+
+PASS

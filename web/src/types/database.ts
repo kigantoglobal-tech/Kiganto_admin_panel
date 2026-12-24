@@ -5117,6 +5117,11 @@ isOneToOne: false
 "approve_proposal":
 { Args: { "p_proposal_id": string }; Returns: undefined
                            },
+"brand_work_lines":
+{ Args: { "p_brand_id": string,"p_from": string,"p_to": string }; Returns: {
+              "day": string,"hours": number,"line_id": string,"on_brand": boolean,"person_id": string,"person_name": string,"status": string,"task_hidden": boolean,"task_id": string,"task_key": string,"task_title": string
+            }[]
+                           },
 "can_approve_campaign_creator":
 { Args: { "p_campaign_id": string }; Returns: boolean
                            },

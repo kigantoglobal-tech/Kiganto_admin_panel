@@ -2976,6 +2976,7 @@ create table public.joiner_setups (
   cancelled_reason text,
   approver_id uuid,
   submitted_at timestamptz,
+  submitted_by uuid,
   decided_at timestamptz,
   decision_note text,
   created_at timestamptz default now() not null,
@@ -3010,6 +3011,7 @@ comment on column public.joiner_setups.created_person_at is 'When Create was cli
 comment on column public.joiner_setups.cancelled_reason is 'Why it was cancelled [filled by: hr]';
 comment on column public.joiner_setups.approver_id is 'Who approves the sheet when HR does not add the role alone: the Business Head, or the Founder (no Business Head, or a unit head post) [filled by: sys]';
 comment on column public.joiner_setups.submitted_at is 'When HR sent it for approval [filled by: sys]';
+comment on column public.joiner_setups.submitted_by is 'Which HR person sent it (never its decider, nor who started it) [filled by: sys]';
 comment on column public.joiner_setups.decided_at is 'When the approver approved or declined it [filled by: sys]';
 comment on column public.joiner_setups.decision_note is 'The approver''s note; required to decline [filled by: bh, founder]';
 comment on column public.joiner_setups.created_at is 'Created [filled by: sys]';
@@ -4215,6 +4217,7 @@ alter table public.joiner_setups add foreign key (buddy_id) references public.pe
 alter table public.joiner_setups add foreign key (sheet_template_id) references public.sheet_templates(id);
 alter table public.joiner_setups add foreign key (person_id) references public.people(id);
 alter table public.joiner_setups add foreign key (approver_id) references public.people(id);
+alter table public.joiner_setups add foreign key (submitted_by) references public.people(id);
 alter table public.joiner_setups add foreign key (created_by) references public.people(id);
 alter table public.joiner_setups add foreign key (updated_by) references public.people(id);
 alter table public.setup_requests add foreign key (joiner_setup_id) references public.joiner_setups(id);
@@ -4499,6 +4502,7 @@ create index on public.joiner_setups (buddy_id);
 create index on public.joiner_setups (sheet_template_id);
 create index on public.joiner_setups (person_id);
 create index on public.joiner_setups (approver_id);
+create index on public.joiner_setups (submitted_by);
 create index on public.setup_requests (joiner_setup_id);
 create index on public.setup_requests (person_id);
 create index on public.setup_requests (handover_from_id);

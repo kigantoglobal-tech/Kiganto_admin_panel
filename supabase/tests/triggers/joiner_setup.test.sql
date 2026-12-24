@@ -1,6 +1,6 @@
 -- P1-T21: the New joiner side panel (docs/09 §8, docs/02 F27), migrations 20261224400000_06_triggers_joiners,
 -- 20261224400100_09_alert_rules_joiners, and round 2's 20261224400200_06_joiner_approval_columns and
--- 20261224400300_06_triggers_joiners_r2 (approval first).
+-- 20261224400300_06_triggers_joiners_r2 (approval first), and round 3's 20261224400400_06_joiner_sender.
 --   shape      the joiner_setups triggers, who may run what;
 --   M1, M-1    the draft keeps only the panel's keys: the private step never stays in it (any depth, any
 --              case or spelling, any writer) and never reaches the audit log;
@@ -20,9 +20,12 @@
 --              nothing to hand over; a joiner who signed in still gets role_changed;
 --   access     who sees a sheet and a request (docs/04);
 --   alerts     setup_request_pending and joiner_setup_stale raise, are owned and clear.
+--   round 3    (R2-H1) no HR caller decides a sheet or a request in any capacity; the sender is recorded and
+--              never decides (MS), as a delegate either; the Portal Admin delegate is refused (MPA); the
+--              person never approves their own request even when they hold the post (MD).
 -- Fixtures are fictional (G-13), inserted in this rolled-back transaction. No salary, bank, PAN or Aadhaar.
 begin;
-select plan(164);
+select plan(187);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -732,6 +735,115 @@ select is((select state::text from public.alerts where dedupe_key = 'joiner_setu
 select is((select string_agg(code || ' ' || bucket, ', ' order by code) from alerts.rules()
            where code in ('setup_request_pending', 'joiner_setup_stale')),
           'joiner_setup_stale daily, setup_request_pending hourly', 'both rules are registered');
+
+-- ---------------------------------------------------------------- round 3 (security R2-H1 and the test gaps)
+-- The probe t21s_r2d: a second HR person (…099) is the Business Head's approvals delegate (an owner-written
+-- cover, as the Business Head would set before leave); HR1 (…011) starts a Portal Admin draft, HR2 sends it.
+insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id, manager_id,
+                           employment_status, auth_user_id)
+select 'a0000000-0000-4000-8000-000000000099', 'p1t21.hr2@kigantoglobal.test', 'Second HR', 'Second H.', 'hr', u.id,
+       (select d.id from public.departments d where d.code = 'hr'), 'a0000000-0000-4000-8000-000000000002', 'active',
+       'a0000000-0000-4000-8000-000000000099'
+from public.business_units u where u.code = 'shared';
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers) values
+  ('a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000099', work.local_date(now()) - 1, work.local_date(now()) + 5, '{approvals}'),
+  ('a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000004', work.local_date(now()) - 1, work.local_date(now()) + 5, '{approvals}'),
+  ('a0000000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000014', work.local_date(now()) - 1, work.local_date(now()) + 5, '{approvals}'),
+  ('a0000000-0000-4000-8000-000000000008', 'a0000000-0000-4000-8000-000000000099', work.local_date(now()) - 1, work.local_date(now()) + 5, '{approvals}');
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011', $q$
+  insert into public.joiner_setups (id, work_email, full_name, role, manager_id, joining_on, draft)
+  select 'f9100000-0000-4000-8000-000000000012', 'p1t21.pa2@kigantoglobal.test', 'Portal Joiner', 'portal_admin',
+         'a0000000-0000-4000-8000-000000000002', work.local_date(now()) + 6, jsonb_build_object('unit_id', u.id)
+  from public.business_units u where u.code = 'shared' $q$), '1', 'r3: HR1 starts a Portal Admin draft');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000099', $q$
+  select coalesce(public.create_joiner('f9100000-0000-4000-8000-000000000012')::text, 'sent') $q$), 'sent',
+  'r3: HR2 sends it');
+select is((select (created_by = 'a0000000-0000-4000-8000-000000000011')::text || ' '
+                  || (submitted_by = 'a0000000-0000-4000-8000-000000000099')::text || ' ' || status::text
+           from public.joiner_setups where id = 'f9100000-0000-4000-8000-000000000012'),
+          'true true submitted', 'r3 (b): the sheet records who started it and who sent it');
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000099', $q$
+  update public.joiner_setups set submitted_by = null where id = 'f9100000-0000-4000-8000-000000000012' $q$), '42501',
+  'r3 (b): the sender is the database''s');
+select is((select string_agg(n.recipient_id::text || ' ' || coalesce(n.on_behalf_of::text, '-'), ', ' order by n.recipient_id)
+           from public.notifications n where n.record_type = 'joiner_setup' and n.record_id = 'f9100000-0000-4000-8000-000000000012'),
+          'a0000000-0000-4000-8000-000000000002 -, a0000000-0000-4000-8000-000000000004 a0000000-0000-4000-8000-000000000002',
+          'r3 (a): the Business Head and their Ops Head delegate are told; never the HR delegate or the Portal Admin');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000099', $q$
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', true) $q$), '42501',
+  'R2-H1: HR2, the Business Head''s approvals delegate, cannot approve what HR2 sent');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000099', $q$
+  select (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'can_decide') $q$), 'false',
+  'R2-H1: and the window offers HR2 no decision');
+select is((select count(*)::int from public.people where work_email = 'p1t21.pa2@kigantoglobal.test'), 0,
+          'R2-H1: no Portal Admin was made');
+-- MPA: the Portal Admin as the Business Head's approvals delegate.
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000014', $q$
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', true) $q$), '42501',
+  'MPA: the Portal Admin, as the Business Head''s approvals delegate, cannot decide a sheet');
+-- MS: the sender is excluded even when not HR. A sheet whose sender (owner-written) is the Ops Head
+-- delegate: the delegate may not decide it; with HR2 as the sender again, the delegate may.
+update public.joiner_setups set submitted_by = 'a0000000-0000-4000-8000-000000000004'
+where id = 'f9100000-0000-4000-8000-000000000012';
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000004', $q$
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', false, 'Fictional') $q$), '42501',
+  'MS: whoever sent a sheet never decides it, as a delegate either');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000004', $q$
+  select (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'can_decide') $q$), 'false',
+  'MS: and the window offers the sender no decision');
+update public.joiner_setups set submitted_by = 'a0000000-0000-4000-8000-000000000002'
+where id = 'f9100000-0000-4000-8000-000000000012';
+select is(setup.sheet_approver_ok('a0000000-0000-4000-8000-000000000002', js)::text, 'false',
+          'MS: the sender is never the sheet''s approver')
+from public.joiner_setups js where js.id = 'f9100000-0000-4000-8000-000000000012';
+update public.joiner_setups set submitted_by = 'a0000000-0000-4000-8000-000000000099'
+where id = 'f9100000-0000-4000-8000-000000000012';
+select is(setup.sheet_approver_ok('a0000000-0000-4000-8000-000000000002', js)::text || ' '
+          || setup.sheet_approver_ok('a0000000-0000-4000-8000-000000000011', js)::text, 'true false',
+          'r3 (a): the Business Head approves it; no HR person ever does')
+from public.joiner_setups js where js.id = 'f9100000-0000-4000-8000-000000000012';
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000004', $q$
+  select (public.joiner_sheet_review('f9100000-0000-4000-8000-000000000012') ->> 'can_decide') $q$), 'true',
+  'the Ops Head delegate (not the sender) may decide it');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000002', $q$
+  select public.decide_joiner_setup('f9100000-0000-4000-8000-000000000012', true) $q$), 'created',
+  'the Business Head approves it');
+select is((select role::text from public.people where work_email = 'p1t21.pa2@kigantoglobal.test'), 'portal_admin',
+          'only then is the Portal Admin made');
+select is((select count(*)::int from public.notifications
+           where recipient_id = 'a0000000-0000-4000-8000-000000000099' and kind = 'access_decided'
+             and link_query = 'joiner=f9100000-0000-4000-8000-000000000012'), 1,
+          'r3: the HR person who sent it is told');
+-- Setup requests (part a, MD).
+select is(pg_temp.as_person('a0000000-0000-4000-8000-000000000011', $q$
+  insert into public.setup_requests (person_id, kind, scope_id, approver_id)
+  values ((select id from public.people where work_email = 'p1t21.allow@kigantoglobal.test'), 'brand_member',
+          'b0000000-0000-4000-8000-000000000004', 'a0000000-0000-4000-8000-000000000008') $q$), '1',
+  'r3: HR1 asks for a brand for J7 (approver the Account Manager)');
+create temp table j7r3 as select r.id from public.setup_requests r join public.people p on p.id = r.person_id
+where p.work_email = 'p1t21.allow@kigantoglobal.test' and r.status = 'pending';
+select is((select string_agg(n.recipient_id::text, ', ' order by n.recipient_id)
+           from public.notifications n where n.record_type = 'setup_request' and n.record_id = (select id from j7r3)),
+          'a0000000-0000-4000-8000-000000000003, a0000000-0000-4000-8000-000000000008',
+          'r3 (a): the Account Manager and their DMH delegate are told; not the HR delegate, not the Portal Admin');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000099',
+  format('select public.decide_setup_request(%L, true)', (select id from j7r3))), '42501',
+  'r3 (a): an HR person never decides a setup request, even as the approver''s delegate');
+select is(pg_temp.value_as('a0000000-0000-4000-8000-000000000099',
+  format($q$ select (public.setup_request_card(%L) ->> 'can_decide') $q$, (select id from j7r3))), 'false',
+  'r3 (a): and the card offers them no decision');
+insert into public.projects (id, code, unit_id, department_id, name, kind, owner_id)
+select '19100000-0000-4000-8000-000000000003', 'PRJ-T21C', d.unit_id, d.id, 'T21 owned by the employee', 'internal',
+       'a0000000-0000-4000-8000-000000000010'
+from public.departments d where d.code = 'social_media';
+select is(setup.approver_ok('a0000000-0000-4000-8000-000000000010', 'project_member', '19100000-0000-4000-8000-000000000003',
+                            'a0000000-0000-4000-8000-000000000010', 'a0000000-0000-4000-8000-000000000011')::text || ' '
+          || setup.approver_ok('a0000000-0000-4000-8000-000000000010', 'project_member', '19100000-0000-4000-8000-000000000003',
+                            (select id from j1), 'a0000000-0000-4000-8000-000000000011')::text,
+          'false true', 'MD: the project''s owner approves others joining it, never their own request');
+select is(setup.approver_ok('a0000000-0000-4000-8000-000000000011', 'project_member', '19100000-0000-4000-8000-000000000002',
+                            'a0000000-0000-4000-8000-000000000010', 'a0000000-0000-4000-8000-000000000099')::text, 'false',
+          'r3 (a): an HR person who owns a project is not its approver, whoever asked');
 
 select * from finish();
 rollback;

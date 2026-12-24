@@ -1,8 +1,10 @@
 // deno test supabase/functions/revoke-sessions/
 // Mock mode: handler.ts is driven with fake dependencies. No network, no live calls (G-12).
 import { assert, assertEquals, assertRejects } from "@std/assert";
+import { cronSignature } from "../_shared/auth.ts";
 import {
   CRON_SECRET_HEADER,
+  CRON_SIGNATURE_HEADER,
   type Deps,
   handle,
   MIN_SECRET_LENGTH,
@@ -14,6 +16,11 @@ import {
 // Made-up test values, not credentials.
 const SECRET = "fixture-cron-secret-".padEnd(MIN_SECRET_LENGTH + 8, "x");
 const TOKEN = "fixture.jwt.value";
+const NOW = 1767225600; // a fixed clock
+/** A fresh x-cron-signature for revoke-sessions (or another function), made with `secret`. */
+function signed(secret = SECRET, name = "revoke-sessions", t = NOW): Promise<Record<string, string>> {
+  return cronSignature(secret, t, name).then((v) => ({ [CRON_SIGNATURE_HEADER]: v }));
+}
 
 const ROWS: RevokedRow[] = [
   { person_id: "a0000000-0000-4000-8000-000000000010", sessions_ended: 2 },
@@ -38,6 +45,7 @@ function fake(overrides: Partial<Deps> = {}) {
     log: (line) => {
       seen.logs.push(line);
     },
+    nowS: () => NOW,
   };
   return { deps, seen };
 }
@@ -66,29 +74,44 @@ Deno.test("no credentials: 401 and nothing runs", async () => {
   assertEquals(seen.roleChecks.length, 0);
 });
 
-Deno.test("the right cron secret runs the sweep", async () => {
+Deno.test("a fresh signature for revoke-sessions runs the sweep", async () => {
   const { deps, seen } = fake();
-  const res = await handle(post({ [CRON_SECRET_HEADER]: SECRET }), deps);
+  const res = await handle(post(await signed()), deps);
   assertEquals(res.status, 200);
   assertEquals(await res.json(), { ok: true, people: 2, sessions_ended: 2 });
   assertEquals(seen.sweeps, 1);
 });
 
-Deno.test("a wrong cron secret: 401, and a bearer token beside it does not help", async () => {
+Deno.test("the raw secret in x-cron-secret is refused, even the right one (P1-T07 security L-3)", async () => {
   const { deps, seen } = fake();
-  const res = await handle(
-    post({ [CRON_SECRET_HEADER]: `${SECRET}y`, Authorization: `Bearer ${TOKEN}` }),
-    deps,
-  );
-  assertEquals(res.status, 401);
+  const cases: Record<string, string>[] = [
+    { [CRON_SECRET_HEADER]: SECRET },
+    { [CRON_SECRET_HEADER]: SECRET, ...(await signed()) },
+    { [CRON_SECRET_HEADER]: SECRET, Authorization: `Bearer ${TOKEN}` },
+  ];
+  for (const headers of cases) {
+    const res = await handle(post(headers), deps);
+    assertEquals(res.status, 401);
+  }
   assertEquals(seen.sweeps, 0);
   assertEquals(seen.roleChecks.length, 0);
+});
+
+Deno.test("a signature for another function, with another secret, or too old: 401", async () => {
+  const { deps, seen } = fake();
+  for (const headers of [await signed(SECRET, "dispatch"), await signed(`${SECRET}y`), await signed(SECRET, "revoke-sessions", NOW - 61),
+                         await signed(SECRET, "revoke-sessions", NOW + 31), { [CRON_SIGNATURE_HEADER]: "t=1,v1=00" }]) {
+    const res = await handle(post({ ...headers, Authorization: `Bearer ${TOKEN}` }), deps);
+    assertEquals(res.status, 401, JSON.stringify(headers));
+  }
+  assertEquals(seen.sweeps, 0);
+  assertEquals(seen.roleChecks.length, 0, "a bearer token beside a bad signature does not help");
 });
 
 Deno.test("no or short configured secret disables the cron route (fail closed)", async () => {
   for (const configured of [undefined, "", "short-secret"]) {
     const { deps, seen } = fake({ cronSecret: configured });
-    const res = await handle(post({ [CRON_SECRET_HEADER]: configured ?? "" }), deps);
+    const res = await handle(post(await signed(configured || "x")), deps);
     assertEquals(res.status, 401, `configured secret: ${String(configured)}`);
     assertEquals(seen.sweeps, 0);
   }
@@ -144,16 +167,16 @@ Deno.test("the role check failing: 503, nothing runs", async () => {
 
 Deno.test("the sweep failing: 500 with a generic body", async () => {
   const { deps } = fake({ revokeExited: () => Promise.reject(new Error("db said: secret detail")) });
-  const res = await handle(post({ [CRON_SECRET_HEADER]: SECRET }), deps);
+  const res = await handle(post(await signed()), deps);
   assertEquals(res.status, 500);
   assertEquals(await res.json(), { error: "revoke_failed" });
 });
 
 Deno.test("logs never hold the secret or the token", async () => {
   const { deps, seen } = fake();
-  await handle(post({ [CRON_SECRET_HEADER]: SECRET }), deps);
+  await handle(post(await signed()), deps);
   await handle(post({ Authorization: `Bearer ${TOKEN}` }), deps);
-  await handle(post({ [CRON_SECRET_HEADER]: "wrong" }), deps);
+  await handle(post({ [CRON_SECRET_HEADER]: SECRET }), deps);
   assert(seen.logs.length >= 2);
   for (const line of seen.logs) {
     assert(!line.includes(SECRET), line);
@@ -172,8 +195,8 @@ Deno.test("an idempotent second run reports nothing new", async () => {
       );
     },
   });
-  const first = await handle(post({ [CRON_SECRET_HEADER]: SECRET }), deps);
-  const second = await handle(post({ [CRON_SECRET_HEADER]: SECRET }), deps);
+  const first = await handle(post(await signed()), deps);
+  const second = await handle(post(await signed()), deps);
   assertEquals(await first.json(), { ok: true, people: 1, sessions_ended: 1 });
   assertEquals(await second.json(), { ok: true, people: 0, sessions_ended: 0 });
 });

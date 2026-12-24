@@ -413,7 +413,7 @@ select is(pg_temp.matrix('select 1 from public.work_sheet_rows'),
 select is(pg_temp.matrix($q$ insert into public.work_sheet_rows (work_sheet_id, person_id, row_key, cells, read_at)
     values ('21800000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', '2026-12-22', '{}', now()) $q$),
   pg_temp.everyone('42501'), 'work_sheet_rows insert: the sheet sync only');
-select is(pg_temp.matrix('update public.work_sheet_rows set status = status'), pg_temp.everyone('0'), 'work_sheet_rows update: nobody');
+select is(pg_temp.matrix('update public.work_sheet_rows set status = status'), pg_temp.everyone('42501'), 'work_sheet_rows update: nobody (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');
 
 -- PS1 (emp): top, hr, emp's line. PS2 (hos): top, hr, hos.
 select is(pg_temp.matrix('select 1 from public.person_setup_steps'),

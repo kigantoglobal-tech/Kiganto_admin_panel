@@ -2,7 +2,7 @@
 // remarks assigned to them, their remarks to check, overdue tasks, alerts they own and reviews waiting.
 // It is skipped when there is nothing.
 //
-// pg_cron calls it every 15 minutes through pg_net with the shared secret; every other caller gets 401.
+// pg_cron calls it every 15 minutes through pg_net, signed with the shared secret (x-cron-signature); every other caller gets 401.
 // public.digest_claim(n) decides who is due (their digest time, default 09:00 IST, on their working
 // day, once a day), writes the day's digest notification (the in-app record, one per person per day)
 // with its email claimed, and returns the sections. This function renders and sends the email and
@@ -66,7 +66,7 @@ export interface Summary {
 }
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
-  const refused = await refuseUnlessCron(req, deps.cronSecret);
+  const refused = await refuseUnlessCron(req, deps.cronSecret, "digest");
   if (refused) return refused;
   try {
     const summary = await runDigest(deps);

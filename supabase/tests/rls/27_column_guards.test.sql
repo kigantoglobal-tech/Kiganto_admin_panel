@@ -185,6 +185,7 @@ select is(
   array['ad_accounts frozen - name,currency,connection_status',
         'ad_accounts system - last_synced_at,last_error',
         'ad_campaigns only * planned_launch_on,priority',
+        'ad_campaigns roles team_lead priority',
         'ad_creatives only * studio_item_id',
         'brands only account_manager slug,name,legal_name,status,health,health_reason,sector_id,industry,city,website,gstin,client_since,drive_folder_url,review_cadence_months,notes',
         'brands only finance legal_name,gstin',
@@ -226,12 +227,12 @@ select is(
         'role_profiles roles portal_admin home_page',
         'saved_views roles team_lead shared',
         'saved_views unset team_lead shared',
-        'seo_keywords system - current_position,last_checked_on',
+        'seo_keywords system - last_checked_on',
         'setup_requests frozen - person_id,kind,scope_id,approver_id',
         'setup_requests system - joiner_setup_id',
         'social_accounts frozen - external_id,connection_status',
         'social_accounts system - last_synced_at'],
-  'private.column_guard_rules(): the column table, pinned');
+  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp)');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
      where col <> '*'

@@ -3,7 +3,7 @@
 -- staging jobs are made inside this transaction and rolled back, so pg_net never sees a request (its
 -- worker reads committed rows only) and pg_cron never runs a job: no network, no data changed.
 begin;
-select plan(33);
+select plan(36);
 
 select has_extension('pg_cron', 'pg_cron is created (first user: P1-T12)');
 select has_extension('pg_net', 'pg_net is created');
@@ -65,11 +65,27 @@ select vault.create_secret('fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx', 'kiganto_
 create temp table req as select private.call_edge_function('digest') as id;
 select ok((select id from req) is not null, 'with both secrets: a pg_net request id');
 select results_eq(
-  $$ select q.method::text, q.url, q.headers ->> 'x-cron-secret', q.headers ->> 'Content-Type', q.timeout_milliseconds
+  $$ select q.method::text, q.url, q.headers ? 'x-cron-secret', q.headers ->> 'Content-Type', q.timeout_milliseconds
      from net.http_request_queue q where q.id = (select id from req) $$,
-  $$ values ('POST', 'https://fixture.functions.test/functions/v1/digest', 'fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx',
-             'application/json', 60000) $$,
-  'POST to <kiganto_functions_url>/digest with the secret in x-cron-secret');
+  $$ values ('POST', 'https://fixture.functions.test/functions/v1/digest', false, 'application/json', 60000) $$,
+  'POST to <kiganto_functions_url>/digest, and no x-cron-secret header (P1-T07, P1-T12 security L-1)');
+-- P1-T07: a signature instead of the secret: t (now, unix seconds) and HMAC-SHA256 of "<t>.digest".
+select ok(
+  (select q.headers ->> 'x-cron-signature' ~ '^t=[0-9]+,v1=[0-9a-f]{64}$'
+      and abs(split_part(substr(q.headers ->> 'x-cron-signature', 3), ',', 1)::bigint - extract(epoch from clock_timestamp())) < 5
+      and q.headers ->> 'x-cron-signature' = private.cron_signature('fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx',
+            split_part(substr(q.headers ->> 'x-cron-signature', 3), ',', 1)::bigint, 'digest')
+      and position('fixture-cron-secret' in q.headers::text) = 0
+   from net.http_request_queue q where q.id = (select id from req)),
+  'x-cron-signature: t is now, v1 is the HMAC of "<t>.digest" with the Vault secret, and the secret is nowhere in the headers');
+-- The same test vector as supabase/functions/_shared/render.test.ts (auth.ts cronSignature).
+select is(private.cron_signature('fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx', 1767225600, 'dispatch'),
+  't=1767225600,v1=c766c591cabc61cff44c85771185544378f4c6ee98dc337556a7be90fe41180a',
+  'cron_signature: the value the edge functions compute (shared test vector)');
+select ok(not has_function_privilege('anon', 'private.cron_signature(text, bigint, text)', 'EXECUTE')
+          and not has_function_privilege('authenticated', 'private.cron_signature(text, bigint, text)', 'EXECUTE')
+          and not has_function_privilege('service_role', 'private.cron_signature(text, bigint, text)', 'EXECUTE'),
+  'private.cron_signature: owner only');
 select vault.update_secret((select id from vault.secrets where name = 'kiganto_cron_secret'), 'too-short');
 select is(private.call_edge_function('dispatch'), null, 'a secret under 32 characters: nothing is sent');
 select vault.update_secret((select id from vault.secrets where name = 'kiganto_cron_secret'), 'fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx');

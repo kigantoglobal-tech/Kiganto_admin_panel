@@ -3,7 +3,7 @@
 // applies only to the claim it answers), and every channel is a mock or a fake fetch. No network (G-12).
 // The SQL itself is tested in supabase/tests/delivery/*.test.sql.
 import { assert, assertEquals } from "@std/assert";
-import { CRON_SECRET_HEADER, MIN_SECRET_LENGTH } from "../_shared/auth.ts";
+import { CRON_SECRET_HEADER, CRON_SIGNATURE_HEADER, cronSignature, MIN_SECRET_LENGTH } from "../_shared/auth.ts";
 import { createMockEmailProvider, createResendProvider, type EmailProvider } from "../_shared/email.ts";
 import { createGmailProvider, GMAIL_SEND_URL, GOOGLE_TOKEN_URL } from "../_shared/gmail.ts";
 import { createMockPushSender, type PushSender } from "../_shared/webpush.ts";
@@ -115,30 +115,38 @@ function setup(items: Omit<ClaimedItem, "attempt">[], over: Partial<Deps> = {}, 
   return { clock, store, push, email, whatsapp, logs, deps };
 }
 
-function cronPost(headers: Record<string, string> = { [CRON_SECRET_HEADER]: SECRET }, method = "POST"): Request {
-  return new Request("http://localhost/functions/v1/dispatch", { method, headers, body: method === "POST" ? "{}" : undefined });
+/** A POST as pg_cron sends it (signed now for dispatch), or with the given headers instead. */
+async function cronPost(headers?: Record<string, string>, method = "POST"): Promise<Request> {
+  const h = headers ?? { [CRON_SIGNATURE_HEADER]: await cronSignature(SECRET, Math.floor(Date.now() / 1000), "dispatch") };
+  return new Request("http://localhost/functions/v1/dispatch", { method, headers: h, body: method === "POST" ? "{}" : undefined });
 }
 
 Deno.test("no secret, a wrong one, a bearer token or GET: refused and nothing is claimed", async () => {
   const s = setup([item(N1, "push")]);
-  assertEquals((await handle(cronPost({}), s.deps)).status, 401);
-  assertEquals((await handle(cronPost({ [CRON_SECRET_HEADER]: `${SECRET}y` }), s.deps)).status, 401);
-  assertEquals((await handle(cronPost({ Authorization: "Bearer fixture.jwt" }), s.deps)).status, 401);
-  assertEquals((await handle(cronPost(undefined, "GET"), s.deps)).status, 405);
+  assertEquals((await handle(await cronPost({}), s.deps)).status, 401);
+  assertEquals((await handle(await cronPost({ [CRON_SECRET_HEADER]: `${SECRET}y` }), s.deps)).status, 401);
+  // P1-T07 (P1-T12 security L-1): the secret itself is no longer accepted, nor digest's signature
+  assertEquals((await handle(await cronPost({ [CRON_SECRET_HEADER]: SECRET }), s.deps)).status, 401);
+  const digestSig = await cronSignature(SECRET, Math.floor(Date.now() / 1000), "digest");
+  assertEquals((await handle(await cronPost({ [CRON_SIGNATURE_HEADER]: digestSig }), s.deps)).status, 401);
+  const stale = await cronSignature(SECRET, Math.floor(Date.now() / 1000) - 120, "dispatch");
+  assertEquals((await handle(await cronPost({ [CRON_SIGNATURE_HEADER]: stale }), s.deps)).status, 401);
+  assertEquals((await handle(await cronPost({ Authorization: "Bearer fixture.jwt" }), s.deps)).status, 401);
+  assertEquals((await handle(await cronPost(undefined, "GET"), s.deps)).status, 405);
   const unset = setup([item(N1, "push")], { cronSecret: undefined });
-  assertEquals((await handle(cronPost(), unset.deps)).status, 401);
+  assertEquals((await handle(await cronPost(), unset.deps)).status, 401);
   assertEquals(s.store.calls.claims + unset.store.calls.claims, 0);
 });
 
 Deno.test("dispatch twice: every channel is sent once and stamped; the second run sends nothing", async () => {
   const s = setup([item(N1, "push"), item(N1, "email"), item(N2, "whatsapp", { priority: "critical", kind: "remark_escalation" })]);
-  const first = await handle(cronPost(), s.deps);
+  const first = await handle(await cronPost(), s.deps);
   assertEquals(first.status, 200);
   assertEquals(await first.json(), { ok: true, claimed: 3, sent: 3, retry: 0, failed: 0, reported: 3, rounds: 1 });
-  const second = await handle(cronPost(), s.deps);
+  const second = await handle(await cronPost(), s.deps);
   assertEquals(await second.json(), { ok: true, claimed: 0, sent: 0, retry: 0, failed: 0, reported: 0, rounds: 1 });
   s.clock.t += 24 * 3600_000; // even a day later
-  await handle(cronPost(), s.deps);
+  await handle(await cronPost(), s.deps);
   assertEquals([s.push.sent.length, s.email.sent.length, s.whatsapp.sent.length], [1, 1, 1]);
   for (const r of s.store.rows.values()) assertEquals([r.state, r.attempts], ["sent", 1]);
   // mock adapters say so in the report (detail 'mock' on the row)
@@ -358,7 +366,7 @@ Deno.test("batches: claims again while full, stops at the time budget; a databas
   };
   assertEquals((await runDispatch(slow.deps)).rounds, 1);
   const broken = setup(many, { claim: () => Promise.reject(new Error("db down")) });
-  const res = await handle(cronPost(), broken.deps);
+  const res = await handle(await cronPost(), broken.deps);
   assertEquals(res.status, 500);
   assertEquals(await res.json(), { error: "dispatch_failed" });
   assertEquals(broken.logs, ["[dispatch] run failed (database)"]);

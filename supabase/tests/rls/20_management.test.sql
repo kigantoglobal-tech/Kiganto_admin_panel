@@ -225,7 +225,7 @@ select is(pg_temp.matrix('select 1 from public.kpi_measurements'),
 select is(pg_temp.matrix($q$ insert into public.kpi_measurements (kpi_code, subject_type, subject_id, period_start, period_end)
     values ('FND-01', 'person', public.current_person_id(), '2026-12-01', '2026-12-31') $q$),
   pg_temp.everyone('42501'), 'kpi_measurements insert: the KPI engine only');
-select is(pg_temp.matrix('update public.kpi_measurements set actual_value = 0'), pg_temp.everyone('0'), 'kpi_measurements update: nobody');
+select is(pg_temp.matrix('update public.kpi_measurements set actual_value = 0'), pg_temp.everyone('42501'), 'kpi_measurements update: nobody (no UPDATE grant since P1-T07 round 2, security M-1: refused, not 0 rows)');
 
 -- =====================================================================================================
 -- performance_reviews (docs/04 §6)

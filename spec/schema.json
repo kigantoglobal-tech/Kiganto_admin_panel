@@ -25979,6 +25979,20 @@
      "pii": false
     },
     {
+     "name": "checked_mime",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",

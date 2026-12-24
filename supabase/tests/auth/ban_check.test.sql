@@ -9,7 +9,7 @@
 -- the ones Supabase Auth writes (see session_check.test.sql). Seeded people used (supabase/seed.sql):
 -- 01 Asha (founder), 08 Harish (account manager, owns brands), 10 Jai (employee).
 begin;
-select plan(29);
+select plan(30);
 
 -- ---- helpers (as in session_check.test.sql) ---------------------------------------------------------
 create function pg_temp.new_user() returns uuid language plpgsql as $$
@@ -95,20 +95,26 @@ create function pg_temp.ban(p_user uuid, p_until timestamptz) returns void langu
 $$;
 
 -- Scans made by one current_person_id() call, from this transaction's statistics:
--- {auth.sessions sequential, auth.sessions primary key, auth.users sequential, auth.users primary key}.
+-- {auth.sessions sequential, auth.sessions any index, auth.users sequential, auth.users primary key}.
+-- P1-T07 (P1-T06s QA N-4): the sessions lookup counts a scan of any index of auth.sessions. With
+-- statistics (ANALYZE, as in production) the planner may take sessions_user_id_idx instead of
+-- sessions_pkey; both are one indexed probe, and the pin must not depend on which.
+create function pg_temp.sessions_index_scans() returns bigint language sql as $$
+  select coalesce(sum(pg_stat_get_xact_numscans(i.indexrelid)), 0)::bigint
+  from pg_index i where i.indrelid = 'auth.sessions'::regclass;
+$$;
 create function pg_temp.scans(p_claims jsonb) returns int[] language plpgsql as $$
 declare
-  v_sk oid := (select i.indexrelid from pg_index i where i.indrelid = 'auth.sessions'::regclass and i.indisprimary);
   v_uk oid := (select i.indexrelid from pg_index i where i.indrelid = 'auth.users'::regclass and i.indisprimary);
   s0 bigint := pg_stat_get_xact_numscans('auth.sessions'::regclass);
-  s1 bigint := pg_stat_get_xact_numscans(v_sk);
+  s1 bigint := pg_temp.sessions_index_scans();
   u0 bigint := pg_stat_get_xact_numscans('auth.users'::regclass);
   u1 bigint := pg_stat_get_xact_numscans(v_uk);
 begin
   perform set_config('request.jwt.claims', p_claims::text, true);
   perform public.current_person_id();
   perform set_config('request.jwt.claims', '', true);
-  return array[(pg_stat_get_xact_numscans('auth.sessions'::regclass) - s0)::int, (pg_stat_get_xact_numscans(v_sk) - s1)::int,
+  return array[(pg_stat_get_xact_numscans('auth.sessions'::regclass) - s0)::int, (pg_temp.sessions_index_scans() - s1)::int,
                (pg_stat_get_xact_numscans('auth.users'::regclass) - u0)::int, (pg_stat_get_xact_numscans(v_uk) - u1)::int];
 end $$;
 
@@ -153,7 +159,7 @@ insert into ids values ('s1', pg_temp.new_session(pg_temp.id('am_user'))),
 select is(pg_temp.scans(pg_temp.token(pg_temp.id('am_user'))), array[0, 0, 0, 1],
   'a token without session_id: one auth.users primary-key scan, no sequential scan, auth.sessions not read');
 select is(pg_temp.scans(pg_temp.token(pg_temp.id('am_user'), pg_temp.id('s1'))), array[0, 1, 0, 1],
-  'a token with a session_id: one primary-key scan each of auth.sessions and auth.users, no sequential scan');
+  'a token with a session_id: one index scan of auth.sessions (any index, QA N-4) and one primary-key scan of auth.users, no sequential scan');
 
 -- =====================================================================================================
 -- 2. No ban: as before
@@ -212,6 +218,15 @@ select is(pg_temp.view(pg_temp.token(pg_temp.id('am_user'), pg_temp.id('s1'))), 
 select pg_temp.ban(pg_temp.id('am_user'), null);  -- ban_duration "none"
 select is(pg_temp.view(pg_temp.token(pg_temp.id('am_user'), pg_temp.id('s1'))), (select v from seen where k = 'am'),
   'ban lifted (ban_duration none): as before');
+-- P1-T07 (P1-T06s QA N-1): an account made 30 days ago whose ban ran out an hour ago. The bans above are
+-- all relative to now(), equal to the account's created_at and updated_at in this transaction, so they
+-- cannot tell "banned_until > now()" from "> created_at" or "> updated_at" (QA mutants M03c, M03f).
+update auth.users set created_at = now() - interval '30 days', updated_at = now() - interval '30 days'
+where id = pg_temp.id('am_user');
+select pg_temp.ban(pg_temp.id('am_user'), now() - interval '1 hour');
+select is(pg_temp.view(pg_temp.token(pg_temp.id('am_user'), pg_temp.id('s1'))), (select v from seen where k = 'am'),
+  'account created 30 days ago, banned until an hour ago: as before (the ban is read against now, not the account''s times)');
+select pg_temp.ban(pg_temp.id('am_user'), null);
 
 -- =====================================================================================================
 -- 5. Another user's ban; a sub without an auth.users row

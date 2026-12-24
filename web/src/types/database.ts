@@ -457,14 +457,14 @@ isOneToOne: false
                   ]
                 },"attachments": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"id": string,"mime": string | null,"name": string,"record_id": string,"record_type": string,"size_bytes": number | null,"storage_path": string,"updated_at": string,"updated_by": string | null
+                    "checked_mime": string | null,"created_at": string,"created_by": string | null,"id": string,"mime": string | null,"name": string,"record_id": string,"record_type": string,"size_bytes": number | null,"storage_path": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name": string,"record_id": string,"record_type": string,"size_bytes"?: number | null,"storage_path": string,"updated_at"?: string,"updated_by"?: string | null
+                    "checked_mime"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name": string,"record_id": string,"record_type": string,"size_bytes"?: number | null,"storage_path": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name"?: string,"record_id"?: string,"record_type"?: string,"size_bytes"?: number | null,"storage_path"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "checked_mime"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"mime"?: string | null,"name"?: string,"record_id"?: string,"record_type"?: string,"size_bytes"?: number | null,"storage_path"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {

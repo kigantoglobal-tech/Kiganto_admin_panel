@@ -16,7 +16,7 @@ The access rules are enforced in Postgres with row level security (RLS) on every
 | `account_manager` | Account Manager | Own brands (`brands.account_manager_id`) and assigned opportunities |
 | `team_lead` | Head of a department | Own department's people, tasks, projects; brands with a service of their department |
 | `employee` | Everyone else | Own work; brands, projects and tasks they are a member of |
-| `hr` | HR | All people records incl. `people_private`; leave, HR requests, joiner checklists; submitted-or-missing status of updates; performance reviews |
+| `hr` | HR | All people records incl. `people_private`; `people_costs` (read and write, user decision 2026-12-23); leave, HR requests, joiner checklists; submitted-or-missing status of updates; performance reviews |
 | `talent` | Talent Management | Requisitions, candidates, interviews |
 | `finance` | Finance / accounts | Contracts, invoices, payments, `people_costs` |
 | `portal_admin` | IT | Settings, integrations, imports, sync runs, audit log; **no** business records beyond names |
@@ -67,10 +67,12 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Remarks | on what they can see, plus threads they are in | | | | | | | | | | | | | |
 | Alerts | R all | R all | S | S | S | O | O | O | S | O | S | S | S | integration only |
 | Settings, alert thresholds | RW | RW | — | — | — | — | — | — | — | — | — | — | — | RW (no business thresholds) |
-| Integrations, imports, sync runs | R | R | — | — | — | — | — | — | — | — | import people, people costs¹ | — | import billing, people costs | RW |
+| Integrations, imports, sync runs | R | R | — | — | — | — | — | — | — | — | import people, people costs¹ | — | import billing, people costs | RW² |
 | Audit log | R | — | — | — | — | — | — | — | — | — | — | — | — | R |
 
 ¹ User decision, 2026-12-23: "HR may upload `people_costs.csv` and may read `people_costs`, for now. Finance keeps both rights." HR writes people costs as Finance does (insert, update; P1-T18 round 2).
+
+² The Portal Admin may upload any import sheet, but every row is written as the uploader, through these same rules, so it loads only the reference sheets it may write (allowed email domains, business units, departments, sectors, services); business sheets are refused row by row (§1: no business records). `templates/import/README.md` lists who can load each sheet (P1-T07, P1-T18 QA O-1).
 
 ## 4. How RLS is written
 

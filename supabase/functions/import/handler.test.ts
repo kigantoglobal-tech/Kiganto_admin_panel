@@ -37,7 +37,7 @@ const ID = "b0000000-0000-4000-8000-000000000001";
 const HEADER = "work_email,full_name,role,unit_code";
 const GOOD = `${HEADER}\nnew.one@kigantoglobal.test,New One,employee,agency\n`;
 
-type Call = { fn: string; authorization?: string; apply?: boolean; rows?: CsvRow[]; headers?: string[] };
+type Call = { fn: string; authorization?: string; apply?: boolean; rows?: CsvRow[]; headers?: string[]; createdBy?: string };
 
 function fakes(opts: {
   rows?: (apply: boolean, rows: CsvRow[]) => RowsCall | Promise<RowsCall>;
@@ -104,10 +104,11 @@ function fakes(opts: {
       if (from.includes(r.status) && !(r.status === "validating" && r.rows_total !== null)) Object.assign(r, fields);
       return Promise.resolve({ ...r });
     },
-    settle: (id: string) => {
-      calls.push({ fn: "service.settle" });
+    settle: (id: string, createdBy: string) => {
+      calls.push({ fn: "service.settle", createdBy });
       const r = imports.get(id);
-      return Promise.resolve(r ? { ...r } : null);
+      // as index.ts: filtered by id and created_by (security I-7)
+      return Promise.resolve(r && r.created_by === createdBy ? { ...r } : null);
     },
     log: (line) => logs.push(line),
   };
@@ -296,6 +297,17 @@ Deno.test("validate: a database error or a refused run records failed through th
   assertEquals([busy.status, busy.errors[0].message], ["failed", "Another import of yours was running. Upload the file again when it has finished."]);
 });
 
+Deno.test("file_too_large from import_rows (over 4 MiB as sent, P1-T07): a check records failed, an apply answers 413", async () => {
+  const f = fakes({ rows: () => ({ kind: "result", result: { ok: false, reason: "file_too_large" } }) });
+  const imp = (await body(await handle(validateReq(GOOD), f.deps))).import;
+  assertEquals([imp.status, imp.errors[0].message], ["failed", "The file is too large for one import. Split it into smaller files."]);
+  const g = fakes();
+  const id = await readyImport(g);
+  g.deps.runRows = () => Promise.resolve({ kind: "result", result: { ok: false, reason: "file_too_large" } });
+  const res = await handle(post("apply", { import_id: id, csv: GOOD }), g.deps);
+  assertEquals([res.status, (await body(res)).error], [413, "file_too_large"]);
+});
+
 // ---- apply -------------------------------------------------------------------------------------------------
 
 async function readyImport(f: ReturnType<typeof fakes>) {
@@ -410,6 +422,8 @@ Deno.test("apply: a lost answer is settled from the database: applied 200, rolle
   const done = await handle(post("apply", { import_id: id, csv: GOOD }), f.deps);
   assertEquals([done.status, (await body(done)).import.status], [200, "applied"]);
   assertEquals(f.calls.at(-1)!.fn, "service.settle");
+  // the service-role read-back names the uploader too (P1-T18 security I-7)
+  assertEquals(f.calls.at(-1)!.createdBy, f.imports.get(id)!.created_by);
   // rolled back (nothing recorded), then the answer was lost
   const g = fakes();
   const gid = await readyImport(g);

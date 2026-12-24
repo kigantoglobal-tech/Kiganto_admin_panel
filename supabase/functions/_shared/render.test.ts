@@ -1,6 +1,14 @@
 // deno test (from supabase/functions/_shared): email content and the shared caller check.
 import { assert, assertEquals } from "@std/assert";
-import { CRON_SECRET_HEADER, isCronCaller, MIN_SECRET_LENGTH, refuseUnlessCron, sameSecret } from "./auth.ts";
+import {
+  CRON_SECRET_HEADER,
+  CRON_SIGNATURE_HEADER,
+  cronSignature,
+  isSignedCronCall,
+  MIN_SECRET_LENGTH,
+  refuseUnlessCron,
+  sameSecret,
+} from "./auth.ts";
 import { deepLink, digestEmail, isPlainPath, notificationEmail, oneLine } from "./render.ts";
 
 const APP = "https://os.kigantoglobal.test";
@@ -76,15 +84,45 @@ function post(headers: Record<string, string> = {}, method = "POST"): Request {
   return new Request("http://localhost/functions/v1/dispatch", { method, headers, body: method === "POST" ? "{}" : undefined });
 }
 
-Deno.test("cron check: only POST with the configured secret; short or unset secrets refuse everyone", async () => {
-  assertEquals(await isCronCaller(post({ [CRON_SECRET_HEADER]: SECRET }), SECRET), true);
-  assertEquals(await isCronCaller(post({ [CRON_SECRET_HEADER]: `${SECRET}y` }), SECRET), false);
-  assertEquals(await isCronCaller(post({ Authorization: "Bearer fixture.jwt" }), SECRET), false);
-  assertEquals(await isCronCaller(post({ [CRON_SECRET_HEADER]: "short" }), "short"), false);
-  assertEquals(await isCronCaller(post({ [CRON_SECRET_HEADER]: "" }), undefined), false);
-  assertEquals((await refuseUnlessCron(post({}, "GET"), SECRET))?.status, 405);
-  assertEquals((await refuseUnlessCron(post(), SECRET))?.status, 401);
-  assertEquals(await refuseUnlessCron(post({ [CRON_SECRET_HEADER]: SECRET }), SECRET), null);
+const NOW = 1_767_225_600; // 2026-01-01T00:00:00Z, a fixed clock for the signature checks
+
+Deno.test("cron signature: the same value as SQL private.cron_signature (shared test vector)", async () => {
+  // supabase/tests/delivery/01_cron.test.sql checks this exact value from SQL.
+  assertEquals(
+    await cronSignature("fixture-cron-secret-xxxxxxxxxxxxxxxxxxxx", NOW, "dispatch"),
+    "t=1767225600,v1=c766c591cabc61cff44c85771185544378f4c6ee98dc337556a7be90fe41180a",
+  );
+});
+
+Deno.test("cron check: a fresh signature for this function and this secret; nothing else", async () => {
+  const signed = async (t: number, name = "dispatch", secret = SECRET) =>
+    post({ [CRON_SIGNATURE_HEADER]: await cronSignature(secret, t, name) });
+  assertEquals(await isSignedCronCall(await signed(NOW), SECRET, "dispatch", NOW), true);
+  assertEquals(await isSignedCronCall(await signed(NOW - 60), SECRET, "dispatch", NOW), true, "60 s old");
+  assertEquals(await isSignedCronCall(await signed(NOW - 61), SECRET, "dispatch", NOW), false, "61 s old");
+  assertEquals(await isSignedCronCall(await signed(NOW + 30), SECRET, "dispatch", NOW), true, "30 s skew");
+  assertEquals(await isSignedCronCall(await signed(NOW + 31), SECRET, "dispatch", NOW), false, "31 s ahead");
+  assertEquals(await isSignedCronCall(await signed(NOW, "digest"), SECRET, "dispatch", NOW), false, "another function's");
+  assertEquals(await isSignedCronCall(await signed(NOW, "dispatch", `${SECRET}y`), SECRET, "dispatch", NOW), false);
+  // the time is part of what is signed: a moved t with the old MAC is refused
+  const mac = (await cronSignature(SECRET, NOW - 50, "dispatch")).split(",")[1];
+  assertEquals(await isSignedCronCall(post({ [CRON_SIGNATURE_HEADER]: `t=${NOW},${mac}` }), SECRET, "dispatch", NOW), false);
+  // the secret itself (P1-T12's header) or in the signature header, a bearer token, junk: refused
+  assertEquals(await isSignedCronCall(post({ [CRON_SECRET_HEADER]: SECRET }), SECRET, "dispatch", NOW), false);
+  assertEquals(await isSignedCronCall(post({ [CRON_SIGNATURE_HEADER]: SECRET }), SECRET, "dispatch", NOW), false);
+  assertEquals(await isSignedCronCall(post({ Authorization: "Bearer fixture.jwt" }), SECRET, "dispatch", NOW), false);
+  assertEquals(await isSignedCronCall(post({ [CRON_SIGNATURE_HEADER]: "t=1,v1=00" }), SECRET, "dispatch", NOW), false);
+  // a short or unset secret refuses everyone, even a signature made with it
+  const short = post({ [CRON_SIGNATURE_HEADER]: await cronSignature("short", NOW, "dispatch") });
+  assertEquals(await isSignedCronCall(short, "short", "dispatch", NOW), false);
+  assertEquals(await isSignedCronCall(await signed(NOW), undefined, "dispatch", NOW), false);
+  assertEquals((await refuseUnlessCron(post({}, "GET"), SECRET, "dispatch", NOW))?.status, 405);
+  assertEquals((await refuseUnlessCron(post(), SECRET, "dispatch", NOW))?.status, 401);
+  assertEquals((await refuseUnlessCron(post({ [CRON_SECRET_HEADER]: SECRET }), SECRET, "dispatch", NOW))?.status, 401);
+  assertEquals(await refuseUnlessCron(await signed(NOW), SECRET, "dispatch", NOW), null);
+  // without a clock argument the wall clock is used
+  const live = Math.floor(Date.now() / 1000);
+  assertEquals(await refuseUnlessCron(await signed(live), SECRET, "dispatch"), null);
 });
 
 async function sha256(text: string): Promise<Uint8Array> {
@@ -104,7 +142,6 @@ Deno.test("sameSecret compares every byte: a wrong secret whose hash shares the 
   assert(found[1] && found[2], "test setup: candidates found");
   assertEquals(await sameSecret(found[1], SECRET), false, "same first hash byte");
   assertEquals(await sameSecret(found[2], SECRET), false, "same first two hash bytes");
-  assertEquals(await isCronCaller(post({ [CRON_SECRET_HEADER]: found[1] }), SECRET), false);
   assertEquals(await sameSecret(`${SECRET.slice(0, -1)}y`, SECRET), false, "last character differs");
   assertEquals(await sameSecret(SECRET, SECRET), true);
 });

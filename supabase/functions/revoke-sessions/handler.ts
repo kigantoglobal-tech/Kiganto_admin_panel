@@ -6,8 +6,11 @@
 // on demand, for:
 //   * a signed-in person whose people.role may end sessions (HR, Founder, Business Head), with their
 //     own JWT. The role is read from the database (public.my_role(), G-04), never from the token;
-//   * a server caller with the shared secret header x-cron-secret. Off unless the function secret
-//     CRON_SECRET is set (32 characters or more); nothing sets it today.
+//   * a server caller with a signed timestamp in x-cron-signature for "revoke-sessions" (the scheme of
+//     _shared/auth.ts: HMAC-SHA256 of "<t>.revoke-sessions" with the function secret CRON_SECRET, good
+//     for about a minute). Off unless CRON_SECRET is set (32 characters or more). pg_cron does not call
+//     this function. The secret itself, in the old x-cron-secret header, is refused (P1-T07 round 2,
+//     security L-3): CRON_SECRET is a live project secret since P1-T12, shared with dispatch and digest.
 // Everything else gets 401 (no or bad credentials) or 403 (signed in, wrong role).
 //
 // It never takes a person or user id from the caller: it only ever ends the sessions of people whose
@@ -17,7 +20,12 @@
 // Pure module: no Deno globals and no network, so handler.test.ts drives it with fakes (mock mode).
 // index.ts wires the real Supabase clients.
 
-export const CRON_SECRET_HEADER = "x-cron-secret";
+import { CRON_SECRET_HEADER, CRON_SIGNATURE_HEADER, isSignedCronCall, MIN_SECRET_LENGTH } from "../_shared/auth.ts";
+
+export { CRON_SECRET_HEADER, CRON_SIGNATURE_HEADER, MIN_SECRET_LENGTH };
+
+/** The function name signed in x-cron-signature. */
+export const FUNCTION_NAME = "revoke-sessions";
 
 /** people.role values that may end sessions on demand (docs/04: exits are HR's, with top cover). */
 export const ROLES_THAT_MAY_REVOKE: readonly string[] = [
@@ -25,9 +33,6 @@ export const ROLES_THAT_MAY_REVOKE: readonly string[] = [
   "founder",
   "business_head",
 ];
-
-/** Shortest shared secret accepted. A shorter or unset secret disables the cron route (fail closed). */
-export const MIN_SECRET_LENGTH = 32;
 
 export type RevokedRow = { person_id: string; sessions_ended: number };
 
@@ -44,6 +49,8 @@ export interface Deps {
   revokeExited(): Promise<RevokedRow[]>;
   /** One line, no tokens, no emails, no request bodies. */
   log(line: string): void;
+  /** The current unix time in seconds (tests pass a fixed one). */
+  nowS?: () => number;
 }
 
 type Caller =
@@ -88,12 +95,11 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
 }
 
 async function identify(req: Request, deps: Deps): Promise<Caller> {
-  const secret = req.headers.get(CRON_SECRET_HEADER);
-  if (secret !== null) {
-    // A request that offers the cron secret is judged on it alone.
-    const expected = deps.cronSecret ?? "";
-    if (expected.length < MIN_SECRET_LENGTH) return { kind: "unauthenticated" };
-    return (await sameSecret(secret, expected))
+  // The raw secret is never accepted any more, and a request offering it is refused outright.
+  if (req.headers.get(CRON_SECRET_HEADER) !== null) return { kind: "unauthenticated" };
+  if (req.headers.get(CRON_SIGNATURE_HEADER) !== null) {
+    // A request that offers a cron signature is judged on it alone.
+    return (await isSignedCronCall(req, deps.cronSecret, FUNCTION_NAME, deps.nowS?.()))
       ? { kind: "cron" }
       : { kind: "unauthenticated" };
   }

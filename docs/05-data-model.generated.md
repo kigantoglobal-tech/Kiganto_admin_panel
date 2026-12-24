@@ -2336,6 +2336,7 @@ Files uploaded to Supabase Storage (growth plans, SOWs, proposals). Drive links 
 | `name` | text | required | Employee | File name |
 | `mime` | text |  | System (computed or set automatically) | Type |
 | `size_bytes` | bigint |  | System (computed or set automatically) | Size (max 25 MB) |
+| `checked_mime` | text |  | System (computed or set automatically) | Type read from the file's first bytes by the attachment-check function (P1-T07); null until checked |
 
 ### integration_connections
 

@@ -385,7 +385,49 @@ export async function uploadAttachment(
     size_bytes: file.size,
   });
   if (error) throw new ThreadsError(`${file.name} could not be attached.`);
+  await confirmAttachment(file.name, path);
   return { name: file.name.slice(0, 200), path };
+}
+
+/**
+ * The server reads the file's first bytes and confirms its type (P1-T07,
+ * P1-T10 review L-2: the attachment-check edge function). Until it has, only
+ * the uploader can read the file and no message can attach it. A file whose
+ * bytes do not match its type is removed and the person is told why.
+ */
+async function confirmAttachment(fileName: string, path: string) {
+  const { error } = await db().functions.invoke("attachment-check", {
+    body: { path },
+  });
+  if (!error) return;
+  const answer = await answerOf(error);
+  if (answer.status === 422) {
+    throw new ThreadsError(
+      `${fileName}: ${answer.message ?? "its contents don't match its type, so it was not attached."}`,
+      "type_mismatch",
+    );
+  }
+  throw new ThreadsError(
+    `${fileName} could not be checked, so it was not attached. Try again.`,
+  );
+}
+
+/** The function's status and its own plain message (never other text). */
+async function answerOf(
+  error: unknown,
+): Promise<{ status: number | null; message: string | null }> {
+  const context = (error as { context?: unknown } | null)?.context;
+  if (!(context instanceof Response)) return { status: null, message: null };
+  try {
+    const body = (await context.clone().json()) as { message?: unknown };
+    const message =
+      typeof body.message === "string" && body.message.length <= 200
+        ? body.message
+        : null;
+    return { status: context.status, message };
+  } catch {
+    return { status: context.status, message: null };
+  }
 }
 
 export interface ListData {

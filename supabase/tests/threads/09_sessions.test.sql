@@ -92,6 +92,9 @@ select is(pg_temp.act_t('tl', $q$ insert into public.attachments (record_type, r
     values ('thread', '09000000-0000-4000-8000-000000000001',
             'thread/09000000-0000-4000-8000-000000000001/0a000000-0000-4000-8000-000000000002/notes.pdf', 'notes.pdf') $q$),
   'ok', 'the TL attaches notes.pdf; the Employee''s brief.pdf is uploaded, not attached');
+-- The attachment-check function confirms notes.pdf's type (it writes checked_mime with the service role;
+-- P1-T07, P1-T10 L-2): only then do the remark's readers read it.
+update public.attachments set checked_mime = mime where name = 'notes.pdf';
 
 select is(array[pg_temp.reach('emp'), pg_temp.reach('tl')],
   array['files 2 | topic 1 | messages 1 | notifications 1 | remarks 1',

@@ -303,3 +303,162 @@ Steps, expected and actual are in §3.
 - `git status --short` before this report: empty.
 
 FAIL
+
+## Round 2 re-check (combined QA and security)
+
+Reviewer: qa-tester, doing the QA and security re-check in one report as the coordinator asked. Head `da7cfdf`: the builder's round 2 plus a merge of p1-foundation `5397fe0` (P1-T14, T15, T16 and T19).
+
+Where each result came from:
+- My own database, `kdb-t4qq`, on a fresh `up` of the head (51 migrations). It has since been removed.
+- CI run 51465784165.
+- No shared stack, no local e2e, nothing remote.
+
+The round-1 verdict above stays as it was. This section supersedes it.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| CI on `da7cfdf` (run 51465784165) | all 4 jobs success. `Files=84, Tests=6559 ... Result: PASS`; e2e `107 passed`; web `1059 passed`; spec check and key guard pass; edge functions pass |
+| `kdb.sh all t4qq` on a fresh up | `kdb summary: files=84 tests=6559 failed_files=1`. The only failure is the known stand-in gap `auth/session_check #10`. `rls/90_perf` 52/52, `threads/10_security_r2` 31/31, `triggers/qa_p1t16_r2_probes` 10/10 |
+| Files changed against p1-foundation `5397fe0` | The P1-T04q files (02d, `90_perf`, `supabase/perf/*`, `scripts/perf.sh`, the reports, `alerts/03_audit_ignore`) plus two test edits outside the write list: `threads/10_security_r2` and `triggers/qa_p1t16_r2_probes`. No merged migration was edited; 02d is not on p1-foundation. `git status --short` is empty |
+
+### QA
+
+**1. The restated `audit_log_select`.**
+
+The new text is `(my_role() = 'founder' or table_name in (select private.reach_audit_tables())) and (<not a remark table> or (select can_read_audit_content(id)))`. It is the same rule as 05d:
+- `reach_audit_tables()` returns the Portal Admin's tables only when `my_role() = 'portal_admin'`;
+- otherwise it returns an empty set.
+
+So the dropped `my_role() = 'portal_admin' and` adds nothing. A NULL `table_name` is in no set, so that row stays hidden from the Portal Admin, as before.
+
+*My own probe*, `scratchpad/t4qq/audit_r2.sql`. Setup:
+- the seed, plus 28 remarks raised through `start_thread` (tasks, brands, an HR person remark and a page);
+- changes to settings and services;
+- one direct `export` row with a NULL table_name;
+- in one rolled-back transaction: the hash of every visible id for 15 users (the 14 seeded users and an unlinked login), then 05d's text put back, then the same hash again.
+
+```
+ founder        | same t | 667:f56382eb35942ffd1ce138179071ff09 calls=445  | 667:f56382eb35942ffd1ce138179071ff09 calls=445
+ portal_admin   | same t | 133:cb0a74329ef8cfacb92188aa26ee30e1 calls=2    | 133:cb0a74329ef8cfacb92188aa26ee30e1 calls=1344
+ unlinked login | same t | 0:- calls=2                                     | 0:- calls=1344
+ (the other 12 roles: 0 rows in both forms)
+ users 15 | differ 0
+```
+
+*The pins.*
+- #47 compares every user's rows over every audit row against 05d's expression, run as postgres with the user's claims. That is a sound oracle: it is the old text itself, not a copy of the new one.
+- #48 makes #47 non-vacuous: the Founder reads remark-table rows and the Portal Admin reads rows of its tables.
+- Mutant R1 (below) is caught by #47.
+
+*EXPLAIN*, on the 92 fixture: 10,266 audit rows, 1,500 of them remark rows. I took the plans twice, first with the stale statistics a test run leaves behind (reltuples 82, relpages 38), then after an ANALYZE.
+
+```
+founder latest 50:   Index Scan using audit_log_at_id_idx (est rows=1028) actual 50; SubPlan 3 (can_read_audit_content) never executed; 2.308 ms
+founder next 50:     Index Scan using audit_log_at_id_idx (est 343), inner Index Scan for the keyset row; 1.114 ms
+admin own tables 50: Index Scan using audit_log_at_id_idx (est 251) actual 50; 14.555 ms
+admin latest 50:     Index Scan using audit_log_at_id_idx (est 1028) actual 50; 15.588 ms
+after ANALYZE, founder latest 50: Index Scan using audit_log_at_id_idx (est 5081); 0.472 ms
+```
+
+Round 1 got a sequential scan with 1,500 content checks (4,102 ms); that is gone.
+
+*Pins #49 and #50 are sound:*
+- **The 120 calls rows.** They are inserted last in one transaction, so they hold the highest ids. Ordering by `at desc, id desc` then makes them the 50 newest rows, whatever `at` is.
+- **Zero content checks.** On those pages, 0 calls of `can_read_audit_content` can only happen with an index walk. A sequential scan checks all the remark rows.
+- **The estimate check.** "The estimate is at least 25% of the unfiltered estimate" does not depend on the statistics. Under 05d's text it is under 1%.
+- **The ANALYZE.** The in-test `analyze public.audit_log` changes only planner statistics, which survive the rollback (reltuples and relpages). That can only push later plans towards index walks. No pgTAP file asserts a time, so it cannot change another file's result.
+- **The red check.** Mutant R4, which puts 05d's text back, fails #2, #49 and #50.
+
+**2. D-1: the Portal Admin's branch as a set, with the same rows.**
+- 133 rows with the same hash (`cb0a7432…`) in both forms, as in round 1's seed probe.
+- current_person_id plus can_see_audit_row calls: 2 now, against 1,344 under 05d's text.
+- #50 pins it: no `can_see_audit_row` and no `can_read_audit_content` call, and at most 4 `current_person_id` calls.
+
+**3. My L-1 rows: applied, and the mutants die.**
+- The rows and the spot test are in `90_perf` verbatim (checked by string match against my files).
+- I reran my round-1 mutants on the head:
+
+```
+M1_dept_grant_never_expires            plan=1..52 ok=48 not_ok=[ 28 30 34 51 ]
+M2_unit_grant_never_expires            plan=1..52 ok=49 not_ok=[ 28 34 51 ]
+M3_brand_grant_never_expires           plan=1..52 ok=49 not_ok=[ 28 34 51 ]
+M4_dept_delegation_lead_access_ignored plan=1..52 ok=49 not_ok=[ 28 34 51 ]
+```
+
+**4. The A-B-A-B rewrite of #17 is not vacuous.**
+- **A real difference.** In a copy of `90_perf` I replaced the no-match search in `oracle_pairs()` with `select count(*) from public.brands`, so both pairs differ for real. #17 then fails (`plan=1..52 ok=51 not_ok=[ 17 ]`). The harness does compare non-empty call maps.
+- **A deterministic oracle** (calls that depend on the needle) differs in both pairs, so it is still caught.
+- **The cost of the change.** A difference that shows in only one of the two pairs now passes. That is the accepted price of removing the CI flake, and it only matters for an oracle that is itself not deterministic.
+
+**5. The drift pins.**
+- **#51, L-2.** It covers the 11 copies, the 25 rules they copy, and the three parent policies. Mutant R2 (a one-line edit to the rule `private.unit_ids`, so that unit grants never expire) is killed by #51 and #28. My M1 to M4, on the copies, are also killed by #51. The failure row names the function and both md5 values.
+- **#52, I-2.** Mutant R3 (a new definer function that calls `private.visible_brands()`) is killed by #52 only.
+- **Info:** #52 matches only definer bodies that name `visible_*` directly. An invoker helper that calls `visible_*` and is itself called from definer code would slip past it. No such helper exists today: grep finds `visible_` in no migration but 02d, and in 02d only in the 21 policies and the definitions. Worth one line in a later pin.
+
+**6. The two test edits outside the write list.**
+- **`threads/10_security_r2` (H-1 pin).** The expected policy text is the new text exactly: the same three parts, with `table_name IN (SELECT private.reach_audit_tables())` in place of the per-row call. The other 30 tests are unchanged. That is the right update; it pins the shape the 02d comment says later tasks must keep.
+- **`qa_p1t16_r2_probes` #8 and #9.** These are valid fixes and do not weaken P1-T16's leak check:
+  - #8 and #9 test that an error inside promote_close's reader block comes out, and that a swallowed sentinel stops the call. Since 02d, `record_readers('task', …)` never calls `person_sees`, so the injected failure has to go into `readers_of` too. The intent and the expected SQLSTATEs (22012, XX000) are unchanged, and #10 still checks that no stand-in login is left behind.
+  - The leak check itself is still tested by #7, unchanged: the Business Head cannot carry the remark to a sales executive who has never signed in (42501). #7 runs on the real `readers_of`.
+  - #7 passes only if `signed_in_people()` counts promote_close's stand-in logins (a random `auth_user_id`, no `auth.users` row, so not banned). If it left them out, both lists would lose the sales executive and the check would wrongly pass, so #7 would fail.
+
+**7. `perf.sh` once on my kdb.** The other kdb containers ran at 0 to 103% CPU; kdb-t4qq was idle.
+
+```
+90_perf_timing: PERF PASS: all 112 timings within their bounds (worst seed 65.9 ms talent / 100; large 67.3 ms tl / 1000, list 32.9 / 500)
+91_thread_badges: every timing under its bound
+   50 task keys, remarks on every key  max 18.81 / 50
+   seed                                max 45.91 / 50
+   worst case (86 remarks)             max 48.77 / 50
+92_readers_audit: PERF PASS: all 51 bounded timings within their bounds
+   record_readers: brand 5.4 | page people 3.8 | page tasks 3.1 | person 3.1 | project 9.8 | task 16.5 (bound 50); opportunity 381.8 (loop, no bound)
+   audit_log: founder latest 50 0.5 | founder next 50 0.9 | admin own tables 4.7 (bound 100); founder count 2618.4 | admin count 14.2 | admin latest 50 4.4 (no bound)
+   children worst: brand_members 16.3 | calls 15.7 | task_events 49.1 (bound 100)
+perf rc=0
+```
+
+Every bound is met. Round-1 defects 1 and 2 are closed.
+
+The badge bound is met in this run, but on a loaded machine the seed and 86-remark phases sit close to 50 ms (45.9 and 48.8 ms). One quiet run would settle it. Per the coordinator, that does not block.
+
+### Security
+
+**The new policy text leaks nothing.**
+- **Visibility.** Who sees what is unchanged: 0 differences for 15 users on my probe; #47 covers every user and row on the 90_perf fixture.
+- **Shape.** The policy is still one permissive SELECT policy, `to authenticated`, with no delete policy. `audit_log_update` is still `false`, and the insert policy is unchanged.
+- **Where the Portal Admin's access now lives.** It rests on the role filter inside `reach_audit_tables()`. Mutant R1 removes that filter, and #9, #42 and #47 kill it, so a regression there fails CI.
+- **Function calls.** The policy calls only:
+  - `my_role()` and `reach_audit_tables()`, both already granted to authenticated and pinned in round 1;
+  - `can_read_audit_content`, unchanged from 05d and with its cost kept (the cost pin in 90_perf §7).
+- **Order of checks.** Security quals still run before a caller's own quals, so the cost hint and the new plan change no row-level exposure (round-1 security §4).
+- **The oracle.** The I-1 note (audit volume can be estimated from timing) still applies. It now covers the Founder's index walk as well. It was accepted as Info in round 1 and needs no action.
+
+**No new definer paths.** Round 2 adds no function, grant or revoke to 02d. The diff `5aea3b3..da7cfdf` of 02d is one `alter policy` plus comments. #52 now pins that no definer function or view calls `private.visible_*`.
+
+**Mutants, this round (4, the cap).** Each was inserted at the top of `90_perf`'s transaction (`scratchpad/t4qq/R*.sql`):
+
+```
+R1_reach_audit_no_role_filter     plan=1..52 ok=49 not_ok=[ 9 42 47 ]
+R2_unit_ids_grant_never_expires   plan=1..52 ok=50 not_ok=[ 28 51 ]
+R3_definer_calls_visible          plan=1..52 ok=51 not_ok=[ 52 ]
+R4_policy_back_to_05d             plan=1..52 ok=49 not_ok=[ 2 49 50 ]
+```
+
+The #17 harness check and the reruns of my round-1 M1 to M4 are not new mutants.
+
+**Deferred by the coordinator, not blocking:** D-3, D-4, D-6 and D-7.
+
+### Open (Info only)
+
+- #52 does not catch a call to `visible_*` made through an invoker helper (item 5).
+- The badge bound is close to 50 ms on a loaded machine (item 7).
+
+### Housekeeping
+
+- `kdb-t4qq` was removed (`removed kdb-t4qq`).
+- Scratch files are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t4qq\`: `audit_r2.sql`, `explain_r2.sql`/`.out`, `R1..R4*.sql`, `H17_harness.test.sql`, `mut_r2.out`, `mut_l1_r2.out`, `perf_r2.out` and `all_r2.log`.
+- Only this section of this report was written. Nothing was committed.
+
+PASS

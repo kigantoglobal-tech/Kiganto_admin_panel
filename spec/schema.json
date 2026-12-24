@@ -3595,7 +3595,7 @@
    "purpose": "Who works on which brand, with history kept (to_date set, never deleted).",
    "nk": null,
    "when": "When staffing changes",
-   "rls": "Same as the brand.",
+   "rls": "Same as the brand. Written by the brand's writers; the Operations Head and the Digital Marketing Head also assign people to brands in the units they head or oversee, the Team Lead its department's people to brands with a service of its department (user decision 2026-12-24, P1-T24).",
    "bare": false,
    "columns": [
     {

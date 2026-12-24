@@ -5141,6 +5141,9 @@ isOneToOne: false
 "can_edit_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
+"can_edit_brand_members":
+{ Args: { "p_brand_id": string,"p_department_id": string,"p_person_id": string,"p_role_on_brand": Database["public"]['Enums']["member_role"] }; Returns: boolean
+                           },
 "can_edit_brand_work":
 { Args: { "p_brand_id": string,"p_department_code": string }; Returns: boolean
                            },

@@ -47,7 +47,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Module | Founder | BH | DMH | Ops | Sales head | Sales | Sales ops | AM | TL | Emp | HR | Talent | Finance | Admin |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
 | Home dashboards | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
-| Brands | RW | RW | S | S | RW | — | R | S W | S | S | — | — | R | — |
+| Brands | RW | RW | S, assign⁴ | S, assign⁴ | RW | — | R | S W | S, assign⁴ | S | — | — | R | — |
 | Sales pipeline | R | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
 | Contracts and fees | R | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
 | SOW | R | R | S | S | R | — | — | S W | S W | S | — | — | R | — |
@@ -67,12 +67,16 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Remarks | on what they can see, plus threads they are in | | | | | | | | | | | | | |
 | Alerts | R all | R all | S | S | S | O | O | O | S | O | S | S | S | integration only |
 | Settings, alert thresholds | RW | RW | — | — | — | — | — | — | — | — | — | — | — | RW (no business thresholds) |
-| Integrations, imports, sync runs | R | R | — | — | — | — | — | — | — | — | import people, people costs¹ | — | import billing, people costs | RW² |
+| Integrations, imports, sync runs | R, import brands, brand members³ | R, import brands, brand members³ | import brands, brand members³ | import brands, brand members³ | import brands, brand members³ | — | — | import brands, brand members³ | import brands, brand members³ | — | import people, people costs¹ | — | import billing, people costs | RW² |
 | Audit log | R | — | — | — | — | — | — | — | — | — | — | — | — | R |
 
 ¹ User decision, 2026-12-23: "HR may upload `people_costs.csv` and may read `people_costs`, for now. Finance keeps both rights." HR writes people costs as Finance does (insert, update; P1-T18 round 2).
 
 ² The Portal Admin may upload any import sheet, but every row is written as the uploader, through these same rules, so it loads only the reference sheets it may write (allowed email domains, business units, departments, sectors, services); business sheets are refused row by row (§1: no business records). `templates/import/README.md` lists who can load each sheet (P1-T07, P1-T18 QA O-1).
+
+³ User decision, 2026-12-24: the Business Head and the leads and heads (Digital Marketing Head, Operations Head, Head of Sales, Account Manager, Team Lead) may upload `brands.csv` and `brand_members.csv` at go-live, instead of typing the brands into the panel by hand; the Founder, who writes brands, is included. The Business Head fills the files privately, and in the panel each person still sees only the brands they are on. Upload only: no write right is widened. Every row is written as the uploader, through the same rules as the panel (note ²), so each role loads only the rows it may already write and every other row is refused with its row number and reason; one refused row writes nothing. The Founder, the Business Head and the Head of Sales load both files; the Account Manager loads the members of its own brands but no brands (only those three create a brand or set its Account Manager); the Digital Marketing Head, the Operations Head and the Team Lead load no brand, and load members in their own area (note ⁴).
+
+⁴ User decision, 2026-12-24 (second message): the Operations Head, the Digital Marketing Head and the Team Lead assign people to brands in their own area, in the panel and by uploading `brand_members.csv`; they never create or edit brands. The Operations Head and the Digital Marketing Head: a person of, and a brand with a live service of, a unit they head or oversee (home, headed, granted or delegated units, as brand reach). The Team Lead: a person of its department, on a brand with a service of its department, for that department. None of the three names a member as `account_manager` (the brand's AM is set on the brand by the Head of Sales or the Business Head). Anything outside the area is refused. An assignment is ended with `to_date`, never deleted. The Founder and the Business Head keep full rights on brands and members; the Head of Sales and the Account Manager are unchanged; no `brands` write is widened (helper `can_edit_brand_members`, P1-T24).
 
 ## 4. How RLS is written
 

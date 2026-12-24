@@ -222,9 +222,15 @@ describe("navForRole", () => {
       "account_manager",
       "team_lead",
     ]);
+    // P1-T24: the leads and heads load brands and brand members.
     expect(whoSees("/admin/imports")).toEqual([
       "founder",
       "business_head",
+      "digital_marketing_head",
+      "operations_head",
+      "sales_head",
+      "account_manager",
+      "team_lead",
       "hr",
       "finance",
       "portal_admin",

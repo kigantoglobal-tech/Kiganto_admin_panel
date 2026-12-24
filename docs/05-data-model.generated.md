@@ -359,7 +359,7 @@ People at the client.
 Who works on which brand, with history kept (to_date set, never deleted).
 
 - **Updated:** When staffing changes
-- **Who can see it (RLS):** Same as the brand.
+- **Who can see it (RLS):** Same as the brand. Written by the brand's writers; the Operations Head and the Digital Marketing Head also assign people to brands in the units they head or oversee, the Team Lead its department's people to brands with a service of its department (user decision 2026-12-24, P1-T24).
 - **Unique where to_date is null:** (brand_id, person_id, department_id)
 - **Import template:** `templates/import/brand_members.csv`
 

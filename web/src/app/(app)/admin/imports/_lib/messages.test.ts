@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { APP_ROLES } from "@/lib/enums";
 import { flattenNav, navForRole } from "@/lib/nav";
-import { importsAccess } from "./access";
+import { importsAccess, readsEveryImport } from "./access";
 import { ERROR_CODES } from "./contract";
 import { errorText, waitText } from "./messages";
 
@@ -73,26 +73,34 @@ describe("waitText", () => {
 });
 
 describe("importsAccess (docs/04 §3)", () => {
-  it("lets HR, Finance and the Portal Admin load, the Founder and the Business Head read", () => {
+  it("lets HR, Finance, the Portal Admin and (P1-T24) the Founder, the Business Head and the leads and heads load", () => {
     const byRole = Object.fromEntries(
       APP_ROLES.map((role) => [role, importsAccess(role)]),
     );
     expect(byRole).toEqual({
-      founder: "read",
-      business_head: "read",
-      digital_marketing_head: "none",
-      operations_head: "none",
-      sales_head: "none",
+      founder: "upload",
+      business_head: "upload",
+      digital_marketing_head: "upload",
+      operations_head: "upload",
+      sales_head: "upload",
       sales_exec: "none",
       sales_ops: "none",
-      account_manager: "none",
-      team_lead: "none",
+      account_manager: "upload",
+      team_lead: "upload",
       employee: "none",
       hr: "upload",
       talent: "none",
       finance: "upload",
       portal_admin: "upload",
     });
+  });
+
+  it("shows every import to the Founder, the Business Head and the Portal Admin only (imports_select)", () => {
+    expect(APP_ROLES.filter((role) => readsEveryImport(role))).toEqual([
+      "founder",
+      "business_head",
+      "portal_admin",
+    ]);
   });
 
   it("matches the sidebar: the Imports link shows for exactly these roles", () => {

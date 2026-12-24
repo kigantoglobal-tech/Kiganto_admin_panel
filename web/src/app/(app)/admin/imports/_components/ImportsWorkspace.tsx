@@ -52,6 +52,8 @@ export interface ImportsWorkspaceProps {
   sheets: Template[] | null;
   history: HistoryRow[] | null;
   meId: string;
+  /** The history holds every import, not only the person's own (Founder, Business Head, Portal Admin). */
+  everyImport?: boolean;
   /** The server's time when the page was rendered (ISO), for "stalled" and the year in dates. */
   now: string;
 }
@@ -104,6 +106,7 @@ export function ImportsWorkspace({
   sheets,
   history,
   meId,
+  everyImport = false,
   now,
 }: ImportsWorkspaceProps) {
   const router = useRouter();
@@ -491,7 +494,9 @@ export function ImportsWorkspace({
           <p className="text-muted-foreground text-sm">
             {access === "read"
               ? "Every import, newest first."
-              : "Your imports, newest first. To apply a ready import after a reload, choose the same file again."}
+              : everyImport
+                ? "Every import, newest first. You can apply or cancel your own. To apply a ready import after a reload, choose the same file again."
+                : "Your imports, newest first. To apply a ready import after a reload, choose the same file again."}
           </p>
         </div>
         <div aria-live="polite">

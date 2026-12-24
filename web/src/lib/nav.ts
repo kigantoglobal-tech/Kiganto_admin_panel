@@ -405,12 +405,22 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         roles: ADMIN_PAGES,
       },
       {
-        // HR imports people, Finance imports billing (docs/04 §3).
+        // HR imports people, Finance imports billing (docs/04 §3); P1-T24 (user
+        // decision 2026-12-24): the leads and heads load brands and brand members.
         id: "imports",
         label: "Imports",
         href: "/admin/imports",
         icon: "Upload",
-        roles: [...ADMIN_PAGES, "hr", "finance"],
+        roles: [
+          ...ADMIN_PAGES,
+          "digital_marketing_head",
+          "operations_head",
+          "sales_head",
+          "account_manager",
+          "team_lead",
+          "hr",
+          "finance",
+        ],
       },
       {
         id: "audit",

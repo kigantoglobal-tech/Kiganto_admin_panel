@@ -347,9 +347,9 @@ test.describe("P1-T21 the New joiner panel", () => {
     await again.getByLabel(/^Manager/).selectOption(CHITRA);
     await step(page, /^8 Review/);
     await saved(page);
-    await expect(
-      again.getByText(/Create sends this sheet to Bharat T\. to approve/),
-    ).toBeVisible();
+    await expect(again.locator("#create-blocked")).toHaveText(
+      /Create sends this sheet to Bharat T\. to approve/,
+    );
     await expect(send).toBeEnabled();
     await send.click();
     await expect(page.locator("[data-submitted]")).toBeVisible({

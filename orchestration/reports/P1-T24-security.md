@@ -140,3 +140,121 @@ The only failure is the known stand-in gap `auth/session_check.test.sql` #10. Al
 I wrote only this report. `git status --short` before writing it was clean.
 
 FAIL
+
+## Round 2 re-check (combined)
+
+Reviewer: one combined QA and security re-check (speed rule 2). Worktree `admin_panel-p1-t24`, branch p1-t24, head 95742f4 (PR #26). That head adds migration `20261224622000_24_brand_member_scope_r2.sql` and merges p1-foundation (43e9a6f).
+- I committed nothing and ran nothing remote.
+- I read no `.env*` file, did not touch the shared stack, and ran no local e2e.
+- All database results come from my private kdb `kdb-t24r`, built fresh from this head and removed at the end (`kdb.sh down t24r`).
+- The probes ran as the seeded people (`set local role authenticated` plus JWT claims) in one rolled-back transaction, with fictional fixtures: an AM, a Studio person, an SEO person, an SEO Team Lead, and six brands `r-*` with draft, active, paused, ended and cancelled lines.
+- Probe script: `scratchpad/t24r/probe.sql`. Mutant runner: `scratchpad/t24r/mutants.py`.
+- CI on PR #26 is the merge gate. I did not read it.
+
+### Security
+
+**H-1 (self-assignment): closed.** Each self probe was set up so that only the "never themselves" clause could refuse it: the person's unit or department and a live line were otherwise in scope.
+
+| Probe (panel, by brand id) | Result |
+|---|---|
+| DMH onto itself, r-agency (live Agency social line), as observer, and as reviewer with social_media | 42501 RLS, 42501 RLS |
+| TL onto itself, r-agency, as team_lead or observer, with social_media | 42501, 42501 |
+| OH made head of Studio **and** given Studio as its home unit, onto itself on r-studio, as observer or executor with studio | 42501, 42501. The same OH assigning a Studio person there: rows=1, so only the self clause refuses |
+| DMH or TL moves an existing jai row onto itself (update) | 42501, 42501 |
+| DMH assigns the Founder or the BH; TL names jai as `account_manager` | 42501 each |
+
+- **Upload:** pinned in `brand_uploads` D2 (DMH), D6 (OH) and D8 (TL). The panel case is pinned in D13, and D14 covers a self row written by the Founder, which these roles cannot end.
+- **Reach after a line ends:** the DMH and TL saw r-agency (1) before the line ended and see nothing (0) after it. The DMH's update of the row it wrote then affects 0 rows, and a new insert gets the plain refusal.
+- None of the three roles holds any membership on the `r-*` brands, so no reach outlives the line. The row it wrote for jai stays open, which is the assignment itself and intended.
+
+**M-1 (grants and delegations give no scope): closed.**
+- TL with a read grant on `seo`: it sees r-seo, but assigning an SEO person, or itself, is refused.
+- TL as the stand-in of an SEO Team Lead (approvals delegation): it sees r-seo, but the same two writes are refused.
+- OH with the seed's Studio and Tech grants, heading no unit: it sees r-studio, but cannot assign a Studio person.
+- DMH with a Studio unit grant: it sees r-studio, and is refused the same way.
+- `private.brand_member_scope()` reads only `people`, `business_units.head_person_id` and `departments.lead_person_id`, never `access_grants` or `delegations`.
+- Can a role widen its own scope? No. `head_person_id` and `lead_person_id` are guarded to the Founder and BH (`guard_head_person_id`, `guard_lead_person_id`). A person's `unit_id` and `department_id` are written only by HR (`guard_people_self`; `33_role_operations_head` B18 pins the OH moving itself as G42501).
+
+**L-1 (management home unit): closed.** The scope drops a home unit whose code is `management`.
+
+**The `brand_members_scope_message` trigger**
+
+- **No oracle.** In the panel, the DMH, TL and OH each got exactly the same answer, `42501: No live contract line of your unit or department on this brand yet. Ask the Business Head ...`, for:
+  - a hidden brand with another unit's line;
+  - a hidden brand with no contract;
+  - a hidden brand with only an ended line;
+  - a hidden brand with only a cancelled contract;
+  - a brand id that does not exist;
+  - for the OH, a brand it sees by grant only.
+- The invariant behind this holds: for the DMH, OH (as Studio head), TL and SEO TL, the count of brands where `brand_member_line_in_scope` is true but the brand is not visible is **0** in every case. Scope ⊆ `unit_ids(true)` / `department_ids(true)`, and the definition of a live line is the same as in `reach_brands`.
+- A person who exists but is out of scope and a person id that does not exist get the same RLS message.
+- By upload, `import_ref` resolves only visible slugs, as in round 1.
+- **It fires only for statements RLS judges.**
+  - As `postgres` with the DMH's claims, an insert on a brand with no line succeeds, because the trigger skips. The AM (not a scoped role) gets the ordinary RLS message, and the Founder writes freely.
+  - The definer flow is intact: `triggers/joiner_setup` is 187/187. That includes the DMH, as the AM's approvals delegate, approving a brand request on a brand it "cannot open", which then writes the `brand_members` row through `setup.apply_request`. That is exactly the case the trigger would otherwise refuse.
+- **It refuses only what the policy refuses.** On a grid of 4200 rows (all brands × 11 people × 7 department values including null × 5 roles), for the DMH, the OH (as Studio head), the TL and the SEO TL:
+  - rows the trigger refuses but `can_edit_brand_members` allows: **0** for each;
+  - rows the policy allows beyond `can_edit_brand`: 128, 8, 4 and 4;
+  - of those, rows naming the caller itself, the Founder, the BH or the `account_manager` role: 0.
+  - The same follows from the logic. The trigger and `can_edit_brand_members` read the role from the same `people` row (`my_role()` and `private.me()`). For the DMH or OH the policy needs a live line whose service unit is in the scope, and for the TL one whose service department is in the scope, which is exactly `brand_member_line_in_scope`.
+  - On update, the trigger sees only rows that already passed `USING`.
+- Info (no change needed): an authenticated user with no `people` row gets the plain contracts-first text instead of the RLS text. The policy refuses that row too, so nothing is decided differently and nothing is revealed.
+
+**Pin change `rls/33_role_operations_head` (W11, A03 ×2: `42501` → `G42501`): justified, nothing weakened.**
+- The SQLSTATE is still 42501. The file's harness maps any 42501 whose text is not "new row violates / permission denied" to `G42501` (lines 49 and 99).
+- The three statements are still refused (OH, demo-foods, no line of its scope). Only the wording changed, and each label says why.
+- The file passes 319/319.
+- The P1-T07 generic pins are unchanged and pass: `01_grants` 35/35, `02_policy_shape` 16/16, `03_policy_shape_t04` 42/42, `27_column_guards` 103/103.
+
+**Shape:**
+- The helpers are `security definer` with `search_path = public, pg_temp`. `brand_member_scope` cannot be executed by authenticated users.
+- `brand_member_line_in_scope` sits in `private`, is executable by authenticated users and is not exposed through the API. It answers only for brands the caller can already see.
+- The trigger function is invoker. EXECUTE is revoked from all, which does not matter for firing a trigger.
+- The policies are unchanged in shape (D22). There is no delete policy and no delete grant.
+
+**Still open from round 1 (Low, unchanged):**
+- L-2: duplicate open rows with a null department. This predates T24.
+- L-3: `can_edit_brand_members` can be called by RPC. Its answers stay inside the caller's own reach.
+
+### QA
+
+**Mutants (4, mine, different from the builder's, run against `imports/brand_uploads` and `rls/33_role_operations_head`).** The original was restored after each, and `brand_uploads` passed 44/44 again.
+
+| # | Mutation | Result |
+|---|---|---|
+| m1 | DMH/OH brand-unit: the line's unit must equal the person's unit → may be any unit in scope (`s.unit_id = any (sc.units)`) | **killed**: D6, D11, D12 |
+| m2 | TL line-department: the line's department must equal the person's department → may be any department in scope | **killed**: D8, D11, D12 |
+| m3 | TL not-ended clause → `true` (the builder's m3 covered only the DMH/OH branch) | **killed**: D8, D11 |
+| m4 | scope reads grants and delegations again (TL departments = `department_ids(true)`) | **killed**: D9 |
+
+So M-2 and D1 are closed: the brand-unit, line-department and not-ended clauses are pinned, by upload and by direct SQL (D11, D12).
+
+**D2 ("is required"): closed.** `can_edit_brand` is now asked before the null-person check. D15 pins "is required" for the BH and the brand's AM.
+
+**D3 (contracts first): closed in text.**
+- The README order note names the exception: `brand_members.csv` (14) comes before contracts (16, 17), so the BH loads it at go-live.
+- The "Who loads" paragraph quotes the refusal text.
+- The loader column reads "units it heads, once contracts exist" and "own or led department, once contracts exist". The doubled brackets are fixed.
+- The page has a new "How to fill the file" bullet, pinned in `ImportsWorkspace.test.tsx`.
+- The refusal itself now says why (C7, C9, D2, D6, D8).
+- docs/04 note ⁴ matches the architect's rules word for word in substance.
+- The user decision on go-live is now in the BUILD_PLAN row.
+
+**D4: closed.** The `sheet_not_allowed` detail now says "the Founder, the Business Head and the leads and heads load brands and brand members". The 403 test checks it.
+
+**Note for the user (no defect):** in the seed, the Operations Head heads no unit, and its Studio and Tech reach comes only from grants, which no longer count. Until the Founder or BH sets it as `head_person_id` of Studio or Tech, it can assign nobody. That follows "home or led only", and the build report states it.
+
+**Gates (my runs on head 95742f4)**
+
+| Gate | Result |
+|---|---|
+| `kdb.sh all` on a fresh `up` (kdb-t24r) | `kdb kdb-t24r ready: 70 migrations`; **`kdb summary: files=105 tests=11505 failed_files=1`**. The only failure is `auth/session_check.test.sql` #10 ("sign-out: the session's refresh tokens went with it"), the known stand-in gap. Also passing: `imports/brand_uploads` 44/44, `rls/33_role_operations_head` 319/319, `triggers/joiner_setup` 187/187 |
+| Import function tests (Node shim, no Deno) | `40 passed, 0 failed (40 tests)` |
+| Web `typecheck` / `lint` / `format:check` | exit 0 / exit 0 / "All matched files use Prettier code style!" |
+| Web `test` | `Test Files 87 passed (87)`, `Tests 1217 passed (1217)` |
+| `python spec/spec.py` | `ok: 113 tables, 1587 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2507 schema tests`; no file changed |
+| `git status --short` before writing this section | clean |
+
+Not run locally: e2e (speed rule 1) and `pnpm build`. Round 2's web change is text only, plus a test. CI on PR #26 is the gate for both.
+
+PASS

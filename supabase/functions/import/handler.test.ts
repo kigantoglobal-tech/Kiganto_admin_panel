@@ -15,6 +15,9 @@ import {
   type ImportStatus,
   MAX_BODY_BYTES,
   MAX_ROWS,
+  maxRowsFor,
+  readFile,
+  SHEET_MAX_ROWS,
   refusal,
   type RowsCall,
   type RowsResult,
@@ -242,12 +245,24 @@ Deno.test("validate: damaged CSV, empty file, no rows, too many rows", async () 
     const imp = (await body(await handle(validateReq(csv), f.deps))).import;
     assertEquals([imp.status, imp.errors], ["failed", errors]);
   }
+  // The people sheet has its own lower limit (P1-T23, P1-T20 L-4): 150 rows pass the file check, 151 do not.
+  const people = (n: number) => HEADER + "\n" + "a@kigantoglobal.test,A,employee,agency\n".repeat(n);
   const f = fakes();
-  const many = HEADER + "\n" + "a@kigantoglobal.test,A,employee,agency\n".repeat(MAX_ROWS + 1);
-  const imp = (await body(await handle(validateReq(many), f.deps))).import;
+  const imp = (await body(await handle(validateReq(people(151)), f.deps))).import;
   assertEquals(imp.status, "failed");
-  assertEquals(imp.rows_total, MAX_ROWS + 1);
-  assert(String(imp.errors[0].message).includes("the limit is 2000"));
+  assertEquals(imp.rows_total, 151);
+  assertEquals(imp.errors[0].message, "The file has 151 rows; the limit is 150 for the people sheet. Split it into smaller files.");
+  assertEquals(f.calls.some((c) => c.fn === "runRows"), false);
+  const atLimit = fakes();
+  await handle(validateReq(people(150)), atLimit.deps);
+  assertEquals(atLimit.calls.find((c) => c.fn === "runRows")!.rows!.length, 150);
+  assertEquals(maxRowsFor("people"), 150);
+  assertEquals(maxRowsFor("invoices"), MAX_ROWS);
+  assert(SHEET_MAX_ROWS.people <= MAX_ROWS);
+  // Other sheets keep the general limit.
+  const invoices = "brand_slug,number\n" + "demo-foods,INV-1\n".repeat(MAX_ROWS + 1);
+  const read = readFile("invoices", invoices);
+  assert(!read.ok && read.problems.some((p) => p.message === `The file has ${MAX_ROWS + 1} rows; the limit is ${MAX_ROWS}. Split it into smaller files.`));
 });
 
 Deno.test("validate: blank rows are skipped but row numbers stay the spreadsheet's", async () => {

@@ -168,8 +168,11 @@ select is_empty(
      cross join (values ('anon'), ('authenticated'), ('service_role'), ('supabase_auth_admin')) r(rolname)
      where p.pronamespace = 'auth_hooks'::regnamespace
        and p.oid <> 'auth_hooks.before_user_created(jsonb)'::regprocedure
+       -- P1-T23: the staging Send Email hook is the second hook; staging_guards.test.sql pins that only
+       -- supabase_auth_admin may execute it.
+       and not (p.oid = 'auth_hooks.drop_email(jsonb)'::regprocedure and r.rolname = 'supabase_auth_admin')
        and has_function_privilege(r.rolname, p.oid, 'execute') $$,
-  'no auth_hooks function but the hook is executable by anon, authenticated, service_role or supabase_auth_admin');
+  'no auth_hooks function but the two hooks are executable by anon, authenticated, service_role or supabase_auth_admin (drop_email by supabase_auth_admin only)');
 
 -- =====================================================================================================
 -- 2. The hook: who may get an account

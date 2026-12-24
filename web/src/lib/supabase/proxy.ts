@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
-import { authCookieOptions, isHttpsRequest } from "./cookies";
+import { clientIpHeaders } from "./client-ip";
+import { authCookieOptions, isHttpsRequest, onVercel } from "./cookies";
 import { describeMissingEnv, getSupabaseEnv } from "./env";
 import { NO_STORE } from "./redirect";
 import { testSignInEnabled } from "@/app/(auth)/login/test/gate";
@@ -54,9 +55,12 @@ export async function updateSession(
 
   if (env.configured) {
     const supabase = createServerClient(env.url, env.publishableKey, {
+      // Secure on https and always on Vercel, whatever X-Forwarded-Proto says
+      // (P1-T23); the visitor's address as Vercel saw it (client-ip.ts).
       cookieOptions: authCookieOptions({
-        https: isHttpsRequest(request.headers, request.url),
+        https: isHttpsRequest(request.headers, request.url) || onVercel(),
       }),
+      global: { headers: clientIpHeaders(request.headers) },
       cookies: {
         getAll() {
           return request.cookies.getAll();

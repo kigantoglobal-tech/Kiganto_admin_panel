@@ -13,7 +13,11 @@ type SetAll = (
 ) => void | Promise<void>;
 
 /** The part of createServerClient's options these tests look at. */
-type PassedOptions = { cookieOptions?: unknown; cookies: { setAll: SetAll } };
+type PassedOptions = {
+  cookieOptions?: unknown;
+  cookies: { setAll: SetAll };
+  global?: { headers?: Record<string, string> };
+};
 
 const cookieStore = { getAll: vi.fn(() => []), set: vi.fn() };
 
@@ -50,6 +54,7 @@ beforeEach(() => {
     cookieStore as unknown as Awaited<ReturnType<typeof cookies>>,
   );
   requestHeaders({ "x-forwarded-proto": "http", host: "127.0.0.1:3000" });
+  vi.stubEnv("VERCEL", "");
 });
 
 afterEach(() => {
@@ -74,6 +79,40 @@ describe("createClient (server)", () => {
       sameSite: "lax",
       secure: true,
     });
+  });
+
+  it("writes Secure cookies on Vercel even when X-Forwarded-Proto says http (P1-T23)", async () => {
+    vi.stubEnv("VERCEL", "1");
+    requestHeaders({ "x-forwarded-proto": "http", host: "os.example.test" });
+    await createClient();
+    expect(passedOptions().cookieOptions).toEqual({
+      path: "/",
+      sameSite: "lax",
+      secure: true,
+    });
+  });
+
+  it("forwards the visitor's Vercel address to Supabase, never a client-sent X-Forwarded-For", async () => {
+    vi.stubEnv("VERCEL", "1");
+    requestHeaders({
+      "x-forwarded-proto": "https",
+      "x-vercel-forwarded-for": "203.0.113.7",
+      "x-forwarded-for": "198.51.100.66",
+    });
+    await createClient();
+    expect(passedOptions().global?.headers).toEqual({
+      "X-Forwarded-For": "203.0.113.7",
+    });
+  });
+
+  it("forwards no address off Vercel", async () => {
+    requestHeaders({
+      "x-forwarded-proto": "http",
+      "x-vercel-forwarded-for": "203.0.113.7",
+      "x-forwarded-for": "198.51.100.66",
+    });
+    await createClient();
+    expect(passedOptions().global?.headers).toEqual({});
   });
 
   it("uses only the publishable key", async () => {

@@ -27,6 +27,20 @@ import { type CsvRecord, isBlank, parseCsv } from "./csv.ts";
 import { TEMPLATES } from "./templates.ts";
 
 export const MAX_ROWS = 2000;
+/**
+ * Lower per-sheet limits (P1-T23, P1-T20 security L-4). A people row can set up a joiner (about 15
+ * checklist rows, each audited as the caller), and the hosted statement timeout (8 s) covers the
+ * whole check or apply: about 300 joiners took 10 to 11 s on a quiet developer machine. 150 rows keeps
+ * one file well inside it. A file over the timeout already fails whole with "split the file", so this
+ * only turns a slow failure into an immediate, clear one. Chunked apply would break P1-T18's
+ * one-transaction apply and is not done (decision recorded in the P1-T23 build report).
+ */
+export const SHEET_MAX_ROWS: Readonly<Record<string, number>> = { people: 150 };
+
+/** The row limit for one file of `sheet`. */
+export function maxRowsFor(sheet: string): number {
+  return Math.min(MAX_ROWS, SHEET_MAX_ROWS[sheet] ?? MAX_ROWS);
+}
 export const MAX_CSV_CHARS = 2_000_000;
 export const MAX_BODY_BYTES = 4 * 1024 * 1024;
 export const MAX_FILE_NAME = 200;
@@ -321,11 +335,12 @@ export function readFile(sheet: string, csv: string): FileRead {
   if (problems.length === 0 && rows.length === 0) {
     problems.push({ row: null, column: null, message: "The file has no rows." });
   }
-  if (rows.length > MAX_ROWS) {
+  const limit = maxRowsFor(sheet);
+  if (rows.length > limit) {
     problems.push({
       row: null,
       column: null,
-      message: `The file has ${rows.length} rows; the limit is ${MAX_ROWS}. Split it into smaller files.`,
+      message: `The file has ${rows.length} rows; the limit is ${limit}${limit < MAX_ROWS ? ` for the ${sheet} sheet` : ""}. Split it into smaller files.`,
     });
   }
   return problems.length > 0 ? { ok: false, rows_total: rows.length, problems } : { ok: true, headers, rows };

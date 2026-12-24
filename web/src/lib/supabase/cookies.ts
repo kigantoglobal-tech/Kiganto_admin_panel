@@ -50,6 +50,18 @@ export function isHttpsRequest(
   }
 }
 
+/**
+ * Whether the app runs on Vercel (`VERCEL` is "1" in every Vercel build and
+ * function). Vercel serves only https, so the server and proxy clients mark
+ * the auth cookies Secure there whatever `X-Forwarded-Proto` says (P1-T23,
+ * P1-T06a security R2-L1). Local `next dev` and CI leave it unset.
+ */
+export function onVercel(
+  env: Readonly<Record<string, string | undefined>> = process.env,
+): boolean {
+  return env.VERCEL === "1";
+}
+
 /** Whether this page was loaded over https (browser only; false elsewhere). */
 export function isHttpsPage(): boolean {
   return typeof window !== "undefined" && window.location.protocol === "https:";

@@ -10,9 +10,13 @@
 //
 // For each internal schema it asks PostgREST for that profile (GET with Accept-Profile, POST rpc with
 // Content-Profile) and requires the refusal PostgREST gives for a schema that is not exposed: HTTP 406
-// with code PGRST106. It also requires that public itself answers (so a wrong URL or key cannot pass).
+// with code PGRST106. It also requires that public itself answers (so a wrong URL or key cannot pass):
+// the REST root with 200, or, where the root needs a secret key, an rpc lookup in public with 404 PGRST202.
 // Only the publishable (anon) key is used, as a browser would. It prints one line per check and never the
 // key or the URL; it exits 1 on any failure. No dependencies (Node 18+ fetch).
+
+import { resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 
 export const INTERNAL_SCHEMAS = ["private", "audit", "threads", "work", "alerts", "delivery", "auth_hooks", "net", "cron", "vault", "extensions", "pgsodium"];
 
@@ -37,12 +41,21 @@ export async function checkExposedSchemas(baseUrl, key, fetchImpl = fetch) {
     }
   };
 
+  // public must answer, so a wrong URL or key cannot pass. Hosted Supabase may keep the REST root (the
+  // OpenAPI description) for secret keys only (P1-T07 QA Q-6), so a refused root falls back to an rpc
+  // lookup in public: 404 PGRST202 ("no such function") proves the key is valid and public is exposed.
   const pub = await ask({ url: rest, method: "GET", headers: { "Accept-Profile": "public" } });
+  const pubRpc =
+    pub.status === 200
+      ? null
+      : await ask({ url: `${rest}rpc/smoke_probe`, method: "POST", headers: { "Content-Profile": "public", "Content-Type": "application/json" }, body: "{}" });
   if (pub.status === 200) {
     lines.push("ok   public answers (the URL and key reach the Data API)");
+  } else if (pubRpc.status === 404 && pubRpc.code === "PGRST202") {
+    lines.push(`ok   public answers (rpc lookup 404 PGRST202; the REST root answered ${pub.status})`);
   } else {
     ok = false;
-    lines.push(`FAIL public did not answer 200 (got ${pub.status} ${pub.code ?? ""}): wrong URL or key, or the API is down`);
+    lines.push(`FAIL public did not answer (root ${pub.status} ${pub.code ?? ""}, rpc ${pubRpc.status} ${pubRpc.code ?? ""}): wrong URL or key, or the API is down`);
   }
   for (const schema of INTERNAL_SCHEMAS) {
     const read = await ask({ url: rest, method: "GET", headers: { "Accept-Profile": schema } });
@@ -64,7 +77,8 @@ export async function checkExposedSchemas(baseUrl, key, fetchImpl = fetch) {
   return { ok, lines };
 }
 
-const isMain = import.meta.url === `file://${process.argv[1]}` || import.meta.url.endsWith(process.argv[1]?.replace(/\\/g, "/") ?? "");
+// Run as a program only (not when imported by a test or by `node -e`).
+const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
   const url = process.env.SMOKE_SUPABASE_URL ?? "";
   const key = process.env.SMOKE_SUPABASE_ANON_KEY ?? "";

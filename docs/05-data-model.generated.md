@@ -982,7 +982,7 @@ Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as
 Optional links from a daily update to tasks and brands, with hours (feeds brand effort and profitability).
 
 - **Updated:** Daily
-- **Who can see it (RLS):** Same as the daily update.
+- **Who can see it (RLS):** Same as the daily update. The brand's Account Manager, the Founder and the Business Head read the lines of a brand (task, hours, never the update's text) through public.brand_work_lines (P1-T26).
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|

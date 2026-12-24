@@ -701,7 +701,7 @@ daily_update_id: uuid req fk:daily_updates @emp -- Update
 task_id: uuid fk:tasks @emp -- Task
 brand_id: uuid fk:brands @emp -- Brand
 hours: numeric(4,2) @emp -- Hours on it (optional)
-""", when="Daily", rls="Same as the daily update.")
+""", when="Daily", rls="Same as the daily update. The brand's Account Manager, the Founder and the Business Head read the lines of a brand (task, hours, never the update's text) through public.brand_work_lines (P1-T26).")
 
 T("department_summaries", "Work", "Team Lead's weekly summary (blueprint 5.5, 12).", """
 department_id: uuid req fk:departments @tl -- Department

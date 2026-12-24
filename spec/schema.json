@@ -11015,7 +11015,7 @@
    "purpose": "Optional links from a daily update to tasks and brands, with hours (feeds brand effort and profitability).",
    "nk": null,
    "when": "Daily",
-   "rls": "Same as the daily update.",
+   "rls": "Same as the daily update. The brand's Account Manager, the Founder and the Business Head read the lines of a brand (task, hours, never the update's text) through public.brand_work_lines (P1-T26).",
    "bare": false,
    "columns": [
     {

@@ -5,6 +5,7 @@ import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
+import { BrandWork } from "../_components/BrandWork";
 
 /**
  * One brand (docs/09 §3). A thin page for the remarks UI (P1-T10): the
@@ -17,11 +18,14 @@ import { createClient } from "@/lib/supabase/server";
  */
 export default async function BrandPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ slug: string }>;
+  searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const me = await requireMe();
   const { slug } = await params;
+  const query = (await searchParams) ?? {};
   const supabase = await createClient();
   const { data: brand } = await supabase
     .from("brands")
@@ -73,6 +77,16 @@ export default async function BrandPage({
           className="opacity-100"
         />
       </header>
+      {/* P1-T26: the brand's AM, the Founder and the Business Head. */}
+      <BrandWork
+        brand={brand}
+        fromParam={first(query.from)}
+        toParam={first(query.to)}
+      />
     </div>
   );
+}
+
+function first(value: string | string[] | undefined): string | undefined {
+  return Array.isArray(value) ? value[0] : value;
 }

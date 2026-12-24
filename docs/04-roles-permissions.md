@@ -54,7 +54,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Invoices and payments | R | R | — | — | R | — | — | S W | — | — | — | — | RW | — |
 | Tasks and projects | R | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
 | Content, ads, SEO, influencer, studio | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
-| Daily updates | R | R | S | S | S | O W | O W | O W | S | O W | submitted or missing | O W | O W | — |
+| Daily updates | R | R | S | S | S | O W | O W | O W, brand lines⁵ | S | O W | submitted or missing | O W | O W | — |
 | Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
 | People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
@@ -73,6 +73,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ¹ User decision, 2026-12-23: "HR may upload `people_costs.csv` and may read `people_costs`, for now. Finance keeps both rights." HR writes people costs as Finance does (insert, update; P1-T18 round 2).
 
 ² The Portal Admin may upload any import sheet, but every row is written as the uploader, through these same rules, so it loads only the reference sheets it may write (allowed email domains, business units, departments, sectors, services); business sheets are refused row by row (§1: no business records). `templates/import/README.md` lists who can load each sheet (P1-T07, P1-T18 QA O-1).
+
+⁵ User decision, 2026-12-24 ("brand lines only"): the Account Manager is the bridge between sales, the company and the brand. For each brand they manage (`brands.account_manager_id`), they see who is assigned (`brand_members`, current and past), every task's status and history on the brand (already in "Tasks and projects S W"), and, per person and day, the daily update lines logged to that brand: the linked task, the hours, the person and `work_date`, and whether the day's update was submitted ("Update not submitted" when it was not, G-10). They never see the rest of the daily update: not `completed`, `in_progress`, `pending`, `blocker`, `next_step`, `dept_fields`, `submitted_at` or `is_late`, not lines for other brands, not lines with no brand. This is a read-only, brand-scoped path, the `security definer` function `public.brand_work_lines(brand, from, to)` (P1-T26); the `daily_updates` and `daily_update_items` policies are not widened. It serves the brand's AM, the Founder and the Business Head only; the Head of Sales, other AMs, Team Leads, employees and every other role get nothing from it. A line on a task the AM cannot read shows without the task. Days with no update owed (day off, holiday, approved leave, before joining) read "No update due", without the reason.
 
 ## 4. How RLS is written
 
@@ -142,7 +144,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Client contact email and phone | Brand members except `observer` role, AM, Head of Sales |
 | Creator contact fields | Influencer department, DMH |
 | `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |
-| Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`) |
+| Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`). The brand's AM gets only the lines logged to their brands (task, hours), never the text or the times (function `brand_work_lines`, §3 note 5) |
 | Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
 | `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
 

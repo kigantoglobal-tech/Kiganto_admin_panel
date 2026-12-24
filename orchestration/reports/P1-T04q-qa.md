@@ -462,3 +462,100 @@ The #17 harness check and the reruns of my round-1 M1 to M4 are not new mutants.
 - Only this section of this report was written. Nothing was committed.
 
 PASS
+
+## Round 3 re-check (combined QA and security, delta)
+
+Reviewer: qa-tester. Head `7d7e425`: p1-foundation with P1-T07 merged in (`b11d8d8`), plus 02e (`20261224210000_02e_rls_perf_portal_admin.sql`) and the 90_perf update.
+
+Where each result came from:
+- My own kdb, `kdb-t4qq`, on a fresh `up` (57 migrations). It has since been removed.
+- CI run 51478793701.
+- No shared stack, no local e2e.
+
+### Gates
+
+| Gate | Result |
+|---|---|
+| CI on `7d7e425` (run 51478793701) | all 4 jobs success. `Files=100, Tests=11090 ... Result: PASS`; e2e `107 passed`; web `1075 passed` |
+| `kdb.sh all t4qq` on a fresh up | `kdb summary: files=100 tests=11090 failed_files=1`. The only failure is the known stand-in gap `auth/session_check #10`. `rls/90_perf` 53/53; `rls/43_role_portal_admin` 323/323 |
+
+### 1. The three copies match P1-T07's rules, with no other change
+
+*P1-T07's rules.* I compared each of P1-T07's four rules in `07_write_grants` with its previous definition (02c), line by line. The only change in each is the Portal Admin exclusion:
+- `department_ids` and `unit_ids`: `private.me() m where m.role <> 'portal_admin'`;
+- `reach_brands`: the same;
+- `can_see_brand_row`: `when me.role = 'portal_admin' then false`.
+
+No later migration redefines any of the four.
+
+*The copies.* I compared each copy in 02e with 02d's:
+- The header is identical: signature, `stable security definer`, `search_path = public, pg_temp`, `rows 10`.
+- The body is 02d's text unchanged, wrapped as `select h.id from (<02d body>) h (id) join public.people x on x.id = h.id and x.role <> 'portal_admin'`. That is the exact inverse of "`me` is empty for the Portal Admin".
+- The owner-only revoke is restated.
+
+The copies built on these three follow without a change of their own:
+- `work_department_holders` and `work_unit_holders`;
+- `delivery_holders`, whose AM branch needs the AM role, and whose other branch goes through `brand_reach_holders`;
+- `readers_of`.
+
+`readers_of`'s brand branch lists only the all-brands roles and the AM, so the Portal Admin cannot come in through it.
+
+*The drift pin.* The `90_perf` diff changes only `plan(53)`, the 7 hashes (4 rules, 3 copies), the new Portal Admin fixture and #35. No other pin or test was touched.
+
+*Mutant.* I put back 02d's `department_holders`. The builder's two mutants had covered the brand and unit copies.
+
+```
+R5_dept_holders_back_to_02d  plan=1..53 ok=49 not_ok=[ 28 30 35 52 ]
+```
+
+### 2. Seed parity, plus a Portal Admin case: 0 differences
+
+**Probe.** `seedparity.sql` as in rounds 1 and 2, plus `seedparity_pa_body.sql`, which adds the Portal Admin case. Everything is written as the owner before the comparison:
+- live department (social media), unit (agency) and brand (b1) grants;
+- a membership on b2;
+- approvals covers from the social media TL and from the DMH who heads agency;
+- a home department and unit of social media and agency.
+
+```
+plain seed:   BADGES 14 users differ 0 | READERS brand 6/0, opportunity 8/0, page 16/0, person 14/0, task 40/0 (records/differ) | CHILD TOTAL 294 pairs differ 0
+PA case:      PA rows: 3 grants, 2 covers
+              BADGES 14 users differ 0 | READERS brand 6/0, opportunity 8/0, page 16/0, person 14/0, task 40/0 | CHILD TOTAL 294 pairs differ 0 (rows seen 109)
+              Portal Admin among the readers, set form / P1-T09 loop: brand 0/0, opportunity 0/0, page 1/1, person 0/0, task 1/1
+```
+
+**Reading it.**
+- The Portal Admin still reads one page and one task. Both forms agree on them, so they come from rules P1-T07 did not change (that page's roles, and the Portal Admin's own task), not from the owner-written rows.
+- None of the grants, the membership, the covers or the home department adds a reader in either form.
+
+### 3. Other P1-T07 changes leave no mirrored copy stale
+
+P1-T07's five migrations redefine these objects:
+- `alerts_update` (a policy);
+- `access.delegates_of`, `call_edge_function`, `column_guard_rules` and `cron_signature`;
+- `department_ids`, `guard_attachment_insert`, `guard_message_attachments_checked` and `import_cell`;
+- `reach_brands`, `unit_ids`, `can_decide_access_request` and `can_read_thread_file`;
+- `can_see_brand_row`, `delegated_to_me` and `import_rows`.
+
+Of these, only the four reach rules are among the rules 02d mirrors, and #52 pins all four.
+
+*Delegations.* The delegation split (`delegated_to_me`, `delegates_of`, `can_decide_access_request`) is used by workflow guards, access requests and the people helpers. It is not used by any rule that `readers_of`, the `*_holders` or `readable_record_ids` invert:
+- the holders' delegation branches copy the delegation branches of `department_ids` and `unit_ids`, which are unchanged apart from the exclusion;
+- access-request records go through the P1-T09 loop, which uses the real rules.
+
+*Revokes and grants.* P1-T07's revokes and grants touch notifications, the write grants of refusing tables, attachments, `import_cell`, `import_rows`, `column_guard_rules` and the cron functions. None of them touches `visible_*`, `reach_audit_tables`, `readable_record_ids`, `readers_of` or the holders. grep finds no mention of those names in P1-T07's files.
+
+`can_read_thread_file` (storage) is not in any reader path that 02d copies.
+
+### Security
+
+**02e opens nothing.**
+- **Scope.** It narrows three owner-only definer functions. No new function, grant, policy or path to a definer function.
+- **Effect.** Visibility itself is unchanged, because policies and notify use the real rules. The readers list (pickers, promote's leak check) now agrees with `person_sees` for the Portal Admin.
+
+### Housekeeping
+
+- `kdb-t4qq` was removed.
+- Scratch files are in `C:\Users\ADMIN\AppData\Local\Temp\claude\s\665062145251\scratchpad\t4qq\`: `seedparity_pa_body.sql`, `r3_seedparity_body.out`, `r3_seedparity_pa_body.out`, `R5_dept_holders_back_to_02d.sql` and `all_r3.log`.
+- Only this section of this report was written. Nothing was committed.
+
+PASS

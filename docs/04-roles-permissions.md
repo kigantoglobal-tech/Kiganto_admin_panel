@@ -50,7 +50,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Brands | RW | RW | S, assign⁴ | S, assign⁴ | RW | — | R | S W | S, assign⁴ | S | — | — | R | — |
 | Sales pipeline | R | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
 | Contracts and fees | R | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
-| SOW | R | R | S | S | R | — | — | S W | S W | S | — | — | R | — |
+| SOW⁶ | R, approve | R, approve | S | S | R | — | — | S W | S W | S | — | — | R | — |
 | Invoices and payments | R | R | — | — | R | — | — | S W | — | — | — | — | RW | — |
 | Tasks and projects | R | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
 | Content, ads, SEO, influencer, studio | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
@@ -79,6 +79,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ⁴ User decision, 2026-12-24 (second message), narrowed after the first security and QA reviews (P1-T24 round 2, architect decisions 2026-12-24): the Operations Head, the Digital Marketing Head and the Team Lead assign people to brands in their own area, in the panel and by uploading `brand_members.csv`; they never create or edit brands. Their area is the home or led one only, never a read grant (`access_grants`) or a stand-in turn (delegation): the Operations Head and the Digital Marketing Head work in the units they head (`business_units.head_person_id`) plus their home unit unless it is Management; the Team Lead in its home department plus the departments it leads (`departments.lead_person_id`). The person and a live contract line of the brand (contract draft, active or paused; line not ended) must be in the same unit (Operations Head, Digital Marketing Head) or the same department (Team Lead; the row names that department). None of the three assigns themselves, the Founder or the Business Head, or names a member as `account_manager` (the brand's AM is set on the brand by the Head of Sales or the Business Head). Anything outside the area is refused. Contracts come first: a brand with no live contract line of their unit or department is refused with "No live contract line of your unit or department on this brand yet. Ask the Business Head to add this person, or add the contract first.", so at go-live, before contracts are entered, the Business Head loads the members. An assignment is ended with `to_date`, never deleted. The Founder and the Business Head keep full rights on brands and members; the Head of Sales and the Account Manager are unchanged; no `brands` write is widened (helper `can_edit_brand_members`, P1-T24).
 
 ⁵ User decision, 2026-12-24 ("brand lines only"): the Account Manager is the bridge between sales, the company and the brand. For each brand they manage (`brands.account_manager_id`), they see who is assigned (`brand_members`, current and past), every task's status and history on the brand (already in "Tasks and projects S W"), and, per person and day, the daily update lines logged to that brand: the linked task, the hours, the person and `work_date`, and whether the day's update was submitted ("Update not submitted" when it was not, G-10). They never see the rest of the daily update: not `completed`, `in_progress`, `pending`, `blocker`, `next_step`, `dept_fields`, `submitted_at` or `is_late`, not lines for other brands, not lines with no brand. This is a read-only, brand-scoped path, the `security definer` function `public.brand_work_lines(brand, from, to)` (P1-T26); the `daily_updates` and `daily_update_items` policies are not widened. It serves the brand's AM, the Founder and the Business Head only; the Head of Sales, other AMs, Team Leads, employees and every other role get nothing from it. A line on a task the AM cannot read shows without the task. Days with no update owed (day off, holiday, approved leave, before joining) read "No update due", without the reason.
+
+⁶ User decision, 2026-12-25 (Q-15): the Business Head and the Founder approve any SOW, one they wrote themselves included; nobody else approves one (function `approve_sow`). The amount of a deal is not approved by anyone. The SOW is read by delivery teams, so it holds no price: the approver sees the price through `sow_approval_values`, which answers only those two. Keep prices out of the SOW file too, because everyone who reads the SOW can open its link.
 
 ## 4. How RLS is written
 
@@ -144,7 +146,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 
 | Data | Visible to |
 |---|---|
-| Contract and proposal fees (`monthly_fee`, `value`) | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
+| Contract and proposal fees (`monthly_fee`, `value`), and whether they are below the billing minimum | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
 | Client contact email and phone | Brand members except `observer` role, AM, Head of Sales |
 | Creator contact fields | Influencer department, DMH |
 | `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |

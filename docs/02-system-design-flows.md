@@ -15,7 +15,7 @@ This replaces v1 ([Claude Doc, rev 17](https://claude.ai/artifact/S5GdACjnUKQfDk
 | F1 | Sign-in, access and home page | everyone | 1 |
 | F2 | Lead intake and routing | Sales Ops, Sales | 2 |
 | F3 | Sales pipeline: 14 stages, lead to active | Sales, Account Manager, Head of Sales | 2 |
-| F4 | Pricing approval and billing rules | Head of Sales, Business Head | 2 |
+| F4 | Deal amounts and billing minimums | Head of Sales, Business Head | 2 |
 | F5 | Client onboarding | Account Manager, Team Leads | 2 |
 | F6 | SOW and monthly deliverables | Account Manager, Team Leads | 2 |
 | F7 | Brand page and account management | Account Manager | 2 |
@@ -80,23 +80,26 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 | c1 | C1 call held, discovery form complete (`calls.notes_complete`) | Sales or AM | Call must have an owner (`call_unclaimed`) |
 | c2 | C2 call held, form complete | AM | — |
 | growth_plan | `growth_plans` row presented | AM, with Team Leads | `growth_plan_missing` after 3 days |
-| proposal | `proposals` approved internally, then sent | AM, Head of Sales | Below the billing rule needs approval (F4) |
+| proposal | Latest `proposals` version sent to the client | AM, Head of Sales | No approval; the Business Head and Founder are told the amount (F4) |
 | negotiation | Changes logged as a new proposal version | AM | Optional |
 | pro_forma | Pro forma invoice issued (`invoices.kind = pro_forma`) | AM, Finance | — |
 | payment | Final invoice paid, sales deed signed (`contracts.signed_on`) | Finance, Head of Sales | `won_at` set |
-| sow | SOW written with Team Leads and signed by the client | AM | **Cannot move to onboarding until `sows.status = signed`**. `sow_not_signed` after 3 days |
+| sow | SOW written with Team Leads, approved by the Business Head or Founder, then signed by the client (F5) | AM | **Cannot move to onboarding until the latest SOW version is approved and signed**, also when the deal comes back from nurture or lost. `sow_approval_waiting` and `sow_not_signed` after 3 days |
 | onboarding | Checklist done (F5) | AM | — |
 | active | Brand live, SOW lines become monthly deliverables (F6) | system | — |
 
 - Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
 - **Lost** needs `lost_reason`, and the stage it was lost at is kept.
-- **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `proposal_approval_waiting`, `sow_not_signed`.
+- **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `sow_approval_waiting`, `sow_not_signed`.
 - **KPIs:** SAL-03 to SAL-08, AM-01 to AM-05, AM-10.
 
-### F4. Pricing approval and billing rules
+### F4. Deal amounts and billing minimums
 
-- **Rule:** at least ₹35,000 a month per service category and ₹1,00,000 per deed. The values sit in `settings.billing_rules` and are to be confirmed in Q-15.
-- Saving a proposal or contract below either minimum sets `contracts.below_billing_rule` and needs approval from the Business Head or Founder (`approved_by`). The `below_billing_rule` alert goes to the lead owner until it is approved or changed.
+User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in the panel.**
+
+- The Business Head and the Founder get a notification (`deal_amount`) when a deal first has an amount and each time the amount changes: once per real change, none for saving the same amount again. The deal's amount is the price of its latest proposal version. The link opens the deal with its remarks, where they can write one. Only those two are told, because others who see the deal may not see its price ([04 §6](04-roles-permissions.md)).
+- **Minimums:** ₹35,000 a month per service category and ₹1,00,000 per deed (`settings.billing_rules`). A proposal or contract below either is flagged (`below_billing_rule`), never blocked. The flag is as hidden as the price.
+- What is approved is the SOW (F5).
 - **Pricing models:**
   - retainer (`monthly_fee`);
   - project (`one_time_fee`, with milestones);
@@ -106,7 +109,10 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 
 ### F5. Client onboarding
 
-- **Trigger:** the SOW is signed.
+- **Trigger:** the SOW is approved, then signed (user decision, 2026-12-25, Q-15).
+  - The AM writes the SOW (file, start and end dates, one line per deliverable) and sends it for approval. The Business Head or the Founder approves it, their own included; nobody else can.
+  - The approval covers the values the approver saw: the price of the latest proposal, the file, the services and lines, and the dates. If any of them changes before signing, the approval is cleared and the SOW must be approved again.
+  - After signing nothing in it changes. A change of scope or price is a new SOW version, approved and signed again; it then replaces the old one.
 - **Steps:**
   1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW.
   2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review.

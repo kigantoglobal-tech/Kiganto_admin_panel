@@ -84,11 +84,11 @@ $$;
 
 -- ---------------------------------------------------------------- registry
 select is((select string_agg(code || ' ' || bucket, ', ' order by code) from alerts.rules()),
-          'access_request_pending hourly, below_billing_rule 15m, blocker_unowned hourly, call_notes_missing hourly, '
+          'access_request_pending hourly, blocker_unowned hourly, call_notes_missing hourly, '
           'call_unclaimed hourly, capacity_overload daily, daily_update_missing 15m, deal_stuck daily, '
           'decision_overdue daily, growth_plan_missing daily, handoff_not_accepted hourly, joiner_not_signed_in daily, '
           'joiner_setup_stale daily, proposal_approval_waiting daily, proposal_followup_due daily, '
-          'remark_overdue 15m, setup_incomplete daily, setup_request_pending hourly, sow_not_signed daily, task_blocked 15m, task_overdue 15m, '
+          'remark_overdue 15m, setup_incomplete daily, setup_request_pending hourly, sow_approval_waiting daily, sow_not_signed daily, task_blocked 15m, task_overdue 15m, '
           'task_review_waiting 15m, weekly_summary_missing 15m',
           'the engine runs the 11 work rules (P1-T13), the 2 people setup rules (P1-T20), the 2 joiner panel rules (P1-T21) and the 8 sales rules (P2-T02), each in its schedule');
 select is((select count(*)::int from alerts.rules() r

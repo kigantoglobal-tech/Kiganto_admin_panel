@@ -115,6 +115,8 @@
   "sow_status": {
    "values": [
     "draft",
+    "in_review",
+    "approved",
     "sent",
     "signed",
     "superseded"
@@ -4732,7 +4734,7 @@
       "founder",
       "bh"
      ],
-     "desc": "Commercial approver",
+     "desc": "Not used since Q-15 (deal amounts are informed, not approved)",
      "imp": false,
      "pii": false
     },
@@ -5012,7 +5014,7 @@
   {
    "name": "sows",
    "module": "Catalogue",
-   "purpose": "Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.",
+   "purpose": "Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.",
    "nk": null,
    "when": "Within 3 days of payment",
    "rls": "Same as the brand; Team Leads of the services in it.",
@@ -5109,7 +5111,7 @@
      "by": [
       "am"
      ],
-     "desc": "draft, sent, signed, superseded",
+     "desc": "draft, in_review, approved, sent, signed, superseded",
      "imp": true,
      "pii": false
     },
@@ -5124,6 +5126,110 @@
       "sys"
      ],
      "desc": "Account Manager",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "proposal_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "proposals",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "start_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [
+      "imp"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "am"
+     ],
+     "desc": "Work starts",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "end_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [
+      "imp"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "am"
+     ],
+     "desc": "Work ends (empty = ongoing)",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "file_url",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "imp"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "am"
+     ],
+     "desc": "The SOW file sent for approval, before signing",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "review_requested_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was last sent for approval",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Business Head or Founder who approved it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Approved; empties when the price, file, services or dates change",
      "imp": false,
      "pii": false
     },
@@ -7035,7 +7141,7 @@
   {
    "name": "proposals",
    "module": "Sales",
-   "purpose": "Proposal versions with approval and follow-up.",
+   "purpose": "Proposal versions with their price and follow-up.",
    "nk": null,
    "when": "From growth plan to acceptance",
    "rls": "Same as the opportunity.",
@@ -7150,21 +7256,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Who must approve pricing and scope",
-     "imp": false,
-     "pii": false
-    },
-    {
-     "name": "review_requested_at",
-     "type": "timestamptz",
-     "sql": "timestamptz",
-     "flags": [],
-     "fk": null,
-     "default": null,
-     "by": [
-      "sys"
-     ],
-     "desc": "When it was last sent for approval",
+     "desc": "Not used since Q-15 (deal amounts are informed, not approved)",
      "imp": false,
      "pii": false
     },
@@ -7180,7 +7272,7 @@
       "bh",
       "sales_head"
      ],
-     "desc": "Approval",
+     "desc": "Not used since Q-15 (deal amounts are informed, not approved)",
      "imp": false,
      "pii": false
     },

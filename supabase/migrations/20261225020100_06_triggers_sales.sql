@@ -2,10 +2,11 @@
 --
 --   Section A  Helpers: today, stage labels, deal codes, version numbers.
 --   Section B  Call forms: which fields a call kind needs; calls.notes_complete.
---   Section C  The billing rule (docs/02 F4, settings.billing_rules, TODO(Q-15)).
+--   Section C  The billing minimum (docs/02 F4, settings.billing_rules): information, it blocks nothing.
 --   Section D  Stage gates: private.sales_stage_blocker(), the opportunities guard, the history.
---   Section E  SOWs, growth plans.
---   Section F  Proposals and contracts: approvals that hold only for what the approver saw.
+--   Section E  SOWs: written, approved for what the approver saw, signed. Growth plans.
+--   Section F  Proposals and contracts: no approval (Q-15, 2026-12-25); the Business Head and the Founder are told
+--              each deal's amount.
 --   Section G  RPCs for the pages.
 --
 -- Who is bound. A stage move is checked for EVERY caller (a job or a definer RPC cannot skip a gate). The
@@ -14,8 +15,8 @@
 --
 -- Refusals. 42501: the caller may not write this column, or an approval is missing. P0001: the record is
 -- not ready. Every message is a plain sentence the page shows as it is. DETAIL is a stable code for the page:
---   stage_gate, stage_order, lost_reason, sow_unsigned_fields, sow_signed, call_closed, moved_parent,
---   needs_approval, stale_approval
+--   stage_gate, stage_order, lost_reason, sow_unsigned_fields, sow_signed, sow_incomplete, sow_dates, bad_link,
+--   call_closed, moved_parent, needs_approval, not_approver, not_waiting, stale_approval, unknown_service
 
 -- =====================================================================================================
 -- A. Helpers
@@ -78,6 +79,23 @@ begin
   return coalesce(v, 0) + 1;
 end $$;
 
+-- One writer at a time on a deal's SOWs (the key next_sales_version uses): a new version, a change of a SOW or
+-- its lines, an approval and a move to onboarding wait for each other. Row locks come first, this lock second.
+create or replace function private.lock_deal_sows(p_opportunity uuid) returns void
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  select pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('sows:' || p_opportunity::text, 0))
+  where p_opportunity is not null;
+$$;
+
+-- Paise as rupees with Indian grouping: 96000000 is ₹9,60,000 (G-08).
+create or replace function private.rupees(p_paise bigint) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select '₹' || case when length(x.n) > 3
+                     then regexp_replace(left(x.n, -3), '(\d)(?=(\d\d)+$)', '\1,', 'g') || ',' || right(x.n, 3) else x.n end
+         || case when p_paise % 100 <> 0 then '.' || lpad((p_paise % 100)::text, 2, '0') else '' end
+  from (select (p_paise / 100)::text as n) x;
+$$;
+
 -- =====================================================================================================
 -- B. Call forms
 -- =====================================================================================================
@@ -130,10 +148,10 @@ begin
         message = 'Whether the call notes are complete is worked out from the form. Fill in the form instead.';
     end if;
     -- A held call is evidence for its own deal and its own stage only.
-    if tg_op = 'UPDATE' and old.status = 'completed'
+    if tg_op = 'UPDATE' and (old.status = 'completed' or old.held_at is not null or old.notes_submitted_at is not null)
        and (new.kind, new.opportunity_id, new.brand_id) is distinct from (old.kind, old.opportunity_id, old.brand_id) then
       raise exception using errcode = 'P0001', detail = 'call_closed',
-        message = 'This call is already completed, so its type and its deal can no longer change. Record a new call.';
+        message = 'This call is already held or written up, so its type and its deal can no longer change. Record a new call.';
     end if;
   end if;
   new.notes_complete := cardinality(private.call_form_missing(new.kind, new.notes)) = 0;
@@ -143,16 +161,15 @@ begin
   return new;
 end $$;
 comment on function private.guard_calls() is
-  'P2-T02: calls.notes_complete (every field of the form filled) and notes_submitted_at (first time complete) are the database''s; a completed call keeps its kind and deal.';
+  'P2-T02: calls.notes_complete (every field of the form filled) and notes_submitted_at (first time complete) are the database''s; a held or written-up call keeps its kind and deal.';
 create trigger guard_calls before insert or update on public.calls
   for each row execute function private.guard_calls();
 
 -- =====================================================================================================
 -- C. The billing rule
 -- =====================================================================================================
--- TODO(Q-15): the minimums are the defaults in settings.billing_rules (35,000 rupees a month per service
--- category, 1,00,000 rupees per deed; paise here, G-08), and either the Business Head or the Founder approves
--- an exception.
+-- The minimums are in settings.billing_rules (35,000 rupees a month per service category, 1,00,000 rupees per
+-- deed; paise here, G-08). Below them is a flag for people to see, never a block (Q-15, 2026-12-25).
 create or replace function private.billing_minimums() returns table (per_category bigint, per_deed bigint)
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((select (s.value ->> 'min_monthly_per_category_paise')::bigint from public.settings s
@@ -163,18 +180,17 @@ create or replace function private.billing_minimums() returns table (per_categor
                      and jsonb_typeof(s.value -> 'min_per_deed_paise') = 'number'), 10000000);
 $$;
 
--- True: under a minimum. False: at or above both. Null: no price yet, so nobody can say (G-10); a gate
--- treats null as "needs approval".
+-- True: under a minimum. False: at or above both. Null: no price yet, so nobody can say (G-10).
 --   * per category: the monthly fee is at least the sum of the floors of the services priced (each service's
 --     services.min_monthly_fee, else the setting), and at least one category's.
 --   * per deed: the total value. For a proposal its value, else monthly x term. A missing term counts as one
---     month, the only month then committed.
+--     month, the only month then committed. A total with a term but no monthly value is spread over the term.
 create or replace function private.proposal_below_rule(p_value bigint, p_monthly bigint, p_term int, p_services text[])
   returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select case
     when p_value is null and p_monthly is null then null
-    else coalesce(p_monthly < greatest(m.per_category, f.floors), false)
+    else coalesce(coalesce(p_monthly::numeric, p_value::numeric / nullif(p_term, 0)) < greatest(m.per_category, f.floors), false)
       or coalesce(p_value::numeric, p_monthly::numeric * greatest(coalesce(p_term, 1), 1)) < m.per_deed end
   from private.billing_minimums() m
   cross join lateral (
@@ -183,8 +199,8 @@ create or replace function private.proposal_below_rule(p_value bigint, p_monthly
     left join public.services s on s.code = x.code) f;
 $$;
 
--- The same for a contract with its service lines. A line priced once only (one_time_fee, no monthly_fee) has
--- no monthly floor. Each monthly line also meets its own floor. When both term_months and end_on are given, the
+-- The same for a contract with its service lines. A line priced once only (a one_time_fee above 0, no
+-- monthly_fee) has no monthly floor. Each monthly line also meets its own floor. When both term_months and end_on are given, the
 -- shorter counts.
 create or replace function private.contract_below_rule(c public.contracts) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
@@ -197,7 +213,7 @@ create or replace function private.contract_below_rule(c public.contracts) retur
   from private.billing_minimums() m
   cross join lateral (
     select coalesce(sum(coalesce(s.min_monthly_fee, m.per_category))
-                    filter (where cs.monthly_fee is not null or cs.one_time_fee is null), 0) as floors,
+                    filter (where cs.monthly_fee is not null or coalesce(cs.one_time_fee, 0) = 0), 0) as floors,
            coalesce(bool_or(cs.monthly_fee < coalesce(s.min_monthly_fee, m.per_category)), false) as line_low,
            sum(cs.monthly_fee) as monthly, sum(cs.one_time_fee) as once
     from public.contract_services cs join public.services s on s.id = cs.service_id
@@ -218,6 +234,34 @@ $$;
 -- nurture). The requirements add up by target: a deal that skips a stage, or comes back from nurture, still
 -- needs everything the stages before the target ask for (docs/02 F3 "Exit criteria"). P2-T05 adds the
 -- onboarding checklist for active here.
+--
+-- Onboarding needs the deal's latest SOW version approved and signed. It is checked each time a deal enters
+-- onboarding or a later stage from outside them, also from nurture or lost (security M-1). A client who is active
+-- already moves between active and review without it, while a new SOW version is being written.
+create or replace function private.sow_blocker(p_opportunity uuid) returns text
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  s public.sows;
+begin
+  select * into s from public.sows x
+  where x.opportunity_id = p_opportunity and x.status <> 'superseded' order by x.version desc limit 1;
+  if not found then
+    return 'There is no SOW yet. Write it, get it approved and have the client sign it before onboarding.';
+  elsif s.approved_at is null then
+    return format('SOW version %s is not approved yet. The Business Head or the Founder approves it, then the client signs it.', s.version);
+  elsif s.status <> 'signed' or s.signed_on is null or s.signed_on > private.sales_today() then
+    return format('The client has not signed SOW version %s yet. Mark it as signed before onboarding.', s.version);
+  elsif s.proposal_id is distinct from private.latest_proposal(p_opportunity) then
+    return 'There is a newer proposal than the one in the signed SOW. Write a new SOW version for it.';
+  end if;
+  return null;
+end $$;
+
+create or replace function private.latest_proposal(p_opportunity uuid) returns uuid
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select p.id from public.proposals p where p.opportunity_id = p_opportunity order by p.version desc limit 1;
+$$;
+
 create or replace function private.sales_stage_blocker(p_opportunity uuid, p_from public.opp_stage,
                                                        p_to public.opp_stage) returns text
   language plpgsql stable security definer set search_path = public, pg_temp as $$
@@ -227,9 +271,15 @@ declare
   v_kind public.call_kind;
   c public.calls;
   v_status public.proposal_status;
+  -- Where the deal is now: null in lost and nurture.
+  v_now int := (select private.sales_stage_rank(o.stage) from public.opportunities o where o.id = p_opportunity);
+  v_sow boolean := v_to >= 11 and (coalesce(v_now, 0) < 11 or (v_now = 11 and v_to > 11));
 begin
-  if v_to is null or v_to <= v_from then
-    return null;   -- an exit, or a move back
+  if v_to is null or v_to <= v_from then   -- an exit, or a move back
+    return case when v_sow then private.sow_blocker(p_opportunity) end;
+  end if;
+  if v_now >= 12 then
+    return null;   -- active to review
   end if;
   -- The money stages come one after the other: won_at and the SOW alert count from them.
   if v_to >= 9 and v_from < v_to - 1 then
@@ -266,23 +316,21 @@ begin
   if v_to = 7 then
     if not exists (select 1 from public.proposals p
                    where p.opportunity_id = p_opportunity and p.sent_at is not null) then
-      return 'Send an approved proposal to the client first.';
+      return 'Send the proposal to the client first.';
     end if;
   elsif v_to > 7 then
-    -- The latest version is the one the client agreed to, so that version must be approved and sent.
+    -- The latest version is the one the client agreed to, so that version must have been sent.
     select p.status into v_status from public.proposals p
     where p.opportunity_id = p_opportunity order by p.version desc limit 1;
     if v_status is null then
-      return 'Send an approved proposal to the client first.';
+      return 'Send the proposal to the client first.';
     elsif v_status not in ('sent', 'accepted') then
-      return 'The latest proposal version is not approved and sent yet.';
+      return 'The latest proposal version is not sent to the client yet.';
     end if;
   end if;
 
-  if v_to > 10 and not exists (select 1 from public.sows s
-                               where s.opportunity_id = p_opportunity and s.status = 'signed'
-                                 and s.signed_on <= private.sales_today()) then
-    return 'The client has not signed the SOW yet. Mark the SOW as signed before onboarding.';
+  if v_sow then
+    return private.sow_blocker(p_opportunity);
   end if;
   return null;
 end $$;
@@ -339,6 +387,9 @@ begin
 
   if new.stage is distinct from old.stage then
     v_from := private.sales_last_stage(old.id, old.stage, old.lost_at_stage);
+    if private.sales_stage_rank(new.stage) >= 11 then
+      perform private.lock_deal_sows(old.id);   -- a SOW change under way finishes first, and is seen
+    end if;
     v_why := private.sales_stage_blocker(old.id, v_from, new.stage);
     if v_why is not null then
       raise exception using errcode = 'P0001', message = v_why,
@@ -363,6 +414,11 @@ begin
      and coalesce(new.lost_reason, '') !~ '[^[:space:]]' then
     raise exception using errcode = 'P0001', detail = 'lost_reason',
       message = 'Say why the deal was lost before you mark it as lost.';
+  end if;
+  if v_signed_in and new.stage = 'lost' and old.stage = 'lost' and new.lost_reason is distinct from old.lost_reason
+     and coalesce(public.my_role()::text, '') not in ('sales_head', 'business_head', 'founder') then
+    raise exception using errcode = '42501', detail = 'lost_reason',
+      message = 'The reason a deal was lost stays as it was given. Ask the Head of Sales to correct it.';
   end if;
   return new;
 end $$;
@@ -390,48 +446,242 @@ create trigger log_opportunity_stage after insert or update on public.opportunit
 -- =====================================================================================================
 -- E. SOWs and growth plans
 -- =====================================================================================================
+-- A SOW (docs/02 F5 and F6; user decision 2026-12-25, Q-15):
+--   draft, sent for approval (in_review), approved by the Business Head or the Founder, sent, signed; then onboarding.
+-- The approval covers what the approver saw: the file, the dates, the reporting cadence, the lines and the price of
+-- the deal's latest proposal. A change of any of them before signing clears it and puts the SOW back to draft. After
+-- signing none of them changes: a change of scope is a new version, and signing that one supersedes the old.
+
+-- What is still missing before a SOW can be approved.
+create or replace function private.sow_missing(s public.sows) returns text[]
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select array_remove(array[
+    case when s.file_url is null then 'the SOW file' end,
+    case when s.start_on is null then 'the start date' end,
+    case when not exists (select 1 from public.sow_items i where i.sow_id = s.id) then 'at least one deliverable' end,
+    case when s.opportunity_id is not null
+              and not exists (select 1 from public.proposals p
+                              where p.id = s.proposal_id and num_nonnulls(p.value, p.monthly_value) > 0)
+           then 'a price on the proposal'
+         when s.opportunity_id is null
+              and not exists (select 1 from public.contracts c
+                              where c.id = s.contract_id
+                                and (num_nonnulls(c.monthly_fee, c.one_time_fee) > 0
+                                     or exists (select 1 from public.contract_services cs
+                                                where cs.contract_id = c.id and num_nonnulls(cs.monthly_fee, cs.one_time_fee) > 0)))
+           then 'a contract with its price' end], null);
+$$;
+
+-- The approval no longer covers the SOW.
+create or replace function private.clear_sow_approval(p_sow uuid) returns void
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  update public.sows s
+  set status = 'draft', approved_by = null, approved_at = null, review_requested_at = null, sent_on = null
+  where s.id = p_sow and s.approved_at is not null and s.status not in ('signed', 'superseded');
+$$;
+
 create or replace function private.guard_sows() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  v_changed boolean := false;
+  v_missing text[];
 begin
   if current_user <> 'authenticated' then
     return new;
   end if;
+  if (new.file_url is not null and (tg_op = 'INSERT' or new.file_url is distinct from old.file_url)
+      and new.file_url !~ '^https://[^[:space:]]+$')
+     or (new.signed_file_url is not null and (tg_op = 'INSERT' or new.signed_file_url is distinct from old.signed_file_url)
+         and new.signed_file_url !~ '^https://[^[:space:]]+$') then
+    raise exception using errcode = 'P0001', detail = 'bad_link', message = 'Paste the full link to the file. It starts with https://';
+  end if;
+  if new.end_on < new.start_on then
+    raise exception using errcode = 'P0001', detail = 'sow_dates', message = 'The end date of the SOW is before its start date.';
+  end if;
+
   if tg_op = 'INSERT' then
+    if num_nonnulls(new.approved_by, new.approved_at, new.review_requested_at, new.proposal_id) > 0 then
+      raise exception using errcode = '42501', detail = 'needs_approval',
+        message = 'The approval and the proposal of a SOW are filled in by the system.';
+    end if;
+    if new.status <> 'draft' then
+      raise exception using errcode = '42501', detail = 'needs_approval',
+        message = 'A new SOW starts as a draft. Add its lines, then send it for approval.';
+    end if;
     new.version := private.next_sales_version('sows', new.opportunity_id);
     new.written_by := public.current_person_id();
-  else
-    if (new.version, new.written_by) is distinct from (old.version, old.written_by) then
-      raise exception using errcode = '42501', message = 'The version and the author of a SOW are filled in by the system.';
-    end if;
-    if old.opportunity_id is not null and new.opportunity_id is distinct from old.opportunity_id then
-      raise exception using errcode = 'P0001', detail = 'moved_parent',
-        message = 'A SOW stays with its deal. Write a new one for the other deal.';
-    end if;
-    -- Signed is signed (docs/02 F6): a change of scope is a new version. The brand and the contract may still
-    -- be filled in once they exist.
-    if old.status in ('signed', 'superseded')
-       and (not (new.status = old.status or (old.status = 'signed' and new.status = 'superseded'))
-            or (to_jsonb(new) - array['status', 'brand_id', 'contract_id', 'updated_at', 'updated_by'])
-               is distinct from (to_jsonb(old) - array['status', 'brand_id', 'contract_id', 'updated_at', 'updated_by'])
-            or (old.brand_id is not null and new.brand_id is distinct from old.brand_id)
-            or (old.contract_id is not null and new.contract_id is distinct from old.contract_id)) then
+    new.proposal_id := private.latest_proposal(new.opportunity_id);
+    return new;
+  end if;
+
+  perform private.lock_deal_sows(old.opportunity_id);
+  if (new.version, new.written_by, new.proposal_id, new.approved_by, new.approved_at, new.review_requested_at)
+     is distinct from (old.version, old.written_by, old.proposal_id, old.approved_by, old.approved_at, old.review_requested_at) then
+    raise exception using errcode = '42501',
+      message = 'The version, the author, the proposal and the approval of a SOW are filled in by the system.';
+  end if;
+  if new.opportunity_id is distinct from old.opportunity_id then
+    raise exception using errcode = 'P0001', detail = 'moved_parent',
+      message = 'A SOW stays with its deal. Write a new one for the other deal.';
+  end if;
+  -- Signed is signed (docs/02 F6). The brand and the contract may still be filled in once they exist.
+  if old.status in ('signed', 'superseded') then
+    if (to_jsonb(new) - array['brand_id', 'contract_id', 'updated_at', 'updated_by'])
+         is distinct from (to_jsonb(old) - array['brand_id', 'contract_id', 'updated_at', 'updated_by'])
+       or (old.brand_id is not null and new.brand_id is distinct from old.brand_id)
+       or (old.contract_id is not null and new.contract_id is distinct from old.contract_id) then
       raise exception using errcode = 'P0001', detail = 'sow_signed',
-        message = 'This SOW is signed, so it can no longer change. Create a new version for a change of scope.';
+        message = case when old.status = 'signed'
+          then 'This SOW is signed, so it can no longer change. For a change of scope write a new version; once that one is approved and signed it replaces this one.'
+          else 'This SOW version was replaced, so it can no longer change.' end;
+    end if;
+    return new;
+  end if;
+
+  v_changed := (new.file_url, new.start_on, new.end_on, new.reporting_cadence)
+               is distinct from (old.file_url, old.start_on, old.end_on, old.reporting_cadence)
+               or (new.opportunity_id is null and new.contract_id is distinct from old.contract_id);
+  if v_changed and old.approved_at is not null then
+    new.approved_at := null;
+    new.approved_by := null;
+    new.review_requested_at := null;
+    if new.status = old.status then
+      new.status := 'draft';
+      new.sent_on := null;
     end if;
   end if;
-  if new.status = 'signed' and (tg_op = 'INSERT' or old.status <> 'signed')
-     and (new.signed_on is null or new.signed_on > private.sales_today()
-          or coalesce(new.client_signatory, '') !~ '[^[:space:]]'
-          or coalesce(new.signed_file_url, '') !~ '[^[:space:]]') then
-    raise exception using errcode = 'P0001', detail = 'sow_unsigned_fields',
-      message = 'To mark the SOW as signed, add the date it was signed (today or earlier), who signed it and the link to the signed file.';
+
+  if new.status is distinct from old.status then
+    if new.status = 'approved' then
+      raise exception using errcode = '42501', detail = 'needs_approval',
+        message = 'A SOW is approved with the Approve button, by the Business Head or the Founder.';
+    elsif new.status in ('draft', 'in_review') then
+      new.approved_at := null;
+      new.approved_by := null;
+      new.sent_on := null;
+      new.review_requested_at := null;
+      if new.status = 'in_review' then
+        new.proposal_id := private.latest_proposal(new.opportunity_id);
+        v_missing := private.sow_missing(new);
+        if cardinality(v_missing) > 0 then
+          raise exception using errcode = 'P0001', detail = 'sow_incomplete',
+            message = format('Before you send the SOW for approval, add %s.', array_to_string(v_missing, ', '));
+        end if;
+        new.review_requested_at := now();
+      end if;
+    elsif new.status in ('sent', 'signed') and new.approved_at is null then
+      raise exception using errcode = '42501', detail = 'needs_approval',
+        message = 'This SOW is not approved yet. The Business Head or the Founder approves it before it goes to the client and is signed.';
+    end if;
+    if new.status = 'sent' then
+      new.sent_on := coalesce(new.sent_on, private.sales_today());
+    elsif new.status = 'signed' then
+      if new.signed_on is null or new.signed_on > private.sales_today()
+         or coalesce(new.client_signatory, '') !~ '[^[:space:]]' or new.signed_file_url is null then
+        raise exception using errcode = 'P0001', detail = 'sow_unsigned_fields',
+          message = 'To mark the SOW as signed, add the date it was signed (today or earlier), who signed it and the link to the signed file.';
+      elsif new.signed_on < work.local_date(new.approved_at) then
+        raise exception using errcode = 'P0001', detail = 'sow_unsigned_fields',
+          message = 'The signing date is before the approval. The client signs the SOW after it is approved.';
+      end if;
+    end if;
   end if;
   return new;
 end $$;
 comment on function private.guard_sows() is
-  'P2-T02: signed needs a date, a signatory and a file; a signed SOW is frozen (only superseded follows); a SOW never moves to another deal; version and written_by are the system''s.';
+  'P2-T02 (Q-15): sent and signed need the approval of the Business Head or the Founder (approve_sow); a change of file, dates or cadence clears it; signed needs a date, a signatory and a file; a signed SOW is frozen; version, author, proposal and approval are the system''s.';
 create trigger guard_sows before insert or update on public.sows
   for each row execute function private.guard_sows();
+
+-- Signing a version replaces the ones before it.
+create or replace function private.supersede_sows() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if new.status = 'signed' and old.status <> 'signed' then
+    update public.sows s set status = 'superseded'
+    where s.id <> new.id and s.version < new.version and s.status <> 'superseded'
+      and (s.opportunity_id = new.opportunity_id
+           or (new.opportunity_id is null and s.opportunity_id is null and s.brand_id = new.brand_id));
+  end if;
+  return null;
+end $$;
+create trigger supersede_sows after update on public.sows
+  for each row execute function private.supersede_sows();
+
+-- The lines. Every part of a line is scope, except who is named to do it (owner_person_id), which the Team Lead
+-- may change at any time.
+create or replace function private.sow_lines_changed(p_sow uuid, p_signed_in boolean) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  s public.sows;
+begin
+  select * into s from public.sows x where x.id = p_sow for update;
+  if not found then
+    return;
+  end if;
+  perform private.lock_deal_sows(s.opportunity_id);
+  if p_signed_in and s.status in ('signed', 'superseded') then
+    raise exception using errcode = 'P0001', detail = 'sow_signed',
+      message = 'This SOW is signed, so its lines can no longer change. Write a new version for a change of scope.';
+  end if;
+  perform private.clear_sow_approval(p_sow);
+end $$;
+
+create or replace function private.guard_sow_items() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if tg_op = 'UPDATE' then
+    if (to_jsonb(new) - array['owner_person_id', 'updated_at', 'updated_by'])
+       is not distinct from (to_jsonb(old) - array['owner_person_id', 'updated_at', 'updated_by']) then
+      return null;
+    end if;
+    if new.sow_id <> old.sow_id then
+      perform private.sow_lines_changed(old.sow_id, current_user = 'authenticated');
+    end if;
+  end if;
+  perform private.sow_lines_changed(new.sow_id, current_user = 'authenticated');
+  return null;
+end $$;
+comment on function private.guard_sow_items() is
+  'P2-T02 (security H-1): a line added or changed clears the SOW''s approval, and is refused once the SOW is signed.';
+create trigger guard_sow_items after insert or update on public.sow_items
+  for each row execute function private.guard_sow_items();
+
+-- The price of a SOW is the deal's latest proposal. A new version, or a change of the price, term, services or
+-- file of the one a SOW carries, clears the approval. Once the SOW is signed that proposal no longer changes: a
+-- new price is a new proposal version and a new SOW version.
+create or replace function private.proposal_price_changed(p_proposal uuid, p_opportunity uuid, p_new boolean,
+                                                          p_signed_in boolean) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  s public.sows;
+begin
+  for s in select * from public.sows x
+           where x.opportunity_id = p_opportunity and x.status <> 'superseded'
+             and (p_new or x.proposal_id = p_proposal)
+           order by x.id for update loop
+    perform private.lock_deal_sows(p_opportunity);
+    if s.status = 'signed' then
+      if not p_new and p_signed_in then
+        raise exception using errcode = 'P0001', detail = 'sow_signed',
+          message = 'The client signed a SOW for this proposal, so its price, term, services and file can no longer change. Create a new proposal version and a new SOW version.';
+      end if;
+      continue;
+    end if;
+    perform private.clear_sow_approval(s.id);
+    if p_new then
+      update public.sows x set proposal_id = private.latest_proposal(p_opportunity) where x.id = s.id;
+    end if;
+  end loop;
+end $$;
+
+-- A SOW without a deal (a brand that is a client already) carries the price of its contract.
+create or replace function private.contract_price_changed(p_contract uuid) returns void
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  select private.clear_sow_approval(x.id)
+  from (select s.id from public.sows s
+        where s.contract_id = p_contract and s.opportunity_id is null order by s.id for update) x;
+$$;
 
 create or replace function private.guard_growth_plans() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
@@ -458,29 +708,23 @@ create trigger guard_growth_plans before insert or update on public.growth_plans
 -- =====================================================================================================
 -- F. Proposals and contracts
 -- =====================================================================================================
--- Who a proposal waits on: under the billing rule (or with no price) the Business Head, else the Head of
--- Sales. TODO(Q-15): the Founder may approve too (approve_proposal).
-create or replace function private.proposal_approver(p_below boolean) returns uuid
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select coalesce(case when p_below is false then setup.holder('sales_head') end,
-                  setup.holder('business_head'), setup.holder('founder'));
-$$;
-
--- Replaces P1-T04b's body (same rules), plus: the file and the services clear the approval as the price does
--- (P1-T04b R2-L1); below_billing_rule is computed; in_review records when and who it waits on; sending
--- stamps sent_at and the first follow-up; a version stays with its deal.
+-- Proposals. Replaces P1-T04b's body. The amount of a deal is never approved in the panel (user decision
+-- 2026-12-25, Q-15), so the approval is gone: a proposal is drafted, sent, and accepted or rejected.
+-- below_billing_rule is computed; sending stamps sent_at and the first follow-up; a version stays with its deal.
+-- A proposal re-priced after it was sent is revised until it is sent again.
 create or replace function private.guard_proposals() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
 declare
   v_signed_in boolean := current_user = 'authenticated';
   v_changed boolean := true;
+  v_unknown text;
 begin
   if v_signed_in then
-    if (tg_op = 'INSERT' and num_nonnulls(new.below_billing_rule, new.review_requested_at, new.last_follow_up_at) > 0)
-       or (tg_op = 'UPDATE' and (new.version, new.below_billing_rule, new.review_requested_at, new.last_follow_up_at)
-                                is distinct from (old.version, old.below_billing_rule, old.review_requested_at, old.last_follow_up_at)) then
+    if (tg_op = 'INSERT' and num_nonnulls(new.below_billing_rule, new.last_follow_up_at) > 0)
+       or (tg_op = 'UPDATE' and (new.version, new.below_billing_rule, new.last_follow_up_at)
+                                is distinct from (old.version, old.below_billing_rule, old.last_follow_up_at)) then
       raise exception using errcode = '42501',
-        message = 'The version, the billing check, the review date and the last follow-up of a proposal are filled in by the system.';
+        message = 'The version, the billing check and the last follow-up of a proposal are filled in by the system.';
     end if;
     if tg_op = 'INSERT' then
       new.version := private.next_sales_version('proposals', new.opportunity_id);
@@ -492,69 +736,131 @@ begin
       raise exception using errcode = 'P0001', detail = 'moved_parent',
         message = 'A proposal stays with its deal. Create a new one for the other deal.';
     end if;
+    if new.status in ('in_review', 'approved') and (tg_op = 'INSERT' or new.status is distinct from old.status) then
+      raise exception using errcode = 'P0001', detail = 'not_waiting',
+        message = 'A proposal needs no approval. Send it to the client when it is ready.';
+    end if;
   end if;
   if tg_op = 'UPDATE' then
     v_changed := (new.value, new.monthly_value, new.term_months, new.file_url, new.services)
                  is distinct from (old.value, old.monthly_value, old.term_months, old.file_url, old.services);
   end if;
-  if v_changed or new.approved_at is null then
+  if v_changed then
     new.below_billing_rule := private.proposal_below_rule(new.value, new.monthly_value, new.term_months, new.services);
   end if;
   if not v_signed_in then
     return new;
   end if;
 
-  if tg_op = 'INSERT' then
-    if new.status in ('approved', 'sent', 'accepted') or new.sent_at is not null then
-      raise exception using errcode = '42501', detail = 'needs_approval',
-        message = 'A new proposal starts before approval. Save it as a draft or send it for review.';
-    end if;
-  else
-    if new.status = 'approved' and old.status is distinct from 'approved' then
-      raise exception using errcode = '42501', detail = 'needs_approval',
-        message = 'A proposal is approved with the Approve button, by the Head of Sales, the Business Head or the Founder.';
-    end if;
-    -- The approval covers what the approver saw: a change of the price, the term, the services or the file
-    -- clears it, and so does moving the proposal back before approval.
-    if old.approved_at is not null
-       and (v_changed or (new.status in ('drafting', 'in_review', 'revised') and new.status is distinct from old.status)) then
-      new.approved_at := null;
-      new.approver_id := null;
-      if new.status not in ('drafting', 'in_review', 'revised') then
-        new.status := 'revised';
-      end if;
-    end if;
-    if new.approved_at is null
-       and ((new.status in ('sent', 'accepted') and new.status is distinct from old.status)
-            or (new.sent_at is not null and new.sent_at is distinct from old.sent_at)) then
-      raise exception using errcode = '42501', detail = 'needs_approval',
-        message = 'This proposal is not approved yet. Get the price approved before you send it to the client.';
-    end if;
-    if new.status = 'sent' and old.status <> 'sent' then
-      if new.sent_at is not distinct from old.sent_at then
-        new.sent_at := now();
-      end if;
-      if new.follow_up_due_on is not distinct from old.follow_up_due_on then
-        new.follow_up_due_on := private.sales_today() + 3;
-      end if;
+  if tg_op = 'INSERT' or new.services is distinct from old.services then
+    select c into v_unknown from unnest(new.services) c
+    where not exists (select 1 from public.services s where s.code = c) limit 1;
+    if v_unknown is not null then
+      raise exception using errcode = 'P0001', detail = 'unknown_service',
+        message = 'One of the services is not in the service list. Choose the services from the list.';
     end if;
   end if;
-
-  if new.status = 'in_review' then
-    if tg_op = 'INSERT' or old.status <> 'in_review' then
-      new.review_requested_at := now();
+  if new.status = 'accepted' and (tg_op = 'INSERT' or (old.status <> 'accepted' and (old.status <> 'sent' or v_changed))) then
+    raise exception using errcode = 'P0001', detail = 'stage_order',
+      message = 'Mark the proposal as sent first. The client accepts the version that was sent.';
+  end if;
+  if tg_op = 'UPDATE' and v_changed and old.status in ('sent', 'accepted') and new.status = old.status then
+    new.status := 'revised';
+  end if;
+  if new.status = 'sent' and (tg_op = 'INSERT' or old.status <> 'sent') then
+    if tg_op = 'INSERT' or new.sent_at is not distinct from old.sent_at then
+      new.sent_at := now();
     end if;
-    if tg_op = 'INSERT' or old.status <> 'in_review' or v_changed then
-      new.approver_id := private.proposal_approver(new.below_billing_rule);
+    if new.follow_up_due_on is null or (tg_op = 'UPDATE' and new.follow_up_due_on is not distinct from old.follow_up_due_on) then
+      new.follow_up_due_on := private.sales_today() + 3;
     end if;
-  elsif new.approved_at is null then
-    new.review_requested_at := null;
-    new.approver_id := null;
+  elsif new.sent_at is not null and (tg_op = 'INSERT' or new.sent_at is distinct from old.sent_at) then
+    raise exception using errcode = '42501',
+      message = 'The date a proposal was sent is filled in when you mark it as sent.';
   end if;
   return new;
 end $$;
 comment on function private.guard_proposals() is
-  'P1-T04b round 3, P2-T02: approved only through approve_proposal(); sent and accepted need the approval; a change of price, term, services or file clears it; below_billing_rule, review_requested_at, approver_id, sent_at and version are the system''s.';
+  'P2-T02 (Q-15): a proposal needs no approval; below_billing_rule, version and the last follow-up are the system''s; a change of price, term, services or file after sending makes it revised.';
+
+-- What the Business Head and the Founder were last told a deal is worth. Only the functions below touch it.
+create table private.deal_amounts (
+  opportunity_id uuid primary key references public.opportunities(id),
+  value bigint,
+  monthly_value bigint,
+  term_months int,
+  told_at timestamptz not null default now()
+);
+alter table private.deal_amounts enable row level security;
+revoke all on private.deal_amounts from public, anon, authenticated, service_role;
+comment on table private.deal_amounts is
+  'P2-T02 (Q-15): the amount of each deal the Business Head and the Founder were last told, so that they are told once per change.';
+
+create or replace function private.amount_text(p_value bigint, p_monthly bigint, p_term int) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select concat_ws(', ', private.rupees(p_monthly) || ' a month', private.rupees(p_value) || ' in total',
+                   p_term || case when p_term = 1 then ' month' else ' months' end);
+$$;
+
+-- Tells the Business Head and the Founder when a deal first has an amount and when the amount changes. The
+-- deal's amount is the price of its latest proposal version. A notification to them alone, never an alert or a
+-- remark: others who see the deal may not see its price (docs/04 section 6; security M-2). Whoever made the
+-- change is not told about it.
+create or replace function private.tell_deal_amount(p_proposal uuid) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  p public.proposals;
+  v_was private.deal_amounts;
+  v_code text;
+begin
+  select * into p from public.proposals x where x.id = p_proposal;
+  if num_nonnulls(p.value, p.monthly_value) = 0 then
+    return;
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('deal_amount:' || p.opportunity_id::text, 0));
+  if p.id is distinct from private.latest_proposal(p.opportunity_id) then
+    return;
+  end if;
+  select * into v_was from private.deal_amounts d where d.opportunity_id = p.opportunity_id;
+  if v_was.opportunity_id is not null
+     and (v_was.value, v_was.monthly_value, v_was.term_months) is not distinct from (p.value, p.monthly_value, p.term_months) then
+    return;
+  end if;
+  insert into private.deal_amounts (opportunity_id, value, monthly_value, term_months)
+  values (p.opportunity_id, p.value, p.monthly_value, p.term_months)
+  on conflict (opportunity_id) do update
+    set value = excluded.value, monthly_value = excluded.monthly_value, term_months = excluded.term_months, told_at = now();
+  select o.code into v_code from public.opportunities o where o.id = p.opportunity_id;
+  perform threads.notify('deal_amount', 'watching',
+    (select array_agg(x.id) from public.people x
+     where x.role in ('founder', 'business_head') and auth_hooks.person_has_access(x.id)),
+    public.current_person_id(),
+    case when v_was.opportunity_id is null then 'New deal: ' else 'Deal amount changed: ' end || v_code,
+    private.amount_text(p.value, p.monthly_value, p.term_months) || '.'
+      || case when v_was.opportunity_id is not null
+              then ' Before: ' || private.amount_text(v_was.value, v_was.monthly_value, v_was.term_months) || '.' else '' end
+      || case when p.below_billing_rule then ' Below the billing minimum.' else '' end,
+    '/sales/' || v_code, 'tab=remarks', 'opportunity', p.opportunity_id);
+end $$;
+
+create or replace function private.after_proposals() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if tg_op = 'INSERT' then
+    perform private.proposal_price_changed(new.id, new.opportunity_id, true, current_user = 'authenticated');
+  elsif (new.value, new.monthly_value, new.term_months, new.services, new.file_url)
+        is distinct from (old.value, old.monthly_value, old.term_months, old.services, old.file_url) then
+    perform private.proposal_price_changed(new.id, new.opportunity_id, false, current_user = 'authenticated');
+  else
+    return null;
+  end if;
+  perform private.tell_deal_amount(new.id);
+  return null;
+end $$;
+comment on function private.after_proposals() is
+  'P2-T02 (Q-15): a new or re-priced proposal clears the approval of the SOW that carries its price, and tells the Business Head and the Founder the deal''s amount.';
+create trigger after_proposals after insert or update on public.proposals
+  for each row execute function private.after_proposals();
 
 create or replace function private.proposal_followed_up() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
@@ -590,10 +896,8 @@ end $$;
 create trigger guard_proposal_follow_ups before insert or update on public.proposal_follow_ups
   for each row execute function private.guard_proposal_follow_ups();
 
--- Contracts. Replaces P1-T04b's body, with two changes:
---   * O-10: the commercial approval is needed only below the billing rule, or while there is no price
---     (docs/02 F4). Without it such a contract is neither active nor signed.
---   * R2-L2: the brand and the dates clear the approval too, as do the service lines (guard_contract_services).
+-- Contracts. Replaces P1-T04b's body: no commercial approval (Q-15, 2026-12-25). below_billing_rule and
+-- renewal_on are computed. A change of price also clears the approval of a SOW that carries it.
 create or replace function private.guard_contracts() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
 declare
@@ -612,22 +916,15 @@ begin
                  is distinct from
                  (old.brand_id, old.pricing_model, old.monthly_fee, old.one_time_fee, old.term_months, old.performance_terms,
                   old.start_on, old.end_on);
-    if v_changed and v_signed_in then
-      new.approved_by := null;
-    end if;
-  end if;
-  if v_changed or new.status = 'draft' or new.status is distinct from old.status
-     or new.signed_on is distinct from old.signed_on then
-    new.below_billing_rule := private.contract_below_rule(new);
   end if;
   if v_changed then
+    new.below_billing_rule := private.contract_below_rule(new);
     new.renewal_on := coalesce(new.end_on, (new.start_on + make_interval(months => new.term_months))::date, new.renewal_on);
+    if tg_op = 'UPDATE' then
+      perform private.contract_price_changed(new.id);
+    end if;
   end if;
-  if not v_signed_in then
-    return new;
-  end if;
-
-  if tg_op = 'INSERT' then
+  if v_signed_in and tg_op = 'INSERT' then
     if new.status not in ('draft', 'cancelled') then
       raise exception using errcode = '42501', message = 'A new contract starts as a draft.';
     end if;
@@ -637,39 +934,23 @@ begin
         message = 'Finance sets the GST rate and the payment terms. Leave them as they are.';
     end if;
   end if;
-  if new.approved_by is null and new.below_billing_rule is distinct from false
-     and ((new.status = 'active' and (v_changed or old.status <> 'active'))
-          or (new.signed_on is not null and (v_changed or new.signed_on is distinct from old.signed_on))) then
-    raise exception using errcode = '42501', detail = 'needs_approval',
-      message = case when new.below_billing_rule
-        then 'This contract is below the billing minimum. The Business Head or the Founder must approve it before it is signed or active.'
-        else 'This contract has no price yet. Add the price, or ask the Business Head or the Founder to approve it, before it is signed or active.' end;
-  end if;
   return new;
 end $$;
 comment on function private.guard_contracts() is
-  'P1-T04b round 3, P2-T02: below_billing_rule and renewal_on are computed; a change of brand, price, term or dates clears approved_by; signed or active below the billing rule (or with no price) only with approved_by (docs/02 F4, O-10).';
+  'P2-T02 (Q-15): a contract needs no approval; below_billing_rule and renewal_on are computed; a new contract starts as a draft; GST and payment terms are Finance''s.';
 
--- A service line changed: the contract's approval no longer covers it.
-create or replace function private.contract_lines_changed(p_contract uuid, p_signed_in boolean) returns void
+-- A service line changed: the contract's billing check is worked out again.
+create or replace function private.contract_lines_changed(p_contract uuid) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   c public.contracts;
-  v_below boolean;
 begin
   select * into c from public.contracts x where x.id = p_contract for update;
-  if not found then
-    return;
+  if found then
+    update public.contracts x set below_billing_rule = private.contract_below_rule(c)
+    where x.id = p_contract and x.below_billing_rule is distinct from private.contract_below_rule(c);
+    perform private.contract_price_changed(p_contract);
   end if;
-  v_below := private.contract_below_rule(c);
-  if p_signed_in and v_below is distinct from false and (c.status = 'active' or c.signed_on is not null) then
-    raise exception using errcode = '42501', detail = 'needs_approval',
-      message = 'This change puts a signed or active contract below the billing minimum. Pause the contract and clear its signing date, change the services, then ask the Business Head or the Founder to approve it.';
-  end if;
-  update public.contracts x
-  set below_billing_rule = v_below, approved_by = case when p_signed_in then null else x.approved_by end
-  where x.id = p_contract
-    and (x.below_billing_rule is distinct from v_below or (p_signed_in and x.approved_by is not null));
 end $$;
 
 create or replace function private.guard_contract_services() returns trigger
@@ -681,121 +962,104 @@ begin
       return null;
     end if;
     if new.contract_id <> old.contract_id then
-      perform private.contract_lines_changed(old.contract_id, current_user = 'authenticated');
+      perform private.contract_lines_changed(old.contract_id);
     end if;
   end if;
-  perform private.contract_lines_changed(new.contract_id, current_user = 'authenticated');
+  perform private.contract_lines_changed(new.contract_id);
   return null;
 end $$;
 comment on function private.guard_contract_services() is
-  'P2-T02 (P1-T04b R2-L2): a service added, re-priced, re-dated or moved re-checks the billing rule and clears contracts.approved_by.';
+  'P2-T02: a service added, re-priced, re-dated or moved re-computes the contract''s billing check and clears the approval of a SOW that carries its price.';
 create trigger guard_contract_services after insert or update on public.contract_services
   for each row execute function private.guard_contract_services();
 
 -- =====================================================================================================
 -- G. RPCs
 -- =====================================================================================================
--- What an approver approves. The page shows these values and hands the same object back to approve_*; if
--- anything in it changed in between, the approval is refused.
-create or replace function private.proposal_approval_values(p public.proposals) returns jsonb
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select jsonb_build_object(
-    'version', p.version, 'value', p.value, 'monthly_value', p.monthly_value, 'term_months', p.term_months,
-    'services', to_jsonb(p.services), 'file_url', p.file_url,
-    'below_billing_rule', private.proposal_below_rule(p.value, p.monthly_value, p.term_months, p.services));
-$$;
-create or replace function private.contract_approval_values(c public.contracts) returns jsonb
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select jsonb_build_object(
-    'brand_id', c.brand_id, 'pricing_model', c.pricing_model, 'monthly_fee', c.monthly_fee,
-    'one_time_fee', c.one_time_fee, 'term_months', c.term_months, 'performance_terms', c.performance_terms,
-    'start_on', c.start_on, 'end_on', c.end_on, 'below_billing_rule', private.contract_below_rule(c),
-    'services', coalesce((
-      select jsonb_agg(jsonb_build_object('service', s.code, 'monthly_fee', cs.monthly_fee,
-                                          'one_time_fee', cs.one_time_fee, 'start_on', cs.start_on, 'end_on', cs.end_on)
-                       order by s.code)
-      from public.contract_services cs join public.services s on s.id = cs.service_id
-      where cs.contract_id = c.id), '[]'::jsonb));
-$$;
-
-create or replace function public.proposal_approval_values(p_proposal_id uuid) returns jsonb
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select private.proposal_approval_values(p) from public.proposals p
-  where p.id = p_proposal_id and public.my_role() in ('founder', 'business_head', 'sales_head')
-    and public.can_see_opportunity(p.opportunity_id);
-$$;
-comment on function public.proposal_approval_values(uuid) is
-  'P2-T02: what an approver approves (price, term, services, file); pass the object shown to approve_proposal(). Null for anyone who does not approve pricing.';
-create or replace function public.contract_approval_values(p_contract_id uuid) returns jsonb
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select private.contract_approval_values(c) from public.contracts c
-  where c.id = p_contract_id and public.current_person_id() is not null and public.is_top();
-$$;
-comment on function public.contract_approval_values(uuid) is
-  'P2-T02: what the Business Head or the Founder approves (price, dates, service lines); pass the object shown to approve_contract(). Null for anyone else.';
-
--- P1-T04b's one-argument approvals took no values, so they could approve a price nobody saw. They go; the
--- two-argument ones replace them.
+-- P1-T04b's price approvals go: deal amounts are not approved (Q-15, 2026-12-25). Nothing else calls them.
 drop function if exists public.approve_proposal(uuid);
 drop function if exists public.approve_contract(uuid);
 
-create function public.approve_proposal(p_proposal_id uuid, p_seen jsonb) returns void
-  language plpgsql volatile security definer set search_path = public, pg_temp as $$
-declare
-  me uuid := public.current_person_id();
-  p public.proposals;
-begin
-  if me is null or public.my_role() is null or public.my_role() not in ('founder', 'business_head', 'sales_head') then
-    raise exception using errcode = '42501',
-      message = 'Only the Head of Sales, the Business Head or the Founder approves a proposal.';
-  end if;
-  -- The lock comes before the comparison: a change that was under way is finished and seen, and one that
-  -- comes later clears this approval.
-  select * into p from public.proposals x where x.id = p_proposal_id for update;
-  if not found or not public.can_see_opportunity(p.opportunity_id) then
-    raise exception using errcode = 'P0002', message = 'This proposal could not be found.';
-  end if;
-  if p.status not in ('drafting', 'in_review', 'revised') then
-    raise exception using errcode = '42501', message = 'Only a proposal that is waiting for approval can be approved.';
-  end if;
-  if p_seen is null or p_seen is distinct from private.proposal_approval_values(p) then
-    raise exception using errcode = 'P0001', detail = 'stale_approval',
-      message = 'This proposal changed after you opened it. Check the new price, services and file, then approve again.';
-  end if;
-  -- TODO(Q-15): either the Business Head or the Founder approves an exception to the billing rule.
-  if private.proposal_below_rule(p.value, p.monthly_value, p.term_months, p.services) is distinct from false
-     and not public.is_top() then
-    raise exception using errcode = '42501', detail = 'needs_approval',
-      message = 'This proposal is below the billing minimum or has no price yet, so the Business Head or the Founder approves it.';
-  end if;
-  update public.proposals x set status = 'approved', approved_at = now(), approver_id = me where x.id = p_proposal_id;
-end $$;
-comment on function public.approve_proposal(uuid, jsonb) is
-  'P2-T02: approves a proposal exactly as proposal_approval_values() showed it. Head of Sales, Business Head or Founder; below the billing rule the Business Head or the Founder only (TODO Q-15).';
+-- What the approver of a SOW approves. The page shows these values and hands the same object back to
+-- approve_sow(); if anything in it changed in between, the approval is refused.
+create or replace function private.sow_values(s public.sows) returns jsonb
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select jsonb_build_object(
+      'version', s.version, 'file_url', s.file_url, 'start_on', s.start_on, 'end_on', s.end_on,
+      'reporting_cadence', s.reporting_cadence,
+      'items', coalesce((
+        select jsonb_agg(jsonb_build_object(
+                 'service', sv.code, 'deliverable', i.deliverable, 'quantity_per_month', i.quantity_per_month,
+                 'unit', i.unit, 'department', d.code, 'timeline', i.timeline, 'exclusions', i.exclusions,
+                 'acceptance_criteria', i.acceptance_criteria, 'goal_metric', i.goal_metric)
+               order by sv.code, i.deliverable, i.id)
+        from public.sow_items i
+        join public.services sv on sv.id = i.service_id
+        left join public.departments d on d.id = i.owner_department_id
+        where i.sow_id = s.id), '[]'::jsonb))
+    || case when s.opportunity_id is not null then (
+         select jsonb_build_object(
+                  'proposal_version', max(p.version), 'value', max(p.value), 'monthly_value', max(p.monthly_value),
+                  'term_months', max(p.term_months), 'services', (array_agg(to_jsonb(p.services)))[1],
+                  'below_billing_rule', bool_or(private.proposal_below_rule(p.value, p.monthly_value, p.term_months, p.services)))
+         from public.proposals p where p.id = s.proposal_id)
+       else (
+         select jsonb_build_object(
+                  'monthly_fee', max(c.monthly_fee), 'one_time_fee', max(c.one_time_fee), 'term_months', max(c.term_months),
+                  'below_billing_rule', bool_or(private.contract_below_rule(c)),
+                  'contract_services', coalesce((
+                    select jsonb_agg(jsonb_build_object('service', sv.code, 'monthly_fee', cs.monthly_fee,
+                                                        'one_time_fee', cs.one_time_fee) order by sv.code)
+                    from public.contract_services cs join public.services sv on sv.id = cs.service_id
+                    where cs.contract_id = s.contract_id), '[]'::jsonb))
+         from public.contracts c where c.id = s.contract_id) end;
+$$;
 
-create function public.approve_contract(p_contract_id uuid, p_seen jsonb) returns void
+create or replace function public.sow_approval_values(p_sow_id uuid) returns jsonb
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select private.sow_values(s) from public.sows s
+  where s.id = p_sow_id and public.current_person_id() is not null and public.is_top();
+$$;
+comment on function public.sow_approval_values(uuid) is
+  'P2-T02 (Q-15): what the Business Head or the Founder approves (file, dates, lines, price); pass the object shown to approve_sow(). It holds the price, so it is null for anyone else.';
+
+create or replace function public.approve_sow(p_sow_id uuid, p_seen jsonb) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   me uuid := public.current_person_id();
-  c public.contracts;
+  s public.sows;
+  v_missing text[];
 begin
-  if me is null or not public.is_top() then
-    raise exception using errcode = '42501', message = 'Only the Business Head or the Founder approves a contract.';
+  -- The Business Head and the Founder approve any SOW, one they wrote themselves included (user decision
+  -- 2026-12-25). Nobody else does.
+  if me is null or not coalesce(public.is_top(), false) then
+    raise exception using errcode = '42501', detail = 'not_approver',
+      message = 'Only the Business Head or the Founder approves a SOW.';
   end if;
-  -- Service line changes lock the contract row too (contract_lines_changed), so the lines read below are
-  -- those of the approval.
-  select * into c from public.contracts x where x.id = p_contract_id for update;
-  if not found or c.approved_by is not null then
-    raise exception using errcode = 'P0002', message = 'This contract is not waiting for approval.';
+  -- The lock comes before the comparison: a change of the SOW or its lines that was under way is finished and
+  -- seen, and one that comes later clears this approval. A change of the price waits for this row too.
+  select * into s from public.sows x where x.id = p_sow_id for update;
+  if not found then
+    raise exception using errcode = 'P0002', message = 'This SOW could not be found.';
   end if;
-  if p_seen is null or p_seen is distinct from private.contract_approval_values(c) then
+  perform private.lock_deal_sows(s.opportunity_id);
+  if p_seen is null or p_seen is distinct from private.sow_values(s) then
     raise exception using errcode = 'P0001', detail = 'stale_approval',
-      message = 'This contract changed after you opened it. Check the new price, dates and services, then approve again.';
+      message = 'This SOW changed after you opened it. Check the price, the file, the services and the dates, then approve again.';
   end if;
-  update public.contracts x set approved_by = me where x.id = p_contract_id;
+  if s.status <> 'in_review' then
+    raise exception using errcode = 'P0001', detail = 'not_waiting',
+      message = 'This SOW is not waiting for approval.';
+  end if;
+  v_missing := private.sow_missing(s);
+  if cardinality(v_missing) > 0 then
+    raise exception using errcode = 'P0001', detail = 'sow_incomplete',
+      message = format('This SOW is not complete, so it cannot be approved yet. Missing: %s.', array_to_string(v_missing, ', '));
+  end if;
+  update public.sows x set status = 'approved', approved_by = me, approved_at = now() where x.id = p_sow_id;
 end $$;
-comment on function public.approve_contract(uuid, jsonb) is
-  'P2-T02: the Business Head or the Founder approves a contract exactly as contract_approval_values() showed it (TODO Q-15).';
+comment on function public.approve_sow(uuid, jsonb) is
+  'P2-T02 (Q-15): the Business Head or the Founder approves a SOW exactly as sow_approval_values() showed it.';
 
 -- Every stage, with why the deal cannot move there yet (null = it can). For the board and the stage picker.
 create or replace function public.opportunity_stage_checks(p_opportunity_id uuid)
@@ -839,34 +1103,39 @@ comment on function public.move_opportunity(uuid, public.opp_stage, text, text, 
 -- =====================================================================================================
 revoke all on function
   private.sales_today(), private.sales_stage_label(public.opp_stage), private.sales_stage_rank(public.opp_stage),
-  private.next_opportunity_code(), private.next_sales_version(text, uuid),
+  private.next_opportunity_code(), private.next_sales_version(text, uuid), private.lock_deal_sows(uuid),
+  private.latest_proposal(uuid), private.sow_blocker(uuid), private.sow_missing(public.sows),
   private.call_form_missing(public.call_kind, jsonb), private.billing_minimums(),
   private.proposal_below_rule(bigint, bigint, int, text[]), private.contract_below_rule(public.contracts),
   private.sales_stage_blocker(uuid, public.opp_stage, public.opp_stage),
-  private.sales_last_stage(uuid, public.opp_stage, public.opp_stage), private.proposal_approver(boolean),
-  private.contract_lines_changed(uuid, boolean),
-  private.proposal_approval_values(public.proposals), private.contract_approval_values(public.contracts),
+  private.sales_last_stage(uuid, public.opp_stage, public.opp_stage),
+  private.contract_lines_changed(uuid), private.contract_price_changed(uuid), private.sow_lines_changed(uuid, boolean),
+  private.proposal_price_changed(uuid, uuid, boolean, boolean), private.clear_sow_approval(uuid),
+  private.sow_values(public.sows), private.rupees(bigint), private.amount_text(bigint, bigint, int),
+  private.tell_deal_amount(uuid), private.supersede_sows(), private.after_proposals(), private.guard_sow_items(),
   private.guard_calls(), private.guard_opportunities(), private.log_opportunity_stage(), private.guard_sows(),
   private.guard_growth_plans(), private.proposal_followed_up(), private.guard_proposal_follow_ups(),
   private.guard_contract_services(), private.guard_proposals(), private.guard_contracts(),
-  public.sales_call_form(public.call_kind), public.proposal_approval_values(uuid), public.contract_approval_values(uuid),
-  public.approve_proposal(uuid, jsonb), public.approve_contract(uuid, jsonb), public.opportunity_stage_checks(uuid),
+  public.sales_call_form(public.call_kind), public.sow_approval_values(uuid), public.approve_sow(uuid, jsonb),
+  public.opportunity_stage_checks(uuid),
   public.move_opportunity(uuid, public.opp_stage, text, text, date)
   from public, anon, authenticated;
 -- The guards run as the caller, so the caller executes the helpers they call (schema private is not in the
 -- Data API, so nobody calls one directly).
 grant execute on function
   private.sales_today(), private.sales_stage_label(public.opp_stage), private.sales_stage_rank(public.opp_stage),
-  private.next_opportunity_code(), private.next_sales_version(text, uuid),
+  private.next_opportunity_code(), private.next_sales_version(text, uuid), private.lock_deal_sows(uuid),
+  private.latest_proposal(uuid), private.sow_blocker(uuid), private.sow_missing(public.sows),
   private.call_form_missing(public.call_kind, jsonb),
   private.proposal_below_rule(bigint, bigint, int, text[]), private.contract_below_rule(public.contracts),
   private.sales_stage_blocker(uuid, public.opp_stage, public.opp_stage),
-  private.sales_last_stage(uuid, public.opp_stage, public.opp_stage), private.proposal_approver(boolean),
-  private.contract_lines_changed(uuid, boolean)
+  private.sales_last_stage(uuid, public.opp_stage, public.opp_stage),
+  private.contract_lines_changed(uuid), private.contract_price_changed(uuid), private.sow_lines_changed(uuid, boolean),
+  private.proposal_price_changed(uuid, uuid, boolean, boolean), private.tell_deal_amount(uuid)
   to authenticated, service_role;
 grant execute on function
-  public.sales_call_form(public.call_kind), public.proposal_approval_values(uuid), public.contract_approval_values(uuid),
-  public.approve_proposal(uuid, jsonb), public.approve_contract(uuid, jsonb), public.opportunity_stage_checks(uuid),
+  public.sales_call_form(public.call_kind), public.sow_approval_values(uuid), public.approve_sow(uuid, jsonb),
+  public.opportunity_stage_checks(uuid),
   public.move_opportunity(uuid, public.opp_stage, text, text, date)
   to authenticated;
 
@@ -883,3 +1152,88 @@ where c.notes_complete is null;
 insert into public.opportunity_stage_history (opportunity_id, from_stage, to_stage, changed_at)
 select o.id, null, o.stage, coalesce(o.stage_entered_at, o.created_at) from public.opportunities o
 where not exists (select 1 from public.opportunity_stage_history h where h.opportunity_id = o.id);
+-- The alert rule that asked for a price approval is gone (Q-15). A database seeded before keeps its row, switched off.
+update public.alert_rules set enabled = false where code = 'below_billing_rule';
+
+-- =====================================================================================================
+-- J. The notification kinds, with deal_amount
+-- =====================================================================================================
+-- BEGIN spec/notification_kinds.sql
+-- Generated by spec/spec.py from NOTIFS. Do not edit by hand. A migration copies this file verbatim;
+-- supabase/tests/schema/01_notification_kinds.test.sql pins the database to the same list.
+-- Needs schemas threads (P1-T09) and delivery (P1-T12).
+
+-- Kind, default priority (null = the caller passes it: alert_raised goes by severity) and whether a
+-- person may mute it. 29 kinds.
+create or replace function threads.notification_kinds()
+  returns table (kind text, priority public.notif_priority, can_mute boolean)
+  language sql stable set search_path = public, pg_temp as $$
+  values
+    ('access_decided', 'normal'::public.notif_priority, true),
+    ('access_requested', 'normal'::public.notif_priority, true),
+    ('alert_auto_resolved', 'normal'::public.notif_priority, true),
+    ('alert_escalated', 'high'::public.notif_priority, false),
+    ('alert_raised', null::public.notif_priority, false),
+    ('call_claim_needed', 'high'::public.notif_priority, false),
+    ('daily_update_reminder', 'low'::public.notif_priority, true),
+    ('deal_amount', 'normal'::public.notif_priority, false),
+    ('decision_needed', 'high'::public.notif_priority, false),
+    ('digest', 'low'::public.notif_priority, true),
+    ('meeting_conflict', 'high'::public.notif_priority, false),
+    ('meeting_invite', 'normal'::public.notif_priority, true),
+    ('new_joiner', 'normal'::public.notif_priority, true),
+    ('remark_assigned', 'high'::public.notif_priority, false),
+    ('remark_done_check', 'high'::public.notif_priority, false),
+    ('remark_escalation', 'critical'::public.notif_priority, false),
+    ('remark_mention', 'high'::public.notif_priority, false),
+    ('remark_overdue', 'high'::public.notif_priority, false),
+    ('remark_reopened', 'high'::public.notif_priority, false),
+    ('remark_reply', 'normal'::public.notif_priority, true),
+    ('remark_resolved', 'low'::public.notif_priority, true),
+    ('role_changed', 'high'::public.notif_priority, false),
+    ('setup_request', 'high'::public.notif_priority, false),
+    ('task_approved', 'low'::public.notif_priority, true),
+    ('task_assigned', 'normal'::public.notif_priority, true),
+    ('task_due_soon', 'normal'::public.notif_priority, true),
+    ('task_returned', 'high'::public.notif_priority, false),
+    ('task_submitted', 'normal'::public.notif_priority, true),
+    ('welcome', 'normal'::public.notif_priority, false);
+$$;
+
+-- Default channels per kind (in-app is always on): push, email (now, if_unread, digest, none or
+-- by_severity) and WhatsApp (critical items only, for people who opted in).
+create or replace function delivery.kind_channels()
+  returns table (kind text, push boolean, email text, whatsapp boolean)
+  language sql stable set search_path = public, pg_temp as $$
+  values
+    ('access_decided', true, 'if_unread', false),
+    ('access_requested', true, 'if_unread', false),
+    ('alert_auto_resolved', true, 'if_unread', false),
+    ('alert_escalated', true, 'now', true),
+    ('alert_raised', true, 'by_severity', true),
+    ('call_claim_needed', true, 'now', false),
+    ('daily_update_reminder', true, 'none', false),
+    ('deal_amount', true, 'if_unread', false),
+    ('decision_needed', true, 'now', false),
+    ('digest', false, 'now', false),
+    ('meeting_conflict', true, 'now', false),
+    ('meeting_invite', true, 'none', false),
+    ('new_joiner', true, 'if_unread', false),
+    ('remark_assigned', true, 'if_unread', false),
+    ('remark_done_check', true, 'if_unread', false),
+    ('remark_escalation', true, 'now', true),
+    ('remark_mention', true, 'if_unread', false),
+    ('remark_overdue', true, 'now', false),
+    ('remark_reopened', true, 'if_unread', false),
+    ('remark_reply', true, 'digest', false),
+    ('remark_resolved', false, 'none', false),
+    ('role_changed', true, 'now', false),
+    ('setup_request', true, 'if_unread', false),
+    ('task_approved', false, 'none', false),
+    ('task_assigned', true, 'if_unread', false),
+    ('task_due_soon', true, 'none', false),
+    ('task_returned', true, 'if_unread', false),
+    ('task_submitted', true, 'if_unread', false),
+    ('welcome', false, 'now', false);
+$$;
+-- END spec/notification_kinds.sql

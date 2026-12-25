@@ -1,1 +1,1 @@
-opportunity_code,contract_id,status,sent_on,signed_on,signed_file_url,client_signatory,reporting_cadence
+opportunity_code,contract_id,status,start_on,end_on,file_url,sent_on,signed_on,signed_file_url,client_signatory,reporting_cadence

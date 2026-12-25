@@ -2,12 +2,13 @@
 -- through the table (what the Data API does), so each gate is shown to hold without the RPCs.
 --   1  a deal from lead to active, blocked at each gate; history; days in stage
 --   2  going round the gates: skipping, nurture, lost, system columns, borrowed evidence
---   3  the billing rule: computed values, who may approve
---   4  approvals hold for what the approver saw (proposal, contract, service lines)
---   5  contracts: signed and active below the rule
---   6  who may do what
+--   3  the billing minimum: computed, a flag that blocks nothing
+--   4  proposals and contracts need no approval (Q-15, 2026-12-25)
+--   5  the SOW: approved for what the approver saw, then signed, then frozen; onboarding
+--   6  the Business Head and the Founder are told a deal's amount
+--   7  who may do what
 begin;
-select plan(66);
+select plan(96);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -75,6 +76,18 @@ create function pg_temp.form(k text) returns jsonb language sql as $$
   select jsonb_object_agg(f.key, 'Answer') from public.sales_call_form(k::public.call_kind) f;
 $$;
 
+-- An update of the SOW as the AM; an approval with the values as they are now.
+create function pg_temp.sow(p_set text, p_id uuid default '74020000-0000-4000-8000-000000000001', w text default 'am', p_msg boolean default false)
+  returns text language sql as $$
+  select pg_temp.act(w, format('update public.sows set %s where id = %L', p_set, p_id), p_msg);
+$$;
+create function pg_temp.seen(p_id uuid) returns jsonb language sql volatile security definer as $$
+  select private.sow_values(s) from public.sows s where s.id = p_id;
+$$;
+create function pg_temp.approve(w text, p_id uuid default '74020000-0000-4000-8000-000000000001') returns text language sql as $$
+  select pg_temp.act(w, format('select public.approve_sow(%L, pg_temp.seen(%L))', p_id, p_id));
+$$;
+
 -- =====================================================================================================
 -- 1. Lead to active
 -- =====================================================================================================
@@ -109,22 +122,19 @@ select is(pg_temp.act('am', $q$ insert into public.growth_plans (opportunity_id,
   || ', ' || pg_temp.stage('proposal'), 'ok 1, P0001 stage_gate', 'a draft growth plan is not enough');
 select is(pg_temp.act('am', $q$ update public.growth_plans set status = 'presented', presented_on = current_date - 1 where opportunity_id = 'c2020000-0000-4000-8000-000000000001' $q$)
   || ', ' || pg_temp.stage('proposal'), 'ok 1, ok 1', 'a presented one is');
-select is(pg_temp.stage('pro_forma', p_msg => true), 'Send an approved proposal to the client first.', 'pro forma waits for a sent proposal');
+select is(pg_temp.stage('pro_forma', p_msg => true), 'Send the proposal to the client first.', 'pro forma waits for a sent proposal');
 -- 80,000 rupees a month for 12 months, two services: above both minimums.
-select is(pg_temp.act('am', $q$ insert into public.proposals (id, opportunity_id, status, value, monthly_value, term_months, file_url)
-    values ('76320000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000001', 'in_review', 96000000, 8000000, 12, 'https://drive.example/v1.pdf') $q$), 'ok 1', 'the AM sends a proposal for approval');
-select is((select concat_ws(' ', version, services, below_billing_rule, review_requested_at = now(), approver_id = pg_temp.id('hos'))
-           from public.proposals where id = '76320000-0000-4000-8000-000000000001'),
-  '1 {social_media,seo_ai_search} f t t', 'it takes the deal''s services, is above the rule, and waits on the Head of Sales');
+select is(pg_temp.act('am', $q$ insert into public.proposals (id, opportunity_id, value, monthly_value, term_months, file_url)
+    values ('76320000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000001', 96000000, 8000000, 12, 'https://drive.example/v1.pdf') $q$), 'ok 1', 'the AM drafts a proposal');
+select is((select concat_ws(' ', version, services, below_billing_rule) from public.proposals where id = '76320000-0000-4000-8000-000000000001'),
+  '1 {social_media,seo_ai_search} f', 'it takes the deal''s services and is above the minimums');
 select is(pg_temp.stage('negotiation') || ', ' || pg_temp.stage('pro_forma'), 'P0001 stage_gate, P0001 stage_gate', 'an unsent proposal opens neither stage');
+select is(pg_temp.act('am', $q$ update public.proposals set status = 'accepted' where id = '76320000-0000-4000-8000-000000000001' $q$), 'P0001 stage_order', 'nor is an unsent one accepted');
 create temp table seen (k text primary key, v jsonb) on commit drop;
 grant all on seen to authenticated;
-insert into seen select 'p1', pg_temp.val('hos', $q$ select public.proposal_approval_values('76320000-0000-4000-8000-000000000001') $q$)::jsonb;
-select is(pg_temp.act('hos', $q$ select public.approve_proposal('76320000-0000-4000-8000-000000000001', (select v from seen where k = 'p1')) $q$),
-  'ok 1', 'the Head of Sales approves what they saw');
 select is(pg_temp.act('am', $q$ update public.proposals set status = 'sent' where id = '76320000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.now_is($r$ select concat_ws(' ', sent_at = now(), follow_up_due_on - work.local_date(now())) from public.proposals where id = '76320000-0000-4000-8000-000000000001' $r$),
-  'ok 1 t 3', 'sent: the time is kept and the first follow-up is due in 3 days');
+  'ok 1 t 3', 'sent with no approval (Q-15): the time is kept and the first follow-up is due in 3 days');
 select is(pg_temp.act('am', $q$ insert into public.proposal_follow_ups (proposal_id, channel, outcome, next_follow_up_on)
                                values ('76320000-0000-4000-8000-000000000001', 'call', 'Thinking', current_date + 9) $q$)
   || ' ' || pg_temp.now_is($r$ select concat_ws(' ', last_follow_up_at = now(), follow_up_due_on - current_date) from public.proposals where id = '76320000-0000-4000-8000-000000000001' $r$),
@@ -133,21 +143,39 @@ select is(pg_temp.stage('payment', p_msg => true), 'Move the deal to Pro forma f
 select is(pg_temp.stage('pro_forma') || ', ' || pg_temp.stage('payment'), 'ok 1, ok 1', 'pro forma, then payment (the optional negotiation skipped)');
 select is((select (won_at = now())::text from public.opportunities where id = 'c2020000-0000-4000-8000-000000000001'), 'true', 'payment sets won_at');
 select is(pg_temp.stage('sow') || ', ' || pg_temp.stage('onboarding', p_msg => true),
-  'ok 1, The client has not signed the SOW yet. Mark the SOW as signed before onboarding.', 'onboarding without a SOW is refused');
-select is(pg_temp.act('am', $q$ insert into public.sows (id, opportunity_id, status, sent_on)
-    values ('74020000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000001', 'sent', current_date) $q$)
-  || ', ' || pg_temp.stage('onboarding') || ', ' || pg_temp.stage('onboarding', w => 'bh') || ', ' || pg_temp.stage('onboarding', w => 'hos'),
-  'ok 1, P0001 stage_gate, P0001 stage_gate, P0001 stage_gate', 'an unsigned SOW is refused for the AM, the BH and the Head of Sales alike');
+  'ok 1, There is no SOW yet. Write it, get it approved and have the client sign it before onboarding.', 'onboarding without a SOW is refused');
+select is(pg_temp.act('am', $q$ insert into public.sows (opportunity_id, status, signed_on, client_signatory, signed_file_url)
+    values ('c2020000-0000-4000-8000-000000000001', 'signed', current_date, 'x', 'not a link') $q$)
+  || ', ' || pg_temp.act('am', $q$ insert into public.sows (opportunity_id, status, signed_on, client_signatory, signed_file_url)
+    values ('c2020000-0000-4000-8000-000000000001', 'signed', current_date, 'x', 'https://drive.example/s.pdf') $q$)
+  || ', ' || pg_temp.act('am', $q$ insert into public.sows (opportunity_id, status) values ('c2020000-0000-4000-8000-000000000001', 'approved') $q$)
+  || ', ' || pg_temp.act('am', $q$ insert into public.sows (opportunity_id, approved_by, approved_at)
+    values ('c2020000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000002', now()) $q$),
+  'P0001 bad_link, 42501 needs_approval, 42501 needs_approval, 42501 needs_approval', 'H-1: a SOW is never added as signed or approved');
+select is(pg_temp.act('am', $q$ insert into public.sows (id, opportunity_id) values ('74020000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000001') $q$)
+  || ', ' || pg_temp.sow('status = ''in_review''', p_msg => true),
+  'ok 1, Before you send the SOW for approval, add the SOW file, the start date, at least one deliverable.', 'an empty SOW is not sent for approval, and the message says what is missing');
+select is(pg_temp.sow('file_url = ''https://drive.example/sow-v1.pdf'', start_on = current_date + 5, end_on = current_date + 4') || ', '
+  || pg_temp.sow('file_url = ''https://drive.example/sow-v1.pdf'', start_on = current_date + 5, end_on = current_date + 370') || ', '
+  || pg_temp.act('am', $q$ insert into public.sow_items (id, sow_id, service_id, deliverable, quantity_per_month, owner_department_id)
+       select '75020000-0000-4000-8000-000000000001', '74020000-0000-4000-8000-000000000001', s.id, 'Static creatives', 8, s.department_id from public.services s where s.code = 'social_media' $q$),
+  'P0001 sow_dates, ok 1, ok 1', 'its file, dates and a line; the end is not before the start');
+select is(pg_temp.sow('status = ''sent''') || ', ' || pg_temp.sow('status = ''approved''') || ', ' || pg_temp.sow('approved_at = now()') || ', ' || pg_temp.sow('proposal_id = null') || ', '
+  || pg_temp.sow('status = ''signed'', signed_on = current_date, client_signatory = ''A Client'', signed_file_url = ''https://drive.example/s.pdf'''),
+  '42501 needs_approval, 42501 needs_approval, 42501, 42501, 42501 needs_approval', 'unapproved, it is not sent, not signed, and the AM cannot approve it by hand');
+select is(pg_temp.sow('status = ''in_review''') || ' ' || pg_temp.now_is($r$ select concat_ws(' ', status, review_requested_at = now(), proposal_id = '76320000-0000-4000-8000-000000000001') from public.sows where id = '74020000-0000-4000-8000-000000000001' $r$),
+  'ok 1 in_review t t', 'complete, it waits for approval and carries the latest proposal');
+select is(pg_temp.stage('onboarding', p_msg => true) || ', ' || pg_temp.stage('onboarding', w => 'bh') || ', ' || pg_temp.stage('onboarding', w => 'hos'),
+  'SOW version 1 is not approved yet. The Business Head or the Founder approves it, then the client signs it., P0001 stage_gate, P0001 stage_gate', 'an unapproved SOW is refused for the AM, the BH and the Head of Sales alike');
+select is(pg_temp.approve('bh') || ', ' || pg_temp.stage('onboarding', p_msg => true),
+  'ok 1, The client has not signed SOW version 1 yet. Mark it as signed before onboarding.', 'approved but unsigned: refused');
 select throws_ok($q$ update public.opportunities set stage = 'onboarding' where id = 'c2020000-0000-4000-8000-000000000001' $q$,
   'P0001', null, 'and for the database owner (a job or an RPC)');
-select is(pg_temp.act('am', $q$ update public.sows set status = 'signed' where id = '74020000-0000-4000-8000-000000000001' $q$),
-  'P0001 sow_unsigned_fields', 'signed needs the date, the signatory and the file');
-select is(pg_temp.act('am', $q$ update public.sows set status = 'signed', signed_on = current_date - 1, client_signatory = 'A Client',
-                               signed_file_url = 'https://drive.example/sow.pdf' where id = '74020000-0000-4000-8000-000000000001' $q$)
-  || ', ' || pg_temp.act('am', $q$ update public.sows set signed_file_url = 'https://drive.example/other.pdf' where id = '74020000-0000-4000-8000-000000000001' $q$)
-  || ', ' || pg_temp.act('am', $q$ update public.sows set status = 'draft' where id = '74020000-0000-4000-8000-000000000001' $q$),
-  'ok 1, P0001 sow_signed, P0001 sow_signed', 'once signed, the SOW no longer changes');
-select is(pg_temp.stage('onboarding') || ', ' || pg_temp.stage('active'), 'ok 1, ok 1', 'with the signed SOW the deal goes to onboarding and active');
+select is(pg_temp.sow('status = ''signed''') || ', ' || pg_temp.sow('status = ''signed'', signed_on = current_date - 9, client_signatory = ''A Client'', signed_file_url = ''https://drive.example/s.pdf'''),
+  'P0001 sow_unsigned_fields, P0001 sow_unsigned_fields', 'signed needs the date, the signatory and the file, and a date after the approval');
+select is(pg_temp.sow('status = ''sent''') || ', ' || pg_temp.sow('status = ''signed'', signed_on = private.sales_today(), client_signatory = ''A Client'', signed_file_url = ''https://drive.example/s.pdf'''),
+  'ok 1, ok 1', 'sent, then signed');
+select is(pg_temp.stage('onboarding') || ', ' || pg_temp.stage('active'), 'ok 1, ok 1', 'approved and signed: the deal goes to onboarding and active');
 select is((select string_agg(to_stage::text, ' ' order by changed_at, created_at) from public.opportunity_stage_history
            where opportunity_id = 'c2020000-0000-4000-8000-000000000001'),
   'lead contacted c1 c2 growth_plan proposal pro_forma payment sow onboarding active', 'every move is in the history, once');
@@ -175,8 +203,10 @@ select is(pg_temp.act('am', $q$ update public.opportunities set stage = 'lost', 
   'P0001 lost_reason', 'a blank reason is no reason');
 select is(pg_temp.act('am', $q$ update public.opportunities set stage = 'lost', lost_reason = 'Budget cut' where id = 'c2020000-0000-4000-8000-000000000002' $q$)
   || ' ' || pg_temp.now_is($r$ select lost_at_stage::text from public.opportunities where id = 'c2020000-0000-4000-8000-000000000002' $r$)
-  || ', ' || pg_temp.act('am', $q$ update public.opportunities set lost_reason = null where id = 'c2020000-0000-4000-8000-000000000002' $q$),
-  'ok 1 c1, P0001 lost_reason', 'the stage it was lost at is kept, and the reason stays');
+  || ', ' || pg_temp.act('am', $q$ update public.opportunities set lost_reason = null where id = 'c2020000-0000-4000-8000-000000000002' $q$)
+  || ', ' || pg_temp.act('am', $q$ update public.opportunities set lost_reason = 'Other' where id = 'c2020000-0000-4000-8000-000000000002' $q$)
+  || ', ' || pg_temp.act('hos', $q$ update public.opportunities set lost_reason = 'Budget cut by the client' where id = 'c2020000-0000-4000-8000-000000000002' $q$),
+  'ok 1 c1, P0001 lost_reason, 42501 lost_reason, ok 1', 'the stage it was lost at is kept; the reason stays, and only the Head of Sales or above corrects it (L-3)');
 select is(pg_temp.two('active') || ', ' || pg_temp.two('contacted') || ' ' ||
           pg_temp.now_is($r$ select concat_ws(' ', coalesce(lost_at_stage::text, 'none'), coalesce(lost_reason, 'none')) from public.opportunities where id = 'c2020000-0000-4000-8000-000000000002' $r$),
   'P0001 stage_order, ok 1 none none', 'a lost deal reopens at or before that stage, and needs a new reason next time');
@@ -190,9 +220,13 @@ select is(pg_temp.act('hos', $q$ update public.calls set opportunity_id = 'c2020
   || ', ' || pg_temp.act('am', $q$ update public.proposals set opportunity_id = 'c2020000-0000-4000-8000-000000000002' where id = '76320000-0000-4000-8000-000000000001' $q$)
   || ', ' || pg_temp.act('am', $q$ update public.sows set opportunity_id = 'c2020000-0000-4000-8000-000000000002' where id = '74020000-0000-4000-8000-000000000001' $q$),
   'P0001 call_closed, P0001 call_closed, P0001 moved_parent, P0001 moved_parent, P0001 moved_parent', 'one deal''s evidence never opens another deal''s gate');
+select is(pg_temp.act('hos', $q$ update public.calls set status = 'cancelled' where id = '76120000-0000-4000-8000-000000000001' $q$)
+  || ', ' || pg_temp.act('hos', $q$ update public.calls set status = 'completed', opportunity_id = 'c2020000-0000-4000-8000-000000000002' where id = '76120000-0000-4000-8000-000000000001' $q$)
+  || ', ' || pg_temp.act('hos', $q$ update public.calls set status = 'completed' where id = '76120000-0000-4000-8000-000000000001' $q$),
+  'ok 1, P0001 call_closed, ok 1', 'nor in two steps, by cancelling the call first (L-1)');
 
 -- =====================================================================================================
--- 3. The billing rule (TODO Q-15: 35,000 rupees a month per category, 1,00,000 a deed)
+-- 3. The billing minimum (Q-15: 35,000 rupees a month per category, 1,00,000 a deed): a flag
 -- =====================================================================================================
 select is(private.proposal_below_rule(42000000, 3500000, 12, '{social_media}')::text || ' ' || private.proposal_below_rule(42000000, 3499999, 12, '{social_media}')::text
   || ' ' || private.proposal_below_rule(84000000, 6999999, 12, '{social_media,seo_ai_search}')::text || ' ' || private.proposal_below_rule(84000000, 7000000, 12, '{social_media,seo_ai_search}')::text,
@@ -210,93 +244,201 @@ insert into public.contracts (id, brand_id, pricing_model, start_on, term_months
 select is((select string_agg(coalesce(below_billing_rule::text, 'unknown'), ' ' order by id) from public.contracts where id::text like '27020000%'),
   'false true true false unknown', 'contracts: below_billing_rule is computed for retainers, projects and a performance deal with no fixed price');
 select is((select renewal_on::text from public.contracts where id = '27020000-0000-4000-8000-000000000001'), '2027-01-01', 'renewal_on is start plus term');
+select is(private.proposal_below_rule(10000000, null, 12, '{social_media,seo_ai_search}')::text || ' ' || private.proposal_below_rule(84000000, null, 12, '{social_media,seo_ai_search}')::text,
+  'true false', 'a total with a term is spread over the months');
 select is(pg_temp.act('hos', $q$ update public.contracts set below_billing_rule = false where id = '27020000-0000-4000-8000-000000000002' $q$), '42501',
   'nobody types below_billing_rule');
+select is(pg_temp.act('fin', $q$ update public.contracts set one_time_fee = -1 where id = '27020000-0000-4000-8000-000000000002' $q$)
+  || ', ' || pg_temp.act('hos', $q$ update public.contracts set one_time_fee = -1 where id = '27020000-0000-4000-8000-000000000002' $q$)
+  || ', ' || pg_temp.act('hos', $q$ insert into public.contract_services (contract_id, service_id, monthly_fee) select '27020000-0000-4000-8000-000000000002', id, -1 from public.services where code = 'photography' $q$)
+  || ', ' || pg_temp.act('am', $q$ update public.proposals set value = -1 where id = '76320000-0000-4000-8000-000000000001' $q$, false, true)
+  || ', ' || pg_temp.act('bh', $q$ update public.services set min_monthly_fee = -1 where code = 'photography' $q$),
+  '42501, 23514, 23514, 23514, 23514', 'no amount is negative');
+select is((select string_agg(u.who || ' ' || pg_temp.act(u.who, $q$ update public.services set min_monthly_fee = 0 where code = 'photography' $q$, false, true), ' | ' order by u.n)
+           from pg_temp.users u where u.who in ('founder', 'bh', 'admin')), 'founder ok 0 | bh ok 1 | admin 42501', 'M-3: the Portal Admin does not lower a minimum');
+
+-- =====================================================================================================
+-- 4. Proposals and contracts need no approval
+-- =====================================================================================================
+select is(to_regprocedure('public.approve_proposal(uuid)') is null and to_regprocedure('public.approve_contract(uuid)') is null
+          and to_regprocedure('public.approve_proposal(uuid,jsonb)') is null and to_regprocedure('public.approve_contract(uuid,jsonb)') is null, true, 'the price approvals are gone');
 select is(pg_temp.act('am', $q$ insert into public.proposals (id, opportunity_id, status, value, monthly_value, term_months, services)
-    values ('76320000-0000-4000-8000-000000000002', 'c2020000-0000-4000-8000-000000000002', 'in_review', 36000000, 3000000, 12, '{social_media}') $q$)
-  || ' ' || pg_temp.now_is($r$ select concat_ws(' ', below_billing_rule, approver_id = pg_temp.id('bh')) from public.proposals where id = '76320000-0000-4000-8000-000000000002' $r$),
-  'ok 1 t t', 'a proposal below the rule waits on the Business Head');
-select is((select string_agg(split_part(pg_temp.act(u.who, $q$ select public.approve_proposal('76320000-0000-4000-8000-000000000002',
-             (select private.proposal_approval_values(p) from public.proposals p where p.id = '76320000-0000-4000-8000-000000000002')) $q$, false, true), ' ', 1), ' ' order by u.n) from pg_temp.users u),
-  '42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'the hidden price is not readable to build an approval by hand');
-insert into seen select 'p2', private.proposal_approval_values(p) from public.proposals p where p.id = '76320000-0000-4000-8000-000000000002';
-select is(pg_temp.matrix($q$ select public.approve_proposal('76320000-0000-4000-8000-000000000002', (select v from seen where k = 'p2')) $q$),
-  '1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', 'Q-15: below the rule only the Founder or the BH approves, not the Head of Sales');
+    values ('76320000-0000-4000-8000-000000000002', 'c2020000-0000-4000-8000-000000000002', 'sent', 36000000, 3000000, 12, '{social_media}') $q$)
+  || ' ' || pg_temp.now_is($r$ select concat_ws(' ', status, below_billing_rule, sent_at = now()) from public.proposals where id = '76320000-0000-4000-8000-000000000002' $r$),
+  'ok 1 sent t t', 'below the minimum it is flagged and sent all the same');
+select is(pg_temp.act('am', $q$ update public.proposals set status = 'in_review' where id = '76320000-0000-4000-8000-000000000002' $q$) || ', '
+  || pg_temp.act('am', $q$ update public.proposals set status = 'approved' where id = '76320000-0000-4000-8000-000000000002' $q$) || ', '
+  || pg_temp.act('bh', $q$ update public.proposals set approved_at = now() where id = '76320000-0000-4000-8000-000000000002' $q$),
+  'P0001 not_waiting, P0001 not_waiting, 42501', 'no proposal waits for an approval, or has one');
+select is(pg_temp.act('am', $q$ update public.proposals set monthly_value = 2900000 where id = '76320000-0000-4000-8000-000000000002' $q$)
+  || ' ' || pg_temp.now_is($r$ select status::text from public.proposals where id = '76320000-0000-4000-8000-000000000002' $r$)
+  || ', ' || pg_temp.act('am', $q$ update public.proposals set status = 'accepted' where id = '76320000-0000-4000-8000-000000000002' $q$)
+  || ', ' || pg_temp.act('am', $q$ update public.proposals set status = 'sent' where id = '76320000-0000-4000-8000-000000000002' $q$)
+  || ', ' || pg_temp.act('am', $q$ update public.proposals set status = 'accepted' where id = '76320000-0000-4000-8000-000000000002' $q$),
+  'ok 1 revised, P0001 stage_order, ok 1, ok 1', 're-priced after sending it is revised, and accepted only once it is sent again');
+select is(pg_temp.act('am', $q$ update public.proposals set services = '{social_media,made_up}' where id = '76320000-0000-4000-8000-000000000002' $q$), 'P0001 unknown_service', 'L-2: a made-up service is refused');
+select is(pg_temp.matrix($q$ select 1 from public.proposals_public where id = '76320000-0000-4000-8000-000000000002' and below_billing_rule $q$)
+  || ', ' || pg_temp.val('exec', $q$ select below_billing_rule from public.proposals limit 1 $q$),
+  '1 1 0 0 1 0 0 1 0 0 0 0 1 0, 42501', 'L-2: the flag is read by those who read the price, not by the Sales executive or Sales Ops');
+select is(pg_temp.act('hos', $q$ update public.contracts set signed_on = current_date, status = 'active' where id = '27020000-0000-4000-8000-000000000002' $q$)
+  || ', ' || pg_temp.act('hos', $q$ update public.contracts set status = 'active' where id = '27020000-0000-4000-8000-000000000005' $q$)
+  || ', ' || pg_temp.act('hos', $q$ insert into public.contract_services (contract_id, service_id) select '27020000-0000-4000-8000-000000000001', id from public.services where code in ('photography', 'social_media', 'ai_creative') $q$)
+  || ' ' || pg_temp.now_is($r$ select below_billing_rule::text from public.contracts where id = '27020000-0000-4000-8000-000000000001' $r$)
+  || ', ' || pg_temp.act('bh', $q$ update public.contracts set approved_by = 'a0000000-0000-4000-8000-000000000002' where id = '27020000-0000-4000-8000-000000000001' $q$),
+  'ok 1, ok 1, ok 3 true, 42501', 'a contract below the minimum, or with no price, is signed and active; its lines move the flag');
 
 -- =====================================================================================================
--- 4. Approvals hold for what the approver saw
+-- 5. The SOW after approval and after signing
 -- =====================================================================================================
-select is(pg_temp.act('am', $q$ update public.proposals set monthly_value = 2500000 where id = '76320000-0000-4000-8000-000000000002' $q$)
-  || ', ' || pg_temp.act('bh', $q$ select public.approve_proposal('76320000-0000-4000-8000-000000000002', (select v from seen where k = 'p2')) $q$, true)
-  || ' ' || pg_temp.now_is($r$ select (approved_at is null)::text from public.proposals where id = '76320000-0000-4000-8000-000000000002' $r$),
-  'ok 1, This proposal changed after you opened it. Check the new price, services and file, then approve again. true',
-  'approve after re-price: the stale approval is refused');
-select is(pg_temp.act('bh', $q$ select public.approve_proposal('76320000-0000-4000-8000-000000000002', null) $q$)
-  || ', ' || pg_temp.act('bh', $q$ select public.approve_proposal('76320000-0000-4000-8000-000000000002', '{}') $q$),
-  'P0001 stale_approval, P0001 stale_approval', 'an approval that names no values is refused');
-select is(to_regprocedure('public.approve_proposal(uuid)') is null and to_regprocedure('public.approve_contract(uuid)') is null, true,
-  'the approvals that took no values are gone');
-create function pg_temp.clears(p_set text) returns text language plpgsql as $$
+-- 5a. The first deal: active, SOW version 1 signed.
+select is(pg_temp.sow('file_url = ''https://drive.example/other.pdf''') || ', ' || pg_temp.sow('start_on = current_date') || ', ' || pg_temp.sow('status = ''draft''') || ', ' || pg_temp.sow('status = ''superseded'''),
+  'P0001 sow_signed, P0001 sow_signed, P0001 sow_signed, P0001 sow_signed', 'a signed SOW keeps its file, dates and status; nobody supersedes it by hand (M-1)');
+select is(pg_temp.act('am', $q$ update public.sow_items set quantity_per_month = 80 where id = '75020000-0000-4000-8000-000000000001' $q$)
+  || ', ' || pg_temp.act('tl', $q$ update public.sow_items set deliverable = 'Reels' where id = '75020000-0000-4000-8000-000000000001' $q$)
+  || ', ' || pg_temp.act('am', $q$ insert into public.sow_items (sow_id, service_id, deliverable) select '74020000-0000-4000-8000-000000000001', id, 'More' from public.services where code = 'photography' $q$)
+  || ', ' || pg_temp.act('am', $q$ update public.sow_items set owner_person_id = 'a0000000-0000-4000-8000-000000000010' where id = '75020000-0000-4000-8000-000000000001' $q$),
+  'P0001 sow_signed, P0001 sow_signed, P0001 sow_signed, ok 1', 'H-1: the lines of a signed SOW do not change; who is named to do one may');
+select is(pg_temp.act('am', $q$ update public.proposals set monthly_value = 7900000 where id = '76320000-0000-4000-8000-000000000001' $q$)
+  || ', ' || pg_temp.act('hos', $q$ update public.proposals set file_url = 'https://drive.example/v1b.pdf' where id = '76320000-0000-4000-8000-000000000001' $q$)
+  || ', ' || pg_temp.act('am', $q$ update public.proposals set status = 'accepted' where id = '76320000-0000-4000-8000-000000000001' $q$),
+  'P0001 sow_signed, P0001 sow_signed, ok 1', 'nor does the price it was signed for');
+select is(pg_temp.act('am', $q$ insert into public.sows (id, opportunity_id, file_url, start_on) values ('74020000-0000-4000-8000-000000000002', 'c2020000-0000-4000-8000-000000000001', 'https://drive.example/sow-v2.pdf', current_date + 9) $q$)
+  || ' ' || pg_temp.now_is($r$ select version::text from public.sows where id = '74020000-0000-4000-8000-000000000002' $r$)
+  || ', ' || pg_temp.stage('review') || ', ' || pg_temp.stage('active'), 'ok 1 2, ok 1, ok 1', 'a change of scope is version 2; an active client moves on meanwhile');
+select is(pg_temp.stage('nurture') || ', ' || pg_temp.stage('onboarding', p_msg => true) || ', ' || pg_temp.stage('active'),
+  'ok 1, SOW version 2 is not approved yet. The Business Head or the Founder approves it, then the client signs it., P0001 stage_gate',
+  'M-1: a trip through nurture is checked again, and the latest version counts, not the older signed one');
+select is(pg_temp.act('am', $q$ insert into public.sow_items (id, sow_id, service_id, deliverable, quantity_per_month)
+    select '75020000-0000-4000-8000-000000000002', '74020000-0000-4000-8000-000000000002', id, 'Reels', 12 from public.services where code = 'social_media' $q$)
+  || ', ' || pg_temp.sow('status = ''in_review''', '74020000-0000-4000-8000-000000000002') || ', ' || pg_temp.approve('founder', '74020000-0000-4000-8000-000000000002')
+  || ', ' || pg_temp.sow('status = ''signed'', signed_on = private.sales_today(), client_signatory = ''A Client'', signed_file_url = ''https://drive.example/s2.pdf''', '74020000-0000-4000-8000-000000000002')
+  || ' ' || pg_temp.now_is($r$ select string_agg(status::text, ' ' order by version) from public.sows where opportunity_id = 'c2020000-0000-4000-8000-000000000001' $r$)
+  || ', ' || pg_temp.stage('active'), 'ok 1, ok 1, ok 1, ok 1 superseded signed, ok 1', 'version 2 approved and signed replaces version 1, and the deal is active again');
+select is(pg_temp.act('am', $q$ insert into public.proposals (opportunity_id, status, value, monthly_value, term_months) values ('c2020000-0000-4000-8000-000000000001', 'sent', 120000000, 10000000, 12) $q$)
+  || ', ' || pg_temp.stage('lost', p_msg => true) || ', ' || pg_temp.stage('nurture') || ', ' || pg_temp.stage('onboarding', p_msg => true),
+  'ok 1, Say why the deal was lost before you mark it as lost., ok 1, There is a newer proposal than the one in the signed SOW. Write a new SOW version for it.', 'a newer price needs a newer SOW');
+
+-- 5b. An approval and each thing it covers, on the second deal (its SOW is not signed).
+insert into public.sows (id, opportunity_id, version, status, written_by, proposal_id, file_url, start_on, end_on) values
+  ('74020000-0000-4000-8000-000000000003', 'c2020000-0000-4000-8000-000000000002', 1, 'draft', pg_temp.id('am'), '76320000-0000-4000-8000-000000000002',
+   'https://drive.example/b.pdf', '2027-02-01', '2028-01-31');
+insert into public.sow_items (id, sow_id, service_id, deliverable, quantity_per_month, owner_department_id)
+select '75020000-0000-4000-8000-000000000003', '74020000-0000-4000-8000-000000000003', id, 'Static creatives', 8, department_id from public.services where code = 'social_media';
+create function pg_temp.ready(p_status text default 'approved') returns void language sql as $$
+  update public.sows set status = p_status::public.sow_status, review_requested_at = now(),
+    approved_by = case when p_status in ('approved', 'sent') then pg_temp.id('bh') end, approved_at = case when p_status in ('approved', 'sent') then now() end
+  where id = '74020000-0000-4000-8000-000000000003';
+$$;
+create function pg_temp.state() returns text language sql volatile as $$
+  select status || case when approved_at is null and approved_by is null then ' unapproved' else ' approved' end from public.sows where id = '74020000-0000-4000-8000-000000000003';
+$$;
+create function pg_temp.clears(q text, w text default 'am') returns text language plpgsql as $$
+begin
+  perform pg_temp.ready();
+  return pg_temp.act(w, q) || ' ' || pg_temp.state();
+end $$;
+create function pg_temp.sow3(p_set text) returns text language sql as $$ select format('update public.sows set %s where id = %L', p_set, '74020000-0000-4000-8000-000000000003') $$;
+select is((select string_agg(c || ': ' || pg_temp.clears(pg_temp.sow3(c)), ' | ' order by o)
+           from unnest(array['file_url = ''https://drive.example/c.pdf''', 'start_on = ''2027-02-02''', 'end_on = null', 'reporting_cadence = ''weekly''']) with ordinality x(c, o)),
+  'file_url = ''https://drive.example/c.pdf'': ok 1 draft unapproved | start_on = ''2027-02-02'': ok 1 draft unapproved | end_on = null: ok 1 draft unapproved | reporting_cadence = ''weekly'': ok 1 draft unapproved',
+  'a change of the file, a date or the cadence clears the approval');
+select is(pg_temp.clears($q$ update public.sow_items set quantity_per_month = 9 where id = '75020000-0000-4000-8000-000000000003' $q$) || ', '
+  || pg_temp.clears($q$ insert into public.sow_items (sow_id, service_id, deliverable) select '74020000-0000-4000-8000-000000000003', id, 'Shoot' from public.services where code = 'photography' $q$) || ', '
+  || pg_temp.clears($q$ update public.sow_items set owner_person_id = null, unit = unit where id = '75020000-0000-4000-8000-000000000003' $q$),
+  'ok 1 draft unapproved, ok 1 draft unapproved, ok 1 approved approved', 'so does a line changed or added; naming who does it does not');
+select is(pg_temp.clears($q$ update public.proposals set monthly_value = 3100000 where id = '76320000-0000-4000-8000-000000000002' $q$, 'hos') || ', '
+  || pg_temp.clears($q$ update public.proposals set term_months = 6 where id = '76320000-0000-4000-8000-000000000002' $q$) || ', '
+  || pg_temp.clears($q$ update public.proposals set services = '{social_media,photography}' where id = '76320000-0000-4000-8000-000000000002' $q$) || ', '
+  || pg_temp.clears($q$ update public.proposals set decision_due_on = current_date + 5 where id = '76320000-0000-4000-8000-000000000002' $q$),
+  'ok 1 draft unapproved, ok 1 draft unapproved, ok 1 draft unapproved, ok 1 approved approved', 'and the price, term and services of its proposal; another date does not');
+select is(pg_temp.clears($q$ insert into public.proposals (id, opportunity_id, value, monthly_value, term_months) values ('76320000-0000-4000-8000-000000000003', 'c2020000-0000-4000-8000-000000000002', 60000000, 5000000, 12) $q$)
+  || ' ' || pg_temp.now_is($r$ select (proposal_id = '76320000-0000-4000-8000-000000000003')::text from public.sows where id = '74020000-0000-4000-8000-000000000003' $r$),
+  'ok 1 draft unapproved true', 'a new proposal version clears it too, and the SOW then carries that one');
+select is(pg_temp.clears(pg_temp.sow3('status = ''signed'', file_url = ''https://drive.example/swap.pdf'', signed_on = private.sales_today(), client_signatory = ''A'', signed_file_url = ''https://drive.example/s.pdf''')),
+  '42501 needs_approval approved approved', 'a swap and a signature in one write is refused');
+
+-- 5c. A stale approval.
+select pg_temp.ready('in_review');
+update public.sows set status = 'draft', review_requested_at = null, proposal_id = null where id = '74020000-0000-4000-8000-000000000003';
+select is(pg_temp.act('am', pg_temp.sow3('status = ''in_review''')) || ' ' || pg_temp.now_is($r$ select (proposal_id = '76320000-0000-4000-8000-000000000003')::text from public.sows where id = '74020000-0000-4000-8000-000000000003' $r$),
+  'ok 1 true', 'sent for approval, a SOW from before takes the latest proposal');
+insert into seen select 's3', pg_temp.val('bh', $q$ select public.sow_approval_values('74020000-0000-4000-8000-000000000003') $q$)::jsonb;
+select is((select (v ->> 'monthly_value') || ' ' || (v ->> 'file_url') || ' ' || jsonb_array_length(v -> 'items') from seen where k = 's3'), '5000000 https://drive.example/c.pdf 2', 'the approver sees the price, the file and the lines');
+create function pg_temp.stale(q text) returns text language plpgsql as $$
 declare
   r text;
 begin
-  update public.proposals set status = 'approved', approved_at = now(), approver_id = pg_temp.id('bh') where id = '76320000-0000-4000-8000-000000000002';
-  r := pg_temp.act('am', format('update public.proposals set %s where id = %L', p_set, '76320000-0000-4000-8000-000000000002'));
-  return r || ' ' || (select status || ' ' || (approved_at is null)::text from public.proposals where id = '76320000-0000-4000-8000-000000000002');
+  begin
+    execute q;
+    r := pg_temp.act('bh', $a$ select public.approve_sow('74020000-0000-4000-8000-000000000003', (select v from seen where k = 's3')) $a$);
+    raise exception using errcode = 'XT003';
+  exception when sqlstate 'XT003' then return r;
+  end;
 end $$;
-select is(pg_temp.clears('file_url = ''https://drive.example/other.pdf'''), 'ok 1 revised true', 'R2-L1: a new file clears the approval');
-select is(pg_temp.clears('monthly_value = 2600000'), 'ok 1 revised true', 'a new price clears it');
-select is(pg_temp.clears('services = ''{social_media,seo_ai_search}'''), 'ok 1 revised true', 'other services clear it');
-select is(pg_temp.clears('decision_due_on = current_date + 5'), 'ok 1 approved false', 'control: another date does not');
-select is(pg_temp.clears('status = ''sent'', file_url = ''https://drive.example/swap.pdf''') , 'ok 1 revised true', 'a swap and a send in one write is not a send');
+select is((select string_agg(pg_temp.stale(q), ', ' order by o) from unnest(array[
+    $q$ update public.sows set file_url = 'https://drive.example/d.pdf' where id = '74020000-0000-4000-8000-000000000003' $q$,
+    $q$ update public.sows set end_on = '2029-01-31' where id = '74020000-0000-4000-8000-000000000003' $q$,
+    $q$ update public.sow_items set exclusions = 'Reels' where id = '75020000-0000-4000-8000-000000000003' $q$,
+    $q$ update public.proposals set value = 1 where id = '76320000-0000-4000-8000-000000000003' $q$,
+    $q$ select 1 $q$]) with ordinality x(q, o)),
+  'P0001 stale_approval, P0001 stale_approval, P0001 stale_approval, P0001 stale_approval, ok 1', 'an approval of values that changed since is refused; unchanged, it holds');
+select is(pg_temp.act('bh', $q$ select public.approve_sow('74020000-0000-4000-8000-000000000003', null) $q$) || ', ' || pg_temp.act('bh', $q$ select public.approve_sow('74020000-0000-4000-8000-000000000003', '{}') $q$)
+  || ', ' || pg_temp.act('bh', $q$ select public.approve_sow('74020000-0000-4000-8000-000000000003', (select v || '{"x": 1}' from seen where k = 's3')) $q$),
+  'P0001 stale_approval, P0001 stale_approval, P0001 stale_approval', 'so is one that names no values, or others');
 
-insert into public.contract_services (contract_id, service_id, monthly_fee)
-select '27020000-0000-4000-8000-000000000001', s.id, 3500000 from public.services s where s.code in ('social_media', 'seo_ai_search');
-insert into seen select 'c1', pg_temp.val('bh', $q$ select public.contract_approval_values('27020000-0000-4000-8000-000000000001') $q$)::jsonb;
-select is(pg_temp.act('hos', $q$ update public.contract_services set monthly_fee = 3600000 where contract_id = '27020000-0000-4000-8000-000000000001' and service_id = (select id from public.services where code = 'social_media') $q$)
-  || ', ' || pg_temp.act('bh', $q$ select public.approve_contract('27020000-0000-4000-8000-000000000001', (select v from seen where k = 'c1')) $q$),
-  'ok 1, P0001 stale_approval', 'a contract whose service fee changed meanwhile is not approved');
-create function pg_temp.con(q text) returns text language plpgsql as $$
-declare
-  r text;
+-- 5d. Who approves: the Founder and the Business Head, their own included; nobody else, own or not.
+create function pg_temp.approvers(p_writer text) returns text language plpgsql as $$
 begin
-  update public.contracts set approved_by = pg_temp.id('bh') where id = '27020000-0000-4000-8000-000000000001';
-  r := pg_temp.act('hos', q);
-  return r || ' ' || (select (approved_by is null)::text from public.contracts where id = '27020000-0000-4000-8000-000000000001');
+  update public.sows set written_by = coalesce(pg_temp.id(p_writer), written_by) where id = '74020000-0000-4000-8000-000000000003';
+  return pg_temp.matrix($q$ select public.approve_sow('74020000-0000-4000-8000-000000000003', (select v from seen where k = 's3')) $q$);
 end $$;
-select is(pg_temp.con($q$ update public.contract_services set monthly_fee = 3700000 where contract_id = '27020000-0000-4000-8000-000000000001' and service_id = (select id from public.services where code = 'social_media') $q$)
-  || ', ' || pg_temp.con($q$ update public.contracts set end_on = '2036-01-01' where id = '27020000-0000-4000-8000-000000000001' $q$)
-  || ', ' || pg_temp.con($q$ insert into public.contract_services (contract_id, service_id, one_time_fee) select '27020000-0000-4000-8000-000000000001', id, 5000000 from public.services where code = 'influencer_pr' $q$)
-  || ', ' || pg_temp.con($q$ update public.contracts set signed_deed_url = 'https://drive.example/deed.pdf' where id = '27020000-0000-4000-8000-000000000001' $q$),
-  'ok 1 true, ok 1 true, ok 1 true, ok 1 false', 'R2-L2: a service fee, the end date and an added service clear approved_by; the deed link does not');
+select is((select string_agg(w || ': ' || pg_temp.approvers(w), E'\n' order by o) from unnest(array['founder', 'bh', 'am', 'hos', 'admin']) with ordinality x(w, o)),
+  (select string_agg(w || ': 1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501', E'\n' order by o) from unnest(array['founder', 'bh', 'am', 'hos', 'admin']) with ordinality x(w, o)),
+  'whoever wrote the SOW, the Founder and the Business Head approve it and nobody else does');
+select is(pg_temp.approve('bh', '74020000-0000-4000-8000-000000000003') || ' ' || pg_temp.now_is($r$ select (approved_by = 'a0000000-0000-4000-8000-000000000002' and approved_at = now())::text from public.sows where id = '74020000-0000-4000-8000-000000000003' $r$)
+  || ', ' || pg_temp.approve('founder', '74020000-0000-4000-8000-000000000003'), 'ok 1 true, P0001 not_waiting', 'who and when are kept; an approved SOW is not approved twice');
+select is((select string_agg(u.who, ' ' order by u.n) from pg_temp.users u where pg_temp.val(u.who, $q$ select public.sow_approval_values('74020000-0000-4000-8000-000000000003') $q$) is not null),
+  'founder bh', 'the approval values hold the price, so only the approvers read them');
+select is((select count(*)::int from information_schema.columns where table_schema = 'public' and table_name in ('sows', 'sow_items') and column_name ~ '(value|fee|price|amount|paise|cost)'), 0, 'sows and sow_items hold no price that a Team Lead or an employee could read');
 
 -- =====================================================================================================
--- 5. Signed and active below the rule (O-10)
+-- 6. The Business Head and the Founder are told a deal's amount
 -- =====================================================================================================
-update public.contracts set approved_by = null where id = '27020000-0000-4000-8000-000000000001';
-select is(pg_temp.act('hos', $q$ update public.contracts set signed_on = current_date, status = 'active' where id = '27020000-0000-4000-8000-000000000001' $q$),
-  'ok 1', 'at or above the rule a contract is signed and active without an approval');
-select is(pg_temp.act('hos', $q$ update public.contracts set signed_on = current_date where id = '27020000-0000-4000-8000-000000000002' $q$)
-  || ', ' || pg_temp.act('hos', $q$ update public.contracts set status = 'active' where id = '27020000-0000-4000-8000-000000000002' $q$)
-  || ', ' || pg_temp.act('hos', $q$ update public.contracts set status = 'active' where id = '27020000-0000-4000-8000-000000000005' $q$),
-  '42501 needs_approval, 42501 needs_approval, 42501 needs_approval', 'below it, or with no price, neither signed nor active');
-insert into seen select 'c2', pg_temp.val('founder', $q$ select public.contract_approval_values('27020000-0000-4000-8000-000000000002') $q$)::jsonb;
-select is(pg_temp.act('founder', $q$ select public.approve_contract('27020000-0000-4000-8000-000000000002', (select v from seen where k = 'c2')) $q$)
-  || ', ' || pg_temp.act('hos', $q$ update public.contracts set signed_on = current_date, status = 'active' where id = '27020000-0000-4000-8000-000000000002' $q$),
-  'ok 1, ok 1', 'once the Founder approves it, it is signed and active');
-select is(pg_temp.act('hos', $q$ update public.contract_services set monthly_fee = 1 where contract_id = '27020000-0000-4000-8000-000000000001' and service_id = (select id from public.services where code = 'social_media') $q$)
-  || ', ' || pg_temp.act('hos', $q$ update public.contracts set monthly_fee = 1 where id = '27020000-0000-4000-8000-000000000001' $q$),
-  '42501 needs_approval, 42501 needs_approval', 'an active contract is not re-priced below the rule, by its fee or by a service line');
+insert into public.opportunities (id, code, company_name, source, owner_id, account_manager_id, stage) values
+  ('c2020000-0000-4000-8000-000000000004', 'OPP-T02D', 'Fictional Four', 'website', 'a0000000-0000-4000-8000-000000000006', 'a0000000-0000-4000-8000-000000000008', 'lead');
+create function pg_temp.told() returns text language sql volatile as $$
+  select count(*) || ' ' || coalesce(string_agg(distinct p.role::text, ',' order by p.role::text), '-')
+  from public.notifications n join public.people p on p.id = n.recipient_id where n.record_id = 'c2020000-0000-4000-8000-000000000004' and n.kind = 'deal_amount';
+$$;
+create function pg_temp.four(p_set text, w text default 'am') returns text language sql as $$
+  select pg_temp.act(w, format('update public.proposals set %s where id = %L', p_set, '76320000-0000-4000-8000-000000000004')) || ' ' || pg_temp.told();
+$$;
+select is(pg_temp.act('am', $q$ insert into public.proposals (id, opportunity_id, services) values ('76320000-0000-4000-8000-000000000004', 'c2020000-0000-4000-8000-000000000004', '{social_media}') $q$) || ' ' || pg_temp.told(),
+  'ok 1 0 -', 'no amount yet: nobody is told');
+select is(pg_temp.four('monthly_value = 3000000, value = 36000000, term_months = 12'), 'ok 1 2 business_head,founder', 'the first amount: the Business Head and the Founder, once each');
+select is((select string_agg(distinct concat_ws(' | ', title, body, link_path || '?' || link_query, alert_id, thread_id), ' // ') from public.notifications where record_id = 'c2020000-0000-4000-8000-000000000004' and kind = 'deal_amount'),
+  'New deal: OPP-T02D | ₹30,000 a month, ₹3,60,000 in total, 12 months. Below the billing minimum. | /sales/OPP-T02D?tab=remarks', 'it says the amount and the flag, opens the deal''s remarks, and is no alert or remark');
+select is(pg_temp.four('monthly_value = 3000000, value = 36000000') || ', ' || pg_temp.four('decision_due_on = current_date') || ', ' || pg_temp.four('status = ''sent'''),
+  'ok 1 2 business_head,founder, ok 1 2 business_head,founder, ok 1 2 business_head,founder', 'the same amount saved again, or another change: nothing');
+select is(pg_temp.four('monthly_value = 4000000, value = 48000000'), 'ok 1 4 business_head,founder', 'a new amount: once more each');
+select is((select body from public.notifications where record_id = 'c2020000-0000-4000-8000-000000000004' and title like 'Deal amount changed%' limit 1),
+  '₹40,000 a month, ₹4,80,000 in total, 12 months. Before: ₹30,000 a month, ₹3,60,000 in total, 12 months.', 'with the amount before');
+select is(pg_temp.act('am', $q$ insert into public.proposals (opportunity_id, value, monthly_value, term_months) values ('c2020000-0000-4000-8000-000000000004', 48000000, 4000000, 12) $q$) || ' ' || pg_temp.told()
+  || ', ' || pg_temp.four('monthly_value = 1000000'), 'ok 1 4 business_head,founder, ok 1 4 business_head,founder', 'a new version at the same amount: nothing; nor an old version re-priced');
+select is(pg_temp.act('bh', $q$ update public.proposals set monthly_value = 5000000 where opportunity_id = 'c2020000-0000-4000-8000-000000000004' and version = 2 $q$)
+  || ' ' || pg_temp.now_is($r$ select string_agg(right(recipient_id::text, 2), ' ') from public.notifications where record_id = 'c2020000-0000-4000-8000-000000000004' and body like '₹50,000%' $r$),
+  'ok 1 01', 'who made the change is not told of it; the other one is');
+select is((select count(*)::int from public.notifications n join public.people p on p.id = n.recipient_id where n.kind = 'deal_amount' and p.role not in ('founder', 'business_head'))
+  || ' ' || (select count(*)::int from public.alerts where rule_code = 'below_billing_rule'), '0 0', 'nobody else is told, and no alert says it');
+select is(private.rupees(0) || ' ' || private.rupees(99900) || ' ' || private.rupees(123456789) || ' ' || private.rupees(10000000000), '₹0 ₹999 ₹12,34,567.89 ₹10,00,00,000', 'rupees with Indian grouping');
 
 -- =====================================================================================================
--- 6. Who
+-- 7. Who
 -- =====================================================================================================
 select is(pg_temp.matrix($q$ update public.opportunities set stage = 'c1' where id = 'c2020000-0000-4000-8000-000000000002' $q$),
   '0 1 0 0 1 1 1 1 0 0 0 0 0 0', 'moving a deal: BH, Head of Sales, its owner, Sales Ops, its AM');
-select is((select string_agg(u.who, ' ' order by u.n) from pg_temp.users u where pg_temp.val(u.who, $q$ select count(*) from public.opportunity_stage_checks('c2020000-0000-4000-8000-000000000002') $q$) = '14')
-  || ' / ' || (select string_agg(u.who, ' ' order by u.n) from pg_temp.users u where pg_temp.val(u.who, $q$ select public.contract_approval_values('27020000-0000-4000-8000-000000000002') $q$) is not null)
-  || ' / ' || (select string_agg(u.who, ' ' order by u.n) from pg_temp.users u where pg_temp.val(u.who, $q$ select public.proposal_approval_values('76320000-0000-4000-8000-000000000002') $q$) is not null),
-  'founder bh hos exec ops am fin / founder bh / founder bh hos', 'the stage checks follow the deal; approval values only for approvers');
+select is((select string_agg(u.who, ' ' order by u.n) from pg_temp.users u where pg_temp.val(u.who, $q$ select count(*) from public.opportunity_stage_checks('c2020000-0000-4000-8000-000000000002') $q$) = '14'),
+  'founder bh hos exec ops am fin', 'the stage checks follow the deal');
 select is(pg_temp.act('am', $q$ select public.move_opportunity('c2020000-0000-4000-8000-000000000002', 'c1', 'Call booked') $q$)
   || ' ' || pg_temp.now_is($r$ select note from public.opportunity_stage_history where opportunity_id = 'c2020000-0000-4000-8000-000000000002' order by changed_at desc limit 1 $r$)
   || ', ' || pg_temp.act('am', $q$ select public.move_opportunity('c2020000-0000-4000-8000-000000000002', 'onboarding') $q$)

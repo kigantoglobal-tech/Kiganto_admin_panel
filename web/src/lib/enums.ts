@@ -443,6 +443,8 @@ export const STATUS_TONES: ToneMap = {
   },
   sow_status: {
     draft: "neutral",
+    in_review: "info",
+    approved: "ok",
     sent: "info",
     signed: "ok",
     superseded: "neutral",

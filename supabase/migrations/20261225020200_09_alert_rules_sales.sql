@@ -1,4 +1,4 @@
--- P2-T02 (3 of 3): the sales alert rules (docs/02 F3 and F4, docs/03 §5, spec A(...)), in P1-T13's engine
+-- P2-T02 (3 of 3): the sales alert rules (docs/02 F3 and F5, docs/03 §5, spec A(...)), in P1-T13's engine
 -- (20261223140000_08_alerts_engine): each rule is alerts.rule_<code>(p_now) returning setof alerts.hit,
 -- listed by alerts.registry_sales().
 --
@@ -7,14 +7,13 @@
 --   deal_stuck                 a deal in a stage    owner the lead owner, from C1 the AM    daily
 --   growth_plan_missing        a deal               owner the AM                            daily
 --   proposal_followup_due      a proposal           owner the AM, else the lead owner       daily
---   proposal_approval_waiting  a proposal, project  owner the approver                      daily
+--   proposal_approval_waiting  a project            owner the approver                      daily
+--   sow_approval_waiting       a SOW                owner the Business Head                 daily
 --   sow_not_signed             a deal               owner the AM                            daily
---   below_billing_rule         a proposal, contract owner the lead owner                    15m (spec: on save; the
---                                                   engine runs on a schedule, so within 15 minutes)
 -- onboarding_incomplete is the ninth rule of the spec's Sales module; it reads the checklist P2-T05 builds.
 --
--- Calls, proposals, SOWs and contracts have no page of their own: the alert's record is the deal (or the brand
--- for a contract with no deal), and the link opens it.
+-- Calls, proposals and SOWs have no page of their own: the alert's record is the deal (or the brand for a SOW
+-- with no deal), and the link opens it.
 --
 -- What alert text may say (09_alert_rules_work header): the rule's own words, record codes, people's names and
 -- dates. Never the company, a price, a note or a reason.
@@ -38,7 +37,7 @@ create or replace function alerts.registry_sales()
      'Cleared: the growth plan was recorded, or the deal moved.'),
     ('sow_not_signed', 'daily', '{}',
      '[{"level": 1, "to": ["sales_head"], "after_working_days": 1}]',
-     'Cleared: the SOW was signed, or the deal moved.'),
+     'Cleared: the SOW was approved and signed, or the deal moved.'),
     ('proposal_followup_due', 'daily', '{}',
      '[{"level": 1, "to": ["sales_head"], "after_hours": {"param": "head_after_days", "times": 24}}]',
      'Cleared: a follow-up was logged, or the proposal was decided.'),
@@ -46,9 +45,9 @@ create or replace function alerts.registry_sales()
     ('proposal_approval_waiting', 'daily', '{}',
      '[{"level": 3, "to": ["business_head"], "after_working_days": 1}]',
      'Cleared: it was approved or returned.'),
-    ('below_billing_rule', '15m', '{}',
-     '[{"level": 3, "to": ["business_head"], "after_working_days": 1}]',
-     'Cleared: the price was raised or an approval was recorded.');
+    ('sow_approval_waiting', 'daily', '{}',
+     '[{"level": 3, "to": ["founder"], "after_working_days": 1}]',
+     'Cleared: the SOW was approved, changed or withdrawn.');
 $$;
 comment on function alerts.registry_sales() is
   'The sales rules (P2-T02): code, run bucket, first responders besides the owner, default escalation ladder, clear note.';
@@ -142,19 +141,10 @@ create or replace function alerts.rule_proposal_followup_due(p_now timestamptz d
     and not exists (select 1 from public.proposals n where n.opportunity_id = p.opportunity_id and n.version > p.version);
 $$;
 
--- proposal_approval_waiting: a proposal in review, or an AI and Tech project awaiting approval, for `days` (3)
--- days. Owner: the approver it waits on; if they have left, whoever would approve it now.
+-- proposal_approval_waiting: an AI and Tech project awaiting its internal approval (docs/02 F21) for `days` (3)
+-- days. Owner: its approver. Sales proposals need no approval (Q-15, 2026-12-25).
 create or replace function alerts.rule_proposal_approval_waiting(p_now timestamptz default now()) returns setof alerts.hit
   language sql stable security definer set search_path = public, pg_temp as $$
-  select ('proposal_approval_waiting:' || p.id)::text, 'opportunity'::text, o.id,
-         alerts.sales_owner(array[p.approver_id, private.proposal_approver(p.below_billing_rule)]),
-         alerts.rule_severity('proposal_approval_waiting'), 'Proposal waiting for approval: ' || o.code,
-         'Version ' || p.version || ', sent for approval ' || alerts.at_text(p.review_requested_at) || '.',
-         '/sales/' || o.code, null::text, o.brand_id, null::uuid
-  from public.proposals p join public.opportunities o on o.id = p.opportunity_id
-  where p.status = 'in_review' and p.approved_at is null and o.stage not in ('lost', 'nurture')
-    and p.review_requested_at <= p_now - make_interval(days => alerts.num('proposal_approval_waiting', 'days', 3)::int)
-  union all
   select ('proposal_approval_waiting:' || pr.id)::text, 'project'::text, pr.id,
          coalesce((select pr.approver_id where auth_hooks.person_has_access(pr.approver_id)), setup.holder('business_head')),
          alerts.rule_severity('proposal_approval_waiting'), 'Project waiting for approval: ' || pr.code,
@@ -166,7 +156,76 @@ create or replace function alerts.rule_proposal_approval_waiting(p_now timestamp
     and pr.waiting_since <= p_now - make_interval(days => alerts.num('proposal_approval_waiting', 'days', 3)::int);
 $$;
 
--- sow_not_signed: `days` (3) days after payment (won_at) with no signed SOW. High `days` days later.
+-- The rules' parameters (P1-T13's list, last replaced in 07_updates): sow_approval_waiting in, below_billing_rule out.
+create or replace function alerts.param_spec() returns table (code text, params jsonb)
+  language sql immutable set search_path = public, pg_temp as $$
+  values
+    ('task_overdue', '{"tl_after_days": 3, "top_after_days": 7}'::jsonb),
+    ('task_blocked', '{"days": 3}'::jsonb),
+    ('task_review_waiting', '{"working_days": 1}'::jsonb),
+    ('daily_update_missing', '{}'::jsonb),
+    ('weekly_summary_missing', '{}'::jsonb),
+    ('blocker_unowned', '{"hours": 24}'::jsonb),
+    ('handoff_not_accepted', '{"working_days": 1}'::jsonb),
+    ('remark_overdue', '{"manager_after_hours": 24}'::jsonb),
+    ('decision_overdue', '{}'::jsonb),
+    ('call_unclaimed', '{"hours": 24}'::jsonb),
+    ('call_notes_missing', '{}'::jsonb),
+    ('deal_stuck', '{"days": 7}'::jsonb),
+    ('growth_plan_missing', '{"days": 3}'::jsonb),
+    ('proposal_followup_due', '{"head_after_days": 7}'::jsonb),
+    ('proposal_approval_waiting', '{"days": 3}'::jsonb),
+    ('sow_approval_waiting', '{"days": 3}'::jsonb),
+    ('sow_not_signed', '{"days": 3}'::jsonb),
+    ('onboarding_incomplete', '{"days": 7}'::jsonb),
+    ('invoice_not_sent', '{"day": 5}'::jsonb),
+    ('invoice_unpaid', '{}'::jsonb),
+    ('renewal_due', '{"days": 30}'::jsonb),
+    ('client_issue_sla', '{}'::jsonb),
+    ('brand_health_red', '{}'::jsonb),
+    ('ad_spend_cap', '{"warn_pct": 85, "over_pct": 100}'::jsonb),
+    ('roas_below_floor', '{"min_spend_rupees": 2000}'::jsonb),
+    ('budget_pacing_off', '{"low_pct": 80, "high_pct": 110}'::jsonb),
+    ('ad_account_disconnected', '{}'::jsonb),
+    ('creative_fatigue', '{}'::jsonb),
+    ('integration_stale', '{}'::jsonb),
+    ('posts_behind_plan', '{"gap": 2}'::jsonb),
+    ('qc_skipped', '{}'::jsonb),
+    ('client_report_not_sent', '{}'::jsonb),
+    ('studio_item_late', '{}'::jsonb),
+    ('deliverables_behind', '{"pct": 20}'::jsonb),
+    ('meeting_conflict', '{}'::jsonb),
+    ('access_request_pending', '{"hours": 24}'::jsonb),
+    ('joining_documents_due', '{}'::jsonb),
+    ('joiner_not_signed_in', '{"working_days": 2}'::jsonb),
+    ('setup_incomplete', '{"working_days": 3}'::jsonb),
+    ('setup_request_pending', '{"working_days": 1}'::jsonb),
+    ('joiner_setup_stale', '{"working_days": 2}'::jsonb),
+    ('work_sheet_not_made', '{"working_days": 1}'::jsonb),
+    ('work_sheet_sync_failed', '{"runs": 3}'::jsonb),
+    ('work_sheet_rows_invalid', '{"working_days": 1}'::jsonb),
+    ('capacity_overload', '{"pct": 120}'::jsonb);
+$$;
+
+-- sow_approval_waiting: a SOW sent for approval `days` (3) days ago. Owner: the Business Head, else the Founder.
+create or replace function alerts.rule_sow_approval_waiting(p_now timestamptz default now()) returns setof alerts.hit
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select ('sow_approval_waiting:' || s.id)::text, case when o.id is not null then 'opportunity' else 'brand' end::text,
+         coalesce(o.id, b.id), coalesce(setup.holder('business_head'), setup.holder('founder')),
+         alerts.rule_severity('sow_approval_waiting'), 'SOW waiting for approval' || coalesce(': ' || o.code, ''),
+         'Version ' || s.version || ', sent for approval ' || alerts.at_text(s.review_requested_at) || '.',
+         case when o.id is not null then '/sales/' || o.code else '/brands/' || b.slug end, null::text,
+         coalesce(s.brand_id, o.brand_id), null::uuid
+  from public.sows s
+  left join public.opportunities o on o.id = s.opportunity_id
+  left join public.brands b on b.id = s.brand_id
+  where s.status = 'in_review' and coalesce(o.id, b.id) is not null
+    and (o.id is null or o.stage not in ('lost', 'nurture'))
+    and s.review_requested_at <= p_now - make_interval(days => alerts.num('sow_approval_waiting', 'days', 3)::int);
+$$;
+
+-- sow_not_signed: `days` (3) days after payment (won_at) and the latest SOW is not approved and signed
+-- (private.sow_blocker, the gate's own check). High `days` days later.
 create or replace function alerts.rule_sow_not_signed(p_now timestamptz default now()) returns setof alerts.hit
   language sql stable security definer set search_path = public, pg_temp as $$
   select ('sow_not_signed:' || o.id)::text, 'opportunity'::text, o.id,
@@ -179,40 +238,14 @@ create or replace function alerts.rule_sow_not_signed(p_now timestamptz default 
          '/sales/' || o.code, null::text, o.brand_id, null::uuid
   from public.opportunities o
   cross join lateral (select make_interval(days => alerts.num('sow_not_signed', 'days', 3)::int) as wait) d
-  cross join lateral (select count(*) > 0 as any_sow, coalesce(bool_or(x.status = 'signed'), false) as signed
+  cross join lateral (select count(*) > 0 as any_sow, private.sow_blocker(o.id) is null as signed
                       from public.sows x where x.opportunity_id = o.id) s
   where o.stage in ('payment', 'sow') and o.won_at <= p_now - d.wait and not s.signed;
-$$;
-
--- below_billing_rule: the deal's latest proposal, or a draft, active or paused contract, under a minimum and
--- not approved. No price yet is not "below" (G-10).
-create or replace function alerts.rule_below_billing_rule(p_now timestamptz default now()) returns setof alerts.hit
-  language sql stable security definer set search_path = public, pg_temp as $$
-  select ('below_billing_rule:proposal:' || p.id)::text, 'opportunity'::text, o.id,
-         alerts.sales_owner(array[o.owner_id, o.account_manager_id]),
-         alerts.rule_severity('below_billing_rule'), 'Below the billing minimum: ' || o.code,
-         'Proposal version ' || p.version || ' needs a higher price, or approval from the Business Head or the Founder.',
-         '/sales/' || o.code, null::text, o.brand_id, null::uuid
-  from public.proposals p join public.opportunities o on o.id = p.opportunity_id
-  where p.below_billing_rule and p.approved_at is null and p.status in ('drafting', 'in_review', 'revised')
-    and o.stage not in ('lost', 'nurture')
-    and not exists (select 1 from public.proposals n where n.opportunity_id = p.opportunity_id and n.version > p.version)
-  union all
-  select ('below_billing_rule:contract:' || c.id)::text, case when o.id is not null then 'opportunity' else 'brand' end::text,
-         coalesce(o.id, b.id), alerts.sales_owner(array[o.owner_id, o.account_manager_id, b.account_manager_id]),
-         alerts.rule_severity('below_billing_rule'), 'Below the billing minimum' || coalesce(': ' || o.code, ''),
-         'The contract needs a higher price, or approval from the Business Head or the Founder.',
-         case when o.id is not null then '/sales/' || o.code else '/brands/' || b.slug end, null::text, c.brand_id, null::uuid
-  from public.contracts c
-  join public.brands b on b.id = c.brand_id
-  left join public.opportunities o on o.id = c.opportunity_id
-  where c.below_billing_rule and c.approved_by is null and c.status in ('draft', 'active', 'paused') and b.kind = 'client'
-    and (o.id is null or o.stage not in ('lost', 'nurture'));
 $$;
 
 revoke all on function alerts.registry_sales(), alerts.sales_owner(uuid[]),
   alerts.rule_call_unclaimed(timestamptz), alerts.rule_call_notes_missing(timestamptz),
   alerts.rule_deal_stuck(timestamptz), alerts.rule_growth_plan_missing(timestamptz),
   alerts.rule_proposal_followup_due(timestamptz), alerts.rule_proposal_approval_waiting(timestamptz),
-  alerts.rule_sow_not_signed(timestamptz), alerts.rule_below_billing_rule(timestamptz)
+  alerts.rule_sow_not_signed(timestamptz), alerts.rule_sow_approval_waiting(timestamptz)
   from public, anon, authenticated, service_role;

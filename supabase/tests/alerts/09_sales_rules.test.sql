@@ -36,8 +36,8 @@ insert into public.opportunities (id, code, company_name, source, owner_id, acco
 
 -- ---- registry
 select is((select string_agg(code, ' ' order by code) from alerts.registry_sales()),
-  'below_billing_rule call_notes_missing call_unclaimed deal_stuck growth_plan_missing proposal_approval_waiting proposal_followup_due sow_not_signed',
-  'the 7 rules of docs/02 F3 and below_billing_rule of F4');
+  'call_notes_missing call_unclaimed deal_stuck growth_plan_missing proposal_approval_waiting proposal_followup_due sow_approval_waiting sow_not_signed',
+  'the rules of docs/02 F3 (and none about a deal''s amount, Q-15)');
 
 -- ---- call_unclaimed
 insert into public.calls (id, opportunity_id, kind, scheduled_at, notes) values
@@ -87,21 +87,16 @@ insert into public.growth_plans (opportunity_id, summary) values ('c2030000-0000
 select pg_temp.run('growth_plan_missing', pg_temp.t('5 days'));
 select is(pg_temp.a('growth_plan_missing:c2030000-0000-4000-8000-000000000002'), '0 1', '... cleared when the plan is recorded');
 
--- ---- proposal_approval_waiting (and the approver)
-insert into public.proposals (id, opportunity_id, version, status, value, monthly_value, term_months, approver_id, review_requested_at) values
-  ('76330000-0000-4000-8000-000000000001', 'c2030000-0000-4000-8000-000000000003', 1, 'in_review', 77777700, 6481475, 12, pg_temp.p(5), pg_temp.t());
-select pg_temp.run('proposal_approval_waiting', pg_temp.t('2 days'));
-select is(pg_temp.a('proposal_approval_waiting:76330000-0000-4000-8000-000000000001'), '0 0', 'proposal_approval_waiting: quiet before 3 days');
-select pg_temp.run('proposal_approval_waiting', pg_temp.t('3 days'));
-select pg_temp.run('proposal_approval_waiting', pg_temp.t('3 days 1 hour'));
-select is(pg_temp.a('proposal_approval_waiting:76330000-0000-4000-8000-000000000001'), '1 1 05 medium Proposal waiting for approval: OPP-T3', '... raised once, to the approver it waits on');
-update public.proposals set status = 'approved', approved_at = pg_temp.t('4 days') where id = '76330000-0000-4000-8000-000000000001';
-select pg_temp.run('proposal_approval_waiting', pg_temp.t('4 days'));
-select is(pg_temp.a('proposal_approval_waiting:76330000-0000-4000-8000-000000000001'), '0 1', '... cleared when it is approved');
+-- ---- proposal_approval_waiting: projects only (Q-15)
+insert into public.proposals (id, opportunity_id, version, status, value, monthly_value, term_months) values
+  ('76330000-0000-4000-8000-000000000001', 'c2030000-0000-4000-8000-000000000003', 1, 'in_review', 77777700, 6481475, 12);
 insert into public.projects (id, code, unit_id, name, kind, owner_id, status, waiting_since, approver_id)
 select '77030000-0000-4000-8000-000000000001', 'PRJ-T2', u.id, 'HIDDENNAME project', (enum_range(null::public.project_kind))[1], pg_temp.p(4), 'awaiting_approval', pg_temp.t(), pg_temp.p(4)
 from public.business_units u order by u.code limit 1;
+select pg_temp.run('proposal_approval_waiting', pg_temp.t('2 days'));
+select is(pg_temp.a('proposal_approval_waiting:77030000-0000-4000-8000-000000000001'), '0 0', 'proposal_approval_waiting: quiet before 3 days');
 select pg_temp.run('proposal_approval_waiting', pg_temp.t('3 days'));
+select is((select count(*)::int from public.alerts where rule_code = 'proposal_approval_waiting' and record_type <> 'project'), 0, '... and never about a sales proposal');
 select is(pg_temp.a('proposal_approval_waiting:77030000-0000-4000-8000-000000000001'), '1 1 04 medium Project waiting for approval: PRJ-T2', '... an AI and Tech project goes to its approver');
 update public.projects set status = 'planning' where id = '77030000-0000-4000-8000-000000000001';
 select pg_temp.run('proposal_approval_waiting', pg_temp.t('4 days'));
@@ -127,29 +122,31 @@ select pg_temp.run('sow_not_signed', pg_temp.t('2 days'));
 select is(pg_temp.a('sow_not_signed:c2030000-0000-4000-8000-000000000004'), '0 0', 'sow_not_signed: quiet before 3 days');
 select pg_temp.run('sow_not_signed', pg_temp.t('3 days'));
 select is(pg_temp.a('sow_not_signed:c2030000-0000-4000-8000-000000000004'), '1 1 08 medium SOW not signed: OPP-T4', '... raised at 3 days with no SOW, to the Account Manager');
-insert into public.sows (id, opportunity_id, status) values ('74030000-0000-4000-8000-000000000001', 'c2030000-0000-4000-8000-000000000004', 'sent');
+-- signed_on is compared with the real date.
+insert into public.sows (id, opportunity_id, version, status, signed_on) values ('74030000-0000-4000-8000-000000000001', 'c2030000-0000-4000-8000-000000000004', 1, 'signed', current_date);
 select pg_temp.run('sow_not_signed', pg_temp.t('6 days'));
-select is(pg_temp.a('sow_not_signed:c2030000-0000-4000-8000-000000000004'), '1 1 08 high SOW not signed: OPP-T4', '... the same alert, high 3 days later; a sent SOW is not a signed one');
-update public.sows set status = 'signed', signed_on = '2027-01-19' where id = '74030000-0000-4000-8000-000000000001';
+select is(pg_temp.a('sow_not_signed:c2030000-0000-4000-8000-000000000004'), '1 1 08 high SOW not signed: OPP-T4', '... the same alert, high 3 days later; a SOW signed without approval does not count');
+update public.sows set approved_at = now(), approved_by = pg_temp.p(2) where id = '74030000-0000-4000-8000-000000000001';
+insert into public.sows (id, opportunity_id, version, status) values ('74030000-0000-4000-8000-000000000002', 'c2030000-0000-4000-8000-000000000004', 2, 'draft');
+select pg_temp.run('sow_not_signed', pg_temp.t('6 days 12 hours'));
+select is(pg_temp.a('sow_not_signed:c2030000-0000-4000-8000-000000000004'), '1 1 08 high SOW not signed: OPP-T4', '... nor does an older version once there is a newer one');
+update public.sows set status = 'superseded' where id = '74030000-0000-4000-8000-000000000002';
 select pg_temp.run('sow_not_signed', pg_temp.t('7 days'));
-select is(pg_temp.a('sow_not_signed:c2030000-0000-4000-8000-000000000004'), '0 1', '... cleared when it is signed');
+select is(pg_temp.a('sow_not_signed:c2030000-0000-4000-8000-000000000004'), '0 1', '... cleared when it is approved and signed');
 
--- ---- below_billing_rule
-insert into public.proposals (id, opportunity_id, version, status, value, monthly_value, term_months) values
-  ('76330000-0000-4000-8000-000000000002', 'c2030000-0000-4000-8000-000000000001', 1, 'drafting', 7777700, 648141, 12),
-  ('76330000-0000-4000-8000-000000000003', 'c2030000-0000-4000-8000-000000000002', 1, 'drafting', null, null, null);
-insert into public.contracts (id, brand_id, pricing_model, start_on, term_months, monthly_fee) values
-  ('27030000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'retainer', '2027-01-01', 12, 777770);
-select pg_temp.run('below_billing_rule', pg_temp.t());
-select pg_temp.run('below_billing_rule', pg_temp.t('15 minutes'));
-select is(pg_temp.a('below_billing_rule:proposal:76330000-0000-4000-8000-000000000002'), '1 1 06 medium Below the billing minimum: OPP-T1', 'below_billing_rule: a proposal, once, to the lead owner');
-select is(pg_temp.a('below_billing_rule:contract:27030000-0000-4000-8000-000000000001'), '1 1 08 medium Below the billing minimum', '... a contract with no deal, to the brand''s Account Manager');
-select is(pg_temp.a('below_billing_rule:proposal:76330000-0000-4000-8000-000000000003'), '0 0', '... no price yet raises nothing');
-update public.proposals set value = 60000000, monthly_value = 5000000 where id = '76330000-0000-4000-8000-000000000002';
-update public.contracts set approved_by = pg_temp.p(2) where id = '27030000-0000-4000-8000-000000000001';
-select pg_temp.run('below_billing_rule', pg_temp.t('30 minutes'));
-select is(pg_temp.a('below_billing_rule:proposal:76330000-0000-4000-8000-000000000002') || ', ' || pg_temp.a('below_billing_rule:contract:27030000-0000-4000-8000-000000000001'),
-  '0 1, 0 1', '... cleared by a higher price or by an approval');
+-- ---- sow_approval_waiting
+insert into public.sows (id, opportunity_id, version, status, review_requested_at) values
+  ('74030000-0000-4000-8000-000000000003', 'c2030000-0000-4000-8000-000000000003', 1, 'in_review', pg_temp.t());
+select pg_temp.run('sow_approval_waiting', pg_temp.t('2 days 23 hours'));
+select is(pg_temp.a('sow_approval_waiting:74030000-0000-4000-8000-000000000003'), '0 0', 'sow_approval_waiting: quiet before 3 days');
+select pg_temp.run('sow_approval_waiting', pg_temp.t('3 days'));
+select pg_temp.run('sow_approval_waiting', pg_temp.t('3 days 1 hour'));
+select is(pg_temp.a('sow_approval_waiting:74030000-0000-4000-8000-000000000003'), '1 1 02 medium SOW waiting for approval: OPP-T3', '... raised once, to the Business Head');
+select pg_temp.run('sow_approval_waiting', pg_temp.t('5 days'));
+select is(pg_temp.told('sow_approval_waiting:74030000-0000-4000-8000-000000000003'), '01 alert_escalated, 02 alert_raised', '... then the Founder');
+update public.sows set status = 'approved', approved_at = now(), approved_by = pg_temp.p(2) where id = '74030000-0000-4000-8000-000000000003';
+select pg_temp.run('sow_approval_waiting', pg_temp.t('6 days'));
+select is(pg_temp.a('sow_approval_waiting:74030000-0000-4000-8000-000000000003'), '0 1', '... cleared when it is approved');
 
 -- ---- text and readers
 select is((select count(*)::int from public.alerts a where a.rule_code in (select code from alerts.registry_sales())

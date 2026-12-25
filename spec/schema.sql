@@ -386,6 +386,7 @@ create table public.brands (
   health public.health default 'green',
   health_reason text,
   health_updated_at timestamptz,
+  health_since timestamptz,
   sector_id uuid,
   industry text,
   city text,
@@ -415,6 +416,7 @@ comment on column public.brands.status is 'Lifecycle state [filled by: am, sales
 comment on column public.brands.health is 'Account Manager''s call, reviewed weekly [filled by: am]';
 comment on column public.brands.health_reason is 'Required when amber or red [filled by: am]';
 comment on column public.brands.health_updated_at is 'Freshness of the health call [filled by: sys]';
+comment on column public.brands.health_since is 'When the health last changed colour (brand_health_red counts 14 days of amber from here; a weekly review that keeps the colour does not move it) [filled by: sys]';
 comment on column public.brands.sector_id is 'One of the 28 sectors [filled by: am]';
 comment on column public.brands.industry is 'Free text category, e.g. Skincare D2C [filled by: am]';
 comment on column public.brands.city is 'Main city [filled by: am]';

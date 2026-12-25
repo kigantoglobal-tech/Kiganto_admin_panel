@@ -42,7 +42,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 | Q-28 | People costs and brand profitability | 🟢 P4 | P4-T09 |
 | Q-29 | Point-in-time recovery add-on | 🟠 P5 | P5-T03 |
 | Q-30 | Data retention and privacy contact | 🟠 P5 | P5-T01 |
-| Q-31 | Running-cost budget | 🟠 by week 4 (first paid item: Vercel) | P1-T23, P5-T06 |
+| Q-31 | Running-cost budget | 🟠 by week 4 (first paid item: production, P5-T06) | P1-T23, P5-T06 |
 | Q-32 | Retire the earlier Laravel plan? | ✅ answered 22 Dec 2026 | — |
 | Q-33 | Names of the five process steps | 🟠 P1 | P1-T14 templates |
 | Q-34 | SOW owner and deadline | 🟠 P2 | P2-T02 |
@@ -104,7 +104,7 @@ Answer under **Answer:** for each question. A short line is enough. Where a ques
 
 **Default:** all created under one shared IT admin account, with the Founder added as a second owner.
 
-**Answer:** The default (2026-12-22). Every account is created under the shared IT admin account, with the Founder added as a second owner. Today: the repository is under the `kigantoglobal-tech` GitHub account, a user account and not an organisation, so it cannot have a second owner; moving it to a GitHub organisation on the Team plan is part of P5-T06, with branch protection. The Supabase organisation holds `kiganto-os-staging`; the Founder still needs to be added there as an owner. Vercel, Google Cloud and Sentry follow the same rule when they are created.
+**Answer:** The default (2026-12-22). Every account is created under the shared IT admin account, with the Founder added as a second owner. Today: the repository is under the `kigantoglobal-tech` GitHub account, a user account and not an organisation, so it cannot have a second owner; moving it to a GitHub organisation on the Team plan is part of P5-T06, with branch protection. The Supabase organisation holds `kiganto-os-staging`; the Founder still needs to be added there as an owner. Vercel, Google Cloud and Sentry follow the same rule when they are created. Netlify (2026-12-24, staging on the free plan, P1-T27) is created under the shared IT admin account too; its free plan has one seat, so it cannot have the Founder as a second owner.
 
 ### Q-05 Panel web address
 
@@ -380,7 +380,9 @@ Name one person and a backup.
 
 ### Q-31 Running-cost budget
 
-**Question:** Do you approve the monthly running costs in `docs/07 §11`: roughly Supabase Pro US$25, plus Vercel Pro seats, plus email, plus WhatsApp per message, plus optional Sentry? Prices change, so please check the vendor pages.
+**Question:** Do you approve the monthly running costs in `docs/07 §11`: roughly Supabase Pro US$25, plus the production web host, plus email, plus WhatsApp per message, plus optional Sentry? Prices change, so please check the vendor pages.
+
+**Note (2026-12-24, user decision "we go free"):** staging runs on Netlify's free plan, not Vercel, because Vercel's free plan is not for commercial use and Netlify's allows it. It costs nothing; when its monthly allowance runs out, staging pauses until the next month (docs/11). The production host is still open and is chosen before go-live (P5-T06).
 
 **Answer:**
 

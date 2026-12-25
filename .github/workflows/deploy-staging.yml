@@ -4,10 +4,10 @@ name: Deploy staging
 #   1. database: refuses unless the target says app.environment = 'staging', applies the migrations and
 #      the seeds (supabase/seed.sql starts with its production guard), deploys the edge functions, and
 #      pins the hosted Auth and Realtime settings (scripts/staging-settings.mjs apply);
-#   2. web: builds web/ with the Vercel Preview settings and deploys it (region bom1, web/vercel.json),
-#      then points the staging host (vars.STAGING_APP_ORIGIN) at the new deployment;
-#   3. verify: smoke checks (exposed schemas, public Realtime channels, deployment protection, open
-#      redirects) and the full settings check.
+#   2. web: builds web/ here with the pinned Netlify CLI and publishes it to the staging Netlify project
+#      (P1-T27, free plan), which serves it at vars.STAGING_APP_ORIGIN;
+#   3. verify: smoke checks (exposed schemas, public Realtime channels, the app is up, test sign-in off,
+#      security headers, open redirects) and the full settings check.
 # The human steps (accounts, secrets, first deploy, Google) are in docs/11-staging-setup.md.
 #
 # Secrets are referred to by name only, passed as step-level environment variables to the steps that
@@ -43,7 +43,7 @@ permissions:
 env:
   NODE_VERSION: "26"
   SUPABASE_CLI_VERSION: "3.7.0"
-  VERCEL_CLI_VERSION: "69.10.0"
+  NETLIFY_CLI_VERSION: "27.33.0"
 
 jobs:
   ci:
@@ -142,15 +142,15 @@ jobs:
         run: node scripts/staging-settings.mjs apply
 
   web:
-    name: Deploy web/ to Vercel
+    name: Deploy web/ to Netlify
     needs: database
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
-      # Not secrets. VERCEL_TOKEN is set only on the steps that talk to Vercel (security L-1): not on the
-      # setup actions, the CLI install, or the build, which runs web/'s dependency scripts.
+      # Not secrets. NETLIFY_AUTH_TOKEN is set only on the check and the deploy steps (security L-1): not on
+      # the setup actions, the dependency install or the CLI install.
       STAGING_APP_ORIGIN: ${{ vars.STAGING_APP_ORIGIN }}
-      VERCEL_TELEMETRY_DISABLED: "1"
+      NETLIFY_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v5
         with:
@@ -165,12 +165,11 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
       - name: Every setting this job needs is present (names only)
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
         run: |
           missing=()
-          for name in VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID STAGING_APP_ORIGIN; do
+          for name in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID STAGING_APP_ORIGIN; do
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
@@ -182,34 +181,25 @@ jobs:
             https://?*) ;;
             *) echo "::error::STAGING_APP_ORIGIN must start with https:// (docs/11-staging-setup.md step 1, The staging app address)"; exit 1 ;;
           esac
-      - name: Install the Vercel CLI (pinned)
-        run: npm install --global "vercel@${VERCEL_CLI_VERSION}"
-      - name: Pull the project's Preview settings
-        # Staging is a Preview deployment, so VERCEL_ENV is "preview": never production behaviour (the test
-        # sign-in gate reads it). The project's Root Directory is web/
-        # (docs/11-staging-setup.md step 2, A Vercel project).
+      - name: Install web/'s dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Install the Netlify CLI (pinned)
+        run: npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"
+      - name: Build and publish
+        # Builds on this runner (the CLI's default; its --build flag is deprecated) with the Netlify project's
+        # own environment variables, then publishes. --prod because the project exists only for staging and its
+        # main address is the staging origin; --context names the same values explicitly (the CLI default is
+        # "dev"). web/netlify.toml takes the token out of the environment before `next build` runs. The test
+        # sign-in stays off: web/ refuses it on every Netlify deploy (web/src/lib/hosting.ts), and the verify
+        # job checks it. Netlify project settings: (docs/11-staging-setup.md step 2, A Netlify project).
+        working-directory: web
         env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: vercel pull --yes --environment=preview --token "$VERCEL_TOKEN"
-      - name: Build
-        # No token: the settings pulled above are local (.vercel/), and the build runs third-party
-        # dependency scripts. If a CLI version ever needs a token here, the step fails plainly.
-        env:
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
-        run: vercel build
-      - name: Deploy and point the staging host at it
-        env:
-          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
-          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
         run: |
-          url=$(vercel deploy --prebuilt --token "$VERCEL_TOKEN")
-          host="${STAGING_APP_ORIGIN#https://}"
-          vercel alias set "$url" "$host" --token "$VERCEL_TOKEN"
-          echo "Deployed; $STAGING_APP_ORIGIN now serves it." >> "$GITHUB_STEP_SUMMARY"
+          netlify deploy --prod --context production --message "staging ${GITHUB_SHA::7}"
+          echo "Published to the staging Netlify project; the next job checks $STAGING_APP_ORIGIN." >> "$GITHUB_STEP_SUMMARY"
 
   verify:
     name: Smoke checks and the settings check
@@ -239,10 +229,8 @@ jobs:
           STAGING_PROJECT_REF: ${{ secrets.STAGING_PROJECT_REF }}
           SMOKE_SUPABASE_ANON_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
         run: SMOKE_SUPABASE_URL="https://${STAGING_PROJECT_REF}.supabase.co" node scripts/smoke-realtime.mjs
-      - name: The app is protected and has no open redirect
+      - name: The app is up, the test sign-in is off, security headers are set, no open redirect
         if: ${{ !cancelled() }}
-        env:
-          SMOKE_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
         run: node scripts/smoke-app.mjs
       - name: Auth, Realtime, API, database and function-secret settings
         if: ${{ !cancelled() }}

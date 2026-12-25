@@ -18,11 +18,14 @@
  *   which the Next.js adapter does not pass on. Netlify staff name the header
  *   as the one client-IP header Netlify guarantees
  *   (answers.netlify.com/t/11203, "We make no guarantees on anything except
- *   X-Nf-Client-Connection-Ip"), and Netlify's own local emulators replace
- *   any client-sent value with the socket address on every request
+ *   X-Nf-Client-Connection-Ip"); Netlify's function runtime itself fills
+ *   `context.ip` from this header (@netlify/serverless-functions-api,
+ *   NFClientConnectionIP); and Netlify's own local emulators replace any
+ *   client-sent value with the socket address on every request
  *   (github.com/netlify/primitives packages/functions/dev/src/main.ts,
- *   github.com/netlify/cli src/lib/functions/server.ts). Confirmed live by
- *   docs/11 step 11.5.
+ *   github.com/netlify/cli src/lib/functions/server.ts). That the live
+ *   platform replaces a forged value is not documented; docs/11 step 11.5
+ *   confirms the honest case.
  * - Never in the proxy on Netlify. The proxy runs as a Netlify edge function,
  *   and "Netlify doesn't add specific headers to edge function requests"
  *   (docs.netlify.com/build/edge-functions/api), so a value there could only

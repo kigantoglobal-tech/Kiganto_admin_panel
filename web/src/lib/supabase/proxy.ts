@@ -24,8 +24,8 @@ let warnedNotConfigured = false;
  * sign-out (403) changes no cookie and nothing here can remove the PKCE
  * verifier on the way back from Google.
  *
- * Where the staging-only test sign-in is off at run time, /login/test is a
- * 404 from here. The page checks too, but with Cache Components its
+ * Where the test sign-in is off at run time (every Netlify deploy, P1-T27),
+ * /login/test is a 404 from here. The page checks too, but with Cache Components its
  * request-time check runs after the shell is sent, so the status would stay
  * 200 (node_modules/next/dist/docs/.../loading.md, "Status codes").
  *

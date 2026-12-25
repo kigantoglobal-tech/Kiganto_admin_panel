@@ -1,17 +1,19 @@
 #!/usr/bin/env node
-// Deploy smoke check of the staging web app (P1-T23). Run after every staging deploy:
+// Deploy smoke check of the staging web app (P1-T23, P1-T27). Run after every staging deploy:
 //
-//   SMOKE_APP_ORIGIN=https://<staging app host> SMOKE_BYPASS_SECRET=<Vercel automation bypass> \
-//     node scripts/smoke-app.mjs
+//   SMOKE_APP_ORIGIN=https://<staging app host> node scripts/smoke-app.mjs
 //
-// 1. Deployment protection is on (P1-T06 security L-6): without the bypass, /login answers 401 or 403,
-//    so outsiders cannot reach the app (or use up the shared Supabase Auth rate limit through it).
-// 2. With Vercel's "Protection Bypass for Automation" header, /login answers 200.
-// 3. The test sign-in is off unless SMOKE_TEST_SIGN_IN=on: /login/test answers 404.
+// Staging is public on Netlify's free plan, so no secret is needed. It checks what protects a public site:
+// 1. /login answers 200: the deploy works, and the Netlify project is public (a private project shows
+//    Netlify's own sign-in page to everyone but the team owner).
+//    The page must be Kiganto OS's own and must not say that sign-in is not set up (the two public Supabase
+//    values are missing on the Netlify project; web/src/app/(auth)/login/messages.ts).
+// 2. The test sign-in is off, always: /login/test answers 404. There is no switch to allow it (P1-T27).
+// 3. /login carries the security headers of web/next.config.ts, so the sign-in page cannot be framed.
 // 4. No open redirect (P1-T06g security L-1): Supabase Auth accepts any URL on the site URL's host, so a
 //    path that redirects to another host would leak an auth code. Each probe below must either not
 //    redirect or redirect to the same origin.
-// It prints one line per check, never the bypass secret, and exits 1 on any failure. No dependencies.
+// It prints one line per check and exits 1 on any failure. No dependencies.
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -31,44 +33,68 @@ export const REDIRECT_PROBES = [
   "/auth/signout?next=https://evil.example",
 ];
 
+/** The headers /login must carry (web/next.config.ts), each with the test its value must pass. */
+export const HEADER_CHECKS = [
+  ["content-security-policy", (v) => /(^|[;,])\s*frame-ancestors 'none'\s*($|[;,])/.test(v)],
+  ["x-frame-options", (v) => everyValue(v, (x) => x.toUpperCase() === "DENY")],
+  ["x-content-type-options", (v) => everyValue(v, (x) => x.toLowerCase() === "nosniff")],
+  ["referrer-policy", (v) => everyValue(v, (x) => x === "strict-origin-when-cross-origin")],
+  ["strict-transport-security", (v) => Number(/max-age=(\d+)/.exec(v)?.[1] ?? 0) >= 31536000],
+];
+
+// fetch joins a header sent twice (by the host and by the app) with a comma.
+function everyValue(value, test) {
+  return value.split(",").every((x) => test(x.trim()));
+}
+
 /** Runs the checks against `origin`; `fetchImpl` is for tests. Returns {ok, lines}. */
-export async function checkApp(origin, bypass, { testSignIn = false, fetchImpl = fetch } = {}) {
+export async function checkApp(origin, { fetchImpl = fetch } = {}) {
   const lines = [];
   let ok = true;
   const fail = (m) => {
     ok = false;
     lines.push(`FAIL ${m}`);
   };
-  const get = async (path, withBypass) => {
+  const get = async (path) => {
     try {
       // origin + path, not new URL(path, origin): "//evil.example/" must stay a path on the app.
       const res = await fetchImpl(`${origin}${path}`, {
         method: "GET",
         redirect: "manual",
-        headers: withBypass ? { "x-vercel-protection-bypass": bypass } : {},
         signal: AbortSignal.timeout(20000),
       });
-      return { status: res.status, location: res.headers.get("location") };
+      return { status: res.status, location: res.headers.get("location"), headers: res.headers, body: await res.text() };
     } catch (error) {
-      return { status: 0, location: null, error: error instanceof Error ? error.name : "error" };
+      return { status: 0, location: null, headers: new Headers(), body: "", error: error instanceof Error ? error.name : "error" };
     }
   };
 
-  const open = await get("/login", false);
-  if (open.status === 401 || open.status === 403) lines.push(`ok   deployment protection on (/login without the bypass: ${open.status})`);
-  else fail(`/login without the bypass answered ${open.status}: staging is public; turn on Vercel Authentication (Settings, Deployment Protection)`);
+  const login = await get("/login");
+  if (login.status === 200) lines.push("ok   /login answers 200");
+  else
+    fail(
+      `/login answered ${login.status}: the deploy is broken, the Netlify project is private or paused, or STAGING_APP_ORIGIN is not its address (docs/11-staging-setup.md step 2, A Netlify project)`,
+    );
 
-  const login = await get("/login", true);
-  if (login.status === 200) lines.push("ok   /login answers 200 with the bypass");
-  else fail(`/login with the bypass answered ${login.status} (bypass secret wrong, or the deploy is broken)`);
+  if (login.status === 200) {
+    if (!login.body.includes("Kiganto OS")) fail("/login is not the Kiganto OS page: STAGING_APP_ORIGIN serves another site (docs/11-staging-setup.md step 1, The staging app address)");
+    else if (login.body.includes("Sign-in is not set up"))
+      fail("/login says sign-in is not set up: add the two NEXT_PUBLIC_SUPABASE_ values to the Netlify project and deploy again (docs/11-staging-setup.md step 2, A Netlify project)");
+    else lines.push("ok   /login is Kiganto OS, with its Supabase values set");
+  }
 
-  const test = await get("/login/test", true);
-  const want = testSignIn ? 200 : 404;
-  if (test.status === want) lines.push(`ok   /login/test answers ${want} (test sign-in ${testSignIn ? "on" : "off"})`);
-  else fail(`/login/test answered ${test.status}, want ${want} (KIGANTO_TEST_SIGN_IN on Vercel)`);
+  const test = await get("/login/test");
+  if (test.status === 404) lines.push("ok   /login/test answers 404 (test sign-in off)");
+  else fail(`/login/test answered ${test.status}, want 404: the test sign-in must be off on staging; remove KIGANTO_TEST_SIGN_IN (docs/11-staging-setup.md step 2, A Netlify project)`);
+
+  for (const [name, passes] of HEADER_CHECKS) {
+    const value = login.headers.get(name);
+    if (value !== null && passes(value)) lines.push(`ok   /login sends ${name}`);
+    else fail(`/login: ${name} is ${value === null ? "missing" : `"${value}"`} (web/next.config.ts)`);
+  }
 
   for (const path of REDIRECT_PROBES) {
-    const r = await get(path, true);
+    const r = await get(path);
     if (r.status >= 300 && r.status < 400 && r.location) {
       let target;
       try {
@@ -90,19 +116,18 @@ export async function checkApp(origin, bypass, { testSignIn = false, fetchImpl =
 const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
   const origin = process.env.SMOKE_APP_ORIGIN ?? "";
-  const bypass = process.env.SMOKE_BYPASS_SECRET ?? "";
   let parsed = null;
   try {
     parsed = new URL(origin);
   } catch {
     parsed = null;
   }
-  if (!parsed || parsed.protocol !== "https:" || parsed.origin !== origin || bypass.length < 16) {
-    console.error("smoke-app: set SMOKE_APP_ORIGIN (https://<staging app host>, no path) and SMOKE_BYPASS_SECRET (Vercel automation bypass)");
+  if (!parsed || parsed.protocol !== "https:" || parsed.origin !== origin) {
+    console.error("smoke-app: set SMOKE_APP_ORIGIN (https://<staging app host>, no path)");
     process.exit(2);
   }
-  const { ok, lines } = await checkApp(origin, bypass, { testSignIn: process.env.SMOKE_TEST_SIGN_IN === "on" });
-  for (const line of lines) console.log(line.split(bypass).join("[bypass]"));
+  const { ok, lines } = await checkApp(origin);
+  for (const line of lines) console.log(line);
   console.log(ok ? "smoke-app: PASS" : "smoke-app: FAIL");
   process.exit(ok ? 0 : 1);
 }

@@ -18,8 +18,9 @@ export type SameOriginCheck =
  *   referrer policy), only `Sec-Fetch-Site: same-origin` is accepted.
  *
  * The app's origin comes from the Host the browser used (or the forwarded
- * host behind Vercel), not from request.url: NextRequest reports 127.0.0.1
- * as "localhost".
+ * host, where the web host sets one), not from request.url: NextRequest
+ * reports 127.0.0.1 as "localhost". Nothing here depends on which web host
+ * it is (P1-T27).
  */
 export function checkSameOrigin(
   request: Pick<Request, "headers" | "url">,

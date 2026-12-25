@@ -26,8 +26,8 @@ export function authCookieOptions({
 /**
  * Whether a request reached the app over https.
  *
- * Behind a host (Vercel, Netlify, or any proxy that ends TLS) the app itself is spoken to over
- * http, and `X-Forwarded-Proto` carries the scheme the browser used. Next.js
+ * Behind a host (Vercel, Netlify, or any proxy that ends TLS) the app itself
+ * is spoken to over http, and `X-Forwarded-Proto` carries the scheme the browser used. Next.js
  * sets that header itself when no proxy did, and builds the request URL from
  * it, so either one saying https counts.
  */

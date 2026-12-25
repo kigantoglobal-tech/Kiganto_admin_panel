@@ -66,7 +66,8 @@ describe("hostClientIp on Vercel", () => {
   });
 
   it("never falls back to a client-supplied X-Forwarded-For, X-Real-IP or Netlify header", () => {
-    const { "x-vercel-forwarded-for": _vercel, ...forged } = ALL;
+    const forged: Record<string, string> = { ...ALL };
+    delete forged["x-vercel-forwarded-for"];
     expect(ip(forged, VERCEL_PRODUCTION)).toBeNull();
     expect(ip(forged, VERCEL_PRODUCTION, "proxy")).toBeNull();
   });
@@ -97,7 +98,8 @@ describe("hostClientIp on Netlify", () => {
   );
 
   it("never falls back to a client-supplied X-Forwarded-For, X-Real-IP, Client-IP or Vercel header", () => {
-    const { "x-nf-client-connection-ip": _netlify, ...forged } = ALL;
+    const forged: Record<string, string> = { ...ALL };
+    delete forged["x-nf-client-connection-ip"];
     expect(ip(forged, NETLIFY_FUNCTION)).toBeNull();
   });
 

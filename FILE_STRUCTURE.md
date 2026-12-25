@@ -20,7 +20,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   └── commands/                     /build-next, /verify, /status, /spec
 ├── .github/workflows/
 │   ├── ci.yml                        lint, typecheck, unit, spec check, supabase test db, e2e
-│   ├── deploy-staging.yml            on push to staging: db push + Vercel deploy
+│   ├── deploy-staging.yml            on push to staging: db push + Netlify deploy
 │   ├── deploy-prod.yml               on push to main, with a manual approval environment
 │   └── backup.yml                    weekly pg_dump to a private bucket
 ├── docs/                             design (read-only for builders; architect edits)
@@ -90,10 +90,12 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │       ├── alerts/<rule>.test.sql            one per rule: raise, dedupe, escalate, clear
 │       └── kpis/<code>.test.sql              one per active KPI: known seed → known value
 │
-└── web/                              Next.js app (Vercel root directory = web)
+└── web/                              Next.js app
     ├── package.json  pnpm-lock.yaml  pnpm-workspace.yaml  next.config.ts  tsconfig.json  eslint.config.mjs
     │                                 (no PostCSS config: Tailwind 4 runs through the Turbopack loader in next.config.ts)
     ├── components.json               shadcn config
+    ├── netlify.toml                  build settings for staging (P1-T27); no variables or headers here
+    ├── vercel.json                   used only if Vercel hosts production (P5-T06): region, no Git deploys
     ├── .env.example                  names only, no values
     ├── vitest.config.mts  vitest.setup.ts  playwright.config.ts  .prettierrc.json  AGENTS.md (Next.js notes for agents)
     ├── public/
@@ -133,6 +135,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   ├── supabase/             server.ts, browser.ts (publishable key only, NO service role); proxy.ts (session refresh),
         │   │                         routes.ts (public paths, safe ?next=), callback.ts, signout.ts, redirect.ts, env.ts,
         │   │                         cookies.ts (Secure over https), same-origin.ts (sign-out origin check)
+        │   ├── hosting.ts            which web host runs the code; fails closed (test sign-in, cookies, client IP)
         │   ├── auth/me.ts            getMe(): person, role, unit, grants
         │   ├── deeplink.ts           build/parse ?thread= ?alert= ?tab=
         │   ├── format.ts             paise↔rupees, Indian grouping, IST dates

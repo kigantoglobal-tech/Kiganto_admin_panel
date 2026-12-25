@@ -9,9 +9,9 @@
 | Realtime | **Supabase Realtime**: Postgres Changes (RLS-aware) and private Broadcast channels | Live bell, badges, thread messages, typing |
 | Jobs | **pg_cron** (Supabase Cron), with **pg_net** to call edge functions | Alert engine, KPI compute, syncs and digests, without a separate worker server |
 | Server functions | **Supabase Edge Functions** (Deno, TypeScript) | Integrations (Meta, Google, WhatsApp, email), dispatch, imports |
-| Secrets | **Supabase Vault** for integration tokens; Vercel and Supabase environment variables for app keys | Tokens never sit in tables or code |
+| Secrets | **Supabase Vault** for integration tokens; the web host's and Supabase's environment variables for app keys | Tokens never sit in tables or code |
 | Files | **Supabase Storage**, private buckets with RLS | SOWs, proposals, attachments. Large media stays in Google Drive and is linked |
-| Web app | **Next.js** (App Router, TypeScript, React Server Components) on **Vercel** (region bom1, Mumbai) | Server rendering with the user's session; fast in India |
+| Web app | **Next.js** (App Router, TypeScript, React Server Components) on **Netlify's free plan** for staging (P1-T27); the production host is chosen before go-live (P5-T06) | Server rendering with the user's session. The server code names no single host (`web/src/lib/hosting.ts`), so either Netlify or Vercel can run it |
 | UI | Tailwind CSS, **shadcn/ui** (Radix primitives), TanStack Table, react-hook-form and zod, lucide icons, Recharts | Accessible components we own the code of; dense tables |
 | Data access | `@supabase/ssr` (cookie sessions), generated TypeScript types (`supabase gen types`) | Type-safe queries; RLS applies because every query runs as the user |
 | PWA and push | Web App Manifest, service worker, Web Push (VAPID) | Install on phones, push notifications |
@@ -19,7 +19,7 @@
 | WhatsApp | WhatsApp Business **Cloud API** (Meta), utility templates | Critical alerts to staff and daily reports to opted-in client contacts |
 | Monitoring | Sentry (web and edge), Supabase logs, a `sync_runs` dashboard in the panel | Errors and failed syncs visible to Portal Admin |
 | Tests | Vitest (units), **pgTAP** (RLS, rules, KPIs), Playwright (end-to-end) | RLS and alerts are where bugs hurt most |
-| CI/CD | GitHub, GitHub Actions, Supabase CLI migrations, Vercel preview deployments | Every change tested; migrations applied by CI only |
+| CI/CD | GitHub, GitHub Actions, Supabase CLI migrations, Netlify CLI (staging) | Every change tested; migrations applied by CI only |
 
 ## 2. Diagram
 
@@ -28,7 +28,7 @@ flowchart TB
   subgraph Users
     B[Browser / installed PWA]
   end
-  subgraph Vercel [Vercel bom1]
+  subgraph Web [Web host: Netlify for staging]
     N[Next.js App Router<br/>Server Components + Server Actions<br/>runs as the signed-in user]
   end
   subgraph Supabase [Supabase ap-south-1]
@@ -81,14 +81,20 @@ Defined in [`FILE_STRUCTURE.md`](../FILE_STRUCTURE.md): one repository with `app
 
 ## 5. Environments
 
-| Env | Supabase | Vercel | Data | Who deploys |
+| Env | Supabase | Web | Data | Who deploys |
 |---|---|---|---|---|
 | local | `supabase start` (Docker) | `next dev` | `seed.sql` (fictional) | developer or agent |
-| staging | project `kiganto-os-staging` (Free plan until real data needs backups, §12) | preview plus the `staging` branch | fictional seed plus an anonymised import | CI on merge to `staging` |
-| production | project `kiganto-os-prod` (Pro plan, its own organisation) | `main` branch | real | CI on merge to `main`, after a manual approval in GitHub |
+| staging | project `kiganto-os-staging` (Free plan until real data needs backups, §12) | Netlify project for staging only (free plan), `https://<site>.netlify.app` | fictional seed plus an anonymised import | CI on merge to `staging` (Netlify's own Git builds are not used) |
+| production | project `kiganto-os-prod` (Pro plan, its own organisation) | not chosen yet (P5-T06): Vercel Pro or a paid Netlify plan | real | CI on merge to `main`, after a manual approval in GitHub |
 
 - Migrations reach staging and production only through `supabase db push` in CI. Nobody edits the production schema in the dashboard.
 - Each environment has its own Google OAuth client, VAPID keys, email sender and integration tokens.
+- **Staging on Netlify's free plan** (P1-T27, checked 25 Dec 2026; sources in docs/11, "The Netlify free plan"):
+  - The site is **public**. A private project on the free plan opens for the account owner only. So the test sign-in (`/login/test`) is refused on every Netlify deploy, staging included, and the deploy's smoke check fails if it answers.
+  - Server functions run in the **United States** (Ohio); choosing a region needs a paid plan. The database stays in Mumbai, so staging is slower than production should be. The §10 targets are not measured on staging.
+  - The security headers come from `web/next.config.ts`, because Netlify's own header rules do not reach server-rendered pages.
+  - The proxy (`web/src/proxy.ts`) runs as a Netlify edge function; everything else runs as a serverless function.
+- **Choosing the production host** (P5-T06): it must allow company use, run near Mumbai if possible, and serve production from its own account, so that the staging deploy token cannot reach it.
 
 ## 6. Computation in the database
 
@@ -167,7 +173,8 @@ Prices change. Check each vendor's page before committing (Q-31).
 | Supabase staging | Free; Pro only if real data must be kept there (§12) | 0 to 25 | Free projects pause after about 7 days idle and have no backups. In the production organisation it would cost about US$10 more, so it stays in its own |
 | GitHub | Free now; Team before go-live | 0, then per user | Branch protection on a private repository needs Team |
 | Docker Desktop | Personal (free) | 0 | Free under 250 employees and US$10 million revenue; above either, a paid plan |
-| Vercel | Pro | per seat | Hobby is not for commercial use |
+| Web host, staging | Netlify Free | 0 | Company use allowed. 300 credits a month, 15 per publish; the site pauses when they run out, until the next month (docs/11) |
+| Web host, production | not chosen (P5-T06) | paid | Vercel Pro (per seat; Vercel Hobby is not for commercial use) or a paid Netlify plan (Pro is US$20 a month, 25 Dec 2026). Check both price pages then |
 | Email | Resend, or Gmail API on Workspace | 0 to 20 | Depends on volume (digest × people per day) |
 | WhatsApp Cloud API | per message | variable | Utility template rates for India on Meta's rate card |
 | Sentry | Team, or the free Developer plan | 0 to 26 | |
@@ -184,7 +191,8 @@ Only the free accounts in the first three rows are needed to start (gate G-0). T
 | Supabase organisation, project `kiganto-os-staging` | Founder or IT | Database, auth, functions | **P0**, Free plan (below) |
 | Google Cloud project, Internal consent screen, sign-in clients for local and staging | Workspace super admin (Q-02) | Google sign-in; later Ads API access, Calendar, GA4, GSC | **P0** |
 | Email sender (Resend and 3 DNS records, or the Gmail API) | IT | Notification email | P1-T12, week 2 to 3 (Q-03) |
-| Vercel team and project | Founder or IT | Hosting | P1-T23, week 4 |
+| Netlify account and staging project | Founder or IT | Hosting staging | P1-T27, Free plan (docs/11 step 2) |
+| Production web host account | Founder or IT | Hosting production | P5-T06, before go-live; separate from the staging account |
 | Google Ads manager account (MCC), API Basic access | Ads lead | Client account access | Apply by week 4; used in P3 (Q-23) |
 | Meta Business Manager system user | Ads lead plus IT | Marketing API, Instagram Graph | Set up by week 4; used in P3 (Q-24) |
 | WhatsApp Business Account and number | Founder | Alerts, client reports | P3 (Q-27) |
@@ -204,4 +212,4 @@ Developer machine: Git, Node.js 26 LTS, pnpm, WSL 2, Docker Desktop (for `supaba
 
 **Local Google sign-in.** The local client's ID and secret go in `supabase/.env`, copied from `supabase/.env.example` (P0-T03) by a person. Agents never open it (G-06).
 
-Plans checked 22 Dec 2026: [Supabase pricing](https://supabase.com/pricing), [billing FAQ](https://supabase.com/docs/guides/platform/billing-faq), [auth hooks](https://supabase.com/docs/guides/auth/auth-hooks), [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), [Vercel fair use](https://vercel.com/docs/limits/fair-use-guidelines), [Docker Desktop licence](https://docs.docker.com/subscription/desktop-license/).
+Plans checked 22 Dec 2026: [Supabase pricing](https://supabase.com/pricing), [billing FAQ](https://supabase.com/docs/guides/platform/billing-faq), [auth hooks](https://supabase.com/docs/guides/auth/auth-hooks), [GitHub rulesets](https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/about-rulesets), [Vercel fair use](https://vercel.com/docs/limits/fair-use-guidelines), [Netlify credits](https://docs.netlify.com/manage/billing/billing-for-credit-based-plans/how-credits-work/) (25 Dec), [Docker Desktop licence](https://docs.docker.com/subscription/desktop-license/).

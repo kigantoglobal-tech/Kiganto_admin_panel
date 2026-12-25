@@ -185,10 +185,10 @@ select is((select count(*)::int from public.calendar_busy where cleared_at is no
 select is((select count(*)::int from public.audit_log where table_name = 'calendar_busy'), 0, 'private times are not copied into the audit log');
 
 -- ---- a burst of saves asks for one run (security L-6) --------------------------------------------------------
-select setval('private.calendar_asked_at', extract(epoch from clock_timestamp())::bigint - 2) as asked \gset
+select setval('private.calendar_asked_at', floor(extract(epoch from clock_timestamp()))::bigint - 2) as asked \gset
 select private.ask_calendar_sync() as _ \g /dev/null
 select is((select last_value from private.calendar_asked_at), :asked::bigint, 'asked 2 seconds ago: not asked again');
-select setval('private.calendar_asked_at', extract(epoch from clock_timestamp())::bigint - 60) as asked \gset
+select setval('private.calendar_asked_at', floor(extract(epoch from clock_timestamp()))::bigint - 60) as asked \gset
 select private.ask_calendar_sync() as _ \g /dev/null
 select ok((select last_value from private.calendar_asked_at) >= :asked + 60, 'a minute ago: asked');
 

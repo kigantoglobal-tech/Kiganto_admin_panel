@@ -268,7 +268,7 @@ Name one person and a backup.
 
 **Default:** as stated; either the Business Head or the Founder approves.
 
-**Answer:**
+**Answer:** (2026-12-25) **The amount of a deal is never approved in the panel.** The Business Head and the Founder are informed of each deal and its amount, and of a later change to it, and can write remarks on it. A deal below the minimums is flagged but not blocked. **The SOW is approved** (Business Head or Founder), then signed, and only then can the deal go to onboarding. If the price, file, services or dates change after the approval, the SOW must be approved again. This replaces the default above and the pricing approval in docs/02 F4.
 
 ### Q-16 The 28 influencer sectors
 

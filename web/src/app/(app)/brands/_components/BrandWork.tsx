@@ -22,6 +22,7 @@ import {
   type PersonWork,
 } from "../_lib/work";
 import {
+  loadBrandTasks,
   loadBrandWork,
   TASK_LIMIT,
   type BrandMemberRow,
@@ -39,7 +40,8 @@ import {
  * 42501 to anyone else, which shows the no-access panel here (G-04).
  *
  * Roles that can never be given the lines (everyone but these three) do not
- * see the section at all; this is only a convenience, not the control.
+ * see the section at all; this is only a convenience, not the control. They
+ * get the brand's tasks that RLS already shows them (P2-T01).
  */
 const MAY_ASK: readonly AppRole[] = [
   "founder",
@@ -61,7 +63,7 @@ export async function BrandWork({
   toParam?: string;
 }) {
   const me = await requireMe();
-  if (!showsBrandWork(me.role)) return null;
+  if (!showsBrandWork(me.role)) return brandTasksOnly(brand.id);
   const today = istToday();
   const range = pickRange(fromParam, toParam, today);
   const load = await loadBrandWork(brand.id, range.from, range.to);
@@ -122,6 +124,24 @@ export async function BrandWork({
   );
 }
 
+/** The Work tab for everyone else: the brand's tasks RLS shows them, no update lines. */
+async function brandTasksOnly(brandId: string) {
+  await requireMe();
+  const work = await loadBrandTasks(brandId);
+  return (
+    <section aria-labelledby="brand-tasks-heading">
+      <h2 id="brand-tasks-heading" className="sr-only">
+        Work
+      </h2>
+      {work === null ? (
+        <ErrorState description="The tasks on this brand could not be loaded. Try again in a moment." />
+      ) : (
+        <Tasks tasks={work.tasks} cut={work.tasksCut} names={work.names} />
+      )}
+    </section>
+  );
+}
+
 function RangeForm({
   slug,
   from,
@@ -140,6 +160,7 @@ function RangeForm({
       className="flex flex-wrap items-end gap-2"
       aria-label="Dates for the work on this brand"
     >
+      <input type="hidden" name="tab" value="work" />
       <label className="flex flex-col gap-1 text-sm font-medium">
         From
         <input

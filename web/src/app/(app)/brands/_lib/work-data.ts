@@ -133,7 +133,7 @@ export async function loadBrandWork(
     return lines.code === "42501" ? { state: "no_access" } : { state: "error" };
   }
 
-  const [members, tasks] = await Promise.all([
+  const [members, work] = await Promise.all([
     supabase
       .from("brand_members")
       .select(
@@ -145,17 +145,58 @@ export async function loadBrandWork(
       .order("to_date", { ascending: false, nullsFirst: true })
       .order("from_date", { ascending: false })
       .limit(200),
-    supabase
-      .from("tasks")
-      .select(
-        "id, key, title, status, due_at, assignee_id, " +
-          "assignee:people!tasks_assignee_id_fkey(full_name, display_name)",
-      )
-      .eq("brand_id", brandId)
-      .order("due_at", { ascending: false })
-      .limit(TASK_LIMIT + 1),
+    loadBrandTasks(brandId),
   ]);
-  if (members.error || tasks.error) return { state: "error" };
+  if (members.error || work === null) return { state: "error" };
+
+  const memberRaw = (members.data ?? []) as unknown as {
+    id: string;
+    role_on_brand: EnumValue<"member_role">;
+    from_date: string;
+    to_date: string | null;
+    person: PersonEmbed | null;
+    department: { name: string } | null;
+  }[];
+
+  return {
+    state: "ok",
+    lines: lines.rows,
+    members: memberRaw.map((m) => ({
+      id: m.id,
+      person: nameOf(m.person) ?? "Someone you cannot see",
+      role: m.role_on_brand,
+      department: m.department?.name ?? null,
+      from_date: m.from_date,
+      to_date: m.to_date,
+    })),
+    ...work,
+  };
+}
+
+export interface BrandTasksLoad {
+  tasks: BrandTaskRow[];
+  /** More tasks exist than are shown. */
+  tasksCut: boolean;
+  /** Person ids to names, for assignee and reviewer events. */
+  names: Map<string, string>;
+}
+
+/** The brand's tasks and their history, as RLS shows them to this person; null when they could not be read. */
+export async function loadBrandTasks(
+  brandId: string,
+): Promise<BrandTasksLoad | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const tasks = await supabase
+    .from("tasks")
+    .select(
+      "id, key, title, status, due_at, assignee_id, " +
+        "assignee:people!tasks_assignee_id_fkey(full_name, display_name)",
+    )
+    .eq("brand_id", brandId)
+    .order("due_at", { ascending: false })
+    .limit(TASK_LIMIT + 1);
+  if (tasks.error) return null;
 
   const taskRaw = (tasks.data ?? []) as unknown as {
     id: string;
@@ -179,7 +220,7 @@ export async function loadBrandWork(
         .order("at", { ascending: true })
         .limit(2000)
     : { data: [], error: null };
-  if (events.error) return { state: "error" };
+  if (events.error) return null;
 
   const eventRaw = (events.data ?? []) as unknown as {
     id: string;
@@ -220,26 +261,7 @@ export async function loadBrandWork(
       names.set(p.id, p.display_name || p.full_name);
   }
 
-  const memberRaw = (members.data ?? []) as unknown as {
-    id: string;
-    role_on_brand: EnumValue<"member_role">;
-    from_date: string;
-    to_date: string | null;
-    person: PersonEmbed | null;
-    department: { name: string } | null;
-  }[];
-
   return {
-    state: "ok",
-    lines: lines.rows,
-    members: memberRaw.map((m) => ({
-      id: m.id,
-      person: nameOf(m.person) ?? "Someone you cannot see",
-      role: m.role_on_brand,
-      department: m.department?.name ?? null,
-      from_date: m.from_date,
-      to_date: m.to_date,
-    })),
     tasks: shown.map((t) => ({
       id: t.id,
       key: t.key,

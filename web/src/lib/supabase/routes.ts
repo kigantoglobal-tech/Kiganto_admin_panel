@@ -10,7 +10,7 @@ export const HOME_PATH = "/";
 export const LOGIN_PATH = "/login";
 export const CALLBACK_PATH = "/auth/callback";
 export const SIGNOUT_PATH = "/auth/signout";
-/** The staging-only test sign-in page, app/(auth)/login/test. */
+/** The test sign-in page (local and CI only), app/(auth)/login/test. */
 export const TEST_SIGN_IN_PATH = "/login/test";
 
 /**

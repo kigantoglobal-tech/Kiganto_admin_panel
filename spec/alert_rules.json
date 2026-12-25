@@ -416,7 +416,7 @@
   "clears_when": "Health back to green or amber within 14 days.",
   "inputs": [
    "brands.health",
-   "brands.health_updated_at"
+   "brands.health_since"
   ],
   "params": {}
  },

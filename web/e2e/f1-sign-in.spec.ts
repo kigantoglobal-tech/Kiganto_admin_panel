@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { expect, test, type APIRequestContext } from "@playwright/test";
+import {
+  expect,
+  test,
+  type APIRequestContext,
+  type Page,
+} from "@playwright/test";
 import { AUTH_HOOK_REFUSAL } from "../src/lib/supabase/routes";
 import {
   isLocalDatabase,
@@ -148,7 +153,28 @@ test("a refused Google sign-in shows the not-allowed message", async ({
 });
 
 // ---------------------------------------------------------------------------
-// The staging-only test sign-in
+// Security headers (P1-T27). scripts/smoke-app.mjs checks the same on staging.
+// ---------------------------------------------------------------------------
+test("the sign-in page and a redirect to it carry the security headers", async ({
+  request,
+}) => {
+  for (const path of ["/login", "/brands"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    const headers = response.headers();
+    expect(headers["content-security-policy"], path).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(headers["x-frame-options"], path).toBe("DENY");
+    expect(headers["x-content-type-options"], path).toBe("nosniff");
+    expect(headers["referrer-policy"], path).toBe(
+      "strict-origin-when-cross-origin",
+    );
+    expect(headers["x-powered-by"], path).toBeUndefined();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The test sign-in (local and CI only)
 // ---------------------------------------------------------------------------
 test.describe("the test sign-in", () => {
   test("is a 404 page where it is switched off", async ({ page }) => {
@@ -163,23 +189,6 @@ test.describe("the test sign-in", () => {
       !TEST_SIGN_IN_ON || !haveAccounts,
       "needs KIGANTO_TEST_SIGN_IN=on, Supabase and E2E_TEST_PASSWORD",
     );
-
-    test("signs a test account in and goes to the deep link", async ({
-      page,
-      request,
-    }) => {
-      const email = "jai.test@kigantoglobal.test";
-      await ensureTestAccount(request, email);
-      await page.goto("/login/test?next=%2Fbrands%3Fthread%3D42");
-      await page.getByLabel("Test account email").fill(email);
-      await page.getByLabel("Password").fill(TEST_PASSWORD);
-      await page
-        .getByRole("button", { name: "Sign in with a test account" })
-        .click();
-      await expect(page).toHaveURL(
-        (url) => url.pathname === "/brands" && url.search === "?thread=42",
-      );
-    });
 
     test("refuses an address that is not on the test domain", async ({
       page,
@@ -253,6 +262,170 @@ function addGoogleIdentity(userId: string, email: string) {
   );
 }
 
+// ---------------------------------------------------------------------------
+// A linked person: the deep link after sign-in, and signing out elsewhere
+// ---------------------------------------------------------------------------
+// Signing in while linked writes an audit_log sign_in row with the person as
+// actor. audit_log is append-only with a foreign key to people, so this
+// fixture's people row stays, unlinked, once such a run has happened; the test
+// account, its identity and the link always go, so a second run on the same
+// database starts the same way.
+const LINKED_PERSON = "e2e06000-0000-4000-8000-000000000004";
+const LINKED_EMAIL = "e2e.linked@kigantoglobal.test";
+const LINKED_NAME = "E2E Linked Fixture";
+// An employee who observes one seeded brand, so there is a real page to land on.
+const LINKED_BRAND = {
+  id: "b0000000-0000-4000-8000-000000000005",
+  slug: "placeholder-fitness",
+  name: "Placeholder Fitness",
+};
+
+function unlinkFixture(person: string, email: string) {
+  localSql(
+    `delete from public.brand_members where person_id = :'person';
+     update public.people set auth_user_id = null, first_sign_in_at = null where id = :'person';
+     delete from auth.identities where user_id in (select id from auth.users where lower(email) = :'email');
+     delete from auth.users where lower(email) = :'email';
+     delete from public.people where id = :'person'
+       and not exists (select 1 from public.audit_log where actor_id = :'person' or record_id = :'person');`,
+    { person, email },
+  );
+}
+
+async function testSignIn(page: Page, next: string) {
+  await page.goto(`/login/test?next=${encodeURIComponent(next)}`);
+  await page.getByLabel("Test account email").fill(LINKED_EMAIL);
+  await page.getByLabel("Password").fill(TEST_PASSWORD);
+  await page
+    .getByRole("button", { name: "Sign in with a test account" })
+    .click();
+}
+
+test.describe("a linked person", () => {
+  test.skip(
+    !TEST_SIGN_IN_ON || !haveAccounts || !isLocalDatabase(DATABASE_URL),
+    "needs KIGANTO_TEST_SIGN_IN=on, Supabase, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
+  );
+  // Both tests use the one fixture person.
+  test.describe.configure({ mode: "default" });
+
+  test.beforeEach(async ({ request }) => {
+    unlinkFixture(LINKED_PERSON, LINKED_EMAIL); // a run that stopped half-way leaves nothing behind
+    localSql(
+      `insert into public.people (id, work_email, full_name, display_name, role, unit_id, employment_status)
+       select :'person', :'email', :'name', :'name', 'employee', u.id, 'active'
+       from public.business_units u where u.code = 'management'
+       on conflict (id) do update
+         set employment_status = 'active', exit_on = null, auth_user_id = null;
+       insert into public.brand_members (brand_id, person_id, role_on_brand, from_date)
+       values (:'brand', :'person', 'observer', current_date - 1);`,
+      {
+        person: LINKED_PERSON,
+        email: LINKED_EMAIL,
+        name: LINKED_NAME,
+        brand: LINKED_BRAND.id,
+      },
+    );
+    await ensureTestAccount(request, LINKED_EMAIL);
+    const userId = localSql(
+      `select id from auth.users where lower(email) = :'email';`,
+      { email: LINKED_EMAIL },
+    );
+    expect(userId).toMatch(UUID);
+    addGoogleIdentity(userId, LINKED_EMAIL);
+    expect(
+      localSql(`select auth_user_id from public.people where id = :'person';`, {
+        person: LINKED_PERSON,
+      }),
+    ).toBe(userId);
+  });
+
+  test.afterEach(() => unlinkFixture(LINKED_PERSON, LINKED_EMAIL));
+
+  test("signs in and lands on the deep link, with the page's own content", async ({
+    page,
+  }) => {
+    await testSignIn(page, `/brands/${LINKED_BRAND.slug}?tab=history`);
+    await expect(page).toHaveURL(
+      (url) =>
+        url.pathname === `/brands/${LINKED_BRAND.slug}` &&
+        url.search === "?tab=history",
+    );
+    await expect(
+      page.getByRole("heading", { level: 1, name: LINKED_BRAND.name }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("heading", { level: 2, name: "History" }),
+    ).toBeVisible();
+  });
+
+  test("signed out from another device: the old cookies reach /no-access with no names, menu or search results", async ({
+    page,
+    request,
+  }) => {
+    test.setTimeout(90_000);
+    await testSignIn(page, "/brands");
+    await expect(
+      page.getByRole("heading", { level: 1, name: "Brands" }),
+    ).toBeVisible();
+    await expect(page.getByRole("banner")).toContainText(LINKED_NAME);
+
+    // Another device: its own session, then "sign out everywhere" through the Auth API.
+    const grant = await passwordGrant(request, LINKED_EMAIL);
+    expect(grant.status()).toBe(200);
+    const { access_token: other } = (await grant.json()) as {
+      access_token: string;
+    };
+    const out = await request.post(
+      `${SUPABASE_URL}/auth/v1/logout?scope=global`,
+      { headers: authHeaders(other), failOnStatusCode: false },
+    );
+    expect(out.status()).toBe(204);
+
+    // Search on the page that is still open finds nothing any more. (The
+    // first press can land before the page has hydrated, so press again.)
+    const palette = page.getByRole("dialog", { name: "Search" });
+    await expect(async () => {
+      if (!(await palette.isVisible())) await page.keyboard.press("Control+k");
+      await expect(palette).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 15_000 });
+    await palette.getByRole("combobox").fill(LINKED_BRAND.name);
+    await page.waitForTimeout(2_000);
+    await expect(page.getByRole("group", { name: "Brands" })).toHaveCount(0);
+
+    // The browser still sends its old cookies (the token has not expired).
+    expect((await page.context().cookies()).length).toBeGreaterThan(0);
+    const bodies: Promise<string>[] = [];
+    page.on("response", (response) => {
+      if (response.url().startsWith(new URL(page.url()).origin))
+        bodies.push(response.text().catch(() => ""));
+    });
+    for (const path of ["/", "/brands", `/brands/${LINKED_BRAND.slug}`]) {
+      await page.goto(path);
+      await expect(page).toHaveURL((url) => url.pathname === "/no-access");
+      await expect(
+        page.getByRole("heading", {
+          level: 1,
+          name: "This account has no access yet",
+        }),
+      ).toBeVisible();
+      await expect(page.getByRole("navigation", { name: "Main" })).toHaveCount(
+        0,
+      );
+      await expect(page.getByRole("button", { name: "Search" })).toHaveCount(0);
+    }
+    await page.keyboard.press("Control+k");
+    await expect(page.getByRole("dialog", { name: "Search" })).toHaveCount(0);
+    const all = (await Promise.all(bodies)).join("\n");
+    expect(all.length).toBeGreaterThan(0);
+    for (const name of [LINKED_NAME, LINKED_BRAND.name])
+      expect(all.includes(name), `${name} was sent`).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Exit
+// ---------------------------------------------------------------------------
 test.describe("an exited person", () => {
   test.skip(
     !haveAccounts || !isLocalDatabase(DATABASE_URL),

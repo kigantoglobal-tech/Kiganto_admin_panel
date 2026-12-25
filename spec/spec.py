@@ -270,6 +270,7 @@ status: enum:brand_status req def:'onboarding' imp @am/sales_head -- Lifecycle s
 health: enum:health def:'green' imp @am -- Account Manager's call, reviewed weekly
 health_reason: text imp @am -- Required when amber or red
 health_updated_at: timestamptz @sys -- Freshness of the health call
+health_since: timestamptz @sys -- When the health last changed colour (brand_health_red counts 14 days of amber from here; a weekly review that keeps the colour does not move it)
 sector_id: uuid fk:sectors imp @am -- One of the 28 sectors
 industry: text imp @am -- Free text category, e.g. Skincare D2C
 city: text imp @am -- Main city
@@ -1846,7 +1847,7 @@ A("invoice_not_sent","Billing","Invoice not sent","This month's invoice not sent
 A("invoice_unpaid","Billing","Invoice unpaid","Sent invoice past due_on and not paid.","Account Manager","Business Head after 7 days; Founder after 30.","high","Daily 10:00","Paid or voided.","invoices.due_on invoices.status invoices.paid_on")
 A("renewal_due","Billing","Renewal due","Contract renewal within 30 days and no account review held in the last 60 days.","Account Manager","Head of Sales","medium","Daily 09:00","Review held or contract renewed.","contracts.renewal_on calls.kind calls.held_at",{"days":30})
 A("client_issue_sla","Clients","Client issue past SLA","Client issue not responded by due_at.","Issue owner","Account Manager, then Digital Marketing Head or Operations Head.","high","Every 15 min","Responded.","client_issues.due_at client_issues.responded_at")
-A("brand_health_red","Clients","Brand turned red","Brand health set to red, or amber for 14 days.","Account Manager","Business Head and Founder","high","On change; daily","Health back to green or amber within 14 days.","brands.health brands.health_updated_at")
+A("brand_health_red","Clients","Brand turned red","Brand health set to red, or amber for 14 days.","Account Manager","Business Head and Founder","high","On change; daily","Health back to green or amber within 14 days.","brands.health brands.health_since")
 A("ad_spend_cap","Performance ads","Ad spend near or over cap","Today's spend at 85% (medium) or 100% (high) of daily_cap.","Ads owner","Digital Marketing Head at 100%.","medium; high at 100%","Hourly","Next day, or cap raised.","ad_spend_intraday.spend_today ad_accounts.daily_cap",{"warn_pct":85,"over_pct":100})
 A("roas_below_floor","Performance ads","ROAS below floor","Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees.","Ads owner","Digital Marketing Head after 2 days in a row.","medium","Daily 08:00","ROAS back above the floor.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.roas_floor ad_accounts.objective",{"min_spend_rupees":2000})
 A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend outside 80-110% of pace after day 5.","Ads owner","Digital Marketing Head","medium","Daily 08:00","Back inside the band.","ad_metrics_daily.spend ad_accounts.monthly_budget",{"low_pct":80,"high_pct":110})

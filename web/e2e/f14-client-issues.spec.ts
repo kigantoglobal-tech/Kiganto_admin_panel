@@ -21,7 +21,7 @@ import {
 // page answering to the brand's id as well as its slug (the alert's link).
 //
 // Settings (names only): as f-brand-work.spec.ts.
-// Fixtures of this file (ids e2e27000-...); identity ids start with "e2e27-".
+// Fixtures of this file (ids e2e37000-...); identity ids start with "e2e37-".
 // Cleanup (afterAll, local database only): the issues, their alerts and
 // notifications, the memberships, the test accounts and the links. Rows named
 // in the append-only audit_log stay, unlinked (G-02, G-17).
@@ -52,16 +52,16 @@ interface Person {
 }
 
 const AM: Person = {
-  person: "e2e27000-0000-4000-8000-000000000001",
-  email: "e2e27.am@kigantoglobal.test",
+  person: "e2e37000-0000-4000-8000-000000000001",
+  email: "e2e37.am@kigantoglobal.test",
   role: "account_manager",
   department: "account_management",
   name: "E2E Issues AM Fixture",
   display: "E2E Issues AM",
 };
 const WORKER: Person = {
-  person: "e2e27000-0000-4000-8000-000000000002",
-  email: "e2e27.worker@kigantoglobal.test",
+  person: "e2e37000-0000-4000-8000-000000000002",
+  email: "e2e37.worker@kigantoglobal.test",
   role: "employee",
   department: "social_media",
   name: "E2E Issues Worker Fixture",
@@ -69,11 +69,11 @@ const WORKER: Person = {
 };
 const PEOPLE = [AM, WORKER];
 const BRAND = {
-  id: "e2e27000-0000-4000-8000-0000000000b1",
-  slug: "e2e27-issues",
+  id: "e2e37000-0000-4000-8000-0000000000b1",
+  slug: "e2e37-issues",
   name: "E2E Issues Fixture",
 };
-const SUMMARY = "E2E27 the client saw a wrong price";
+const SUMMARY = "E2E37 the client saw a wrong price";
 
 async function ensureTestAccount(request: APIRequestContext, email: string) {
   const response = await request.post(`${SUPABASE_URL}/auth/v1/signup`, {
@@ -140,8 +140,8 @@ function link(who: Person) {
   expect(user).toMatch(UUID);
   localSql(
     `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-     values ('e2e27-' || :'user', :'user'::uuid,
-             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e27-' || :'user',
+     values ('e2e37-' || :'user', :'user'::uuid,
+             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e37-' || :'user',
                                 'email', :'email', 'email_verified', true),
              'google', now(), now(), now());`,
     { user, email: who.email },
@@ -156,7 +156,7 @@ function link(who: Person) {
 function unlink(who: Person) {
   localSql(
     `update public.people set auth_user_id = null, first_sign_in_at = null where id = :'person';
-     delete from auth.identities where provider_id like 'e2e27-%'
+     delete from auth.identities where provider_id like 'e2e37-%'
        and user_id in (select id from auth.users where lower(email) = :'email');
      delete from auth.users where lower(email) = :'email';
      delete from public.people where id = :'person'

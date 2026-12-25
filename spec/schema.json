@@ -3040,6 +3040,20 @@
      "pii": false
     },
     {
+     "name": "health_since",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the health last changed colour (brand_health_red counts 14 days of amber from here; a weekly review that keeps the colour does not move it)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "sector_id",
      "type": "uuid",
      "sql": "uuid",

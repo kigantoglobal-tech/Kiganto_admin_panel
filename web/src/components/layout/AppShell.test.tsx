@@ -80,14 +80,17 @@ describe("AppShell", () => {
 
   it("names each control starting with the text it shows (WCAG 2.5.3)", () => {
     renderShell();
-    const brand = screen.getByRole("link", { name: "Company OS home" });
-    expect(brand).not.toHaveAttribute("aria-label");
-    expect(brand).toHaveTextContent(/^KCompany OS home$/);
-
-    // The mobile home link shows only "K", and its name starts with it.
-    const home = screen.getByRole("link", { name: "K, Kiganto OS home" });
-    expect(home).not.toHaveAttribute("aria-label");
-    expect(home).toHaveTextContent(/^K, Kiganto OS home$/);
+    // One name for the home link on desktop, folded and mobile (WCAG 3.2.4),
+    // starting with the "K" that every one of them shows.
+    const homes = screen.getAllByRole("link", {
+      name: "K, Kiganto OS home",
+    });
+    expect(homes).toHaveLength(2);
+    for (const home of homes) {
+      expect(home).toHaveAttribute("href", "/");
+      expect(home).not.toHaveAttribute("aria-label");
+      expect(home).toHaveTextContent("K, Kiganto OS home");
+    }
 
     const account = screen.getByRole("button", {
       name: "HT, account menu for Harish Test",

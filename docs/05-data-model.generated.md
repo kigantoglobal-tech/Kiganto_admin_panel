@@ -296,6 +296,7 @@ The 28 Studio production categories (list to be confirmed).
 |---|---|---|---|---|
 | `code` | text | required, unique, imp | Team Lead (department head) | e.g. product_photography |
 | `name` | text | required, imp | Team Lead (department head) | Display name |
+| `active` | boolean | required, default `true` | Team Lead (department head) | Offered on new items; false keeps the category on old items only (nothing is deleted) |
 
 ## Clients
 
@@ -935,6 +936,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
 | `notes_complete` | boolean | default `false` | Employee | Handed over with notes, links and next action |
 | `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
+| `studio_item_id` | uuid | → `studio_items` | Team Lead (department head), Employee | Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) |
 
 ### reviews
 
@@ -1476,12 +1478,12 @@ Every production item: shoot, photo, video, edit, design, UGC, AI creative.
 | `sow_item_id` | uuid | → `sow_items` | Team Lead (department head) | SOW line it delivers |
 | `brief_ready` | boolean | default `false` | Employee, Team Lead (department head) | Brief, shot list, product and resources ready |
 | `brief_ready_at` | timestamptz |  | System (computed or set automatically) | When |
-| `shot_list_url` | text |  | Employee | Shot list |
+| `shot_list_url` | text |  | Employee | Brief or shot list (https link) |
 | `shoot_date` | date | imp | Team Lead (department head) | Shoot date |
 | `location` | text |  | Team Lead (department head) | Location |
 | `due_on` | date | required, imp | Team Lead (department head) | Delivery due |
 | `delivered_on` | date |  | Employee | Delivered |
-| `asset_url` | text |  | Employee | Final files (Drive) |
+| `asset_url` | text |  | Employee | Final files (Drive, https link) |
 | `handover_ok` | boolean |  | Team Lead (department head) | Files named, organised and shared |
 | `rework` | boolean | default `false` | Team Lead (department head) | Needed rework from internal error |
 | `rework_reason` | text |  | Team Lead (department head) | Why |

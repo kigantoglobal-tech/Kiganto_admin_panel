@@ -2816,6 +2816,22 @@
      "pii": false
     },
     {
+     "name": "active",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "true",
+     "by": [
+      "tl"
+     ],
+     "desc": "Offered on new items; false keeps the category on old items only (nothing is deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -10462,6 +10478,21 @@
      "pii": false
     },
     {
+     "name": "studio_item_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "studio_items",
+     "default": null,
+     "by": [
+      "tl",
+      "emp"
+     ],
+     "desc": "Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -16435,7 +16466,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Shot list",
+     "desc": "Brief or shot list (https link)",
      "imp": false,
      "pii": false
     },
@@ -16510,7 +16541,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Final files (Drive)",
+     "desc": "Final files (Drive, https link)",
      "imp": false,
      "pii": false
     },

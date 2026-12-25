@@ -287,7 +287,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`people`](05-data-model.generated.md#people) | When someone joins, moves or leaves | capacity_points_per_week *(template)* |
 | [`access_grants`](05-data-model.generated.md#access-grants) | On an approved access request or a remit change | **person_id**, **scope_type**, **scope_id**, reason, expires_at |
 | [`delegations`](05-data-model.generated.md#delegations) | Before leave | **from_person_id** *(template)*, **to_person_id** *(template)*, **starts_on** *(template)*, **ends_on** *(template)*, covers *(template)* |
-| [`studio_categories`](05-data-model.generated.md#studio-categories) | Once | **code** *(template)*, **name** *(template)* |
+| [`studio_categories`](05-data-model.generated.md#studio-categories) | Once | **code** *(template)*, **name** *(template)*, **active** |
 | [`brand_members`](05-data-model.generated.md#brand-members) | When staffing changes | **brand_id** *(template)*, **person_id** *(template)*, **role_on_brand** *(template)*, department_id *(template)*, **from_date** *(template)*, to_date *(template)* |
 | [`brand_links`](05-data-model.generated.md#brand-links) | At onboarding | **brand_id** *(template)*, **kind** *(template)*, label *(template)*, **url** *(template)* |
 | [`client_issues`](05-data-model.generated.md#client-issues) | As clients raise things | responded_at, resolved_at, status |
@@ -302,7 +302,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`task_events`](05-data-model.generated.md#task-events) | Automatic | note |
 | [`task_templates`](05-data-model.generated.md#task-templates) | When a routine changes | **name** *(template)*, department_id *(template)*, service_id *(template)*, **items** *(template)*, recurrence *(template)*, active |
 | [`blockers`](05-data-model.generated.md#blockers) | When work stops | task_id, project_id, brand_id, owner_id, impact, required_by, next_action, review_on, severity, status |
-| [`handoffs`](05-data-model.generated.md#handoffs) | When work crosses departments | **from_department_id**, **to_department_id**, brand_id, **due_on**, status, accepted_by, decline_reason |
+| [`handoffs`](05-data-model.generated.md#handoffs) | When work crosses departments | **from_department_id**, **to_department_id**, brand_id, **due_on**, status, accepted_by, decline_reason, studio_item_id |
 | [`reviews`](05-data-model.generated.md#reviews) | Every review | **reviewer_id**, **decision**, score, note |
 | [`department_summaries`](05-data-model.generated.md#department-summaries) | Weekly | **department_id**, **week_start**, milestones, deliverables, client_issues, blockers, next_priorities, decisions_needed |
 | [`meetings`](05-data-model.generated.md#meetings) | When booked | **kind**, **title**, **starts_at**, **ends_at**, brand_id, project_id, location, agenda, outcome, status |
@@ -410,7 +410,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`tasks`](05-data-model.generated.md#tasks) | As work changes | **title** *(template)*, **status**, deliverable_url, blocked_reason, blocked_needed_from, meet_url *(template)* |
 | [`task_events`](05-data-model.generated.md#task-events) | Automatic | note |
 | [`blockers`](05-data-model.generated.md#blockers) | When work stops | task_id, brand_id, impact, needed_from_id, required_by |
-| [`handoffs`](05-data-model.generated.md#handoffs) | When work crosses departments | **from_department_id**, **to_department_id**, brand_id, **due_on**, notes_complete |
+| [`handoffs`](05-data-model.generated.md#handoffs) | When work crosses departments | **from_department_id**, **to_department_id**, brand_id, **due_on**, notes_complete, studio_item_id |
 | [`daily_updates`](05-data-model.generated.md#daily-updates) | Daily before the cut-off | **person_id**, **work_date**, completed, in_progress, pending, blocker, no_blocker, next_step, dept_fields |
 | [`daily_update_items`](05-data-model.generated.md#daily-update-items) | Daily | **daily_update_id**, task_id, brand_id, hours |
 | [`meetings`](05-data-model.generated.md#meetings) | When booked | **title**, **starts_at**, **ends_at** |

@@ -102,6 +102,24 @@ export default async function HandoffPage({
         "No task yet"
       ),
     ],
+    ...(row.studio_item_id
+      ? ([
+          [
+            "Studio item",
+            row.studio_item ? (
+              <Link
+                key="s"
+                href={`/studio/${row.studio_item.id}`}
+                className="text-link underline-offset-4 hover:underline"
+              >
+                {row.studio_item.title}
+              </Link>
+            ) : (
+              "Linked, but its brand is not shared with you"
+            ),
+          ],
+        ] as [string, React.ReactNode][])
+      : []),
   ];
   return (
     <div className="flex flex-col gap-5" data-handoff-id={row.id}>

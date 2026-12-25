@@ -321,7 +321,7 @@ export function goToHref(
     case "content_item":
       return "/agency/content";
     case "studio_item":
-      return "/studio";
+      return key.recordId ? `/studio/${key.recordId}` : "/studio";
     case "project":
       return "/projects";
     case "meeting":

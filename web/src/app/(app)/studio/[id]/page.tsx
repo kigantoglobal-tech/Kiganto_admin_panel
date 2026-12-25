@@ -1,0 +1,419 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { dayText, istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
+import { brandText } from "@/app/(app)/tasks/_lib/access";
+import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
+import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import { ErrorState } from "@/components/data/ErrorState";
+import { NoAccess } from "@/components/data/NoAccess";
+import { StatusChip } from "@/components/data/StatusChip";
+import { ThreadBadge } from "@/components/threads/ThreadBadge";
+import { buttonVariants } from "@/components/ui/button";
+import { requireMe } from "@/lib/auth/require-me";
+import { enumLabel } from "@/lib/enums";
+import { formatDateTime } from "@/lib/format";
+import { DueText } from "../_components/Board";
+import {
+  BriefForm,
+  ChecksForm,
+  FilesForm,
+  HandoverForm,
+  PlanForm,
+  ReviewForm,
+  StageForm,
+} from "../_components/ItemForms";
+import {
+  loadItem,
+  loadItemHandoffs,
+  loadOptions,
+  loadReviews,
+  loadRights,
+  loadSowLines,
+} from "../_lib/data";
+import {
+  beforeProduction,
+  briefMissing,
+  HTTPS_LINK,
+  nextStages,
+  studioAccess,
+  withCurrent,
+} from "../_lib/model";
+
+export const metadata: Metadata = { title: "Studio item · Kiganto OS" };
+
+function NotFound() {
+  return (
+    <div className="flex flex-col gap-6">
+      <h1 className="text-2xl font-semibold">Studio item</h1>
+      <NoAccess
+        title="This studio item is not available"
+        actions={
+          <Link
+            href="/studio"
+            className={buttonVariants({ variant: "outline" })}
+          >
+            Back to Studio
+          </Link>
+        }
+      >
+        It does not exist, or it is for a brand that is not shared with you. Ask
+        your team lead if you need it.
+      </NoAccess>
+    </div>
+  );
+}
+
+function FileLink({ url, children }: { url: string | null; children: string }) {
+  if (!url || !HTTPS_LINK.test(url)) return <>Not added yet</>;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="text-link underline-offset-4 hover:underline"
+    >
+      {children}
+    </a>
+  );
+}
+
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section aria-labelledby={id} className="flex flex-col gap-3">
+      <h2 id={id} className="text-lg font-semibold">
+        {title}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
+/** One production item: brief, stage, files, reviews and the handover (docs/02 F13). */
+export default async function StudioItemPage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const me = await requireMe();
+  const { id } = await params;
+  if (!studioAccess(me.role) || !UUID.test(id)) return <NotFound />;
+  const item = await loadItem(id);
+  if (item === "error") {
+    return (
+      <ErrorState description="The studio item could not be loaded. Try again in a moment." />
+    );
+  }
+  if (!item) return <NotFound />;
+
+  const [rights, reviews, handoffs, alerts] = await Promise.all([
+    loadRights(item),
+    loadReviews(item.id),
+    loadItemHandoffs(item.id),
+    loadAlertBadges("studio_item", [item.id]),
+  ]);
+  const lead = rights.write && me.role !== "employee";
+  const client = me.role === "account_manager";
+  const reviewsNow =
+    rights.review &&
+    item.stage === (client ? "client_review" : "internal_review");
+  const handsOver =
+    rights.write && item.stage === "delivered" && item.handover_ok === true;
+  const [options, sowLines] = await Promise.all([
+    lead || handsOver ? loadOptions() : null,
+    lead ? loadSowLines(item.brand_id) : [],
+  ]);
+  const today = istToday();
+  const missing = briefMissing(item);
+  const moves = rights.write ? nextStages(item, lead) : [];
+  const started = !beforeProduction(item.stage);
+  const clientApproved = reviews?.some(
+    (r) => r.client && r.decision === "approved",
+  );
+
+  const facts: [string, React.ReactNode][] = [
+    ["Brand", brandText(item.brand_id, item.brand?.name ?? null)],
+    ["Type", enumLabel("studio_type", item.type)],
+    ["Category", item.category?.name ?? "Not chosen yet"],
+    ["Owner", item.owner?.name ?? "Owner hidden"],
+    ["Delivery", <DueText key="due" item={item} today={today} />],
+    ["Shoot date", dayText(item.shoot_date)],
+    ["Location", item.location ?? "Not set"],
+    [
+      "SOW line",
+      item.sow_item?.deliverable ??
+        (item.sow_item_id ? "Hidden from you" : "Not linked"),
+    ],
+    [
+      "Rework",
+      item.rework
+        ? `Yes: ${item.rework_reason ?? "no reason given"}`
+        : "None recorded",
+    ],
+    [
+      "Last updated",
+      `${formatDateTime(item.updated_at)} by ${item.updated_by_name ?? "someone not recorded"}`,
+    ],
+  ];
+
+  return (
+    <div className="flex flex-col gap-8" data-studio-item={item.id}>
+      <div className="flex flex-col gap-4">
+        <div>
+          <Link
+            href="/studio"
+            className="text-link text-sm underline-offset-4 hover:underline"
+          >
+            Back to Studio
+          </Link>
+          <div className="mt-1 flex flex-wrap items-center gap-2">
+            <h1 className="text-2xl font-semibold">{item.title}</h1>
+            <StatusChip enumName="studio_stage" value={item.stage} />
+            <ThreadBadge
+              recordType="studio_item"
+              recordId={item.id}
+              label={item.title}
+              startPageKey="studio"
+              goTo={`/studio/${item.id}`}
+              place="Studio"
+            />
+            <AlertBadge label={item.title} count={alerts.get(item.id)} />
+          </div>
+        </div>
+        <dl className="grid max-w-2xl grid-cols-[8rem_1fr] gap-x-4 gap-y-2 text-sm">
+          {facts.map(([label, value]) => (
+            <div key={label} className="contents">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd>{value}</dd>
+            </div>
+          ))}
+        </dl>
+      </div>
+
+      <Section id="studio-brief" title="Brief">
+        <p className="text-sm">
+          {item.brief_ready
+            ? `Confirmed ready${item.brief_ready_at ? ` on ${formatDateTime(item.brief_ready_at)}` : ""}.`
+            : "Not confirmed yet. Production cannot start before it is."}
+        </p>
+        {missing.length > 0 ? (
+          <div className="text-sm">
+            <p>Still missing:</p>
+            <ul aria-label="Missing from the brief" className="list-disc pl-5">
+              {missing.map((what) => (
+                <li key={what}>{what}</li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+        <p className="text-sm">
+          Brief or shot list:{" "}
+          <FileLink url={item.shot_list_url}>Open the brief</FileLink>
+        </p>
+        {rights.write ? (
+          <BriefForm
+            id={item.id}
+            title={item.title}
+            shotListUrl={item.shot_list_url}
+            ready={item.brief_ready === true}
+            canConfirm={!started}
+          />
+        ) : null}
+      </Section>
+
+      {moves.length > 0 ? (
+        <Section id="studio-next" title="Next stage">
+          {beforeProduction(item.stage) &&
+          item.stage !== "cancelled" &&
+          !item.brief_ready ? (
+            <p className="text-muted-foreground text-sm">
+              Confirm the brief to start production.
+            </p>
+          ) : null}
+          {(item.stage === "internal_review" ||
+            item.stage === "client_review") &&
+          !item.asset_url ? (
+            <p className="text-muted-foreground text-sm">
+              Add the link to the final files to deliver it.
+            </p>
+          ) : null}
+          <StageForm id={item.id} to={moves} />
+        </Section>
+      ) : null}
+
+      <Section id="studio-reviews" title="Reviews">
+        {reviews === null ? (
+          <p role="alert" className="text-sm">
+            The reviews could not be loaded. Reload the page to try again.
+          </p>
+        ) : (
+          <>
+            {reviews.length === 0 ? (
+              <p className="text-muted-foreground text-sm">No review yet.</p>
+            ) : (
+              <ul
+                aria-label="Reviews"
+                className="flex max-w-2xl flex-col divide-y rounded-xl border"
+              >
+                {reviews.map((review) => (
+                  <li
+                    key={review.id}
+                    className="flex flex-col gap-1 px-3 py-2 text-sm"
+                  >
+                    <span className="flex flex-wrap items-center gap-2">
+                      {review.client ? "Client answer" : "Internal review"}
+                      {review.round === null ? "" : `, round ${review.round}`}
+                      {review.decision ? (
+                        <StatusChip
+                          enumName="review_decision"
+                          value={review.decision}
+                        />
+                      ) : null}
+                      {review.score === null ? null : (
+                        <span>Score {review.score} of 5</span>
+                      )}
+                    </span>
+                    {review.note ? (
+                      <span className="whitespace-pre-line">{review.note}</span>
+                    ) : null}
+                    <span className="text-muted-foreground text-xs">
+                      Recorded by {review.reviewer?.name ?? "someone"},{" "}
+                      {formatDateTime(review.decided_at)}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(item.stage === "client_review" || item.stage === "delivered") &&
+            !clientApproved ? (
+              <p className="text-muted-foreground text-sm">
+                Client approval is not recorded. The Account Manager records it
+                here while the item is at client review.
+              </p>
+            ) : null}
+          </>
+        )}
+        {reviewsNow ? (
+          <ReviewForm key={reviews?.length} id={item.id} client={client} />
+        ) : null}
+      </Section>
+
+      <Section id="studio-files" title="Files and handover">
+        <p className="text-sm">
+          Final files:{" "}
+          <FileLink url={item.asset_url}>Open the final files</FileLink>
+        </p>
+        <p className="text-sm">
+          {item.handover_ok
+            ? "The Team Lead checked that the files are named, organised and shared."
+            : "The Team Lead has not checked the files yet."}
+        </p>
+        {rights.write ? (
+          <FilesForm id={item.id} assetUrl={item.asset_url} />
+        ) : null}
+        {lead ? (
+          <ChecksForm
+            // Delivered adds two fields, so the form starts fresh with them.
+            key={item.stage === "delivered" ? "delivered" : "open"}
+            id={item.id}
+            delivered={item.stage === "delivered"}
+            deliveredOn={item.delivered_on}
+            handoverOk={item.handover_ok === true}
+            rework={item.rework === true}
+            reworkReason={item.rework_reason}
+          />
+        ) : null}
+        <h3 className="font-medium">Handed to the next team</h3>
+        {handoffs === null ? (
+          <p role="alert" className="text-sm">
+            The handoffs could not be loaded. Reload the page to try again.
+          </p>
+        ) : handoffs.length === 0 ? (
+          <p className="text-muted-foreground text-sm">
+            No handoff you can see yet.
+          </p>
+        ) : (
+          <ul aria-label="Handoffs" className="flex flex-col gap-2 text-sm">
+            {handoffs.map((handoff) => (
+              <li
+                key={handoff.id}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <Link
+                  href={`/handoffs/${handoff.id}`}
+                  className="text-link underline-offset-4 hover:underline"
+                >
+                  To {handoff.to_department?.name ?? "a department"}, by{" "}
+                  {dayText(handoff.due_on)}
+                </Link>
+                <StatusChip enumName="handoff_status" value={handoff.status} />
+              </li>
+            ))}
+          </ul>
+        )}
+        {handsOver ? (
+          options ? (
+            <HandoverForm
+              key={handoffs?.length}
+              id={item.id}
+              departments={options.departments.filter(
+                (d) => d.code !== "studio",
+              )}
+            />
+          ) : (
+            <p role="alert" className="text-sm">
+              The handover form could not be loaded. Reload the page to try
+              again.
+            </p>
+          )
+        ) : rights.write ? (
+          <p className="text-muted-foreground text-sm">
+            You can hand the item over once it is delivered and the Team Lead
+            has checked the files.
+          </p>
+        ) : null}
+      </Section>
+
+      {lead ? (
+        <Section id="studio-plan" title="Plan">
+          {options ? (
+            <PlanForm
+              id={item.id}
+              current={item}
+              categories={withCurrent(
+                options.categories
+                  .filter((c) => c.active)
+                  .map((c) => ({ id: c.id, label: c.name })),
+                item.category
+                  ? { id: item.category.id, label: item.category.name }
+                  : null,
+              )}
+              owners={withCurrent(options.owners, {
+                id: item.owner_id,
+                label: item.owner?.name ?? "Current owner",
+              })}
+              sowLines={withCurrent(
+                sowLines,
+                item.sow_item_id
+                  ? {
+                      id: item.sow_item_id,
+                      label: item.sow_item?.deliverable ?? "Current SOW line",
+                    }
+                  : null,
+              )}
+            />
+          ) : (
+            <ErrorState description="The plan could not be loaded. Try again in a moment." />
+          )}
+        </Section>
+      ) : null}
+    </div>
+  );
+}

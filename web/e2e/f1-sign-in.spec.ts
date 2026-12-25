@@ -153,7 +153,28 @@ test("a refused Google sign-in shows the not-allowed message", async ({
 });
 
 // ---------------------------------------------------------------------------
-// The staging-only test sign-in
+// Security headers (P1-T27). scripts/smoke-app.mjs checks the same on staging.
+// ---------------------------------------------------------------------------
+test("the sign-in page and a redirect to it carry the security headers", async ({
+  request,
+}) => {
+  for (const path of ["/login", "/brands"]) {
+    const response = await request.get(path, { maxRedirects: 0 });
+    const headers = response.headers();
+    expect(headers["content-security-policy"], path).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(headers["x-frame-options"], path).toBe("DENY");
+    expect(headers["x-content-type-options"], path).toBe("nosniff");
+    expect(headers["referrer-policy"], path).toBe(
+      "strict-origin-when-cross-origin",
+    );
+    expect(headers["x-powered-by"], path).toBeUndefined();
+  }
+});
+
+// ---------------------------------------------------------------------------
+// The test sign-in (local and CI only)
 // ---------------------------------------------------------------------------
 test.describe("the test sign-in", () => {
   test("is a 404 page where it is switched off", async ({ page }) => {

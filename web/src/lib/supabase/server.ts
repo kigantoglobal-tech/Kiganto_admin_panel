@@ -1,7 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies, headers } from "next/headers";
 import { clientIpHeaders } from "./client-ip";
-import { authCookieOptions, isHttpsRequest, onVercel } from "./cookies";
+import {
+  alwaysSecureCookies,
+  authCookieOptions,
+  isHttpsRequest,
+} from "./cookies";
 import { requireSupabaseEnv } from "./env";
 
 /**
@@ -15,10 +19,11 @@ import { requireSupabaseEnv } from "./env";
  * puts them on its response (redirectToPath does). Server Components and
  * Server Actions cannot set response headers.
  *
- * Cookies are Secure on https and always on Vercel (P1-T23). On Vercel the
- * visitor's address goes to Supabase as X-Forwarded-For, so the sign-in that
- * happens here (Google code exchange, test sign-in) records the visitor's IP,
- * not the server's (client-ip.ts).
+ * Cookies are Secure on https and always on a hosted deploy (P1-T23,
+ * P1-T27). On Vercel and Netlify the visitor's address, as the host saw it,
+ * goes to Supabase as X-Forwarded-For, so the sign-in that happens here
+ * (Google code exchange, test sign-in) records the visitor's IP, not the
+ * server's (client-ip.ts).
  */
 export async function createClient(responseHeaders?: Headers) {
   const { url, publishableKey } = requireSupabaseEnv();
@@ -27,9 +32,9 @@ export async function createClient(responseHeaders?: Headers) {
 
   return createServerClient(url, publishableKey, {
     cookieOptions: authCookieOptions({
-      https: isHttpsRequest(requestHeaders) || onVercel(),
+      https: isHttpsRequest(requestHeaders) || alwaysSecureCookies(),
     }),
-    global: { headers: clientIpHeaders(requestHeaders) },
+    global: { headers: clientIpHeaders(requestHeaders, process.env, "server") },
     cookies: {
       getAll() {
         return cookieStore.getAll();

@@ -958,10 +958,13 @@ create table public.proposals (
   brief_sent_at timestamptz,
   prepared_by uuid,
   approver_id uuid,
+  review_requested_at timestamptz,
   approved_at timestamptz,
   value bigint,
   monthly_value bigint,
   term_months int,
+  services text[],
+  below_billing_rule boolean,
   file_url text,
   sent_at timestamptz,
   valid_until date,
@@ -983,10 +986,13 @@ comment on column public.proposals.status is 'Lifecycle [filled by: am, sales, b
 comment on column public.proposals.brief_sent_at is 'Internal proposal brief sent to Team Leads (SLA) [filled by: am]';
 comment on column public.proposals.prepared_by is 'Commercial owner [filled by: am, sales]';
 comment on column public.proposals.approver_id is 'Who must approve pricing and scope [filled by: sys]';
+comment on column public.proposals.review_requested_at is 'When it was last sent for approval [filled by: sys]';
 comment on column public.proposals.approved_at is 'Approval [filled by: founder, bh, sales_head]';
 comment on column public.proposals.value is 'Total value (paise) [filled by: am, sales]';
 comment on column public.proposals.monthly_value is 'Monthly part (paise) [filled by: am, sales]';
 comment on column public.proposals.term_months is 'Term [filled by: am, sales]';
+comment on column public.proposals.services is 'Service codes this version prices (from the deal unless named) [filled by: am, sales]';
+comment on column public.proposals.below_billing_rule is 'True when under the per-category or per-deed minimum; empty while there is no price [filled by: sys] [computed]';
 comment on column public.proposals.file_url is 'Proposal file [filled by: am, sales]';
 comment on column public.proposals.sent_at is 'Sent to the client [filled by: am, sales]';
 comment on column public.proposals.valid_until is 'Validity [filled by: am, sales]';

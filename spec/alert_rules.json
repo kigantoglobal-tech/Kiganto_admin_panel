@@ -268,6 +268,7 @@
   "clears_when": "Approved or returned.",
   "inputs": [
    "proposals.status",
+   "proposals.review_requested_at",
    "proposals.approved_at",
    "projects.waiting_since",
    "projects.approver_id"
@@ -288,8 +289,7 @@
   "clears_when": "Values raised or an approval is recorded.",
   "inputs": [
    "contracts.below_billing_rule",
-   "proposals.monthly_value",
-   "proposals.value"
+   "proposals.below_billing_rule"
   ],
   "params": {}
  },

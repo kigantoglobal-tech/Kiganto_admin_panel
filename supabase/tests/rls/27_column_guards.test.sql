@@ -28,6 +28,11 @@ insert into users values
   (11, 'hr', 'a0000000-0000-4000-8000-000000000011'), (12, 'talent', 'a0000000-0000-4000-8000-000000000012'),
   (13, 'fin', 'a0000000-0000-4000-8000-000000000013'), (14, 'admin', 'a0000000-0000-4000-8000-000000000014');
 
+-- P2-T02: an approval names the values the approver saw; here, the values as they are.
+create function pg_temp.seen(p_kind text, p_id uuid) returns jsonb language sql volatile security definer as $$
+  select case p_kind when 'proposal' then (select private.proposal_approval_values(p) from public.proposals p where p.id = p_id)
+                     else (select private.contract_approval_values(c) from public.contracts c where c.id = p_id) end;
+$$;
 create function pg_temp.run_as(p uuid, q text) returns text language plpgsql as $$
 declare
   n bigint;
@@ -138,12 +143,14 @@ select is(
         'brands.guard_stamp_health -> guard_stamp_health 23',
         'budget_plans.guard_columns -> guard_columns 23',
         'business_units.guard_head_person_id -> guard_top_only_columns 23',
+        'calls.guard_calls -> guard_calls 23',
         'campaign_creators.guard_columns -> guard_columns 23',
         'candidates.guard_columns -> guard_columns 23',
         'candidates.guard_stamp_stage -> guard_stamp_stage 23',
         'competitor_snapshots.guard_columns -> guard_columns 23',
         'content_items.guard_columns -> guard_columns 23',
         'content_items.guard_content_items -> guard_content_items 23',
+        'contract_services.guard_contract_services -> guard_contract_services 21',
         'contracts.guard_columns -> guard_columns 23',
         'contracts.guard_contracts -> guard_contracts 23',
         'daily_updates.guard_daily_updates -> guard_daily_updates 23',
@@ -151,6 +158,7 @@ select is(
         'decisions.guard_decisions -> guard_decisions 23',
         'departments.guard_columns -> guard_columns 23',
         'departments.guard_lead_person_id -> guard_top_only_columns 23',
+        'growth_plans.guard_growth_plans -> guard_growth_plans 23',
         'handoffs.guard_handoffs -> guard_handoffs 19',
         'hr_requests.guard_request_decisions -> guard_request_decisions 19',
         'imports.guard_columns -> guard_columns 23',
@@ -161,10 +169,12 @@ select is(
         'meetings.guard_columns -> guard_columns 23',
         'monthly_deliverables.guard_columns -> guard_columns 23',
         'opportunities.guard_account_manager -> guard_account_manager 23',
+        'opportunities.guard_opportunities -> guard_opportunities 23',
         'payments.guard_columns -> guard_columns 23',
         'people.guard_people -> guard_people 23',
         'people.guard_people_self -> guard_people_self 19',
         'performance_reviews.guard_performance_reviews -> guard_performance_reviews 19',
+        'proposal_follow_ups.guard_proposal_follow_ups -> guard_proposal_follow_ups 23',
         'proposals.guard_columns -> guard_columns 23',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer 7',
         'proposals.guard_proposals -> guard_proposals 23',
@@ -177,8 +187,9 @@ select is(
         'setup_requests.guard_request_decisions -> guard_request_decisions 19',
         'setup_requests.guard_setup_approver -> guard_setup_approver 7',
         'social_accounts.guard_columns -> guard_columns 23',
+        'sows.guard_sows -> guard_sows 23',
         'tasks.guard_tasks -> guard_tasks 23'],
-  'the guard triggers (BEFORE ROW; 7 insert, 19 update, 23 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in)');
+  'the guard triggers (BEFORE ROW; 7 insert, 19 update, 23 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in; P2-T02: the sales guards, contract_services after the row, 21)');
 select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),
@@ -247,7 +258,8 @@ select is_empty(
                          'guard_proposal_preparer', 'guard_people', 'guard_people_self', 'guard_top_only_columns',
                          'guard_request_decisions', 'guard_setup_approver', 'guard_imports', 'guard_settings', 'guard_daily_updates',
                          'guard_proposals', 'guard_contracts', 'guard_decisions', 'guard_stamp_health', 'guard_stamp_stage',
-                         'guard_content_items', 'column_guard_rules')
+                         'guard_content_items', 'guard_calls', 'guard_contract_services', 'guard_growth_plans', 'guard_opportunities',
+                         'guard_proposal_follow_ups', 'guard_sows', 'column_guard_rules')
        and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
             or has_function_privilege('public', p.oid, 'EXECUTE')
             or has_function_privilege('anon', p.oid, 'EXECUTE')
@@ -263,7 +275,7 @@ select is(
           and not has_function_privilege('public', p.oid, 'EXECUTE')
           and has_function_privilege('authenticated', p.oid, 'EXECUTE')
         order by 1),
-  array['approve_contract(uuid)', 'approve_proposal(uuid)', 'can_read_audit_content(bigint)',
+  array['approve_contract(uuid,jsonb)', 'approve_proposal(uuid,jsonb)', 'can_read_audit_content(bigint)',
         'can_write_task_columns(uuid,uuid,uuid,timestamp with time zone)', 'edit_top_person(uuid,jsonb)',
         'handoff_side(uuid,uuid,uuid)', 'is_setup_approver(uuid,setup_request_kind,uuid,uuid)',
         'set_person_role(uuid,app_role)'],
@@ -585,7 +597,7 @@ select is(pg_temp.matrix($q$ insert into public.opportunities (code, company_nam
 -- proposals: P1 on OPP-0006, prepared by the TL; filed as postgres.
 insert into public.proposals (id, opportunity_id, version, status, prepared_by, value, monthly_value, term_months) values
   ('27e50000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000006', 1, 'in_review',
-   'a0000000-0000-4000-8000-000000000009', 18000000, 1500000, 12);
+   'a0000000-0000-4000-8000-000000000009', 48000000, 4000000, 12);
 select is(pg_temp.matrix($q$ update public.proposals set prepared_by = 'a0000000-0000-4000-8000-000000000015' where id = '27e50000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
   'H1: prepared_by is frozen after insert, for every writer of the proposal');
@@ -601,11 +613,11 @@ select is(pg_temp.matrix($q$ update public.proposals set status = 'approved', ap
   pg_temp.want('0 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
   'approvals: nobody writes approved_at by hand');
 select is(
-  (select string_agg(u.who || ' ' || pg_temp.run_as(u.id, $q$ select public.approve_proposal('27e50000-0000-4000-8000-000000000001') $q$), ' | ' order by u.n)
+  (select string_agg(u.who || ' ' || pg_temp.run_as(u.id, $q$ select public.approve_proposal('27e50000-0000-4000-8000-000000000001', pg_temp.seen('proposal', '27e50000-0000-4000-8000-000000000001')) $q$), ' | ' order by u.n)
    from pg_temp.users u),
   pg_temp.want('1 1 42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
   'approvals: approve_proposal() for the Founder, the BH and the Head of Sales only');
-insert into kept select 'PROP', pg_temp.keep_as('a0000000-0000-4000-8000-000000000001', $q$ select public.approve_proposal('27e50000-0000-4000-8000-000000000001') $q$);
+insert into kept select 'PROP', pg_temp.keep_as('a0000000-0000-4000-8000-000000000001', $q$ select public.approve_proposal('27e50000-0000-4000-8000-000000000001', pg_temp.seen('proposal', '27e50000-0000-4000-8000-000000000001')) $q$);
 select is((select v from kept where k = 'PROP')
   || ' ' || (select status::text || ' ' || (approved_at = now())::text || ' ' || (updated_by = 'a0000000-0000-4000-8000-000000000001')::text
              from public.proposals where id = '27e50000-0000-4000-8000-000000000001'),
@@ -626,14 +638,14 @@ select is(pg_temp.matrix($q$ update public.contracts set approved_by = public.cu
   pg_temp.want('0 42501 0 0 42501 0 0 0 0 0 0 0 42501 0'),
   'approvals: nobody writes contracts.approved_by by hand');
 select is(
-  (select string_agg(u.who || ' ' || pg_temp.run_as(u.id, $q$ select public.approve_contract('27e60000-0000-4000-8000-000000000001') $q$), ' | ' order by u.n)
+  (select string_agg(u.who || ' ' || pg_temp.run_as(u.id, $q$ select public.approve_contract('27e60000-0000-4000-8000-000000000001', pg_temp.seen('contract', '27e60000-0000-4000-8000-000000000001')) $q$), ' | ' order by u.n)
    from pg_temp.users u),
   pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
   'approvals: approve_contract() for the Founder and the BH only');
-insert into kept select 'CON', pg_temp.keep_as('a0000000-0000-4000-8000-000000000001', $q$ select public.approve_contract('27e60000-0000-4000-8000-000000000001') $q$);
+insert into kept select 'CON', pg_temp.keep_as('a0000000-0000-4000-8000-000000000001', $q$ select public.approve_contract('27e60000-0000-4000-8000-000000000001', pg_temp.seen('contract', '27e60000-0000-4000-8000-000000000001')) $q$);
 select is((select v from kept where k = 'CON')
   || ' ' || (select approved_by::text from public.contracts where id = '27e60000-0000-4000-8000-000000000001')
-  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000002', $q$ select public.approve_contract('27e60000-0000-4000-8000-000000000001') $q$),
+  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000002', $q$ select public.approve_contract('27e60000-0000-4000-8000-000000000001', pg_temp.seen('contract', '27e60000-0000-4000-8000-000000000001')) $q$),
   '1 a0000000-0000-4000-8000-000000000001 P0002', 'approvals: the Founder approves C1 (approved_by = Founder); an approved contract is not approved again');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000005',
     $q$ insert into public.contracts (brand_id, pricing_model, start_on, approved_by) values ('b0000000-0000-4000-8000-000000000001', 'retainer', current_date, 'a0000000-0000-4000-8000-000000000001') $q$)

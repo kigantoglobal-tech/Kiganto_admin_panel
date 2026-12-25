@@ -7155,6 +7155,20 @@
      "pii": false
     },
     {
+     "name": "review_requested_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was last sent for approval",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "approved_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -7219,6 +7233,37 @@
      ],
      "desc": "Term",
      "imp": true,
+     "pii": false
+    },
+    {
+     "name": "services",
+     "type": "text[]",
+     "sql": "text[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "am",
+      "sales"
+     ],
+     "desc": "Service codes this version prices (from the deal unless named)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "below_billing_rule",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "gen"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "True when under the per-category or per-deed minimum; empty while there is no price",
+     "imp": false,
      "pii": false
     },
     {

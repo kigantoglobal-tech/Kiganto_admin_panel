@@ -34,6 +34,11 @@ insert into users values
   (11, 'hr', 'a0000000-0000-4000-8000-000000000011'), (12, 'talent', 'a0000000-0000-4000-8000-000000000012'),
   (13, 'fin', 'a0000000-0000-4000-8000-000000000013'), (14, 'admin', 'a0000000-0000-4000-8000-000000000014');
 
+-- P2-T02: an approval names the values the approver saw; here, the values as they are.
+create function pg_temp.seen(p_kind text, p_id uuid) returns jsonb language sql volatile security definer as $$
+  select case p_kind when 'proposal' then (select private.proposal_approval_values(p) from public.proposals p where p.id = p_id)
+                     else (select private.contract_approval_values(c) from public.contracts c where c.id = p_id) end;
+$$;
 create function pg_temp.run_as(p uuid, q text) returns text language plpgsql as $$
 declare
   n bigint;
@@ -174,7 +179,7 @@ select is(pg_temp.matrix($q$ update public.tasks set source = 'alert' where id =
 -- P1 on OPP-0006 in review, prepared by the TL; filed as postgres.
 insert into public.proposals (id, opportunity_id, version, status, prepared_by, value, monthly_value, term_months) values
   ('29e20000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000006', 1, 'in_review',
-   'a0000000-0000-4000-8000-000000000009', 18000000, 1500000, 12);
+   'a0000000-0000-4000-8000-000000000009', 48000000, 4000000, 12);
 select is(pg_temp.matrix($q$ update public.proposals set status = 'approved' where id = '29e20000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
   'D-1, M-1: no writer sets status approved by hand (only approve_proposal)');
@@ -186,7 +191,7 @@ select is((select string_agg(s || '=' || pg_temp.run_as('a0000000-0000-4000-8000
            from unnest(enum_range(null::public.proposal_status)::text[]) with ordinality x(s, o)),
   'drafting=1 in_review=1 approved=42501 sent=42501 revised=1 accepted=42501 rejected=1 expired=1',
   'D-1: the AM files a proposal before approval only (never approved, sent or accepted)');
-insert into kept select 'AP', pg_temp.keep_as('a0000000-0000-4000-8000-000000000005', $q$ select public.approve_proposal('29e20000-0000-4000-8000-000000000001') $q$);
+insert into kept select 'AP', pg_temp.keep_as('a0000000-0000-4000-8000-000000000005', $q$ select public.approve_proposal('29e20000-0000-4000-8000-000000000001', pg_temp.seen('proposal', '29e20000-0000-4000-8000-000000000001')) $q$);
 select is((select v from kept where k = 'AP') || ' ' ||
           (select concat_ws(' ', status, (approved_at = now())::text, approver_id) from public.proposals where id = '29e20000-0000-4000-8000-000000000001'),
   '1 approved true a0000000-0000-4000-8000-000000000005', 'O-5: approve_proposal records the approver (the Head of Sales)');

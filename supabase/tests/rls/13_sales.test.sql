@@ -108,8 +108,8 @@ select is(pg_temp.matrix('select 1 from public.opportunities_public where contac
   'founder 8 | bh 8 | dmh 0 | oh 0 | hos 8 | exec 6 | ops 8 | am 5 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'opportunities.contact_phone: the people who work the lead; not Finance');
 select is(pg_temp.matrix('select 1 from public.opportunity_stage_history'),
-  'founder 2 | bh 2 | dmh 0 | oh 0 | hos 2 | exec 1 | ops 2 | am 2 | tl 0 | emp 0 | hr 0 | talent 0 | fin 2 | admin 0',
-  'opportunity_stage_history: same as the opportunity');
+  'founder 10 | bh 10 | dmh 0 | oh 0 | hos 10 | exec 7 | ops 10 | am 7 | tl 0 | emp 0 | hr 0 | talent 0 | fin 10 | admin 0',
+  'opportunity_stage_history: same as the opportunity (the 2 above and, since P2-T02, the first row of each of the 8 deals)');
 select is(pg_temp.matrix('select 1 from public.calls'),
   'founder 2 | bh 2 | dmh 0 | oh 0 | hos 2 | exec 1 | ops 2 | am 1 | tl 1 | emp 1 | hr 0 | talent 0 | fin 2 | admin 0',
   'calls: same as the opportunity (sales call) or the brand (account review)');

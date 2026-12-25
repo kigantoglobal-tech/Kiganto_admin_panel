@@ -661,10 +661,13 @@ Proposal versions with approval and follow-up.
 | `brief_sent_at` | timestamptz |  | Account Manager | Internal proposal brief sent to Team Leads (SLA) |
 | `prepared_by` | uuid | imp, → `people` | Account Manager, Sales executive | Commercial owner |
 | `approver_id` | uuid | → `people` | System (computed or set automatically) | Who must approve pricing and scope |
+| `review_requested_at` | timestamptz |  | System (computed or set automatically) | When it was last sent for approval |
 | `approved_at` | timestamptz |  | Founder, Business Head, Head of Sales | Approval |
 | `value` | money (paise) | imp | Account Manager, Sales executive | Total value (paise) |
 | `monthly_value` | money (paise) | imp | Account Manager, Sales executive | Monthly part (paise) |
 | `term_months` | int | imp | Account Manager, Sales executive | Term |
+| `services` | text[] |  | Account Manager, Sales executive | Service codes this version prices (from the deal unless named) |
+| `below_billing_rule` | boolean | computed | System (computed or set automatically) | True when under the per-category or per-deed minimum; empty while there is no price |
 | `file_url` | text | imp | Account Manager, Sales executive | Proposal file |
 | `sent_at` | timestamptz |  | Account Manager, Sales executive | Sent to the client |
 | `valid_until` | date | imp | Account Manager, Sales executive | Validity |

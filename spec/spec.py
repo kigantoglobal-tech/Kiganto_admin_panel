@@ -488,10 +488,13 @@ status: enum:proposal_status req def:'drafting' @am/sales/bh -- Lifecycle
 brief_sent_at: timestamptz @am -- Internal proposal brief sent to Team Leads (SLA)
 prepared_by: uuid fk:people imp @am/sales -- Commercial owner
 approver_id: uuid fk:people @sys -- Who must approve pricing and scope
+review_requested_at: timestamptz @sys -- When it was last sent for approval
 approved_at: timestamptz @founder/bh/sales_head -- Approval
 value: money imp @am/sales -- Total value (paise)
 monthly_value: money imp @am/sales -- Monthly part (paise)
 term_months: int imp @am/sales -- Term
+services: text[] @am/sales -- Service codes this version prices (from the deal unless named)
+below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum; empty while there is no price
 file_url: text imp @am/sales -- Proposal file
 sent_at: timestamptz @am/sales -- Sent to the client
 valid_until: date imp @am/sales -- Validity
@@ -1829,8 +1832,8 @@ A("call_notes_missing","Sales","Call notes missing","Call held and notes not com
 A("deal_stuck","Sales","Deal stuck in a stage","More than 7 days in the same stage (stages lead to sow).","Lead owner or Account Manager","Head of Sales","medium","Daily 09:00","Stage changes.","opportunities.stage opportunities.stage_entered_at",{"days":7})
 A("growth_plan_missing","Sales","Growth plan not recorded","In growth_plan stage for 3 days without a growth plan record.","Account Manager","Head of Sales","medium","Daily 09:00","Growth plan recorded.","opportunities.stage growth_plans.opportunity_id",{"days":3})
 A("proposal_followup_due","Sales","Proposal not followed up","Proposal sent and follow_up_due_on passed with no follow-up logged.","Proposal owner (daily)","Head of Sales after 7 days.","medium","Daily 09:00","A follow-up is logged or the proposal is decided.","proposals.sent_at proposals.follow_up_due_on proposals.last_follow_up_at",{"head_after_days":7})
-A("proposal_approval_waiting","Sales","Proposal waiting for approval","Proposal or AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","proposals.status proposals.approved_at projects.waiting_since projects.approver_id",{"days":3})
-A("below_billing_rule","Sales","Below billing rule","Deal under the per-category monthly minimum or the per-deed minimum.","Lead owner","Business Head","medium","On save","Values raised or an approval is recorded.","contracts.below_billing_rule proposals.monthly_value proposals.value")
+A("proposal_approval_waiting","Sales","Proposal waiting for approval","Proposal or AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","proposals.status proposals.review_requested_at proposals.approved_at projects.waiting_since projects.approver_id",{"days":3})
+A("below_billing_rule","Sales","Below billing rule","Deal under the per-category monthly minimum or the per-deed minimum.","Lead owner","Business Head","medium","On save","Values raised or an approval is recorded.","contracts.below_billing_rule proposals.below_billing_rule")
 A("sow_not_signed","Sales","SOW not signed","Payment received and SOW not written or not signed within 3 days.","Account Manager","Head of Sales","medium; high after 3 days","Daily 09:00","SOW marked signed.","sows.status sows.signed_on opportunities.won_at",{"days":3})
 A("onboarding_incomplete","Sales","Onboarding incomplete","Onboarding open more than 7 days, or kickoff within 2 days with items pending.","Account Manager","Head of Sales and the delivery Team Lead.","medium","Daily 09:00","All items done or not applicable.","onboarding_items.status onboarding_items.due_on",{"days":7})
 A("invoice_not_sent","Billing","Invoice not sent","This month's invoice not sent by the 5th for an active client.","Account Manager","Head of Sales, Business Head","high","5th 10:00, then daily","Marked sent or synced as sent.","invoices.period_month invoices.sent_on brands.status brands.kind",{"day":5})

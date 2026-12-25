@@ -164,7 +164,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'sales_exec', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'alert_rules=all business_units=all departments=all kpi_definitions=all opportunities=6 people=14 role_profiles=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=4 opportunities_public=6',
+select is((pg_temp.seen(pg_temp.me()))::text, 'alert_rules=all business_units=all departments=all kpi_definitions=all opportunities=6 opportunity_stage_history=6 people=14 role_profiles=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=4 opportunities_public=6',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, '',
   '§8.1 brands, by slug');
@@ -193,7 +193,7 @@ insert into public.brand_members (id, brand_id, person_id, role_on_brand, from_d
 -- contracts: K1 demo-foods active; K2 placeholder-fitness paused; K3 mock-motors ended; K4 sample-skincare
 -- draft; K5 test-threads active
 insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, monthly_fee, one_time_fee, performance_terms) values
-  ('91000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'QA-K1', 'retainer', 'active', (select d from d0) - 100, 6000000, null, null),
+  ('91000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'QA-K1', 'retainer', 'active', (select d from d0) - 100, 60000000, null, null),
   ('91000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000005', 'QA-K2', 'hybrid',   'paused', (select d from d0) - 200, 4000000, 10000000, '{"bonus":"qa"}'),
   ('91000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000004', 'QA-K3', 'retainer', 'ended',  (select d from d0) - 400, 5000000, null, null),
   ('91000000-0000-4000-8000-000000000004', 'b0000000-0000-4000-8000-000000000003', 'QA-K4', 'retainer', 'draft',  (select d from d0) + 5, 3500000, null, null),
@@ -206,7 +206,7 @@ insert into public.contract_services (id, contract_id, service_id, monthly_fee, 
 select v.id::uuid, v.k::uuid, s.id, v.mf, v.otf, (select d from d0) - 100, v.end_on
 from (values
   ('92000000-0000-4000-8000-000000000001', '91000000-0000-4000-8000-000000000001', 'social_media',          3500000, null::bigint, null::date),
-  ('92000000-0000-4000-8000-000000000002', '91000000-0000-4000-8000-000000000001', 'photography',           2500000, null, null),
+  ('92000000-0000-4000-8000-000000000002', '91000000-0000-4000-8000-000000000001', 'photography',           3500000, null, null),
   ('92000000-0000-4000-8000-000000000003', '91000000-0000-4000-8000-000000000002', 'web_development',       4000000, 10000000, null),
   ('92000000-0000-4000-8000-000000000004', '91000000-0000-4000-8000-000000000003', 'seo_ai_search',         5000000, null, null),
   ('92000000-0000-4000-8000-000000000005', '91000000-0000-4000-8000-000000000004', 'social_media',          3500000, null, null),
@@ -364,7 +364,7 @@ insert into qa (k, label, q, want) values
  (82, 'W03 contract_services update (Founder read only)', 'update public.contract_services set start_on = start_on where id::text like ''92%''', '0'),
  (83, 'W04 proposals update P1 (Founder read only; preparing TL cannot edit)', 'update public.proposals set status = status where id = ''94000000-0000-4000-8000-000000000001''', '1'),
  (84, 'W05 proposals insert on OPP-0006', 'insert into public.proposals (opportunity_id, version) values (''c0000000-0000-4000-8000-000000000006'', 9)', '1'),
- (85, 'W06 proposals: owner moves P1 to OPP-0005 (not theirs)', 'update public.proposals set opportunity_id = ''c0000000-0000-4000-8000-000000000005'' where id = ''94000000-0000-4000-8000-000000000001''', '42501'),
+ (85, 'W06 proposals: owner moves P1 to OPP-0005 (not theirs) [P2-T02: a proposal keeps its deal]', 'update public.proposals set opportunity_id = ''c0000000-0000-4000-8000-000000000005'' where id = ''94000000-0000-4000-8000-000000000001''', 'P0001'),
  (86, 'W07 brands update city on demo-foods', 'update public.brands set city = city where slug = ''demo-foods''', '0'),
  (87, 'W08 brands: hand demo-foods to the Head of Sales (AM refused)', 'update public.brands set account_manager_id = ''a0000000-0000-4000-8000-000000000005'' where slug = ''demo-foods''', '0'),
  (88, 'W09 brand_contacts: move BC1 to placeholder-fitness (AM refused)', 'update public.brand_contacts set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''93000000-0000-4000-8000-000000000001''', '0'),

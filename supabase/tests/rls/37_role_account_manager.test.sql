@@ -194,7 +194,7 @@ insert into public.brand_members (id, brand_id, person_id, role_on_brand, from_d
 -- contracts: K1 demo-foods active; K2 placeholder-fitness paused; K3 mock-motors ended; K4 sample-skincare
 -- draft; K5 test-threads active
 insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, monthly_fee, one_time_fee, performance_terms) values
-  ('91000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'QA-K1', 'retainer', 'active', (select d from d0) - 100, 60000000, null, null),
+  ('91000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'QA-K1', 'retainer', 'active', (select d from d0) - 100, 6000000, null, null),
   ('91000000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000005', 'QA-K2', 'hybrid',   'paused', (select d from d0) - 200, 4000000, 10000000, '{"bonus":"qa"}'),
   ('91000000-0000-4000-8000-000000000003', 'b0000000-0000-4000-8000-000000000004', 'QA-K3', 'retainer', 'ended',  (select d from d0) - 400, 5000000, null, null),
   ('91000000-0000-4000-8000-000000000004', 'b0000000-0000-4000-8000-000000000003', 'QA-K4', 'retainer', 'draft',  (select d from d0) + 5, 3500000, null, null),
@@ -207,7 +207,7 @@ insert into public.contract_services (id, contract_id, service_id, monthly_fee, 
 select v.id::uuid, v.k::uuid, s.id, v.mf, v.otf, (select d from d0) - 100, v.end_on
 from (values
   ('92000000-0000-4000-8000-000000000001', '91000000-0000-4000-8000-000000000001', 'social_media',          3500000, null::bigint, null::date),
-  ('92000000-0000-4000-8000-000000000002', '91000000-0000-4000-8000-000000000001', 'photography',           3500000, null, null),
+  ('92000000-0000-4000-8000-000000000002', '91000000-0000-4000-8000-000000000001', 'photography',           2500000, null, null),
   ('92000000-0000-4000-8000-000000000003', '91000000-0000-4000-8000-000000000002', 'web_development',       4000000, 10000000, null),
   ('92000000-0000-4000-8000-000000000004', '91000000-0000-4000-8000-000000000003', 'seo_ai_search',         5000000, null, null),
   ('92000000-0000-4000-8000-000000000005', '91000000-0000-4000-8000-000000000004', 'social_media',          3500000, null, null),
@@ -510,8 +510,8 @@ insert into qa (k, label, q, want) values
  (227, 'D11 sows: placeholder-fitness (AM is the Head of Sales, not an AM) [QA P1-T03 wanted 42501; seed P1-T04b: every seeded brand has the Account Manager as AM; QA assumed placeholder-fitness under the Head of Sales and demo-internal-lab under the DMH]', 'insert into public.sows (brand_id, opportunity_id, contract_id, version) values (''b0000000-0000-4000-8000-000000000005'', null, null, 31)', '1'),
  (228, 'D12 sows: demo-internal-lab (AM is the DMH) [QA P1-T03 wanted 42501; seed P1-T04b: every seeded brand has the Account Manager as AM; QA assumed placeholder-fitness under the Head of Sales and demo-internal-lab under the DMH]', 'insert into public.sows (brand_id, opportunity_id, contract_id, version) values (''b0000000-0000-4000-8000-000000000006'', null, null, 32)', '1'),
  (229, 'D13 sows: S1 contract -> K2', 'update public.sows set contract_id = ''91000000-0000-4000-8000-000000000002'' where id = ''97000000-0000-4000-8000-000000000001''', '42501'),
- (230, 'D14 sows: S1 opportunity -> OPP-0007 (placeholder-fitness)', 'update public.sows set opportunity_id = ''c0000000-0000-4000-8000-000000000007'' where id = ''97000000-0000-4000-8000-000000000001''', '42501'),
- (231, 'D15 sows: S1 opportunity -> OPP-0006 (demo-foods)', 'update public.sows set opportunity_id = ''c0000000-0000-4000-8000-000000000006'' where id = ''97000000-0000-4000-8000-000000000001''', '1'),
+ (230, 'D14 sows: S1 opportunity -> OPP-0007 (placeholder-fitness) [P2-T02: a SOW keeps its deal]', 'update public.sows set opportunity_id = ''c0000000-0000-4000-8000-000000000007'' where id = ''97000000-0000-4000-8000-000000000001''', 'P0001'),
+ (231, 'D15 sows: S1 opportunity -> OPP-0006 (demo-foods) [P2-T02: a SOW does not move between a deal and none]', 'update public.sows set opportunity_id = ''c0000000-0000-4000-8000-000000000006'' where id = ''97000000-0000-4000-8000-000000000001''', 'P0001'),
  (232, 'D16 sows: pre-brand S2 brand -> demo-foods (Harishs)', 'update public.sows set brand_id = ''b0000000-0000-4000-8000-000000000001'' where id = ''97000000-0000-4000-8000-000000000002''', '1'),
  (233, 'D17 sows: pre-brand S2 brand -> placeholder-fitness [QA P1-T03 wanted 42501; seed P1-T04b: every seeded brand has the Account Manager as AM; QA assumed placeholder-fitness under the Head of Sales and demo-internal-lab under the DMH]', 'update public.sows set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''97000000-0000-4000-8000-000000000002''', '1'),
  (234, 'D20 monthly_deliverables: MD1 brand -> placeholder-fitness [QA P1-T03 wanted 42501; P1-T04b column guards (docs/04 §3, §7)]', 'update public.monthly_deliverables set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''99000000-0000-4000-8000-000000000041''', 'G42501'),

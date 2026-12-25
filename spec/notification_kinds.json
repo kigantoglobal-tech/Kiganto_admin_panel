@@ -234,6 +234,15 @@
   "text": "Your role or department changed; new steps are waiting"
  },
  {
+  "kind": "deal_amount",
+  "priority": "normal",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A deal has an amount, or its amount changed"
+ },
+ {
   "kind": "setup_request",
   "priority": "high",
   "push": true,

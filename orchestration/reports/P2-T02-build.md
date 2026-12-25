@@ -3,6 +3,9 @@
 Worktree `C:\Users\ADMIN\Downloads\admin_panel-p2-t02`, branch `p2-t02`, from p1-foundation `e33f5a5`. Nothing is
 committed. No web page or file under `web/` was changed.
 
+> Round 2 (at the end) replaces what this report says about approvals: proposals and contracts are no longer approved,
+> the SOW is. The section "For P2-T03, P2-T04 and P2-T05" is already the round 2 version.
+
 ## Result
 
 Done. The full database suite passes on a fresh database, except the one known kdb gap (`auth/session_check` #10).
@@ -81,25 +84,53 @@ probe, not part of the suite; the suite covers the same orders in one session.
 
 | Function | Use |
 |---|---|
-| `opportunity_stage_checks(id)` | Each other stage with `blocked_reason` (null means the deal can move). For the board and the stage picker. |
+| `opportunity_stage_checks(p_opportunity_id)` | Each other stage with `blocked_reason` (null means the deal can move). For the board and the stage picker. |
 | `move_opportunity(id, stage, note, lost_reason, nurture_until)` | Moves a deal as the caller, with the history note. A plain update of `stage` meets the same gates. |
 | `sales_call_form(kind)` | `place, key, label` of each required field. Save the answers in `calls.notes` as `{"key": value}`. |
-| `proposal_approval_values(id)`, `contract_approval_values(id)` | What the approver approves. Null for people who do not approve. |
-| `approve_proposal(id, seen)`, `approve_contract(id, seen)` | `seen` is the object from the function above, unchanged. **The one-argument versions are gone.** |
+| `sow_approval_values(p_sow_id)` | What the approver approves. **Null for anyone but the Business Head and the Founder**, because it holds the price. |
+| `approve_sow(p_sow_id, p_seen)` | `p_seen` is that object, unchanged. Only the Business Head and the Founder, their own SOWs included. |
 
-**Errors.** Show `message` as it is. `details` is a stable code: `stage_gate`, `stage_order`, `lost_reason`, `sow_unsigned_fields`,
-`sow_signed`, `call_closed`, `moved_parent`, `needs_approval`, `stale_approval` (reload the values and ask again). SQLSTATE 42501 means the
-caller may not write it or an approval is missing; P0001 means the record is not ready; P0002 means not found.
+`approve_proposal`, `approve_contract`, `proposal_approval_values` and `contract_approval_values` are gone, in every form.
+
+`sow_approval_values` returns `version`, `file_url`, `start_on`, `end_on`, `reporting_cadence`, `items` (a list of `service`, `deliverable`,
+`quantity_per_month`, `unit`, `department`, `timeline`, `exclusions`, `acceptance_criteria`, `goal_metric`; services and departments as codes)
+and, for a deal: `proposal_version`, `value`, `monthly_value`, `term_months`, `services`, `below_billing_rule`. For a SOW without a deal, the contract's
+`monthly_fee`, `one_time_fee`, `term_months`, `contract_services` and `below_billing_rule`.
+
+**SOW steps** (plain updates of `sows.status`, except the approval)
+
+| From | To | Who, and what it needs |
+|---|---|---|
+| new | `draft` | The SOW's writers. Any other status is refused on insert. |
+| `draft` | `in_review` | Writers. File link, start date, one line and a price (`sow_incomplete` names what is missing). |
+| `in_review` | `approved` | `approve_sow` only. |
+| `approved` | `sent`, `signed` | Writers. Signing needs `signed_on` (from the approval date to today), `client_signatory`, and `signed_file_url` as an https link. `sent_on` is filled in if empty. |
+| any unsigned | `draft` | Writers. Clears the approval. |
+
+- Before signing, a change of the file, dates, cadence, a line, or the proposal's price, term, services or file clears the approval and puts the SOW back to
+  `draft`. A new proposal version does too. `sow_items.owner_person_id` is not part of the approval and stays editable, also after signing.
+- After signing, all of that is refused (`sow_signed`). A change is a new SOW version. Signing it supersedes the older ones; nobody sets a signed SOW to `superseded` by hand.
+- `approved_by` and `approved_at` are readable by everyone who reads the SOW.
+
+**Proposals** need no approval: `drafting`, then `sent`, then `accepted`. `in_review` and `approved` are refused. A change of price, term, services or file after sending
+makes it `revised`; send it again.
+
+**Notification `deal_amount`** opens `/sales/<code>?tab=remarks`, which the P2-T03 page already handles.
+
+**Errors.** Show `message` as it is. `details` is a stable code: `stage_gate`, `stage_order`, `lost_reason`, `call_closed`, `moved_parent`, `needs_approval`,
+`not_approver`, `not_waiting`, `stale_approval` (reload the values and ask again), `sow_incomplete`, `sow_unsigned_fields`, `sow_signed`, `sow_dates`, `bad_link`,
+`unknown_service`.
 
 **Columns the system fills; do not send them**
 - `opportunities`: `code`, `stage_entered_at`, `owner_assigned_at`, `won_at`, `lost_at_stage`, `brand_id`, `crm_lead_id`. A new deal always starts as `lead`.
 - `calls`: `notes_complete`, `notes_submitted_at`.
-- `proposals`: `version`, `below_billing_rule`, `review_requested_at`, `approver_id`, `approved_at`, `sent_at`, `last_follow_up_at`. `services` defaults to the deal's services. Set `status = 'in_review'` to ask for approval and `'sent'` to send.
-- `contracts`: `below_billing_rule`, `renewal_on`, `approved_by`.
-- `sows`, `growth_plans`: `version` and the author.
+- `proposals`: `version`, `below_billing_rule`, `sent_at`, `last_follow_up_at`, `approver_id`, `approved_at` (the last two are no longer used). `services` defaults to the deal's.
+- `contracts`: `below_billing_rule`, `renewal_on`, `approved_by` (no longer used).
+- `sows`: `version`, `written_by`, `proposal_id`, `review_requested_at`, `approved_by`, `approved_at`. `growth_plans`: `version` and the author.
 
-**P2-T04.** Marking a SOW signed needs `signed_on`, `client_signatory` and `signed_file_url`. After that the SOW row is frozen, except that
-it can become `superseded` and an empty `brand_id` or `contract_id` can be filled. **The items of a signed SOW are not frozen yet**: that is P2-T04's.
+**`below_billing_rule` is now hidden like the price.** Read it from `proposals_public`, not from `proposals`.
+
+**P2-T04.** The lines of a signed SOW are frozen in the database now, so that part of your task is done.
 
 **P2-T05.** Add the onboarding checklist gate for `active` in `private.sales_stage_blocker`. The `onboarding_incomplete` alert rule is not built, and no
 BUILD_PLAN row names it.
@@ -122,13 +153,95 @@ BUILD_PLAN row names it.
 
 ## Decisions needed
 
-1. **Q-15 (default used, `TODO(Q-15)`).** The minimums above, and either the Business Head or the Founder approves an exception.
+1. Q-15 is answered (round 2).
 2. **Pro forma and payment are not tied to an invoice or a payment.** Invoices and contracts need a brand, but F5 creates the brand only at onboarding. Until
    that is settled, someone can move a deal to Payment without a recorded payment.
 3. **Who builds `onboarding_incomplete`?** Suggested: P2-T05.
 
 ## Known limits
 
-- Changing the minimums in settings does not re-check contracts already signed or active until they are re-priced.
-- The per-category check trusts the services listed on the proposal. Leaving one out lowers the minimum; the approver sees the list.
-- The deed link (`signed_deed_url`) does not clear a contract's approval, because the deed is uploaded after it.
+- The limits of round 1 were about approvals; see round 2.
+
+# Round 2
+
+Q-15 as answered on 2026-12-25, and the first security review (`P2-T02-security.md`). The three migrations are changed in place.
+
+## Built
+
+| Point | What |
+|---|---|
+| Approvals removed | No approval of proposals or contracts: functions, blocks and states are gone. `proposal_approval_waiting` now covers only tech projects (docs/02 F21). The `below_billing_rule` alert is gone, and is switched off where it was already seeded. |
+| SOW approval (H-1) | `sows` has `proposal_id`, `start_on`, `end_on`, `file_url`, `review_requested_at`, `approved_by`, `approved_at`, and the statuses `in_review` and `approved`. The price is not on `sows`: it is read through the linked proposal. |
+| Gate (M-1) | The latest SOW version must be approved, signed, and carry the latest proposal. Checked on every entry to onboarding or later, also from nurture and lost. |
+| Informing (M-2) | `deal_amount`: one notification each to the Business Head and the Founder, per real change. Whoever made the change is not told. |
+| Alerts | `sow_approval_waiting` (3 days; Business Head, then Founder). `sow_not_signed` uses the same check as the gate. |
+| M-3 | Only the Business Head changes `services.min_monthly_fee` (the Founder has no write access to `services`). |
+| L-1 | A call keeps its deal and kind once it was held or written up, so cancelling it first no longer helps. |
+| L-2 | `below_billing_rule` is hidden with the price; unknown service codes are refused. |
+| L-3 | The reason of a lost deal is corrected only by the Head of Sales, the Business Head or the Founder. |
+| Amounts | Fees and values cannot be negative; a term is at least 1 month. |
+
+There is no rule about who wrote the SOW, as the user decided.
+
+## Tests
+
+`triggers/sales.test.sql` (96) and `alerts/09_sales_rules.test.sql` (36) are rewritten for the new rules. Per role: all 14 roles try to approve a SOW written
+by the Founder, the Business Head, the Account Manager, the Head of Sales and the Portal Admin; only the first two approve, their own included. All database results come from kdb.
+
+Fresh `kdb.sh up`, then `kdb.sh all`, on the final tree:
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=108 tests=11682 failed_files=1
+```
+
+That one is the known kdb gap. The full run before it also failed 4 pins in `rls/01_grants` and `rls/03_policy_shape_t04`: the lists of hidden columns, which now
+include `proposals.below_billing_rule`. I updated them and ran everything again on a fresh database. `python spec/spec.py` run again gives no new diff.
+
+**Two real sessions at once**, the first holding its transaction open for 4 seconds (a manual probe, not part of the suite; the second session waited each time):
+
+| First | Second | Result |
+|---|---|---|
+| AM changes a SOW line | BH approves the old values | refused as stale |
+| BH approves | AM changes a line | the approval is cleared, back to `draft` |
+| AM changes the price | BH approves the old values | refused as stale |
+| BH approves | AM changes the price | the approval is cleared, back to `draft` |
+| AM signs | AM changes a line | refused, signed |
+| AM adds a new SOW version | Head of Sales moves the deal to onboarding | refused: version 2 is not approved |
+| Head of Sales moves the deal to onboarding | AM adds a new SOW version | both succeed; the deal was already in onboarding |
+| AM adds a new proposal | Head of Sales moves the deal to onboarding | refused: newer proposal than the signed SOW |
+
+**Mutants** (4, each restored):
+
+| Mutant | Result |
+|---|---|
+| The gate takes a signed SOW that nobody approved | survived at first: the alert test signed with a future date, so it proved nothing. Test corrected; now killed (4) |
+| `approve_sow` ignores what the approver saw | killed (4) |
+| The lines of a signed SOW change | killed (1) |
+| Coming back from nurture is not checked | killed (2) |
+
+**Web** (in a scratch copy with the main checkout's packages, because this worktree has none, and with the two new statuses added to the types by hand): `kinds.test.ts` and
+`enums.test.ts` pass (15). `tsc` showed no error in the changed files. It did show errors in `e2e/helpers/axe.ts` (that checkout lacks `axe-core`) and in two pages that need Next's
+generated types. The Deno tests were not run.
+
+## Files touched outside this task's own (round 2)
+
+- `spec/spec.py`, and everything it generates: docs/03a, 05 and 06, `spec/*.json`, `spec/*.sql`, `supabase/seed/reference.sql`, `supabase/tests/schema/00` and `01`, `templates/import/README.md` and `sows.csv`.
+- `supabase/functions/import/templates.ts`: regenerated. Deno is not installed here, so I ran its own `renderTemplates` with node.
+- `docs/02` F3 to F5, `docs/03` §6 (new part "Deal amounts and SOWs"), `docs/04` §3 (note 6) and §6.
+- `web/src/components/notifications/kinds.ts` (the new kind) and `web/src/lib/enums.ts` (two SOW statuses). **P2-T03 also edits `enums.ts`.**
+- **`web/src/types/database.ts` must be regenerated.** Until then `enums.ts` does not match it. The uncommitted change to that file is not mine.
+- Other tasks' tests: `alerts/01`, `threads/01`, `rls/01`, `rls/02`, `rls/03`, `rls/27`, `rls/29`, `rls/30`, `rls/31`, `rls/37`, `rls/qa_p1t04b_probes`, `rls/qa_p1t04b_r3_probes`. The prices raised in round 1 are back to the old values in `rls/27`, `rls/29`, `rls/qa_p1t04b_probes` and role files 30 to 43.
+
+## Known limits (round 2)
+
+- **The deal's amount is the price of its latest proposal.** `opportunities.expected_monthly_value` is an estimate and tells nobody. Contract fees that differ from the proposal tell nobody either.
+- **Approvers are not notified when a SOW is sent for approval.** They see it in the panel, and by alert after 3 days.
+- **No "return" action** for a SOW the approver does not accept: they write a remark, and the writer changes it.
+- A file behind a link can be changed without the panel knowing. The approval covers the link, not the content.
+- Team Leads and employees can open the SOW file, so prices should not be in it.
+- SOWs signed before this change have no approval. Deals already in onboarding stay there; a deal still before it needs a new SOW version.
+- A SOW does not move between a deal and no deal; write a new one (`rls/37` D15 is pinned to that).
+- W06 (moving a proposal to another deal) still stops at the trigger, so the update policy is not proved there.
+- Two people changing two versions of the same deal's SOW at the same moment can meet a Postgres deadlock: one gets an error and tries again.

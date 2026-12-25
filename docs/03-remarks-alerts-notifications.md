@@ -383,6 +383,11 @@ The full rule list (42 rules) with owner, escalation, schedule and auto-clear co
 
 The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It picks up notifications that need push, email or WhatsApp, applies preferences, quiet hours and delays, sends them, and stamps `push_sent_at`, `email_sent_at` or `whatsapp_sent_at`. It is idempotent: a stamped row is never sent twice.
 
+### Deal amounts and SOWs
+
+- `deal_amount` goes to the Business Head and the Founder only, when a deal first has an amount and when the amount changes ([02 F4](02-system-design-flows.md)). It is a notification, never an alert or a remark, because those are read by everyone who can open the deal. Whoever made the change is not told about it. A remark that quotes the amount is read by everyone who can open the deal.
+- `sow_approval_waiting` (an alert, 3 days after the SOW was sent for approval) goes to the Business Head, then the Founder. Its text holds no amount.
+
 ### Default channels by kind
 
 The table is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md#notification-kinds-and-default-channels). The principles:

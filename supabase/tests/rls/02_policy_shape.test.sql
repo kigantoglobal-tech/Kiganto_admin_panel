@@ -173,6 +173,7 @@ select is(
         'setup_requests.guard_request_decisions -> guard_request_decisions',
         'setup_requests.guard_setup_approver -> guard_setup_approver',
         'social_accounts.guard_columns -> guard_columns',
+        'sow_items.guard_sow_items -> guard_sow_items',
         'sows.guard_sows -> guard_sows',
         'tasks.guard_tasks -> guard_tasks'],
   'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); the P2-T02 sales guards (triggers/sales)');

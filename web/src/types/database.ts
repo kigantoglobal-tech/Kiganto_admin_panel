@@ -937,14 +937,14 @@ isOneToOne: false
                   ]
                 },"client_issues": {
                   Row: {
-                    "brand_id": string,"channel": Database["public"]['Enums']["contact_channel"] | null,"created_at": string,"created_by": string | null,"department_id": string | null,"due_at": string | null,"id": string,"owner_id": string | null,"raised_on": string,"resolved_at": string | null,"responded_at": string | null,"severity": Database["public"]['Enums']["severity"] | null,"status": Database["public"]['Enums']["issue_status"] | null,"summary": string,"updated_at": string,"updated_by": string | null
+                    "brand_id": string,"channel": Database["public"]['Enums']["contact_channel"] | null,"created_at": string,"created_by": string | null,"department_id": string | null,"due_at": string | null,"earlier_rounds": Json | null,"id": string,"owner_id": string | null,"raised_on": string,"reopened_at": string | null,"resolved_at": string | null,"responded_at": string | null,"severity": Database["public"]['Enums']["severity"] | null,"status": Database["public"]['Enums']["issue_status"] | null,"summary": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_at"?: string | null,"id"?: string,"owner_id"?: string | null,"raised_on": string,"resolved_at"?: string | null,"responded_at"?: string | null,"severity"?: Database["public"]['Enums']["severity"] | null,"status"?: Database["public"]['Enums']["issue_status"] | null,"summary": string,"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id": string,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_at"?: string | null,"earlier_rounds"?: Json | null,"id"?: string,"owner_id"?: string | null,"raised_on": string,"reopened_at"?: string | null,"resolved_at"?: string | null,"responded_at"?: string | null,"severity"?: Database["public"]['Enums']["severity"] | null,"status"?: Database["public"]['Enums']["issue_status"] | null,"summary": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_at"?: string | null,"id"?: string,"owner_id"?: string | null,"raised_on"?: string,"resolved_at"?: string | null,"responded_at"?: string | null,"severity"?: Database["public"]['Enums']["severity"] | null,"status"?: Database["public"]['Enums']["issue_status"] | null,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id"?: string,"channel"?: Database["public"]['Enums']["contact_channel"] | null,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"due_at"?: string | null,"earlier_rounds"?: Json | null,"id"?: string,"owner_id"?: string | null,"raised_on"?: string,"reopened_at"?: string | null,"resolved_at"?: string | null,"responded_at"?: string | null,"severity"?: Database["public"]['Enums']["severity"] | null,"status"?: Database["public"]['Enums']["issue_status"] | null,"summary"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5478,6 +5478,11 @@ isOneToOne: false
                            },
 "can_write_task_columns":
 { Args: { "p_assigned_by": string,"p_assignee_id": string,"p_due_at": string,"p_id": string }; Returns: boolean
+                           },
+"client_issue_owners":
+{ Args: { "p_brand_id": string }; Returns: {
+              "person_id": string,"person_name": string
+            }[]
                            },
 "create_joiner":
 { Args: { "p_private"?: Json,"p_setup_id": string }; Returns: string

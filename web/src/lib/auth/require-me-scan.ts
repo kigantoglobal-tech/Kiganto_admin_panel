@@ -5,9 +5,19 @@ import ts from "typescript";
  * place of the P1-T08 text scan). Used by require-me.test.ts only. Comments
  * and strings are not code to it, and a file with one checked function and
  * one unchecked is caught, because each function is looked at by itself.
+ *
+ * Known limits. It is a safety net for ordinary code; RLS decides what is
+ * read. It does not see: work done while a module loads; a getter or a
+ * wrapper that runs code when an imported value is only read; a loader that
+ * takes a `me: Me` its caller made up; what a route handler does before it
+ * reaches the module that checks; a "use server" function built at run time.
  */
 
-type Fn = ts.FunctionDeclaration | ts.FunctionExpression | ts.ArrowFunction;
+type Fn =
+  | ts.FunctionDeclaration
+  | ts.FunctionExpression
+  | ts.ArrowFunction
+  | ts.MethodDeclaration;
 
 export interface ScannedExport {
   /** "default" for the default export. */
@@ -121,7 +131,8 @@ export function inlineServerFunctions(file: ts.SourceFile): Fn[] {
     if (
       (ts.isFunctionDeclaration(node) ||
         ts.isFunctionExpression(node) ||
-        ts.isArrowFunction(node)) &&
+        ts.isArrowFunction(node) ||
+        ts.isMethodDeclaration(node)) &&
       node.body &&
       ts.isBlock(node.body) &&
       hasDirective(node.body.statements, "use server")
@@ -149,6 +160,37 @@ export function importsRequireMe(file: ts.SourceFile): boolean {
   );
 }
 
+/** Something in it runs code: a call, `new`, an await or a tagged template. */
+function doesWork(node: ts.Node): boolean {
+  return (
+    ts.isCallExpression(node) ||
+    ts.isNewExpression(node) ||
+    ts.isAwaitExpression(node) ||
+    ts.isTaggedTemplateExpression(node) ||
+    (ts.forEachChild(node, (child) => doesWork(child) || undefined) ?? false)
+  );
+}
+
+/** Nothing runs before the body, and requireMe there is the imported one. */
+function plainStart(fn: Fn): boolean {
+  let shadowed = false;
+  const visit = (node: ts.Node) => {
+    if (
+      (ts.isParameter(node) ||
+        ts.isBindingElement(node) ||
+        ts.isVariableDeclaration(node) ||
+        ts.isFunctionDeclaration(node)) &&
+      node.name &&
+      ts.isIdentifier(node.name) &&
+      node.name.text === "requireMe"
+    )
+      shadowed = true;
+    ts.forEachChild(node, visit);
+  };
+  visit(fn);
+  return !shadowed && !fn.parameters.some(doesWork);
+}
+
 function isAwaitCall(node: ts.Expression | undefined, name: string): boolean {
   if (!node) return false;
   const bare = unwrap(node);
@@ -157,7 +199,8 @@ function isAwaitCall(node: ts.Expression | undefined, name: string): boolean {
   return (
     ts.isCallExpression(call) &&
     ts.isIdentifier(call.expression) &&
-    call.expression.text === name
+    call.expression.text === name &&
+    !call.arguments.some(doesWork)
   );
 }
 
@@ -166,6 +209,13 @@ function stops(s: ts.Statement | undefined): boolean {
   if (!s) return false;
   if (ts.isBlock(s)) return stops(s.statements.at(-1));
   return ts.isReturnStatement(s) || ts.isThrowStatement(s);
+}
+
+function awaitsAny(node: ts.Node): boolean {
+  return (
+    ts.isAwaitExpression(node) ||
+    (ts.forEachChild(node, (child) => awaitsAny(child) || undefined) ?? false)
+  );
 }
 
 /** `await name()` as a statement, a const, an assignment or a return. */
@@ -200,17 +250,19 @@ function body(fn: Fn): ts.Statement[] | null {
 
 /**
  * The first thing the function does is `await requireMe()`: directly, or as
- * the first statement of a try whose catch stops the function (an action
- * that answers "signed out" instead of redirecting).
+ * the first statement of a try whose catch awaits nothing and stops the
+ * function (an action that answers "signed out" instead of redirecting).
  */
 export function startsWithRequireMe(fn: Fn | null): boolean {
-  if (!fn?.body) return false;
+  if (!fn?.body || !plainStart(fn)) return false;
   if (!ts.isBlock(fn.body)) return isAwaitCall(fn.body, "requireMe");
   const first = body(fn)?.[0];
   if (first && ts.isTryStatement(first))
     return (
       awaits(first.tryBlock.statements[0], "requireMe") &&
-      (!first.catchClause || stops(first.catchClause.block))
+      !first.finallyBlock &&
+      (!first.catchClause ||
+        (stops(first.catchClause.block) && !awaitsAny(first.catchClause)))
     );
   return awaits(first, "requireMe");
 }
@@ -221,7 +273,7 @@ export function startsWithRequireMe(fn: Fn | null): boolean {
  * denied;` or `if (!(await signedIn())) return ...;`.
  */
 function startsWithHelper(fn: Fn | null, file: ts.SourceFile): boolean {
-  if (!fn) return false;
+  if (!fn || !plainStart(fn)) return false;
   const helpers = file.statements.filter(
     (s): s is ts.FunctionDeclaration =>
       ts.isFunctionDeclaration(s) && startsWithRequireMe(s),

@@ -3,7 +3,7 @@
 -- 06 sales_exec, 07 sales_ops, 08 account_manager (manages every seeded brand), 09 team_lead, 10 employee,
 -- 11 hr, 12 talent, 13 finance, 14 portal_admin.
 begin;
-select plan(46);
+select plan(59);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -99,6 +99,28 @@ select is((pg_temp.b()).health_since, now() - interval '10 days', 'it stays as t
 select is(pg_temp.act(pg_temp.p(1), $$update public.brands set health_since = now() where slug = 't01-brand'$$),
   'ok', 'the Founder''s write goes through');
 select is((pg_temp.b()).health_since, now() - interval '10 days', 'for the Founder too');
+
+-- ---------------------------------------------------------------- the same rules for a plain update (security L-1 to L-3)
+create function pg_temp.direct(q text) returns text language sql as $$
+  select pg_temp.act(pg_temp.p(8), 'update public.brands set ' || q || ' where slug = ''t01-brand''');
+$$;
+select pg_temp.back();
+select is(pg_temp.review(8, 'red', E'\n\t \r'), '22023: Say why the brand is amber or red', 'line breaks and tabs are not a reason');
+select is(pg_temp.review(8, 'red', E'\u00a0\u200b\u3000'), '22023: Say why the brand is amber or red', 'nor are no-break and zero-width spaces');
+select matches(pg_temp.direct($$health_reason = E'\n\t \r'$$), '^23514.*brands_health_reason_given', 'nor in a plain update');
+select is(pg_temp.review(8, 'red', 'Late approvals'), '22023: A new colour needs a new reason', 'amber to red needs a new reason');
+select is(pg_temp.direct($$health = 'red'$$), '22023: A new colour needs a new reason', 'in a plain update too');
+select is(pg_temp.direct($$health = 'red', health_reason = E' Late approvals\n'$$), '22023: A new colour needs a new reason',
+          'and white space does not make it new');
+select is(pg_temp.direct($$health = 'red', health_reason = 'Client is leaving'$$), 'ok', 'with a new reason it is saved');
+select is(pg_temp.direct($$health_reason = repeat('x', 501)$$), '22023: Keep the reason to 500 characters', 'at most 500 characters');
+select is(pg_temp.direct($$health_reason = repeat('x', 500)$$), 'ok', '500 are fine');
+select is(pg_temp.direct($$health = 'green', health_reason = 'All well'$$), 'ok', 'green with a reason is saved');
+select is((pg_temp.b()).health_reason, null, 'without the reason');
+select is(pg_temp.act(pg_temp.p(5), $$insert into public.brands (slug, name, kind, status, account_manager_id, health, health_reason, health_since)
+            values ('t01-forged', 'T01 Forged', 'client', 'active', 'a0000000-0000-4000-8000-000000000008', 'amber', 'New', '2020-01-01')$$),
+          'ok', 'the Head of Sales adds a brand with a forged health_since');
+select is((select health_since from public.brands where slug = 't01-forged'), now(), 'which the system replaces');
 
 -- ---------------------------------------------------------------- members and links
 select throws_ok($$insert into public.brand_members (brand_id, person_id, role_on_brand, from_date, to_date)

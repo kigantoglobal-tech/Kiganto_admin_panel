@@ -215,25 +215,38 @@ export async function addMember(
   );
 }
 
-/** Ends a membership on a day; the row stays as history. */
+/**
+ * Ends a membership on a day; the row stays as history. With `ended`, the
+ * last day already set is corrected, but only while it is still the one the
+ * person was shown. Either way the policy decides who (docs/04 §3 note 4).
+ */
 export async function endMember(
   _previous: BrandFormState,
   formData: FormData,
 ): Promise<BrandFormState> {
   await requireMe();
   const values = read(formData);
-  const parsed = z.object({ id, to_date: day }).safeParse(values);
+  const parsed = z
+    .object({ id, to_date: day, ended: day.optional() })
+    .safeParse(values);
   if (!parsed.success) return invalid(parsed.error, values);
   const supabase = await createClient();
-  return outcome(
-    await supabase
-      .from("brand_members")
-      .update({ to_date: parsed.data.to_date })
-      .eq("id", parsed.data.id)
-      .is("to_date", null)
-      .select("id"),
-    values,
-  );
+  const row = supabase
+    .from("brand_members")
+    .update({ to_date: parsed.data.to_date })
+    .eq("id", parsed.data.id);
+  const result = await (
+    parsed.data.ended
+      ? row.eq("to_date", parsed.data.ended)
+      : row.is("to_date", null)
+  ).select("id");
+  if (!result.error && !result.data?.length)
+    return {
+      error:
+        "Nothing was changed. Someone else may have changed this last day, or you cannot change this person. Reload the page and check.",
+      values,
+    };
+  return outcome(result, values);
 }
 
 /** Adds a link, or changes one when `id` is given. */

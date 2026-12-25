@@ -25,6 +25,7 @@ const {
   HISTORY_LIMIT,
   liveServices,
   loadBrandHeader,
+  loadBrands,
   loadContacts,
   loadHistory,
 } = await import("./brand-data");
@@ -81,6 +82,19 @@ describe("the header", () => {
     expect(header.services).toBeNull();
     expect(header.alerts).toBeNull();
   });
+});
+
+describe("the list", () => {
+  it.each(["contract_services_public", "contracts_public"])(
+    "says services could not be loaded when %s fails, not that there are none",
+    async (table) => {
+      tables.brands = { data: [{ id: "b", name: "Demo" }], error: null };
+      expect((await loadBrands(me))?.brands[0].services).toEqual([]);
+      tables[table] = failed;
+      expect((await loadBrands(me))?.brands[0].services).toBeNull();
+      expect((await loadBrandHeader(me, "b")).services).toBeNull();
+    },
+  );
 });
 
 describe("contacts", () => {

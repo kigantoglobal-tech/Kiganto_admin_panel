@@ -7,6 +7,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 let result: { data: unknown; error: unknown };
 let before: unknown;
 const rpc = vi.fn();
+const filters: unknown[][] = [];
 const writes: [string, string, Record<string, unknown>][] = [];
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -16,7 +17,11 @@ vi.mock("@/lib/supabase/server", () => ({
     },
     from: (table: string) => {
       const query: Record<string, unknown> = {};
-      for (const step of ["select", "eq", "is"]) query[step] = () => query;
+      for (const step of ["select", "eq", "is"])
+        query[step] = (...args: unknown[]) => {
+          filters.push([step, ...args]);
+          return query;
+        };
       for (const kind of ["insert", "update"])
         query[kind] = (row: Record<string, unknown>) => {
           writes.push([table, kind, row]);
@@ -46,6 +51,7 @@ beforeEach(() => {
   rpc.mockClear();
   requireMe.mockClear();
   writes.length = 0;
+  filters.length = 0;
 });
 
 describe("reviewHealth", () => {
@@ -144,10 +150,23 @@ describe("members and links", () => {
     ]);
   });
 
+  it("corrects a last day only while it is still the one shown", async () => {
+    await endMember({}, form({ id: ID, to_date: "2026-03-01" }));
+    expect(filters).toContainEqual(["is", "to_date", null]);
+    filters.length = 0;
+    await endMember(
+      {},
+      form({ id: ID, to_date: "2026-03-01", ended: "2026-02-01" }),
+    );
+    expect(writes[1][2]).toEqual({ to_date: "2026-03-01" });
+    expect(filters).toContainEqual(["eq", "to_date", "2026-02-01"]);
+    expect(filters.map((f) => f[0])).not.toContain("is");
+  });
+
   it("says so when the database let nothing through", async () => {
     result = { data: [], error: null };
     const state = await endMember({}, form({ id: ID, to_date: "2026-03-01" }));
-    expect(state.error).toBe("You cannot make this change on this brand.");
+    expect(state.error).toMatch(/^Nothing was changed\./);
   });
 
   it("refuses a link that is not https or carries sign-in details", async () => {

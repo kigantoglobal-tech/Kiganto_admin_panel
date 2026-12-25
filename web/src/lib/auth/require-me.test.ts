@@ -281,12 +281,33 @@ describe("pages and Server Functions under (app)", () => {
    * rule (P2-T01) and say in their comments that the caller has checked.
    */
   const olderLoaders = [
-    "app/(app)/admin/imports/_lib/import-api.ts",
-    "app/(app)/kpis/_components/scorecard-data.ts",
-    "app/(app)/people/_components/JoinerSetupPanel.data.ts",
-    "app/(app)/people/_components/JoinersTable.data.ts",
-    "components/access/RequestAccessPanel.tsx",
+    "app/(app)/admin/imports/_lib/import-api.ts applyImport",
+    "app/(app)/admin/imports/_lib/import-api.ts loadTemplates",
+    "app/(app)/admin/imports/_lib/import-api.ts validateImport",
+    "app/(app)/kpis/_components/scorecard-data.ts loadScorecard",
+    "app/(app)/people/_components/JoinerSetupPanel.data.ts loadJoinerProgress",
+    "app/(app)/people/_components/JoinerSetupPanel.data.ts loadJoinerSheet",
+    "app/(app)/people/_components/JoinerSetupPanel.data.ts loadPanelOptions",
+    "app/(app)/people/_components/JoinersTable.data.ts loadJoiners",
+    "components/access/RequestAccessPanel.tsx RequestAccessPanel",
   ];
+
+  it("pages outside (app) are exactly the ones that need no person", () => {
+    expect(
+      source
+        .map(({ path }) => path)
+        .filter(
+          (path) =>
+            /^app\/(.+\/)?page\.[cm]?[jt]sx?$/.test(path) &&
+            !path.startsWith("app/(app)/"),
+        )
+        .sort(),
+    ).toEqual([
+      "app/(auth)/login/page.tsx",
+      "app/(auth)/login/test/page.tsx",
+      "app/no-access/page.tsx",
+    ]);
+  });
 
   it("data loaders start with requireMe() or take a Me", () => {
     const loose = source
@@ -297,7 +318,9 @@ describe("pages and Server Functions under (app)", () => {
           !isServerModule(file) &&
           looseLoaders(file).length > 0,
       )
-      .map(({ path }) => path)
+      .flatMap(({ path, file }) =>
+        looseLoaders(file).map((name) => `${path} ${name}`),
+      )
       .sort();
     expect(loose).toEqual(olderLoaders);
   });
@@ -360,6 +383,26 @@ describe("the requireMe() scan itself", () => {
       "a helper whose answer is dropped",
       "async function denied() { try { await requireMe(); } catch { return 1; } return null; }\nexport async function a() { const d = await denied(); go(d); }",
     ],
+    [
+      "work in a parameter default",
+      "export async function a(x = await go()) { await requireMe(); }",
+    ],
+    [
+      "work in the arguments",
+      "export async function a() { await requireMe(go()); }",
+    ],
+    [
+      "a parameter that shadows it",
+      "export async function a(requireMe: () => void) { await requireMe(); go(); }",
+    ],
+    [
+      "work in a finally",
+      "export async function a() { try { await requireMe(); } finally { await go(); } }",
+    ],
+    [
+      "a catch that awaits before it stops",
+      "export async function a() { try { await requireMe(); } catch { await go(); return; } }",
+    ],
     ["a re-export", 'export { a } from "./b";'],
   ])("catches: %s", (_name, text) => {
     expect(scan(text)).toEqual(["a"]);
@@ -393,6 +436,14 @@ describe("the requireMe() scan itself", () => {
     expect(
       inlineServerFunctions(
         parse("a.tsx", 'const f = async () => { "use server"; go(); };'),
+      ),
+    ).toHaveLength(1);
+  });
+
+  it("finds an inline Server Function in an object method", () => {
+    expect(
+      inlineServerFunctions(
+        parse("a.tsx", 'const o = { async f() { "use server"; go(); } };'),
       ),
     ).toHaveLength(1);
   });

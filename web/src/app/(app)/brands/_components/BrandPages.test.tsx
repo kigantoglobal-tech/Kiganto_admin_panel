@@ -135,12 +135,13 @@ describe("the tabs", () => {
 describe("the alert strip", () => {
   it("lists the brand's alerts, shows nothing without one, and says when it failed", () => {
     const { container, rerender } = render(
-      <BrandAlerts slug="demo-foods" alerts={[]} />,
+      <BrandAlerts slug="demo-foods" view={{ tab: "work" }} alerts={[]} />,
     );
     expect(container).toBeEmptyDOMElement();
     rerender(
       <BrandAlerts
         slug="demo-foods"
+        view={{ tab: "work", from: "2026-03-01", to: undefined }}
         alerts={[
           {
             id: "a1",
@@ -155,8 +156,11 @@ describe("the alert strip", () => {
     );
     expect(
       screen.getByRole("link", { name: /Brand turned red/ }),
-    ).toHaveAttribute("href", "/brands/demo-foods?alert=a1");
-    rerender(<BrandAlerts slug="demo-foods" alerts={null} />);
+    ).toHaveAttribute(
+      "href",
+      "/brands/demo-foods?tab=work&from=2026-03-01&alert=a1",
+    );
+    rerender(<BrandAlerts slug="demo-foods" view={{}} alerts={null} />);
     expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
   });
 });
@@ -169,6 +173,15 @@ describe("health", () => {
     expect(screen.getByLabelText("Reason")).toBeRequired();
     fireEvent.click(screen.getByRole("radio", { name: "Green" }));
     expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
+  });
+
+  it("keeps the stored reason for its own colour, and asks a new colour for a new one", () => {
+    render(<HealthForm brandId="b1" health="amber" reason="Late approvals" />);
+    expect(screen.getByLabelText("Reason")).toHaveValue("Late approvals");
+    fireEvent.click(screen.getByRole("radio", { name: "Red" }));
+    expect(screen.getByLabelText("Reason")).toHaveValue("");
+    fireEvent.click(screen.getByRole("radio", { name: "Amber" }));
+    expect(screen.getByLabelText("Reason")).toHaveValue("Late approvals");
   });
 
   it("offers the review only to those who may change the brand", () => {
@@ -251,6 +264,15 @@ describe("members", () => {
     expect(rows[1]).toHaveTextContent("Not set");
     expect(screen.getByText("End Now N.")).toBeInTheDocument();
     expect(screen.queryByText("End Past P.")).not.toBeInTheDocument();
+    // A wrong last day can be corrected.
+    expect(screen.getByText("Correct Past P.'s last day")).toBeInTheDocument();
+    expect(
+      rows[1].querySelector<HTMLInputElement>('input[name="to_date"]')?.value,
+    ).toBe("2026-01-31");
+    expect(
+      rows[1].querySelector<HTMLInputElement>('input[name="ended"]')?.value,
+    ).toBe("2026-01-31");
+    expect(rows[0].querySelector('input[name="ended"]')).toBeNull();
   });
 });
 
@@ -303,7 +325,7 @@ describe("the list", () => {
       services: [],
       alerts: { recordId: "b1", open: 1, severity: "high" } as never,
     };
-    render(<BrandList brands={[row]} />);
+    const { rerender } = render(<BrandList brands={[row]} />);
     const item = screen.getByRole("listitem");
     expect(item).toHaveTextContent("Internal");
     expect(item).toHaveTextContent(/not reviewed/i);
@@ -314,5 +336,8 @@ describe("the list", () => {
     expect(
       within(item).getByRole("button", { name: "Remarks on Demo Lab" }),
     ).toBeInTheDocument();
+    rerender(<BrandList brands={[{ ...row, services: null }]} />);
+    expect(item).toHaveTextContent("Services could not be loaded");
+    expect(item).not.toHaveTextContent("No services recorded");
   });
 });

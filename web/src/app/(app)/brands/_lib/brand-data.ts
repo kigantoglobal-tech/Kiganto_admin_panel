@@ -40,7 +40,8 @@ export interface BrandListRow {
   health: EnumValue<"health"> | null;
   health_updated_at: string | null;
   manager: string | null;
-  services: string[];
+  /** null: could not be loaded, which is not the same as none (G-10). */
+  services: string[] | null;
 }
 
 export const BRAND_LIMIT = 500;
@@ -115,7 +116,11 @@ export async function loadBrands(
     brands: rows.slice(0, BRAND_LIMIT).map((b) => ({
       ...b,
       manager: nameOf(b.manager),
-      services: liveServices(byBrand.get(b.id) ?? [], today, shut),
+      // Without the closed contracts, an ended service would look live.
+      services:
+        services.error || closed.error
+          ? null
+          : liveServices(byBrand.get(b.id) ?? [], today, shut),
     })),
   };
 }
@@ -225,13 +230,14 @@ export async function loadBrandHeader(
   const isShut = (c: ContractFacts) =>
     c.status === "ended" || c.status === "cancelled";
   return {
-    services: services.error
-      ? null
-      : liveServices(
-          (services.data ?? []) as ServiceRow[],
-          istToday(),
-          new Set(all.filter(isShut).map((c) => c.id)),
-        ),
+    services:
+      services.error || contracts.error
+        ? null
+        : liveServices(
+            (services.data ?? []) as ServiceRow[],
+            istToday(),
+            new Set(all.filter(isShut).map((c) => c.id)),
+          ),
     contracts: !fees
       ? "hidden"
       : contracts.error

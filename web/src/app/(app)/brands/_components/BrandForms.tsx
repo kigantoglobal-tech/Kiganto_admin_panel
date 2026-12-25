@@ -1,6 +1,11 @@
 "use client";
 
-import { type ReactNode, useActionState, useState } from "react";
+import {
+  type ComponentProps,
+  type ReactNode,
+  useActionState,
+  useState,
+} from "react";
 import {
   Field,
   FormMessage,
@@ -38,12 +43,23 @@ export function Disclosure({
 }) {
   return (
     <details className="text-sm">
-      <summary className="text-link focus-visible:ring-ring/50 w-fit cursor-pointer rounded font-medium outline-none focus-visible:ring-3">
+      <summary className="text-link focus-visible:ring-ring/50 w-fit cursor-pointer rounded py-0.5 font-medium outline-none focus-visible:ring-3">
         {label}
       </summary>
       <div className="mt-3">{children}</div>
     </details>
   );
+}
+
+/**
+ * A dropdown that shows `defaultValue` after every save. React resets a form
+ * once its action is done, and a plain select then goes back to the value it
+ * was first shown with, so the next save would store that one unnoticed. A
+ * new default (what was chosen in a refused save, or what was stored) makes
+ * a new select instead.
+ */
+function Select(props: ComponentProps<"select"> & { defaultValue: string }) {
+  return <select key={props.defaultValue} {...props} />;
 }
 
 function Save({ pending, label }: { pending: boolean; label: string }) {
@@ -104,12 +120,20 @@ export function HealthForm({
           error={state.fields?.reason}
         >
           <textarea
+            // The stored reason belongs to the stored colour; a new colour asks for its own.
+            key={colour}
             id="health-reason"
             name="reason"
             rows={2}
             required
             maxLength={500}
-            defaultValue={state.values?.reason ?? reason ?? ""}
+            defaultValue={
+              state.values?.health === colour
+                ? (state.values.reason ?? "")
+                : colour === health
+                  ? (reason ?? "")
+                  : ""
+            }
             className={INPUT}
           />
         </Field>
@@ -222,7 +246,7 @@ export function MemberForm({
         hint="They join for their own department."
         error={f.person_id}
       >
-        <select
+        <Select
           id="member-person"
           name="person_id"
           required
@@ -235,10 +259,10 @@ export function MemberForm({
               {p.label}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field id="member-role" label="Role on the brand" error={f.role_on_brand}>
-        <select
+        <Select
           id="member-role"
           name="role_on_brand"
           required
@@ -250,7 +274,7 @@ export function MemberForm({
               {enumLabel("member_role", role)}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field id="member-from" label="From" error={f.from_date}>
         <input
@@ -268,25 +292,33 @@ export function MemberForm({
   );
 }
 
+/** Sets a member's last day, or corrects the one that was set (`ended`). */
 export function EndMemberForm({
   id,
   person,
   from,
+  ended,
   today,
 }: {
   id: string;
   person: string;
   from: string;
+  ended: string | null;
   today: string;
 }) {
   const [state, action, pending] = useForm(endMember);
   return (
     <form
       action={action}
-      aria-label={`End ${person}'s time on the brand`}
+      aria-label={
+        ended
+          ? `Correct ${person}'s last day on the brand`
+          : `End ${person}'s time on the brand`
+      }
       className="flex flex-col gap-3"
     >
       <input type="hidden" name="id" value={id} />
+      {ended ? <input type="hidden" name="ended" value={ended} /> : null}
       <Field
         id={`member-end-${id}`}
         label="Last day"
@@ -298,12 +330,14 @@ export function EndMemberForm({
           name="to_date"
           required
           min={from}
-          defaultValue={state.values?.to_date ?? (from > today ? from : today)}
+          defaultValue={
+            state.values?.to_date ?? ended ?? (from > today ? from : today)
+          }
           className={INPUT}
         />
       </Field>
       <FormMessage state={state} />
-      <Save pending={pending} label="End" />
+      <Save pending={pending} label={ended ? "Save last day" : "End"} />
     </form>
   );
 }
@@ -332,7 +366,7 @@ export function LinkForm({
       <input type="hidden" name="brand_id" value={brandId} />
       {link ? <input type="hidden" name="id" value={link.id} /> : null}
       <Field id={`link-${key}-kind`} label="Platform" error={f.kind}>
-        <select
+        <Select
           id={`link-${key}-kind`}
           name="kind"
           required
@@ -344,7 +378,7 @@ export function LinkForm({
               {enumLabel("link_kind", kind)}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <Field id={`link-${key}-label`} label="Name (optional)" error={f.label}>
         <input

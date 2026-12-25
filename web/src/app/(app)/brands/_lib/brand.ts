@@ -111,6 +111,10 @@ const KNOWN: readonly [RegExp, string][] = [
     "Say why the brand is amber or red.",
   ],
   [
+    /A new colour needs a new reason/,
+    "Say why the brand has this colour now. The reason for the old colour does not count.",
+  ],
+  [
     /brand_members_ends_after_start/,
     "The end date is before the day they started.",
   ],

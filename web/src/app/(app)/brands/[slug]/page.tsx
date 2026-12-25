@@ -60,7 +60,11 @@ export default async function BrandPage({
   return (
     <div className="flex flex-col gap-6">
       <BrandHeader brand={brand} data={header} />
-      <BrandAlerts slug={brand.slug} alerts={header.alerts} />
+      <BrandAlerts
+        slug={brand.slug}
+        view={tab === "work" ? { tab, from, to } : { tab }}
+        alerts={header.alerts}
+      />
       <BrandTabs slug={brand.slug} tabs={brandTabs(brand.kind)} current={tab} />
       {/* A later tab: turn it on in _lib/brand.ts and add its panel here. */}
       {tab === "overview" ? (

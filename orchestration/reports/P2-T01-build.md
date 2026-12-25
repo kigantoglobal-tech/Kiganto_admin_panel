@@ -73,3 +73,61 @@ Mutants, 4 of 4 killed: `set_brand_health` without its access check (11 tests fa
 - The History tab has no health changes except through alerts: only the audit log has them, and only the Founder reads it. Setting a new Account Manager on the brand also leaves no member event.
 - A person who cannot see contracts may still see a service listed whose contract was closed while its line has no end date.
 - History reads the latest 200 records of each kind and says so when there are more.
+
+## Round 2 (QA D1 to D6, CI run 51744306367, security L-1 to L-4)
+
+**QA**
+- **D1:** the test was wrong, not the access rule. `f07-brands.spec.ts` now expects the executor to see the contact's email, then makes the same person an observer and expects "Not shown to you".
+- **D2:** the three dropdowns in `BrandForms.tsx` use a small `Select` that is remounted when its default changes, so they show the chosen value after a refusal and the stored one after a save. New `BrandForms.test.tsx` covers the three QA cases.
+- **D3:** a failed read of services or closed contracts now says "Services could not be loaded" on the list, and closed contracts also on the brand header.
+- **D4:** a brand alert opens over the tab on screen (`?tab=work&from=...&alert=...`; the Work tab keeps its dates).
+- **D5:** four tests: opened Saturday 12:30, Sunday and a Monday holiday do not count, 12:29 on Tuesday level 0, 12:30 level 3.
+- **D6:** fixed on the web side only. An ended row has "Correct ...'s last day"; `endMember` changes it only if the stored day is still the one shown. Checked in the database: the Account Manager may change a `to_date` that is already set. Nothing left for P2-T10.
+
+**The e2e label clash.** F7's Account Manager and F27's joiner were the same `people` row. The numbers in CI are joiner **checklist items**, not setup steps (expected 7, got 1, then 8 on both retries).
+- F27's cleanup keeps a row that audit_log names, and its insert then does nothing, so it reused F7's Account Manager and only changed the role.
+- First try: the role change added one role item, and the full checklist was skipped because an item existed.
+- Retries: the full checklist ran (7) plus "Fix before joining: No manager is set", because F7's row has no manager: 8.
+- Replayed in the scratch database: the 8 comes out directly. The 1 comes out only if the row has a joining date of today or earlier; without one I get 7. I did not find what sets that date in CI, so the first number is not fully explained.
+- F7 now uses `e2e31` for every id, slug, email, title, code and identity prefix. Its cleanup deletes by its own ids only, and the red alert is raised for its own brand instead of by a full rule run. Two people and two brands stay after cleanup, as before.
+
+**Security**
+- **L-1:** a reason of only white space (line breaks, tabs, no-break and zero-width spaces) is refused in `set_brand_health` and by direct update.
+- **L-2:** the `health_call` trigger now holds, for every writer: 500 characters at most, a new reason for amber to red or red to amber, none stored for green. This also applies to the review form, so a new colour starts with an empty reason, and a repeated one gets a plain message.
+- **L-3:** a forged `health_since` on insert is tested.
+- **L-4:** the scan now refuses work in parameter defaults or in requireMe's arguments, a shadowed name, a `finally`, and a catch that awaits; it finds inline Server Functions in object methods. Older loaders are pinned by name, and the pages outside `(app)` are pinned. The rest is listed as known limits in `require-me-scan.ts`.
+
+**What would stop the migration.** The three constraints check existing rows. Each count must be 0 first:
+```sql
+select count(*) from brands where health in ('amber','red')
+  and coalesce(health_reason,'') !~ '[^[:space:]\u00a0\u1680\u2000-\u200b\u2028-\u202f\u205f\u3000\ufeff]';
+select count(*) from brand_members where to_date < from_date;
+select count(*) from brand_links where url !~* '^https://[^/?#@[:space:]\\]+([/?#][^[:space:]]*)?$';
+```
+All three run and give 0 on the scratch database. Not run on staging or production.
+
+**Older forms with the D2 pattern (not changed):** `decisions/_components/DecisionForms.tsx` (2 dropdowns), `tasks/_components/BlockerForms.tsx` (6), `HandoffForms.tsx` (3), `NewTaskForm.tsx` (6). Found by reading the code; not tried one by one. The dropdowns in `updates/page.tsx` and `updates/weekly/page.tsx` do not use a form action state.
+
+**Axe test:** re-read against the page. Two small links/summaries were made taller (`BrandLinks`, the disclosure labels) for the 24 px target rule. It has still never run.
+
+**Other files changed for the new rules:** `alerts/09_client_rules.test.sql` (its red to amber step now gives a new reason), `require-me.test.ts`.
+
+### Commands and real output
+```
+kdb.sh up p2t01   -> kdb kdb-p2t01 ready: 73 migrations (fresh, final migrations)
+kdb.sh all p2t01  -> FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+                     kdb summary: files=108 tests=11640 failed_files=1
+python spec/spec.py -> ok: 113 tables, 1588 columns, ...; no diff
+pnpm typecheck    -> typecheck=0
+pnpm lint         -> lint=0
+pnpm format:check -> format=0
+pnpm test         -> Test Files 95 passed (95), Tests 1339 passed (1339)
+pnpm build        -> build=0
+```
+The one database failure is #10 of `session_check`, the same stand-in gap as in round 1.
+
+An earlier web run failed 1 test (a placeholder I had left in the list of older loaders); fixed, and all five gates run again.
+
+Mutants, 2 of 2 killed: escalation after 2 working days instead of 1 (1 test failed); no new reason needed for a new colour (3 failed). My first try at the escalation mutant changed the `alert_rules` table, which the engine does not use for this, so it proved nothing; the result above is from changing `alerts.registry_clients()`.
+
+**Not run:** every e2e (CI only), including the changed F7 steps for the observer and the corrected last day. The F7 fixture and cleanup SQL ran in a rolled-back transaction. No page was opened in a browser.

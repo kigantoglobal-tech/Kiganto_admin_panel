@@ -308,16 +308,21 @@ export function MemberTable({
               </td>
               {mayAssign ? (
                 <td className="px-4 py-2">
-                  {m.to_date === null ? (
-                    <Disclosure label={`End ${m.person}`}>
-                      <EndMemberForm
-                        id={m.id}
-                        person={m.person}
-                        from={m.from_date}
-                        today={today}
-                      />
-                    </Disclosure>
-                  ) : null}
+                  <Disclosure
+                    label={
+                      m.to_date
+                        ? `Correct ${m.person}'s last day`
+                        : `End ${m.person}`
+                    }
+                  >
+                    <EndMemberForm
+                      id={m.id}
+                      person={m.person}
+                      from={m.from_date}
+                      ended={m.to_date}
+                      today={today}
+                    />
+                  </Disclosure>
                 </td>
               ) : null}
             </tr>

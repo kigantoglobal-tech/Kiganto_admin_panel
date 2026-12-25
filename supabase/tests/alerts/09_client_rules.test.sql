@@ -1,7 +1,7 @@
 -- P2-T01: brand_health_red (docs/02 F7, docs/03 §5; 20261225011000_09_alert_rules_clients).
 -- People (seed): 01 founder, 02 business_head, 03 digital_marketing_head, 08 account_manager, 10 employee.
 begin;
-select plan(24);
+select plan(28);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -74,7 +74,7 @@ select pg_temp.run('2027-03-03 07:15+00');
 select is((select count(*)::int from public.alerts where dedupe_key = 'brand_health_red:' || pg_temp.id(1)), 1, 'a second run adds no second episode');
 select pg_temp.run('2027-03-05 07:00+00');
 select is((pg_temp.live(1)).escalation_level, 3, 'still open after 1 working day: escalated');
-update public.brands set health = 'amber', health_since = '2027-03-05 07:00+00' where id = pg_temp.id(1);
+update public.brands set health = 'amber', health_reason = 'Private words, better', health_since = '2027-03-05 07:00+00' where id = pg_temp.id(1);
 update public.brands set health = 'green' where id = pg_temp.id(2);
 select pg_temp.run('2027-03-05 07:15+00');
 select is((pg_temp.live(1)).id, null, 'red to amber clears it');
@@ -83,6 +83,20 @@ select is((select resolution_note from public.alerts where dedupe_key = 'brand_h
 select is((pg_temp.live(2)).id, null, 'back to green clears it');
 select pg_temp.run('2027-03-19 07:00+00');
 select isnt((pg_temp.live(1)).id, null, 'the same brand amber for another 14 days is a new episode');
+
+-- The escalation is 1 working day after it opens: opened on a Saturday (worked), Sunday off, Monday a
+-- holiday, so due on Tuesday at the same time.
+insert into public.holidays (day, name) values ('2027-04-12', 'Rule test holiday') on conflict (day) do nothing;
+insert into public.brands (id, slug, name, kind, status, account_manager_id, health, health_reason, health_since)
+values (pg_temp.id(9), 't01-r9', 'Rule brand 9', 'client', 'active', pg_temp.p(8), 'red', 'Private words 9', '2027-04-10 06:00+00');
+select pg_temp.run('2027-04-10 07:00+00');
+select is((pg_temp.live(9)).escalation_level, 0, 'opened on Saturday 12:30: not escalated');
+select pg_temp.run('2027-04-12 12:00+00');
+select is((pg_temp.live(9)).escalation_level, 0, 'Sunday and a holiday do not count');
+select pg_temp.run('2027-04-13 06:59+00');
+select is((pg_temp.live(9)).escalation_level, 0, 'a minute before 1 working day: not yet');
+select pg_temp.run('2027-04-13 07:00+00');
+select is((pg_temp.live(9)).escalation_level, 3, 'at 1 working day: the Business Head and the Founder');
 
 select * from finish();
 rollback;

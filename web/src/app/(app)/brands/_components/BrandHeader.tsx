@@ -95,9 +95,12 @@ export function BrandHeader({
 /** The alert strip: only this brand's open alerts (docs/03 §5). The engine raised them (G-16). */
 export function BrandAlerts({
   slug,
+  view,
   alerts,
 }: {
   slug: string;
+  /** The query of the tab on screen (and its dates), so an alert opens over it. */
+  view: Record<string, string | undefined>;
   alerts: BrandAlert[] | null;
 }) {
   if (alerts === null)
@@ -105,13 +108,16 @@ export function BrandAlerts({
       <ErrorState description="The alerts on this brand could not be loaded. Try again in a moment." />
     );
   if (alerts.length === 0) return null;
+  const kept = Object.entries(view).filter((entry): entry is [string, string] =>
+    Boolean(entry[1]),
+  );
   return (
     <section aria-label="Alerts on this brand">
       <ul className="bg-card divide-y rounded-xl border">
         {alerts.map((alert) => {
           const href = alertHref(
             `/brands/${encodeURIComponent(slug)}`,
-            `alert=${alert.id}`,
+            new URLSearchParams([...kept, ["alert", alert.id]]).toString(),
           );
           return (
             <li

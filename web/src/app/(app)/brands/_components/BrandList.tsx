@@ -72,9 +72,11 @@ export function BrandList({ brands }: { brands: BrandRow[] }) {
                   ? `Account Manager ${b.manager}`
                   : "No Account Manager"}
                 {" · "}
-                {b.services.length > 0
-                  ? b.services.join(", ")
-                  : "No services recorded"}
+                {b.services === null
+                  ? "Services could not be loaded"
+                  : b.services.length > 0
+                    ? b.services.join(", ")
+                    : "No services recorded"}
               </p>
             </div>
             {/* P2-T04: this month's delivery goes here. */}

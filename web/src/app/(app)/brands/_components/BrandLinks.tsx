@@ -108,7 +108,7 @@ function Target({
           href={href}
           target="_blank"
           rel="noopener noreferrer"
-          className="text-link inline-flex items-center gap-1 font-medium underline underline-offset-4"
+          className="text-link inline-flex min-h-6 items-center gap-1 font-medium underline underline-offset-4"
         >
           {label}
           <span className="sr-only"> (opens in a new tab)</span>

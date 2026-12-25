@@ -360,7 +360,7 @@ payment_terms_days: int def:7 imp @finance -- Days to pay after invoice
 renewal_on: date @sys -- end_on, or start_on + term_months
 signed_on: date imp @sales_head -- Deed signed
 signed_deed_url: text imp @sales_head -- Link to the signed deed
-approved_by: uuid fk:people @founder/bh -- Not used since Q-15 (deal amounts are informed, not approved)
+approved_by: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
 below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum
 """, when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 
@@ -406,6 +406,7 @@ timeline: text imp @am/tl -- e.g. by the 25th each month
 exclusions: text imp @am/tl -- What is not included
 acceptance_criteria: text imp @am/tl -- How the client accepts it
 goal_metric: text imp @am/tl -- Service goal, e.g. ROAS 2.5x or 40 qualified leads a month
+archived_at: timestamptz @am/tl -- Taken off the SOW before signing; the line counts nowhere
 """, when="With the SOW", rls="Same as sows.")
 
 T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.", """
@@ -495,8 +496,8 @@ version: int req def:1 @sys -- Version
 status: enum:proposal_status req def:'drafting' @am/sales/bh -- Lifecycle
 brief_sent_at: timestamptz @am -- Internal proposal brief sent to Team Leads (SLA)
 prepared_by: uuid fk:people imp @am/sales -- Commercial owner
-approver_id: uuid fk:people @sys -- Not used since Q-15 (deal amounts are informed, not approved)
-approved_at: timestamptz @founder/bh/sales_head -- Not used since Q-15 (deal amounts are informed, not approved)
+approver_id: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
+approved_at: timestamptz @sys -- Not used (Q-15: deal amounts are informed, not approved)
 value: money imp @am/sales -- Total value (paise)
 monthly_value: money imp @am/sales -- Monthly part (paise)
 term_months: int imp @am/sales -- Term

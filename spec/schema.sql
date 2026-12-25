@@ -635,7 +635,7 @@ comment on column public.contracts.payment_terms_days is 'Days to pay after invo
 comment on column public.contracts.renewal_on is 'end_on, or start_on + term_months [filled by: sys]';
 comment on column public.contracts.signed_on is 'Deed signed [filled by: sales_head]';
 comment on column public.contracts.signed_deed_url is 'Link to the signed deed [filled by: sales_head]';
-comment on column public.contracts.approved_by is 'Not used since Q-15 (deal amounts are informed, not approved) [filled by: founder, bh]';
+comment on column public.contracts.approved_by is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.contracts.below_billing_rule is 'True when under the per-category or per-deed minimum [filled by: sys] [computed]';
 comment on column public.contracts.created_at is 'Created [filled by: sys]';
 comment on column public.contracts.created_by is 'Creator [filled by: sys]';
@@ -735,6 +735,7 @@ create table public.sow_items (
   exclusions text,
   acceptance_criteria text,
   goal_metric text,
+  archived_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -754,6 +755,7 @@ comment on column public.sow_items.timeline is 'e.g. by the 25th each month [fil
 comment on column public.sow_items.exclusions is 'What is not included [filled by: am, tl]';
 comment on column public.sow_items.acceptance_criteria is 'How the client accepts it [filled by: am, tl]';
 comment on column public.sow_items.goal_metric is 'Service goal, e.g. ROAS 2.5x or 40 qualified leads a month [filled by: am, tl]';
+comment on column public.sow_items.archived_at is 'Taken off the SOW before signing; the line counts nowhere [filled by: am, tl]';
 comment on column public.sow_items.created_at is 'Created [filled by: sys]';
 comment on column public.sow_items.created_by is 'Creator [filled by: sys]';
 comment on column public.sow_items.updated_at is 'Last change [filled by: sys]';
@@ -1000,8 +1002,8 @@ comment on column public.proposals.version is 'Version [filled by: sys]';
 comment on column public.proposals.status is 'Lifecycle [filled by: am, sales, bh]';
 comment on column public.proposals.brief_sent_at is 'Internal proposal brief sent to Team Leads (SLA) [filled by: am]';
 comment on column public.proposals.prepared_by is 'Commercial owner [filled by: am, sales]';
-comment on column public.proposals.approver_id is 'Not used since Q-15 (deal amounts are informed, not approved) [filled by: sys]';
-comment on column public.proposals.approved_at is 'Not used since Q-15 (deal amounts are informed, not approved) [filled by: founder, bh, sales_head]';
+comment on column public.proposals.approver_id is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
+comment on column public.proposals.approved_at is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.proposals.value is 'Total value (paise) [filled by: am, sales]';
 comment on column public.proposals.monthly_value is 'Monthly part (paise) [filled by: am, sales]';
 comment on column public.proposals.term_months is 'Term [filled by: am, sales]';

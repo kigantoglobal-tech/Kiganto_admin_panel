@@ -79,6 +79,13 @@ begin
   return coalesce(v, 0) + 1;
 end $$;
 
+-- Who hears of each deal's amount and approves its SOW (Q-15).
+create or replace function private.deal_approvers() returns uuid[]
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select array_agg(x.id) from public.people x
+  where x.role in ('founder', 'business_head') and auth_hooks.person_has_access(x.id);
+$$;
+
 -- One writer at a time on a deal's SOWs (the key next_sales_version uses): a new version, a change of a SOW or
 -- its lines, an approval and a move to onboarding wait for each other. Row locks come first, this lock second.
 create or replace function private.lock_deal_sows(p_opportunity uuid) returns void
@@ -257,6 +264,74 @@ begin
   return null;
 end $$;
 
+-- The price of a deal's contracts: the fee on the contract, else the sum of its service lines still running. More
+-- than one contract adds up. A contract is the deal's when it names the deal or a SOW of the deal names it; an
+-- ended or cancelled one no longer counts. Null, null: no contract, or no fee on it yet. Else an empty part is 0.
+create or replace function private.deal_contract_price(p_opportunity uuid)
+  returns table (monthly bigint, once bigint, term int)
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select case when count(f.monthly) + count(f.once) > 0 then coalesce(sum(f.monthly), 0)::bigint end,
+         case when count(f.monthly) + count(f.once) > 0 then coalesce(sum(f.once), 0)::bigint end,
+         max(c.term_months)
+  from public.contracts c
+  cross join lateral (
+    select coalesce(c.monthly_fee::numeric, sum(cs.monthly_fee)) as monthly, coalesce(c.one_time_fee::numeric, sum(cs.one_time_fee)) as once
+    from public.contract_services cs
+    where cs.contract_id = c.id and (cs.end_on is null or cs.end_on >= private.sales_today())) f
+  where c.status not in ('ended', 'cancelled')
+    and (c.opportunity_id = p_opportunity
+         or exists (select 1 from public.sows s
+                    where s.contract_id = c.id and s.opportunity_id = p_opportunity and s.status <> 'superseded'));
+$$;
+
+-- Is a contract's price the proposal's? Monthly and one-time are compared on their own. A proposal's one-time part is
+-- its total less the months; a rest below one rupee a month is rounding. A proposal with only a total does not say how it
+-- splits, so then the contract's total counts. No price on the proposal: no.
+create or replace function private.price_matches(p public.proposals, p_monthly bigint, p_once bigint, p_term int) returns boolean
+  language sql immutable set search_path = public, pg_temp as $$
+  select coalesce(case
+    when num_nonnulls(p.value, p.monthly_value) = 0 then false
+    when p.monthly_value is null then
+      abs(p_monthly::numeric * t.m + p_once - p.value) < case when p_monthly > 0 then t.m * 100 else 1 end
+    else p_monthly = p.monthly_value
+         and p_once = case when r.rest >= t.m * 100 then r.rest else 0 end end, false)
+  from (select greatest(coalesce(p.term_months, p_term, 1), 1) as m) t
+  cross join lateral (select coalesce(p.value - p.monthly_value::numeric * t.m, 0) as rest) r;
+$$;
+
+-- The contract's price that the approver of a SOW saw, when the deal had one. Kept apart from sows, whose readers may
+-- not see prices. Written by approve_sow only; it counts for that approval (approved_at).
+create table private.sow_contract_prices (
+  sow_id uuid primary key references public.sows(id),
+  monthly bigint,
+  once bigint,
+  approved_at timestamptz not null
+);
+alter table private.sow_contract_prices enable row level security;
+revoke all on private.sow_contract_prices from public, anon, authenticated, service_role;
+comment on table private.sow_contract_prices is
+  'P2-T02 (security M-1): the contract price approved with a SOW; the onboarding gate compares the contract with it.';
+
+-- Is the deal's contract still at the price approved with this SOW? That is the contract's own price if the approver
+-- saw one, else the proposal's. A deal with no contract, or no fee on it yet, has nothing to compare.
+create or replace function private.sow_price_held(s public.sows) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select case
+    when c.monthly is null then true
+    when q.monthly is not null then (c.monthly, c.once) = (q.monthly, q.once)
+    else coalesce((select private.price_matches(p, c.monthly, c.once, c.term) from public.proposals p where p.id = s.proposal_id), false) end
+  from private.deal_contract_price(s.opportunity_id) c
+  left join private.sow_contract_prices q on q.sow_id = s.id and q.approved_at = s.approved_at;
+$$;
+
+create or replace function private.contract_blocker(p_opportunity uuid) returns text
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select case when not private.sow_price_held(s) then format(
+    'The fee on the contract is not the price approved with SOW version %s. Set the fee back to the approved price, or write a new SOW version, get it approved and have the client sign it.', s.version) end
+  from public.sows s
+  where s.opportunity_id = p_opportunity and s.status <> 'superseded' order by s.version desc limit 1;
+$$;
+
 create or replace function private.latest_proposal(p_opportunity uuid) returns uuid
   language sql stable security definer set search_path = public, pg_temp as $$
   select p.id from public.proposals p where p.opportunity_id = p_opportunity order by p.version desc limit 1;
@@ -276,7 +351,7 @@ declare
   v_sow boolean := v_to >= 11 and (coalesce(v_now, 0) < 11 or (v_now = 11 and v_to > 11));
 begin
   if v_to is null or v_to <= v_from then   -- an exit, or a move back
-    return case when v_sow then private.sow_blocker(p_opportunity) end;
+    return case when v_sow then coalesce(private.sow_blocker(p_opportunity), private.contract_blocker(p_opportunity)) end;
   end if;
   if v_now >= 12 then
     return null;   -- active to review
@@ -330,7 +405,7 @@ begin
   end if;
 
   if v_sow then
-    return private.sow_blocker(p_opportunity);
+    return coalesce(private.sow_blocker(p_opportunity), private.contract_blocker(p_opportunity));
   end if;
   return null;
 end $$;
@@ -458,7 +533,7 @@ create or replace function private.sow_missing(s public.sows) returns text[]
   select array_remove(array[
     case when s.file_url is null then 'the SOW file' end,
     case when s.start_on is null then 'the start date' end,
-    case when not exists (select 1 from public.sow_items i where i.sow_id = s.id) then 'at least one deliverable' end,
+    case when not exists (select 1 from public.sow_items i where i.sow_id = s.id and i.archived_at is null) then 'at least one deliverable' end,
     case when s.opportunity_id is not null
               and not exists (select 1 from public.proposals p
                               where p.id = s.proposal_id and num_nonnulls(p.value, p.monthly_value) > 0)
@@ -593,22 +668,43 @@ comment on function private.guard_sows() is
 create trigger guard_sows before insert or update on public.sows
   for each row execute function private.guard_sows();
 
--- Signing a version replaces the ones before it.
-create or replace function private.supersede_sows() returns trigger
+-- After a SOW is written:
+--   * signing a version replaces the ones before it;
+--   * sent for approval, the Business Head and the Founder are asked at once. The text holds no amount, because a
+--     delegate of theirs may get it too. Whoever sent it is not asked;
+--   * a deal's SOW that now names another contract: that contract's fee counts for the deal.
+create or replace function private.after_sows() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  o public.opportunities;
+  b public.brands;
 begin
-  if new.status = 'signed' and old.status <> 'signed' then
+  if tg_op = 'UPDATE' and new.status = 'signed' and old.status <> 'signed' then
     update public.sows s set status = 'superseded'
     where s.id <> new.id and s.version < new.version and s.status <> 'superseded'
       and (s.opportunity_id = new.opportunity_id
            or (new.opportunity_id is null and s.opportunity_id is null and s.brand_id = new.brand_id));
   end if;
+  if tg_op = 'UPDATE' and new.status = 'in_review' and old.status <> 'in_review' then
+    select * into o from public.opportunities x where x.id = new.opportunity_id;
+    select * into b from public.brands x where x.id = new.brand_id;
+    if coalesce(o.id, b.id) is not null then
+      perform threads.notify('decision_needed', 'review', private.deal_approvers(), public.current_person_id(),
+        'SOW to approve: ' || coalesce(o.code, b.name),
+        'Version ' || new.version || ' was sent for approval. Open it to check the values and approve.',
+        case when o.id is not null then '/sales/' || o.code else '/brands/' || b.slug end, null,
+        case when o.id is not null then 'opportunity' else 'brand' end, coalesce(o.id, b.id));
+    end if;
+  end if;
+  if new.opportunity_id is not null and new.contract_id is distinct from (case when tg_op = 'UPDATE' then old.contract_id end) then
+    perform private.deal_contract_changed(new.opportunity_id);
+  end if;
   return null;
 end $$;
-create trigger supersede_sows after update on public.sows
-  for each row execute function private.supersede_sows();
+create trigger after_sows after insert or update on public.sows
+  for each row execute function private.after_sows();
 
--- The lines. Every part of a line is scope, except who is named to do it (owner_person_id), which the Team Lead
+-- The lines. Every part of a line is scope, being taken off (archived_at) included, except who is named to do it (owner_person_id), which the Team Lead
 -- may change at any time.
 create or replace function private.sow_lines_changed(p_sow uuid, p_signed_in boolean) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -783,12 +879,51 @@ end $$;
 comment on function private.guard_proposals() is
   'P2-T02 (Q-15): a proposal needs no approval; below_billing_rule, version and the last follow-up are the system''s; a change of price, term, services or file after sending makes it revised.';
 
+-- The price of a deal's contract may have changed (security M-1). A SOW approved but not signed loses its approval when
+-- the contract is no longer at the approved price; a signed one stays as it is, and the onboarding gate refuses
+-- (private.contract_blocker). Saving the contract is never refused.
+create or replace function private.deal_contract_changed(p_opportunity uuid) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_sow uuid;
+begin
+  for v_sow in select x.id from public.sows x
+               where x.opportunity_id = p_opportunity and x.status not in ('signed', 'superseded')
+               order by x.id for update loop
+    if not (select private.sow_price_held(x) from public.sows x where x.id = v_sow) then
+      perform private.clear_sow_approval(v_sow);
+    end if;
+  end loop;
+  perform private.lock_deal_sows(p_opportunity);   -- also with no SOW to lock: a move to onboarding waits
+  perform private.tell_deal_amount(p_opportunity);
+end $$;
+
+-- The deals of a contract: the one it names (and named before), and those whose SOW names it.
+create or replace function private.contract_deals_changed(p_contract uuid, p_before uuid default null) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  v_deal uuid;
+begin
+  for v_deal in
+    select c.opportunity_id from public.contracts c where c.id = p_contract and c.opportunity_id is not null
+    union select s.opportunity_id from public.sows s
+          where s.contract_id = p_contract and s.opportunity_id is not null and s.status <> 'superseded'
+    union select p_before where p_before is not null
+    order by 1 loop
+    perform private.deal_contract_changed(v_deal);
+  end loop;
+end $$;
+
 -- What the Business Head and the Founder were last told a deal is worth. Only the functions below touch it.
 create table private.deal_amounts (
   opportunity_id uuid primary key references public.opportunities(id),
   value bigint,
   monthly_value bigint,
   term_months int,
+  below boolean,
+  contract_monthly bigint,
+  contract_once bigint,
+  contract_told boolean not null default false,   -- they know the contract's price because it differs from the proposal's
   told_at timestamptz not null default now()
 );
 alter table private.deal_amounts enable row level security;
@@ -802,45 +937,70 @@ create or replace function private.amount_text(p_value bigint, p_monthly bigint,
                    p_term || case when p_term = 1 then ' month' else ' months' end);
 $$;
 
--- Tells the Business Head and the Founder when a deal first has an amount and when the amount changes. The
--- deal's amount is the price of its latest proposal version. A notification to them alone, never an alert or a
--- remark: others who see the deal may not see its price (docs/04 section 6; security M-2). Whoever made the
--- change is not told about it.
-create or replace function private.tell_deal_amount(p_proposal uuid) returns void
+create or replace function private.contract_text(p_monthly bigint, p_once bigint) returns text
+  language sql immutable set search_path = public, pg_temp as $$
+  select coalesce(private.rupees(p_monthly) || ' a month and ' || private.rupees(p_once) || ' one-time', 'no fee');
+$$;
+
+-- Tells the Business Head and the Founder, once for each real change:
+--   * the deal first has an amount, or it changes or is taken out. The deal's amount is the price of its latest
+--     proposal version;
+--   * the price falls below the minimum though the amount stays (a service was added);
+--   * the contract's fee is not the proposal's price, and then each change of that fee.
+-- A notification to them alone, never an alert or a remark: others who see the deal may not see its price (docs/04
+-- section 6; security M-2). Whoever made the change is not told about it.
+create or replace function private.tell_deal_amount(p_opportunity uuid) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   p public.proposals;
-  v_was private.deal_amounts;
+  d private.deal_amounts;
+  c record;
+  v_priced boolean;
+  v_differs boolean;
+  v_amount boolean;
+  v_contract boolean;
+  v_flag boolean;
   v_code text;
+  v_now text;
 begin
-  select * into p from public.proposals x where x.id = p_proposal;
-  if num_nonnulls(p.value, p.monthly_value) = 0 then
-    return;
-  end if;
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('deal_amount:' || p.opportunity_id::text, 0));
-  if p.id is distinct from private.latest_proposal(p.opportunity_id) then
-    return;
-  end if;
-  select * into v_was from private.deal_amounts d where d.opportunity_id = p.opportunity_id;
-  if v_was.opportunity_id is not null
-     and (v_was.value, v_was.monthly_value, v_was.term_months) is not distinct from (p.value, p.monthly_value, p.term_months) then
-    return;
-  end if;
-  insert into private.deal_amounts (opportunity_id, value, monthly_value, term_months)
-  values (p.opportunity_id, p.value, p.monthly_value, p.term_months)
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('deal_amount:' || p_opportunity::text, 0));
+  select * into p from public.proposals x where x.id = private.latest_proposal(p_opportunity);
+  select * into d from private.deal_amounts x where x.opportunity_id = p_opportunity;
+  select * into c from private.deal_contract_price(p_opportunity);
+  v_priced := num_nonnulls(p.value, p.monthly_value) > 0;
+  v_differs := c.monthly is not null and not private.price_matches(p, c.monthly, c.once, c.term);
+  v_amount := (v_priced or num_nonnulls(d.value, d.monthly_value) > 0)
+              and (d.value, d.monthly_value, d.term_months) is distinct from (p.value, p.monthly_value, p.term_months);
+  v_flag := coalesce(p.below_billing_rule, false) and not coalesce(d.below, false);
+  v_contract := case when d.contract_told then (d.contract_monthly, d.contract_once) is distinct from (c.monthly, c.once)
+                     else v_differs end;
+  insert into private.deal_amounts as x (opportunity_id, value, monthly_value, term_months, below, contract_monthly, contract_once, contract_told)
+  values (p_opportunity, p.value, p.monthly_value, p.term_months, p.below_billing_rule, c.monthly, c.once, v_differs)
   on conflict (opportunity_id) do update
-    set value = excluded.value, monthly_value = excluded.monthly_value, term_months = excluded.term_months, told_at = now();
-  select o.code into v_code from public.opportunities o where o.id = p.opportunity_id;
-  perform threads.notify('deal_amount', 'watching',
-    (select array_agg(x.id) from public.people x
-     where x.role in ('founder', 'business_head') and auth_hooks.person_has_access(x.id)),
-    public.current_person_id(),
-    case when v_was.opportunity_id is null then 'New deal: ' else 'Deal amount changed: ' end || v_code,
-    private.amount_text(p.value, p.monthly_value, p.term_months) || '.'
-      || case when v_was.opportunity_id is not null
-              then ' Before: ' || private.amount_text(v_was.value, v_was.monthly_value, v_was.term_months) || '.' else '' end
+    set value = excluded.value, monthly_value = excluded.monthly_value, term_months = excluded.term_months, below = excluded.below,
+        contract_monthly = excluded.contract_monthly, contract_once = excluded.contract_once, contract_told = excluded.contract_told,
+        told_at = case when v_amount or v_flag or v_contract then now() else x.told_at end;
+  if not (v_amount or v_flag or v_contract) then
+    return;
+  end if;
+  select o.code into v_code from public.opportunities o where o.id = p_opportunity;
+  v_now := case when v_priced then private.amount_text(p.value, p.monthly_value, p.term_months) else 'No price' end || '.';
+  perform threads.notify('deal_amount', 'watching', private.deal_approvers(), public.current_person_id(),
+    case when v_amount and not v_priced then 'Deal price taken out: '
+         when v_amount and num_nonnulls(d.value, d.monthly_value) = 0 then 'New deal: '
+         when v_amount then 'Deal amount changed: '
+         when v_contract and v_differs then 'Contract fee is not the proposal''s price: '
+         when v_contract then 'Contract fee changed: '
+         else 'Deal below the billing minimum: ' end || v_code,
+    case when v_contract or v_differs
+         then 'Contract: ' || private.contract_text(c.monthly, c.once) || '.'
+              || case when d.contract_told and v_contract then ' Before: ' || private.contract_text(d.contract_monthly, d.contract_once) || '.' else '' end
+              || ' Proposal: ' else '' end
+      || v_now
+      || case when v_amount and num_nonnulls(d.value, d.monthly_value) > 0
+              then ' Before: ' || private.amount_text(d.value, d.monthly_value, d.term_months) || '.' else '' end
       || case when p.below_billing_rule then ' Below the billing minimum.' else '' end,
-    '/sales/' || v_code, 'tab=remarks', 'opportunity', p.opportunity_id);
+    '/sales/' || v_code, 'tab=remarks', 'opportunity', p_opportunity);
 end $$;
 
 create or replace function private.after_proposals() returns trigger
@@ -854,7 +1014,7 @@ begin
   else
     return null;
   end if;
-  perform private.tell_deal_amount(new.id);
+  perform private.tell_deal_amount(new.opportunity_id);
   return null;
 end $$;
 comment on function private.after_proposals() is
@@ -939,6 +1099,22 @@ end $$;
 comment on function private.guard_contracts() is
   'P2-T02 (Q-15): a contract needs no approval; below_billing_rule and renewal_on are computed; a new contract starts as a draft; GST and payment terms are Finance''s.';
 
+create or replace function private.after_contracts() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  if tg_op = 'INSERT' then
+    perform private.contract_deals_changed(new.id);
+  elsif (new.monthly_fee, new.one_time_fee, new.term_months, new.status, new.opportunity_id)
+        is distinct from (old.monthly_fee, old.one_time_fee, old.term_months, old.status, old.opportunity_id) then
+    perform private.contract_deals_changed(new.id, old.opportunity_id);
+  end if;
+  return null;
+end $$;
+comment on function private.after_contracts() is
+  'P2-T02 (security M-1): the fee of a deal''s contract, set or changed: the Business Head and the Founder hear of one that is not the proposal''s price, and an unsigned SOW loses its approval.';
+create trigger after_contracts after insert or update on public.contracts
+  for each row execute function private.after_contracts();
+
 -- A service line changed: the contract's billing check is worked out again.
 create or replace function private.contract_lines_changed(p_contract uuid) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -950,6 +1126,7 @@ begin
     update public.contracts x set below_billing_rule = private.contract_below_rule(c)
     where x.id = p_contract and x.below_billing_rule is distinct from private.contract_below_rule(c);
     perform private.contract_price_changed(p_contract);
+    perform private.contract_deals_changed(p_contract);
   end if;
 end $$;
 
@@ -996,13 +1173,19 @@ create or replace function private.sow_values(s public.sows) returns jsonb
         from public.sow_items i
         join public.services sv on sv.id = i.service_id
         left join public.departments d on d.id = i.owner_department_id
-        where i.sow_id = s.id), '[]'::jsonb))
+        where i.sow_id = s.id and i.archived_at is null), '[]'::jsonb))
     || case when s.opportunity_id is not null then (
          select jsonb_build_object(
                   'proposal_version', max(p.version), 'value', max(p.value), 'monthly_value', max(p.monthly_value),
                   'term_months', max(p.term_months), 'services', (array_agg(to_jsonb(p.services)))[1],
                   'below_billing_rule', bool_or(private.proposal_below_rule(p.value, p.monthly_value, p.term_months, p.services)))
          from public.proposals p where p.id = s.proposal_id)
+         -- The deal's contract next to the proposal (security M-1). All null while there is no contract fee.
+         || (select jsonb_build_object('contract_monthly_fee', c.monthly, 'contract_one_time_fee', c.once,
+                      'contract_term_months', case when c.monthly is not null then c.term end,
+                      'contract_fee_differs', case when c.monthly is not null then not coalesce(
+                        (select private.price_matches(p, c.monthly, c.once, c.term) from public.proposals p where p.id = s.proposal_id), false) end)
+             from private.deal_contract_price(s.opportunity_id) c)
        else (
          select jsonb_build_object(
                   'monthly_fee', max(c.monthly_fee), 'one_time_fee', max(c.one_time_fee), 'term_months', max(c.term_months),
@@ -1057,6 +1240,12 @@ begin
       message = format('This SOW is not complete, so it cannot be approved yet. Missing: %s.', array_to_string(v_missing, ', '));
   end if;
   update public.sows x set status = 'approved', approved_by = me, approved_at = now() where x.id = p_sow_id;
+  if s.opportunity_id is not null then
+    insert into private.sow_contract_prices (sow_id, monthly, once, approved_at)
+    select p_sow_id, c.monthly, c.once, now() from private.deal_contract_price(s.opportunity_id) c
+    on conflict (sow_id) do update
+      set monthly = excluded.monthly, once = excluded.once, approved_at = excluded.approved_at;
+  end if;
 end $$;
 comment on function public.approve_sow(uuid, jsonb) is
   'P2-T02 (Q-15): the Business Head or the Founder approves a SOW exactly as sow_approval_values() showed it.';
@@ -1105,6 +1294,9 @@ revoke all on function
   private.sales_today(), private.sales_stage_label(public.opp_stage), private.sales_stage_rank(public.opp_stage),
   private.next_opportunity_code(), private.next_sales_version(text, uuid), private.lock_deal_sows(uuid),
   private.latest_proposal(uuid), private.sow_blocker(uuid), private.sow_missing(public.sows),
+  private.deal_contract_price(uuid), private.price_matches(public.proposals, bigint, bigint, int),
+  private.sow_price_held(public.sows), private.contract_blocker(uuid), private.deal_approvers(),
+  private.deal_contract_changed(uuid), private.contract_deals_changed(uuid, uuid), private.contract_text(bigint, bigint),
   private.call_form_missing(public.call_kind, jsonb), private.billing_minimums(),
   private.proposal_below_rule(bigint, bigint, int, text[]), private.contract_below_rule(public.contracts),
   private.sales_stage_blocker(uuid, public.opp_stage, public.opp_stage),
@@ -1112,7 +1304,7 @@ revoke all on function
   private.contract_lines_changed(uuid), private.contract_price_changed(uuid), private.sow_lines_changed(uuid, boolean),
   private.proposal_price_changed(uuid, uuid, boolean, boolean), private.clear_sow_approval(uuid),
   private.sow_values(public.sows), private.rupees(bigint), private.amount_text(bigint, bigint, int),
-  private.tell_deal_amount(uuid), private.supersede_sows(), private.after_proposals(), private.guard_sow_items(),
+  private.tell_deal_amount(uuid), private.after_sows(), private.after_contracts(), private.after_proposals(), private.guard_sow_items(),
   private.guard_calls(), private.guard_opportunities(), private.log_opportunity_stage(), private.guard_sows(),
   private.guard_growth_plans(), private.proposal_followed_up(), private.guard_proposal_follow_ups(),
   private.guard_contract_services(), private.guard_proposals(), private.guard_contracts(),
@@ -1126,6 +1318,9 @@ grant execute on function
   private.sales_today(), private.sales_stage_label(public.opp_stage), private.sales_stage_rank(public.opp_stage),
   private.next_opportunity_code(), private.next_sales_version(text, uuid), private.lock_deal_sows(uuid),
   private.latest_proposal(uuid), private.sow_blocker(uuid), private.sow_missing(public.sows),
+  private.deal_contract_price(uuid), private.price_matches(public.proposals, bigint, bigint, int),
+  private.sow_price_held(public.sows), private.contract_blocker(uuid), private.deal_approvers(),
+  private.deal_contract_changed(uuid), private.contract_deals_changed(uuid, uuid), private.contract_text(bigint, bigint),
   private.call_form_missing(public.call_kind, jsonb),
   private.proposal_below_rule(bigint, bigint, int, text[]), private.contract_below_rule(public.contracts),
   private.sales_stage_blocker(uuid, public.opp_stage, public.opp_stage),

@@ -1,3 +1,4 @@
+import { requireMe } from "@/lib/auth/require-me";
 import type { createClient } from "@/lib/supabase/server";
 import { type EnumValue, enumLabel, type Tone } from "@/lib/enums";
 import type { Seen } from "./approval-values";
@@ -50,6 +51,7 @@ type Db = Awaited<ReturnType<typeof createClient>>;
 
 /** What the approver approves; null for anyone who does not approve, or on an error. */
 export async function loadSowSeen(db: Db, sowId: string): Promise<Seen | null> {
+  await requireMe();
   const { data, error } = await db.rpc(VALUES_RPC, { p_sow_id: sowId });
   if (error || typeof data !== "object" || data === null) return null;
   return data as Seen;
@@ -61,6 +63,7 @@ export async function approveSowCall(
   sowId: string,
   seen: Seen,
 ): Promise<DbError | null> {
+  await requireMe();
   const { error } = await db.rpc(APPROVE_RPC, {
     p_sow_id: sowId,
     p_seen: seen,

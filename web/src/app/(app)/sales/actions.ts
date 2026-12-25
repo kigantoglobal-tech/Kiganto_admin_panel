@@ -287,7 +287,6 @@ async function writeCall(
   base: string | null,
   draft: boolean,
 ): Promise<Saved> {
-  await requireMe();
   const parsed = (draft ? callDraftSchema : callSchema).safeParse(values);
   if (!parsed.success) return invalid(parsed.error);
   const db = await createClient();
@@ -333,6 +332,7 @@ export async function saveCall(
   values: Values,
   base: string | null,
 ): Promise<Saved> {
+  await requireMe();
   return writeCall(ref, callId, values, base, false);
 }
 
@@ -342,6 +342,7 @@ export async function draftCall(
   values: Values,
   base: string | null,
 ): Promise<Saved> {
+  await requireMe();
   return writeCall(ref, callId, values, base, true);
 }
 

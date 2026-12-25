@@ -392,14 +392,15 @@ select is(
 insert into public.invoices (id, brand_id, kind, period_month, issued_on, due_on, amount, gst, total, status) values
   ('29e80000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'tax_invoice', '2026-11-01',
    '2026-11-01', '2026-11-08', 15000000, 2700000, 17700000, 'not_sent');
-insert into public.payments (id, invoice_id, amount, received_on, method, reference) values
-  ('29e80000-0000-4000-8000-000000000002', '29e80000-0000-4000-8000-000000000001', 17700000, '2026-11-07', 'bank_transfer', 'R3-REF-1');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ update public.invoices set status = 'sent', sent_on = current_date where id = '29e80000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ update public.invoices set amount = 1 where id = '29e80000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ update public.invoices set paid_on = current_date where id = '29e80000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000013', $q$ update public.invoices set amount = 1, paid_on = current_date where id = '29e80000-0000-4000-8000-000000000001' $q$),
   '1 42501 42501 1', 'D-4: the AM marks the invoice sent, never its amount or paid date (Finance''s)');
+-- P2-T06: recorded after the case above, as a payment settles the invoice and the AM cannot undo that.
+insert into public.payments (id, invoice_id, amount, received_on, method, reference) values
+  ('29e80000-0000-4000-8000-000000000002', '29e80000-0000-4000-8000-000000000001', 17700000, '2026-11-07', 'bank_transfer', 'R3-REF-1');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ update public.payments set reference = 'x' where id = '29e80000-0000-4000-8000-000000000002' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ insert into public.payments (invoice_id, amount, received_on) values ('29e80000-0000-4000-8000-000000000001', 1, current_date) $q$)

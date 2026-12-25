@@ -100,10 +100,10 @@ select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, kind, amount
                              values ('b0000000-0000-4000-8000-000000000005', 'pro_forma', 3500000) returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
   'invoices insert (placeholder-fitness): Finance only; its AM is the second Account Manager, not Harish (round 2, H1; §3: Head of Sales R)');
-select is(pg_temp.matrix($q$ update public.invoices set status = 'paid', paid_on = '2026-11-07'
+select is(pg_temp.matrix($q$ update public.invoices set status = 'paid', paid_on = '2026-11-06'
                              where id = '77000000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',
-  'invoices update (demo-foods), marking it paid: Finance; the brand''s AM passes RLS but paid_on is Finance''s (P1-T04b round 3, QA D-4); the readers cannot');
+  'invoices update (demo-foods), marking it paid (P2-T06: another date, as its payment already settled it): Finance; the brand''s AM passes RLS but paid_on is Finance''s (P1-T04b round 3, QA D-4); the readers cannot');
 select is(pg_temp.matrix($q$ update public.invoices set brand_id = 'b0000000-0000-4000-8000-000000000005'
                              where id = '77000000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 1 | admin 0',

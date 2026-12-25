@@ -23,20 +23,28 @@ const INVOICE =
   "id, kind, number, period_month, issued_on, due_on, amount, gst, total, status, sent_on, paid_on, pdf_url, source, " +
   `${BRAND}, contract:contracts(id, number), ` +
   `sender:people!invoices_sent_by_fkey(${PERSON}), ` +
-  "payments(id, amount, received_on, method, reference)";
+  "payments(id, amount, received_on, method, reference, tds, cancelled_at, cancel_reason, " +
+  `canceller:people!payments_cancelled_by_fkey(${PERSON}))`;
 
-interface InvoiceRaw extends Omit<InvoiceRow, "sent_by" | "payments"> {
-  sender: { full_name: string; display_name: string | null } | null;
-  payments: PaymentRow[] | null;
+interface Person {
+  full_name: string;
+  display_name: string | null;
 }
+interface InvoiceRaw extends Omit<InvoiceRow, "sent_by" | "payments"> {
+  sender: Person | null;
+  payments: (PaymentRow & { canceller: Person | null })[] | null;
+}
+
+const nameOf = (person: Person | null) =>
+  person ? person.display_name || person.full_name : null;
 
 function toInvoice({ sender, payments, ...raw }: InvoiceRaw): InvoiceRow {
   return {
     ...raw,
-    sent_by: sender ? sender.display_name || sender.full_name : null,
-    payments: [...(payments ?? [])].sort((a, b) =>
-      b.received_on.localeCompare(a.received_on),
-    ),
+    sent_by: nameOf(sender),
+    payments: (payments ?? [])
+      .map(({ canceller, ...p }) => ({ ...p, cancelled_by: nameOf(canceller) }))
+      .sort((a, b) => b.received_on.localeCompare(a.received_on)),
   };
 }
 
@@ -95,7 +103,7 @@ export interface ReceivedPayment extends PaymentRow {
   };
 }
 
-/** Payments received in a month ("YYYY-MM"), newest first. */
+/** Payments received in a month ("YYYY-MM"), newest first; cancelled ones are only on their invoice. */
 export async function loadPayments(
   month: string,
   nextMonth: string,
@@ -105,9 +113,10 @@ export async function loadPayments(
   const { data, error } = await supabase
     .from("payments")
     .select(
-      `id, amount, received_on, method, reference, invoice:invoices!inner(id, number, kind, period_month, ${BRAND})`,
+      `id, amount, received_on, method, reference, tds, cancelled_at, cancel_reason, invoice:invoices!inner(id, number, kind, period_month, ${BRAND})`,
     )
     .eq("invoice.brand.kind", "client")
+    .is("cancelled_at", null)
     .gte("received_on", `${month}-01`)
     .lt("received_on", `${nextMonth}-01`)
     .order("received_on", { ascending: false })
@@ -128,9 +137,10 @@ export interface BillingContract {
   brand: { id: string; slug: string; name: string };
 }
 
-/** Client contracts: active ones, or every one of a brand. Soonest renewal first. */
+/** Client contracts: active ones, every one of a brand, or the ones named. Soonest renewal first. */
 export async function loadContracts(
   brandId?: string,
+  ids?: readonly string[],
 ): Promise<BillingContract[] | null> {
   await requireMe();
   const supabase = await createClient();
@@ -140,9 +150,11 @@ export async function loadContracts(
       `id, number, pricing_model, status, start_on, renewal_on, payment_terms_days, gst_rate, ${BRAND}`,
     )
     .eq("brand.kind", "client");
-  query = brandId
-    ? query.eq("brand_id", brandId)
-    : query.eq("status", "active");
+  query = ids
+    ? query.in("id", [...ids])
+    : brandId
+      ? query.eq("brand_id", brandId)
+      : query.eq("status", "active");
   const { data, error } = await query
     .order("renewal_on", { ascending: true, nullsFirst: false })
     .limit(BILLING_LIMIT);
@@ -175,12 +187,14 @@ export interface DueInvoice {
   contract_id: string;
   brand_id: string;
   month: string;
-  due_by: string;
+  /** Null for a contract that started after the due day, in its first month. */
+  due_by: string | null;
   invoice_id: string | null;
 }
 
 /**
- * Active contracts whose invoice for the month is not sent. The database
+ * Contracts whose invoice for the month is not sent: the active ones and, for
+ * a past month, those with an open alert. The database
  * works it out (public.invoices_to_send), the same way as the
  * invoice_not_sent alert (G-16).
  */

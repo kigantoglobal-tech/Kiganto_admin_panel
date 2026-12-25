@@ -123,10 +123,33 @@ export const voidInvoiceSchema = z.object({
   confirm: z.literal("yes", "Tick the box to void the invoice."),
 });
 
+/**
+ * Text that holds a card, account or PAN number (G-07): the same rule as the
+ * database's private.has_account_number, which decides.
+ */
+const ACCOUNT_LIKE = [
+  /(^|[^0-9A-Za-z])[0-9]{13,19}($|[^0-9A-Za-z])/,
+  /(^|[^0-9])[0-9]{4}[^0-9A-Za-z]+[0-9]{4}[^0-9A-Za-z]+[0-9]{4}[^0-9A-Za-z]+[0-9]{1,7}($|[^0-9])/,
+  /(^|[^0-9])[0-9]{4}[^0-9A-Za-z]+[0-9]{6}[^0-9A-Za-z]+[0-9]{5}($|[^0-9])/,
+  /(card|account|acct|a\/c)[^0-9]{0,12}[0-9]([^0-9A-Za-z]*[0-9]){8}/i,
+  /(^|[^a-z]|pan)[a-z]{5}[^0-9a-z]{0,3}[0-9]{4}[^0-9a-z]{0,3}[a-z]($|[^a-z])/i,
+];
+export function hasAccountNumber(text: string): boolean {
+  return (
+    /^[0-9]{13,19}$/.test(text.replace(/[^0-9A-Za-z]/g, "")) ||
+    ACCOUNT_LIKE.some((pattern) => pattern.test(text))
+  );
+}
+const ACCOUNT_MESSAGE =
+  "This looks like a card, account or PAN number. Enter the UTR or receipt number.";
+
+/** A payment's details: `id` is the invoice for a new one, the payment when correcting it. */
 export const paymentSchema = (today: string) =>
   z.object({
     id,
     amount,
+    // TODO(Q-08): the amount only. Never a rate, tax section, PAN or TAN.
+    tds: optionalAmount,
     received_on: z
       .string()
       .regex(DAY, "Pick the date the money arrived.")
@@ -140,11 +163,23 @@ export const paymentSchema = (today: string) =>
       .trim()
       .max(60, "At most 60 characters.")
       .transform(blankToNull)
-      .refine(
-        (v) => v === null || !/^\d{13,19}$/.test(v.replace(/[\s-]/g, "")),
-        "This looks like a card or account number. Enter the UTR or receipt number.",
-      ),
+      .refine((v) => v === null || !hasAccountNumber(v), ACCOUNT_MESSAGE),
+    /** Ticked after the warning that the same payment is already there. */
+    confirm_duplicate: z.literal("yes").optional(),
   });
+
+export const cancelPaymentSchema = z.object({
+  id,
+  cancel_reason: z
+    .string()
+    .trim()
+    .min(1, "Say why it is cancelled.")
+    .max(300, "At most 300 characters.")
+    .refine(
+      (v) => !hasAccountNumber(v),
+      "This looks like a card, account or PAN number. Leave it out.",
+    ),
+});
 
 /** Plain words for a refused billing write; only the database's own fixed messages are matched (G-06). */
 const KNOWN: readonly [RegExp, string][] = [
@@ -156,8 +191,21 @@ const KNOWN: readonly [RegExp, string][] = [
     "Payments are recorded by Finance. Ask them to correct it.",
   ],
   [
-    /looks like a card or account number/,
-    "This looks like a card or account number. Enter the UTR or receipt number.",
+    /cancel_reason: this looks like/,
+    "This looks like a card, account or PAN number. Leave it out.",
+  ],
+  [/looks like a card, account or PAN number/, ACCOUNT_MESSAGE],
+  [
+    /cancelled payment is closed/,
+    "This payment was cancelled. Record a new one instead.",
+  ],
+  [
+    /Finance (voids an invoice|writes credit notes|corrects an invoice)/,
+    "Only Finance can make this change. Ask them to correct it.",
+  ],
+  [
+    /invoices_total_adds_up/,
+    "The total is not the amount plus the GST. Check the form and try again.",
   ],
   [
     /void invoice or a credit note takes no payment/,

@@ -753,6 +753,10 @@ Money received against an invoice. References only; never bank or card numbers.
 | `received_on` | date | required, imp | Finance / accounts, Kiganto CRM / Finance Invoice sync | Date |
 | `method` | enum payment_method | imp | Finance / accounts | How |
 | `reference` | text | imp | Finance / accounts | UTR or receipt number |
+| `tds` | money (paise) | imp | Finance / accounts, Kiganto CRM / Finance Invoice sync | Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received |
+| `cancelled_at` | timestamptz |  | System (computed or set automatically) | When it was cancelled; a cancelled payment counts nowhere |
+| `cancelled_by` | uuid | → `people` | System (computed or set automatically) | Who cancelled it |
+| `cancel_reason` | text |  | Finance / accounts | Why; writing it cancels the payment (payments are never deleted) |
 
 ## Work
 

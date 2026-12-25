@@ -36,7 +36,10 @@ grant execute on function private.monthly_invoice_sent(uuid, uuid, date) to auth
 -- The active client contracts whose monthly invoice for p_month is not sent, with the unsent invoice when
 -- one is filed, and the day it is due to be sent by (alert_rules invoice_not_sent, "day", default 5).
 -- Counted: client brands active or on notice; active contracts billed monthly (every pricing model but
--- 'project', which has a one-time fee), started by that day and not ended before the month.
+-- 'project', which has a one-time fee), started before the month ended and not ended before it. One that
+-- starts after the due day has no due_by for its first month: Finance is shown it, but no alert is raised.
+-- For a past month, also every contract whose alert is still open (its contract may have ended, or its
+-- brand paused, since), so the alert's link shows what the alert is about.
 -- Security invoker: RLS decides, so the caller sees only the contracts and invoices docs/04 §3 gives them.
 create or replace function public.invoices_to_send(p_month date default null)
   returns table (contract_id uuid, brand_id uuid, month date, due_by date, invoice_id uuid)
@@ -50,15 +53,21 @@ create or replace function public.invoices_to_send(p_month date default null)
                  (m.month + interval '1 month')::date - 1) as due_by
     from m
   )
-  select c.id, c.brand_id, d.month, d.due_by,
+  select c.id, c.brand_id, d.month, case when c.start_on <= d.due_by then d.due_by end,
          (select i.id from public.invoices i
           where i.contract_id = c.id and i.kind = 'tax_invoice' and i.status in ('draft', 'not_sent')
             and i.period_month >= d.month and i.period_month < (d.month + interval '1 month')::date
           order by i.created_at desc limit 1)
   from d cross join public.contracts c join public.brands b on b.id = c.brand_id
-  where b.kind = 'client' and b.status in ('active', 'notice')
-    and c.status = 'active' and c.pricing_model <> 'project'
-    and c.start_on <= d.due_by and (c.end_on is null or c.end_on >= d.month)
+  where b.kind = 'client'
+    and ((b.status in ('active', 'notice') and c.status = 'active' and c.pricing_model <> 'project'
+          and c.start_on < (d.month + interval '1 month')::date and (c.end_on is null or c.end_on >= d.month))
+         or (d.month < date_trunc('month', (now() at time zone 'Asia/Kolkata')::date)::date
+             and c.status not in ('draft', 'cancelled')
+             and exists (select 1 from public.alerts a
+                         where a.rule_code = 'invoice_not_sent' and a.record_id = c.id
+                           and a.state in ('open', 'acknowledged', 'snoozed')
+                           and a.dedupe_key = 'invoice_not_sent:' || c.id || ':' || to_char(d.month, 'YYYY-MM'))))
     and not private.monthly_invoice_sent(c.id, c.brand_id, d.month);
 $$;
 comment on function public.invoices_to_send(date) is

@@ -1,13 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import {
+  cancelPayment,
   createInvoice,
   editInvoice,
+  editPayment,
   markInvoiceNotSent,
   markInvoiceSent,
   recordPayment,
   voidInvoice,
 } from "./actions";
+import { hasAccountNumber } from "./_lib/schema";
 
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
@@ -24,18 +27,24 @@ type Result = {
 };
 const calls: [string, ...unknown[]][] = [];
 let results: Record<string, Result>;
+/** Answers given first, one per query on the table. */
+let queue: Record<string, Result[]>;
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     from: (table: string) => {
       calls.push(["from", table]);
       const chain: Record<string, unknown> = {
-        then: (done: (r: Result) => unknown) => done(results[table]),
+        then: (done: (r: Result) => unknown) =>
+          done(queue[table]?.shift() ?? results[table]),
       };
       for (const name of [
         "insert",
         "update",
         "eq",
         "in",
+        "is",
+        "neq",
+        "limit",
         "select",
         "single",
         "maybeSingle",
@@ -73,6 +82,7 @@ beforeEach(() => {
   calls.length = 0;
   requireMe.mockReset();
   requireMe.mockResolvedValue(meFor("finance", "finance"));
+  queue = { payments: [{ data: [], error: null }] };
   results = {
     invoices: { data: [{ id: ID }], error: null },
     contracts: { data: { id: CONTRACT, brand_id: BRAND }, error: null },
@@ -87,6 +97,8 @@ it.each([
   markInvoiceNotSent,
   voidInvoice,
   recordPayment,
+  editPayment,
+  cancelPayment,
 ])("checks the session before anything (%o)", async (action) => {
   requireMe.mockRejectedValue(new Error("NEXT_REDIRECT /login"));
   await expect(action({}, form({}))).rejects.toThrow("NEXT_REDIRECT /login");
@@ -238,6 +250,7 @@ describe("recordPayment", () => {
     received_on: "2026-12-02",
     method: "upi",
     reference: "UTR 12345",
+    tds: "",
   };
   it("adds the payment in paise", async () => {
     await expect(recordPayment({}, form(payment))).resolves.toEqual({
@@ -249,6 +262,7 @@ describe("recordPayment", () => {
         {
           invoice_id: ID,
           amount: 50000,
+          tds: null,
           received_on: "2026-12-02",
           method: "upi",
           reference: "UTR 12345",
@@ -259,6 +273,10 @@ describe("recordPayment", () => {
 
   it.each([
     [{ reference: "0000 0000 0000 0000" }, "reference"],
+    [{ reference: "card 4000000000000002" }, "reference"],
+    [{ reference: "4000.0000.0000.0002" }, "reference"],
+    [{ reference: "PAN AAAAA0000A" }, "reference"],
+    [{ tds: "-1" }, "tds"],
     [{ received_on: "2999-01-01" }, "received_on"],
     [{ received_on: "" }, "received_on"],
     [{ amount: "-5" }, "amount"],
@@ -268,4 +286,91 @@ describe("recordPayment", () => {
     expect(Object.keys(state.fields ?? {})).toEqual([field]);
     expect(calls).toEqual([]);
   });
+
+  it("keeps TDS apart from the amount received", async () => {
+    await recordPayment({}, form({ ...payment, tds: "50.50" }));
+    expect(sent("insert")[0][1]).toMatchObject({ amount: 50000, tds: 5050 });
+  });
+
+  it("warns about the same payment, and records it once confirmed (M-3)", async () => {
+    queue.payments = [{ data: [{ id: "p" }], error: null }];
+    const state = await recordPayment({}, form(payment));
+    expect(state.fields?.confirm_duplicate).toMatch(/already on this invoice/);
+    expect(state.values?.amount).toBe("500");
+    expect(sent("insert")).toEqual([]);
+    expect(sent("is")).toEqual([["is", "cancelled_at", null]]);
+
+    queue.payments = [];
+    await expect(
+      recordPayment({}, form({ ...payment, confirm_duplicate: "yes" })),
+    ).resolves.toEqual({ saved: true });
+    expect(sent("insert")).toHaveLength(1);
+    expect(sent("insert")[0][1]).not.toHaveProperty("confirm_duplicate");
+  });
+
+  it("does not save when the repeat check failed", async () => {
+    queue.payments = [{ data: null, error: { code: "XX000" } }];
+    expect((await recordPayment({}, form(payment))).error).toBeTruthy();
+    expect(sent("insert")).toEqual([]);
+  });
+
+  it("corrects a payment that is not cancelled, comparing it with the others only", async () => {
+    queue.payments = [
+      { data: { invoice_id: BRAND }, error: null },
+      { data: [], error: null },
+      { data: [{ invoice_id: BRAND }], error: null },
+    ];
+    await expect(editPayment({}, form(payment))).resolves.toEqual({
+      saved: true,
+    });
+    expect(sent("neq")).toEqual([["neq", "id", ID]]);
+    expect(sent("update")).toEqual([
+      [
+        "update",
+        {
+          amount: 50000,
+          tds: null,
+          received_on: "2026-12-02",
+          method: "upi",
+          reference: "UTR 12345",
+        },
+      ],
+    ]);
+  });
+
+  it("cancels with a reason only", async () => {
+    const refused = await cancelPayment(
+      {},
+      form({ id: ID, cancel_reason: " " }),
+    );
+    expect(refused.fields?.cancel_reason).toMatch(/Say why/);
+    expect(calls).toEqual([]);
+    queue.payments = [{ data: [{ invoice_id: BRAND }], error: null }];
+    await expect(
+      cancelPayment({}, form({ id: ID, cancel_reason: "Typed twice" })),
+    ).resolves.toEqual({ saved: true });
+    expect(sent("update")).toEqual([
+      ["update", { cancel_reason: "Typed twice" }],
+    ]);
+  });
+});
+
+describe("hasAccountNumber (as private.has_account_number)", () => {
+  it.each([
+    "4000/0000/0000/0002",
+    "paid by 4000 0000 0000 0002 today",
+    "3000 000000 00009",
+    "A/c 12345678901",
+    "PAN: aaaaa 0000 a",
+    "panAAAAA0000A",
+    "27AAAAA0000A1Z5",
+  ])("refuses %s", (text) => expect(hasAccountNumber(text)).toBe(true));
+  it.each([
+    "UTIB0000012345678",
+    "UTIBR52026122500012345",
+    "UPI 412345678901",
+    "Cheque 0123 HDFC",
+    "KG/26-27/001",
+    "Receipt 25-12-2026",
+  ])("allows %s", (text) => expect(hasAccountNumber(text)).toBe(false));
 });

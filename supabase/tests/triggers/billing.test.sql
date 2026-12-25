@@ -2,7 +2,7 @@
 -- and public.invoices_to_send per role. Policies are P1-T03's (rls/14_billing); the column limits are
 -- P1-T04b's (rls/27, rls/29). Fictional rows only, in a rolled-back transaction.
 begin;
-select plan(46);
+select plan(71);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -156,9 +156,9 @@ select is(pg_temp.act(pg_temp.p(13), format('update public.invoices set status =
        || pg_temp.act(pg_temp.p(13), format('insert into public.payments (invoice_id, amount, received_on) values (%L, 1, current_date)', pg_temp.i(3))),
   'ok 1 / 22023 payments.invoice_id', 'a void invoice takes no payment');
 
-select is(pg_temp.act(pg_temp.p(13), format('update public.invoices set total = 20000000 where id = %L', pg_temp.i(2))) || ' / ' || pg_temp.inv(2),
+select is(pg_temp.act(pg_temp.p(13), format('update public.invoices set amount = 18200000 where id = %L', pg_temp.i(2))) || ' / ' || pg_temp.inv(2),
   'ok 1 / partially_paid by=- sent=- paid=-', 'raising what is due on a paid invoice: no longer fully paid');
-select is(pg_temp.act(pg_temp.p(13), format('update public.invoices set total = 11800000 where id = %L', pg_temp.i(2))) || ' / ' || pg_temp.inv(2),
+select is(pg_temp.act(pg_temp.p(13), format('update public.invoices set amount = 10000000 where id = %L', pg_temp.i(2))) || ' / ' || pg_temp.inv(2),
   'ok 1 / paid by=- sent=- paid=2', 'and corrected back: paid again');
 
 -- ---------------------------------------------------------------- invoices_to_send, per role
@@ -177,10 +177,128 @@ select is(has_function_privilege('anon', 'public.invoices_to_send(date)', 'execu
 -- ---------------------------------------------------------------- shape
 select is((select string_agg(p.proname || ' ' || p.prosecdef, ', ' order by p.proname) from pg_proc p
            where p.pronamespace = 'private'::regnamespace
-             and p.proname in ('derive_renewal_on', 'guard_invoices', 'guard_payments', 'settle_invoice', 'payments_settle', 'invoices_resettle', 'monthly_invoice_sent')),
-  'derive_renewal_on false, guard_invoices false, guard_payments false, invoices_resettle true, monthly_invoice_sent false, payments_settle true, settle_invoice true',
+             and p.proname in ('derive_renewal_on', 'writes_billing', 'invoice_due_on', 'has_account_number', 'guard_invoices', 'guard_payments', 'settle_invoice', 'payments_settle', 'invoices_resettle', 'monthly_invoice_sent')),
+  'derive_renewal_on false, guard_invoices false, guard_payments false, has_account_number false, invoice_due_on false, invoices_resettle true, monthly_invoice_sent false, payments_settle true, settle_invoice true, writes_billing false',
   'only settling runs as the owner');
 select is((select count(*)::int from unnest(array['anon', 'authenticated', 'service_role']) r
            where has_function_privilege(r, 'private.settle_invoice(uuid)', 'execute')), 0, 'and no API role can call it');
+-- =====================================================================================================
+-- Round 2 (security M-1 to M-4 and Lows, QA D2 to D4 and L4, TDS)
+-- =====================================================================================================
+create function pg_temp.fin(q text) returns text language sql volatile as $$ select pg_temp.act(pg_temp.p(13), q); $$;
+create function pg_temp.am(q text) returns text language sql volatile as $$ select pg_temp.act(pg_temp.p(8), q); $$;
+-- What the row holds now (volatile: it sees what the same statement changed).
+create function pg_temp.due(n int) returns text language sql volatile as $$ select concat_ws(' ', status, due_on) from public.invoices where id = pg_temp.i(n); $$;
+create function pg_temp.st(n int) returns text language sql volatile as $$ select status::text from public.invoices where id = pg_temp.i(n); $$;
+create function pg_temp.pay(n int) returns text language sql volatile as $$
+  select concat_ws(' ', coalesce(right(cancelled_by::text, 2), '-'), cancelled_at is not null, amount) from public.payments where id = pg_temp.i(n); $$;
+-- 11: sent; 12: not sent; 13: void; 14: for part payment, never marked sent
+insert into public.invoices (id, brand_id, contract_id, kind, period_month, issued_on, due_on, amount, gst, total, status, sent_on) values
+  (pg_temp.i(11), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-05-01', '2026-05-02', '2026-05-17', 10000000, 1800000, 11800000, 'sent', '2026-05-02'),
+  (pg_temp.i(12), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-06-01', '2026-06-02', null, 10000000, 1800000, 11800000, 'not_sent', null),
+  (pg_temp.i(13), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-07-01', '2026-07-02', null, 10000000, 1800000, 11800000, 'void', null),
+  (pg_temp.i(14), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-08-01', '2026-08-02', null, 10000000, 1800000, 11800000, 'not_sent', null);
+
+-- M-1: what the Account Manager may write on an own-brand invoice
+select is((select string_agg(right(u.n::text, 2), ' ' order by u.n) from generate_series(1, 14) u(n)
+           where pg_temp.val(pg_temp.p(u.n), 'select private.writes_billing()::text') = 'true'), '13', 'M-1: Finance is the only role that writes billing in full');
+select is(pg_temp.am($q$insert into public.invoices (brand_id, kind, amount) values ('b0000000-0000-4000-8000-000000000001', 'tax_invoice', 1)$q$),
+  '42501 new row violates row-level security policy for table "invoices"', 'M-1: the Account Manager adds no invoice');
+select is(array[pg_temp.am(format('update public.invoices set status = ''void'' where id = %L', pg_temp.i(11))),
+                pg_temp.am(format('update public.invoices set status = ''void'' where id = %L', pg_temp.i(12))),
+                pg_temp.am(format('update public.invoices set status = ''sent'' where id = %L', pg_temp.i(13)))],
+  array_fill('42501 invoices.status'::text, array[3]), 'M-1: nor voids one, sent or not, nor brings a void one back');
+select is(array[pg_temp.am(format('update public.invoices set kind = ''credit_note'' where id = %L', pg_temp.i(11))),
+                pg_temp.am(format('update public.invoices set kind = ''credit_note'' where id = %L', pg_temp.i(12))),
+                pg_temp.am(format('update public.invoices set kind = ''tax_invoice'' where id = %L', pg_temp.i(4)))],
+  array_fill('42501 invoices.kind'::text, array[3]), 'M-1: nor makes or unmakes a credit note');
+select is(array[pg_temp.am(format('update public.invoices set kind = ''pro_forma'' where id = %L', pg_temp.i(11))),
+                pg_temp.am(format('update public.invoices set period_month = ''2026-09-01'' where id = %L', pg_temp.i(11))),
+                pg_temp.am(format('update public.invoices set contract_id = null where id = %L', pg_temp.i(11)))],
+  array_fill('42501 invoices.*'::text, array[3]), 'M-1: nor moves a sent invoice to another kind, month or contract');
+select is(pg_temp.am(format('update public.invoices set period_month = ''2026-09-01'' where id = %L', pg_temp.i(12))) || ' / '
+       || pg_temp.am(format('update public.invoices set period_month = ''2026-06-01'' where id = %L', pg_temp.i(12))) || ' / '
+       || pg_temp.am(format('update public.invoices set status = ''sent'' where id = %L', pg_temp.i(12))) || ' / '
+       || pg_temp.am(format('update public.invoices set status = ''not_sent'' where id = %L', pg_temp.i(12))),
+  'ok 1 / ok 1 / ok 1 / ok 1', 'M-1 control: they correct the month of an unsent one, mark it sent and undo it');
+select is(pg_temp.fin(format('update public.invoices set status = ''sent'' where id = %L', pg_temp.i(13))) || ' / '
+       || pg_temp.fin(format('update public.invoices set status = ''void'' where id = %L', pg_temp.i(13))), 'ok 1 / ok 1', 'M-1 control: Finance brings one back and voids it');
+
+-- D2: part paid always has a due date
+select is(pg_temp.fin(format('insert into public.payments (id, invoice_id, amount, received_on) values (%L, %L, 100, %L)', pg_temp.i(811), pg_temp.i(14), pg_temp.today())) || ' / '
+       || pg_temp.due(14),
+  'ok 1 / partially_paid 2026-08-17', 'D2: a payment on an invoice not marked sent fills its due date (issue date + 15 days)');
+select is(pg_temp.fin(format('update public.invoices set due_on = null where id = %L', pg_temp.i(14))) || ' / '
+       || pg_temp.due(14),
+  'ok 1 / partially_paid 2026-08-17', 'D2: clearing it on a part paid invoice fills it again');
+
+-- M-3, D3: correct or cancel a payment
+select is(pg_temp.fin(format('update public.payments set amount = 11800000 where id = %L', pg_temp.i(811))) || ' / ' || pg_temp.inv(14),
+  'ok 1 / paid by=- sent=- paid=0', 'D3: Finance corrects a payment and the status follows');
+select is(array[pg_temp.am(format('update public.payments set cancel_reason = ''Typed twice'' where id = %L', pg_temp.i(811))),
+                pg_temp.fin(format('update public.payments set cancel_reason = ''  '' where id = %L', pg_temp.i(811))),
+                pg_temp.fin(format('update public.payments set cancelled_at = now(), cancel_reason = ''x'' where id = %L', pg_temp.i(811))),
+                pg_temp.fin(format('update public.payments set cancel_reason = ''Account 12345678901'' where id = %L', pg_temp.i(811))),
+                pg_temp.fin(format('insert into public.payments (invoice_id, amount, received_on, cancel_reason) values (%L, 1, current_date, ''x'')', pg_temp.i(14)))],
+  '{"42501 payments.*","22023 payments.cancel_reason","42501 payments.cancelled_at, cancelled_by","22023 payments.cancel_reason","22023 payments.cancel_reason"}'::text[],
+  'M-3: cancelling is Finance''s, needs a reason, and who and when are the system''s');
+select is(pg_temp.fin(format('update public.payments set cancel_reason = ''Typed twice'' where id = %L', pg_temp.i(811))) || ' / ' || pg_temp.inv(14) || ' / '
+       || pg_temp.pay(811),
+  'ok 1 / not_sent by=- sent=- paid=- / 13 t 11800000', 'M-3: a cancelled payment stays, says who, and counts nowhere');
+select is(array[pg_temp.fin(format('update public.payments set cancel_reason = null, cancelled_at = null, cancelled_by = null where id = %L', pg_temp.i(811))),
+                pg_temp.fin(format('update public.payments set amount = 5 where id = %L', pg_temp.i(811))),
+                pg_temp.fin(format('delete from public.payments where id = %L', pg_temp.i(811)))],
+  '{"22023 payments.cancelled_at","22023 payments.cancelled_at","42501 permission denied for table payments"}'::text[], 'M-3: and is closed, never deleted (G-02)');
+
+-- M-4: no future payment, by the IST day
+select is(pg_temp.fin(format('insert into public.payments (invoice_id, amount, received_on) values (%L, 1, %L)', pg_temp.i(11), pg_temp.today() + 1)) || ' / '
+       || pg_temp.fin(format('insert into public.payments (id, invoice_id, amount, received_on) values (%L, %L, 1, %L)', pg_temp.i(812), pg_temp.i(11), pg_temp.today())) || ' / '
+       || pg_temp.fin(format('update public.payments set received_on = %L where id = %L', pg_temp.today() + 1, pg_temp.i(812))),
+  '22023 payments.received_on / ok 1 / 22023 payments.received_on', 'M-4: tomorrow (IST) is refused, today is not');
+select throws_ok(format('insert into public.payments (invoice_id, amount, received_on) values (%L, 1, ''2099-01-01'')', pg_temp.i(11)), '22023', null, 'M-4: for the system too');
+
+-- L-2: a typed status does not override the payments
+select is(pg_temp.fin(format('update public.invoices set status = ''sent'' where id = %L', pg_temp.i(11))) || ' / ' || (pg_temp.inv(11) ~ 'partially_paid')
+       || ' / ' || pg_temp.fin(format('update public.invoices set status = ''void'' where id = %L', pg_temp.i(11)))
+       || ' / ' || pg_temp.fin(format('update public.invoices set status = ''sent'' where id = %L', pg_temp.i(11)))
+       || ' / ' || pg_temp.st(11),
+  'ok 1 / true / ok 1 / ok 1 / partially_paid', 'L-2: a part paid invoice set to sent, or brought back from void, is part paid');
+
+-- TDS: settles the invoice, on its own column
+select is(pg_temp.fin(format('update public.payments set amount = 10800000, tds = 999999 where id = %L', pg_temp.i(812))) || ' / '
+       || pg_temp.st(11) || ' / '
+       || pg_temp.fin(format('update public.payments set tds = 1000000 where id = %L', pg_temp.i(812))) || ' / '
+       || pg_temp.st(11) || ' / ' || pg_temp.pay(812),
+  'ok 1 / partially_paid / ok 1 / paid / - f 10800000', 'TDS: received plus withheld reaches the total to the paisa; the amount received stays');
+select is(pg_temp.fin(format('update public.payments set tds = -1 where id = %L', pg_temp.i(812))), '23514 new row for relation "payments" violates check constraint "payments_tds_not_negative"', 'TDS is not negative');
+
+-- L-1: amounts
+select is(array[pg_temp.fin(format('update public.invoices set total = 1 where id = %L', pg_temp.i(12))),
+                pg_temp.fin(format('update public.invoices set amount = -100, gst = 0, total = -100 where id = %L', pg_temp.i(12))),
+                pg_temp.fin(format('update public.invoices set gst = -1, total = null where id = %L', pg_temp.i(12))),
+                pg_temp.fin(format('update public.invoices set gst = null, total = null where id = %L', pg_temp.i(12)))],
+  '{"23514 new row for relation \"invoices\" violates check constraint \"invoices_total_adds_up\"","23514 new row for relation \"invoices\" violates check constraint \"invoices_amounts_not_negative\"","23514 new row for relation \"invoices\" violates check constraint \"invoices_amounts_not_negative\"","ok 1"}'::text[],
+  'L-1: the total is amount + GST, nothing is negative, and missing stays missing');
+
+-- L-3: G-07 in the reference (made-up numbers)
+select is((select array_agg(x) from unnest(array['4000.0000.0000.0002', '4000/0000/0000/0002', 'card 4000000000000002', 'paid by 4000 0000 0000 0002 today', '3000 000000 00009',
+                                                 'A/c 12345678901', 'AAAAA0000A', 'PAN: aaaaa 0000 a', 'panAAAAA0000A', '27AAAAA0000A1Z5']) x
+           where not private.has_account_number(x)), null, 'L-3: card, account and PAN numbers, whatever is around them');
+select is((select array_agg(x) from unnest(array['UTIB0000012345678', 'UTIBR52026122500012345', '412345678901', 'UPI 412345678901', 'UTR 12345', 'Cheque 0123 HDFC', 'KG/26-27/001', 'Receipt 25-12-2026', null, '']) x
+           where private.has_account_number(x)), null, 'L-3 control: UTR, UPI, cheque and receipt references are allowed');
+
+-- D4, L4: what /billing lists
+update public.contracts set status = 'ended' where id = pg_temp.i(902);
+select is((select count(*)::int from public.invoices_to_send('2026-06-01') s where s.contract_id = pg_temp.i(902)), 0, 'D4 control: an ended contract is not listed');
+insert into public.alerts (rule_code, record_type, record_id, dedupe_key, title, detail, link_path, severity, owner_id, brand_id)
+  values ('invoice_not_sent', 'contract', pg_temp.i(902), 'invoice_not_sent:' || pg_temp.i(902) || ':2026-06', 'Invoice not sent: June 2026', 'Not sent.', '/billing?month=2026-06', 'high', pg_temp.p(8), 'b0000000-0000-4000-8000-000000000002');
+select is((select string_agg(pg_temp.val(pg_temp.p(n), format('select count(*)::text from public.invoices_to_send(''2026-06-01'') where contract_id = %L', pg_temp.i(902))), ' ' order by n) from unnest(array[1, 2, 5, 8, 9, 13]) n),
+  '1 1 1 1 0 1', 'D4: while its June alert is open, June lists it, for the people who read billing');
+select is((select count(*)::int from public.invoices_to_send('2026-07-01') s where s.contract_id = pg_temp.i(902)), 0, 'D4: and only June');
+insert into public.contracts (id, brand_id, pricing_model, status, start_on) values (pg_temp.i(904), 'b0000000-0000-4000-8000-000000000001', 'retainer', 'active', '2026-10-20');
+select is((select string_agg(coalesce(s.due_by::text, 'none'), ' ' order by m) from unnest(array['2026-09-01', '2026-10-01', '2026-11-01']::date[]) m
+           cross join lateral public.invoices_to_send(m) s where s.contract_id = pg_temp.i(904)),
+  'none 2026-11-05', 'L4: a contract that starts after the 5th is listed for its first month, with no due day (so no alert)');
+
 select * from finish();
 rollback;

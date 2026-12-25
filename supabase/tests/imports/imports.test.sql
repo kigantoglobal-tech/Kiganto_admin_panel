@@ -17,7 +17,7 @@
 --      refused before any work; a run cancelled by the statement timeout recorded failed, not repeatable
 -- Fixtures are fictional and live in this rolled-back transaction. Users: the 14 seeded people.
 begin;
-select plan(95);
+select plan(97);
 
 -- ---- sign-in (the harness of 24_security_r2 and 26_security_r3) ----------------------------------------
 update public.people set auth_user_id = id
@@ -470,6 +470,25 @@ select is(array[(select v ->> 'status' from answers where k = 'fin_pay_check'),
   '{ready,applied}'::text[], 'E5: Finance uploads, checks and applies payments.csv');
 select is((select amount from public.payments where reference = 'P1T18-PAY-1'), 3500050::bigint,
   'E6: 35000.50 rupees is stored as 3500050 paise');
+-- P2-T06 round 2: the optional TDS column (spec payments.tds), and no payment dated in the future.
+insert into answers select 'fin_tds', pg_temp.start('a0000000-0000-4000-8000-000000000013', 'payments');
+insert into answers select 'fin_tds_check', pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'import_id')::uuid from answers where k = 'fin_tds'),
+                       '{invoice_id,amount_inr,received_on,method,reference,tds_inr}',
+                       jsonb_build_array(pg_temp.r(2, '{18100000-0000-4000-8000-000000000001,100,2026-12-20,upi,P1T18-PAY-2,10.50}'), pg_temp.r(3, '{18100000-0000-4000-8000-000000000001,100,2026-12-20,upi,P1T18-PAY-3,""}')), false);
+insert into answers select 'fin_tds_apply', pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'import_id')::uuid from answers where k = 'fin_tds'),
+                       '{invoice_id,amount_inr,received_on,method,reference,tds_inr}',
+                       jsonb_build_array(pg_temp.r(2, '{18100000-0000-4000-8000-000000000001,100,2026-12-20,upi,P1T18-PAY-2,10.50}'), pg_temp.r(3, '{18100000-0000-4000-8000-000000000001,100,2026-12-20,upi,P1T18-PAY-3,""}')), true);
+select is((select string_agg(coalesce(tds::text, 'none'), ' ' order by reference) from public.payments where reference in ('P1T18-PAY-2', 'P1T18-PAY-3')), '1050 none',
+  'E8: payments.csv takes an optional TDS amount; left empty it stays missing');
+insert into answers select 'fin_future', pg_temp.start('a0000000-0000-4000-8000-000000000013', 'payments');
+insert into answers select 'fin_future_check', pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'import_id')::uuid from answers where k = 'fin_future'),
+                       '{invoice_id,amount_inr,received_on,method,reference}',
+                       jsonb_build_array(pg_temp.r(2, '{18100000-0000-4000-8000-000000000001,100,2099-01-01,upi,P1T18-PAY-4}')), false);
+insert into answers select 'fin_future_apply', pg_temp.rows('a0000000-0000-4000-8000-000000000013', (select (v ->> 'import_id')::uuid from answers where k = 'fin_future'),
+                       '{invoice_id,amount_inr,received_on,method,reference}',
+                       jsonb_build_array(pg_temp.r(2, '{18100000-0000-4000-8000-000000000001,100,2099-01-01,upi,P1T18-PAY-4}')), true);
+select is((select (v ->> 'status') || ' ' || (v #>> '{errors,0,message}') from answers where k = 'fin_future_check') || ' ' || (select count(*) from public.payments where reference = 'P1T18-PAY-4'),
+  'failed payments.received_on: the date is not in the future 0', 'E9: a payment dated in the future is refused by its row, and not loaded');
 
 -- =====================================================================================================
 -- F. references: visible rows only, no oracle

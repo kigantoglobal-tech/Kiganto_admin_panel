@@ -28,6 +28,8 @@ vi.mock("./actions", () => ({
   markInvoiceNotSent: vi.fn(),
   voidInvoice: vi.fn(),
   recordPayment: vi.fn(),
+  editPayment: vi.fn(),
+  cancelPayment: vi.fn(),
 }));
 const data = vi.hoisted(() => ({
   loadInvoices: vi.fn(),
@@ -174,6 +176,27 @@ describe("to send", () => {
     ).toBe(`/billing/${ID}`);
   });
 
+  it("names a contract that has ended since, and one with no due day (D4, L4)", async () => {
+    data.loadContracts.mockImplementation(async (_brand, ids) =>
+      ids
+        ? [
+            {
+              id: CONTRACT,
+              number: "C-9",
+              pricing_model: "retainer",
+              brand: BRAND,
+            },
+          ]
+        : [],
+    );
+    data.loadDueInvoices.mockResolvedValue([{ ...late, due_by: null }]);
+    await show(true);
+    expect(data.loadContracts).toHaveBeenCalledWith(undefined, [CONTRACT]);
+    expect(screen.getByText("Demo Foods")).toBeTruthy();
+    expect(screen.getByText("Started after the due day")).toBeTruthy();
+    expect(screen.queryByText(/· late/)).toBeNull();
+  });
+
   it("a failed read is an error, not an empty list", async () => {
     data.loadDueInvoices.mockResolvedValue(null);
     await show(true);
@@ -195,6 +218,9 @@ describe("InvoiceTable", () => {
                 received_on: "2020-01-05",
                 method: null,
                 reference: null,
+                tds: 100000,
+                cancelled_at: null,
+                cancel_reason: null,
               },
             ],
           }),
@@ -206,7 +232,9 @@ describe("InvoiceTable", () => {
     );
     const table = within(screen.getByRole("table", { name: "Invoices" }));
     expect(table.getByText("₹1,18,000.00")).toBeTruthy();
-    expect(table.getByText("₹1,00,000.00")).toBeTruthy();
+    expect(table.getByText("₹18,000.00")).toBeTruthy();
+    expect(table.getByText(/TDS withheld ₹1,000\.00/)).toBeTruthy();
+    expect(table.getByText("₹99,000.00")).toBeTruthy();
     expect(table.getByText(/overdue/)).toBeTruthy();
     expect(screen.getByTestId(`thread-${ID}`)).toBeTruthy();
   });
@@ -249,6 +277,43 @@ describe("/billing/[id]", () => {
     view.unmount();
     await open("founder");
     expect(forms()).toEqual([]);
+  });
+
+  it("lets Finance correct or cancel a payment, also on a paid invoice (D3)", async () => {
+    const payment = {
+      id: "e0000000-0000-4000-8000-000000000001",
+      amount: 18000000,
+      received_on: "2020-01-05",
+      method: "upi" as const,
+      reference: "UTR 1",
+      tds: null,
+      cancelled_at: null,
+      cancel_reason: null,
+    };
+    data.loadInvoice.mockResolvedValue(
+      invoice({
+        status: "paid",
+        payments: [
+          payment,
+          {
+            ...payment,
+            id: "e0000000-0000-4000-8000-000000000002",
+            cancelled_at: "2020-01-06T10:00:00Z",
+            cancel_reason: "Typed twice",
+            cancelled_by: "Finance Test",
+          },
+        ],
+      }),
+    );
+    const view = await open("finance");
+    const names = view.container.querySelectorAll(
+      'form[aria-label="Correct the payment"], form[aria-label="Cancel the payment"]',
+    );
+    expect(names).toHaveLength(2); // the cancelled one is closed
+    expect(screen.getByText(/by Finance Test: Typed twice/)).toBeTruthy();
+    view.unmount();
+    const am = await open("account_manager");
+    expect(am.container.querySelectorAll("form")).toHaveLength(0);
   });
 
   it("offers mark sent on an unsent invoice", async () => {

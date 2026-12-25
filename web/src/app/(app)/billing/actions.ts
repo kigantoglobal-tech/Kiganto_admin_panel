@@ -9,6 +9,7 @@ import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import {
   billingErrorMessage,
+  cancelPaymentSchema,
   createInvoiceSchema,
   editInvoiceSchema,
   invoiceIdSchema,
@@ -168,6 +169,32 @@ export async function voidInvoice(
   ]);
 }
 
+const SAME_PAYMENT =
+  "A payment with the same amount, date and reference is already on this invoice. Tick the box if this is another one.";
+
+/** Is there another payment like this on the invoice? Null when the check failed. */
+async function isRepeated(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  invoiceId: string,
+  payment: { amount: number; received_on: string; reference: string | null },
+  exceptId?: string,
+): Promise<boolean | null> {
+  let query = supabase
+    .from("payments")
+    .select("id")
+    .eq("invoice_id", invoiceId)
+    .eq("amount", payment.amount)
+    .eq("received_on", payment.received_on)
+    .is("cancelled_at", null);
+  query =
+    payment.reference === null
+      ? query.is("reference", null)
+      : query.eq("reference", payment.reference);
+  if (exceptId) query = query.neq("id", exceptId);
+  const { data, error } = await query.limit(1);
+  return error || !data ? null : data.length > 0;
+}
+
 export async function recordPayment(
   _previous: RegisterFormState,
   formData: FormData,
@@ -175,12 +202,83 @@ export async function recordPayment(
   await requireMe();
   const form = read(paymentSchema(istToday()), formData);
   if ("state" in form) return form.state;
-  const { id, ...payment } = form.data;
+  const { id, confirm_duplicate, ...payment } = form.data;
+  const { values } = form;
   const supabase = await createClient();
+  if (confirm_duplicate !== "yes") {
+    const repeated = await isRepeated(supabase, id, payment);
+    if (repeated === null) return { error: billingErrorMessage(null), values };
+    if (repeated)
+      return { fields: { confirm_duplicate: SAME_PAYMENT }, values };
+  }
   const { error } = await supabase
     .from("payments")
     .insert({ ...payment, invoice_id: id });
-  if (error) return { error: billingErrorMessage(error), values: form.values };
+  if (error) return { error: billingErrorMessage(error), values };
   refresh(id);
   return { saved: true };
+}
+
+/** A payment that was cancelled meanwhile, or that RLS hides, matches no row: a refusal, not a success. */
+async function updatePayment(
+  id: string,
+  change: Record<string, unknown>,
+  values: Record<string, string>,
+): Promise<RegisterFormState> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("payments")
+    .update(change)
+    .eq("id", id)
+    .is("cancelled_at", null)
+    .select("invoice_id");
+  if (error) return { error: billingErrorMessage(error), values };
+  if (!data || data.length === 0)
+    return {
+      error:
+        "This payment has changed, or you cannot change it. Refresh the page.",
+      values,
+    };
+  refresh(data[0].invoice_id);
+  return { saved: true };
+}
+
+/** Finance corrects a payment; the invoice's status follows (the audit log keeps the old figures). */
+export async function editPayment(
+  _previous: RegisterFormState,
+  formData: FormData,
+): Promise<RegisterFormState> {
+  await requireMe();
+  const form = read(paymentSchema(istToday()), formData);
+  if ("state" in form) return form.state;
+  const { id, confirm_duplicate, ...payment } = form.data;
+  const { values } = form;
+  if (confirm_duplicate !== "yes") {
+    const supabase = await createClient();
+    const { data: current, error } = await supabase
+      .from("payments")
+      .select("invoice_id")
+      .eq("id", id)
+      .maybeSingle();
+    const repeated =
+      error || !current
+        ? null
+        : await isRepeated(supabase, current.invoice_id, payment, id);
+    if (repeated === null) return { error: billingErrorMessage(null), values };
+    if (repeated)
+      return { fields: { confirm_duplicate: SAME_PAYMENT }, values };
+  }
+  return updatePayment(id, payment, values);
+}
+
+/** A payment is never deleted (G-02): it is cancelled with a reason, stays listed and counts nowhere. */
+export async function cancelPayment(
+  _previous: RegisterFormState,
+  formData: FormData,
+): Promise<RegisterFormState> {
+  await requireMe();
+  const form = read(cancelPaymentSchema, formData);
+  if ("state" in form) return form.state;
+  const { id, cancel_reason } = form.data;
+  return updatePayment(id, { cancel_reason }, form.values);
 }

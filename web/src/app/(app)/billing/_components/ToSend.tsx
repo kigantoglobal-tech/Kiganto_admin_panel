@@ -16,7 +16,7 @@ import { monthText, shiftMonth } from "../_lib/model";
 import { InvoiceTable, TD, TH } from "./InvoiceTable";
 import { CutNote } from "./parts";
 
-/** "To send": active contracts with no sent invoice for the month, then every invoice filed but not sent. */
+/** "To send": contracts with no sent invoice for the month, then every invoice filed but not sent. */
 export async function ToSend({
   month,
   today,
@@ -31,6 +31,12 @@ export async function ToSend({
     loadContracts(),
     loadInvoices("unsent"),
   ]);
+  // A past month can list a contract that has ended since (its alert is still open).
+  const known = new Set((contracts ?? []).map((c) => c.id));
+  const ended = (due ?? [])
+    .map((d) => d.contract_id)
+    .filter((id) => !known.has(id));
+  const others = ended.length > 0 ? await loadContracts(undefined, ended) : [];
   const [contractAlerts, invoiceAlerts] = await Promise.all([
     loadBillingAlerts(
       "contract",
@@ -41,7 +47,9 @@ export async function ToSend({
       (unsent ?? []).map((i) => i.id),
     ),
   ]);
-  const byId = new Map((contracts ?? []).map((c) => [c.id, c]));
+  const byId = new Map(
+    [...(contracts ?? []), ...(others ?? [])].map((c) => [c.id, c]),
+  );
 
   return (
     <div className="flex flex-col gap-6">
@@ -105,7 +113,7 @@ export async function ToSend({
                 {due.map((row) => {
                   const contract = byId.get(row.contract_id);
                   const brand = contract?.brand.name ?? "Brand not loaded";
-                  const late = row.due_by < today;
+                  const late = row.due_by !== null && row.due_by < today;
                   return (
                     <tr
                       key={row.contract_id}
@@ -126,7 +134,9 @@ export async function ToSend({
                               : undefined
                           }
                         >
-                          {formatDate(row.due_by)}
+                          {formatDate(row.due_by, {
+                            missing: "Started after the due day",
+                          })}
                           {late ? " · late" : ""}
                         </span>
                       </td>

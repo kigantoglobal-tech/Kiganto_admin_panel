@@ -105,3 +105,49 @@ An earlier full run (stopped before its last files) failed in `auth/session_chec
 ?? web/e2e/f20-billing.spec.ts
 ?? web/src/app/(app)/billing/
 ```
+
+# Round 2 (2026-12-25)
+
+Fixes for the first security and QA reviews, plus TDS. The two P2-T06 migrations were changed in place (not merged yet). Not committed.
+
+| Item | What changed | Proof |
+|---|---|---|
+| QA D1 | Every select in these forms is mounted again when the value it should show changes | `InvoiceForms.test.tsx`: refused twice, and saved |
+| QA D2 | A part paid invoice always gets a due date, from the guard and from `settle_invoice` | `triggers/billing` D2 (2) |
+| QA D3, Sec M-3 | Finance corrects a payment, or cancels it with a reason. A cancelled payment stays listed, is closed and counts nowhere. The same invoice, amount, date and reference asks for a confirmation first | `triggers/billing` D3 and M-3 (4), `actions.test.ts` |
+| QA D4 | A past month also lists every contract whose alert is still open, including one that has ended | `triggers/billing` D4 (3) |
+| Sec M-1 | `private.writes_billing()` (Finance today) is the one role test for adding, voiding, bringing back and credit notes. The `invoices_insert` policy is narrowed with it. docs/04 row and note 6 updated | `triggers/billing` M-1 (7), `rls/14`, `rls/37` |
+| Sec M-2 | `for no key update` in `settle_invoice` | pgbench as Finance, 8 clients x 25 on one invoice: 200 saved, 0 failed, status paid |
+| Sec M-4, QA L2 | A payment after today (IST) is refused for every writer, CSV and service role included | `triggers/billing` M-4 (2), `imports` E9 |
+| Sec L-1 | Check constraints: total = amount + GST when all are recorded; nothing negative. The spec defines no negative credit note | `triggers/billing` L-1 |
+| Sec L-2 | A typed status no longer overrides the payments | `triggers/billing` L-2 |
+| Sec L-3 | `private.has_account_number`: card, account and PAN shapes with separators or text around them, in the reference and the cancel reason. Same rule in the form | `triggers/billing` L-3 (2), `actions.test.ts` |
+| QA L1 | An invoice marked paid with no payment recorded shows a zero balance | `model.test.ts` |
+| QA L3 | Go to from an invoice remark opens `/billing/[id]` (`components/threads/model.ts`) | `model.test.ts` of threads |
+| QA L4 | A contract that starts after the 5th is listed for its first month as "Started after the due day"; no alert | `triggers/billing` L4 |
+
+**TDS**, `TODO(Q-08)`: `payments.tds`, optional, in paise, through the spec. Received plus TDS settles the invoice. Received totals never include it; it has its own line on the invoice, the lists and the month's payments. No rate, section, PAN or TAN.
+
+**Import:** the payments sheet still loads. The importer reads the spec's columns, so `tds_inr` works with no importer change (`imports` E8). The import does not warn about a repeated payment.
+
+**New spec columns on `payments`:** `tds`, `cancelled_at`, `cancelled_by`, `cancel_reason`.
+
+## For the coordinator
+
+- **P2-T11:** to add the Business Head and the Founder, change `private.writes_billing()`, and also `can_edit_invoice_for` and `can_edit_invoice`, the update policy on `invoices`, the `payments` writer in `private.column_guard_rules()`, and `billingAccess()` in the web. The helper alone does not give them access.
+- **docs/02 disagrees now:** its pipeline table says the Account Manager or Finance issues the pro forma. An Account Manager can no longer add one. I did not change docs/02.
+- **Finance Invoice (Q-08 option A):** if it rounds totals to the rupee, `invoices_total_adds_up` will refuse those rows. A round-off column would be needed then.
+- Regenerate `web/src/types/database.ts`.
+- Not changed, as not asked: security L-5 (an invoice already filed for an internal brand), L-6 (billing tab of a brand someone is only a member of) and L-7 (wording).
+- `alerts/09`: two fixture payments were dated in 2027; they now use today, since a future date is refused.
+- `rls/37`: eight pins changed. Four inserts by the Account Manager are now refused. W12, D43, D44 and D45 concern an invoice with a payment: two were refused before, two were allowed; the guard now refuses all four.
+- `rls/29`: one case also sets the total, so that it adds up.
+
+## Gates, round 2
+
+- Fresh `kdb.sh up t06b` (73 migrations), then `all`: 108 files, 11668 tests, 1 failed: `auth/session_check` #10, the known gap of the local stand-in. CI has not run on this.
+- `python spec/spec.py`: ok, no diff on a second run.
+- Web, one after the other: typecheck, lint, format:check, test (96 files, 1444 tests) and build all exit 0.
+- Mutants, 4 of 4 caught: cancelled payments counted again; TDS left out of the settlement; the Account Manager added to `writes_billing()`; the `key` taken off the selects.
+- The e2e spec was not run or extended (Playwright runs only in CI). It passes typecheck and lint.
+- Nothing committed or pushed. The container `t06b` is removed.

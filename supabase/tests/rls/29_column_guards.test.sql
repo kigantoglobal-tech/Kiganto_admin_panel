@@ -396,7 +396,7 @@ select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ update public.invoices set status = 'sent', sent_on = current_date where id = '29e80000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ update public.invoices set amount = 1 where id = '29e80000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ update public.invoices set paid_on = current_date where id = '29e80000-0000-4000-8000-000000000001' $q$)
-  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000013', $q$ update public.invoices set amount = 1, paid_on = current_date where id = '29e80000-0000-4000-8000-000000000001' $q$),
+  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000013', $q$ update public.invoices set amount = 1, total = 2700001, paid_on = current_date where id = '29e80000-0000-4000-8000-000000000001' $q$),
   '1 42501 42501 1', 'D-4: the AM marks the invoice sent, never its amount or paid date (Finance''s)');
 -- P2-T06: recorded after the case above, as a payment settles the invoice and the AM cannot undo that.
 insert into public.payments (id, invoice_id, amount, received_on, method, reference) values

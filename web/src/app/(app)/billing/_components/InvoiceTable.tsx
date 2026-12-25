@@ -13,7 +13,9 @@ import {
   type InvoiceRow,
   isOverdue,
   monthText,
+  livePayments,
   received,
+  tdsWithheld,
 } from "../_lib/model";
 
 export const TH = "px-3 py-2 font-medium";
@@ -174,9 +176,15 @@ export function InvoiceTable({
                 })}
               </td>
               <td className={`${TD} ${NUM}`}>
-                {row.payments.length === 0
+                {livePayments(row.payments).length === 0
                   ? "None recorded"
                   : formatRupees(received(row), { paise: "always" })}
+                {tdsWithheld(row) > 0 ? (
+                  <span className="text-muted-foreground block">
+                    TDS withheld{" "}
+                    {formatRupees(tdsWithheld(row), { paise: "always" })}
+                  </span>
+                ) : null}
               </td>
               <td className={`${TD} ${NUM}`}>
                 <BalanceText row={row} />

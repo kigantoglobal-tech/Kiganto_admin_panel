@@ -94,8 +94,8 @@ select is(pg_temp.matrix('select 1 from public.payments'),
 -- ---- writes (each one rolled back) -----------------------------------------------------------------------
 select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, kind, amount)
                              values ('b0000000-0000-4000-8000-000000000001', 'pro_forma', 3500000) returning id $q$),
-  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'invoices insert (demo-foods): Finance and the brand''s AM');
+  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
+  'invoices insert (demo-foods): Finance only (P2-T06 round 2, M-1: the brand''s AM did too before)');
 select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, kind, amount)
                              values ('b0000000-0000-4000-8000-000000000005', 'pro_forma', 3500000) returning id $q$),
   'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
@@ -132,8 +132,8 @@ select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, contract_id,
   'M1: a demo-foods invoice under placeholder-fitness''s contract: refused to all, Finance included');
 select is(pg_temp.matrix($q$ insert into public.invoices (brand_id, contract_id, kind, amount)
                              values ('b0000000-0000-4000-8000-000000000001', '77200000-0000-4000-8000-000000000001', 'pro_forma', 100) returning id $q$),
-  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
-  'control: a demo-foods invoice under its own contract: Finance and the AM');
+  'founder 42501 | bh 42501 | dmh 42501 | oh 42501 | hos 42501 | exec 42501 | ops 42501 | am 42501 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 1 | admin 42501',
+  'control: a demo-foods invoice under its own contract: Finance (P2-T06 round 2, M-1: the AM no longer)');
 select is(pg_temp.matrix($q$ update public.invoices set contract_id = '77200000-0000-4000-8000-000000000002'
                              where id = '77000000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 42501 | admin 0',

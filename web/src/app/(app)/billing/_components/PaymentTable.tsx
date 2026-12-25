@@ -35,6 +35,9 @@ export function PaymentTable({
             <th scope="col" className={`${TH} text-right`}>
               Amount
             </th>
+            <th scope="col" className={`${TH} text-right`}>
+              TDS withheld
+            </th>
             <th scope="col" className={TH}>
               Method
             </th>
@@ -69,7 +72,21 @@ export function PaymentTable({
                 </>
               ) : null}
               <td className={`${TD} text-right whitespace-nowrap tabular-nums`}>
-                {formatRupees(row.amount, { paise: "always" })}
+                <span className={row.cancelled_at ? "line-through" : undefined}>
+                  {formatRupees(row.amount, { paise: "always" })}
+                </span>
+                {row.cancelled_at ? (
+                  <span className="text-muted-foreground block whitespace-normal">
+                    Cancelled {formatDate(row.cancelled_at)}
+                    {row.cancelled_by ? ` by ${row.cancelled_by}` : ""}:{" "}
+                    {row.cancel_reason}
+                  </span>
+                ) : null}
+              </td>
+              <td className={`${TD} text-right whitespace-nowrap tabular-nums`}>
+                {row.tds === null || row.tds === 0
+                  ? "None"
+                  : formatRupees(row.tds, { paise: "always" })}
               </td>
               <td className={TD}>
                 {row.method

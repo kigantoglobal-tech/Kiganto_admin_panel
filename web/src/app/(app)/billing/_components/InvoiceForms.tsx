@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { type ComponentProps, useActionState } from "react";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import {
   Field,
@@ -11,8 +11,10 @@ import {
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import {
+  cancelPayment,
   createInvoice,
   editInvoice,
+  editPayment,
   markInvoiceNotSent,
   markInvoiceSent,
   recordPayment,
@@ -31,6 +33,20 @@ export interface InvoiceValues {
 }
 
 const FORM = "flex max-w-xl flex-col gap-4";
+
+/**
+ * A select that shows `value` after every save. React resets the form once
+ * the action ends, and a select ignores a changed defaultValue, so it is
+ * mounted again when the value to show changes.
+ */
+function Select({
+  value,
+  ...props
+}: Omit<ComponentProps<"select">, "defaultValue"> & { value: string }) {
+  return (
+    <select key={value} {...props} defaultValue={value} className={INPUT} />
+  );
+}
 
 function useBillingForm(
   action: (
@@ -120,12 +136,11 @@ export function CreateInvoiceForm({
   return (
     <form action={submit} className={FORM} aria-label="Add an invoice">
       <Field id="invoice-bill_to" label="Bill to" error={f.bill_to}>
-        <select
+        <Select
           id="invoice-bill_to"
           name="bill_to"
           required
-          defaultValue={v.bill_to ?? billTo}
-          className={INPUT}
+          value={v.bill_to ?? billTo}
         >
           <option value="">Choose a contract or a brand</option>
           <optgroup label="Active contracts">
@@ -142,21 +157,16 @@ export function CreateInvoiceForm({
               </option>
             ))}
           </optgroup>
-        </select>
+        </Select>
       </Field>
       <Field id="invoice-kind" label="Kind" error={f.kind}>
-        <select
-          id="invoice-kind"
-          name="kind"
-          defaultValue={v.kind ?? "tax_invoice"}
-          className={INPUT}
-        >
+        <Select id="invoice-kind" name="kind" value={v.kind ?? "tax_invoice"}>
           {ENUM_VALUES.invoice_kind.map((kind) => (
             <option key={kind} value={kind}>
               {enumLabel("invoice_kind", kind)}
             </option>
           ))}
-        </select>
+        </Select>
       </Field>
       <InvoiceFields start={start} v={v} f={f} />
       <FormMessage state={state} />
@@ -236,6 +246,130 @@ export function MarkNotSentForm({ id }: { id: string }) {
   );
 }
 
+/** Money fields hold rupees, as in InvoiceValues. */
+export interface PaymentValues {
+  amount: string;
+  tds: string;
+  received_on: string;
+  method: string;
+  reference: string;
+}
+
+function PaymentFields({
+  prefix,
+  start,
+  today,
+  v,
+  f,
+}: {
+  /** Keeps ids unique: the page holds one form per payment. */
+  prefix: string;
+  start: PaymentValues;
+  today: string;
+  v: Record<string, string>;
+  f: Record<string, string>;
+}) {
+  return (
+    <>
+      <Field
+        id={`${prefix}-amount`}
+        label="Amount received, in rupees"
+        error={f.amount}
+      >
+        <input
+          id={`${prefix}-amount`}
+          name="amount"
+          inputMode="decimal"
+          required
+          autoComplete="off"
+          defaultValue={v.amount ?? start.amount}
+          className={INPUT}
+        />
+      </Field>
+      <Field
+        id={`${prefix}-tds`}
+        label="TDS withheld, in rupees (optional)"
+        error={f.tds}
+        hint="Tax the client held back. It settles the invoice, but is not counted as received."
+      >
+        <input
+          id={`${prefix}-tds`}
+          name="tds"
+          inputMode="decimal"
+          autoComplete="off"
+          defaultValue={v.tds ?? start.tds}
+          className={INPUT}
+        />
+      </Field>
+      <Field
+        id={`${prefix}-received`}
+        label="Received on"
+        error={f.received_on}
+      >
+        <input
+          id={`${prefix}-received`}
+          name="received_on"
+          type="date"
+          max={today}
+          required
+          defaultValue={v.received_on ?? start.received_on}
+          className={INPUT}
+        />
+      </Field>
+      <Field id={`${prefix}-method`} label="Method (optional)" error={f.method}>
+        <Select
+          id={`${prefix}-method`}
+          name="method"
+          value={v.method ?? start.method}
+        >
+          <option value="">Not recorded</option>
+          {ENUM_VALUES.payment_method.map((method) => (
+            <option key={method} value={method}>
+              {enumLabel("payment_method", method)}
+            </option>
+          ))}
+        </Select>
+      </Field>
+      <Field
+        id={`${prefix}-reference`}
+        label="Reference (optional)"
+        error={f.reference}
+        hint="The UTR or receipt number. Never a card, account or PAN number."
+      >
+        <input
+          id={`${prefix}-reference`}
+          name="reference"
+          maxLength={60}
+          autoComplete="off"
+          defaultValue={v.reference ?? start.reference}
+          className={INPUT}
+        />
+      </Field>
+      {f.confirm_duplicate ? (
+        <div className="flex flex-col gap-1">
+          <p
+            id={`${prefix}-duplicate`}
+            role="alert"
+            className="text-status-critical text-sm"
+          >
+            {f.confirm_duplicate}
+          </p>
+          <label className="flex items-start gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="confirm_duplicate"
+              value="yes"
+              className="mt-0.5"
+              aria-describedby={`${prefix}-duplicate`}
+            />
+            This is another payment.
+          </label>
+        </div>
+      ) : null}
+    </>
+  );
+}
+
 /** The panel records that money arrived; it never takes a payment, and holds no card or bank number (G-07). */
 export function PaymentForm({
   id,
@@ -251,66 +385,84 @@ export function PaymentForm({
   return (
     <form action={submit} className={FORM} aria-label="Record a payment">
       <input type="hidden" name="id" value={id} />
+      <PaymentFields
+        prefix="payment"
+        start={{
+          amount: left,
+          tds: "",
+          received_on: today,
+          method: "",
+          reference: "",
+        }}
+        today={today}
+        v={v}
+        f={f}
+      />
+      <FormMessage state={state} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving" : "Record payment"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function EditPaymentForm({
+  id,
+  today,
+  start,
+}: {
+  id: string;
+  today: string;
+  start: PaymentValues;
+}) {
+  const { state, submit, pending, v, f } = useBillingForm(editPayment);
+  return (
+    <form action={submit} className={FORM} aria-label="Correct the payment">
+      <input type="hidden" name="id" value={id} />
+      <PaymentFields
+        prefix={`payment-${id}`}
+        start={start}
+        today={today}
+        v={v}
+        f={f}
+      />
+      <FormMessage state={state} />
+      <div>
+        <Button type="submit" disabled={pending}>
+          {pending ? "Saving" : "Save payment"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function CancelPaymentForm({ id }: { id: string }) {
+  const { state, submit, pending, v, f } = useBillingForm(cancelPayment);
+  return (
+    <form action={submit} className={FORM} aria-label="Cancel the payment">
+      <input type="hidden" name="id" value={id} />
       <Field
-        id="payment-amount"
-        label="Amount received, in rupees"
-        error={f.amount}
+        id={`payment-${id}-reason`}
+        label="Why it is cancelled"
+        error={f.cancel_reason}
+        hint="The payment stays listed as cancelled and no longer counts. This cannot be undone."
       >
         <input
-          id="payment-amount"
-          name="amount"
-          inputMode="decimal"
+          id={`payment-${id}-reason`}
+          name="cancel_reason"
           required
+          maxLength={300}
           autoComplete="off"
-          defaultValue={v.amount ?? left}
-          className={INPUT}
-        />
-      </Field>
-      <Field id="payment-received" label="Received on" error={f.received_on}>
-        <input
-          id="payment-received"
-          name="received_on"
-          type="date"
-          max={today}
-          required
-          defaultValue={v.received_on ?? today}
-          className={INPUT}
-        />
-      </Field>
-      <Field id="payment-method" label="Method (optional)" error={f.method}>
-        <select
-          id="payment-method"
-          name="method"
-          defaultValue={v.method ?? ""}
-          className={INPUT}
-        >
-          <option value="">Not recorded</option>
-          {ENUM_VALUES.payment_method.map((method) => (
-            <option key={method} value={method}>
-              {enumLabel("payment_method", method)}
-            </option>
-          ))}
-        </select>
-      </Field>
-      <Field
-        id="payment-reference"
-        label="Reference (optional)"
-        error={f.reference}
-        hint="The UTR or receipt number. Never a card or account number."
-      >
-        <input
-          id="payment-reference"
-          name="reference"
-          maxLength={60}
-          autoComplete="off"
-          defaultValue={v.reference ?? ""}
+          defaultValue={v.cancel_reason ?? ""}
           className={INPUT}
         />
       </Field>
       <FormMessage state={state} />
       <div>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving" : "Record payment"}
+        <Button type="submit" variant="outline" disabled={pending}>
+          {pending ? "Saving" : "Cancel payment"}
         </Button>
       </div>
     </form>

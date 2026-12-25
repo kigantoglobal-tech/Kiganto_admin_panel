@@ -9,17 +9,22 @@ import {
   isOverdue,
   monthText,
   pickMonth,
+  received,
   shiftMonth,
+  tdsWithheld,
   totalOf,
   totalText,
 } from "./model";
 
-const pay = (amount: number) => ({
+const pay = (amount: number, tds: number | null = null) => ({
   id: "p",
   amount,
   received_on: "2026-12-01",
   method: null,
   reference: null,
+  tds,
+  cancelled_at: null as string | null,
+  cancel_reason: null,
 });
 
 describe("amounts (G-08, G-10)", () => {
@@ -31,13 +36,46 @@ describe("amounts (G-08, G-10)", () => {
   });
 
   it("the balance is what is due less every payment", () => {
-    const row = { amount: 100, gst: 18, total: 118 };
+    const row = { amount: 100, gst: 18, total: 118, status: "sent" as const };
     expect(balance({ ...row, payments: [] })).toBe(118);
     expect(balance({ ...row, payments: [pay(50), pay(8)] })).toBe(60);
     expect(balance({ ...row, payments: [pay(120)] })).toBe(-2);
     expect(
-      balance({ amount: 100, gst: null, total: null, payments: [pay(5)] }),
+      balance({ ...row, gst: null, total: null, payments: [pay(5)] }),
     ).toBeNull();
+  });
+
+  it("TDS settles the invoice but is never money received", () => {
+    const row = {
+      amount: 100,
+      gst: 18,
+      total: 118,
+      status: "paid" as const,
+      payments: [pay(108, 10)],
+    };
+    expect(balance(row)).toBe(0);
+    expect(received(row)).toBe(108);
+    expect(tdsWithheld(row)).toBe(10);
+  });
+
+  it("a cancelled payment counts nowhere", () => {
+    const cancelled = { ...pay(50, 5), cancelled_at: "2026-12-02T10:00:00Z" };
+    const row = {
+      amount: 100,
+      gst: 18,
+      total: 118,
+      status: "partially_paid" as const,
+      payments: [cancelled, pay(8)],
+    };
+    expect(received(row)).toBe(8);
+    expect(tdsWithheld(row)).toBe(0);
+    expect(balance(row)).toBe(110);
+  });
+
+  it("an invoice marked paid with no payment recorded owes nothing", () => {
+    const row = { amount: 100, gst: 18, total: 118, payments: [] };
+    expect(balance({ ...row, status: "paid" })).toBe(0);
+    expect(balance({ ...row, status: "sent" })).toBe(118);
   });
 
   it("totals are sums, and count what is missing", () => {

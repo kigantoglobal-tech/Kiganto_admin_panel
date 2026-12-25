@@ -133,12 +133,12 @@ select pg_temp.run('invoice_unpaid', '2027-03-16 09:00+05:30');
 select is((select escalation_level from pg_temp.live('invoice_unpaid:' || pg_temp.i(11))), 0, 'unpaid: not escalated before 7 days');
 select pg_temp.run('invoice_unpaid', '2027-03-16 10:00+05:30');
 select is(pg_temp.told('invoice_unpaid:' || pg_temp.i(11)), '02 alert_escalated high, 08 alert_raised high', 'unpaid: the Business Head at 7 days');
-insert into public.payments (invoice_id, amount, received_on) values (pg_temp.i(11), 54321, '2027-03-20');
+insert into public.payments (invoice_id, amount, received_on) values (pg_temp.i(11), 54321, current_date);
 select pg_temp.run('invoice_unpaid', '2027-04-08 10:00+05:30');
 select is((select a.detail from pg_temp.live('invoice_unpaid:' || pg_temp.i(11)) a), 'Part of it is still unpaid. It was due Mon 08 Mar. Follow up with the client.',
   'unpaid: a part payment does not clear it');
 select is(pg_temp.told('invoice_unpaid:' || pg_temp.i(11)), '01 alert_escalated high, 02 alert_escalated high, 08 alert_raised high', 'unpaid: the Founder at 30 days');
-insert into public.payments (invoice_id, amount, received_on) values (pg_temp.i(11), 7600000, '2027-04-08');
+insert into public.payments (invoice_id, amount, received_on) values (pg_temp.i(11), 7600000, current_date);
 select pg_temp.run('invoice_unpaid', '2027-04-09 10:00+05:30');
 select is((select state || ': ' || resolution_note from public.alerts where dedupe_key = 'invoice_unpaid:' || pg_temp.i(11)),
   'auto_resolved: Cleared: the invoice was paid or voided, or its due date moved.', 'unpaid: the last payment clears it');

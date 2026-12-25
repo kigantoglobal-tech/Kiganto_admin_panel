@@ -10,7 +10,9 @@ import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
 import { formatDate, formatRupees, toRupeesString } from "@/lib/format";
 import {
+  CancelPaymentForm,
   EditInvoiceForm,
+  EditPaymentForm,
   MarkNotSentForm,
   MarkSentForm,
   PaymentForm,
@@ -30,8 +32,10 @@ import {
   balance,
   invoiceName,
   isUnsent,
+  livePayments,
   monthText,
   received,
+  tdsWithheld,
 } from "../_lib/model";
 
 export const metadata: Metadata = { title: "Invoice · Kiganto OS" };
@@ -84,6 +88,7 @@ export default async function InvoicePage({
   const money = (value: number | null, missing: string) =>
     formatRupees(value, { paise: "always", missing });
   const left = balance(row);
+  const live = livePayments(row.payments);
   const facts: [string, ReactNode][] = [
     ["Kind", enumLabel("invoice_kind", row.kind)],
     ["Month billed", monthText(row.period_month)],
@@ -107,7 +112,11 @@ export default async function InvoicePage({
     ["Total with GST", money(amountDue(row), "data incomplete")],
     [
       "Received",
-      row.payments.length === 0 ? "None recorded" : money(received(row), ""),
+      live.length === 0 ? "None recorded" : money(received(row), ""),
+    ],
+    [
+      "TDS withheld",
+      tdsWithheld(row) > 0 ? money(tdsWithheld(row), "") : "None",
     ],
     ["Balance", <BalanceText key="balance" row={row} />],
     [
@@ -191,6 +200,34 @@ export default async function InvoicePage({
             caption={`Payments on ${invoiceName(row)}`}
           />
         )}
+        {access === "write"
+          ? live.map((p) => (
+              <details
+                key={p.id}
+                className="text-sm"
+                data-correct-payment={p.id}
+              >
+                <summary className="text-link cursor-pointer font-medium">
+                  Correct or cancel {money(p.amount, "")} of{" "}
+                  {formatDate(p.received_on)}
+                </summary>
+                <div className="mt-3 flex flex-col gap-6">
+                  <EditPaymentForm
+                    id={p.id}
+                    today={today}
+                    start={{
+                      amount: toRupeesString(p.amount),
+                      tds: p.tds === null ? "" : toRupeesString(p.tds),
+                      received_on: p.received_on,
+                      method: p.method ?? "",
+                      reference: p.reference ?? "",
+                    }}
+                  />
+                  <CancelPaymentForm id={p.id} />
+                </div>
+              </details>
+            ))
+          : null}
         {access === "write" &&
         row.kind !== "credit_note" &&
         row.status !== "void" &&

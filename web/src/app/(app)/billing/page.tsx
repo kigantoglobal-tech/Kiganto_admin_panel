@@ -207,6 +207,13 @@ async function Payments({ month }: { month: string }) {
             total={totalOf(rows.map((r) => r.amount))}
             cut={rows.length >= BILLING_LIMIT}
           />
+          {rows.some((r) => r.tds) ? (
+            <TotalLine
+              label="TDS withheld, not received"
+              total={totalOf(rows.map((r) => r.tds ?? 0))}
+              cut={rows.length >= BILLING_LIMIT}
+            />
+          ) : null}
           {rows.length >= BILLING_LIMIT ? (
             <CutNote limit={BILLING_LIMIT} />
           ) : null}

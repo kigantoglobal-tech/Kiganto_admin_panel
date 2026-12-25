@@ -12,6 +12,12 @@ export interface PaymentRow {
   received_on: string;
   method: EnumValue<"payment_method"> | null;
   reference: string | null;
+  /** Tax the client withheld (TODO(Q-08)): it settles the invoice, but is never money received. */
+  tds: number | null;
+  /** Set when it was cancelled (never deleted, G-02): it then counts nowhere. */
+  cancelled_at: string | null;
+  cancel_reason: string | null;
+  cancelled_by?: string | null;
 }
 
 export interface InvoiceRow {
@@ -43,16 +49,33 @@ export function amountDue(
   return row.gst === null ? null : row.amount + row.gst;
 }
 
-export function received(row: Pick<InvoiceRow, "payments">): number {
-  return row.payments.reduce((sum, p) => sum + p.amount, 0);
+export function livePayments<P extends Pick<PaymentRow, "cancelled_at">>(
+  payments: readonly P[],
+): P[] {
+  return payments.filter((p) => p.cancelled_at === null);
 }
 
-/** Still to be paid; null when what is due is not recorded. Negative when overpaid. */
+/** Money received: never the TDS, and no cancelled payment. */
+export function received(row: Pick<InvoiceRow, "payments">): number {
+  return livePayments(row.payments).reduce((sum, p) => sum + p.amount, 0);
+}
+
+export function tdsWithheld(row: Pick<InvoiceRow, "payments">): number {
+  return livePayments(row.payments).reduce((sum, p) => sum + (p.tds ?? 0), 0);
+}
+
+/**
+ * Still to be paid: what is due less what was received and the TDS withheld.
+ * Null when what is due is not recorded; negative when overpaid. An invoice
+ * marked paid with no payment recorded (a CSV import) owes nothing.
+ */
 export function balance(
-  row: Pick<InvoiceRow, "amount" | "gst" | "total" | "payments">,
+  row: Pick<InvoiceRow, "amount" | "gst" | "total" | "payments" | "status">,
 ): number | null {
+  if (row.status === "paid" && livePayments(row.payments).length === 0)
+    return 0;
   const due = amountDue(row);
-  return due === null ? null : due - received(row);
+  return due === null ? null : due - received(row) - tdsWithheld(row);
 }
 
 export interface Total {

@@ -1,0 +1,466 @@
+import type { Me } from "@/lib/auth/me";
+import type { EnumValue } from "@/lib/enums";
+import { createClient } from "@/lib/supabase/server";
+import { istToday } from "../../updates/_lib/dates";
+import {
+  buildHistory,
+  type HistoryEvent,
+  type HistoryRows,
+  type Person,
+  nameOf,
+} from "./history";
+
+/**
+ * Reads of the brand pages (P2-T01), as the signed-in person (G-04, G-05).
+ * Every loader takes the Me of the page's requireMe(), so none can run before
+ * it, and imports the server client, which cannot be bundled for the browser.
+ * A hidden value is told apart from a missing one (G-10): the database is
+ * asked whether this person sees fees and contact details.
+ */
+
+type Supabase = Awaited<ReturnType<typeof createClient>>;
+
+async function allowed(
+  supabase: Supabase,
+  fn: "can_edit_brand" | "can_see_brand_fees" | "can_see_brand_contacts",
+  brandId: string,
+): Promise<boolean> {
+  const { data, error } = await supabase.rpc(fn, { p_brand_id: brandId });
+  return !error && data === true;
+}
+
+// ------------------------------------------------------------------ the list
+
+export interface BrandListRow {
+  id: string;
+  slug: string;
+  name: string;
+  kind: string;
+  status: EnumValue<"brand_status">;
+  health: EnumValue<"health"> | null;
+  health_updated_at: string | null;
+  manager: string | null;
+  services: string[];
+}
+
+export const BRAND_LIMIT = 500;
+
+interface ServiceRow {
+  brand_id: string | null;
+  contract_id: string;
+  service_name: string | null;
+  end_on: string | null;
+}
+
+/** Service names whose contract line has not ended, one each, in order. */
+export function liveServices(
+  rows: readonly ServiceRow[],
+  today: string,
+  closedContracts: ReadonlySet<string> = new Set(),
+): string[] {
+  return [
+    ...new Set(
+      rows
+        .filter(
+          (r) =>
+            r.service_name &&
+            (!r.end_on || r.end_on >= today) &&
+            !closedContracts.has(r.contract_id),
+        )
+        .map((r) => r.service_name as string),
+    ),
+  ].sort();
+}
+
+const SERVICE_COLUMNS = "brand_id, contract_id, service_name, end_on";
+
+export async function loadBrands(
+  me: Me,
+): Promise<{ brands: BrandListRow[]; cut: boolean } | null> {
+  void me; // only proof that requireMe() has run
+  const supabase = await createClient();
+  const [brands, services, closed] = await Promise.all([
+    supabase
+      .from("brands")
+      .select(
+        "id, slug, name, kind, status, health, health_updated_at, " +
+          "manager:people!brands_account_manager_id_fkey(full_name, display_name)",
+      )
+      .order("name")
+      .limit(BRAND_LIMIT + 1),
+    supabase
+      .from("contract_services_public")
+      .select(SERVICE_COLUMNS)
+      .limit(1000),
+    supabase
+      .from("contracts_public")
+      .select("id")
+      .in("status", ["ended", "cancelled"])
+      .limit(1000),
+  ]);
+  if (brands.error) return null;
+  const rows = (brands.data ?? []) as unknown as (Omit<
+    BrandListRow,
+    "manager" | "services"
+  > & { manager: Person | null })[];
+  const today = istToday();
+  const shut = new Set((closed.data ?? []).map((c) => c.id as string));
+  const byBrand = new Map<string, ServiceRow[]>();
+  for (const s of (services.data ?? []) as ServiceRow[]) {
+    if (!s.brand_id) continue;
+    byBrand.set(s.brand_id, [...(byBrand.get(s.brand_id) ?? []), s]);
+  }
+  return {
+    cut: rows.length > BRAND_LIMIT,
+    brands: rows.slice(0, BRAND_LIMIT).map((b) => ({
+      ...b,
+      manager: nameOf(b.manager),
+      services: liveServices(byBrand.get(b.id) ?? [], today, shut),
+    })),
+  };
+}
+
+// ------------------------------------------------------------------ one brand
+
+export interface BrandRecord {
+  id: string;
+  slug: string;
+  name: string;
+  kind: string;
+  status: EnumValue<"brand_status">;
+  health: EnumValue<"health"> | null;
+  health_reason: string | null;
+  health_updated_at: string | null;
+  industry: string | null;
+  city: string | null;
+  website: string | null;
+  client_since: string | null;
+  next_review_on: string | null;
+  drive_folder_url: string | null;
+  notes: string | null;
+  manager: string | null;
+}
+
+export async function loadBrand(
+  _me: Me,
+  slug: string,
+): Promise<BrandRecord | "error" | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("brands")
+    .select(
+      "id, slug, name, kind, status, health, health_reason, health_updated_at, industry, city, website, " +
+        "client_since, next_review_on, drive_folder_url, notes, " +
+        "manager:people!brands_account_manager_id_fkey(full_name, display_name)",
+    )
+    .eq("slug", slug)
+    .maybeSingle();
+  if (error) return "error";
+  if (!data) return null;
+  const row = data as unknown as Omit<BrandRecord, "manager"> & {
+    manager: Person | null;
+  };
+  return { ...row, manager: nameOf(row.manager) };
+}
+
+/** Whether to offer the brand's own forms (health, contacts, links); the policies decide the write. */
+export async function mayEditBrand(_me: Me, brandId: string): Promise<boolean> {
+  return allowed(await createClient(), "can_edit_brand", brandId);
+}
+
+export interface ContractFacts {
+  start_on: string;
+  end_on: string | null;
+  renewal_on: string | null;
+  status: EnumValue<"contract_status">;
+}
+
+export interface BrandAlert {
+  id: string;
+  title: string;
+  detail: string;
+  severity: EnumValue<"severity">;
+  state: EnumValue<"alert_state">;
+  first_seen_at: string;
+}
+
+export interface BrandHeaderData {
+  /** null: could not be loaded. */
+  services: string[] | null;
+  /** "hidden": contracts are not shown to this person. null: could not be loaded. */
+  contracts: ContractFacts[] | "hidden" | null;
+  /** null: could not be loaded. */
+  alerts: BrandAlert[] | null;
+}
+
+/** What the header and the alert strip add to the brand's own row. */
+export async function loadBrandHeader(
+  _me: Me,
+  brandId: string,
+): Promise<BrandHeaderData> {
+  const supabase = await createClient();
+  const [fees, services, contracts, alerts] = await Promise.all([
+    allowed(supabase, "can_see_brand_fees", brandId),
+    supabase
+      .from("contract_services_public")
+      .select(SERVICE_COLUMNS)
+      .eq("brand_id", brandId),
+    supabase
+      .from("contracts_public")
+      .select("id, start_on, end_on, renewal_on, status")
+      .eq("brand_id", brandId)
+      .order("start_on", { ascending: false }),
+    supabase
+      .from("alerts")
+      .select("id, title, detail, severity, state, first_seen_at")
+      .eq("brand_id", brandId)
+      .in("state", ["open", "acknowledged", "snoozed"])
+      .order("severity", { ascending: true })
+      .order("first_seen_at", { ascending: true })
+      .limit(20),
+  ]);
+  const all = (contracts.data ?? []) as unknown as (ContractFacts & {
+    id: string;
+  })[];
+  const isShut = (c: ContractFacts) =>
+    c.status === "ended" || c.status === "cancelled";
+  return {
+    services: services.error
+      ? null
+      : liveServices(
+          (services.data ?? []) as ServiceRow[],
+          istToday(),
+          new Set(all.filter(isShut).map((c) => c.id)),
+        ),
+    contracts: !fees
+      ? "hidden"
+      : contracts.error
+        ? null
+        : all.filter((c) => !isShut(c)),
+    alerts: alerts.error ? null : ((alerts.data ?? []) as BrandAlert[]),
+  };
+}
+
+// ------------------------------------------------------------------ contacts
+
+export interface BrandContact {
+  id: string;
+  name: string;
+  designation: string | null;
+  email: string | null;
+  phone: string | null;
+  is_primary: boolean | null;
+  is_decision_maker: boolean | null;
+  is_billing: boolean | null;
+  is_approver: boolean | null;
+  receives_daily_report: boolean | null;
+  whatsapp_opt_in: boolean | null;
+  whatsapp_opt_in_at: string | null;
+}
+
+export async function loadContacts(
+  _me: Me,
+  brandId: string,
+): Promise<{ contacts: BrandContact[]; seesDetails: boolean } | null> {
+  const supabase = await createClient();
+  const [seesDetails, contacts] = await Promise.all([
+    allowed(supabase, "can_see_brand_contacts", brandId),
+    supabase
+      .from("brand_contacts_public")
+      .select(
+        "id, name, designation, email, phone, is_primary, is_decision_maker, is_billing, is_approver, " +
+          "receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at",
+      )
+      .eq("brand_id", brandId)
+      .order("is_primary", { ascending: false, nullsFirst: false })
+      .order("name"),
+  ]);
+  if (contacts.error) return null;
+  return {
+    contacts: (contacts.data ?? []) as unknown as BrandContact[],
+    seesDetails,
+  };
+}
+
+// ------------------------------------------------------------------ members
+
+export interface BrandMember {
+  id: string;
+  person: string;
+  role: EnumValue<"member_role">;
+  department: string | null;
+  from_date: string;
+  to_date: string | null;
+}
+
+/** Current and past members, current first (to_date is set, never deleted). */
+export async function loadMembers(
+  _me: Me,
+  brandId: string,
+): Promise<BrandMember[] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("brand_members")
+    .select(
+      "id, role_on_brand, from_date, to_date, " +
+        "person:people!brand_members_person_id_fkey(full_name, display_name), " +
+        "department:departments(name)",
+    )
+    .eq("brand_id", brandId)
+    .order("to_date", { ascending: false, nullsFirst: true })
+    .order("from_date", { ascending: false })
+    .limit(500);
+  if (error) return null;
+  return (
+    (data ?? []) as unknown as {
+      id: string;
+      role_on_brand: EnumValue<"member_role">;
+      from_date: string;
+      to_date: string | null;
+      person: Person | null;
+      department: { name: string } | null;
+    }[]
+  ).map((m) => ({
+    id: m.id,
+    person: nameOf(m.person) ?? "Someone you cannot see",
+    role: m.role_on_brand,
+    department: m.department?.name ?? null,
+    from_date: m.from_date,
+    to_date: m.to_date,
+  }));
+}
+
+/** People to choose from when adding a member. */
+export async function loadPeopleOptions(
+  me: Me,
+): Promise<{ id: string; label: string }[] | null> {
+  void me; // only proof that requireMe() has run
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("people")
+    .select("id, full_name, display_name")
+    .in("employment_status", ["active", "onboarding", "notice"])
+    .order("full_name")
+    .limit(1000);
+  if (error) return null;
+  return (data ?? []).map((p) => ({
+    id: p.id as string,
+    label: (p.display_name || p.full_name) as string,
+  }));
+}
+
+// ------------------------------------------------------------------ links
+
+export interface BrandLink {
+  id: string;
+  kind: EnumValue<"link_kind">;
+  label: string | null;
+  url: string;
+}
+
+export async function loadLinks(
+  _me: Me,
+  brandId: string,
+): Promise<BrandLink[] | null> {
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("brand_links")
+    .select("id, kind, label, url")
+    .eq("brand_id", brandId)
+    .order("kind")
+    .order("created_at");
+  return error ? null : ((data ?? []) as BrandLink[]);
+}
+
+// ------------------------------------------------------------------ history
+
+/** How many records of each kind the History tab reads, newest first. */
+export const HISTORY_LIMIT = 200;
+
+export interface BrandHistory {
+  events: HistoryEvent[];
+  /** Record kinds that could not be read: named on the page, never left out silently (G-10). */
+  failed: (keyof HistoryRows)[];
+  /** Some kind has more records than were read. */
+  cut: boolean;
+}
+
+const PERSON = "(full_name, display_name)";
+
+export async function loadHistory(
+  _me: Me,
+  brand: { id: string; slug: string },
+): Promise<BrandHistory> {
+  const supabase = await createClient();
+  const n = HISTORY_LIMIT + 1;
+  const newest = { ascending: false } as const;
+  const [threads, decisions, stages, sows, members, alerts] = await Promise.all(
+    [
+      supabase
+        .from("threads")
+        .select(
+          "id, type, record_type, record_label, created_at, resolved_at, " +
+            `creator:people!threads_created_by_fkey${PERSON}, resolver:people!threads_resolved_by_fkey${PERSON}`,
+        )
+        .eq("brand_id", brand.id)
+        .order("created_at", newest)
+        .limit(n),
+      supabase
+        .from("decisions")
+        .select(
+          "id, title, status, decision, created_at, decided_at, " +
+            `creator:people!decisions_created_by_fkey${PERSON}, decider:people!decisions_decider_id_fkey${PERSON}`,
+        )
+        .eq("brand_id", brand.id)
+        .order("created_at", newest)
+        .limit(n),
+      supabase
+        .from("opportunity_stage_history")
+        .select(
+          "id, from_stage, to_stage, changed_at, note, " +
+            `changer:people!opportunity_stage_history_changed_by_fkey${PERSON}, ` +
+            "opportunity:opportunities!inner(code, brand_id)",
+        )
+        .eq("opportunity.brand_id", brand.id)
+        .order("changed_at", newest)
+        .limit(n),
+      supabase
+        .from("sows")
+        .select(
+          "id, version, status, created_at, sent_on, signed_on, " +
+            `writer:people!sows_written_by_fkey${PERSON}`,
+        )
+        .eq("brand_id", brand.id)
+        .order("created_at", newest)
+        .limit(n),
+      supabase
+        .from("brand_members")
+        .select(
+          "id, role_on_brand, from_date, to_date, " +
+            `person:people!brand_members_person_id_fkey${PERSON}`,
+        )
+        .eq("brand_id", brand.id)
+        .order("from_date", newest)
+        .limit(n),
+      supabase
+        .from("alerts")
+        .select(
+          "id, title, detail, severity, first_seen_at, resolved_at, resolution_note, " +
+            `resolver:people!alerts_resolved_by_fkey${PERSON}`,
+        )
+        .eq("brand_id", brand.id)
+        .order("first_seen_at", newest)
+        .limit(n),
+    ],
+  );
+  const results = { threads, decisions, stages, sows, members, alerts };
+  const kinds = Object.keys(results) as (keyof HistoryRows)[];
+  const rows = Object.fromEntries(
+    kinds.map((k) => [k, (results[k].data ?? []).slice(0, HISTORY_LIMIT)]),
+  ) as unknown as HistoryRows;
+  return {
+    events: buildHistory(rows, brand.slug, istToday()),
+    failed: kinds.filter((k) => results[k].error),
+    cut: kinds.some((k) => (results[k].data ?? []).length > HISTORY_LIMIT),
+  };
+}

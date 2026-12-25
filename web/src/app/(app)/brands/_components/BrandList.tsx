@@ -7,14 +7,12 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
+import { AlertBadge } from "../../tasks/_shared/AlertBadge";
+import type { AlertBadgeCount } from "../../tasks/_shared/alert-badges";
+import type { BrandListRow } from "../_lib/brand-data";
+import { HealthChips, InternalTag } from "./BrandParts";
 
-export interface BrandRow {
-  id: string;
-  slug: string;
-  name: string;
-  status: string;
-  manager: string | null;
-}
+export type BrandRow = BrandListRow & { alerts?: AlertBadgeCount };
 
 /**
  * The brands the person can read (RLS), with a filter and a remark badge on
@@ -53,7 +51,7 @@ export function BrandList({ brands }: { brands: BrandRow[] }) {
         {shown.map((b) => (
           <li
             key={b.id}
-            className="group/badge flex items-center gap-3 px-4 py-3"
+            className="group/badge flex flex-wrap items-center gap-3 px-4 py-3"
             data-remark-anchor={keyId({
               recordType: "brand",
               recordId: b.id,
@@ -62,7 +60,7 @@ export function BrandList({ brands }: { brands: BrandRow[] }) {
             })}
             data-brand-row={b.slug}
           >
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 basis-56">
               <Link
                 href={`/brands/${b.slug}`}
                 className="font-medium hover:underline"
@@ -71,11 +69,19 @@ export function BrandList({ brands }: { brands: BrandRow[] }) {
               </Link>
               <p className="text-muted-foreground text-xs">
                 {b.manager
-                  ? `Account manager ${b.manager}`
-                  : "No account manager"}
+                  ? `Account Manager ${b.manager}`
+                  : "No Account Manager"}
+                {" · "}
+                {b.services.length > 0
+                  ? b.services.join(", ")
+                  : "No services recorded"}
               </p>
             </div>
-            <StatusChip enumName="brand_status" value={b.status as never} />
+            {/* P2-T04: this month's delivery goes here. */}
+            <InternalTag kind={b.kind} />
+            <HealthChips health={b.health} updatedAt={b.health_updated_at} />
+            <StatusChip enumName="brand_status" value={b.status} />
+            <AlertBadge label={b.name} count={b.alerts} />
             <ThreadBadge
               recordType="brand"
               recordId={b.id}

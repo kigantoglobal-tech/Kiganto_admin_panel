@@ -1,0 +1,375 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
+import type { AppRole } from "@/lib/enums";
+import DealPageView from "./[code]/page";
+import SalesPage from "./page";
+
+const requireMe = vi.fn();
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
+const loadPipeline = vi.fn();
+const loadPlannedCalls = vi.fn();
+const loadDeal = vi.fn();
+vi.mock("./_lib/data", () => ({
+  PIPELINE_LIMIT: 500,
+  loadPipeline: (...args: unknown[]) => loadPipeline(...args),
+  loadPlannedCalls: (...args: unknown[]) => loadPlannedCalls(...args),
+  loadDeal: (...args: unknown[]) => loadDeal(...args),
+}));
+vi.mock("./actions", () => {
+  const action = async () => ({ ok: true });
+  return Object.fromEntries(
+    [
+      "claimCall",
+      "moveDeal",
+      "saveDeal",
+      "planCall",
+      "saveCall",
+      "draftCall",
+      "saveGrowthPlan",
+      "saveProposal",
+      "moveProposal",
+      "logFollowUp",
+      "createSow",
+      "saveSow",
+      "saveSowLine",
+      "askSowApproval",
+      "sendSow",
+      "signSow",
+      "approveSow",
+      "saveContract",
+      "saveContractLine",
+      "signContract",
+      "activateContract",
+    ].map((name) => [name, action]),
+  );
+});
+vi.mock("../tasks/_shared/alert-badges", () => ({
+  loadAlertBadges: async () => new Map(),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("@/components/threads/ThreadBadge", () => ({
+  ThreadBadge: ({ label }: { label: string }) => (
+    <button type="button" aria-label={`Remarks on ${label}`} />
+  ),
+  chatMeta: () => ({}),
+}));
+const openChat = vi.fn();
+vi.mock("@/components/threads/PopoverProvider", () => ({
+  useThreads: () => ({ openChat }),
+}));
+
+const ROW = {
+  id: "c0000000-0000-4000-8000-000000000001",
+  code: "OPP-0001",
+  company_name: "Trial Tea Company",
+  stage: "c1",
+  stage_entered_at: new Date(Date.now() - 3 * 86_400_000).toISOString(),
+  owner_id: "o1",
+  account_manager_id: null,
+  services_interested: ["social_media"],
+  expected_monthly_value: null,
+  next_action: null,
+  next_action_due_on: null,
+  lost_at_stage: null,
+  lost_reason: null,
+  nurture_until: null,
+};
+const PRICE = 12_500_000;
+
+/** What the database hands this role: hidden columns are null (docs/04 §6). */
+function dealFor(role: AppRole, extra: object = {}) {
+  const prices = !["sales_exec", "sales_ops"].includes(role);
+  const contacts = role !== "finance";
+  return {
+    state: "found",
+    deal: {
+      ...ROW,
+      contact_name: "Riya Sample",
+      contact_email: contacts ? "riya.sample@trial-tea.test" : null,
+      contact_phone: null,
+      source: "website",
+      source_detail: null,
+      city: null,
+      qualification: null,
+      expected_term_months: null,
+      follow_up_on: null,
+      first_contacted_at: null,
+      won_at: null,
+      competitor_context: null,
+      duplicate_of: null,
+      brand_id: null,
+      updated_at: "u1",
+    },
+    brandName: null,
+    checks: [{ stage: "c2", blocked: "Complete the C1 form first." }],
+    moves: [],
+    calls: [],
+    callFields: {},
+    plans: [],
+    proposals: [
+      {
+        id: "p1",
+        version: 1,
+        status: "drafting",
+        value: null,
+        monthly_value: prices ? PRICE : null,
+        term_months: 6,
+        services: ["social_media"],
+        below_billing_rule: prices ? true : null,
+        file_url: null,
+        sent_at: null,
+        valid_until: null,
+        decision_due_on: null,
+        follow_up_due_on: null,
+        created_by: null,
+        updated_at: "u1",
+      },
+    ],
+    followUps: [],
+    sows: prices
+      ? [
+          {
+            id: "s1",
+            version: 1,
+            status: "in_review",
+            written_by: null,
+            file_url: "https://example.com/sow",
+            start_on: "2026-02-01",
+            end_on: null,
+            review_requested_at: null,
+            approved_by: null,
+            approved_at: null,
+            sent_on: null,
+            signed_on: null,
+            signed_file_url: null,
+            client_signatory: null,
+            reporting_cadence: null,
+            updated_at: "u1",
+          },
+        ]
+      : [],
+    sowLines: [],
+    sowSeen: ["founder", "business_head"].includes(role)
+      ? { version: 1, monthly_value: PRICE }
+      : null,
+    contracts: [],
+    contractLines: [],
+    invoices: [],
+    names: { o1: "Farhan T." },
+    services: [
+      { id: "sv1", code: "social_media", name: "Social media management" },
+    ],
+    departments: [],
+    people: [],
+    ...extra,
+  };
+}
+
+const search = (value: Record<string, string> = {}) => ({
+  searchParams: Promise.resolve(value),
+});
+async function showDeal(role: AppRole, extra = {}, params = {}) {
+  requireMe.mockResolvedValue(meFor(role));
+  loadDeal.mockResolvedValue(dealFor(role, extra));
+  return render(
+    await DealPageView({
+      params: Promise.resolve({ code: "OPP-0001" }),
+      ...search(params),
+    }),
+  );
+}
+
+beforeEach(() => {
+  for (const mock of [requireMe, loadPipeline, loadPlannedCalls, loadDeal])
+    mock.mockReset();
+  openChat.mockReset();
+  loadPlannedCalls.mockResolvedValue({ calls: [], names: {} });
+  loadPipeline.mockResolvedValue({
+    rows: [ROW],
+    names: { o1: "Farhan T." },
+    cut: false,
+  });
+});
+afterEach(cleanup);
+
+describe("/sales", () => {
+  it.each(["team_lead", "employee", "hr", "portal_admin"] as const)(
+    "loads nothing for %s",
+    async (role) => {
+      requireMe.mockResolvedValue(meFor(role));
+      render(await SalesPage(search()));
+      expect(loadPipeline).not.toHaveBeenCalled();
+      expect(loadPlannedCalls).not.toHaveBeenCalled();
+      expect(screen.queryByText("Trial Tea Company")).toBeNull();
+    },
+  );
+  it("shows the deal in its stage with the days in it, and unknown money as unknown", async () => {
+    requireMe.mockResolvedValue(meFor("sales_head"));
+    const { unmount } = render(await SalesPage(search()));
+    const column = screen.getByRole("region", { name: "C1, 1" });
+    expect(
+      within(column).getByRole("link", { name: "Trial Tea Company" }),
+    ).toHaveAttribute("href", "/sales/OPP-0001");
+    expect(within(column).getByText(/3 days in stage/)).toBeInTheDocument();
+    unmount();
+    render(await SalesPage(search({ layout: "table" })));
+    expect(screen.getByText("Not known yet")).toBeInTheDocument();
+  });
+  it("lists lost deals with their reason and stage", async () => {
+    requireMe.mockResolvedValue(meFor("founder"));
+    loadPipeline.mockResolvedValue({
+      rows: [
+        {
+          ...ROW,
+          stage: "lost",
+          lost_at_stage: "proposal",
+          lost_reason: "Chose a rival",
+        },
+      ],
+      names: {},
+      cut: false,
+    });
+    render(await SalesPage(search({ show: "lost" })));
+    expect(loadPipeline).toHaveBeenCalledWith("lost");
+    expect(screen.getByText("Chose a rival")).toBeInTheDocument();
+    expect(screen.getByText("Proposal")).toBeInTheDocument();
+    // The Founder reads the pipeline and adds no leads.
+    expect(screen.queryByRole("link", { name: "New lead" })).toBeNull();
+  });
+  it("offers an unclaimed call only to those who take calls", async () => {
+    loadPlannedCalls.mockResolvedValue({
+      calls: [
+        {
+          id: "k1",
+          kind: "c1",
+          scheduled_at: "2020-01-05T05:00:00Z",
+          owner_id: null,
+          deal: { id: ROW.id, code: ROW.code, company_name: ROW.company_name },
+        },
+      ],
+      names: {},
+    });
+    requireMe.mockResolvedValue(meFor("sales_exec"));
+    const { unmount } = render(await SalesPage(search()));
+    expect(
+      screen.getByRole("button", { name: /^Take this call/ }),
+    ).toBeInTheDocument();
+    expect(screen.getByText(/not recorded yet/)).toBeInTheDocument();
+    unmount();
+    requireMe.mockResolvedValue(meFor("finance"));
+    render(await SalesPage(search()));
+    expect(
+      screen.queryByRole("button", { name: /^Take this call/ }),
+    ).toBeNull();
+    expect(screen.getByText("Unclaimed")).toBeInTheDocument();
+  });
+  it("says so when the list could not be loaded", async () => {
+    requireMe.mockResolvedValue(meFor("sales_head"));
+    loadPipeline.mockResolvedValue(null);
+    render(await SalesPage(search()));
+    expect(
+      screen.getByText(/The deals could not be loaded/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("/sales/[code]", () => {
+  it.each(["sales_exec", "sales_ops"] as const)(
+    "has no price, SOW or minimum for %s",
+    async (role) => {
+      const { container } = await showDeal(role);
+      expect(container.innerHTML).not.toMatch(/1,25,000|12500000/);
+      expect(screen.queryByText("Deal amount")).toBeNull();
+      expect(screen.queryByText(/below the billing minimum/)).toBeNull();
+      expect(
+        screen.getAllByText("Hidden for your role").length,
+      ).toBeGreaterThan(2);
+      expect(screen.queryByRole("button", { name: "Approve SOW" })).toBeNull();
+    },
+  );
+  it("tells a hidden contact from a missing one", async () => {
+    await showDeal("finance");
+    const email = screen.getByText("Email").parentElement;
+    expect(email).toHaveTextContent("Hidden for your role");
+    cleanup();
+    await showDeal("sales_head");
+    expect(screen.getByText("Email").parentElement).toHaveTextContent(
+      "riya.sample@trial-tea.test",
+    );
+    expect(screen.getByText("Phone").parentElement).toHaveTextContent(
+      "Not recorded yet",
+    );
+  });
+  it.each(["founder", "business_head"] as const)(
+    "shows %s the amount and the note, with nothing to approve but the SOW (Q-15)",
+    async (role) => {
+      await showDeal(role);
+      const amount = screen.getByRole("region", { name: "Deal amount" });
+      expect(amount).toHaveTextContent("1,25,000");
+      expect(amount).toHaveTextContent("below the billing minimum");
+      expect(
+        screen
+          .getAllByRole("button", { name: /approv/i })
+          .map((button) => button.textContent),
+      ).toEqual(["Approve SOW"]);
+    },
+  );
+  it("does not offer the approval to the Account Manager", async () => {
+    await showDeal("account_manager");
+    expect(screen.queryByRole("button", { name: "Approve SOW" })).toBeNull();
+    expect(screen.getByText("Waiting for approval")).toBeInTheDocument();
+  });
+  it("tells the approver when the values could not be loaded", async () => {
+    await showDeal("founder", { sowSeen: null });
+    expect(
+      screen.getByText(/values to approve could not be loaded/),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Approve SOW" })).toBeNull();
+  });
+  it("opens the remarks from the notification's link, and only then", async () => {
+    await showDeal("founder", {}, { tab: "remarks" });
+    expect(openChat).toHaveBeenCalledTimes(1);
+    expect(openChat.mock.calls[0][0].key).toMatchObject({
+      recordType: "opportunity",
+      recordId: ROW.id,
+    });
+    cleanup();
+    openChat.mockReset();
+    await showDeal("founder");
+    expect(openChat).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole("button", { name: "Read or write remarks" }),
+    ).toBeInTheDocument();
+  });
+  it("gives a reader no way to move or edit the deal", async () => {
+    await showDeal("finance");
+    expect(screen.queryByRole("button", { name: "Move deal" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Edit the details" }),
+    ).toBeNull();
+  });
+  it("looks the same for a missing deal and one that is not theirs", async () => {
+    requireMe.mockResolvedValue(meFor("sales_exec"));
+    loadDeal.mockResolvedValue({ state: "missing" });
+    render(
+      await DealPageView({
+        params: Promise.resolve({ code: "OPP-0009" }),
+        ...search(),
+      }),
+    );
+    expect(screen.getByText("Deal not found")).toBeInTheDocument();
+  });
+  it("does not even ask for a role without the pipeline", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead"));
+    render(
+      await DealPageView({
+        params: Promise.resolve({ code: "OPP-0001" }),
+        ...search(),
+      }),
+    );
+    expect(loadDeal).not.toHaveBeenCalled();
+  });
+});

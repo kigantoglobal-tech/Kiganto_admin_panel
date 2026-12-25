@@ -3,7 +3,7 @@
 -- 06 sales_exec, 07 sales_ops, 08 account_manager (manages every seeded brand), 09 team_lead, 10 employee,
 -- 11 hr, 12 talent, 13 finance, 14 portal_admin.
 begin;
-select plan(45);
+select plan(46);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -96,7 +96,8 @@ select pg_temp.back();
 select matches(pg_temp.act(pg_temp.p(8), $$update public.brands set health_since = now() - interval '1 year' where slug = 't01-brand'$$),
                '^42501|^ok', 'an Account Manager cannot backdate health_since');
 select is((pg_temp.b()).health_since, now() - interval '10 days', 'it stays as the system set it');
-select pg_temp.act(pg_temp.p(1), $$update public.brands set health_since = now() where slug = 't01-brand'$$);
+select is(pg_temp.act(pg_temp.p(1), $$update public.brands set health_since = now() where slug = 't01-brand'$$),
+  'ok', 'the Founder''s write goes through');
 select is((pg_temp.b()).health_since, now() - interval '10 days', 'for the Founder too');
 
 -- ---------------------------------------------------------------- members and links

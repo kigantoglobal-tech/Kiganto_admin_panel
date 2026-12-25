@@ -1,0 +1,163 @@
+import type { AppRole, EnumValue } from "@/lib/enums";
+import { formatDateTime, istDateKey } from "@/lib/format";
+
+/**
+ * Client issues (P2-T07, docs/02 F14): words and small rules, no I/O. The
+ * database decides everything that counts (work_client_issues_flow, RLS); the
+ * due time always comes from it (G-09), never from here.
+ */
+
+export type IssueStatus = EnumValue<"issue_status">;
+
+export interface IssueRow {
+  id: string;
+  summary: string;
+  channel: EnumValue<"contact_channel"> | null;
+  severity: EnumValue<"severity">;
+  status: IssueStatus;
+  raised_on: string;
+  due_at: string | null;
+  responded_at: string | null;
+  resolved_at: string | null;
+  owner: { id: string; name: string } | null;
+  department: { id: string; name: string } | null;
+}
+
+export interface Option {
+  id: string;
+  label: string;
+}
+
+/** Shows the buttons to the brand's writers (docs/04 §3 Brands); RLS is the control (G-04). */
+export function mayWriteIssues(
+  me: { role: AppRole; id: string },
+  accountManagerId: string | null,
+): boolean {
+  return (
+    me.role === "founder" ||
+    me.role === "business_head" ||
+    me.role === "sales_head" ||
+    (me.role === "account_manager" && accountManagerId === me.id)
+  );
+}
+
+export type IssueMove = "responded" | "resolved" | "open" | "cancelled";
+
+/** The moves the database accepts from here, in the order they are offered. */
+export function movesOf(
+  issue: Pick<IssueRow, "status" | "responded_at">,
+): IssueMove[] {
+  switch (issue.status) {
+    case "open":
+      return issue.responded_at
+        ? ["responded", "resolved"]
+        : ["responded", "resolved", "cancelled"];
+    case "responded":
+      return ["resolved"];
+    default:
+      return ["open"];
+  }
+}
+
+export const MOVE_LABEL: Readonly<Record<IssueMove, string>> = {
+  responded: "Mark answered",
+  resolved: "Resolve",
+  open: "Reopen",
+  cancelled: "Cancel issue",
+};
+
+export interface TimeText {
+  text: string;
+  /** Past the response time, or answered after it. */
+  late: boolean;
+}
+
+function late(due: string | null, at: Date): boolean {
+  return due !== null && at.getTime() > new Date(due).getTime();
+}
+
+/** The response time in words. A missing due time says so (G-10). */
+export function responseText(issue: IssueRow, now: Date): TimeText {
+  if (issue.responded_at) {
+    const when = formatDateTime(issue.responded_at, { now });
+    if (!issue.due_at) {
+      return {
+        text: `Answered ${when}, response time not set`,
+        late: false,
+      };
+    }
+    const wasLate = late(issue.due_at, new Date(issue.responded_at));
+    const due = formatDateTime(issue.due_at, { now });
+    return {
+      text: wasLate
+        ? `Answered ${when}, late: it was due ${due}`
+        : `Answered ${when}, in time`,
+      late: wasLate,
+    };
+  }
+  if (issue.status === "cancelled") {
+    return { text: "Cancelled before an answer", late: false };
+  }
+  if (!issue.due_at) return { text: "Response time not set", late: false };
+  const due = formatDateTime(issue.due_at, { now });
+  return late(issue.due_at, now)
+    ? { text: `Not answered, was due ${due}`, late: true }
+    : { text: `Answer due ${due}`, late: false };
+}
+
+/** Open again after it was answered or resolved once. */
+export function wasReopened(
+  issue: Pick<IssueRow, "status" | "responded_at">,
+): boolean {
+  return issue.status === "open" && issue.responded_at !== null;
+}
+
+const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** A datetime-local value read as India time; null when it is not a real time. */
+export function istInputToIso(value: string): string | null {
+  const match = LOCAL.exec(value.trim());
+  if (!match) return null;
+  const date = new Date(`${value.trim()}:00+05:30`);
+  if (Number.isNaN(date.getTime())) return null;
+  // 31 February would roll over into March.
+  return isoToIstInput(date) === value.trim() ? date.toISOString() : null;
+}
+
+/** A moment as a datetime-local value in India time. */
+export function isoToIstInput(value: Date): string {
+  const time = new Intl.DateTimeFormat("en-GB", {
+    timeZone: "Asia/Kolkata",
+    hour: "2-digit",
+    minute: "2-digit",
+    hourCycle: "h23",
+  }).format(value);
+  return `${istDateKey(value)}T${time}`;
+}
+
+/**
+ * Plain words for a refused write. Only the database's own fixed messages
+ * (06_triggers_client_issues) reach the page; anything else gets a general
+ * sentence (G-06).
+ */
+const KNOWN: readonly string[] = [
+  "Say what the client asked or complained about",
+  "The client cannot have raised it in the future",
+  "This issue is closed; reopen it before changing it",
+  "The client was already answered, so the time it was raised and the severity stay as they were",
+  "The answer is after the client raised it and not in the future",
+  "The client was already answered, so resolve the issue instead of cancelling it",
+  "Pick someone who works on this brand, or add them to the brand first",
+];
+
+export function issueErrorMessage(
+  error: { code?: string | null; message?: string | null } | null,
+): string {
+  const known = KNOWN.find((text) => error?.message === text);
+  if (known) return `${known}.`;
+  if (error?.code === "42501") return "You cannot make this change.";
+  if (error?.code === "22023") {
+    return "This change is not possible now. Reload the page and try again.";
+  }
+  return "The issue could not be saved. Try again in a moment.";
+}

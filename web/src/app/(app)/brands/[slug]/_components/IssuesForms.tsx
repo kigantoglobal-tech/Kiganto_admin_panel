@@ -1,0 +1,434 @@
+"use client";
+
+import { useActionState, useEffect, useId, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { ENUM_VALUES, enumLabel } from "@/lib/enums";
+import { Field, INPUT } from "../../../tasks/_components/BlockerForms";
+import {
+  editIssue,
+  type IssueFormState,
+  logIssue,
+  moveIssue,
+} from "./IssuesActions";
+import {
+  type IssueMove,
+  type IssueRow,
+  isoToIstInput,
+  MOVE_LABEL,
+  movesOf,
+  type Option,
+} from "./IssuesModel";
+
+function Message({ state }: { state: IssueFormState }) {
+  if (state.error) {
+    return (
+      <p role="alert" className="text-status-critical text-sm">
+        {state.error}
+      </p>
+    );
+  }
+  return state.saved ? (
+    <p role="status" className="text-status-ok text-sm">
+      Saved.
+    </p>
+  ) : null;
+}
+
+function Choice({
+  id,
+  name,
+  value,
+  empty,
+  options,
+}: {
+  id: string;
+  name: string;
+  value: string;
+  empty: string;
+  options: Option[];
+}) {
+  return (
+    <select id={id} name={name} defaultValue={value} className={INPUT}>
+      <option value="">{empty}</option>
+      {options.map((o) => (
+        <option key={o.id} value={o.id}>
+          {o.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+const SEVERITIES = ENUM_VALUES.severity.map((s) => ({
+  id: s,
+  label: enumLabel("severity", s),
+}));
+
+function SeveritySelect({ id, value }: { id: string; value: string }) {
+  return (
+    <select id={id} name="severity" defaultValue={value} className={INPUT}>
+      {SEVERITIES.map((s) => (
+        <option key={s.id} value={s.id}>
+          {s.label}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+/** The options, with the current choice kept even when it is no longer offered. */
+function withCurrent(
+  options: Option[],
+  current: { id: string; name: string } | null,
+): Option[] {
+  if (!current || options.some((o) => o.id === current.id)) return options;
+  return [{ id: current.id, label: current.name }, ...options];
+}
+
+/** Log what a client raised (docs/02 F14). */
+export function IssueLogForm({
+  brandId,
+  owners,
+  departments,
+  defaultOwner,
+}: {
+  brandId: string;
+  owners: Option[];
+  departments: Option[];
+  defaultOwner: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [state, action, pending] = useActionState<IssueFormState, FormData>(
+    async (previous, formData) => {
+      const next = await logIssue(previous, formData);
+      if (next.saved) setOpen(false);
+      return next;
+    },
+    {},
+  );
+  const base = useId();
+  const v = state.values ?? {};
+  const f = state.fields ?? {};
+  const owner =
+    defaultOwner && owners.some((o) => o.id === defaultOwner)
+      ? defaultOwner
+      : "";
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <Button
+          type="button"
+          variant={open ? "outline" : "default"}
+          aria-expanded={open}
+          onClick={() => setOpen(!open)}
+        >
+          {open ? "Close the form" : "Log an issue"}
+        </Button>
+        {!open ? <Message state={state} /> : null}
+      </div>
+      {open ? (
+        <form
+          action={action}
+          aria-label="Log a client issue"
+          className="bg-card flex max-w-xl flex-col gap-4 rounded-xl border p-4"
+        >
+          <input type="hidden" name="brand_id" value={brandId} />
+          <Field
+            id={`${base}-summary`}
+            label="What the client asked or complained about"
+            error={f.summary}
+          >
+            <textarea
+              id={`${base}-summary`}
+              name="summary"
+              required
+              maxLength={2000}
+              rows={3}
+              defaultValue={v.summary ?? ""}
+              className={INPUT}
+            />
+          </Field>
+          <Field
+            id={`${base}-severity`}
+            label="Severity"
+            error={f.severity}
+            hint="The time to answer is worked out from it, in working hours."
+          >
+            <SeveritySelect
+              id={`${base}-severity`}
+              value={v.severity ?? "medium"}
+            />
+          </Field>
+          <Field
+            id={`${base}-raised`}
+            label="When the client raised it (IST)"
+            error={f.raised_on}
+          >
+            <input
+              id={`${base}-raised`}
+              name="raised_on"
+              type="datetime-local"
+              required
+              defaultValue={v.raised_on ?? isoToIstInput(new Date())}
+              className={INPUT}
+            />
+          </Field>
+          <Field
+            id={`${base}-channel`}
+            label="How it came in (optional)"
+            error={f.channel}
+          >
+            <Choice
+              id={`${base}-channel`}
+              name="channel"
+              value={v.channel ?? ""}
+              empty="Not given"
+              options={ENUM_VALUES.contact_channel.map((c) => ({
+                id: c,
+                label: enumLabel("contact_channel", c),
+              }))}
+            />
+          </Field>
+          <Field
+            id={`${base}-owner`}
+            label="Who answers"
+            error={f.owner_id}
+            hint="People who work on this brand."
+          >
+            <Choice
+              id={`${base}-owner`}
+              name="owner_id"
+              value={v.owner_id ?? owner}
+              empty="Not assigned"
+              options={owners}
+            />
+          </Field>
+          <Field
+            id={`${base}-department`}
+            label="Department responsible (optional)"
+            error={f.department_id}
+          >
+            <Choice
+              id={`${base}-department`}
+              name="department_id"
+              value={v.department_id ?? ""}
+              empty="No department"
+              options={departments}
+            />
+          </Field>
+          <Message state={state} />
+          <div>
+            <Button type="submit" disabled={pending}>
+              {pending ? "Saving" : "Save issue"}
+            </Button>
+          </div>
+        </form>
+      ) : null}
+    </div>
+  );
+}
+
+/** The buttons of one issue; the parent shows them to the brand's writers only. */
+export function IssueActions({
+  issue,
+  owners,
+  departments,
+}: {
+  issue: IssueRow;
+  owners: Option[];
+  departments: Option[];
+}) {
+  const [panel, setPanel] = useState<IssueMove | "edit" | null>(null);
+  const closed = issue.status === "resolved" || issue.status === "cancelled";
+  const moves = movesOf(issue);
+  return (
+    <div className="flex flex-col gap-3">
+      <div
+        role="group"
+        aria-label={`Change the issue: ${issue.summary}`}
+        className="flex flex-wrap gap-2"
+      >
+        {moves.map((move, index) => (
+          <Button
+            key={move}
+            type="button"
+            size="sm"
+            variant={index === 0 && !closed ? "default" : "outline"}
+            aria-expanded={panel === move}
+            onClick={() => setPanel(panel === move ? null : move)}
+          >
+            {MOVE_LABEL[move]}
+          </Button>
+        ))}
+        {!closed ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            aria-expanded={panel === "edit"}
+            onClick={() => setPanel(panel === "edit" ? null : "edit")}
+          >
+            Assign or edit
+          </Button>
+        ) : null}
+      </div>
+      {panel === "edit" ? (
+        <EditForm issue={issue} owners={owners} departments={departments} />
+      ) : panel && moves.includes(panel) ? (
+        <MoveForm key={panel} issue={issue} move={panel} />
+      ) : null}
+    </div>
+  );
+}
+
+const MOVE_TEXT: Readonly<Record<IssueMove, string>> = {
+  responded:
+    "The client has a first answer, and the issue stays open to solve.",
+  resolved: "The issue is solved and the client knows.",
+  open: "The issue goes back to open. The time of the first answer stays.",
+  cancelled: "Only for an issue logged by mistake. It stays in the list.",
+};
+
+function MoveForm({ issue, move }: { issue: IssueRow; move: IssueMove }) {
+  const [state, action, pending] = useActionState<IssueFormState, FormData>(
+    moveIssue,
+    {},
+  );
+  const base = useId();
+  const asksTime =
+    issue.responded_at === null &&
+    (move === "responded" || move === "resolved");
+  return (
+    <form
+      action={action}
+      aria-label={`${MOVE_LABEL[move]}: ${issue.summary}`}
+      className="bg-card flex max-w-xl flex-col gap-3 rounded-xl border p-4"
+    >
+      <input type="hidden" name="id" value={issue.id} />
+      <input type="hidden" name="from" value={issue.status} />
+      <input type="hidden" name="to" value={move} />
+      <p className="text-sm">{MOVE_TEXT[move]}</p>
+      {asksTime ? (
+        <Field
+          id={`${base}-at`}
+          label="When the client was answered (IST)"
+          error={state.fields?.responded_at}
+          hint="It is recorded once and does not change later."
+        >
+          <input
+            id={`${base}-at`}
+            name="responded_at"
+            type="datetime-local"
+            required
+            defaultValue={
+              state.values?.responded_at ?? isoToIstInput(new Date())
+            }
+            className={INPUT}
+          />
+        </Field>
+      ) : null}
+      <Message state={state} />
+      <div>
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? "Saving" : `Confirm: ${MOVE_LABEL[move].toLowerCase()}`}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+function EditForm({
+  issue,
+  owners,
+  departments,
+}: {
+  issue: IssueRow;
+  owners: Option[];
+  departments: Option[];
+}) {
+  const [state, action, pending] = useActionState<IssueFormState, FormData>(
+    editIssue,
+    {},
+  );
+  const base = useId();
+  const v = state.values ?? {};
+  const f = state.fields ?? {};
+  return (
+    <form
+      action={action}
+      aria-label={`Assign or edit: ${issue.summary}`}
+      className="bg-card flex max-w-xl flex-col gap-4 rounded-xl border p-4"
+    >
+      <input type="hidden" name="id" value={issue.id} />
+      <Field
+        id={`${base}-owner`}
+        label="Who answers"
+        error={f.owner_id}
+        hint="People who work on this brand."
+      >
+        <Choice
+          id={`${base}-owner`}
+          name="owner_id"
+          value={v.owner_id ?? issue.owner?.id ?? ""}
+          empty="Not assigned"
+          options={withCurrent(owners, issue.owner)}
+        />
+      </Field>
+      <Field
+        id={`${base}-department`}
+        label="Department responsible (optional)"
+        error={f.department_id}
+      >
+        <Choice
+          id={`${base}-department`}
+          name="department_id"
+          value={v.department_id ?? issue.department?.id ?? ""}
+          empty="No department"
+          options={withCurrent(departments, issue.department)}
+        />
+      </Field>
+      {issue.responded_at === null ? (
+        <Field
+          id={`${base}-severity`}
+          label="Severity"
+          error={f.severity}
+          hint="Changing it moves the time to answer."
+        >
+          <SeveritySelect
+            id={`${base}-severity`}
+            value={v.severity ?? issue.severity}
+          />
+        </Field>
+      ) : null}
+      <Field
+        id={`${base}-summary`}
+        label="What the client asked or complained about"
+        error={f.summary}
+      >
+        <textarea
+          id={`${base}-summary`}
+          name="summary"
+          required
+          maxLength={2000}
+          rows={3}
+          defaultValue={v.summary ?? issue.summary}
+          className={INPUT}
+        />
+      </Field>
+      <Message state={state} />
+      <div>
+        <Button type="submit" size="sm" disabled={pending}>
+          {pending ? "Saving" : "Save changes"}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+/** Brings the issue a link names (?issue=) into view once. */
+export function IssueFocus({ elementId }: { elementId: string }) {
+  useEffect(() => {
+    document.getElementById(elementId)?.scrollIntoView({ block: "center" });
+  }, [elementId]);
+  return null;
+}

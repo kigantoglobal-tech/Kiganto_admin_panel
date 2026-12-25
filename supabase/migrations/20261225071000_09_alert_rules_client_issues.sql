@@ -1,0 +1,334 @@
+-- P2-T07 (2 of 2): the alert rule client_issue_sla (docs/02 F14, docs/03 §5, spec A(...)), in P1-T13's engine
+-- (20261223140000_08_alerts_engine), listed by alerts.registry_client_issues().
+--
+--   client_issue_sla  client_issue  owner the issue's owner  15m
+--
+-- The spec escalates to "Account Manager, then Digital Marketing Head or Operations Head". The engine could
+-- name neither the brand's Account Manager nor "whichever of the two heads runs this department", so
+-- Section A adds two escalation targets. Changed there (create or replace, no other rule names them):
+--   alerts.targets_known()  + account_manager, delivery_head
+--   alerts.targets()        08's text + delivery_head
+--   alerts.targets_on_brand()  new: alerts.targets plus the Account Manager of the alert's brand
+--   alerts.run()            10's text; its two calls of alerts.targets now pass the alert's brand
+-- A later migration that re-creates alerts.run or alerts.targets must start from this text.
+--
+-- Who sees the alert: unchanged. The brand's Account Manager reads the issue, so the alert too
+-- (can_see_record); a delivery head without the brand is let in by can_see_alert_reached, which works from
+-- alerts.targets.
+--
+-- What alert text may say (09_alert_rules_work header): the rule's own words, people's names and times. Not
+-- the client, the summary, the channel or the severity. The link names the brand by id, not by slug: the
+-- slug is the client's name, and the owner's line and the heads may read the alert without the brand.
+
+-- =====================================================================================================
+-- A. Two escalation targets
+-- =====================================================================================================
+--   account_manager  the Account Manager of the alert's brand (alerts.targets_on_brand only)
+--   delivery_head    the Digital Marketing Head for a department of the Agency unit, else the Operations
+--                    Head (docs/04 §1); from the alert's department, else the owner's
+create or replace function alerts.targets_known() returns text[]
+  language sql immutable set search_path = public, pg_temp as $$
+  select '{manager,team_lead,unit_head,account_manager,delivery_head,operations_head,digital_marketing_head,sales_head,hr,business_head,founder}'::text[];
+$$;
+
+create or replace function alerts.targets(p_targets text[], p_owner uuid, p_department uuid) returns uuid[]
+  language sql stable security definer set search_path = public, pg_temp as $$
+  with o as (
+    select p.id, p.manager_id, p.department_id, p.unit_id from public.people p where p.id = p_owner
+  ), d as (
+    select d.id, d.lead_person_id, d.unit_id
+    from public.departments d, o
+    where d.id = coalesce(p_department, o.department_id)
+  ), picked as (
+    select o.manager_id as person from o where 'manager' = any (p_targets)
+    union all
+    select coalesce(case when coalesce(d.lead_person_id, od.lead_person_id) = o.id then o.manager_id
+                         else coalesce(d.lead_person_id, od.lead_person_id) end,
+                    o.manager_id)
+    from o left join d on true left join public.departments od on od.id = o.department_id
+    where 'team_lead' = any (p_targets)
+    union all
+    select case when u.head_person_id = o.id then o.manager_id else u.head_person_id end
+    from o left join d on true
+    left join public.business_units u on u.id = coalesce(d.unit_id, o.unit_id)
+    where 'unit_head' = any (p_targets)
+    union all
+    select p.id from public.people p
+    where p.role::text = any (p_targets)
+      and p.role in ('operations_head', 'digital_marketing_head', 'sales_head', 'hr', 'business_head', 'founder')
+    union all
+    -- P2-T07: the head who runs delivery for the alert's department, else the owner's unit.
+    select p.id
+    from o left join d on true
+    left join public.business_units u on u.id = coalesce(d.unit_id, o.unit_id)
+    join public.people p on p.role = case when u.code = 'agency' then 'digital_marketing_head'::public.app_role
+                                          else 'operations_head'::public.app_role end
+    where 'delivery_head' = any (p_targets)
+  )
+  select coalesce(array_agg(distinct x.person order by x.person), '{}')
+  from picked x
+  where x.person is not null and x.person is distinct from p_owner and auth_hooks.person_has_access(x.person);
+$$;
+
+create or replace function alerts.targets_on_brand(p_targets text[], p_owner uuid, p_department uuid, p_brand uuid)
+  returns uuid[]
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce(array_agg(distinct x.person order by x.person), '{}')
+  from (select unnest(alerts.targets(p_targets, p_owner, p_department)) as person
+        union all
+        select b.account_manager_id from public.brands b
+        where b.id = p_brand and 'account_manager' = any (p_targets)
+          and b.account_manager_id is distinct from p_owner
+          and auth_hooks.person_has_access(b.account_manager_id)) x
+  where x.person is not null;
+$$;
+comment on function alerts.targets_on_brand(text[], uuid, uuid, uuid) is
+  'P2-T07: alerts.targets, plus the Account Manager of the alert''s brand for the target account_manager.';
+
+create or replace function alerts.run(p_schedule text default 'all', p_now timestamptz default now(),
+                                      p_rule text default null)
+  returns jsonb
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  r record;
+  v_rule public.alert_rules;
+  v_hits alerts.hit[];
+  h alerts.hit;
+  a public.alerts;
+  v_keys text[];
+  v_id uuid;
+  v_owner uuid;
+  v_rule_owner uuid;
+  v_before uuid[];
+  v_told_ids uuid[];
+  v_why text;
+  v_ladder jsonb;
+  v_step jsonb;
+  v_level int;
+  v_people uuid[];
+  v_names text;
+  v_told int;
+  v_raised int := 0;
+  v_touched int := 0;
+  v_changed int := 0;
+  v_cleared int := 0;
+  v_reopened int := 0;
+  v_escalated int := 0;
+  v_rules int := 0;
+begin
+  if p_schedule is null or p_schedule not in ('15m', 'hourly', 'daily', 'all') then
+    raise exception using errcode = '22023', message = 'alerts.run: schedule is 15m, hourly, daily or all';
+  end if;
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('alerts.run'));
+
+  for r in
+    select x.code, x.first_also, x.cleared from alerts.rules() x
+    where (p_schedule = 'all' or x.bucket = p_schedule) and (p_rule is null or x.code = p_rule)
+    order by x.code
+  loop
+    select * into v_rule from public.alert_rules ar where ar.code = r.code;
+    continue when not found;   -- not seeded: nothing to run
+    v_rules := v_rules + 1;
+
+    -- A switched-off rule clears what it raised.
+    if not coalesce(v_rule.enabled, true) then
+      for a in select * from public.alerts x
+               where x.rule_code = r.code and x.state in ('open', 'acknowledged', 'snoozed') for update loop
+        update public.alerts set state = 'auto_resolved', resolved_at = p_now, resolved_by = null,
+                                 snoozed_until = null, resolution_note = 'Cleared: the rule was switched off.'
+        where id = a.id;
+        perform alerts.log(a.id, 'auto_resolved', 'Cleared: the rule was switched off.', p_now);
+        perform alerts.tell_cleared(a, 'Cleared: the rule was switched off.');
+        v_cleared := v_cleared + 1;
+      end loop;
+      continue;
+    end if;
+
+    execute format('select coalesce(array_agg(h), ''{}'') from alerts.%I($1) h', 'rule_' || r.code)
+      into v_hits using p_now;
+
+    -- 1 to 3: open, touch, update.
+    v_keys := '{}';
+    foreach h in array v_hits loop
+      continue when h.dedupe_key is null or h.owner_id is null or h.dedupe_key = any (v_keys);
+      v_keys := v_keys || h.dedupe_key;
+      select * into a from public.alerts x
+      where x.dedupe_key = h.dedupe_key and x.state in ('open', 'acknowledged', 'snoozed') for update;
+      if not found then
+        v_id := gen_random_uuid();
+        insert into public.alerts (id, rule_code, dedupe_key, record_type, record_id, brand_id, department_id,
+                                   owner_id, rule_owner_id, severity, title, detail, link_path, link_query, state,
+                                   first_seen_at, last_seen_at, escalation_level)
+        values (v_id, r.code, h.dedupe_key, h.record_type, h.record_id, h.brand_id, h.department_id,
+                h.owner_id, h.owner_id, h.severity, left(h.title, 200), left(h.detail, 500), coalesce(h.link_path, '/'),
+                alerts.link_query(h.link_query, v_id), 'open', p_now, p_now, 0)
+        on conflict (dedupe_key) where state in ('open', 'acknowledged', 'snoozed') do nothing;
+        continue when not found;
+        select * into a from public.alerts x where x.id = v_id;
+        perform alerts.log(a.id, 'raised', null, p_now);
+        perform alerts.tell(a, 'alert_raised', 'owner', array[a.owner_id] || alerts.targets_on_brand(r.first_also, a.owner_id, a.department_id, a.brand_id), a.title);
+        v_raised := v_raised + 1;
+      else
+        -- The owner the rule names, unless a person handed this alert to someone (that stays).
+        v_owner := case when exists (select 1 from public.alert_events e where e.alert_id = a.id and e.kind = 'handed_over')
+                        then a.owner_id else h.owner_id end;
+        -- rule_owner_id always follows the rule (M-1): the ladder works from it.
+        if (a.severity, a.title, a.detail, a.link_path, a.link_query, a.brand_id, a.department_id, a.owner_id,
+            a.rule_owner_id)
+           is distinct from (h.severity, left(h.title, 200), left(h.detail, 500), coalesce(h.link_path, '/'),
+                             alerts.link_query(h.link_query, a.id), h.brand_id, h.department_id, v_owner, h.owner_id) then
+          update public.alerts
+          set severity = h.severity, title = left(h.title, 200), detail = left(h.detail, 500),
+              link_path = coalesce(h.link_path, '/'), link_query = alerts.link_query(h.link_query, a.id),
+              brand_id = h.brand_id, department_id = h.department_id, owner_id = v_owner,
+              rule_owner_id = h.owner_id, last_seen_at = p_now
+          where id = a.id;
+          -- The severity rose to high or critical during a snooze (round 3d): the snooze is cut to what
+          -- is left of the 24 hours those allow for the whole episode; if nothing is left, step 5 below
+          -- opens the alert in this run.
+          if a.state = 'snoozed' and h.severity in ('high', 'critical') and a.severity not in ('high', 'critical')
+             and coalesce(a.snooze_seconds, 0) > 86400 then
+            update public.alerts
+            set snoozed_until = a.snoozed_until - make_interval(secs => a.snooze_seconds - 86400),
+                snooze_seconds = 86400
+            where id = a.id;
+            perform alerts.log(a.id, 'snoozed',
+              'Now ' || h.severity || ': the snooze is cut to the 24 hours in all that ' || h.severity
+              || ' alerts allow', p_now);
+          end if;
+          if v_owner is distinct from a.owner_id then
+            perform alerts.log(a.id, 'owner_changed', 'Now with ' || alerts.name_of(v_owner), p_now);
+            select * into a from public.alerts x where x.id = a.id;
+            perform alerts.tell(a, 'alert_raised', 'owner', array[v_owner], a.title);
+          end if;
+          v_changed := v_changed + 1;
+        else
+          -- Still true, nothing else changed: last_seen_at only, which writes no audit row (Section A).
+          update public.alerts set last_seen_at = p_now where id = a.id;
+          v_touched := v_touched + 1;
+        end if;
+      end if;
+    end loop;
+
+    -- 4: clear what is no longer true (not for rules a person must resolve).
+    if not coalesce(v_rule.manual_resolve, false) then
+      for a in select * from public.alerts x
+               where x.rule_code = r.code and x.state in ('open', 'acknowledged', 'snoozed')
+                 and x.dedupe_key <> all (v_keys) for update loop
+        update public.alerts set state = 'auto_resolved', resolved_at = p_now, resolved_by = null,
+                                 snoozed_until = null, resolution_note = r.cleared
+        where id = a.id;
+        perform alerts.log(a.id, 'auto_resolved', r.cleared, p_now);
+        perform alerts.tell_cleared(a, r.cleared);
+        v_cleared := v_cleared + 1;
+      end loop;
+    end if;
+
+    -- 5 and 6: wake snoozed and acknowledged alerts that are still true; escalate open ones.
+    -- "I'm on it" lapses 24 hours after it was first clicked in this episode (acknowledged_at); a note
+    -- does not reset the clock (round 3, QA note 1), and nor does a later "I'm on it" (round 3d, D2).
+    v_ladder := alerts.ladder(r.code);
+    for a in select * from public.alerts x
+             where x.rule_code = r.code and x.state in ('open', 'acknowledged', 'snoozed') for update loop
+      if (a.state = 'snoozed' and coalesce(a.snoozed_until, p_now) <= p_now)
+         or (a.state = 'acknowledged'
+             and coalesce(a.acknowledged_at, a.first_seen_at) <= p_now - interval '24 hours') then
+        update public.alerts set state = 'open', snoozed_until = null where id = a.id;
+        perform alerts.log(a.id, 'reopened',
+          case when a.state = 'snoozed' then 'Snooze ended and it is still true.'
+               else 'Still true 24 hours after "I''m on it".' end, p_now);
+        select * into a from public.alerts x where x.id = a.id;
+        perform alerts.tell(a, 'alert_raised', 'owner', array[a.owner_id], 'Still open: ' || a.title);
+        v_reopened := v_reopened + 1;
+      end if;
+      continue when a.state <> 'open';
+      -- The ladder follows the owner the rule names, not one a person handed the alert to (round 3,
+      -- security M-1): its targets, its calendar and owner_role. The current owner is never a target.
+      v_rule_owner := coalesce(a.rule_owner_id, a.owner_id);
+      v_level := coalesce(a.escalation_level, 0);
+      v_people := '{}';
+      for v_step in select e from jsonb_array_elements(v_ladder) e order by (e ->> 'level')::int loop
+        continue when (v_step ->> 'level')::int <= coalesce(a.escalation_level, 0);
+        continue when v_step ? 'owner_role'
+                      and not exists (select 1 from public.people p where p.id = v_rule_owner
+                                      and p.role::text = v_step ->> 'owner_role');
+        -- A step whose time cannot be worked out (a missing parameter) never fires.
+        continue when coalesce(alerts.step_due(v_step, a.first_seen_at, v_rule_owner) > p_now, true);
+        v_level := greatest(v_level, (v_step ->> 'level')::int);
+        v_people := v_people || alerts.targets_on_brand(array(select jsonb_array_elements_text(v_step -> 'to')),
+                                                         v_rule_owner, a.department_id, a.brand_id);
+      end loop;
+      if v_level > coalesce(a.escalation_level, 0) then
+        -- notify() tells only those who can see the alert, as that person. The level is written first,
+        -- so the people of the steps now reached can see it (public.can_see_alert_reached, round 2); the
+        -- event names the people the step is for, how many of them were told, and why the others were
+        -- not (round 3, QA note 2). On a restricted record they are told generically (alerts.tell, 3b).
+        v_people := array(select distinct x from unnest(v_people) x where x is distinct from a.owner_id order by 1);
+        update public.alerts set escalation_level = v_level, escalated_at = p_now where id = a.id;
+        select * into a from public.alerts x where x.id = a.id;
+        v_before := array(select n.id from public.notifications n where n.alert_id = a.id);
+        v_told := alerts.tell(a, 'alert_escalated', 'escalated', v_people, 'Escalated: ' || a.title);
+        v_told_ids := array(select n.recipient_id from public.notifications n
+                            where n.alert_id = a.id and n.id <> all (v_before));
+        select string_agg(alerts.name_of(x), ', ' order by alerts.name_of(x)) into v_names from unnest(v_people) x;
+        select string_agg(alerts.name_of(x) || case
+                 when p.auth_user_id is null then ' has no login yet'
+                 else ' cannot see this alert' end, '; ' order by alerts.name_of(x))
+          into v_why
+        from unnest(v_people) x join public.people p on p.id = x
+        where x <> all (v_told_ids);
+        perform alerts.log(a.id, 'escalated',
+          'Level ' || v_level || ', owner ' || alerts.name_of(a.owner_id) || ', for: ' || coalesce(v_names, 'nobody')
+          || '; told ' || coalesce(v_told, 0) || ' of ' || coalesce(cardinality(v_people), 0)
+          || coalesce(' (' || v_why || ')', ''),
+          p_now);
+        v_escalated := v_escalated + 1;
+      end if;
+    end loop;
+  end loop;
+
+  return jsonb_build_object('rules', v_rules, 'raised', v_raised, 'touched', v_touched, 'changed', v_changed,
+                            'cleared', v_cleared, 'reopened', v_reopened, 'escalated', v_escalated);
+end $$;
+
+-- =====================================================================================================
+-- B. client_issue_sla
+-- =====================================================================================================
+create or replace function alerts.registry_client_issues()
+  returns table (code text, bucket text, first_also text[], ladder jsonb, cleared text)
+  language sql immutable set search_path = public, pg_temp as $$
+  values
+    -- Spec: no times given. The promise to the client is already broken, so sooner than the other rules:
+    -- the Account Manager after half a working day, the delivery head after one.
+    ('client_issue_sla', '15m', '{}'::text[],
+     '[{"level": 1, "to": ["account_manager"], "after_working_days": 0.5},
+       {"level": 2, "to": ["delivery_head"], "after_working_days": 1}]'::jsonb,
+     'Cleared: the client was answered, or the issue was cancelled or given more time.');
+$$;
+comment on function alerts.registry_client_issues() is
+  'The client issue rule (P2-T07): code, run bucket, first responders besides the owner, default escalation ladder, clear note.';
+
+-- client_issue_sla: an open issue nobody has answered at its due_at. Owner: who answers it while they have
+-- access, else the brand's Account Manager, else the Head of Sales (who writes every brand). A reopened
+-- issue keeps its first answer, so it does not raise again.
+create or replace function alerts.rule_client_issue_sla(p_now timestamptz default now()) returns setof alerts.hit
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select ('client_issue_sla:' || i.id)::text, 'client_issue'::text, i.id, o.owner,
+         alerts.rule_severity('client_issue_sla'),
+         'Client issue not answered in time'::text,
+         'Raised ' || alerts.at_text(i.raised_on) || ', answer due ' || alerts.at_text(i.due_at)
+           || '. Waiting on ' || alerts.name_of(o.owner) || '.',
+         '/brands/' || i.brand_id, ('issue=' || i.id)::text, i.brand_id, i.department_id
+  from public.client_issues i
+  join public.brands b on b.id = i.brand_id
+  cross join lateral (
+    select case when auth_hooks.person_has_access(i.owner_id) then i.owner_id
+                when auth_hooks.person_has_access(b.account_manager_id) then b.account_manager_id
+                else setup.holder('sales_head') end as owner) o
+  where i.status = 'open' and i.responded_at is null and i.due_at <= p_now;
+$$;
+
+revoke all on function alerts.targets_known(), alerts.targets(text[], uuid, uuid),
+  alerts.targets_on_brand(text[], uuid, uuid, uuid), alerts.run(text, timestamptz, text),
+  alerts.registry_client_issues(), alerts.rule_client_issue_sla(timestamptz)
+  from public, anon, authenticated, service_role;

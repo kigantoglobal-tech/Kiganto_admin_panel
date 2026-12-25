@@ -132,6 +132,7 @@ The workflow's first step refuses to touch a database that does not say `staging
    - name `kiganto_functions_url`, secret `https://<project reference>.supabase.co/functions/v1`;
    - name `kiganto_cron_secret`, secret: the same value as `CRON_SECRET` (step 6).
 2. The settings check compares the two through their digests and prints only "match" or "differs".
+3. Provider tokens go here too, later, each under a name that starts with `integ_` (docs/08, "How to connect a provider").
 
 ### 8. Google off and no accounts yet
 
@@ -153,7 +154,7 @@ docs/10 step 8.8 may already have turned Google on in the staging project, befor
 3. Open **Actions**, **Deploy staging**, and the new run. It takes about 40 minutes: CI (about 30), then **Migrate the staging database and pin its settings**, **Deploy web/ to Vercel**, **Smoke checks and the settings check**.
 4. Expected at the end: every job green. In the last job, `WARN` lines are fine at this point: "Google is off" (step 10) and "nobody linked yet" (step 11).
 5. If a step fails, read its `FAIL` line: it names the setting and the step of this page. Common ones:
-   - `WARN db no kiganto cron jobs`: the background jobs were not scheduled (for example `app.environment` was set after the first push). In the **SQL Editor** run `select private.schedule_kiganto_jobs();` (safe to run again; it replaces the jobs), then **Re-run all jobs**.
+   - `WARN db no kiganto cron jobs`: the background jobs were not scheduled (for example `app.environment` was set after the first push). In the **SQL Editor** run `select private.schedule_kiganto_jobs(); select private.schedule_sync_jobs();` (safe to run again; it replaces the jobs), then **Re-run all jobs**.
    - `vercel alias set` fails: the `*.vercel.app` name is taken. Choose another (step 1), update the `STAGING_APP_ORIGIN` variable and `APP_URL`, then **Re-run all jobs**.
    - "inserted before the last migration": a migration sorts before one already applied. Ask the coordinator; the run can be started by hand (**Run workflow**, branch `staging`, tick `include_all`).
 6. From now on, staging changes only by merging into `staging` (GitHub Free cannot protect the branch; P5-T06 adds protection). Do not change Auth URL settings, hooks, providers or Realtime "Allow public access" by hand: the next deploy puts the pinned values back. Google is the one exception: you turn it on in step 10, and the deploy leaves it as it is.

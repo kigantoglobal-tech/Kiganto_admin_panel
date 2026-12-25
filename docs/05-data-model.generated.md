@@ -2356,7 +2356,8 @@ Company-level connections. Secrets live in Supabase Vault; only the reference is
 | `account_ref` | text |  | Portal Admin (IT) | Business Manager id, MCC id, sender address |
 | `status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Health |
 | `scopes` | text[] |  | Portal Admin (IT) | Granted scopes |
-| `secret_ref` | text |  | Portal Admin (IT) | Vault secret name (never the secret) |
+| `secret_ref` | text |  | Portal Admin (IT) | Vault secret name, integ_... (never the secret) |
+| `token_expires_at` | timestamptz |  | Portal Admin (IT) | When the token stops working, if it does |
 | `connected_by` | uuid | → `people` | System (computed or set automatically) | Who |
 | `last_ok_at` | timestamptz |  | System (computed or set automatically) | Last success |
 | `last_error` | text |  | System (computed or set automatically) | Last error |
@@ -2377,7 +2378,13 @@ Every sync job run.
 | `status` | enum run_status | required, default `'running'` | System (computed or set automatically) | Result |
 | `rows_in` | int |  | System (computed or set automatically) | Read |
 | `rows_upserted` | int |  | System (computed or set automatically) | Written |
-| `error` | text |  | System (computed or set automatically) | Error |
+| `rows_failed` | int |  | System (computed or set automatically) | Read but not usable |
+| `targets_total` | int |  | System (computed or set automatically) | Accounts, pages or sites to read |
+| `targets_failed` | int |  | System (computed or set automatically) | Of those, how many failed |
+| `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
+| `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
+| `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |
+| `resume` | jsonb |  | System (computed or set automatically) | Where the next run goes on (window, target, page); empty when complete |
 
 ### imports
 

@@ -146,6 +146,7 @@ select is(
         'hr_requests.guard_request_decisions -> guard_request_decisions',
         'imports.guard_columns -> guard_columns',
         'imports.guard_imports -> guard_imports',
+        'integration_connections.guard_columns -> guard_integration_connections',  -- P3-T01
         'invoices.guard_columns -> guard_columns',
         'leave_requests.guard_request_decisions -> guard_request_decisions',
         'meeting_participants.guard_columns -> guard_columns',

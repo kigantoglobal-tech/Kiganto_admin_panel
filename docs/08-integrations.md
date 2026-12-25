@@ -123,16 +123,40 @@
 
 ## Connector contract (every edge function `sync-*`)
 
+Built in P3-T01: `supabase/functions/_shared/connector.ts` (the interface), `runner.ts` (the runner), `vault.ts` (the token). `sync-calendar` (P2-T08) has its own handler; it shares the registry, `sync_runs` and the stale rule.
+
 ```ts
-// supabase/functions/_shared/connector.ts
-export interface Connector<Row> {
-  provider: Provider;                       // enum provider
-  job: string;                              // e.g. 'meta.insights.hourly'
-  listTargets(db): Promise<Target[]>;       // e.g. connected ad_accounts
-  fetch(target, window, secrets): AsyncIterable<RawRecord>;  // paginated, rate-limit aware
-  map(raw): Row;                            // pure; unit-tested against fixtures
-  upsert(db, rows: Row[]): Promise<number>; // on natural key, in batches of 500
+interface Connector<T extends Target, Raw, Row> {
+  provider: Provider;                                   // enum provider
+  job: string;                                          // e.g. 'meta.insights.hourly'
+  alertRules?: string[];                                // rules to run when the run ends
+  window(now): Window;                                  // the days to read, e.g. lastDays(now, 7)
+  listTargets(ctx): Promise<T[]>;                       // e.g. connected ad_accounts
+  fetchPage(ctx, target, window, cursor): Promise<Page<Raw>>;  // one page and the next cursor
+  map(raw, target): Row | null;                         // pure; unit-tested against fixtures
+  upsert(rows, target): Promise<number>;                // on the natural key, at most 500 rows
+  targetDone?(target, outcome): Promise<void>;          // its own last_synced_at and status
 }
-// runner: opens sync_runs row → for each target: fetch→map→upsert, catches per target,
-// updates connection_status on auth errors → closes sync_runs with counts → triggers dependent alerts
 ```
+
+What the runner does for every connector:
+
+- **One run per connection.** The lock is the running `sync_runs` row, on a 5-minute lease. A run that died is closed as `failed`, `lease_expired`, by the next one.
+- **Records the run:** records read, written and unusable, accounts read and failed, a short error code. One account that fails does not stop the others; the run is then `partial`.
+- **Waits and retries:** a server error or timeout is tried 4 times in all; a rate limit is waited out when there is time.
+- **Stops at 40 seconds** and saves its place (window, target, cursor) after every page. The job's next run goes on from there.
+- **Token:** read from Vault by the run that holds the lock, never logged or stored. Errors are codes only (`http_403`, `graph.190`), never a provider's text or link.
+- **`LIVE_CALLS`** unset: nothing is called and no run is recorded.
+
+### How to add a connector
+
+1. **Connector:** copy the shape of `_shared/fixtures/fixture_connector.ts`. Record the provider's answers as fixtures, without tokens or real names, and test with `runConnector` as `_shared/runner.test.ts` does. Put the token in a header, not in the URL. Return the cursor value only, never the provider's "next" link.
+2. **Function `sync-<name>`:** `Deno.serve((req) => handleSync(req, "sync-<name>", [connectors], { store: createSyncStore(db), fetch, live: liveFromEnv(env), log, cronSecret }))`, with `verify_jwt = false` in `config.jsonc` as `dispatch` has.
+3. **Migration:** a function `private.sync_registry_<name>()` returning `(job, function_name, provider, cadence, cron, token)`: cadence `hourly` or `daily`, cron in UTC, token `vault`. End with `select private.schedule_sync_jobs(true);`. Nothing else is needed for the schedule or for `integration_stale`.
+4. **CI:** a step for the new function in `.github/workflows/ci.yml`.
+
+### How to connect a provider (Portal Admin)
+
+1. Supabase, **Integrations**, **Vault**, **Add new secret**: name `integ_<provider>`, for example `integ_meta`; secret: the token.
+2. In the panel, **Integrations**, **Set up**: the account id, that Vault name, and the expiry date if the token has one. The panel has no field for the token itself.
+3. To replace a token, edit the secret in Vault. To stop, **Disconnect** in the panel and remove the secret from Vault.

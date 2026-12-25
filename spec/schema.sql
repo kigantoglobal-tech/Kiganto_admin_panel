@@ -3715,6 +3715,7 @@ create table public.integration_connections (
   status public.connection_status default 'request_sent',
   scopes text[],
   secret_ref text,
+  token_expires_at timestamptz,
   connected_by uuid,
   last_ok_at timestamptz,
   last_error text,
@@ -3730,7 +3731,8 @@ comment on column public.integration_connections.provider is 'Which system [fill
 comment on column public.integration_connections.account_ref is 'Business Manager id, MCC id, sender address [filled by: admin]';
 comment on column public.integration_connections.status is 'Health [filled by: sys]';
 comment on column public.integration_connections.scopes is 'Granted scopes [filled by: admin]';
-comment on column public.integration_connections.secret_ref is 'Vault secret name (never the secret) [filled by: admin]';
+comment on column public.integration_connections.secret_ref is 'Vault secret name, integ_... (never the secret) [filled by: admin]';
+comment on column public.integration_connections.token_expires_at is 'When the token stops working, if it does [filled by: admin]';
 comment on column public.integration_connections.connected_by is 'Who [filled by: sys]';
 comment on column public.integration_connections.last_ok_at is 'Last success [filled by: sys]';
 comment on column public.integration_connections.last_error is 'Last error [filled by: sys]';
@@ -3748,7 +3750,13 @@ create table public.sync_runs (
   status public.run_status default 'running' not null,
   rows_in int,
   rows_upserted int,
+  rows_failed int,
+  targets_total int,
+  targets_failed int,
   error text,
+  connection_id uuid,
+  lease_until timestamptz,
+  resume jsonb,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3764,7 +3772,13 @@ comment on column public.sync_runs.finished_at is 'End [filled by: sys]';
 comment on column public.sync_runs.status is 'Result [filled by: sys]';
 comment on column public.sync_runs.rows_in is 'Read [filled by: sys]';
 comment on column public.sync_runs.rows_upserted is 'Written [filled by: sys]';
-comment on column public.sync_runs.error is 'Error [filled by: sys]';
+comment on column public.sync_runs.rows_failed is 'Read but not usable [filled by: sys]';
+comment on column public.sync_runs.targets_total is 'Accounts, pages or sites to read [filled by: sys]';
+comment on column public.sync_runs.targets_failed is 'Of those, how many failed [filled by: sys]';
+comment on column public.sync_runs.error is 'First error, a short code (never a provider''s text) [filled by: sys]';
+comment on column public.sync_runs.connection_id is 'The connection it ran for; one running run each [filled by: sys]';
+comment on column public.sync_runs.lease_until is 'A running run past this has died [filled by: sys]';
+comment on column public.sync_runs.resume is 'Where the next run goes on (window, target, page); empty when complete [filled by: sys]';
 comment on column public.sync_runs.created_at is 'Created [filled by: sys]';
 comment on column public.sync_runs.created_by is 'Creator [filled by: sys]';
 comment on column public.sync_runs.updated_at is 'Last change [filled by: sys]';
@@ -4300,6 +4314,7 @@ alter table public.attachments add foreign key (updated_by) references public.pe
 alter table public.integration_connections add foreign key (connected_by) references public.people(id);
 alter table public.integration_connections add foreign key (created_by) references public.people(id);
 alter table public.integration_connections add foreign key (updated_by) references public.people(id);
+alter table public.sync_runs add foreign key (connection_id) references public.integration_connections(id);
 alter table public.sync_runs add foreign key (created_by) references public.people(id);
 alter table public.sync_runs add foreign key (updated_by) references public.people(id);
 alter table public.imports add foreign key (created_by) references public.people(id);
@@ -4550,5 +4565,6 @@ create index on public.alert_events (actor_id);
 create index on public.access_requests (person_id);
 create index on public.access_requests (decider_id);
 create index on public.integration_connections (connected_by);
+create index on public.sync_runs (connection_id);
 create index on public.saved_views (person_id);
 create index on public.audit_log (actor_id);

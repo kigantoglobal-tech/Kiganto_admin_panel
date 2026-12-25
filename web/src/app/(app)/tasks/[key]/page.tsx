@@ -28,6 +28,7 @@ export async function generateMetadata({
 }: {
   params: Params;
 }): Promise<Metadata> {
+  await requireMe();
   const { key } = await params;
   return {
     title: `${decodeURIComponent(key).slice(0, 40)} · Tasks · Kiganto OS`,

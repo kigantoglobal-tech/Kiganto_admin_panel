@@ -17,9 +17,10 @@ import {
 const notCollapsedOnServer = () => false;
 
 /**
- * The product mark: "K" and "Company OS" (prototype header). The link is
- * named by its own text, "Company OS home", so the name starts with what is
- * shown (WCAG 2.5.3); folded, the words stay for screen readers only.
+ * The product mark: "K" and "Kiganto OS". The link is named by its own text,
+ * "K, Kiganto OS home", the one name of the home link (P2-T01), also on the
+ * top bar's link on a phone. It starts with what is shown: "K Kiganto OS",
+ * or only "K" when folded (WCAG 2.5.3, 3.2.4).
  */
 export function Brand({ className }: { className?: string }) {
   return (
@@ -27,14 +28,11 @@ export function Brand({ className }: { className?: string }) {
       href="/"
       className={cn("flex min-w-0 items-center gap-2.5 rounded-md", className)}
     >
-      <span
-        aria-hidden="true"
-        className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold"
-      >
-        K
-      </span>
+      <span className="bg-primary text-primary-foreground flex size-8 shrink-0 items-center justify-center rounded-lg text-sm font-bold">
+        K<span className="sr-only">,</span>
+      </span>{" "}
       <span className="sidebar-collapsed:sr-only truncate text-sm font-semibold">
-        Company OS <span className="sr-only">home</span>
+        Kiganto OS <span className="sr-only">home</span>
       </span>
     </Link>
   );

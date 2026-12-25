@@ -7,6 +7,7 @@ import {
   type ReactNode,
   useActionState,
 } from "react";
+import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import {
@@ -117,7 +118,7 @@ export function BlockerRaiseForm({
       aria-label="Raise a blocker"
     >
       <Field id="blocker-task" label="Blocked task" error={f.task_id}>
-        <select
+        <FormSelect
           id="blocker-task"
           name="task_id"
           defaultValue={v.task_id ?? defaultTask ?? ""}
@@ -130,7 +131,7 @@ export function BlockerRaiseForm({
               {task.label}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <Field id="blocker-impact" label="What it stops" error={f.impact}>
         <textarea
@@ -149,7 +150,7 @@ export function BlockerRaiseForm({
         error={f.needed_from_id}
         hint="The person who can unblock it."
       >
-        <select
+        <FormSelect
           id="blocker-needed"
           name="needed_from_id"
           defaultValue={v.needed_from_id ?? ""}
@@ -161,7 +162,7 @@ export function BlockerRaiseForm({
               {p.label}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <Field id="blocker-by" label="Needed by (optional)" error={f.required_by}>
         <input
@@ -173,7 +174,7 @@ export function BlockerRaiseForm({
         />
       </Field>
       <Field id="blocker-severity" label="Severity" error={f.severity}>
-        <select
+        <FormSelect
           id="blocker-severity"
           name="severity"
           defaultValue={v.severity ?? "medium"}
@@ -184,7 +185,7 @@ export function BlockerRaiseForm({
               {enumLabel("severity", s)}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <FormMessage state={state} />
       <div>
@@ -231,7 +232,7 @@ export function BlockerEditForm({
         error={f.owner_id}
         hint="Who resolves it."
       >
-        <select
+        <FormSelect
           id="blocker-owner"
           name="owner_id"
           defaultValue={v.owner_id ?? current.owner_id ?? ""}
@@ -243,7 +244,7 @@ export function BlockerEditForm({
               {p.label}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <Field id="blocker-next" label="Next action" error={f.next_action}>
         <textarea
@@ -265,7 +266,7 @@ export function BlockerEditForm({
         />
       </Field>
       <Field id="blocker-edit-severity" label="Severity" error={f.severity}>
-        <select
+        <FormSelect
           id="blocker-edit-severity"
           name="severity"
           defaultValue={v.severity ?? current.severity}
@@ -276,10 +277,10 @@ export function BlockerEditForm({
               {enumLabel("severity", s)}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <Field id="blocker-status" label="Status" error={f.status}>
-        <select
+        <FormSelect
           id="blocker-status"
           name="status"
           defaultValue={v.status ?? current.status}
@@ -290,7 +291,7 @@ export function BlockerEditForm({
               {enumLabel("blocker_status", s)}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <FormMessage state={state} />
       <div>

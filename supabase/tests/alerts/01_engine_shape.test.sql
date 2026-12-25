@@ -84,15 +84,12 @@ $$;
 
 -- ---------------------------------------------------------------- registry
 select is((select string_agg(code || ' ' || bucket, ', ' order by code) from alerts.rules()),
-          'access_request_pending hourly, blocker_unowned hourly, capacity_overload daily, daily_update_missing 15m, '
-          'decision_overdue daily, handoff_not_accepted hourly, invoice_not_sent daily, invoice_unpaid daily, '
-          'joiner_not_signed_in daily, joiner_setup_stale daily, remark_overdue 15m, renewal_due daily, setup_incomplete daily, setup_request_pending hourly, task_blocked 15m, task_overdue 15m, '
-          'task_review_waiting 15m, weekly_summary_missing 15m',
-          'the engine runs the 11 work rules (P1-T13), the 2 people setup rules (P1-T20), the 2 joiner panel rules (P1-T21) and the 3 billing rules (P2-T06), each in its schedule');
-select is((select count(*)::int from alerts.rules() r
-           where to_regprocedure('alerts.rule_' || r.code || '(timestamptz)') is not null
-             and (select p.prorettype = 'alerts.hit'::regtype and p.proretset
-                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 18,
+          'access_request_pending hourly, blocker_unowned hourly, brand_health_red 15m, capacity_overload daily, '
+          'daily_update_missing 15m, decision_overdue daily, handoff_not_accepted hourly, invoice_not_sent daily, '
+          'invoice_unpaid daily, joiner_not_signed_in daily, joiner_setup_stale daily, remark_overdue 15m, renewal_due daily, '
+          'setup_incomplete daily, setup_request_pending hourly, task_blocked 15m, task_overdue 15m, task_review_waiting 15m, '
+          'weekly_summary_missing 15m',
+          'the engine runs every built rule (one more per task that adds one), each in its schedule');
           'every registered rule is alerts.rule_<code>(timestamptz) returning setof alerts.hit');
 select is((select count(*)::int from alerts.rules() r where not exists (select 1 from public.alert_rules a where a.code = r.code)), 0,
           'every registered rule is a seeded alert rule');

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { moveHandoff, requestHandoff } from "@/app/(app)/handoffs/actions";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
@@ -33,7 +34,7 @@ export function HandoffRequestForm({
         label="Asking department"
         error={f.from_department_id}
       >
-        <select
+        <FormSelect
           id="handoff-from"
           name="from_department_id"
           required
@@ -46,14 +47,14 @@ export function HandoffRequestForm({
               {d.label}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <Field
         id="handoff-to"
         label="Receiving department"
         error={f.to_department_id}
       >
-        <select
+        <FormSelect
           id="handoff-to"
           name="to_department_id"
           required
@@ -66,10 +67,10 @@ export function HandoffRequestForm({
               {d.label}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <Field id="handoff-brand" label="Brand (optional)" error={f.brand_id}>
-        <select
+        <FormSelect
           id="handoff-brand"
           name="brand_id"
           defaultValue={v.brand_id ?? ""}
@@ -81,7 +82,7 @@ export function HandoffRequestForm({
               {b.label}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <Field id="handoff-due" label="Agreed date" error={f.due_on}>
         <input
@@ -141,6 +142,7 @@ export function HandoffMoveForm({
             type="checkbox"
             name="notes_complete"
             value="on"
+            defaultChecked={v.notes_complete === "on"}
             className="size-4"
           />
           Handed over with notes, links and the next action

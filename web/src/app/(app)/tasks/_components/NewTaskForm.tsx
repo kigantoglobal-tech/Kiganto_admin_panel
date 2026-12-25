@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import type { FormOptions } from "../_lib/data";
@@ -98,7 +99,7 @@ export function NewTaskForm({
           label="Department (required)"
           error={errors.department_id}
         >
-          <select
+          <FormSelect
             id="task-department_id"
             name="department_id"
             required
@@ -112,10 +113,10 @@ export function NewTaskForm({
                 {option.label}
               </option>
             ))}
-          </select>
+          </FormSelect>
         </Field>
         <Field name="brand_id" label="Brand" error={errors.brand_id}>
-          <select
+          <FormSelect
             id="task-brand_id"
             name="brand_id"
             defaultValue={values.brand_id ?? ""}
@@ -128,14 +129,14 @@ export function NewTaskForm({
                 {option.label}
               </option>
             ))}
-          </select>
+          </FormSelect>
         </Field>
         <Field
           name="assignee_id"
           label="Assignee (required)"
           error={errors.assignee_id}
         >
-          <select
+          <FormSelect
             id="task-assignee_id"
             name="assignee_id"
             required
@@ -149,10 +150,10 @@ export function NewTaskForm({
                 {option.id === meId ? `${option.label} (me)` : option.label}
               </option>
             ))}
-          </select>
+          </FormSelect>
         </Field>
         <Field name="reviewer_id" label="Reviewer" error={errors.reviewer_id}>
-          <select
+          <FormSelect
             id="task-reviewer_id"
             name="reviewer_id"
             defaultValue={values.reviewer_id ?? ""}
@@ -165,14 +166,14 @@ export function NewTaskForm({
                 {option.label}
               </option>
             ))}
-          </select>
+          </FormSelect>
         </Field>
         <Field
           name="priority"
           label="Priority (required)"
           error={errors.priority}
         >
-          <select
+          <FormSelect
             id="task-priority"
             name="priority"
             required
@@ -185,10 +186,10 @@ export function NewTaskForm({
                 {enumLabel("priority", value)}
               </option>
             ))}
-          </select>
+          </FormSelect>
         </Field>
         <Field name="effort" label="Effort (required)" error={errors.effort}>
-          <select
+          <FormSelect
             id="task-effort"
             name="effort"
             required
@@ -201,7 +202,7 @@ export function NewTaskForm({
                 {enumLabel("effort", value)}
               </option>
             ))}
-          </select>
+          </FormSelect>
         </Field>
         <Field name="due" label="Due (IST, required)" error={errors.due}>
           <input

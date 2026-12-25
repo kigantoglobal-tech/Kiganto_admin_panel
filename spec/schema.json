@@ -8292,6 +8292,65 @@
      "pii": false
     },
     {
+     "name": "tds",
+     "type": "money",
+     "sql": "bigint",
+     "flags": [
+      "imp"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "finance",
+      "integ.crm"
+     ],
+     "desc": "Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "cancelled_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was cancelled; a cancelled payment counts nowhere",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cancelled_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who cancelled it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cancel_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "finance"
+     ],
+     "desc": "Why; writing it cancels the payment (payments are never deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",

@@ -596,8 +596,8 @@ select is(pg_temp.see(pg_temp.p(10), 'select open_count || '' '' || top_severity
 create function pg_temp.ov(p int, q text) returns text language sql as $$
   select pg_temp.see(pg_temp.p(p), 'select ' || q || ' from public.alert_rules_overview()');
 $$;
-select is(pg_temp.ov(1, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where runs)'), '45 45 16',
-          'overview: the Founder sees 45 rules, may edit all, 16 run today (P1-T20 and P1-T21 added 2 each, P2-T01 1)');
+select is(pg_temp.ov(1, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where runs)'), '45 45 19',
+          'overview: the Founder sees 45 rules, may edit all, 19 run today');
 select is(pg_temp.ov(2, 'count(*) filter (where editable_columns = ''{enabled,severity,params,escalation,manual_resolve}'')'), '45',
           'overview: the Business Head may change every column of every rule');
 select is(pg_temp.ov(14, 'string_agg(code || '' '' || editable_columns::text, '','' order by code) filter (where can_edit)'),

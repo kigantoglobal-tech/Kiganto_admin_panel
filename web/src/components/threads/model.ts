@@ -315,7 +315,7 @@ export function goToHref(
     case "opportunity":
       return "/sales";
     case "invoice":
-      return "/billing";
+      return key.recordId ? `/billing/${key.recordId}` : "/billing";
     case "ad_account":
       return "/agency/ads";
     case "content_item":

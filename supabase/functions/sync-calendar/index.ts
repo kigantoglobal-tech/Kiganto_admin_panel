@@ -10,7 +10,7 @@ import { createClient } from "@supabase/supabase-js";
 import { json } from "../_shared/auth.ts";
 import { calendarFromEnv } from "../_shared/gcal.ts";
 import { withRetry } from "../_shared/retry.ts";
-import { handle, type Work } from "./handler.ts";
+import { handle, type Report, type Work } from "./handler.ts";
 
 const url = Deno.env.get("SUPABASE_URL") ?? "";
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
@@ -36,13 +36,24 @@ Deno.serve((req) => {
         return data as Work;
       }),
     // Safe to repeat: each result applies only to the version of the meeting it was made from.
-    report: (results, status, runError) =>
+    report: (results) =>
       withRetry(async (signal) => {
-        const { data, error } = await db
-          .rpc("calendar_report", { p_results: results, p_status: status, p_error: runError })
-          .abortSignal(signal);
+        const { data, error } = await db.rpc("calendar_report", { p_results: results }).abortSignal(signal);
         if (error) throw new Error(`calendar_report failed (${error.code ?? "?"})`);
-        return typeof data === "number" ? data : 0;
+        return data as Report;
+      }),
+    finish: (run) =>
+      withRetry(async (signal) => {
+        const { error } = await db
+          .rpc("calendar_finish", {
+            p_status: run.status,
+            p_error: run.error,
+            p_full: run.full,
+            p_items: run.items,
+            p_done: run.done,
+          })
+          .abortSignal(signal);
+        if (error) throw new Error(`calendar_finish failed (${error.code ?? "?"})`);
       }),
     log: (line) => console.log(line),
   });

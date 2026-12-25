@@ -9,6 +9,11 @@
 //   events  on the person's primary calendar. An event's id is the meeting's id without hyphens, so
 //           sending a meeting twice can never make two events: the second insert answers 409 and becomes
 //           a patch. Cancel is a patch to status "cancelled", never a delete (G-02).
+//   patch   the event is read first. Answers given in Google since the last sync are kept, and an event
+//           that already matches is left alone, so a repeated run emails nobody. The patch carries the
+//           event's etag: if somebody changed it in between, Google refuses (412) and it is read again.
+//   private every event is sent as private: a meeting in the panel is never open to the whole company, and
+//           a calendar shared inside the company would otherwise show its title (security L-3).
 //   busy    events.list with a `fields` mask: ids, times, free/busy and the person's own answer. Titles,
 //           descriptions and guests are never asked for, so they never reach the panel.
 //
@@ -23,7 +28,8 @@ export const GCAL_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars
 export const GCAL_SCOPE = "https://www.googleapis.com/auth/calendar.events";
 /** What a busy read asks for. No summary, description, location or guest address. */
 export const BUSY_FIELDS = "nextPageToken,items(id,status,transparency,eventType,start,end,attendees(self,responseStatus))";
-export const EVENT_FIELDS = "id,status,updated,hangoutLink,start,end,attendees(email,responseStatus)";
+export const EVENT_FIELDS = "id,etag,status,updated,hangoutLink,start,end,summary,location,description,visibility," +
+  "guestsCanInviteOthers,guestsCanSeeOtherGuests,attendees(email,optional,responseStatus)";
 const MAX_PAGES = 8;
 
 export type Rsvp = "needs_action" | "accepted" | "declined" | "tentative";
@@ -36,6 +42,17 @@ export interface Failure {
   detail: string;
 }
 
+export interface Attendee {
+  email: string;
+  required: boolean;
+  /** A colleague or an outside guest. */
+  guest: boolean;
+  response: Rsvp | null;
+  /** The answer last seen in Google, and when the panel's row last changed. */
+  known: Rsvp | null;
+  answered_at: string | null;
+}
+
 export interface EventInput {
   meeting_id: string;
   event_id: string | null;
@@ -45,7 +62,7 @@ export interface EventInput {
   starts_at: string;
   ends_at: string;
   has_link: boolean;
-  attendees: { email: string; required: boolean; response: Rsvp | null }[];
+  attendees: Attendee[];
 }
 
 export interface EventState {
@@ -71,6 +88,8 @@ export interface CalendarClient {
   save(as: string, event: EventInput): Promise<EventState | Failure>;
   cancel(as: string, eventId: string): Promise<{ ok: true } | Failure>;
   read(as: string, eventId: string): Promise<EventState | Failure>;
+  /** Asks again for a Meet link on an event that has none. Nobody is emailed. */
+  askLink(as: string, eventId: string): Promise<EventState | Failure>;
   busy(as: string, from: string, to: string): Promise<BusyRead | Failure>;
 }
 
@@ -124,37 +143,71 @@ export function instant(time: GTime): string | null {
     : null;
   if (text === null) return null;
   const ms = Date.parse(text);
-  return Number.isNaN(ms) ? null : new Date(ms).toISOString();
+  const iso = Number.isNaN(ms) ? null : new Date(ms).toISOString();
+  // A year above 9999 is written "+010000-...", which Postgres cannot read.
+  return iso !== null && /^\d{4}-/.test(iso) ? iso : null;
 }
 
-export function eventBody(event: EventInput, withId: boolean): Record<string, unknown> {
-  const body: Record<string, unknown> = {
+// deno-lint-ignore no-explicit-any
+type Json = any;
+
+/**
+ * Whose answer counts, the same rule as private.calendar_answers in the database: the side that changed
+ * since the last sync; if both did, the later one. "Needs action" in Google never takes an answer away.
+ */
+export function mergeAnswer(a: Attendee, inGoogle: Rsvp | undefined, updated: string | null): Rsvp {
+  const here = a.response ?? "needs_action";
+  if (inGoogle === undefined || inGoogle === "needs_action" || inGoogle === a.known) return here;
+  if (here === (a.known ?? "needs_action")) return inGoogle;
+  return Date.parse(updated ?? "") > Date.parse(a.answered_at ?? "") ? inGoogle : here;
+}
+
+function attendeesOf(body: Json): Json[] {
+  return (Array.isArray(body?.attendees) ? body.attendees : []).filter((a: Json) => typeof a?.email === "string");
+}
+
+/** The event as the panel wants it. `current`: the event in Google now, whose newer answers are kept. */
+export function eventBody(event: EventInput, current: Json = null): Record<string, unknown> {
+  const inGoogle = new Map(attendeesOf(current).map((a) => [a.email.toLowerCase(), RESPONSES[a.responseStatus]]));
+  const updated = typeof current?.updated === "string" ? current.updated : null;
+  return {
     status: "confirmed",
     summary: event.title,
     location: event.location ?? "",
     description: event.agenda ?? "",
     start: { dateTime: event.starts_at, timeZone: "Asia/Kolkata" },
     end: { dateTime: event.ends_at, timeZone: "Asia/Kolkata" },
+    visibility: "private",
+    guestsCanInviteOthers: false,
+    // An outside guest is not shown who else is invited.
+    guestsCanSeeOtherGuests: !event.attendees.some((a) => a.guest),
     attendees: event.attendees.map((a) => ({
       email: a.email,
       optional: !a.required,
-      responseStatus: RESPONSE_TO_GOOGLE[a.response ?? "needs_action"],
+      responseStatus: RESPONSE_TO_GOOGLE[mergeAnswer(a, inGoogle.get(a.email.toLowerCase()), updated)],
     })),
   };
-  if (withId) body.id = eventIdFor(event.meeting_id);
-  if (!event.has_link) {
-    body.conferenceData = {
-      createRequest: { requestId: eventIdFor(event.meeting_id), conferenceSolutionKey: { type: "hangoutsMeet" } },
-    };
-  }
-  return body;
 }
 
-// deno-lint-ignore no-explicit-any
-type Json = any;
+/** What a guest would notice, in a form that can be compared. */
+function details(body: Json): string {
+  return JSON.stringify([
+    body?.status,
+    body?.summary ?? "",
+    body?.location ?? "",
+    (body?.description ?? "").trim(),
+    instant(body?.start),
+    instant(body?.end),
+    body?.visibility,
+    body?.guestsCanInviteOthers ?? true,
+    body?.guestsCanSeeOtherGuests ?? true,
+    attendeesOf(body).map((a) => `${a.email.toLowerCase()} ${a.optional === true}`).sort(),
+  ]);
+}
+const answers = (body: Json): string =>
+  JSON.stringify(attendeesOf(body).map((a) => `${a.email.toLowerCase()} ${a.responseStatus}`).sort());
 
 function stateOf(body: Json, fallbackId: string): EventState {
-  const attendees: Json[] = Array.isArray(body?.attendees) ? body.attendees : [];
   return {
     ok: true,
     event_id: typeof body?.id === "string" ? body.id : fallbackId,
@@ -163,8 +216,8 @@ function stateOf(body: Json, fallbackId: string): EventState {
     starts_at: instant(body?.start),
     ends_at: instant(body?.end),
     meet_url: typeof body?.hangoutLink === "string" ? body.hangoutLink : null,
-    responses: attendees.flatMap((a) =>
-      typeof a?.email === "string" && RESPONSES[a.responseStatus]
+    responses: attendeesOf(body).flatMap((a) =>
+      RESPONSES[a.responseStatus]
         ? [{ email: a.email, response: RESPONSES[a.responseStatus] }]
         : []
     ),
@@ -249,13 +302,17 @@ export function createCalendarClient(config: CalendarConfig): CalendarClient {
   }
 
   /** One signed call. A 401 drops the token and tries once more with a new one. */
-  async function call(as: string, method: string, url: string, body?: unknown): Promise<{ status: number; body: Json } | Failure> {
+  async function call(as: string, method: string, url: string, body?: unknown, etag?: string): Promise<{ status: number; body: Json } | Failure> {
     for (let round = 0;; round += 1) {
       const t = await accessToken(as);
       if (!("token" in t)) return t;
       const res = await http(url, {
         method,
-        headers: { Authorization: `Bearer ${t.token}`, "Content-Type": "application/json" },
+        headers: {
+          Authorization: `Bearer ${t.token}`,
+          "Content-Type": "application/json",
+          ...(etag ? { "If-Match": etag } : {}),
+        },
         body: body === undefined ? undefined : JSON.stringify(body),
       });
       if ("status" in res && res.status === 401 && round === 0) {
@@ -271,33 +328,71 @@ export function createCalendarClient(config: CalendarConfig): CalendarClient {
     return { ok: false, retry: outcome.retry || status === 401 || status === 403, detail: `http_${status}` };
   }
 
-  const writeQuery = "conferenceDataVersion=1&sendUpdates=all";
   const eventUrl = (id: string, query: string) => `${GCAL_EVENTS_URL}/${encodeURIComponent(id)}?${query}`;
+  const get = (as: string, id: string) => call(as, "GET", eventUrl(id, `fields=${encodeURIComponent(EVENT_FIELDS)}`));
+  // Google ignores a request id it has seen, also one whose link was never made: a new one each time.
+  const conference = (id: string) => ({
+    createRequest: { requestId: `${id}-${now()}`, conferenceSolutionKey: { type: "hangoutsMeet" } },
+  });
 
-  async function patch(as: string, id: string, event: EventInput): Promise<EventState | Failure> {
-    const res = await call(as, "PATCH", eventUrl(id, writeQuery), eventBody(event, false));
-    if (!("status" in res)) return res;
-    return res.status === 200 ? stateOf(res.body, id) : failure(res.status);
+  /** Brings an event up to date. Guests are emailed only when something they would notice changes. */
+  async function update(as: string, id: string, event: EventInput): Promise<EventState | Failure> {
+    for (let round = 0; round < 2; round += 1) {
+      const current = await get(as, id);
+      if (!("status" in current)) return current;
+      if (current.status !== 200) return failure(current.status);
+      const wanted = eventBody(event, current.body);
+      const askLink = !event.has_link && typeof current.body?.hangoutLink !== "string";
+      const notice = details(current.body) !== details(wanted);
+      if (!notice && !askLink && answers(current.body) === answers(wanted)) return stateOf(current.body, id);
+      const res = await call(
+        as,
+        "PATCH",
+        eventUrl(id, `conferenceDataVersion=1&sendUpdates=${notice ? "all" : "none"}`),
+        askLink ? { ...wanted, conferenceData: conference(id) } : wanted,
+        typeof current.body?.etag === "string" ? current.body.etag : undefined,
+      );
+      if (!("status" in res)) return res;
+      if (res.status === 200) return stateOf(res.body, id);
+      if (res.status !== 412) return failure(res.status);
+    }
+    return { ok: false, retry: true, detail: "http_412" };
   }
 
   return {
     async save(as, event) {
-      if (event.event_id !== null) return await patch(as, event.event_id, event);
-      const res = await call(as, "POST", `${GCAL_EVENTS_URL}?${writeQuery}`, eventBody(event, true));
+      if (event.event_id !== null) return await update(as, event.event_id, event);
+      const id = eventIdFor(event.meeting_id);
+      const body = { ...eventBody(event), id, conferenceData: conference(id) };
+      const res = await call(as, "POST", `${GCAL_EVENTS_URL}?conferenceDataVersion=1&sendUpdates=all`, body);
       if (!("status" in res)) return res;
       // Already made by a run whose report was lost: bring it up to date instead of making another.
-      if (res.status === 409) return await patch(as, eventIdFor(event.meeting_id), event);
-      return res.status === 200 ? stateOf(res.body, eventIdFor(event.meeting_id)) : failure(res.status);
+      if (res.status === 409) return await update(as, id, event);
+      return res.status === 200 ? stateOf(res.body, id) : failure(res.status);
     },
 
     async cancel(as, eventId) {
+      const gone = (status: number) => status === 404 || status === 410;
+      const current = await get(as, eventId);
+      if (!("status" in current)) return current;
+      // Gone, or cancelled by an earlier run: nobody is emailed a second time.
+      if (gone(current.status) || current.body?.status === "cancelled") return { ok: true };
+      if (current.status !== 200) return failure(current.status);
       const res = await call(as, "PATCH", eventUrl(eventId, "sendUpdates=all"), { status: "cancelled" });
       if (!("status" in res)) return res;
-      return res.status === 200 || res.status === 404 || res.status === 410 ? { ok: true } : failure(res.status);
+      return res.status === 200 || gone(res.status) ? { ok: true } : failure(res.status);
+    },
+
+    async askLink(as, eventId) {
+      const res = await call(as, "PATCH", eventUrl(eventId, "conferenceDataVersion=1&sendUpdates=none"), {
+        conferenceData: conference(eventId),
+      });
+      if (!("status" in res)) return res;
+      return res.status === 200 ? stateOf(res.body, eventId) : failure(res.status);
     },
 
     async read(as, eventId) {
-      const res = await call(as, "GET", eventUrl(eventId, `fields=${encodeURIComponent(EVENT_FIELDS)}`));
+      const res = await get(as, eventId);
       if (!("status" in res)) return res;
       if (res.status === 410) return { ...stateOf(null, eventId), cancelled: true };
       return res.status === 200 ? stateOf(res.body, eventId) : failure(res.status);

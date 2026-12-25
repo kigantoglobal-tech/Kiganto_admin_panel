@@ -17,7 +17,8 @@ import {
  * Meeting writes (docs/02 F16), as the signed-in person. save_meeting runs
  * with the caller's rights, so RLS and the triggers of
  * 20261225080000_27_calendar.sql decide everything (G-04). With a clash and
- * no reason it saves nothing and returns the clashes, which the form shows.
+ * no reason, or with a clash that was not in the list the person saw, it
+ * saves nothing and returns the present clashes, which the form shows.
  */
 
 export interface MeetingFormState {
@@ -40,7 +41,7 @@ function valuesOf(formData: FormData): Record<string, string> {
 }
 
 export async function saveMeeting(
-  _previous: MeetingFormState,
+  previous: MeetingFormState,
   formData: FormData,
 ): Promise<MeetingFormState> {
   await requireMe();
@@ -54,7 +55,7 @@ export async function saveMeeting(
   }
   const v = parsed.data;
   const key = conflictKey(v);
-  const shown = v.seen === key;
+  const shown = previous.seen === key && (previous.conflicts?.length ?? 0) > 0;
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("save_meeting", {
     p_meeting_id: v.id,
@@ -72,6 +73,7 @@ export async function saveMeeting(
     p_people: v.people.map((p) => ({ person_id: p.id, required: p.required })),
     p_guests: v.guests,
     p_conflict_reason: shown ? v.conflict_reason : null,
+    p_seen: shown ? previous.conflicts : [],
   });
   if (error) return { error: meetingErrorMessage(error), values };
   const result = data as
@@ -82,7 +84,11 @@ export async function saveMeeting(
       conflicts: result?.conflicts ?? [],
       seen: key,
       fields: shown
-        ? { conflict_reason: "Say why it is booked over this." }
+        ? {
+            conflict_reason: v.conflict_reason
+              ? "The clashes changed since you last looked. Read the list again before saving."
+              : "Say why it is booked over this.",
+          }
         : undefined,
     };
   }

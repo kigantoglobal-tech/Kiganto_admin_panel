@@ -8,7 +8,9 @@ import {
   calendarFromEnv,
   createCalendarClient,
   eventIdFor,
+  type Attendee,
   type EventInput,
+  mergeAnswer,
   GCAL_EVENTS_URL,
   GCAL_SCOPE,
   instant,
@@ -31,18 +33,24 @@ const EVENT: EventInput = {
   ends_at: "2027-01-04T06:00:00+00:00",
   has_link: false,
   attendees: [
-    { email: ASHA, required: true, response: "accepted" },
-    { email: "guest@client.test", required: false, response: "needs_action" },
+    { email: ASHA, required: true, guest: false, response: "accepted", known: null, answered_at: "2027-01-01T03:00:00Z" },
+    { email: "guest@client.test", required: false, guest: true, response: "needs_action", known: null, answered_at: "2027-01-01T03:00:00Z" },
   ],
 };
 const MADE = {
   id: EVENT_ID,
+  etag: '"e1"',
+  summary: "Demo Foods weekly review",
+  description: "Numbers first",
+  visibility: "private",
+  guestsCanInviteOthers: false,
+  guestsCanSeeOtherGuests: false,
   status: "confirmed",
   updated: "2027-01-01T04:00:00.000Z",
   hangoutLink: LINK,
   start: { dateTime: "2027-01-04T11:00:00+05:30", timeZone: "Asia/Kolkata" },
   end: { dateTime: "2027-01-04T11:30:00+05:30", timeZone: "Asia/Kolkata" },
-  attendees: [{ email: ASHA, responseStatus: "accepted" }, { email: "guest@client.test", responseStatus: "needsAction" }],
+  attendees: [{ email: ASHA, responseStatus: "accepted" }, { email: "guest@client.test", optional: true, responseStatus: "needsAction" }],
 };
 
 const pair = await crypto.subtle.generateKey(
@@ -121,6 +129,7 @@ Deno.test("a new meeting: inserted with a Meet request, and the link is Google's
   assertEquals([call.method, call.url.searchParams.get("conferenceDataVersion"), call.url.searchParams.get("sendUpdates")], ["POST", "1", "all"]);
   const body = bodyOf(call);
   assertEquals([body.id, body.conferenceData.createRequest.conferenceSolutionKey.type], [EVENT_ID, "hangoutsMeet"]);
+  assertEquals([body.visibility, body.guestsCanInviteOthers, body.guestsCanSeeOtherGuests], ["private", false, false]);
   assertEquals(body.start, { dateTime: EVENT.starts_at, timeZone: "Asia/Kolkata" });
   assertEquals(body.attendees, [
     { email: ASHA, optional: false, responseStatus: "accepted" },
@@ -136,27 +145,73 @@ Deno.test("no link in Google's answer: null, never one made here", async () => {
   assertEquals(res.ok && res.meet_url, null);
 });
 
-Deno.test("sent twice: the second insert (409) becomes a patch of the same event", async () => {
+Deno.test("sent twice: the second insert (409) finds the same event and emails nobody", async () => {
   const g = google([{ status: 409 }, { status: 200, body: MADE }]);
   const res = await g.client.save(ASHA, EVENT);
-  assert(res.ok);
-  assertEquals(g.events().map((c) => c.method), ["POST", "PATCH"]);
+  assert(res.ok && res.meet_url === LINK);
+  assertEquals(g.events().map((c) => c.method), ["POST", "GET"]);
   assert(g.events()[1].url.pathname.endsWith(`/${EVENT_ID}`));
-  assertEquals(bodyOf(g.events()[1]).id, undefined);
 });
 
-Deno.test("a change is a patch, with no new Meet request once there is a link", async () => {
+Deno.test("a change is a patch of the event that was read, with no new Meet request once there is a link", async () => {
   const g = google([{ status: 200, body: MADE }]);
-  await g.client.save(ASHA, { ...EVENT, event_id: "custom1", has_link: true });
-  assertEquals(g.events()[0].method, "PATCH");
-  assertEquals(bodyOf(g.events()[0]).conferenceData, undefined);
+  await g.client.save(ASHA, { ...EVENT, event_id: "custom1", title: "Moved to the big room", has_link: true });
+  const [read, patch] = g.events();
+  assertEquals([read.method, patch.method, patch.url.searchParams.get("sendUpdates")], ["GET", "PATCH", "all"]);
+  assertEquals((patch.init.headers as Record<string, string>)["If-Match"], '"e1"');
+  assertEquals([bodyOf(patch).conferenceData, bodyOf(patch).id, bodyOf(patch).summary], [undefined, undefined, "Moved to the big room"]);
 });
 
-Deno.test("cancel: status cancelled, never a DELETE; an event already gone is fine", async () => {
-  for (const status of [200, 404, 410]) {
-    const g = google([{ status }]);
-    assertEquals(await g.client.cancel(ASHA, EVENT_ID), { ok: true });
-    assertEquals([g.events()[0].method, bodyOf(g.events()[0])], ["PATCH", { status: "cancelled" }]);
+Deno.test("an answer given in Google since the last sync is sent back as it is, not overwritten", async () => {
+  const declined = { ...MADE, attendees: [MADE.attendees[0], { ...MADE.attendees[1], responseStatus: "declined" }] };
+  const g = google([{ status: 200, body: declined }]);
+  await g.client.save(ASHA, { ...EVENT, event_id: EVENT_ID, agenda: "New agenda" });
+  assertEquals(bodyOf(g.events()[1]).attendees[1], { email: "guest@client.test", optional: true, responseStatus: "declined" });
+});
+
+Deno.test("changed in Google between the read and the patch (412): read again, then patched", async () => {
+  const g = google([{ status: 200, body: MADE }, { status: 412 }, { status: 200, body: { ...MADE, etag: '"e2"' } }, { status: 200, body: MADE }]);
+  assert((await g.client.save(ASHA, { ...EVENT, event_id: EVENT_ID, title: "New" })).ok);
+  assertEquals(g.events().map((c) => (c.init.headers as Record<string, string>)["If-Match"]), [undefined, '"e1"', undefined, '"e2"']);
+  const h = google([{ status: 200, body: MADE }, { status: 412 }, { status: 200, body: MADE }, { status: 412 }]);
+  assertEquals(await h.client.save(ASHA, { ...EVENT, event_id: EVENT_ID, title: "New" }), { ok: false, retry: true, detail: "http_412" });
+});
+
+Deno.test("only a panel answer or a missing link: patched without an email, and a new request id each time", async () => {
+  const g = google([{ status: 200, body: { ...MADE, hangoutLink: undefined } }]);
+  await g.client.save(ASHA, { ...EVENT, event_id: EVENT_ID });
+  assertEquals(g.events()[1].url.searchParams.get("sendUpdates"), "none");
+  const first = bodyOf(g.events()[1]).conferenceData.createRequest.requestId;
+  g.clock.t += 1000;
+  await g.client.askLink(ASHA, EVENT_ID);
+  const ask = g.events()[2];
+  assertEquals([ask.method, ask.url.searchParams.get("sendUpdates"), Object.keys(bodyOf(ask))], ["PATCH", "none", ["conferenceData"]]);
+  assert(bodyOf(ask).conferenceData.createRequest.requestId !== first);
+});
+
+Deno.test("whose answer counts", () => {
+  const a = (response: Attendee["response"], known: Attendee["known"]): Attendee => ({
+    email: ASHA, required: true, guest: false, response, known, answered_at: "2027-01-01T10:00:00Z",
+  });
+  const later = "2027-01-01T11:00:00Z";
+  const earlier = "2027-01-01T09:00:00Z";
+  assertEquals(mergeAnswer(a("needs_action", null), "declined", earlier), "declined"); // only Google changed
+  assertEquals(mergeAnswer(a("accepted", "accepted"), "declined", earlier), "declined");
+  assertEquals(mergeAnswer(a("accepted", "declined"), "declined", later), "accepted"); // only the panel changed
+  assertEquals(mergeAnswer(a("accepted", null), "declined", earlier), "accepted"); // both: the later one
+  assertEquals(mergeAnswer(a("accepted", null), "declined", later), "declined");
+  assertEquals(mergeAnswer(a("accepted", null), "needs_action", later), "accepted"); // never taken away
+  assertEquals(mergeAnswer(a("accepted", null), undefined, later), "accepted");
+});
+
+Deno.test("cancel: status cancelled, never a DELETE; an event already gone or cancelled emails nobody", async () => {
+  const g = google([{ status: 200, body: MADE }]);
+  assertEquals(await g.client.cancel(ASHA, EVENT_ID), { ok: true });
+  assertEquals([g.events()[1].method, bodyOf(g.events()[1])], ["PATCH", { status: "cancelled" }]);
+  for (const answer of [{ status: 404 }, { status: 410 }, { status: 200, body: { ...MADE, status: "cancelled" } }]) {
+    const h = google([answer]);
+    assertEquals(await h.client.cancel(ASHA, EVENT_ID), { ok: true });
+    assertEquals(h.events().map((c) => c.method), ["GET"]);
   }
 });
 
@@ -215,5 +270,5 @@ Deno.test("a 401 on a call: one new token, one more try", async () => {
 Deno.test("ids and times", () => {
   assertEquals(eventIdFor(MEETING), EVENT_ID);
   assertEquals(instant({ date: "2027-01-05" }), "2027-01-04T18:30:00.000Z");
-  assertEquals([instant(undefined), instant({ dateTime: "soon" })], [null, null]);
+  assertEquals([instant(undefined), instant({ dateTime: "soon" }), instant({ dateTime: "9999-12-31T23:59:59-05:00" })], [null, null, null]);
 });

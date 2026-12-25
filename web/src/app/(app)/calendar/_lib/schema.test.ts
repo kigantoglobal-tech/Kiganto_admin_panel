@@ -100,6 +100,10 @@ describe("conflicts", () => {
       title: null,
     };
     const text = conflictText(c, "Lokesh T.");
+    // Over 24 hours the database gives one row for the whole window.
+    expect(
+      conflictText({ ...c, busy_to: "2027-01-08T05:30:00Z" }, "Lokesh T."),
+    ).toMatch(/^Lokesh T\. is busy at some point from .* to .*8 Jan/);
     expect(text).toMatch(/^Lokesh T\. is busy on .*11:00 am to 12:00 pm\.$/);
     expect(conflictText({ ...c, title: "Weekly" }, "Lokesh T.")).toContain(
       'in "Weekly"',

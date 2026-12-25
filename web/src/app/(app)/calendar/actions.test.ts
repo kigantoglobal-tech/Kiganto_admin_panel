@@ -62,7 +62,12 @@ function form(values: Record<string, string>) {
   return data;
 }
 const sent = () =>
-  calls[0][1] as { p_conflict_reason: string | null; p_details: unknown };
+  calls[0][1] as {
+    p_conflict_reason: string | null;
+    p_seen: unknown;
+    p_details: unknown;
+  };
+const SHOWN = { conflicts: [CLASH], seen: SEEN };
 
 beforeEach(() => {
   calls.length = 0;
@@ -98,29 +103,44 @@ describe("saveMeeting", () => {
 
   it("passes the reason for the clash that was shown", async () => {
     await expect(
-      saveMeeting({}, form({ ...FORM, seen: SEEN, conflict_reason: "Urgent" })),
+      saveMeeting(SHOWN, form({ ...FORM, conflict_reason: "Urgent" })),
     ).rejects.toThrow("redirect");
-    expect(sent().p_conflict_reason).toBe("Urgent");
+    expect(sent()).toMatchObject({
+      p_conflict_reason: "Urgent",
+      p_seen: [CLASH],
+    });
+  });
+
+  it("a clash that turned up since: the present list, and says so", async () => {
+    const second = { ...CLASH, busy_from: "2027-01-04T05:45:00Z" };
+    result = { data: { saved: false, conflicts: [second] }, error: null };
+    const state = await saveMeeting(
+      SHOWN,
+      form({ ...FORM, conflict_reason: "Urgent" }),
+    );
+    expect(state.conflicts).toEqual([second]);
+    expect(state.fields?.conflict_reason).toMatch(/clashes changed/);
+    expect(state.values?.conflict_reason).toBe("Urgent");
   });
 
   it("drops the reason when the time changed since: the new clash is shown first", async () => {
     result = { data: { saved: false, conflicts: [CLASH] }, error: null };
     const state = await saveMeeting(
-      {},
+      SHOWN,
       form({
         ...FORM,
         ends: "2027-01-04T12:30",
-        seen: SEEN,
         conflict_reason: "Urgent",
       }),
     );
-    expect(sent().p_conflict_reason).toBeNull();
+    expect(sent()).toMatchObject({ p_conflict_reason: null, p_seen: [] });
+    expect(state.fields).toBeUndefined();
     expect(state.conflicts).toHaveLength(1);
   });
 
   it("asks for the reason when it is left empty", async () => {
     result = { data: { saved: false, conflicts: [CLASH] }, error: null };
-    const state = await saveMeeting({}, form({ ...FORM, seen: SEEN }));
+    const state = await saveMeeting(SHOWN, form(FORM));
     expect(state.fields?.conflict_reason).toMatch(/Say why/);
   });
 });

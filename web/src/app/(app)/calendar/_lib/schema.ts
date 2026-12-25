@@ -92,7 +92,6 @@ export const meetingSchema = z
       )
       .refine((list) => list.length <= 50, "At most 50 guests."),
     conflict_reason: optionalText(500),
-    seen: z.string().default(""),
   })
   .refine((v) => v.ends > v.starts, {
     path: ["ends"],
@@ -112,9 +111,10 @@ export const meetingSchema = z
 export type MeetingInput = z.output<typeof meetingSchema>;
 
 /**
- * What a shown conflict was about: the time and the required people. A
- * reason counts only for the conflicts the person was shown, so a new time
- * or a new person is checked and shown again before anything is saved.
+ * What the shown clashes were about: the time and the required people. A
+ * reason counts only for clashes the person was shown: after a new time or a
+ * new person nothing counts as shown, and save_meeting itself refuses a clash
+ * that has turned up since.
  */
 export function conflictKey(
   v: Pick<MeetingInput, "starts" | "ends" | "people">,
@@ -140,6 +140,9 @@ export function timeRange(from: string, to: string): string {
 }
 
 export function conflictText(c: Conflict, name: string): string {
+  // For a window over 24 hours the database says only that they are busy in it.
+  if (!c.title && Date.parse(c.busy_to) - Date.parse(c.busy_from) > 86_400_000)
+    return `${name} is busy at some point from ${formatDateTime(c.busy_from)} to ${formatDateTime(c.busy_to)}.`;
   const day = formatDateTime(c.busy_from).split(",")[0];
   const what = c.title ? `in "${c.title}"` : "busy";
   return `${name} is ${what} on ${day}, ${timeRange(c.busy_from, c.busy_to)}.`;

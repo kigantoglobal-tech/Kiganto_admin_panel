@@ -1633,6 +1633,7 @@ create table public.meeting_participants (
   response public.rsvp default 'needs_action',
   required boolean default true,
   removed_at timestamptz,
+  gcal_response public.rsvp,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1648,6 +1649,7 @@ comment on column public.meeting_participants.external_email is 'Client or candi
 comment on column public.meeting_participants.response is 'RSVP [filled by: integ.calendar]';
 comment on column public.meeting_participants.required is 'Required attendee [filled by: am, tl]';
 comment on column public.meeting_participants.removed_at is 'When they were taken off the meeting (kept, never deleted) [filled by: sys]';
+comment on column public.meeting_participants.gcal_response is 'The last answer seen in Google Calendar; the newer of the two answers wins [filled by: integ.calendar]';
 comment on column public.meeting_participants.created_at is 'Created [filled by: sys]';
 comment on column public.meeting_participants.created_by is 'Creator [filled by: sys]';
 comment on column public.meeting_participants.updated_at is 'Last change [filled by: sys]';

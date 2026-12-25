@@ -3,11 +3,13 @@
 -- A person is a required participant in two scheduled meetings that overlap, or in one that overlaps a
 -- busy time from their Google Calendar. "The person and both organisers" may not all see both meetings,
 -- so each gets their own alert on a record they can see:
---   meeting_conflict:<person>:<a>:<b>             the person
---   meeting_conflict:<person>:<a>:<b>:org:<who>   each organiser, on their own meeting
---   meeting_conflict:<person>:<a>:<b>:sales       Head of Sales, for a client call still clashing after
---                                                 1 working day (the spec's escalation; it gives no time)
---   meeting_conflict:<person>:<a>:calendar[...]   the same, against a Google Calendar busy time
+--   meeting_conflict:<clash>                the person
+--   meeting_conflict:<clash>:org:<who>      each organiser, on their own meeting
+--   meeting_conflict:<clash>:sales          Head of Sales, for a client call still clashing after
+--                                           1 working day (the spec's escalation; it gives no time)
+-- <clash> is a hash: everyone on a meeting may read its alerts, and the key must not give them the id of the
+-- other meeting, nor say that the clash is a private Google Calendar time (security L-1). For such a time the
+-- hash takes in the id of the person's first calendar_busy row, which only that person can read.
 -- The text names the person and the times only, never the other meeting.
 -- The Head of Sales is a hit of the rule and not a ladder step: a ladder step cannot be limited to client
 -- calls, and an escalated alert is shown to the people the step names.
@@ -31,14 +33,15 @@ create or replace function alerts.rule_meeting_conflict(p_now timestamptz defaul
     select a.person_id, a.id as a_id, a.kind as a_kind, a.organizer_id as a_org, a.brand_id as a_brand,
            b.id as b_id, b.organizer_id as b_org, b.brand_id as b_brand,
            greatest(a.starts_at, b.starts_at) as from_at, least(a.ends_at, b.ends_at) as to_at,
-           'meeting_conflict:' || a.person_id || ':' || least(a.id, b.id) || ':' || greatest(a.id, b.id) as k
+           'meeting_conflict:' || md5(a.person_id || ':' || least(a.id, b.id) || ':' || greatest(a.id, b.id)) as k
     from att a join att b on b.person_id = a.person_id and b.id <> a.id
                          and b.starts_at < a.ends_at and b.ends_at > a.starts_at
     where (a.kind = 'client_call', a.created_at, a.id) > (b.kind = 'client_call', b.created_at, b.id)
     union all
     select a.person_id, a.id, a.kind, a.organizer_id, a.brand_id, null, null, null,
            min(greatest(a.starts_at, c.starts_at)), max(least(a.ends_at, c.ends_at)),
-           'meeting_conflict:' || a.person_id || ':' || a.id || ':calendar'
+           'meeting_conflict:' || md5(a.person_id || ':' || a.id || ':'
+             || (select f.id from public.calendar_busy f where f.person_id = a.person_id order by f.created_at, f.id limit 1))
     from att a join public.calendar_busy c on c.person_id = a.person_id and c.cleared_at is null
                                           and c.starts_at < a.ends_at and c.ends_at > a.starts_at
     where c.ends_at > p_now

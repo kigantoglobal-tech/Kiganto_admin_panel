@@ -3,7 +3,7 @@
 -- People (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (reports to dmh),
 -- 10 emp (reports to tl), 11 hr, 12 talent (reports to hr), 13 fin, 14 admin.
 begin;
-select plan(17);
+select plan(21);
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
   select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
 $$;
@@ -82,6 +82,7 @@ select results_eq('select owner_id, record_id from hits order by owner_id',
             (pg_temp.p(12), '27a00000-0000-4000-8000-000000000002'::uuid) $$,
   'the person and both organisers, each organiser on their own meeting');
 select is((select count(*)::int from hits where title || detail ~* 'candidate|secret|pitch|interview'), 0, 'no alert names the other meeting');
+select is((select count(*)::int from hits h, public.meetings m where position(m.id::text in h.dedupe_key) > 0), 0, 'nor does its key carry the id of one');
 select alerts.run('15m', now(), 'meeting_conflict') as _ \g /dev/null
 select is((select count(*)::int from public.alerts where rule_code = 'meeting_conflict' and state = 'open'), 3, 'the engine opens the three');
 select is((select array_agg(distinct severity::text) from public.alerts where rule_code = 'meeting_conflict'), array['high'], 'high, as the spec says');
@@ -91,6 +92,13 @@ select is(pg_temp.val(pg_temp.p(8), $q$ select count(*) from public.alerts where
 select is(pg_temp.val(pg_temp.p(8), $q$ select count(*) from public.alerts where rule_code = 'meeting_conflict' and record_id = '27a00000-0000-4000-8000-000000000001' $q$),
   '0', 'and none on HR''s interview');
 select is(pg_temp.val(pg_temp.p(10), $q$ select count(*) from public.alerts where rule_code = 'meeting_conflict' $q$), '0', 'someone not involved sees none');
+
+-- What is no clash.
+update public.meetings set starts_at = pg_temp.at(11) where id = '27a00000-0000-4000-8000-000000000002';
+select is((select count(*)::int from hits), 0, 'one ends when the other starts: no clash');
+update public.meetings set starts_at = pg_temp.at(10.5), status = 'cancelled' where id = '27a00000-0000-4000-8000-000000000002';
+select is((select count(*)::int from hits), 0, 'a cancelled meeting clashes with nothing');
+update public.meetings set status = 'scheduled' where id = '27a00000-0000-4000-8000-000000000002';
 
 -- Escalation: the Head of Sales, for a client call only, after a working day.
 select is((select count(*)::int from alerts.rule_meeting_conflict(now()) where owner_id = pg_temp.p(5)), 0, 'the Head of Sales is not told at once');
@@ -112,10 +120,10 @@ select is((select count(*)::int from hits), 0, 'nor one taken off the meeting');
 -- A time from Google Calendar.
 insert into public.calendar_busy (person_id, gcal_event_id, starts_at, ends_at)
   select pg_temp.p(12), 'fixture' || n, m.starts_at, m.ends_at from public.meetings m, generate_series(1, 2) n where m.id = '27a00000-0000-4000-8000-000000000001';
-select results_eq('select dedupe_key, owner_id from hits order by owner_id',
-  $$ values ('meeting_conflict:' || pg_temp.p(12) || ':27a00000-0000-4000-8000-000000000001:calendar:org:' || pg_temp.p(11), pg_temp.p(11)),
-            ('meeting_conflict:' || pg_temp.p(12) || ':27a00000-0000-4000-8000-000000000001:calendar', pg_temp.p(12)) $$,
+select results_eq('select owner_id, record_id from hits order by owner_id',
+  $$ values (pg_temp.p(11), '27a00000-0000-4000-8000-000000000001'::uuid), (pg_temp.p(12), '27a00000-0000-4000-8000-000000000001'::uuid) $$,
   'a meeting over a Google Calendar time: the person and the organiser, once however many times overlap');
+select is((select count(*)::int from hits where dedupe_key !~ '^meeting_conflict:[0-9a-f]{32}(:org:[0-9a-f-]{36})?$'), 0, 'and nothing in the key says it was a private time');
 update public.calendar_busy set cleared_at = now();
 select is((select count(*)::int from hits), 0, 'and it ends when the time is free again');
 

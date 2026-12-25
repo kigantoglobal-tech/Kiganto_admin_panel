@@ -149,6 +149,8 @@ export default async function MeetingPage({
             >
               {meeting.brand.name}
             </Link>
+          ) : meeting.brand_id ? (
+            "A brand you cannot see"
           ) : (
             "No brand"
           )}
@@ -232,6 +234,11 @@ export default async function MeetingPage({
           </h2>
           {options ? (
             <MeetingForm
+              // Made anew once something is saved, so an old clash does not stay on the page.
+              key={JSON.stringify([
+                initialValues(meeting),
+                meeting.conflict_reason,
+              ])}
               me={{
                 id: me.person.id,
                 label: me.person.display_name || me.person.full_name,
@@ -245,6 +252,12 @@ export default async function MeetingPage({
           ) : (
             <ErrorState description="The form could not be loaded. Try again in a moment." />
           )}
+          {meeting.brand_id && !meeting.brand ? (
+            <p className="text-muted-foreground max-w-2xl text-sm">
+              You can no longer see this meeting&apos;s brand. You can still
+              cancel the meeting; saving changes takes the brand off it.
+            </p>
+          ) : null}
           <CloseForms id={meeting.id} started={hasStarted(meeting.starts_at)} />
         </section>
       ) : null}

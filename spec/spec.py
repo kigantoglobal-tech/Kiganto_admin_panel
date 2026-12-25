@@ -744,6 +744,7 @@ external_email: citext pii @am/integ.calendar -- Client or candidate
 response: enum:rsvp def:'needs_action' @integ.calendar -- RSVP
 required: boolean def:true @am/tl -- Required attendee
 removed_at: timestamptz @sys -- When they were taken off the meeting (kept, never deleted)
+gcal_response: enum:rsvp @integ.calendar -- The last answer seen in Google Calendar; the newer of the two answers wins
 """, when="When booked", rls="Same as the meeting.")
 
 T("calendar_busy", "Work", "Busy times read from people's Google Calendars, for conflicts: the time only, never the title or the guests.", """

@@ -6,10 +6,12 @@
 //              null) the database hands out nothing and marks Google Calendar as not connected.
 //   2. push    meetings that changed: the event is made, changed or cancelled on the organiser's calendar.
 //              Google's answer carries the Meet link; none is ever made up here.
-//   3. pull    answers, times and cancellations made in Google.
+//   3. pull    answers, times and cancellations made in Google; a missing Meet link is asked for again.
 //   4. busy    each person's busy times for the next 14 days: times only, never a title.
-//   5. report  public.calendar_report(results): applied by the database, only to the version of the
-//              meeting each result was made from.
+//   5. finish  public.calendar_finish(): one line about the run, and whether Google is connected.
+// Every push, pull and person is reported on its own as soon as Google has answered
+// (public.calendar_report), applied only to the version of the meeting it was made from. So a run that is
+// cut short, or one item that cannot be stored, loses nothing else, and no event is sent again for it.
 // Pushes go first, and nothing new starts once the time budget is spent; the next run takes the rest.
 //
 // Pure module: no Deno globals and no network; index.ts wires Supabase and Google.
@@ -29,6 +31,7 @@ export interface PullItem {
   version: string;
   organizer_email: string;
   event_id: string;
+  has_link: boolean;
 }
 export interface Work {
   push: PushItem[];
@@ -38,12 +41,27 @@ export interface Work {
 export type Result = Record<string, unknown> & { op: "push" | "pull" | "busy" };
 export type RunStatus = "ok" | "partial" | "failed";
 
+export interface Report {
+  done: number;
+  failed: number;
+  error: string | null;
+}
+export interface Finish {
+  status: RunStatus;
+  error: string | null;
+  /** The calendars were read too, not only the changed meetings sent. */
+  full: boolean;
+  items: number;
+  done: number;
+}
+
 export interface Deps {
   cronSecret: string | undefined;
   /** null: no credentials, or LIVE_CALLS is not 1. Then nothing is sent and nothing is pretended. */
   calendar: CalendarClient | null;
   work(live: boolean): Promise<Work>;
-  report(results: Result[], status: RunStatus, error: string | null): Promise<number>;
+  report(results: Result[]): Promise<Report>;
+  finish(run: Finish): Promise<void>;
   /** One line of counts and codes: no titles, addresses or tokens. */
   log(line: string): void;
   now?: () => number;
@@ -73,12 +91,26 @@ export async function runSync(deps: Deps): Promise<Summary> {
     return sum;
   }
 
-  const results: Result[] = [];
   const errors: string[] = [];
+  let items = 0;
+  let done = 0;
   const fail = (detail: string) => {
     sum.failed += 1;
     errors.push(detail);
   };
+  /** Stores one result now. True when the database took it. */
+  async function report(result: Result): Promise<boolean> {
+    items += 1;
+    try {
+      const res = await deps.report([result]);
+      done += res.done;
+      if (res.failed === 0) return true;
+      fail(res.error ?? "report_failed");
+    } catch {
+      fail("report_failed");
+    }
+    return false;
+  }
 
   async function each<T>(items: T[], run: (item: T) => Promise<void>): Promise<void> {
     let next = 0;
@@ -99,31 +131,54 @@ export async function runSync(deps: Deps): Promise<Summary> {
       if (item.event_id === null) return;
       const res = await calendar.cancel(item.organizer_email, item.event_id);
       if (!res.ok) fail(res.detail);
-      else sum.pushed += 1;
-      results.push(res.ok ? { ...base, ok: true, event_id: item.event_id } : { ...base, ...res });
+      if (await report(res.ok ? { ...base, ok: true, event_id: item.event_id } : { ...base, ...res }) && res.ok) sum.pushed += 1;
       return;
     }
     const res = await calendar.save(item.organizer_email, item);
-    if (!res.ok) fail(res.detail);
-    else sum.pushed += 1;
-    results.push(res.ok ? { ...base, ok: true, event_id: res.event_id, meet_url: res.meet_url } : { ...base, ...res });
+    if (!res.ok) {
+      fail(res.detail);
+      await report({ ...base, ...res });
+      return;
+    }
+    // What the panel had when this was sent: an answer given here in the meantime is not replaced.
+    const was = new Map(item.attendees.map((a) => [a.email.toLowerCase(), a.response ?? "needs_action"]));
+    const stored = await report({
+      ...base,
+      ok: true,
+      event_id: res.event_id,
+      meet_url: res.meet_url,
+      updated: res.updated,
+      responses: res.responses.map((r) => ({ ...r, was: was.get(r.email.toLowerCase()) ?? null })),
+    });
+    if (stored) sum.pushed += 1;
   });
 
   await each(work.pull, async (item) => {
+    const base = { op: "pull" as const, meeting_id: item.meeting_id, version: item.version };
     const res = await calendar.read(item.organizer_email, item.event_id);
-    if (!res.ok) return fail(res.detail);
-    sum.pulled += 1;
-    results.push({
-      op: "pull",
-      meeting_id: item.meeting_id,
-      version: item.version,
+    if (!res.ok) {
+      fail(res.detail);
+      // Not there any more: the meeting says so and is not read again every run.
+      if (!res.retry) await report({ ...base, ...res });
+      return;
+    }
+    let link = res.meet_url;
+    if (link === null && !item.has_link && !res.cancelled) {
+      const asked = await calendar.askLink(item.organizer_email, item.event_id);
+      if (asked.ok) link = asked.meet_url;
+      else fail(asked.detail);
+    }
+    const stored = await report({
+      ...base,
+      ok: true,
       updated: res.updated,
       cancelled: res.cancelled,
       starts_at: res.starts_at,
       ends_at: res.ends_at,
-      meet_url: res.meet_url,
+      meet_url: link,
       responses: res.responses,
     });
+    if (stored) sum.pulled += 1;
   });
 
   const from = new Date(started).toISOString();
@@ -131,18 +186,18 @@ export async function runSync(deps: Deps): Promise<Summary> {
   await each(work.people, async (person) => {
     const res = await calendar.busy(person.email, from, to);
     if (!res.ok) return fail(res.detail);
-    sum.people += 1;
-    results.push({ op: "busy", person_id: person.person_id, from, to, complete: res.complete, blocks: res.blocks });
+    if (await report({ op: "busy", person_id: person.person_id, from, to, complete: res.complete, blocks: res.blocks })) sum.people += 1;
   });
 
   const good = sum.pushed + sum.pulled + sum.people;
   if (good + sum.failed > 0) {
     // "failed" says the connection itself is down: nothing worked in a full run, or Google refused every
     // sign-in. One meeting Google will not take, in a run that only sent that meeting, is "partial".
-    const down = good === 0 && (work.people.length > 0 || errors.every((e) => e.startsWith("token_")));
+    const full = work.people.length > 0;
+    const down = good === 0 && (full || errors.every((e) => e.startsWith("token_")));
     const status: RunStatus = sum.failed === 0 ? "ok" : down ? "failed" : "partial";
     sum.ok = status !== "failed";
-    await deps.report(results, status, errors[0] ?? null);
+    await deps.finish({ status, error: errors[0] ?? null, full, items, done });
   }
   deps.log(
     `[sync-calendar] pushed=${sum.pushed} pulled=${sum.pulled} people=${sum.people} failed=${sum.failed} ` +

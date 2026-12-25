@@ -33,7 +33,9 @@ export interface MeetingFormProps {
  * form is sent and shown here before anything is saved; it can then be saved
  * anyway with a reason. A clash the reader may not see says "busy" and the
  * time only. The selects are keyed by their value: React resets a form after its
- * action, and an unkeyed select would fall back to its first option.
+ * action, and an unkeyed select would fall back to its first option. The
+ * "Required" boxes are made anew after each answer for the same reason: the
+ * reset would tick them again without changing what is sent.
  */
 export function MeetingForm({
   me,
@@ -52,6 +54,9 @@ export function MeetingForm({
   const [invited, setInvited] = useState<Invited[]>(() =>
     parsePeople(initial.people).filter((p) => p.id !== me.id),
   );
+  const [answered, setAnswered] = useState({ state, round: 0 });
+  if (answered.state !== state)
+    setAnswered({ state, round: answered.round + 1 });
   const names = new Map([...people, me].map((p) => [p.id, p.label]));
   const free = people.filter(
     (p) => p.id !== me.id && !invited.some((i) => i.id === p.id),
@@ -72,7 +77,6 @@ export function MeetingForm({
         name="people"
         value={JSON.stringify([{ id: me.id, required: true }, ...invited])}
       />
-      <input type="hidden" name="seen" value={state.seen ?? ""} />
       <Field id="meeting-title" label="Title" error={f.title}>
         <input
           id="meeting-title"
@@ -136,6 +140,7 @@ export function MeetingForm({
                 <span className="min-w-40">{name}</span>
                 <label className="flex items-center gap-1.5">
                   <input
+                    key={answered.round}
                     type="checkbox"
                     checked={p.required}
                     onChange={(e) =>
@@ -169,7 +174,11 @@ export function MeetingForm({
         <Field
           id="meeting-add"
           label="Add a person"
-          hint="Required people are checked for other meetings at this time."
+          hint={
+            googleConnected
+              ? "Required people are checked for other meetings at this time, and for the next 14 days against their Google Calendar."
+              : "Required people are checked for other meetings at this time."
+          }
         >
           <select
             id="meeting-add"

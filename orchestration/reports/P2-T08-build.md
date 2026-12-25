@@ -121,3 +121,84 @@ Mutants (4, all killed): the conflict check gives titles to everyone (3 tests fa
 ?? web/e2e/f16-calendar.spec.ts
 ?? web/src/app/(app)/calendar/
 ```
+
+---
+
+# Round 2 (after the first security and QA reviews)
+
+Migrations 20261225080000 and 20261225081000 were changed in place. Where this section differs from the one above, this one holds.
+
+## A. Findings
+
+| Finding | What changed | Tested in |
+|---|---|---|
+| F-1 a new clash saved unseen | `save_meeting` takes `p_seen`, the clashes that were shown, and refuses with the present list when one is not among them. The form shows that list and says the clashes changed. The edit form is made anew after a save, so an old clash does not stay | calendar/01 (25 to 29), actions.test, e2e step 4 (not run) |
+| Sec M-1 | A hidden time is cut to the window, joined where it touches, never before now, and only for a window that starts within 90 days. A window over 24 hours gives one "busy at some point" row per person, so shoots of several days can still be booked | calendar/01 |
+| Sec M-2 | Each push, pull and person is reported on its own, as soon as Google answers. An item that fails is skipped and counted; a new `calendar_finish` records the run. A push that could not be stored is marked on its meeting and not sent again. An event that already matches is not patched, so a repeated run emails nobody | calendar/02, function tests |
+| F-2 Required box | The boxes are made anew after each answer | `MeetingForm.reset.test.tsx`, with the real `useActionState` |
+| F-3 answers from Google lost | The event is read and merged before the patch, and the patch carries the etag (412: read again). New column `meeting_participants.gcal_response` remembers the last answer seen in Google, so the side that changed since wins; if both did, the later one | function tests, calendar/02 |
+| F-4 surviving mutants | Assertions for all four | section C |
+| F-5 title at 375 px | The time has its own line on small screens and the title at least 192 px | e2e step 8 (not run) |
+| F-6 | Fixture label `e2e38` | |
+| F-7 | People who declined are told when the meeting moves and asked to answer again; their answer stays | calendar/01 |
+| F-8 | Limit (14 days) stated in docs/08, on the calendar and by the people field | |
+| F-9 | A new request id each time; a missing link is asked for again on each full run, without an email | function tests |
+| F-10 | A 404 marks the meeting and is not read again until the meeting changes; the page says the event is no longer in Google Calendar | calendar/02, function tests |
+| L-1 | The alert key is a hash, and is the same kind of value for a private Google time | alerts/09 |
+| L-2 | Only calendars of people who have signed in, at a company domain, organisers included | calendar/02 |
+| L-3 | Every event is private, as no meeting in the panel is open to the whole company. Guests cannot invite others; with an outside guest the guest list is hidden | function tests |
+| L-4, L-5 | Address compared without capitals; title length and guest address also checked in the triggers | calendar/01 |
+| L-6 | One request for a run per 5 seconds | calendar/02 |
+| L-7 | docs/08: what the key reaches, and option B per person | |
+| Item 9: cancel after losing the brand | **It did fail** (the update policy asks for the brand link). `meetings_update` now lets the organiser cancel, and a cancelled meeting keeps its links | calendar/01 |
+
+## B. To know
+
+- `meetings_update` (03_rls_work) is replaced in 20261225080000. Only the status `cancelled` is let through without the brand check.
+- A clash that starts within a busy time already shown to the person is not shown again: they were told that person is busy then. Likewise for a window over 24 hours, where one row stands for all of it.
+- The 50-person limit is still only in `save_meeting`.
+- `calendar_busy` rows are kept after the day is over (as the security review noted); how long is a question for Q-20.
+- **Regenerate `database.ts`** for `gcal_response`, `save_meeting(p_seen)`, `calendar_report` and `calendar_finish`. The web code compiles without it.
+- Limits that stay are listed in docs/08.
+
+## C. Gates
+
+```
+pgTAP, fresh kdb up then all:
+ok alerts/09_meeting_conflict.test.sql plan=21 ok=21 not_ok=0 errors=0
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+ok calendar/01_meetings.test.sql plan=70 ok=70 not_ok=0 errors=0
+ok calendar/02_sync.test.sql plan=46 ok=46 not_ok=0 errors=0
+kdb summary: files=109 tests=11713 failed_files=1
+
+spec.py:
+ok: 114 tables, 1602 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2531 schema tests
+(re-run: git diff unchanged)
+
+functions (Node shim): _shared gcal+gmail: 24 passed, 0 failed (24 tests)
+functions (Node shim): sync-calendar: 10 passed, 0 failed (10 tests)
+tsc on the function files: exit 0
+
+web, one after the other:
+typecheck exit 0
+lint exit 0
+format:check exit 0
+ Test Files  96 passed (96)
+      Tests  1402 passed (1402)
+test exit 0
+build exit 0
+```
+
+The one failing pgTAP test is the known gap of the kdb stand-in (CI runs it on the real stack). Not run here: the e2e file, and Deno.
+
+Mutants, four runs, all caught, then restored:
+
+| Run | Mutant | Caught by |
+|---|---|---|
+| 1 | `save_meeting` accepts any shown clash of that person | calendar/01 #26, #28, #29 |
+| 2 | the check may look before now | calendar/01 #18 |
+| 3 | QA's four surviving mutants, put in together | m1: calendar/01 #9; m2 and m3: alerts/09 #10, #11; m4: calendar/02 #31 |
+| 4 | the Required boxes are not made anew | `MeetingForm.reset.test.tsx` |
+
+In run 3, m1 first survived again, because my new assertion asked as somebody who may not see the meeting, and cutting to the window hides the touching time. The assertion now asks as both kinds of reader and catches it.

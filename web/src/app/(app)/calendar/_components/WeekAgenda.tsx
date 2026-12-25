@@ -15,7 +15,9 @@ export function GoogleNotice({ status }: { status: CalendarStatus | null }) {
     return (
       <p className="text-muted-foreground text-sm">
         Google Calendar is connected. Last read{" "}
-        {formatDateTime(status.lastOkAt, { missing: "not recorded" })}.
+        {formatDateTime(status.lastOkAt, { missing: "not recorded" })}. Busy
+        times are read for the next 14 days; a meeting further ahead is checked
+        against meetings in the panel only.
       </p>
     );
   }
@@ -117,10 +119,10 @@ export function WeekAgenda({
                     data-meeting-id={m.id}
                     className="group flex flex-wrap items-center gap-x-4 gap-y-1 py-2"
                   >
-                    <span className="w-44 shrink-0 text-sm tabular-nums">
+                    <span className="w-full shrink-0 text-sm tabular-nums sm:w-44">
                       {timeRange(m.starts_at, m.ends_at)}
                     </span>
-                    <span className="min-w-0 flex-1">
+                    <span className="min-w-48 flex-1 break-words">
                       <Link
                         href={`/calendar/${m.id}`}
                         className={cn(

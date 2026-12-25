@@ -1056,6 +1056,7 @@ Who is in a meeting (for conflicts).
 | `response` | enum rsvp | default `'needs_action'` | Google Calendar sync | RSVP |
 | `required` | boolean | default `true` | Account Manager, Team Lead (department head) | Required attendee |
 | `removed_at` | timestamptz |  | System (computed or set automatically) | When they were taken off the meeting (kept, never deleted) |
+| `gcal_response` | enum rsvp |  | Google Calendar sync | The last answer seen in Google Calendar; the newer of the two answers wins |
 
 ### calendar_busy
 

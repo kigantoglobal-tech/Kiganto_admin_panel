@@ -16,13 +16,15 @@ import {
 // P2-T08, docs/02 F16: an Account Manager books a meeting with a Talent Manager who is in HR's private
 // interview. Before anything is saved the panel says the person is busy, with the time and never the
 // title; it is saved with a reason. Google Calendar is not connected: the page says so and shows no Meet
-// link. The Talent Manager declines; the organiser cancels, and the meeting stays. Against local Supabase.
+// link. The organiser moves it off the clash and back onto it: shown again, saved anyway, and the list is gone
+// afterwards. The Talent Manager declines; the organiser cancels, and the meeting stays, readable at 375 px.
+// Against local Supabase.
 //
 // Settings (names only), as f-brand-work.spec.ts: NEXT_PUBLIC_SUPABASE_URL (local only),
 // NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD, E2E_DATABASE_URL
 // (local only), E2E_PSQL (optional).
 //
-// Fixtures of this file (ids e2ec8000-...). Cleanup (afterAll, local database only): the fixtures' meetings,
+// Fixtures of this file (ids e2e38000-...). Cleanup (afterAll, local database only): the fixtures' meetings,
 // notifications, test accounts and links. Rows named in the append-only audit_log stay, unlinked.
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
@@ -51,33 +53,33 @@ interface Person {
 }
 
 const AM: Person = {
-  person: "e2ec8000-0000-4000-8000-000000000001",
-  email: "e2ec8.am@kigantoglobal.test",
+  person: "e2e38000-0000-4000-8000-000000000001",
+  email: "e2e38.am@kigantoglobal.test",
   role: "account_manager",
   department: "account_management",
   name: "E2E Calendar AM Fixture",
   display: "E2E Calendar AM",
 };
 const TALENT: Person = {
-  person: "e2ec8000-0000-4000-8000-000000000002",
-  email: "e2ec8.talent@kigantoglobal.test",
+  person: "e2e38000-0000-4000-8000-000000000002",
+  email: "e2e38.talent@kigantoglobal.test",
   role: "talent",
   department: "talent",
   name: "E2E Calendar Talent Fixture",
   display: "E2E Calendar Talent",
 };
 const HR: Person = {
-  person: "e2ec8000-0000-4000-8000-000000000003",
-  email: "e2ec8.hr@kigantoglobal.test",
+  person: "e2e38000-0000-4000-8000-000000000003",
+  email: "e2e38.hr@kigantoglobal.test",
   role: "hr",
   department: "hr",
   name: "E2E Calendar HR Fixture",
   display: "E2E Calendar HR",
 };
 const PEOPLE = [AM, TALENT, HR];
-const PRIVATE_MEETING = "e2ec8000-0000-4000-8000-0000000000a1";
-const SECRET = "E2EC8 private interview title";
-const TITLE = "E2EC8 plan the week";
+const PRIVATE_MEETING = "e2e38000-0000-4000-8000-0000000000a1";
+const SECRET = "E2E38 private interview title";
+const TITLE = "E2E38 plan the week";
 
 /** Tomorrow in India, YYYY-MM-DD. */
 const DAY = new Date(Date.now() + 330 * 60_000 + 86_400_000)
@@ -131,8 +133,8 @@ function link(who: Person) {
   expect(user).toMatch(UUID);
   localSql(
     `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-     values ('e2ec8-' || :'user', :'user'::uuid,
-             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2ec8-' || :'user',
+     values ('e2e38-' || :'user', :'user'::uuid,
+             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e38-' || :'user',
                                 'email', :'email', 'email_verified', true),
              'google', now(), now(), now());`,
     { user, email: who.email },
@@ -147,16 +149,16 @@ function link(who: Person) {
 /** The meetings of this file and what they left; then the accounts and the people the audit log does not name. */
 function removeAll() {
   localSql(
-    `create temp table e2ec8 as select id from public.meetings where organizer_id::text like 'e2ec8000-%';
-     delete from public.notifications where recipient_id::text like 'e2ec8000-%';
-     delete from public.alert_events where alert_id in (select id from public.alerts where record_id in (select id from e2ec8));
-     delete from public.alerts where record_id in (select id from e2ec8);
-     delete from public.meeting_participants where meeting_id in (select id from e2ec8);
-     delete from public.meetings where id in (select id from e2ec8);
-     update public.people set auth_user_id = null, first_sign_in_at = null where id::text like 'e2ec8000-%';
-     delete from auth.identities where provider_id like 'e2ec8-%';
-     delete from auth.users where lower(email) like 'e2ec8.%@kigantoglobal.test';
-     delete from public.people p where p.id::text like 'e2ec8000-%'
+    `create temp table e2e38 as select id from public.meetings where organizer_id::text like 'e2e38000-%';
+     delete from public.notifications where recipient_id::text like 'e2e38000-%';
+     delete from public.alert_events where alert_id in (select id from public.alerts where record_id in (select id from e2e38));
+     delete from public.alerts where record_id in (select id from e2e38);
+     delete from public.meeting_participants where meeting_id in (select id from e2e38);
+     delete from public.meetings where id in (select id from e2e38);
+     update public.people set auth_user_id = null, first_sign_in_at = null where id::text like 'e2e38000-%';
+     delete from auth.identities where provider_id like 'e2e38-%';
+     delete from auth.users where lower(email) like 'e2e38.%@kigantoglobal.test';
+     delete from public.people p where p.id::text like 'e2e38000-%'
        and not exists (select 1 from public.audit_log a where a.actor_id = p.id or a.record_id = p.id);`,
     {},
   );
@@ -245,7 +247,7 @@ test.describe("P2-T08 calendar (F16)", () => {
     // 2. Not saved: busy and the time, never what the other meeting is.
     const clash = am.getByRole("alert").filter({ hasText: "Not saved yet" });
     await expect(clash).toContainText(`${TALENT.display} is busy on`);
-    await expect(clash).toContainText("11:00 am to 12:00 pm");
+    await expect(clash).toContainText("11:30 am to 12:00 pm");
     await expect(am.getByText(SECRET)).toHaveCount(0);
     expect(await am.content()).not.toContain(PRIVATE_MEETING);
     expect(
@@ -271,11 +273,33 @@ test.describe("P2-T08 calendar (F16)", () => {
     await expect(am.getByText("Only free time")).toBeVisible();
     await expectNoAxeViolations(am, "meeting");
 
-    // 4. HR's meeting does not open for the Account Manager.
+    // 4. Moved to a free time, then back onto the clash: shown again, saved anyway, and no old clash stays.
+    const change = am.getByRole("form", { name: "Change meeting" });
+    const save = change.getByRole("button", { name: "Save changes" });
+    await change.getByLabel("Starts").fill(`${DAY}T15:00`);
+    await change.getByLabel("Ends").fill(`${DAY}T16:00`);
+    await save.click();
+    await expect(am.getByText("3:00 pm to 4:00 pm")).toBeVisible();
+    await expect(clash).toHaveCount(0);
+    await change.getByLabel("Starts").fill(`${DAY}T11:15`);
+    await change.getByLabel("Ends").fill(`${DAY}T12:15`);
+    await save.click();
+    await expect(clash).toContainText(`${TALENT.display} is busy on`);
+    await expect(clash).toContainText("11:15 am to 12:00 pm");
+    await change
+      .getByLabel("Reason to save it anyway")
+      .fill("Moved with their consent");
+    await change.getByRole("button", { name: "Save anyway" }).click();
+    await expect(am.getByText("11:15 am to 12:15 pm")).toBeVisible();
+    await expect(am.getByText("Moved with their consent")).toBeVisible();
+    await expect(clash).toHaveCount(0);
+    await expect(save).toBeVisible();
+
+    // 5. HR's meeting does not open for the Account Manager.
     await am.goto(`/calendar/${PRIVATE_MEETING}`);
     await expect(am.getByText("This meeting is not available")).toBeVisible();
 
-    // 5. The Talent Manager answers; they do not get the organiser's form.
+    // 6. The Talent Manager answers; they do not get the organiser's form.
     const talent = await newPage(browser);
     await signInAndLink(talent, request, TALENT);
     await talent.goto(url);
@@ -287,7 +311,7 @@ test.describe("P2-T08 calendar (F16)", () => {
       talent.getByRole("button", { name: "Decline" }),
     ).toHaveAttribute("aria-pressed", "true");
 
-    // 6. The organiser cancels; the meeting stays, marked cancelled.
+    // 7. The organiser cancels; the meeting stays, marked cancelled.
     await am.goto(url);
     await am.getByRole("button", { name: "Cancel meeting" }).click();
     await expect(am.getByText("Cancelled", { exact: true })).toBeVisible();
@@ -296,5 +320,21 @@ test.describe("P2-T08 calendar (F16)", () => {
         title: TITLE,
       }),
     ).toBe("cancelled");
+
+    // 8. At 375 px the week does not scroll sideways, and the cancelled meeting's title can be read.
+    await am.setViewportSize({ width: 375, height: 812 });
+    await am.goto(`/calendar?week=${DAY}`);
+    const title = am.getByRole("link", { name: TITLE }).first();
+    await expect(title).toBeVisible();
+    const box = await title.locator("xpath=..").boundingBox();
+    expect(box?.width ?? 0).toBeGreaterThanOrEqual(150);
+    expect(
+      await am.evaluate(
+        () =>
+          document.documentElement.scrollWidth <=
+          document.documentElement.clientWidth,
+      ),
+    ).toBe(true);
+    await expectNoAxeViolations(am, "calendar at 375 px");
   });
 });

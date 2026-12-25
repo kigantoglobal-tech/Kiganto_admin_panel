@@ -11878,6 +11878,20 @@
      "pii": false
     },
     {
+     "name": "gcal_response",
+     "type": "enum:rsvp",
+     "sql": "rsvp",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "The last answer seen in Google Calendar; the newer of the two answers wins",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",

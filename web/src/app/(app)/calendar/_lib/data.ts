@@ -43,6 +43,8 @@ export interface MeetingDetail extends MeetingRow {
   agenda: string | null;
   outcome: string | null;
   conflict_reason: string | null;
+  /** Set while `brand` is null: a brand the reader cannot see. */
+  brand_id: string | null;
   opportunity_id: string | null;
   project_id: string | null;
   opportunity: { id: string; code: string; company_name: string } | null;
@@ -177,7 +179,7 @@ export async function loadMeeting(
     supabase
       .from("meetings")
       .select(
-        `${COLUMNS}, agenda, outcome, conflict_reason, opportunity_id, project_id, opportunity:opportunities(id, code, company_name)`,
+        `${COLUMNS}, agenda, outcome, conflict_reason, brand_id, opportunity_id, project_id, opportunity:opportunities(id, code, company_name)`,
       )
       .eq("id", id)
       .maybeSingle(),
@@ -239,6 +241,8 @@ export function meetNote(
   status: CalendarStatus | null,
 ): string | null {
   if (m.status !== "scheduled" || m.meet_url) return null;
+  if (m.gcal_error === "http_404" || m.gcal_error === "http_410")
+    return "No Meet link: the event is no longer in Google Calendar";
   if (m.gcal_error)
     return "No Meet link: Google Calendar did not accept this meeting";
   if (status === null) return "No Meet link";

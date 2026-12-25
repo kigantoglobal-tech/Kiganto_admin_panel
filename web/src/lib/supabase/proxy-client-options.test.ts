@@ -77,6 +77,18 @@ describe("updateSession client options", () => {
     expect(passedOptions().global?.headers).toEqual({});
   });
 
+  it("on a host we do not know: Secure cookies even over http (M-1)", async () => {
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "https://abcdefghijklmnopqrst.supabase.co",
+    );
+    await updateSession(
+      new NextRequest("http://os.example.test/inbox", { headers: HEADERS }),
+    );
+    expect(passedOptions().cookieOptions?.secure).toBe(true);
+    expect(passedOptions().global?.headers).toEqual({});
+  });
+
   it("locally: no Secure on http and nothing forwarded", async () => {
     await updateSession(
       new NextRequest("http://127.0.0.1:3000/inbox", { headers: HEADERS }),

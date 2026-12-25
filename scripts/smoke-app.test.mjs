@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkApp, HEADER_CHECKS, REDIRECT_PROBES } from "./smoke-app.mjs";
+import { checkApp, HEADER_CHECKS, HEADER_WARN_PROBES, REDIRECT_PROBES } from "./smoke-app.mjs";
 import { checkPublicJoinRefused } from "./smoke-realtime.mjs";
 
 const ORIGIN = "https://kiganto-staging.example.test";
@@ -15,13 +15,16 @@ const GOOD_HEADERS = {
 };
 
 /** A fake public app: /login with `headers`, the test sign-in off, safe redirects unless `evilPath` is given. */
-function fakeApp({ loginStatus = 200, body = "<h1>Kiganto OS</h1>", headers = GOOD_HEADERS, testPage = 404, evilPath = null, seen = [] } = {}) {
+function fakeApp({ loginStatus = 200, body = "<h1>Kiganto OS</h1>", headers = GOOD_HEADERS, testPage = 404, otherHeaders = GOOD_HEADERS, swStatus = 200, evilPath = null, seen = [] } = {}) {
   return async (url) => {
     seen.push(url);
     const path = url.slice(ORIGIN.length);
     if (path === "/login") return new Response(body, { status: loginStatus, headers });
     if (path === "/login/test") return new Response("", { status: testPage });
     if (path === evilPath) return new Response("", { status: 307, headers: { location: "https://evil.example/x" } });
+    if (path === "/brands") return new Response("", { status: 307, headers: { ...otherHeaders, location: "/login?next=%2Fbrands" } });
+    if (path === "/auth/no-such-page") return new Response("", { status: 404, headers: otherHeaders });
+    if (path === "/sw.js") return new Response("", { status: swStatus, headers: otherHeaders });
     if (path.startsWith("/auth/callback")) return new Response("", { status: 307, headers: { location: "/login?error=missing_code" } });
     if (path.startsWith("/auth/signout")) return new Response("", { status: 405 });
     return new Response("", { status: 307, headers: { location: `${ORIGIN}/login?next=%2F` } });
@@ -32,7 +35,8 @@ test("a good app passes, and every probe stays on the app host", async () => {
   const seen = [];
   const r = await checkApp(ORIGIN, { fetchImpl: fakeApp({ seen }) });
   assert.equal(r.ok, true, r.lines.join("\n"));
-  assert.equal(r.lines.length, 3 + HEADER_CHECKS.length + REDIRECT_PROBES.length);
+  assert.equal(r.lines.length, 3 + HEADER_CHECKS.length + HEADER_WARN_PROBES.length + REDIRECT_PROBES.length);
+  assert.ok(r.lines.every((l) => l.startsWith("ok ")), r.lines.join("\n"));
   assert.ok(seen.every((u) => u.startsWith(`${ORIGIN}/`)), "a //host probe must not be sent to that host");
 });
 
@@ -98,6 +102,20 @@ test("each security header must be present with a safe value", async () => {
       assert.ok(r.lines.some((l) => l.startsWith(`FAIL /login: ${name} is `)), name);
     }
   }
+});
+
+test("headers missing on a redirect, the 404 page or a static file are WARNs, not failures (security L-4)", async () => {
+  const { "x-frame-options": _dropped, ...otherHeaders } = GOOD_HEADERS;
+  const r = await checkApp(ORIGIN, { fetchImpl: fakeApp({ otherHeaders }) });
+  assert.equal(r.ok, true, r.lines.join("\n"));
+  const warns = r.lines.filter((l) => l.startsWith("WARN"));
+  assert.deepEqual(warns.map((l) => l.split(" ")[1]), HEADER_WARN_PROBES.map(([, path]) => path));
+  assert.ok(warns.every((l) => /: missing or weak x-frame-options \(docs\/11-staging-setup\.md step 9, /.test(l)), warns.join("\n"));
+  // An answer of another kind proves nothing about the headers, so it is said, not passed.
+  const moved = await checkApp(ORIGIN, { fetchImpl: fakeApp({ swStatus: 404 }) });
+  assert.equal(moved.ok, true);
+  assert.deepEqual(moved.lines.filter((l) => l.startsWith("WARN")).length, 1);
+  assert.ok(moved.lines.some((l) => l.startsWith("WARN /sw.js answered 404")));
 });
 
 test("a header sent twice, or a longer CSP, still passes", async () => {

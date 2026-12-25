@@ -156,6 +156,8 @@ describe("calling the import function", () => {
 });
 
 describe("importFunctionUrl", () => {
+  const LOCAL = { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" };
+
   it("is the project's functions URL by default", () => {
     expect(importFunctionUrl({})).toBe(
       "http://127.0.0.1:54321/functions/v1/import",
@@ -165,6 +167,7 @@ describe("importFunctionUrl", () => {
   it("takes a local override for test runs only", () => {
     expect(
       importFunctionUrl({
+        ...LOCAL,
         KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import/",
       }),
     ).toBe("http://127.0.0.1:54398/import");
@@ -177,7 +180,7 @@ describe("importFunctionUrl", () => {
       "file:///etc/passwd",
     ]) {
       expect(
-        () => importFunctionUrl({ KIGANTO_IMPORT_FUNCTION_URL: bad }),
+        () => importFunctionUrl({ ...LOCAL, KIGANTO_IMPORT_FUNCTION_URL: bad }),
         bad,
       ).toThrow(/local test runs only/);
     }
@@ -214,6 +217,7 @@ describe("importFunctionUrl", () => {
     (_label, host) => {
       expect(
         importFunctionUrl({
+          ...LOCAL,
           ...host,
           KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
         }),
@@ -221,6 +225,7 @@ describe("importFunctionUrl", () => {
       // Not even a bad value is looked at there.
       expect(
         importFunctionUrl({
+          ...LOCAL,
           ...host,
           KIGANTO_IMPORT_FUNCTION_URL: "https://evil.example/import",
         }),
@@ -228,9 +233,27 @@ describe("importFunctionUrl", () => {
     },
   );
 
+  // Security M-1: no signal we know, but not a local Supabase either.
+  it.each([
+    ["an unknown host", {}],
+    ["a container", { HOSTNAME: "3f2a9c1b7d44", PORT: "3000" }],
+    ["a VPS", { HOME: "/root", NODE_ENV: "production" }],
+  ])("ignores the override on %s", (_label, host) => {
+    for (const url of ["https://abcdefghijklmnopqrst.supabase.co", ""]) {
+      expect(
+        importFunctionUrl({
+          ...host,
+          NEXT_PUBLIC_SUPABASE_URL: url,
+          KIGANTO_IMPORT_FUNCTION_URL: "http://127.0.0.1:54398/import",
+        }),
+      ).toBe("http://127.0.0.1:54321/functions/v1/import");
+    }
+  });
+
   it("keeps the local-only override only on a local run (no host signal set)", () => {
     expect(
       importFunctionUrl({
+        ...LOCAL,
         VERCEL: "",
         VERCEL_ENV: "",
         NETLIFY: "",

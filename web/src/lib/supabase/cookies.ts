@@ -1,5 +1,5 @@
 import type { CookieOptionsWithName } from "@supabase/ssr";
-import { onHostedDeploy } from "@/lib/hosting";
+import { runsLocally } from "@/lib/hosting";
 
 /**
  * Options for every Supabase auth cookie. The server, proxy and browser
@@ -52,17 +52,17 @@ export function isHttpsRequest(
 }
 
 /**
- * Whether the auth cookies are always Secure here: on any hosted deploy
- * (Vercel or Netlify, any context, or when unclear: lib/hosting.ts), whatever
- * `X-Forwarded-Proto` says (P1-T23, P1-T06a security R2-L1, P1-T27). A hosted
- * deploy is reached over https, and a Secure cookie is never sent over plain
- * http, so this is the safe side. Local `next dev` and CI set no host signal.
+ * Whether the auth cookies are always Secure here: everywhere except a
+ * surely local run (runsLocally in lib/hosting.ts), whatever
+ * `X-Forwarded-Proto` says (P1-T23, P1-T06a security R2-L1, P1-T27). A deploy
+ * is reached over https, on a host we know or not, and a Secure cookie is
+ * never sent over plain http, so this is the safe side.
  */
 export function alwaysSecureCookies(
   env: Readonly<Record<string, string | undefined>> = process.env,
   runtime: unknown = globalThis,
 ): boolean {
-  return onHostedDeploy(env, runtime);
+  return !runsLocally(env, runtime);
 }
 
 /** Whether this page was loaded over https (browser only; false elsewhere). */

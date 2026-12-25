@@ -16,9 +16,10 @@
  *   global (docs.netlify.com/build/edge-functions/api, "Netlify global
  *   object"). So the deploy context cannot be read at run time on Netlify.
  *
- * Fail closed: anything that looks like a host counts as hosted, and when the
- * signals contradict each other the answer is "unclear", treated as hosted
- * production. Local `next dev`, `next start` and CI set none of these.
+ * hostOf only names the hosts it knows, so "none" does NOT mean local: any
+ * other host also answers "none". Ask runsLocally for that; it needs proof and
+ * says no when unsure. When the signals contradict each other the host is
+ * "unclear".
  */
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -50,36 +51,39 @@ export function hostOf(
   return "none";
 }
 
-/** True on any hosted deploy (any host, any context), and when unclear. */
-export function onHostedDeploy(
+/**
+ * True only where this app surely runs on a developer's machine or in CI.
+ * The test sign-in, the import function override and session cookies without
+ * Secure are for there alone. Both must hold; anything else is not local:
+ *
+ * 1. The app is built for a Supabase on this machine: NEXT_PUBLIC_SUPABASE_URL
+ *    is on 127.0.0.1 or localhost. This is proof of "local", so a host this
+ *    file does not know (a container, a VPS, any other platform) needs no
+ *    entry here: a deploy people can use has a Supabase they can reach.
+ *    Unset or malformed is not local.
+ * 2. No signal of a host we do know (hostOf), whatever the URL says.
+ */
+export function runsLocally(
   env: Env = process.env,
   runtime: unknown = globalThis,
 ): boolean {
-  return hostOf(env, runtime) !== "none";
+  // The literal read is the value fixed by `next build`; a value set later on
+  // the server does not change it (see lib/supabase/env.ts).
+  const supabaseUrl =
+    env === process.env
+      ? process.env.NEXT_PUBLIC_SUPABASE_URL
+      : env.NEXT_PUBLIC_SUPABASE_URL;
+  return isLoopbackUrl(supabaseUrl) && hostOf(env, runtime) === "none";
 }
 
-/**
- * The host-neutral production flag. False only where this is surely not a
- * hosted production deploy:
- * - local and CI (no host): false;
- * - Vercel: false only for VERCEL_ENV preview or development, so production,
- *   and a missing or unknown VERCEL_ENV, count as production;
- * - Netlify: always true. The deploy context is not readable at run time
- *   (see above), so a production deploy cannot be told from a preview, and
- *   the staging site is itself a production deploy (`netlify deploy --prod`);
- * - unclear: true.
- */
-export function mayBeHostedProduction(
-  env: Env = process.env,
-  runtime: unknown = globalThis,
-): boolean {
-  switch (hostOf(env, runtime)) {
-    case "none":
-      return false;
-    case "vercel":
-      return env.VERCEL_ENV !== "preview" && env.VERCEL_ENV !== "development";
-    case "netlify":
-    case "unclear":
-      return true;
+function isLoopbackUrl(value: string | undefined): boolean {
+  try {
+    const { protocol, hostname } = new URL(value?.trim() ?? "");
+    return (
+      (protocol === "http:" || protocol === "https:") &&
+      (hostname === "127.0.0.1" || hostname === "localhost")
+    );
+  } catch {
+    return false;
   }
 }

@@ -10,10 +10,12 @@
 //    values are missing on the Netlify project; web/src/app/(auth)/login/messages.ts).
 // 2. The test sign-in is off, always: /login/test answers 404. There is no switch to allow it (P1-T27).
 // 3. /login carries the security headers of web/next.config.ts, so the sign-in page cannot be framed.
+//    A redirect from the proxy, the 404 page and a static file are checked for the same headers, but only as
+//    WARN: the host may answer those without Next.js, and a missing header there is a small risk.
 // 4. No open redirect (P1-T06g security L-1): Supabase Auth accepts any URL on the site URL's host, so a
 //    path that redirects to another host would leak an auth code. Each probe below must either not
 //    redirect or redirect to the same origin.
-// It prints one line per check and exits 1 on any failure. No dependencies.
+// It prints one line per check and exits 1 on any failure (a WARN is not a failure). No dependencies.
 
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -40,6 +42,13 @@ export const HEADER_CHECKS = [
   ["x-content-type-options", (v) => everyValue(v, (x) => x.toLowerCase() === "nosniff")],
   ["referrer-policy", (v) => everyValue(v, (x) => x === "strict-origin-when-cross-origin")],
   ["strict-transport-security", (v) => Number(/max-age=(\d+)/.exec(v)?.[1] ?? 0) >= 31536000],
+];
+
+/** Other kinds of answer, checked for the same headers as WARN only: [kind, path, the status it must have]. */
+export const HEADER_WARN_PROBES = [
+  ["a redirect from the proxy", "/brands", (s) => s >= 300 && s < 400],
+  ["the 404 page", "/auth/no-such-page", (s) => s === 404],
+  ["a static file", "/sw.js", (s) => s === 200],
 ];
 
 // fetch joins a header sent twice (by the host and by the app) with a comma.
@@ -91,6 +100,16 @@ export async function checkApp(origin, { fetchImpl = fetch } = {}) {
     const value = login.headers.get(name);
     if (value !== null && passes(value)) lines.push(`ok   /login sends ${name}`);
     else fail(`/login: ${name} is ${value === null ? "missing" : `"${value}"`} (web/next.config.ts)`);
+  }
+
+  const step = "(docs/11-staging-setup.md step 9, The staging branch and the first deploy)";
+  for (const [kind, path, expected] of HEADER_WARN_PROBES) {
+    const r = await get(path);
+    const wrong = HEADER_CHECKS.filter(([name, passes]) => !passes(r.headers.get(name) ?? "")).map(([name]) => name);
+    if (r.status === 0) fail(`${path}: no answer (${r.error})`);
+    else if (!expected(r.status)) lines.push(`WARN ${path} answered ${r.status}, so the headers of ${kind} were not checked ${step}`);
+    else if (wrong.length > 0) lines.push(`WARN ${path} (${kind}): missing or weak ${wrong.join(", ")} ${step}`);
+    else lines.push(`ok   ${path} (${kind}) sends the security headers`);
   }
 
   for (const path of REDIRECT_PROBES) {

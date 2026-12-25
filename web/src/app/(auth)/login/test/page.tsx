@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * /login/test: the staging-only test sign-in for e2e (see gate.ts). Where it
+ * /login/test: the local and CI test sign-in for e2e (see gate.ts). Where it
  * is off, this is a 404 page with no form.
  *
  * Checked in four places:

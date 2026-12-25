@@ -106,3 +106,42 @@ None. Q-04 and Q-31 in QUESTIONS.md gained a note. Q-04's "Founder as second own
 - Netlify does not document that it overwrites a client-sent `x-nf-client-connection-ip`. Its own function runtime fills `context.ip` from that header, and staff call it the guaranteed one. If it could be forged, a person could misstate the address on their own sign-in; the value is advisory. docs/11 step 11.5 checks only the honest case.
 - The Netlify token reaches the whole Netlify account, so that account must hold staging only. docs/11 step 2.8 says so.
 - Staging being public exposes the sign-in page and the shared Supabase Auth rate limit to anyone (P1-T06 security L-6 relied on Vercel's login wall).
+
+## Round 2 (fixes after the first security and QA reviews)
+
+| Finding | What changed |
+|---|---|
+| Sec M-1 | `lib/hosting.ts`: new `runsLocally()`, true only when `NEXT_PUBLIC_SUPABASE_URL` is on `127.0.0.1` or `localhost` **and** no known host signal is set. The test sign-in, the import override and non-Secure cookies all need it. An unset or malformed URL is not local. It replaces `onHostedDeploy` and `mayBeHostedProduction`, which nothing uses now. The test sign-in is therefore off on Vercel preview too. Tests cover an unknown host, a container and a VPS |
+| QA Q-1 | docs/11 step 9.5: a table of what is live after each job fails and what to do; workflow header |
+| QA Q-2 | The `web` job checks `STAGING_SUPABASE_PUBLISHABLE_KEY` before publishing |
+| QA Q-3, Q-4, Q-5 | docs/11 steps 9.5, 2.6 and 2.3 |
+| Sec L-1 | docs/11 step 1.3: never rename or delete the project while Supabase points at it, with the order; repeated for retiring staging |
+| Sec L-2 | Adapter pinned: `@netlify/plugin-nextjs` 5.16.13 (exact) in `web/package.json` and `[[plugins]]` in `netlify.toml`. **New dev dependency (G-18):** Netlify's documented way to pin it. It has no dependencies of its own. Netlify advises against pinning, so it must be updated together with Next.js |
+| Sec L-3 | The three deploy jobs use a `staging` environment that holds the six secrets, open to the `staging` branch only. docs/11 steps 4 and 9.6 set it up, with branch rules for `main` and `staging` and approval for outside contributors. docs/07 and the workflow comments corrected, with what is lost if the repository goes private on Free |
+| Sec L-4 | The smoke check looks for the headers on `/brands` (proxy redirect), `/auth/no-such-page` (404) and `/sw.js`: a WARN naming docs/11 step 9, never a failure. `next.config.ts` comment corrected |
+| Sec L-5 | docs/11 step 11.5: the forged-header test |
+| Sec L-6, L-7 | One line each in "The Netlify free plan" |
+| Sec I-2 | docs/07 §5: staging holds fictional data only |
+
+**`p1-foundation` is not protected, on purpose.** Reviewed merges and log entries are pushed straight to it, and a pull request rule would stop that. Nothing pushes to `main` now, and `staging` will change only by pull request.
+
+**The `database` job** gained one line, `environment: staging`. Its steps and guards are unchanged.
+
+**Effects to know:** a local web app pointed at a hosted Supabase, or opened by a LAN address, now gets Secure cookies and no test sign-in. Sign-in over plain http on a LAN address will not work.
+
+### Checks
+
+One after the other: typecheck rc 0; lint rc 0; format:check rc 0; `pnpm test` 92 files, 1361 passed; build rc 0. `node --test scripts/`: 40 pass, 0 fail. `spec.py`: ok, no generated file changed.
+
+Mutants, all caught:
+
+| Mutant | Failed tests |
+|---|---|
+| Supabase URL proof dropped | 33 |
+| Known-host layer dropped | 48 |
+| Gate ignores `runsLocally` | 24 |
+| Import override ignores `runsLocally` | 15 |
+
+Not run: e2e (CI only), pgTAP (no SQL change). The GitHub screens were described from GitHub's documentation, not clicked through.
+
+**Netlify build with the pinned adapter** (`netlify build --offline --context production`, CLI 27.33.0, one Linux container, removed): the adapter came from our config (`origin: config`, one entry), `next build` and function packaging passed. As in round 1 it then exited 2 at edge function bundling, on purpose (Deno is stubbed). Edge bundling and upload stay untested until the first deploy.

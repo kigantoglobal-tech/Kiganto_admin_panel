@@ -8,6 +8,9 @@ name: Deploy staging
 #      (P1-T27, free plan), which serves it at vars.STAGING_APP_ORIGIN;
 #   3. verify: smoke checks (exposed schemas, public Realtime channels, the app is up, test sign-in off,
 #      security headers, open redirects) and the full settings check.
+# A failed job leaves the earlier ones done: if `web` fails, the database is new and the app is old; if
+# `verify` fails, the new version is already live. Fix the cause and re-run; do not undo the database
+# (docs/11-staging-setup.md step 9, The staging branch and the first deploy).
 # The human steps (accounts, secrets, first deploy, Google) are in docs/11-staging-setup.md.
 #
 # Secrets are referred to by name only, passed as step-level environment variables to the steps that
@@ -15,8 +18,10 @@ name: Deploy staging
 # and never echoed; GitHub masks their values in the log. Third-party actions are pinned by tag, as in
 # ci.yml; pinning by commit is a repository-wide change for later. Never run `supabase config push` here:
 # supabase/config.jsonc is the LOCAL stack (confirmations off, 127.0.0.1 site URL).
-# GitHub Free has no environments for private repositories, so these are repository secrets; they move
-# to a protected `staging` environment with GitHub Team (P5-T06).
+# The secrets are in the `staging` environment, which only the `staging` branch may use, so a workflow on
+# another branch cannot read them. GitHub Free has environments for public repositories only. If this one
+# becomes private on Free, the environment and its secrets stop working and the deploy stops at "Not set"
+# (docs/11-staging-setup.md step 4, GitHub Actions secrets and one variable).
 
 on:
   push:
@@ -57,6 +62,7 @@ jobs:
   database:
     name: Migrate the staging database and pin its settings
     needs: ci
+    environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 25
     env:
@@ -144,6 +150,7 @@ jobs:
   web:
     name: Deploy web/ to Netlify
     needs: database
+    environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -167,9 +174,11 @@ jobs:
         env:
           NETLIFY_AUTH_TOKEN: ${{ secrets.NETLIFY_AUTH_TOKEN }}
           NETLIFY_SITE_ID: ${{ secrets.NETLIFY_SITE_ID }}
+          # Used by the verify job only; checked here so that it is not found missing after publishing.
+          STAGING_SUPABASE_PUBLISHABLE_KEY: ${{ secrets.STAGING_SUPABASE_PUBLISHABLE_KEY }}
         run: |
           missing=()
-          for name in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID STAGING_APP_ORIGIN; do
+          for name in NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID STAGING_SUPABASE_PUBLISHABLE_KEY STAGING_APP_ORIGIN; do
             [ -n "${!name}" ] || missing+=("$name")
           done
           if [ ${#missing[@]} -gt 0 ]; then
@@ -204,6 +213,7 @@ jobs:
   verify:
     name: Smoke checks and the settings check
     needs: web
+    environment: staging
     runs-on: ubuntu-latest
     timeout-minutes: 10
     env:

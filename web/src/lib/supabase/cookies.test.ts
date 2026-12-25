@@ -83,6 +83,7 @@ describe("isHttpsPage", () => {
 
 describe("alwaysSecureCookies", () => {
   const NO_GLOBAL = {};
+  const LOCAL = { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" };
 
   it.each([
     ["Vercel production", { VERCEL: "1", VERCEL_ENV: "production" }],
@@ -103,24 +104,43 @@ describe("alwaysSecureCookies", () => {
     ["a Netlify function at run time", { SITE_ID: "x" }],
     ["both hosts' signals", { VERCEL: "1", SITE_ID: "x" }],
   ])("is true on %s (P1-T23, P1-T27)", (_label, env) => {
+    expect(alwaysSecureCookies({ ...LOCAL, ...env }, NO_GLOBAL)).toBe(true);
+  });
+
+  // Security M-1: X-Forwarded-Proto is not trusted there to say http.
+  it.each([
+    ["an unknown host", {}],
+    ["a container", { HOSTNAME: "3f2a9c1b7d44", PORT: "3000" }],
+    ["a VPS", { HOME: "/root", NODE_ENV: "production" }],
+  ])("is true on %s", (_label, env) => {
+    expect(
+      alwaysSecureCookies(
+        {
+          ...env,
+          NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+        },
+        NO_GLOBAL,
+      ),
+    ).toBe(true);
     expect(alwaysSecureCookies(env, NO_GLOBAL)).toBe(true);
   });
 
   it("is true in a Netlify edge function (the Netlify global)", () => {
-    expect(alwaysSecureCookies({}, { Netlify: {} })).toBe(true);
+    expect(alwaysSecureCookies(LOCAL, { Netlify: {} })).toBe(true);
   });
 
   it("is false locally", () => {
-    expect(alwaysSecureCookies({}, NO_GLOBAL)).toBe(false);
-    expect(alwaysSecureCookies({ VERCEL: "", SITE_ID: "" }, NO_GLOBAL)).toBe(
-      false,
-    );
+    expect(alwaysSecureCookies(LOCAL, NO_GLOBAL)).toBe(false);
+    expect(
+      alwaysSecureCookies({ ...LOCAL, VERCEL: "", SITE_ID: "" }, NO_GLOBAL),
+    ).toBe(false);
   });
 
   it("reads process.env by default", () => {
     for (const name of ["VERCEL", "VERCEL_ENV", "NETLIFY", "CONTEXT"]) {
       vi.stubEnv(name, "");
     }
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", LOCAL.NEXT_PUBLIC_SUPABASE_URL);
     vi.stubEnv("SITE_ID", "x");
     expect(alwaysSecureCookies()).toBe(true);
     vi.stubEnv("SITE_ID", "");

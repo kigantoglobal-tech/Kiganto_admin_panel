@@ -84,7 +84,7 @@ Defined in [`FILE_STRUCTURE.md`](../FILE_STRUCTURE.md): one repository with `app
 | Env | Supabase | Web | Data | Who deploys |
 |---|---|---|---|---|
 | local | `supabase start` (Docker) | `next dev` | `seed.sql` (fictional) | developer or agent |
-| staging | project `kiganto-os-staging` (Free plan until real data needs backups, §12) | Netlify project for staging only (free plan), `https://<site>.netlify.app` | fictional seed plus an anonymised import | CI on merge to `staging` (Netlify's own Git builds are not used) |
+| staging | project `kiganto-os-staging` (Free plan until real data needs backups, §12) | Netlify project for staging only (free plan), `https://<site>.netlify.app` | fictional data only (the seed and made-up imports) | CI on merge to `staging` (Netlify's own Git builds are not used) |
 | production | project `kiganto-os-prod` (Pro plan, its own organisation) | not chosen yet (P5-T06): Vercel Pro or a paid Netlify plan | real | CI on merge to `main`, after a manual approval in GitHub |
 
 - Migrations reach staging and production only through `supabase db push` in CI. Nobody edits the production schema in the dashboard.
@@ -171,7 +171,7 @@ Prices change. Check each vendor's page before committing (Q-31).
 |---|---|---|---|
 | Supabase production | Pro | US$25, plus usage | Includes daily backups. Usage quotas (Realtime connections and messages, edge invocations) per [Supabase billing docs](https://supabase.com/docs/guides/platform/billing-on-supabase): check the current figures on [pricing](https://supabase.com/pricing) |
 | Supabase staging | Free; Pro only if real data must be kept there (§12) | 0 to 25 | Free projects pause after about 7 days idle and have no backups. In the production organisation it would cost about US$10 more, so it stays in its own |
-| GitHub | Free now; Team before go-live | 0, then per user | Branch protection on a private repository needs Team |
+| GitHub | Free now; Team before go-live | 0, then per user | Branch rules and environments are free while the repository is public; on a private one they need Team |
 | Docker Desktop | Personal (free) | 0 | Free under 250 employees and US$10 million revenue; above either, a paid plan |
 | Web host, staging | Netlify Free | 0 | Company use allowed. 300 credits a month, 15 per publish; the site pauses when they run out, until the next month (docs/11) |
 | Web host, production | not chosen (P5-T06) | paid | Vercel Pro (per seat; Vercel Hobby is not for commercial use) or a paid Netlify plan (Pro is US$20 a month, 25 Dec 2026). Check both price pages then |
@@ -187,7 +187,7 @@ Only the free accounts in the first three rows are needed to start (gate G-0). T
 
 | Account | Owner (Q-04) | Used for | When |
 |---|---|---|---|
-| GitHub organisation and private repository | Founder or IT | Code, CI | **P0**, Free. GitHub Team before go-live, for branch protection |
+| GitHub organisation and repository | Founder or IT | Code, CI | **P0**, Free. Public for now. GitHub Team before go-live, so that it can be private and stay protected |
 | Supabase organisation, project `kiganto-os-staging` | Founder or IT | Database, auth, functions | **P0**, Free plan (below) |
 | Google Cloud project, Internal consent screen, sign-in clients for local and staging | Workspace super admin (Q-02) | Google sign-in; later Ads API access, Calendar, GA4, GSC | **P0** |
 | Email sender (Resend and 3 DNS records, or the Gmail API) | IT | Notification email | P1-T12, week 2 to 3 (Q-03) |
@@ -208,7 +208,7 @@ Developer machine: Git, Node.js 26 LTS, pnpm, WSL 2, Docker Desktop (for `supaba
 - **Production** is `kiganto-os-prod` in its own organisation on Pro (P5-T06): US$25 a month, one small project covered, daily backups. Staging stays Free in its own organisation; both projects in one Pro organisation would cost about US$35.
 - **Gates G-2 and G-3** put a real deal and two test client ad accounts on staging. If that data must be kept, upgrade staging to Pro then (Billing, Change plan; it upgrades in place).
 
-**GitHub Free** cannot protect branches in a private repository. Until GitHub Team (P5-T06), changes go only through pull requests with CI green.
+**GitHub Free** gives branch rules and environments to public repositories only. The repository is public for now, so `main` and `staging` are protected and the deploy secrets sit in a `staging` environment (docs/11 steps 4 and 9). `p1-foundation` is not protected: reviewed work is merged there by direct push. If the repository goes private on Free, all of that stops working until GitHub Team (P5-T06).
 
 **Local Google sign-in.** The local client's ID and secret go in `supabase/.env`, copied from `supabase/.env.example` (P0-T03) by a person. Agents never open it (G-06).
 

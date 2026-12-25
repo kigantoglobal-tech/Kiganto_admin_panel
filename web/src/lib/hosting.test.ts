@@ -1,6 +1,8 @@
 // @vitest-environment node
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { hostOf, mayBeHostedProduction, onHostedDeploy } from "./hosting";
+import { hostOf, runsLocally } from "./hosting";
 
 const NO_GLOBAL = {};
 
@@ -92,42 +94,84 @@ describe("hostOf", () => {
   });
 });
 
-describe("onHostedDeploy", () => {
-  it("is false only locally", () => {
-    for (const [name, env] of Object.entries(HOSTS)) {
-      expect(onHostedDeploy(env, NO_GLOBAL), name).toBe(name !== "local");
-    }
-    expect(onHostedDeploy({ VERCEL: "1", SITE_ID: "x" }, NO_GLOBAL)).toBe(true);
-  });
-});
+describe("runsLocally", () => {
+  const LOCAL_URL = "http://127.0.0.1:54321";
+  const HOSTED_URL = "https://abcdefghijklmnopqrst.supabase.co";
+  const local = (env: Record<string, string>, runtime: unknown = NO_GLOBAL) =>
+    runsLocally({ NEXT_PUBLIC_SUPABASE_URL: LOCAL_URL, ...env }, runtime);
 
-describe("mayBeHostedProduction (the host-neutral production flag)", () => {
+  it.each([LOCAL_URL, "http://localhost:54321", ` ${LOCAL_URL}/ `])(
+    "is true with Supabase at %s and no host signal",
+    (url) => {
+      expect(local({ NEXT_PUBLIC_SUPABASE_URL: url })).toBe(true);
+    },
+  );
+
+  // Security M-1: a host we do not know sets nothing hostOf looks at.
   it.each([
-    ["local", false],
-    ["Vercel preview", false],
-    ["Vercel development", false],
-    ["Vercel production", true],
-    ["Vercel, no VERCEL_ENV", true],
-    // Netlify: the deploy context cannot be read at run time, so every
-    // Netlify deploy counts, previews and branch deploys included.
-    ["Netlify production build", true],
-    ["Netlify deploy-preview build", true],
-    ["Netlify branch-deploy build", true],
-    ["Netlify function at run time", true],
-  ] as const)("%s: %s", (host, expected) => {
-    expect(mayBeHostedProduction(HOSTS[host], NO_GLOBAL)).toBe(expected);
+    ["an unknown host", {}],
+    ["a container", { HOSTNAME: "3f2a9c1b7d44", PORT: "3000" }],
+    ["a VPS", { HOME: "/root", USER: "root", NODE_ENV: "production" }],
+    ["Cloudflare Pages", { CF_PAGES: "1" }],
+    ["Render", { RENDER: "true" }],
+    ["Cloud Run", { K_SERVICE: "web", PORT: "8080" }],
+  ])("is false on %s", (_label, env) => {
+    expect(hostOf(env, NO_GLOBAL)).toBe("none");
+    expect(local({ ...env, NEXT_PUBLIC_SUPABASE_URL: HOSTED_URL })).toBe(false);
   });
 
-  it("an unknown VERCEL_ENV, a Netlify edge and an unclear host count as production", () => {
-    expect(
-      mayBeHostedProduction({ VERCEL: "1", VERCEL_ENV: "staging" }, NO_GLOBAL),
-    ).toBe(true);
-    expect(mayBeHostedProduction({}, { Netlify: {} })).toBe(true);
-    expect(
-      mayBeHostedProduction(
-        { VERCEL: "1", VERCEL_ENV: "preview", CONTEXT: "deploy-preview" },
-        NO_GLOBAL,
-      ),
-    ).toBe(true);
+  it.each([
+    "",
+    "not a url",
+    "127.0.0.1:54321",
+    "file://localhost/x",
+    "http://0.0.0.0:54321",
+    "http://192.168.1.10:54321",
+    "http://kong:8000",
+    "http://localhost.example.com",
+    "http://127.0.0.1.example.com",
+    "http://localhost@example.com",
+    "https://example.com/?u=http://localhost",
+  ])("is false with Supabase at %j", (url) => {
+    expect(local({ NEXT_PUBLIC_SUPABASE_URL: url })).toBe(false);
+  });
+
+  it("is false when the Supabase URL is not set", () => {
+    expect(runsLocally({}, NO_GLOBAL)).toBe(false);
+  });
+
+  it("is false on every known host, whatever the Supabase URL says", () => {
+    for (const [name, env] of Object.entries(HOSTS)) {
+      expect(local(env), name).toBe(name === "local");
+    }
+    expect(local({ VERCEL: "1", SITE_ID: "x" })).toBe(false);
+    expect(local({}, { Netlify: {} })).toBe(false);
+  });
+
+  it("reads the built-in Supabase URL and globalThis by default", () => {
+    for (const name of [
+      "VERCEL",
+      "VERCEL_ENV",
+      "NETLIFY",
+      "CONTEXT",
+      "SITE_ID",
+    ]) {
+      vi.stubEnv(name, "");
+    }
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", LOCAL_URL);
+    expect(runsLocally()).toBe(true);
+    vi.stubGlobal("Netlify", { env: {} });
+    expect(runsLocally()).toBe(false);
+    vi.unstubAllGlobals();
+    vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", HOSTED_URL);
+    expect(runsLocally()).toBe(false);
+  });
+
+  it("reads the URL literally, so Next.js can build it in", () => {
+    const source = readFileSync(
+      fileURLToPath(new URL("./hosting.ts", import.meta.url)),
+      "utf8",
+    );
+    expect(source).toContain("? process.env.NEXT_PUBLIC_SUPABASE_URL");
   });
 });

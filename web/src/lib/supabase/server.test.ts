@@ -125,6 +125,15 @@ describe("createClient (server)", () => {
     });
   });
 
+  it("writes Secure cookies on a host we do not know, whatever X-Forwarded-Proto says (M-1)", async () => {
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "https://abcdefghijklmnopqrst.supabase.co",
+    );
+    await createClient();
+    expect(passedOptions().cookieOptions).toMatchObject({ secure: true });
+  });
+
   it("forwards the visitor's Netlify address to Supabase, never a client-sent X-Forwarded-For (P1-T27)", async () => {
     vi.stubEnv("SITE_ID", "00000000-0000-4000-8000-000000000000");
     requestHeaders({

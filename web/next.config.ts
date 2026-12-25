@@ -1,7 +1,12 @@
 import type { NextConfig } from "next";
 
 /**
- * Baseline security headers on every response Next.js serves (P1-T27).
+ * Baseline security headers (P1-T27). `next start` sends them on every
+ * response. Netlify applies them after the proxy, which is an edge function
+ * there, so the proxy's own answers (redirects, the /login/test 404) and files
+ * from its CDN (/sw.js, /_next/static) may lack them. The smoke check fails
+ * without them on /login and warns about the others.
+ *
  * They live here, not in a host's config, so they hold on any host: Netlify
  * applies its own netlify.toml headers only to files it serves itself, never
  * to a server-rendered page or a function ("custom headers won't be applied to

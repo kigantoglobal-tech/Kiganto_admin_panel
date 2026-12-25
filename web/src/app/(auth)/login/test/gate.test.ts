@@ -7,24 +7,37 @@ import {
   testSignInEnabled,
 } from "./gate";
 
-const ON = { KIGANTO_TEST_SIGN_IN: "on" } as const;
+const LOCAL = { NEXT_PUBLIC_SUPABASE_URL: "http://127.0.0.1:54321" } as const;
+const ON = { ...LOCAL, KIGANTO_TEST_SIGN_IN: "on" } as const;
 const NO_GLOBAL = {};
 
 describe("testSignInEnabled", () => {
-  it("is on with KIGANTO_TEST_SIGN_IN=on locally and on Vercel preview or development", () => {
+  it("is on with KIGANTO_TEST_SIGN_IN=on on a local run", () => {
     expect(testSignInEnabled(ON, NO_GLOBAL)).toBe(true);
+  });
+
+  // Security M-1: no signal we know, but not a local Supabase either.
+  it.each([
+    ["an unknown host", {}],
+    ["a container", { HOSTNAME: "3f2a9c1b7d44", PORT: "3000" }],
+    ["a VPS", { HOME: "/root", NODE_ENV: "production" }],
+  ])("is off on %s even with the setting on", (_label, host) => {
     expect(
       testSignInEnabled(
-        { ...ON, VERCEL: "1", VERCEL_ENV: "preview" },
+        {
+          ...ON,
+          ...host,
+          NEXT_PUBLIC_SUPABASE_URL: "https://abcdefghijklmnopqrst.supabase.co",
+        },
         NO_GLOBAL,
       ),
-    ).toBe(true);
-    expect(
-      testSignInEnabled(
-        { ...ON, VERCEL: "1", VERCEL_ENV: "development" },
-        NO_GLOBAL,
-      ),
-    ).toBe(true);
+    ).toBe(false);
+  });
+
+  it("is off when the Supabase URL is not set", () => {
+    expect(testSignInEnabled({ KIGANTO_TEST_SIGN_IN: "on" }, NO_GLOBAL)).toBe(
+      false,
+    );
   });
 
   it.each([
@@ -35,13 +48,14 @@ describe("testSignInEnabled", () => {
     ["ON", { KIGANTO_TEST_SIGN_IN: "ON" }],
     ["on with a space", { KIGANTO_TEST_SIGN_IN: "on " }],
   ])("is off when the setting is %s", (_label, env) => {
-    expect(testSignInEnabled(env, NO_GLOBAL)).toBe(false);
+    expect(testSignInEnabled({ ...LOCAL, ...env }, NO_GLOBAL)).toBe(false);
   });
 
-  // P1-T27: the test sign-in never runs in production on any host. On
-  // Netlify every deploy is refused: CONTEXT exists only during the build, so
-  // a function cannot tell production from a preview.
+  // P1-T27, the second layer: a host we know is refused in every context,
+  // even when the Supabase URL looks local.
   it.each([
+    ["Vercel preview", { VERCEL: "1", VERCEL_ENV: "preview" }],
+    ["Vercel development", { VERCEL: "1", VERCEL_ENV: "development" }],
     ["Vercel production", { VERCEL: "1", VERCEL_ENV: "production" }],
     ["Vercel production, VERCEL_ENV only", { VERCEL_ENV: "production" }],
     ["Vercel without VERCEL_ENV", { VERCEL: "1" }],
@@ -76,7 +90,10 @@ describe("testSignInEnabled", () => {
 
   it("does not use a NEXT_PUBLIC_ setting (it must never reach the browser)", () => {
     expect(
-      testSignInEnabled({ NEXT_PUBLIC_KIGANTO_TEST_SIGN_IN: "on" }, NO_GLOBAL),
+      testSignInEnabled(
+        { ...LOCAL, NEXT_PUBLIC_KIGANTO_TEST_SIGN_IN: "on" },
+        NO_GLOBAL,
+      ),
     ).toBe(false);
   });
 });

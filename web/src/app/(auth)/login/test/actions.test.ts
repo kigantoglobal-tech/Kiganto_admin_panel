@@ -98,6 +98,18 @@ describe("testSignIn", () => {
     expect(createClient).not.toHaveBeenCalled();
   });
 
+  it("is refused on a host we do not know even with the setting on (M-1)", async () => {
+    on();
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "https://abcdefghijklmnopqrst.supabase.co",
+    );
+    await expect(
+      run({ email: "jai.test@kigantoglobal.test", password: PASSWORD }),
+    ).resolves.toEqual({ error: TEST_SIGN_IN_OFF_MESSAGE });
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
   it("refuses an address that is not a test address, without calling Supabase", async () => {
     on();
     for (const email of [

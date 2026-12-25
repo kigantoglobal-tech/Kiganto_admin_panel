@@ -173,7 +173,10 @@ docs/10 step 8.8 may already have turned Google on in the staging project, befor
 
 ### 9. The `staging` branch and the first deploy
 
-1. Wait until the coordinator says P1-T27 is merged into `p1-foundation`.
+1. Wait until the coordinator says P1-T27 is merged into `p1-foundation`. Then bring everything into `main` once. GitHub shows the **Run workflow** button only for workflows that are on `main`, and steps 1.3, 9.5 and 12 need it. This deploys nothing. In **Pull requests**, in this order:
+   - open pull request **#2** (`p1-foundation` into `p0-setup`), click **Ready for review**, wait until its checks are green, then **Merge pull request** and **Confirm merge**. **Do not click "Delete branch"**: `p1-foundation` is still in use;
+   - open pull request **#1** (`p0-setup` into `main`), wait until its checks are green again, then merge it the same way;
+   - check: **Actions** now lists **Deploy staging** on the left, and opening it shows **Run workflow**. Do not run it yet.
 2. GitHub, the repository, **Code**, the branch menu, **View all branches**, **New branch**: name `staging`, source `p1-foundation`. Click **Create new branch**. This push starts the first deploy.
 3. Open **Actions**, **Deploy staging**, and the new run. It takes about 40 minutes: CI (about 30), then **Migrate the staging database and pin its settings**, **Deploy web/ to Netlify**, **Smoke checks and the settings check**.
 4. Expected at the end: every job green. In the last job, `WARN` lines are fine at this point: "Google is off" (step 10), "nobody linked yet" (step 11), and "missing or weak ..." with the name of a security header on `/brands`, `/auth/no-such-page` or `/sw.js`. Send that last one to the coordinator: Netlify answered without the app's headers there. The sign-in page itself is checked strictly.

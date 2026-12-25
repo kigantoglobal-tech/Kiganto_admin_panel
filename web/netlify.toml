@@ -1,0 +1,23 @@
+# Netlify build settings for staging (P1-T27). Only the deploy-staging workflow deploys: it runs
+# `netlify deploy --prod --context production` from web/ after `pnpm install --frozen-lockfile`, so
+# this file is found in the current directory. The Netlify project has no Git connection
+# (docs/11-staging-setup.md step 2, A Netlify project).
+#
+# Netlify's Next.js adapter (OpenNext) is pinned: the [[plugins]] entry below makes the build use the
+# exact version in web/package.json, instead of the newest one on every deploy, because it runs in the
+# step that holds the deploy token. Update both the version and the lockfile when Next.js is upgraded.
+#
+# Do not add environment variables, [[headers]] or [context.*] blocks:
+# - variables set in this file override the project's own and are not seen by functions at run
+#   time; they are set on the project instead (docs/11 step 2);
+# - Netlify applies [[headers]] only to files it serves itself, never to server-rendered pages,
+#   so the security headers are in next.config.ts.
+
+[build]
+  # The CLI hands its whole environment to this command. `next build` does not need the deploy
+  # token, so it is taken out before any of web/'s dependencies run.
+  command = "env -u NETLIFY_AUTH_TOKEN pnpm run build"
+  publish = ".next"
+
+[[plugins]]
+  package = "@netlify/plugin-nextjs"

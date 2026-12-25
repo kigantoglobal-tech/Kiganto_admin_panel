@@ -2269,14 +2269,14 @@ isOneToOne: false
                   ]
                 },"meeting_participants": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"external_email": string | null,"id": string,"meeting_id": string,"person_id": string | null,"removed_at": string | null,"required": boolean | null,"response": Database["public"]['Enums']["rsvp"] | null,"updated_at": string,"updated_by": string | null
+                    "created_at": string,"created_by": string | null,"external_email": string | null,"gcal_response": Database["public"]['Enums']["rsvp"] | null,"id": string,"meeting_id": string,"person_id": string | null,"removed_at": string | null,"required": boolean | null,"response": Database["public"]['Enums']["rsvp"] | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"id"?: string,"meeting_id": string,"person_id"?: string | null,"removed_at"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"gcal_response"?: Database["public"]['Enums']["rsvp"] | null,"id"?: string,"meeting_id": string,"person_id"?: string | null,"removed_at"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"id"?: string,"meeting_id"?: string,"person_id"?: string | null,"removed_at"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"gcal_response"?: Database["public"]['Enums']["rsvp"] | null,"id"?: string,"meeting_id"?: string,"person_id"?: string | null,"removed_at"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5154,8 +5154,11 @@ isOneToOne: false
               "day": string,"hours": number,"line_id": string,"on_brand": boolean,"person_id": string,"person_name": string,"status": string,"task_hidden": boolean,"task_id": string,"task_key": string,"task_title": string
             }[]
                            },
+"calendar_finish":
+{ Args: { "p_done"?: number,"p_error": string,"p_full": boolean,"p_items"?: number,"p_status": Database["public"]['Enums']["run_status"] }; Returns: undefined
+                           },
 "calendar_report":
-{ Args: { "p_error"?: string,"p_results": Json,"p_status": Database["public"]['Enums']["run_status"] }; Returns: number
+{ Args: { "p_results": Json }; Returns: Json
                            },
 "calendar_status":
 { Args: Record<PropertyKey, never>; Returns: {
@@ -5684,7 +5687,7 @@ isOneToOne: false
 { Args: { "p_private": Json,"p_setup_id": string }; Returns: string
                            },
 "save_meeting":
-{ Args: { "p_conflict_reason"?: string,"p_details": Json,"p_guests"?: (string)[],"p_meeting_id": string,"p_people"?: Json }; Returns: Json
+{ Args: { "p_conflict_reason"?: string,"p_details": Json,"p_guests"?: (string)[],"p_meeting_id": string,"p_people"?: Json,"p_seen"?: Json }; Returns: Json
                            },
 "search_records":
 { Args: { "p_limit"?: number,"p_query": string }; Returns: {

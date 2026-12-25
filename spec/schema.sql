@@ -1116,6 +1116,10 @@ create table public.payments (
   received_on date not null,
   method public.payment_method,
   reference text,
+  tds bigint,
+  cancelled_at timestamptz,
+  cancelled_by uuid,
+  cancel_reason text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1129,6 +1133,10 @@ comment on column public.payments.amount is 'Paise [filled by: finance, integ.cr
 comment on column public.payments.received_on is 'Date [filled by: finance, integ.crm]';
 comment on column public.payments.method is 'How [filled by: finance]';
 comment on column public.payments.reference is 'UTR or receipt number [filled by: finance]';
+comment on column public.payments.tds is 'Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received [filled by: finance, integ.crm]';
+comment on column public.payments.cancelled_at is 'When it was cancelled; a cancelled payment counts nowhere [filled by: sys]';
+comment on column public.payments.cancelled_by is 'Who cancelled it [filled by: sys]';
+comment on column public.payments.cancel_reason is 'Why; writing it cancels the payment (payments are never deleted) [filled by: finance]';
 comment on column public.payments.created_at is 'Created [filled by: sys]';
 comment on column public.payments.created_by is 'Creator [filled by: sys]';
 comment on column public.payments.updated_at is 'Last change [filled by: sys]';
@@ -4028,6 +4036,7 @@ alter table public.invoices add foreign key (sent_by) references public.people(i
 alter table public.invoices add foreign key (created_by) references public.people(id);
 alter table public.invoices add foreign key (updated_by) references public.people(id);
 alter table public.payments add foreign key (invoice_id) references public.invoices(id);
+alter table public.payments add foreign key (cancelled_by) references public.people(id);
 alter table public.payments add foreign key (created_by) references public.people(id);
 alter table public.payments add foreign key (updated_by) references public.people(id);
 alter table public.projects add foreign key (brand_id) references public.brands(id);
@@ -4416,6 +4425,7 @@ create index on public.invoices (brand_id);
 create index on public.invoices (contract_id);
 create index on public.invoices (sent_by);
 create index on public.payments (invoice_id);
+create index on public.payments (cancelled_by);
 create index on public.projects (brand_id);
 create index on public.projects (unit_id);
 create index on public.projects (department_id);

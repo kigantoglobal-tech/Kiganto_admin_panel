@@ -548,6 +548,10 @@ amount: money req imp @finance/integ.crm -- Paise
 received_on: date req imp @finance/integ.crm -- Date
 method: enum:payment_method imp @finance -- How
 reference: text imp @finance -- UTR or receipt number
+tds: money imp @finance/integ.crm -- Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received
+cancelled_at: timestamptz @sys -- When it was cancelled; a cancelled payment counts nowhere
+cancelled_by: uuid fk:people @sys -- Who cancelled it
+cancel_reason: text @finance -- Why; writing it cancels the payment (payments are never deleted)
 """, when="When money arrives", rls="Same as invoices.")
 
 # ---------------- Work ----------------

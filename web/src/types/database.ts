@@ -2709,17 +2709,23 @@ isOneToOne: false
                   ]
                 },"payments": {
                   Row: {
-                    "amount": number,"created_at": string,"created_by": string | null,"id": string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference": string | null,"updated_at": string,"updated_by": string | null
+                    "amount": number,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"created_at": string,"created_by": string | null,"id": string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference": string | null,"tds": number | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id": string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "amount": number,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id": string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference"?: string | null,"tds"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "amount"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id"?: string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on"?: string,"reference"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "amount"?: number,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id"?: string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on"?: string,"reference"?: string | null,"tds"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "payments_cancelled_by_fkey"
+      columns: ["cancelled_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "payments_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
@@ -5606,6 +5612,11 @@ isOneToOne: false
                            },
 "in_line_of":
 { Args: { "p_person_id": string }; Returns: boolean
+                           },
+"invoices_to_send":
+{ Args: { "p_month"?: string }; Returns: {
+              "brand_id": string,"contract_id": string,"due_by": string,"invoice_id": string,"month": string
+            }[]
                            },
 "is_my_upload":
 { Args: { "p_owner_id": string }; Returns: boolean

@@ -326,7 +326,7 @@ test.describe("F7: working a brand", () => {
       name: `End ${WORKER.name}'s time on the brand`,
     });
     await form
-      .getByLabel("Last day")
+      .getByLabel("Last day", { exact: true })
       .fill(localSql(`select work.local_date(now()) - 1;`, {}));
     await form.getByRole("button", { name: "End", exact: true }).click();
     await expect(members.locator('[data-member="past"]')).toHaveCount(2);
@@ -338,7 +338,7 @@ test.describe("F7: working a brand", () => {
       .getByText(`Correct ${WORKER.name}'s last day`, { exact: true })
       .click();
     await latest
-      .getByLabel("Last day")
+      .getByLabel("Last day", { exact: true })
       .fill(localSql(`select work.local_date(now()) - 2;`, {}));
     await latest.getByRole("button", { name: "Save last day" }).click();
     await expect

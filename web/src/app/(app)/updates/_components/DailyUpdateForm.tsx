@@ -81,9 +81,10 @@ export function DailyUpdateForm({
   const errors = state.fields ?? {};
   const value = (name: keyof Omit<DailyUpdateValues, "dept" | "no_blocker">) =>
     typed?.[name] ?? initial[name];
-  const [noBlocker, setNoBlocker] = useState(
-    typed ? typed.no_blocker === "on" : initial.no_blocker,
-  );
+  // The box itself is the form's (React resets the form after a save, so it
+  // must start from what was sent); the state only follows it.
+  const ticked = typed ? typed.no_blocker === "on" : initial.no_blocker;
+  const [noBlocker, setNoBlocker] = useState(ticked);
   const aria = (id: string, name: string, hint = false) => {
     const describedBy = [
       hint ? `${id}-hint` : null,
@@ -187,7 +188,7 @@ export function DailyUpdateForm({
           <input
             type="checkbox"
             name="no_blocker"
-            checked={noBlocker}
+            defaultChecked={ticked}
             onChange={(event) => setNoBlocker(event.target.checked)}
             className="size-4"
           />

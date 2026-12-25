@@ -529,6 +529,10 @@
     "digest": {
       "verify_jwt": false
     },
+    // sync-calendar (P2-T08) is called the same way, by pg_cron with the signed header.
+    "sync-calendar": {
+      "verify_jwt": false
+    },
     // attachment-check (P1-T07, P1-T10 review L-2) is called from the browser with the signed-in
     // person's JWT right after an upload; it confirms the file's type from its first bytes. The gateway
     // checks the JWT (on, as for import), and the function reads as the caller through RLS.

@@ -66,11 +66,17 @@
 
 - **Creating a meeting:** `events.insert` with `conferenceData.createRequest` (type `hangoutsMeet`) and `conferenceDataVersion=1`. The returned `hangoutLink` goes into `meetings.meet_url`.
 - **Conflicts:**
-  - `freebusy.query` for the required participants before saving;
-  - a sync of their events every 15 minutes, plus `events.watch` push channels if domain-wide delegation is approved.
+  - before saving, `meeting_conflicts()` checks the required participants' meetings in the panel and their Google busy times (`calendar_busy`);
+  - a sync every 15 minutes reads those busy times: `events.list` with a `fields` mask, so times only and never a title or a guest. They can be up to 15 minutes old. `events.watch` push channels are not built.
 - **Option (Q-20):**
   - **domain-wide delegation** (one service account acting for each user; simplest, needs a Workspace admin); or
   - **per-user OAuth consent** (each person connects their calendar once).
+- **Built (P2-T08, TODO(Q-20): option A):** edge function `sync-calendar`. Until it is set up, meetings are saved in the panel, `/calendar` says that Google Calendar is not connected, and there is no Meet link.
+- **Setting it up** (needs a Workspace super admin; production first, as staging has only fictional people):
+  1. Google Cloud project: enable the **Google Calendar API**; create a service account; create one JSON key for it.
+  2. Google Admin console, **Security**, **API controls**, **Domain-wide delegation**: add the service account's client ID with the one scope `https://www.googleapis.com/auth/calendar.events`.
+  3. Supabase, **Edge Functions**, **Secrets**: `GOOGLE_CALENDAR_SA_EMAIL` (the key file's `client_email`), `GOOGLE_CALENDAR_SA_KEY` (its `private_key`) and `LIVE_CALLS` = `1`. `LIVE_CALLS` also turns on email and push where their own secrets are set. Then delete the key file.
+  4. `CRON_SECRET` and the Vault secrets `kiganto_functions_url` and `kiganto_cron_secret` as in docs/11 steps 6 and 7. The page shows "connected" after the first good run.
 
 ### Google Sheets: one sheet per person (F28, parked)
 

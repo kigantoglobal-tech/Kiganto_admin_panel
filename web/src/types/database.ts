@@ -1971,14 +1971,14 @@ isOneToOne: false
                   ]
                 },"integration_connections": {
                   Row: {
-                    "account_ref": string | null,"connected_by": string | null,"created_at": string,"created_by": string | null,"id": string,"last_error": string | null,"last_ok_at": string | null,"provider": Database["public"]['Enums']["provider"],"scopes": (string)[] | null,"secret_ref": string | null,"status": Database["public"]['Enums']["connection_status"] | null,"updated_at": string,"updated_by": string | null
+                    "account_ref": string | null,"connected_by": string | null,"created_at": string,"created_by": string | null,"id": string,"last_error": string | null,"last_ok_at": string | null,"provider": Database["public"]['Enums']["provider"],"scopes": (string)[] | null,"secret_ref": string | null,"status": Database["public"]['Enums']["connection_status"] | null,"token_expires_at": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "account_ref"?: string | null,"connected_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"last_error"?: string | null,"last_ok_at"?: string | null,"provider": Database["public"]['Enums']["provider"],"scopes"?: (string)[] | null,"secret_ref"?: string | null,"status"?: Database["public"]['Enums']["connection_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "account_ref"?: string | null,"connected_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"last_error"?: string | null,"last_ok_at"?: string | null,"provider": Database["public"]['Enums']["provider"],"scopes"?: (string)[] | null,"secret_ref"?: string | null,"status"?: Database["public"]['Enums']["connection_status"] | null,"token_expires_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "account_ref"?: string | null,"connected_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"last_error"?: string | null,"last_ok_at"?: string | null,"provider"?: Database["public"]['Enums']["provider"],"scopes"?: (string)[] | null,"secret_ref"?: string | null,"status"?: Database["public"]['Enums']["connection_status"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "account_ref"?: string | null,"connected_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"last_error"?: string | null,"last_ok_at"?: string | null,"provider"?: Database["public"]['Enums']["provider"],"scopes"?: (string)[] | null,"secret_ref"?: string | null,"status"?: Database["public"]['Enums']["connection_status"] | null,"token_expires_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -3943,17 +3943,23 @@ isOneToOne: false
                   ]
                 },"sync_runs": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"id": string,"job": string,"provider": Database["public"]['Enums']["provider"],"rows_in": number | null,"rows_upserted": number | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"updated_at": string,"updated_by": string | null
+                    "connection_id": string | null,"created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"id": string,"job": string,"lease_until": string | null,"provider": Database["public"]['Enums']["provider"],"resume": Json | null,"rows_failed": number | null,"rows_in": number | null,"rows_upserted": number | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"targets_failed": number | null,"targets_total": number | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"job": string,"provider": Database["public"]['Enums']["provider"],"rows_in"?: number | null,"rows_upserted"?: number | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"updated_at"?: string,"updated_by"?: string | null
+                    "connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"job": string,"lease_until"?: string | null,"provider": Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"job"?: string,"provider"?: Database["public"]['Enums']["provider"],"rows_in"?: number | null,"rows_upserted"?: number | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"updated_at"?: string,"updated_by"?: string | null
+                    "connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"id"?: string,"job"?: string,"lease_until"?: string | null,"provider"?: Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "sync_runs_connection_id_fkey"
+      columns: ["connection_id"]
+isOneToOne: false
+      referencedRelation: "integration_connections"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "sync_runs_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
@@ -5561,6 +5567,11 @@ isOneToOne: false
 "in_line_of":
 { Args: { "p_person_id": string }; Returns: boolean
                            },
+"integration_health":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "connection_id": string,"stale_since": string,"token_stored": boolean
+            }[]
+                           },
 "is_my_upload":
 { Args: { "p_owner_id": string }; Returns: boolean
                            },
@@ -5645,6 +5656,23 @@ isOneToOne: false
                            },
 "start_thread":
 { Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
+                           },
+"sync_connections":
+{ Args: { "p_provider": string }; Returns: {
+              "connection_id": string,"ready": boolean
+            }[]
+                           },
+"sync_finish":
+{ Args: { "p_alert_rules"?: (string)[],"p_connection_status"?: string,"p_counts": Json,"p_error": string,"p_resume": Json,"p_run_id": string,"p_status": string,"p_token_expires_at"?: string }; Returns: boolean
+                           },
+"sync_progress":
+{ Args: { "p_counts": Json,"p_lease_seconds"?: number,"p_resume": Json,"p_run_id": string }; Returns: boolean
+                           },
+"sync_secret":
+{ Args: { "p_run_id": string }; Returns: string
+                           },
+"sync_start":
+{ Args: { "p_connection_id": string,"p_job": string,"p_lease_seconds"?: number }; Returns: Json
                            },
 "task_move":
 { Args: { "p_needed_from"?: string,"p_note"?: string,"p_score"?: number,"p_status": Database["public"]['Enums']["task_status"],"p_task_id": string }; Returns: {

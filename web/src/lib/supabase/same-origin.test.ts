@@ -97,7 +97,7 @@ describe("appOrigin", () => {
     expect(appOrigin(request)).toBe(APP);
   });
 
-  it("uses the forwarded host and scheme behind Vercel", () => {
+  it("uses the forwarded host and scheme where the web host sets them", () => {
     const request = new NextRequest("http://internal:3000/auth/signout", {
       method: "POST",
       headers: {

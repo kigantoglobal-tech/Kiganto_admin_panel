@@ -31,7 +31,16 @@ function form(fields: Record<string, string>) {
 
 function on() {
   vi.stubEnv("KIGANTO_TEST_SIGN_IN", "on");
-  vi.stubEnv("VERCEL_ENV", "");
+  // No host signals: a local run (lib/hosting.ts).
+  for (const name of [
+    "VERCEL",
+    "VERCEL_ENV",
+    "NETLIFY",
+    "CONTEXT",
+    "SITE_ID",
+  ]) {
+    vi.stubEnv(name, "");
+  }
   vi.stubEnv("NEXT_PUBLIC_SUPABASE_URL", "http://127.0.0.1:54321");
   vi.stubEnv(
     "NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY",
@@ -73,6 +82,28 @@ describe("testSignIn", () => {
   it("is refused in Vercel production even with the setting on", async () => {
     on();
     vi.stubEnv("VERCEL_ENV", "production");
+    await expect(
+      run({ email: "jai.test@kigantoglobal.test", password: PASSWORD }),
+    ).resolves.toEqual({ error: TEST_SIGN_IN_OFF_MESSAGE });
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("is refused on a Netlify deploy even with the setting on (P1-T27)", async () => {
+    on();
+    // A Netlify function at run time has SITE_ID, not CONTEXT.
+    vi.stubEnv("SITE_ID", "00000000-0000-4000-8000-000000000000");
+    await expect(
+      run({ email: "jai.test@kigantoglobal.test", password: PASSWORD }),
+    ).resolves.toEqual({ error: TEST_SIGN_IN_OFF_MESSAGE });
+    expect(createClient).not.toHaveBeenCalled();
+  });
+
+  it("is refused on a host we do not know even with the setting on (M-1)", async () => {
+    on();
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "https://abcdefghijklmnopqrst.supabase.co",
+    );
     await expect(
       run({ email: "jai.test@kigantoglobal.test", password: PASSWORD }),
     ).resolves.toEqual({ error: TEST_SIGN_IN_OFF_MESSAGE });

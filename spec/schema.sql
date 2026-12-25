@@ -1461,6 +1461,7 @@ create table public.reviews (
   note text,
   decided_at timestamptz default now() not null,
   submitted_at timestamptz,
+  kind text default 'internal' not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1478,6 +1479,7 @@ comment on column public.reviews.score is 'Optional 1-5 quality score [filled by
 comment on column public.reviews.note is 'Required for changes_requested [filled by: tl, am]';
 comment on column public.reviews.decided_at is 'When [filled by: sys]';
 comment on column public.reviews.submitted_at is 'When it was submitted (turnaround) [filled by: sys]';
+comment on column public.reviews.kind is 'internal, or client (the client''s answer to a studio item, written down for them) [filled by: sys]';
 comment on column public.reviews.created_at is 'Created [filled by: sys]';
 comment on column public.reviews.created_by is 'Creator [filled by: sys]';
 comment on column public.reviews.updated_at is 'Last change [filled by: sys]';
@@ -2301,6 +2303,9 @@ create table public.studio_items (
   rework boolean default false,
   rework_reason text,
   updated_by_name text,
+  worker_ids uuid[],
+  approved_by_id uuid,
+  client_approved_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2328,6 +2333,9 @@ comment on column public.studio_items.handover_ok is 'Files named, organised and
 comment on column public.studio_items.rework is 'Needed rework from internal error [filled by: tl]';
 comment on column public.studio_items.rework_reason is 'Why [filled by: tl]';
 comment on column public.studio_items.updated_by_name is 'Last person who updated (shown on the board) [filled by: sys] [computed]';
+comment on column public.studio_items.worker_ids is 'Everyone who owned it since production first started; they do not review it or check its handover [filled by: sys]';
+comment on column public.studio_items.approved_by_id is 'Who approved the current work in internal review; empty again when it goes back or its files change [filled by: sys]';
+comment on column public.studio_items.client_approved_at is 'When the client''s approval of the current work was recorded; empty again when it goes back or its files change [filled by: sys]';
 comment on column public.studio_items.created_at is 'Created [filled by: sys]';
 comment on column public.studio_items.created_by is 'Creator [filled by: sys]';
 comment on column public.studio_items.updated_at is 'Last change [filled by: sys]';
@@ -4147,6 +4155,7 @@ alter table public.studio_items add foreign key (brand_id) references public.bra
 alter table public.studio_items add foreign key (category_id) references public.studio_categories(id);
 alter table public.studio_items add foreign key (owner_id) references public.people(id);
 alter table public.studio_items add foreign key (sow_item_id) references public.sow_items(id);
+alter table public.studio_items add foreign key (approved_by_id) references public.people(id);
 alter table public.studio_items add foreign key (created_by) references public.people(id);
 alter table public.studio_items add foreign key (updated_by) references public.people(id);
 alter table public.defects add foreign key (project_id) references public.projects(id);
@@ -4473,6 +4482,7 @@ create index on public.studio_items (brand_id);
 create index on public.studio_items (category_id);
 create index on public.studio_items (owner_id);
 create index on public.studio_items (sow_item_id);
+create index on public.studio_items (approved_by_id);
 create index on public.defects (project_id);
 create index on public.defects (owner_id);
 create index on public.releases (project_id);

@@ -4,15 +4,14 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { requireMe } from "@/lib/auth/require-me";
 import { NewItemForm } from "../_components/ItemForms";
-import { loadOptions } from "../_lib/data";
-import { filesStudioItems } from "../_lib/model";
+import { canFile, loadOptions } from "../_lib/data";
 
 export const metadata: Metadata = { title: "New studio item · Kiganto OS" };
 
 /** /studio/new (docs/02 F13): a new item starts at Brief. */
 export default async function NewStudioItemPage() {
   const me = await requireMe();
-  const options = filesStudioItems(me.role) ? await loadOptions() : undefined;
+  const options = (await canFile()) ? await loadOptions() : undefined;
   return (
     <div className="flex flex-col gap-5">
       <div>

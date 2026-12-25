@@ -10736,6 +10736,22 @@
      "pii": false
     },
     {
+     "name": "kind",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'internal'",
+     "by": [
+      "sys"
+     ],
+     "desc": "internal, or client (the client's answer to a studio item, written down for them)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -16614,6 +16630,48 @@
       "sys"
      ],
      "desc": "Last person who updated (shown on the board)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "worker_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Everyone who owned it since production first started; they do not review it or check its handover",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_by_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who approved the current work in internal review; empty again when it goes back or its files change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "client_approved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the client's approval of the current work was recorded; empty again when it goes back or its files change",
      "imp": false,
      "pii": false
     },

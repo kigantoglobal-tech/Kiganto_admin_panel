@@ -91,6 +91,7 @@ describe("a chosen value stays after the action", () => {
         id={ID}
         delivered
         deliveredOn="2027-03-01"
+        checksFiles
         handoverOk
         rework={false}
         reworkReason={null}
@@ -106,6 +107,27 @@ describe("a chosen value stays after the action", () => {
     await screen.findByText("Saved.");
     expect(files).not.toBeChecked();
     expect(rework).toBeChecked();
+  });
+
+  it("does not offer or send the files check to someone who did the work", async () => {
+    actions.saveChecks.mockResolvedValue({ saved: true });
+    render(
+      <ChecksForm
+        id={ID}
+        delivered
+        deliveredOn="2027-03-01"
+        checksFiles={false}
+        handoverOk
+        rework={false}
+        reworkReason={null}
+      />,
+    );
+    expect(screen.queryByLabelText(/^Files are named/)).toBeNull();
+    expect(screen.getByText(/someone else checks its files/)).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Save checks" }));
+    await screen.findByText("Saved.");
+    const sent = actions.saveChecks.mock.calls[0][1] as FormData;
+    expect(sent.has("checks_files")).toBe(false);
   });
 
   it("keeps the brief confirmation when it is refused", async () => {

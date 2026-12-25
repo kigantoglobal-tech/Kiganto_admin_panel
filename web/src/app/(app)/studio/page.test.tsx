@@ -82,6 +82,9 @@ const ITEM: StudioItem = {
   rework_reason: null,
   updated_by_name: "Isha T.",
   updated_at: "2020-01-02T05:00:00Z",
+  worker_ids: null,
+  approved_by_id: null,
+  client_approved_at: null,
 };
 const OPTIONS = {
   brands: [{ id: BRAND, label: "Demo Foods" }],

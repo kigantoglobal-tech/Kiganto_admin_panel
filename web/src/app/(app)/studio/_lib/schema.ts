@@ -87,6 +87,8 @@ export const checkSchema = z
     id,
     delivered: z.literal("1").optional(),
     delivered_on: optionalDate,
+    // "1" when the form shows the box: someone who worked on the item does not see it.
+    checks_files: z.literal("1").optional(),
     handover_ok: checkbox,
     rework: checkbox,
     rework_reason: text(1000),

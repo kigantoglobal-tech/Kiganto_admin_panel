@@ -2,7 +2,7 @@
 -- moves, delivery and handover check, who fills what, the internal review and the client's answer, and a
 -- handoff that carries an item. Row reach per role is 17_studio; the alert rule is alerts/09_studio_rule.
 begin;
-select plan(68);
+select plan(112);
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and act can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -57,16 +57,41 @@ create function pg_temp.st(n int) returns text language sql stable as $$
   select stage::text from public.studio_items where id = pg_temp.it(n);
 $$;
 -- A new item as person p, owned by o, on b1.
-create function pg_temp.add(p int, n int, o int, more_cols text default '', more_vals text default '') returns text language sql as $$
-  select pg_temp.act(pg_temp.p(p), format(
+-- The database gives the id (H-1), so the
+-- test, as the table owner, then gives it the readable one.
+create function pg_temp.add(p int, n int, o int, more_cols text default '', more_vals text default '') returns text language plpgsql as $$
+declare
+  res text;
+begin
+  res := pg_temp.act(pg_temp.p(p), format(
     'insert into public.studio_items (id, brand_id, type, title, owner_id, due_on%s) values (%L, ''b0000000-0000-4000-8000-000000000001'', ''shoot'', ''Fictional shoot'', %L, ''2027-03-01''%s)',
     more_cols, pg_temp.it(n), pg_temp.p(o), more_vals));
+  if exists (select 1 from public.studio_items where id = pg_temp.it(n)) then
+    return res || ' with the id it was sent';
+  end if;
+  update public.studio_items set id = pg_temp.it(n) where title = 'Fictional shoot' and id::text !~ '^29000000';
+  return res;
+end $$;
+-- Item n as table owner: at that stage, owned by o, with files and a complete brief, on b1.
+create function pg_temp.put(n int, o int, st text, approved_by int default null) returns void language sql as $$
+  insert into public.studio_items (id, brand_id, type, title, owner_id, due_on, stage, brief_ready, category_id, shot_list_url, asset_url, worker_ids, approved_by_id)
+  values (pg_temp.it(n), 'b0000000-0000-4000-8000-000000000001', 'design', 'Put ' || n, pg_temp.p(o), '2027-03-01', st::public.studio_stage, true,
+          (select id from public.studio_categories where code = 'ad_creative'), 'https://drive.example/list', 'https://drive.example/a',
+          array[pg_temp.p(o)], pg_temp.p(approved_by));
 $$;
 create function pg_temp.review(p int, n int, d text, note text default null) returns text language sql as $$
   select pg_temp.act(pg_temp.p(p), format(
     'insert into public.reviews (record_type, record_id, reviewer_id, decision, note, round) values (''studio_item'', %L, %L, %L, %L, 7)',
     pg_temp.it(n), pg_temp.p(p), d, note));
 $$;
+
+-- Who can review item n, as person p sees it.
+create function pg_temp.reviewers(p int, n int) returns table (id uuid, name text) language plpgsql as $$
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.p(p), 'role', 'authenticated')::text, true);
+  return query select * from public.studio_item_reviewers(pg_temp.it(n));
+  perform set_config('request.jwt.claims', '', true);
+end $$;
 
 -- ---- the categories (Q-17 draft) ----------------------------------------------------------------------
 select is((select count(*)::int from public.studio_categories where active), 28, 'the draft list has 28 categories, all on');
@@ -126,6 +151,8 @@ select matches(pg_temp.review(91, 1, 'changes_requested', ' '), '^22023: reviews
 select is(pg_temp.review(91, 1, 'changes_requested', 'Crop tighter'), 'done 1', 'the Team Lead asks for changes');
 select is(pg_temp.st(1), 'changes', 'which sends the item to Changes');
 select is(pg_temp.upd(92, 1, $$stage = 'internal_review'$$), 'done 1', 'back to internal review');
+select matches(pg_temp.review(91, 1, 'approved'), '^22023: reviews: there are no final files to approve yet', 'an approval is of files');
+select is(pg_temp.upd(92, 1, $$asset_url = 'https://drive.example/v1'$$), 'done 1', 'the owner adds them');
 select is(pg_temp.review(91, 1, 'approved'), 'done 1', 'approved');
 select is(pg_temp.st(1), 'internal_review', 'an approval moves nothing by itself');
 select is(pg_temp.upd(92, 1, $$stage = 'client_review'$$), 'done 1', 'to the client');
@@ -148,13 +175,19 @@ $$;
 insert into public.brand_members (brand_id, person_id, role_on_brand, department_id, from_date)
 values ('b0000000-0000-4000-8000-000000000001', pg_temp.p(91), 'team_lead', pg_temp.dept('studio'), '2026-01-01');
 select is(pg_temp.upd(92, 1, $$stage = 'internal_review'$$), 'done 1', 'fixed and back again');
-select matches(pg_temp.upd(92, 1, $$stage = 'delivered'$$), '^22023: studio_items: add the link to the final files', 'no delivery without files');
-select matches(pg_temp.upd(92, 1, $$stage = 'delivered', asset_url = 'https://drive.example/final', delivered_on = '2999-01-01'$$),
+select matches(pg_temp.upd(92, 1, $$stage = 'delivered', asset_url = null$$), '^22023: studio_items: add the link to the final files', 'no delivery without files');
+select matches(pg_temp.upd(92, 1, $$stage = 'delivered'$$), '^22023: studio_items: these files need an internal approval',
+  'M-1: the approval from before the client''s changes does not count');
+select is(pg_temp.upd(92, 1, $$asset_url = 'https://drive.example/final'$$), 'done 1', 'the owner still changes the files at internal review');
+select is(pg_temp.review(91, 1, 'approved'), 'done 1', 'approved again');
+select matches(pg_temp.upd(92, 1, $$stage = 'delivered', asset_url = 'https://evil.example/b'$$), '^22023: studio_items: these files need an internal approval',
+  'H-2: files swapped after the approval need a new one');
+select matches(pg_temp.upd(91, 1, $$stage = 'delivered', delivered_on = '2999-01-01'$$),
   '^22023: studio_items: the delivery day is today or earlier', 'nor in the future');
 select matches(pg_temp.upd(91, 1, 'handover_ok = true'), '^22023: studio_items: the handover is checked once', 'the handover check waits for delivery');
 select matches(pg_temp.hand(91, 1, 1, 'studio', 'performance_ads'), '^22023: handoffs: hand over a studio item once it is delivered', 'no handover before delivery');
-select is(pg_temp.upd(92, 1, $$stage = 'delivered', asset_url = 'https://drive.example/final'$$), 'done 1', 'delivered');
-select is((select delivered_on = work.local_date(now()) from public.studio_items where id = pg_temp.it(1)), true, 'on today''s IST date');
+select is(pg_temp.upd(92, 1, $$stage = 'delivered', delivered_on = '2020-01-01'$$), 'done 1', 'delivered');
+select is((select delivered_on = work.local_date(now()) from public.studio_items where id = pg_temp.it(1)), true, 'L-1: on today''s IST date, whatever day the employee sent');
 select matches(pg_temp.upd(92, 1, 'handover_ok = true'), '^42501: studio_items: only the Team Lead changes', 'the owner does not check their own handover');
 select matches(pg_temp.hand(91, 1, 1, 'studio', 'performance_ads'), '^22023: handoffs: hand over a studio item once it is delivered', 'nor hand over unchecked files');
 select is(pg_temp.upd(91, 1, 'handover_ok = true'), 'done 1', 'the Team Lead checks the files');
@@ -166,6 +199,84 @@ select matches(pg_temp.act(pg_temp.p(91), format('update public.handoffs set stu
 select matches(pg_temp.upd(92, 1, $$stage = 'changes'$$), '^42501: studio_items: only the Team Lead cancels an item or opens it again', 'an employee does not re-open a delivered item');
 select is(pg_temp.upd(91, 1, $$stage = 'changes'$$), 'done 1', 'the Team Lead does');
 select is((select delivered_on is null and handover_ok is null from public.studio_items where id = pg_temp.it(1)), true, 'and the delivery and its check start over');
+
+-- ---- round 2: the security review ---------------------------------------------------------------------------
+-- H-1 and M-2: an item keeps its id and its brand.
+insert into public.brand_members (brand_id, person_id, role_on_brand, department_id, from_date)
+select ('b0000000-0000-4000-8000-00000000000' || b)::uuid, pg_temp.p(x), 'executor', pg_temp.dept('studio'), '2026-01-01'
+from (values (3, 91), (3, 92)) v(b, x);
+select pg_temp.put(10, 92, 'edit');
+select matches(pg_temp.upd(92, 10, 'id = gen_random_uuid()'), '^42501: studio_items: the id of an item does not change', 'H-1: an item keeps its id');
+select is(pg_temp.add(92, 11, 92), 'done 1', 'H-1: a new item does not take the id it was sent');
+select matches(pg_temp.upd(92, 10, $$brand_id = 'b0000000-0000-4000-8000-000000000003'$$), '^42501: studio_items: an item stays on its brand',
+  'M-2: a writer on both brands does not move it');
+select is(pg_temp.upd(92, 10, format($$approved_by_id = %L, client_approved_at = now(), worker_ids = null$$, pg_temp.p(91))) || ' '
+          || (select concat_ws(' ', coalesce(approved_by_id::text, 'none'), coalesce(client_approved_at::text, 'none'), worker_ids = array[pg_temp.p(92)])
+              from public.studio_items where id = pg_temp.it(10)),
+  'done 1 none none true', 'nobody writes the approvals or who worked on it');
+
+-- H-2: from client review on, an employee does not change the files; the lead's change voids what was approved.
+select pg_temp.put(12, 92, 'client_review', 91);
+select matches(pg_temp.upd(92, 12, $$asset_url = 'https://evil.example/b'$$), '^42501: studio_items: the files are fixed from client review on', 'H-2: not at client review');
+select is(pg_temp.review(8, 12, 'approved'), 'done 1', 'the client approves');
+select is((select client_approved_at is not null from public.studio_items where id = pg_temp.it(12)), true, 'which is noted on the item');
+select is(pg_temp.upd(91, 12, $$asset_url = 'https://drive.example/c'$$), 'done 1', 'the lead changes the files');
+select is((select client_approved_at is null and approved_by_id is null from public.studio_items where id = pg_temp.it(12)), true, 'H-2: and both approvals go');
+select matches(pg_temp.upd(91, 12, $$stage = 'delivered'$$), '^22023: studio_items: these files need an internal approval', 'so it goes back through Changes');
+select pg_temp.put(13, 92, 'client_review', 91);
+select is(pg_temp.upd(92, 13, $$stage = 'delivered'$$), 'done 1', 'client approval stays optional before delivery');
+select matches(pg_temp.upd(92, 13, $$asset_url = 'https://evil.example/b'$$), '^42501: studio_items: the files are fixed from client review on', 'H-2: not once delivered');
+select is(pg_temp.upd(91, 13, 'handover_ok = true'), 'done 1', 'the lead checks the files');
+select is(pg_temp.upd(91, 13, $$asset_url = 'https://drive.example/c'$$) || ' ' || (select handover_ok is null from public.studio_items where id = pg_temp.it(13)),
+  'done 1 true', 'H-2: new files on a delivered item clear the check');
+select is(pg_temp.upd(91, 13, 'handover_ok = true'), 'done 1', 'checked again');
+select is(pg_temp.hand(91, 13, 1, 'studio', 'performance_ads'), 'done 1', 'handed over');
+select matches(pg_temp.upd(91, 13, $$asset_url = 'https://drive.example/d'$$), '^42501: studio_items: these files are handed over', 'H-2: handed-over files stay');
+update public.handoffs set status = 'declined', decline_reason = 'Wrong size' where studio_item_id = pg_temp.it(13);
+select is(pg_temp.upd(91, 13, $$asset_url = 'https://drive.example/d'$$), 'done 1', 'until the handoff is declined');
+
+-- M-1: an approval by someone who did not do the work.
+select pg_temp.put(14, 92, 'internal_review');
+select matches(pg_temp.upd(92, 14, $$stage = 'client_review'$$), '^22023: studio_items: these files need an internal approval', 'M-1: not to the client unreviewed');
+select matches(pg_temp.upd(91, 14, $$stage = 'delivered'$$), '^22023: studio_items: these files need an internal approval', 'M-1: nor delivered, by the lead either');
+select pg_temp.put(15, 91, 'internal_review');
+select matches(pg_temp.review(91, 15, 'approved'), '^42501', 'M-1: a Team Lead does not review their own item');
+select is(array(select r.name from pg_temp.reviewers(91, 15) r), '{"Bharat T.","Isha T."}'::text[], 'the page names who can: the other Team Lead on the brand, and the Business Head above');
+select is(array(select r.name from pg_temp.reviewers(11, 15) r), '{}'::text[], 'nobody is named to a person who does not read the item');
+select is(pg_temp.upd(91, 15, format('owner_id = %L', pg_temp.p(92))), 'done 1', 'the lead gives the item to someone else');
+select matches(pg_temp.review(91, 15, 'approved'), '^42501: reviews: someone who did not work on the item reviews it', 'M-1: and still does not review it');
+select is(pg_temp.review(2, 15, 'approved'), 'done 1', 'the Business Head does');
+select is(pg_temp.upd(91, 15, $$stage = 'delivered'$$), 'done 1', 'delivered');
+select matches(pg_temp.upd(91, 15, 'handover_ok = true'), '^42501: studio_items: someone who did not work on the item checks', 'M-1: nor check their own handover');
+select pg_temp.put(16, 92, 'internal_review', 9);
+select is(pg_temp.upd(91, 16, format('owner_id = %L', pg_temp.p(9))), 'done 1', 'the item goes to the person who approved it');
+select matches(pg_temp.upd(91, 16, $$stage = 'delivered'$$), '^22023: studio_items: these files need an internal approval', 'M-1: whose approval no longer counts');
+select pg_temp.put(17, 92, 'internal_review', 2);
+update public.studio_items set worker_ids = array[pg_temp.p(92), pg_temp.p(2)] where id = pg_temp.it(17);
+select is(pg_temp.upd(92, 17, $$stage = 'delivered'$$), 'done 1', 'the Business Head''s approval counts on work of their own (user decision)');
+
+-- L-2: who records the client's answer. 95: an Account Manager who is only a member of b1.
+insert into public.people (id, auth_user_id, work_email, full_name, display_name, role, unit_id, department_id, employment_status)
+select pg_temp.p(95), pg_temp.p(95), 'studio.am@kigantoglobal.test', 'Meera Fixture', 'Meera F.', 'account_manager', d.unit_id, d.id, 'active'
+from public.departments d where d.code = 'account_management';
+insert into public.brand_members (brand_id, person_id, role_on_brand, from_date)
+values ('b0000000-0000-4000-8000-000000000001', pg_temp.p(95), 'observer', '2026-01-01');
+select pg_temp.put(18, 92, 'client_review', 91);
+select matches(pg_temp.review(95, 18, 'approved'), '^42501: reviews: the client''s answer is recorded by the brand''s Account Manager', 'L-2: not an Account Manager of another brand');
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
+values (pg_temp.p(8), pg_temp.p(95), work.local_date(now()) - 1, work.local_date(now()) + 1, '{approvals}');
+select is(pg_temp.review(95, 18, 'approved'), 'done 1', 'unless they cover that person''s approvals (F17)');
+select pg_temp.put(19, 92, 'client_review', 91);
+select is(pg_temp.review(2, 19, 'approved'), 'done 1', 'and the Business Head may');
+select matches(pg_temp.review(1, 19, 'approved'), '^42501', 'the Founder not before P2-T11 opens reviews to them (can_review)');
+
+-- L-3 and L-4: the kind is stored by the database; a score is 1 to 5.
+select is(array(select kind || ' ' || decision from public.reviews where record_id = pg_temp.it(1) order by round),
+  '{"internal changes_requested","internal approved","client changes_requested","internal approved"}'::text[], 'L-3: each review keeps what it was');
+select is(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, kind) values ('studio_item', %L, %L, 'approved', 'client')$$, pg_temp.it(14), pg_temp.p(91)))
+          || ' ' || (select kind from public.reviews where record_id = pg_temp.it(14)), 'done 1 internal', 'L-3: whatever was sent');
+select matches(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, score) values ('studio_item', %L, %L, 'approved', 999)$$, pg_temp.it(14), pg_temp.p(91))),
+  '^23514', 'L-4: no score of 999');
 
 select * from finish();
 rollback;

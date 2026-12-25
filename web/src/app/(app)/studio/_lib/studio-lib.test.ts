@@ -3,12 +3,14 @@ import { ENUM_VALUES } from "@/lib/enums";
 import { studioErrorMessage } from "./errors";
 import {
   briefMissing,
+  changesFiles,
   filesStudioItems,
   HTTPS_LINK,
   isLate,
   nextStages,
   studioAccess,
   withCurrent,
+  workedOn,
 } from "./model";
 import {
   briefSchema,
@@ -23,6 +25,7 @@ const item = {
   stage: "brief" as const,
   brief_ready: true as boolean | null,
   asset_url: null as string | null,
+  approved_by_id: null as string | null,
 };
 
 describe("who opens and files (docs/04 §3)", () => {
@@ -79,12 +82,44 @@ describe("the brief", () => {
 });
 
 describe("stages", () => {
-  it("offers Delivered only with the files link", () => {
-    const review = { ...item, stage: "client_review" as const };
+  it("offers Delivered only with approved files", () => {
+    const review = {
+      ...item,
+      stage: "client_review" as const,
+      approved_by_id: ID,
+    };
     expect(nextStages(review, false)).toEqual(["changes"]);
     expect(
       nextStages({ ...review, asset_url: "https://drive.example/f" }, false),
     ).toEqual(["changes", "delivered"]);
+  });
+  it("leaves internal review only with an approval, for the lead too", () => {
+    const review = {
+      ...item,
+      stage: "internal_review" as const,
+      asset_url: "https://drive.example/f",
+    };
+    const approved = { ...review, approved_by_id: ID };
+    for (const lead of [false, true]) {
+      expect(nextStages(review, lead)).not.toContain("client_review");
+      expect(nextStages(review, lead)).not.toContain("delivered");
+      expect(nextStages(approved, lead)).toEqual(
+        expect.arrayContaining(["client_review", "delivered"]),
+      );
+    }
+  });
+  it("fixes the files from client review on, and for all once handed over", () => {
+    expect(changesFiles("internal_review", false, false)).toBe(true);
+    expect(changesFiles("client_review", false, false)).toBe(false);
+    expect(changesFiles("client_review", true, false)).toBe(true);
+    expect(changesFiles("delivered", false, false)).toBe(false);
+    expect(changesFiles("delivered", true, false)).toBe(true);
+    expect(changesFiles("delivered", true, true)).toBe(false);
+  });
+  it("counts the owner and earlier owners as having done the work", () => {
+    expect(workedOn({ owner_id: "a", worker_ids: null }, "a")).toBe(true);
+    expect(workedOn({ owner_id: "a", worker_ids: ["a", "b"] }, "b")).toBe(true);
+    expect(workedOn({ owner_id: "a", worker_ids: ["a"] }, "b")).toBe(false);
   });
   it("lets only the lead re-open delivered and cancelled items", () => {
     for (const stage of ["delivered", "cancelled"] as const) {

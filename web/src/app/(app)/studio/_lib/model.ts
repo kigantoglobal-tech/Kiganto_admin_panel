@@ -50,6 +50,7 @@ export function nextStages(
     stage: StudioStage;
     brief_ready: boolean | null;
     asset_url: string | null;
+    approved_by_id: string | null;
   },
   lead: boolean,
 ): StudioStage[] {
@@ -58,8 +59,31 @@ export function nextStages(
   return NEXT[item.stage].filter((to) => {
     if (to === "cancelled") return lead;
     if (!beforeProduction(to) && !item.brief_ready) return false;
-    return to !== "delivered" || item.asset_url !== null;
+    // Both need an internal approval of the files as they are now.
+    if (to === "client_review") return item.approved_by_id !== null;
+    if (to === "delivered")
+      return item.approved_by_id !== null && item.asset_url !== null;
+    return true;
   });
+}
+
+/** Owned it since production started: does not review it or check its handover. */
+export function workedOn(
+  item: { owner_id: string; worker_ids: string[] | null },
+  person: string,
+): boolean {
+  return item.owner_id === person || (item.worker_ids ?? []).includes(person);
+}
+
+/** From client review on the files are fixed for an employee; handed-over files for everyone. */
+export function changesFiles(
+  stage: StudioStage,
+  lead: boolean,
+  handedOver: boolean,
+): boolean {
+  if (stage === "client_review") return lead;
+  if (stage === "delivered") return lead && !handedOver;
+  return true;
 }
 
 const SHOT_TYPES: readonly StudioType[] = [

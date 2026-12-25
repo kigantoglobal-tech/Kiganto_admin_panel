@@ -54,7 +54,16 @@ beforeEach(() => {
     cookieStore as unknown as Awaited<ReturnType<typeof cookies>>,
   );
   requestHeaders({ "x-forwarded-proto": "http", host: "127.0.0.1:3000" });
-  vi.stubEnv("VERCEL", "");
+  // No host signals: a local run (lib/hosting.ts).
+  for (const name of [
+    "VERCEL",
+    "VERCEL_ENV",
+    "NETLIFY",
+    "CONTEXT",
+    "SITE_ID",
+  ]) {
+    vi.stubEnv(name, "");
+  }
 });
 
 afterEach(() => {
@@ -105,9 +114,55 @@ describe("createClient (server)", () => {
     });
   });
 
-  it("forwards no address off Vercel", async () => {
+  it("writes Secure cookies on Netlify even when X-Forwarded-Proto says http (P1-T27)", async () => {
+    vi.stubEnv("SITE_ID", "00000000-0000-4000-8000-000000000000");
+    requestHeaders({ "x-forwarded-proto": "http", host: "os.example.test" });
+    await createClient();
+    expect(passedOptions().cookieOptions).toEqual({
+      path: "/",
+      sameSite: "lax",
+      secure: true,
+    });
+  });
+
+  it("writes Secure cookies on a host we do not know, whatever X-Forwarded-Proto says (M-1)", async () => {
+    vi.stubEnv(
+      "NEXT_PUBLIC_SUPABASE_URL",
+      "https://abcdefghijklmnopqrst.supabase.co",
+    );
+    await createClient();
+    expect(passedOptions().cookieOptions).toMatchObject({ secure: true });
+  });
+
+  it("forwards the visitor's Netlify address to Supabase, never a client-sent X-Forwarded-For (P1-T27)", async () => {
+    vi.stubEnv("SITE_ID", "00000000-0000-4000-8000-000000000000");
+    requestHeaders({
+      "x-forwarded-proto": "https",
+      "x-nf-client-connection-ip": "203.0.113.8",
+      "x-vercel-forwarded-for": "203.0.113.7",
+      "x-forwarded-for": "198.51.100.66",
+    });
+    await createClient();
+    expect(passedOptions().global?.headers).toEqual({
+      "X-Forwarded-For": "203.0.113.8",
+    });
+  });
+
+  it("forwards no address on Netlify when only a client-sent X-Forwarded-For is there", async () => {
+    vi.stubEnv("SITE_ID", "00000000-0000-4000-8000-000000000000");
+    requestHeaders({
+      "x-forwarded-proto": "https",
+      "x-forwarded-for": "198.51.100.66",
+      "x-real-ip": "198.51.100.67",
+    });
+    await createClient();
+    expect(passedOptions().global?.headers).toEqual({});
+  });
+
+  it("forwards no address locally, whatever the headers say", async () => {
     requestHeaders({
       "x-forwarded-proto": "http",
+      "x-nf-client-connection-ip": "203.0.113.8",
       "x-vercel-forwarded-for": "203.0.113.7",
       "x-forwarded-for": "198.51.100.66",
     });

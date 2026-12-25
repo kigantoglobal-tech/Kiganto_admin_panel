@@ -4,7 +4,7 @@
 -- People (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (reports to dmh),
 -- 10 emp (reports to tl), 11 hr, 12 talent (reports to hr), 13 fin, 14 admin.
 begin;
-select plan(46);
+select plan(48);
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
   select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
 $$;
@@ -139,6 +139,13 @@ select is((select j - 'error' from bad), '{"done": 1, "failed": 2}'::jsonb, 'an 
 select matches((select j ->> 'error' from bad), '^report_[0-9a-z]{5}$', 'with a short code');
 select is((select array_agg(gcal_event_id) from public.calendar_busy), array['good'], 'the item after it is stored');
 select is((pg_temp.m(2)).gcal_error, 'report_failed', 'a push that could not be stored waits for a change, so its guests are not emailed every run');
+update public.meetings set title = 'Client call, edited during the run' where id = (pg_temp.m(2)).id;
+select public.calendar_report(jsonb_build_array(jsonb_build_object('op', 'push', 'meeting_id', (pg_temp.m(2)).id, 'version', (pg_temp.m(2)).updated_at - interval '1 second',
+  'ok', true, 'event_id', 'ev2', 'updated', 'not a time'))) as _ \g /dev/null
+select is((pg_temp.m(2)).gcal_error, null, 'but an edit saved during that run is still sent');
+select public.calendar_report(jsonb_build_array(jsonb_build_object('op', 'push', 'meeting_id', (pg_temp.m(2)).id, 'version', (pg_temp.m(2)).updated_at,
+  'ok', true, 'event_id', 'ev2', 'updated', 'not a time'))) as _ \g /dev/null
+select is((pg_temp.m(2)).gcal_error, 'report_failed', 'without an edit, it waits');
 update public.calendar_busy set cleared_at = now();
 
 -- ---- a pull ----------------------------------------------------------------------------------------------

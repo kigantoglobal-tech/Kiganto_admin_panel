@@ -706,7 +706,8 @@ end $$;
 
 -- Applies results as they come, while the run goes on: each push at once, then each person's busy times. An
 -- item that fails is skipped and counted, and never undoes the others. A push that Google took but this
--- could not store is marked on its meeting, so it is not sent (and its guests not emailed) again and again.
+-- could not store is marked on its meeting, so it is not sent (and its guests not emailed) again and again;
+-- not when the meeting was edited since that push was made: the edit still has to go.
 -- Returns {"done": n, "failed": n, "error": "report_<sqlstate>" or null}.
 create or replace function public.calendar_report(p_results jsonb) returns jsonb
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -724,7 +725,8 @@ begin
       v_error := coalesce(v_error, 'report_' || lower(sqlstate));
       if r ->> 'op' = 'push' then
         update public.meetings set gcal_error = 'report_failed'
-        where id::text = r ->> 'meeting_id' and gcal_synced_at is null and gcal_error is null;
+        where id::text = r ->> 'meeting_id' and gcal_synced_at is null and gcal_error is null
+          and case when pg_input_is_valid(r ->> 'version', 'timestamptz') then updated_at = (r ->> 'version')::timestamptz else true end;
       end if;
     end;
   end loop;

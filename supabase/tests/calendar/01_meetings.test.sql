@@ -4,7 +4,7 @@
 -- People (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (reports to dmh),
 -- 10 emp (reports to tl), 11 hr, 12 talent (reports to hr), 13 fin, 14 admin.
 begin;
-select plan(70);
+select plan(71);
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
   select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
 $$;
@@ -240,6 +240,9 @@ insert into public.meetings (id, kind, title, starts_at, ends_at, organizer_id, 
 select is(pg_temp.val(pg_temp.p(12), $q$ select public.can_link_meeting((select brand_id from public.meetings where id = '27a00000-0000-4000-8000-000000000009'), null, null) $q$), 'false', 'they may not link that brand');
 select is(pg_temp.run_as(pg_temp.p(12), $q$ update public.meetings set title = 'New title' where id = '27a00000-0000-4000-8000-000000000009' $q$), '42501', 'so they no longer change the meeting');
 select is(pg_temp.run_as(pg_temp.p(12), $q$ update public.meetings set status = 'cancelled', brand_id = null where id = '27a00000-0000-4000-8000-000000000009' $q$), '42501', 'cancelling changes no link');
+select is(pg_temp.act(pg_temp.p(12), format($q$ update public.meetings set status = 'cancelled', brand_id = %L where id = '27a00000-0000-4000-8000-000000000009' $q$,
+  (select id from public.brands order by id offset 1 limit 1))),
+  '42501: meetings: a cancelled meeting keeps its brand, opportunity and project', 'nor moves the meeting to another brand');
 select is(pg_temp.act(pg_temp.p(12), $q$ update public.meetings set status = 'cancelled' where id = '27a00000-0000-4000-8000-000000000009' $q$), 'ok', 'but they can still cancel it');
 select is((select status from public.meetings where id = '27a00000-0000-4000-8000-000000000009'), 'cancelled', 'and it is cancelled');
 select is((select array_agg(pg_temp.run_as(pg_temp.p(n), 'delete from public.meetings')) from generate_series(1, 14) n),

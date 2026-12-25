@@ -176,8 +176,8 @@ export function MeetingForm({
           label="Add a person"
           hint={
             googleConnected
-              ? "Required people are checked for other meetings at this time, and for the next 14 days against their Google Calendar."
-              : "Required people are checked for other meetings at this time."
+              ? "Required people are checked for other meetings at this time, and for the next 14 days against their Google Calendar. More than 90 days ahead, a clash with a meeting you can't see is not shown here."
+              : "Required people are checked for other meetings at this time. More than 90 days ahead, a clash with a meeting you can't see is not shown here."
           }
         >
           <select

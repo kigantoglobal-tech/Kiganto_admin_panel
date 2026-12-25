@@ -1743,14 +1743,14 @@ isOneToOne: false
                   ]
                 },"handoffs": {
                   Row: {
-                    "accepted_at": string | null,"accepted_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"decline_reason": string | null,"due_on": string,"from_department_id": string,"id": string,"notes_complete": boolean | null,"requested_by": string | null,"status": Database["public"]['Enums']["handoff_status"] | null,"task_id": string | null,"to_department_id": string,"updated_at": string,"updated_by": string | null
+                    "accepted_at": string | null,"accepted_by": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"decline_reason": string | null,"due_on": string,"from_department_id": string,"id": string,"notes_complete": boolean | null,"requested_by": string | null,"status": Database["public"]['Enums']["handoff_status"] | null,"studio_item_id": string | null,"task_id": string | null,"to_department_id": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decline_reason"?: string | null,"due_on": string,"from_department_id": string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"task_id"?: string | null,"to_department_id": string,"updated_at"?: string,"updated_by"?: string | null
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decline_reason"?: string | null,"due_on": string,"from_department_id": string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"studio_item_id"?: string | null,"task_id"?: string | null,"to_department_id": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decline_reason"?: string | null,"due_on"?: string,"from_department_id"?: string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"task_id"?: string | null,"to_department_id"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "accepted_at"?: string | null,"accepted_by"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"decline_reason"?: string | null,"due_on"?: string,"from_department_id"?: string,"id"?: string,"notes_complete"?: boolean | null,"requested_by"?: string | null,"status"?: Database["public"]['Enums']["handoff_status"] | null,"studio_item_id"?: string | null,"task_id"?: string | null,"to_department_id"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1782,6 +1782,12 @@ isOneToOne: false
       columns: ["requested_by"]
 isOneToOne: false
       referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handoffs_studio_item_id_fkey"
+      columns: ["studio_item_id"]
+isOneToOne: false
+      referencedRelation: "studio_items"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "handoffs_task_id_fkey"
@@ -3867,14 +3873,14 @@ isOneToOne: false
                   ]
                 },"studio_categories": {
                   Row: {
-                    "code": string,"created_at": string,"created_by": string | null,"id": string,"name": string,"updated_at": string,"updated_by": string | null
+                    "active": boolean,"code": string,"created_at": string,"created_by": string | null,"id": string,"name": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "code": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"updated_at"?: string,"updated_by"?: string | null
+                    "active"?: boolean,"code": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "code"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "active"?: boolean,"code"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"name"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {

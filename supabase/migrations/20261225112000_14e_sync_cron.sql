@@ -17,7 +17,7 @@ begin
   end if;
   -- Nothing connected: nothing to call.
   if j.token = 'vault' and not exists (select 1 from public.integration_connections c
-                                       where c.provider::text = j.provider and private.token_stored(c.secret_ref)) then
+                                       where c.provider::text = j.provider and private.token_stored(j.provider, c.secret_ref)) then
     return null;
   end if;
   select ds.decrypted_secret into v_url from vault.decrypted_secrets ds where ds.name = 'kiganto_functions_url';

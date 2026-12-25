@@ -37,8 +37,9 @@ export interface Target {
 export interface Page<Raw> {
   records: Raw[];
   /**
-   * Where the next page starts, or null at the end. The provider's cursor value only, never its "next"
-   * link: that link often carries the token, and the database refuses it.
+   * Where the next page starts; null (or an empty text) at the end. The provider's cursor value only, never
+   * its "next" link: that link often carries the token, and the runner and the database refuse it. A cursor
+   * is the provider's text: put it into the query with URLSearchParams, never into the address itself.
    */
   next: string | null;
   /** Wait this long before the next page: the provider says the limit is near (Meta: usage over 75%). */
@@ -48,7 +49,11 @@ export interface Page<Raw> {
 export type ErrorKind =
   /** The token is refused: nothing else on this connection will work. The run stops. */
   | "auth"
-  /** The provider asks us to slow down. Waited out if there is time, else the next run goes on from here. */
+  /**
+   * The provider asks us to slow down. Waited out if there is time. If not, this target is set aside and the
+   * others go on; the next run tries it once more. Two in a row: the limit is the whole connection's, and the
+   * run stops there.
+   */
   | "rate_limit"
   /** A server error, a timeout, a dropped line. Tried again up to 3 times. */
   | "retry"
@@ -57,7 +62,8 @@ export type ErrorKind =
 
 /**
  * A failure, as a short code: small letters, digits and _, e.g. http_403 or graph.190. It goes into
- * sync_runs.error, so it never holds a provider's own text, an address, an id or a link.
+ * sync_runs.error, so it never holds a provider's own text, an address, an id or a link. The codes that may be
+ * stored are listed in runner.ts (safeCode) and in private.sync_error_code: add a new one to both.
  */
 export class SyncError extends Error {
   readonly kind: ErrorKind;
@@ -81,7 +87,7 @@ export interface Reply {
 }
 /** Turns a provider's refusal into a SyncError, or null to use the HTTP status alone. */
 export type Classify = (status: number, body: unknown, headers: Headers) => SyncError | null;
-/** One request: https, 15 s at most, no redirects. Answers JSON or throws a SyncError. */
+/** One request, only to the connector's own hosts: https, 15 s and MAX_ANSWER_BYTES at most, no redirects. Answers JSON or throws a SyncError. */
 export type Call = (url: string, init?: RequestInit, classify?: Classify) => Promise<Reply>;
 
 export interface Context {
@@ -97,10 +103,19 @@ export interface Connector<T extends Target = Target, Raw = unknown, Row = unkno
   provider: Provider;
   /** The job's name in private.sync_registry_<name>() and sync_runs, e.g. "meta.insights.hourly". */
   job: string;
+  /**
+   * Every host this connector may call, written out ("graph.facebook.com"; no wildcards), the token endpoint
+   * included. The token goes nowhere else: any other address is refused before the request.
+   */
+  hosts: readonly string[];
   /** Alert rules that read this data: run as soon as the run ends (alert_rules.code). */
   alertRules?: string[];
-  /** The days to read, for a run that starts now. */
-  window(now: Date): Window;
+  /**
+   * The days to read, for a run that starts now. lastComplete: when the last run that got to its end began,
+   * null when none did. Start there or earlier, or an outage leaves days that are never read:
+   * lastDays(now, 7, lastComplete).
+   */
+  window(now: Date, lastComplete: Date | null): Window;
   listTargets(ctx: Context): Promise<T[]>;
   /** One page. cursor null: the first. */
   fetchPage(ctx: Context, target: T, window: Window, cursor: string | null): Promise<Page<Raw>>;
@@ -130,16 +145,61 @@ function byStatus(status: number, headers: Headers, nowMs: number): SyncError {
   return new SyncError("target", code);
 }
 
-export function createCall(fetchFn: FetchLike, now: () => number = () => Date.now(), timeoutMs: number = SEND_TIMEOUT_MS): Call {
+/** Larger answers are refused while they are read: ask the provider for smaller pages. */
+export const MAX_ANSWER_BYTES = 5_000_000;
+
+/** Why this address may not be called, or null. Read as fetch reads it: the parsed URL, not the text. */
+function refusedAddress(url: string, hosts: readonly string[]): string | null {
+  let at: URL;
+  try {
+    at = new URL(url);
+  } catch {
+    return "host_not_allowed";
+  }
+  if (at.protocol !== "https:") return "not_https";
+  return at.username === "" && at.password === "" && at.port === "" && hosts.includes(at.hostname) ? null : "host_not_allowed";
+}
+
+async function limitedText(res: Response): Promise<string> {
+  const tooLarge = () => new SyncError("target", "too_large");
+  if (Number(res.headers.get("content-length") ?? 0) > MAX_ANSWER_BYTES) {
+    await res.body?.cancel().catch(() => {});
+    throw tooLarge();
+  }
+  if (res.body === null) return "";
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let size = 0;
+  let text = "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return text + decoder.decode();
+    size += value.byteLength;
+    if (size > MAX_ANSWER_BYTES) {
+      await reader.cancel().catch(() => {});
+      throw tooLarge();
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+}
+
+export function createCall(
+  fetchFn: FetchLike,
+  hosts: readonly string[],
+  now: () => number = () => Date.now(),
+  timeoutMs: number = SEND_TIMEOUT_MS,
+): Call {
   return async (url, init = {}, classify) => {
-    if (!/^https:\/\//.test(url)) throw new SyncError("target", "not_https");
+    const refused = refusedAddress(url, hosts);
+    if (refused !== null) throw new SyncError("target", refused);
     let res: Response;
     let text: string;
     try {
       // A redirect would carry the Authorization header somewhere else.
       res = await fetchFn(url, { ...init, redirect: "error", signal: AbortSignal.timeout(timeoutMs) });
-      text = await res.text();
+      text = await limitedText(res);
     } catch (error) {
+      if (error instanceof SyncError) throw error;
       // The message can hold the address; only the kind of failure goes on.
       const name = error instanceof Error ? error.name : "";
       throw new SyncError("retry", name === "TimeoutError" || name === "AbortError" ? "timeout" : "network");
@@ -157,8 +217,14 @@ export function createCall(fetchFn: FetchLike, now: () => number = () => Date.no
   };
 }
 
-/** The last n days up to today, in Asia/Kolkata (G-09). lastDays(now, 1) is today. */
-export function lastDays(now: Date, n: number): Window {
+/**
+ * The last n days up to today, in Asia/Kolkata (G-09). lastDays(now, 1) is today. With the last complete run it
+ * starts on that run's day when that is earlier, so no day is left out after an outage; at most maxDays back.
+ */
+export function lastDays(now: Date, n: number, lastComplete: Date | null = null, maxDays = 90): Window {
+  const DAY = 86_400_000;
   const day = (ms: number) => new Date(ms + 5.5 * 3_600_000).toISOString().slice(0, 10);
-  return { from: day(now.getTime() - (n - 1) * 86_400_000), to: day(now.getTime()) };
+  const start = now.getTime() - (n - 1) * DAY;
+  const from = lastComplete === null ? start : Math.max(Math.min(start, lastComplete.getTime()), now.getTime() - (Math.max(n, maxDays) - 1) * DAY);
+  return { from: day(from), to: day(now.getTime()) };
 }

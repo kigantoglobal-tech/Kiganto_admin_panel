@@ -3719,6 +3719,7 @@ create table public.integration_connections (
   secret_ref text,
   token_expires_at timestamptz,
   connected_by uuid,
+  connected_at timestamptz,
   last_ok_at timestamptz,
   last_error text,
   created_at timestamptz default now() not null,
@@ -3732,10 +3733,11 @@ comment on column public.integration_connections.id is 'Primary key [filled by: 
 comment on column public.integration_connections.provider is 'Which system [filled by: admin]';
 comment on column public.integration_connections.account_ref is 'Business Manager id, MCC id, sender address [filled by: admin]';
 comment on column public.integration_connections.status is 'Health [filled by: sys]';
-comment on column public.integration_connections.scopes is 'Granted scopes [filled by: admin]';
-comment on column public.integration_connections.secret_ref is 'Vault secret name, integ_... (never the secret) [filled by: admin]';
+comment on column public.integration_connections.scopes is 'Granted scopes [filled by: sys]';
+comment on column public.integration_connections.secret_ref is 'Vault secret name, integ_<provider> or integ_<provider>_... (never the secret) [filled by: admin]';
 comment on column public.integration_connections.token_expires_at is 'When the token stops working, if it does [filled by: admin]';
 comment on column public.integration_connections.connected_by is 'Who [filled by: sys]';
+comment on column public.integration_connections.connected_at is 'When this secret name was set; lateness counts from here [filled by: sys]';
 comment on column public.integration_connections.last_ok_at is 'Last success [filled by: sys]';
 comment on column public.integration_connections.last_error is 'Last error [filled by: sys]';
 comment on column public.integration_connections.created_at is 'Created [filled by: sys]';
@@ -3759,6 +3761,9 @@ create table public.sync_runs (
   connection_id uuid,
   lease_until timestamptz,
   resume jsonb,
+  has_more boolean,
+  up_to_date boolean,
+  secret_ref text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3780,7 +3785,10 @@ comment on column public.sync_runs.targets_failed is 'Of those, how many failed 
 comment on column public.sync_runs.error is 'First error, a short code (never a provider''s text) [filled by: sys]';
 comment on column public.sync_runs.connection_id is 'The connection it ran for; one running run each [filled by: sys]';
 comment on column public.sync_runs.lease_until is 'A running run past this has died [filled by: sys]';
-comment on column public.sync_runs.resume is 'Where the next run goes on (window, target, page); empty when complete [filled by: sys]';
+comment on column public.sync_runs.resume is 'Where the next run goes on (window, target, page); empty when complete. Nobody signed in reads it [filled by: sys]';
+comment on column public.sync_runs.has_more is 'Not everything was read: the next run goes on [filled by: sys]';
+comment on column public.sync_runs.up_to_date is 'False while it only caught up on older days, which is not a fresh sync [filled by: sys]';
+comment on column public.sync_runs.secret_ref is 'The Vault name the run uses. Nobody signed in reads it [filled by: sys]';
 comment on column public.sync_runs.created_at is 'Created [filled by: sys]';
 comment on column public.sync_runs.created_by is 'Creator [filled by: sys]';
 comment on column public.sync_runs.updated_at is 'Last change [filled by: sys]';

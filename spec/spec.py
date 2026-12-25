@@ -1560,13 +1560,14 @@ T("integration_connections", "Platform", "Company-level connections. Secrets liv
 provider: enum:provider req @admin -- Which system
 account_ref: text @admin -- Business Manager id, MCC id, sender address
 status: enum:connection_status def:'request_sent' @sys -- Health
-scopes: text[] @admin -- Granted scopes
-secret_ref: text @admin -- Vault secret name, integ_... (never the secret)
+scopes: text[] @sys -- Granted scopes
+secret_ref: text @admin -- Vault secret name, integ_<provider> or integ_<provider>_... (never the secret)
 token_expires_at: timestamptz @admin -- When the token stops working, if it does
 connected_by: uuid fk:people @sys -- Who
+connected_at: timestamptz @sys -- When this secret name was set; lateness counts from here
 last_ok_at: timestamptz @sys -- Last success
 last_error: text @sys -- Last error
-""", when="Once per provider", rls="Portal Admin, Founder.")
+""", when="Once per provider", rls="Portal Admin, Founder, Business Head (read).")
 
 T("sync_runs", "Platform", "Every sync job run.", """
 provider: enum:provider req @sys -- Source
@@ -1582,7 +1583,10 @@ targets_failed: int @sys -- Of those, how many failed
 error: text @sys -- First error, a short code (never a provider's text)
 connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
 lease_until: timestamptz @sys -- A running run past this has died
-resume: jsonb @sys -- Where the next run goes on (window, target, page); empty when complete
+resume: jsonb @sys -- Where the next run goes on (window, target, page); empty when complete. Nobody signed in reads it
+has_more: boolean @sys -- Not everything was read: the next run goes on
+up_to_date: boolean @sys -- False while it only caught up on older days, which is not a fresh sync
+secret_ref: text @sys -- The Vault name the run uses. Nobody signed in reads it
 """, when="Automatic", rls="Portal Admin, Founder, Business Head.")
 
 T("imports", "Platform", "CSV imports from the templates in templates/import.", """

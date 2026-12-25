@@ -92,7 +92,7 @@ select is((select string_agg(code || ' ' || bucket, ', ' order by code) from ale
 select is((select count(*)::int from alerts.rules() r
            where to_regprocedure('alerts.rule_' || r.code || '(timestamptz)') is not null
              and (select p.prorettype = 'alerts.hit'::regtype and p.proretset
-                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 16,
+                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 17,
           'every registered rule is alerts.rule_<code>(timestamptz) returning setof alerts.hit');
 select is((select count(*)::int from alerts.rules() r where not exists (select 1 from public.alert_rules a where a.code = r.code)), 0,
           'every registered rule is a seeded alert rule');

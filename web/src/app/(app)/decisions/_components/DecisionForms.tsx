@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
+import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import {
@@ -57,7 +58,7 @@ export function DecisionRaiseForm({
       {area("recommendation", "Recommendation (optional)", 2)}
       {area("impact_if_delayed", "Impact if delayed (optional)", 2)}
       <Field id="decision-decider" label="Decider" error={f.decider_id}>
-        <select
+        <FormSelect
           id="decision-decider"
           name="decider_id"
           required
@@ -69,7 +70,7 @@ export function DecisionRaiseForm({
               {d.label}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <Field id="decision-by" label="Needed by" error={f.required_by}>
         <input
@@ -82,7 +83,7 @@ export function DecisionRaiseForm({
         />
       </Field>
       <Field id="decision-brand" label="Brand (optional)" error={f.brand_id}>
-        <select
+        <FormSelect
           id="decision-brand"
           name="brand_id"
           defaultValue={v.brand_id ?? ""}
@@ -94,7 +95,7 @@ export function DecisionRaiseForm({
               {b.label}
             </option>
           ))}
-        </select>
+        </FormSelect>
       </Field>
       <FormMessage state={state} />
       <div>

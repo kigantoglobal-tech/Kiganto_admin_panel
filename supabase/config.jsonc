@@ -196,9 +196,11 @@
     // match ANY one character, so "/auth/callbacks" and "/auth/callbackX/..." would pass (QA D-3,
     // security L-1). "\?" is a literal "?" (the backslash is doubled here because this is a JSON
     // string), and "**" then matches the rest of the query. The exact entries cover a callback with no
-    // query. Staging's list has the same shape and never a broad "https://*.vercel.app/**"; it is
-    // pinned by scripts/staging-settings.mjs (P1-T23), never by `supabase config push`. Note: Supabase Auth also accepts any URL whose host name is site_url's,
-    // whatever the path: it compares the host name only (P1-T23 note in BUILD_PLAN).
+    // query. Staging's list has the same shape, on the exact https://<site>.netlify.app host, and never a
+    // wildcard host such as "https://*.netlify.app/**": every Netlify customer shares that domain. It is
+    // pinned by scripts/staging-settings.mjs (P1-T23), never by `supabase config push`. Note: Supabase
+    // Auth also accepts any URL whose host name is site_url's, whatever the path: it compares the host
+    // name only (P1-T23 note in BUILD_PLAN).
     "additional_redirect_urls": [
       "http://127.0.0.1:3000/auth/callback",
       "http://127.0.0.1:3000/auth/callback\\?**",

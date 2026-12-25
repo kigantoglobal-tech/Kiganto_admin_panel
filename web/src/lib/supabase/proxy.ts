@@ -1,7 +1,11 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { clientIpHeaders } from "./client-ip";
-import { authCookieOptions, isHttpsRequest, onVercel } from "./cookies";
+import {
+  alwaysSecureCookies,
+  authCookieOptions,
+  isHttpsRequest,
+} from "./cookies";
 import { describeMissingEnv, getSupabaseEnv } from "./env";
 import { NO_STORE } from "./redirect";
 import { testSignInEnabled } from "@/app/(auth)/login/test/gate";
@@ -20,8 +24,8 @@ let warnedNotConfigured = false;
  * sign-out (403) changes no cookie and nothing here can remove the PKCE
  * verifier on the way back from Google.
  *
- * Where the staging-only test sign-in is off at run time, /login/test is a
- * 404 from here. The page checks too, but with Cache Components its
+ * Where the test sign-in is off at run time (every hosted deploy, P1-T27),
+ * /login/test is a 404 from here. The page checks too, but with Cache Components its
  * request-time check runs after the shell is sent, so the status would stay
  * 200 (node_modules/next/dist/docs/.../loading.md, "Status codes").
  *
@@ -55,12 +59,17 @@ export async function updateSession(
 
   if (env.configured) {
     const supabase = createServerClient(env.url, env.publishableKey, {
-      // Secure on https and always on Vercel, whatever X-Forwarded-Proto says
-      // (P1-T23); the visitor's address as Vercel saw it (client-ip.ts).
+      // Secure on https and always unless surely local, whatever
+      // X-Forwarded-Proto says (P1-T23, P1-T27); the visitor's address as
+      // Vercel saw it. On Netlify the proxy is an edge function, which gets
+      // no Netlify headers, so it forwards none (client-ip.ts).
       cookieOptions: authCookieOptions({
-        https: isHttpsRequest(request.headers, request.url) || onVercel(),
+        https:
+          isHttpsRequest(request.headers, request.url) || alwaysSecureCookies(),
       }),
-      global: { headers: clientIpHeaders(request.headers) },
+      global: {
+        headers: clientIpHeaders(request.headers, process.env, "proxy"),
+      },
       cookies: {
         getAll() {
           return request.cookies.getAll();

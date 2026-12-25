@@ -317,6 +317,7 @@ Every client brand and Kiganto's own internal brands.
 | `health` | enum health | imp, default `'green'` | Account Manager | Account Manager's call, reviewed weekly |
 | `health_reason` | text | imp | Account Manager | Required when amber or red |
 | `health_updated_at` | timestamptz |  | System (computed or set automatically) | Freshness of the health call |
+| `health_since` | timestamptz |  | System (computed or set automatically) | When the health last changed colour (brand_health_red counts 14 days of amber from here; a weekly review that keeps the colour does not move it) |
 | `sector_id` | uuid | imp, → `sectors` | Account Manager | One of the 28 sectors |
 | `industry` | text | imp | Account Manager | Free text category, e.g. Skincare D2C |
 | `city` | text | imp | Account Manager | Main city |

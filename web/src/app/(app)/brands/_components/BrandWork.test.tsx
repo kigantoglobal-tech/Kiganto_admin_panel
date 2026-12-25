@@ -8,9 +8,11 @@ import { BrandWork, eventText, showsBrandWork } from "./BrandWork";
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const loadBrandWork = vi.fn();
+const loadBrandTasks = vi.fn();
 vi.mock("../_lib/work-data", () => ({
   TASK_LIMIT: 100,
   loadBrandWork: (...args: unknown[]) => loadBrandWork(...args),
+  loadBrandTasks: (...args: unknown[]) => loadBrandTasks(...args),
 }));
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }),
@@ -119,6 +121,12 @@ const OK: BrandWorkLoad = {
 beforeEach(() => {
   requireMe.mockReset();
   loadBrandWork.mockReset();
+  loadBrandTasks.mockReset();
+  loadBrandTasks.mockResolvedValue({
+    tasks: OK.state === "ok" ? OK.tasks : [],
+    tasksCut: false,
+    names: new Map(),
+  });
 });
 afterEach(cleanup);
 
@@ -142,11 +150,21 @@ describe("Work on this brand", () => {
     "portal_admin",
     "digital_marketing_head",
     "operations_head",
-  ])("is not offered to %s, and asks the database nothing", async (role) => {
-    const { container } = await show(role, null);
-    expect(container).toBeEmptyDOMElement();
-    expect(loadBrandWork).not.toHaveBeenCalled();
-  });
+  ])(
+    "is not offered to %s, who gets only the tasks they can read",
+    async (role) => {
+      await show(role, null);
+      expect(loadBrandWork).not.toHaveBeenCalled();
+      expect(
+        screen.queryByRole("heading", { name: "Work on this brand" }),
+      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("form")).not.toBeInTheDocument();
+      expect(screen.queryByRole("table")).not.toBeInTheDocument();
+      expect(
+        screen.getByRole("list", { name: "Tasks on the brand" }),
+      ).toBeInTheDocument();
+    },
+  );
 
   it.each<AppRole>(["founder", "business_head", "account_manager"])(
     "asks the database for %s",
@@ -228,6 +246,8 @@ describe("Work on this brand", () => {
       name: "Dates for the work on this brand",
     });
     expect(form).toHaveAttribute("action", "/brands/demo-foods");
+    // The form keeps the Work tab.
+    expect(form.querySelector('input[name="tab"]')).toHaveValue("work");
     expect(within(form).getByLabelText("From")).toHaveAttribute("name", "from");
     expect(within(form).getByLabelText("To")).toHaveAttribute("name", "to");
     expect(

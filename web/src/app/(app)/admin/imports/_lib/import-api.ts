@@ -1,3 +1,4 @@
+import { runsLocally } from "@/lib/hosting";
 import { requireSupabaseEnv, SupabaseConfigError } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
 import type { ImportOutcome, Template } from "./contract";
@@ -16,9 +17,10 @@ import { outcomeFromAnswer, templatesFromAnswer } from "./outcome";
  * Where it is: `${NEXT_PUBLIC_SUPABASE_URL}/functions/v1/import`. For local
  * e2e runs only, KIGANTO_IMPORT_FUNCTION_URL may point at a function served
  * on this machine (for example an edge runtime of another worktree); any
- * value that is not plain http on 127.0.0.1 or localhost is refused, and on
- * any Vercel deployment (VERCEL_ENV set: production, preview or development)
- * the setting is ignored (P1-T18 frontend security I-5).
+ * value that is not plain http on 127.0.0.1 or localhost is refused, and the
+ * setting is ignored unless the app surely runs locally: built for a Supabase
+ * on this machine, with no host signal set (runsLocally in lib/hosting.ts;
+ * P1-T18 frontend security I-5, P1-T27).
  */
 
 /** Waits for the session check and the templates. */
@@ -29,12 +31,11 @@ const LONG_TIMEOUT_MS = 90_000;
 export function importFunctionUrl(
   env: Readonly<Record<string, string | undefined>> = process.env,
 ): string {
-  // Never on Vercel (any VERCEL_ENV): there the override is ignored and the
-  // function is always the project's own. Local runs only.
-  const override =
-    (env.VERCEL_ENV?.trim() ?? "") !== ""
-      ? ""
-      : (env.KIGANTO_IMPORT_FUNCTION_URL?.trim() ?? "");
+  // Local runs only. Anywhere else, a host we do not know included, the
+  // override is ignored and the function is always the project's own.
+  const override = runsLocally(env)
+    ? (env.KIGANTO_IMPORT_FUNCTION_URL?.trim() ?? "")
+    : "";
   if (override !== "") {
     if (!isLocalHttpUrl(override)) {
       throw new SupabaseConfigError(

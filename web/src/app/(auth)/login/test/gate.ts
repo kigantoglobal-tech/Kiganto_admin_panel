@@ -1,5 +1,5 @@
 /**
- * The staging-only test sign-in (P1-T06, for e2e). Email and password, for
+ * The test sign-in for local development and CI e2e (P1-T06). Email and password, for
  * fictional people on kigantoglobal.test only. It never links
  * people.auth_user_id (only a verified Google identity does), so a test
  * account reaches nothing that needs a person until a later task decides how
@@ -7,9 +7,13 @@
  *
  * It is switched on only where all of these hold. Each layer refuses alone:
  *  1. Web (this file): the server-only setting KIGANTO_TEST_SIGN_IN is "on",
- *     and the deployment is not Vercel production (VERCEL_ENV). Checked when
- *     the page is built, again per request on the page, and again in the
- *     Server Action. NOT NEXT_PUBLIC_, so it never reaches the browser.
+ *     and the app surely runs on a developer's machine or in CI
+ *     (runsLocally in lib/hosting.ts, P1-T27): it is built for a Supabase on
+ *     127.0.0.1 or localhost, and no host signal is set. Every hosted deploy
+ *     is refused, staging, previews and hosts we do not know included.
+ *     Checked when the page is built, again per request on the page, in the
+ *     proxy, and again in the Server Action. NOT NEXT_PUBLIC_, so it never
+ *     reaches the browser.
  *  2. Database (auth_hooks.before_user_created): the email provider may create
  *     an account only on kigantoglobal.test, only for a person in people, and
  *     only when app.environment is local or staging (or not set yet), and the
@@ -18,6 +22,8 @@
  *  3. Supabase Auth settings: the email provider is off in production
  *     (P1-T23 sets the hosted projects).
  */
+
+import { runsLocally } from "@/lib/hosting";
 
 export const TEST_EMAIL_DOMAIN = "kigantoglobal.test";
 
@@ -32,9 +38,15 @@ export const TEST_SIGN_IN_FAILED_MESSAGE =
 
 type Env = Readonly<Record<string, string | undefined>>;
 
-/** True only where the test sign-in may run. Unset or anything but "on" is off. */
-export function testSignInEnabled(env: Env = process.env): boolean {
-  return env.KIGANTO_TEST_SIGN_IN === "on" && env.VERCEL_ENV !== "production";
+/**
+ * True only where the test sign-in may run. Unset or anything but "on" is
+ * off, and so is anywhere that is not surely local (fail closed).
+ */
+export function testSignInEnabled(
+  env: Env = process.env,
+  runtime: unknown = globalThis,
+): boolean {
+  return env.KIGANTO_TEST_SIGN_IN === "on" && runsLocally(env, runtime);
 }
 
 // A plain local part (letters, digits, single dots, hyphens or underscores

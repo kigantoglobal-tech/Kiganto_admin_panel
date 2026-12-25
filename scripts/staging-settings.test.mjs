@@ -84,7 +84,7 @@ test("each drift is a FAIL naming the setting", () => {
   const good = fixture("auth");
   const cases = [
     ["site_url", "https://evil.example"],
-    ["uri_allow_list", `${ORIGIN}/auth/callback,https://*.vercel.app/**`],
+    ["uri_allow_list", `${ORIGIN}/auth/callback,https://*.netlify.app/**`],
     ["mailer_autoconfirm", true],
     ["mailer_secure_email_change_enabled", false],
     ["security_manual_linking_enabled", true],

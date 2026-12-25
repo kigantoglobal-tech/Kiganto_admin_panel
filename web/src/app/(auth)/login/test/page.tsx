@@ -11,7 +11,7 @@ export const metadata: Metadata = {
 };
 
 /**
- * /login/test: the staging-only test sign-in for e2e (see gate.ts). Where it
+ * /login/test: the local and CI test sign-in for e2e (see gate.ts). Where it
  * is off, this is a 404 page with no form.
  *
  * Checked in four places:
@@ -51,8 +51,8 @@ async function TestSignIn() {
           Test sign-in
         </h1>
         <p className="text-muted-foreground mt-1 text-sm">
-          For automated tests on local and staging only. Fictional accounts on{" "}
-          {TEST_EMAIL_DOMAIN}.
+          For automated tests in local development and CI only. Fictional
+          accounts on {TEST_EMAIL_DOMAIN}.
         </p>
         <div className="mt-6">
           <TestSignInForm />

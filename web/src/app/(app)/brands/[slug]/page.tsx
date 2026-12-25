@@ -1,20 +1,24 @@
 import Link from "next/link";
 import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
-import { StatusChip } from "@/components/data/StatusChip";
-import { keyId } from "@/components/threads/model";
-import { ThreadBadge } from "@/components/threads/ThreadBadge";
+import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
-import { createClient } from "@/lib/supabase/server";
+import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
+import { BrandHistory } from "../_components/BrandHistory";
+import { BrandLinks } from "../_components/BrandLinks";
+import { BrandOverview } from "../_components/BrandOverview";
+import { BrandTabs } from "../_components/BrandParts";
 import { BrandWork } from "../_components/BrandWork";
+import { brandTabs, pickTab } from "../_lib/brand";
+import { loadBrand, loadBrandHeader, mayEditBrand } from "../_lib/brand-data";
 
 /**
- * One brand (docs/09 §3). A thin page for the remarks UI (P1-T10): the
- * header carries the brand's remark badge and is the anchor a deep link
- * (?thread=) scrolls to and outlines (N2). A brand RLS does not return shows
- * the no-access panel with "Request access" (F17, P1-T17): only who decides
- * is sent to the browser, never the brand's name or anything else about it
- * (N3), and the panel is the same whether or not the brand exists. The Portal
- * Admin gets the plain panel, without "Request access" (docs/04 §1).
+ * One brand (docs/02 F7, docs/09 §3): header, this brand's alerts and the
+ * tabs. The header carries the brand's remark badge and is the anchor a deep
+ * link (?thread=) scrolls to and outlines (N2). A brand RLS does not return
+ * shows the no-access panel with "Request access" (F17, P1-T17): only who
+ * decides is sent to the browser, never the brand's name or anything else
+ * about it (N3), and the panel is the same whether or not the brand exists.
+ * The Portal Admin gets the plain panel, without "Request access" (docs/04 §1).
  */
 export default async function BrandPage({
   params,
@@ -24,19 +28,16 @@ export default async function BrandPage({
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const me = await requireMe();
-  const { slug } = await params;
+  const slug = decodeURIComponent((await params).slug);
   const query = (await searchParams) ?? {};
-  const supabase = await createClient();
-  const { data: brand } = await supabase
-    .from("brands")
-    .select("id, slug, name, status, kind, city, industry")
-    .eq("slug", decodeURIComponent(slug))
-    .maybeSingle();
+  const brand = await loadBrand(me, slug);
+  if (brand === "error")
+    return <ErrorState title="This brand could not be loaded" />;
   if (!brand) {
     return (
       <RequestAccessPanel
         scopeType="brand"
-        reference={decodeURIComponent(slug)}
+        reference={slug}
         canRequest={me.role !== "portal_admin"}
         actions={
           <Link
@@ -49,40 +50,34 @@ export default async function BrandPage({
       />
     );
   }
+  const from = first(query.from);
+  const to = first(query.to);
+  const tab = pickTab(brand.kind, first(query.tab), Boolean(from || to));
+  const [header, mayEdit] = await Promise.all([
+    loadBrandHeader(me, brand.id),
+    mayEditBrand(me, brand.id),
+  ]);
   return (
     <div className="flex flex-col gap-6">
-      <header
-        className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4"
-        data-remark-anchor={keyId({
-          recordType: "brand",
-          recordId: brand.id,
-          pageKey: null,
-          anchor: null,
-        })}
-      >
-        <div className="min-w-0 flex-1">
-          <h1 className="text-2xl font-semibold">{brand.name}</h1>
-          <p className="text-muted-foreground text-sm">
-            {[brand.industry, brand.city].filter(Boolean).join(" · ") ||
-              "Brand"}
-          </p>
-        </div>
-        <StatusChip enumName="brand_status" value={brand.status} />
-        <ThreadBadge
-          recordType="brand"
-          recordId={brand.id}
-          label={brand.name}
-          startPageKey="brands"
-          goTo={`/brands/${brand.slug}`}
-          className="opacity-100"
-        />
-      </header>
-      {/* P1-T26: the brand's AM, the Founder and the Business Head. */}
-      <BrandWork
-        brand={brand}
-        fromParam={first(query.from)}
-        toParam={first(query.to)}
+      <BrandHeader brand={brand} data={header} />
+      <BrandAlerts
+        slug={brand.slug}
+        view={tab === "work" ? { tab, from, to } : { tab }}
+        alerts={header.alerts}
       />
+      <BrandTabs slug={brand.slug} tabs={brandTabs(brand.kind)} current={tab} />
+      {/* A later tab: turn it on in _lib/brand.ts and add its panel here. */}
+      {tab === "overview" ? (
+        <BrandOverview me={me} brand={brand} mayEdit={mayEdit} />
+      ) : null}
+      {/* P1-T26: the brand's AM, the Founder and the Business Head; others get the tasks they can read. */}
+      {tab === "work" ? (
+        <BrandWork brand={brand} fromParam={from} toParam={to} />
+      ) : null}
+      {tab === "links" ? (
+        <BrandLinks me={me} brand={brand} mayEdit={mayEdit} />
+      ) : null}
+      {tab === "history" ? <BrandHistory me={me} brand={brand} /> : null}
     </div>
   );
 }

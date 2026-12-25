@@ -25,7 +25,7 @@ import {
 } from "../_components/InvoiceTable";
 import { BillingNoAccess } from "../_components/parts";
 import { PaymentTable } from "../_components/PaymentTable";
-import { billingAccess, canMarkSent } from "../_lib/access";
+import { billingAccess, canMarkSent, canUndoSent } from "../_lib/access";
 import { loadBillingAlerts, loadInvoice } from "../_lib/data";
 import {
   amountDue,
@@ -187,7 +187,13 @@ export default async function InvoicePage({
       ) : null}
       {canMarkSent(access) && row.status === "sent" ? (
         <Card title="Marked sent by mistake?">
-          <MarkNotSentForm id={row.id} />
+          {canUndoSent(access, row, today) ? (
+            <MarkNotSentForm id={row.id} />
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              The due date has passed, so only Finance can undo this.
+            </p>
+          )}
         </Card>
       ) : null}
 

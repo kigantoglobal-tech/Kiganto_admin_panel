@@ -56,17 +56,22 @@ export default async function BrandPage({
   }
   const from = first(query.from);
   const to = first(query.to);
-  const hidden = showsBrandBilling(me.role, brand.kind) ? [] : ["billing"];
+  const [header, mayEdit] = await Promise.all([
+    loadBrandHeader(me, brand.id),
+    mayEditBrand(me, brand.id),
+  ]);
+  // Also hidden from a member who may not read this brand's contracts and
+  // invoices (a former Account Manager): the tab would say there are none.
+  const hidden =
+    showsBrandBilling(me.role, brand.kind) && header.contracts !== "hidden"
+      ? []
+      : ["billing"];
   const tab = pickTab(
     brand.kind,
     first(query.tab),
     Boolean(from || to),
     hidden,
   );
-  const [header, mayEdit] = await Promise.all([
-    loadBrandHeader(me, brand.id),
-    mayEditBrand(me, brand.id),
-  ]);
   return (
     <div className="flex flex-col gap-6">
       <BrandHeader brand={brand} data={header} />

@@ -101,6 +101,10 @@ begin
     if (new.status = 'void') <> (old.status = 'void') then
       raise exception using errcode = '42501', message = 'invoices.status: Finance voids an invoice or brings it back';
     end if;
+    -- Undoing "sent" closes the unpaid alert; sent again, it would start from level 0.
+    if old.status = 'sent' and new.status in ('draft', 'not_sent') and old.due_on < v_today then
+      raise exception using errcode = '42501', message = 'invoices.status: Finance takes back "sent" once the due date has passed';
+    end if;
     if new.kind is distinct from old.kind and 'credit_note' in (new.kind, old.kind) then
       raise exception using errcode = '42501', message = 'invoices.kind: Finance writes credit notes';
     end if;
@@ -149,7 +153,7 @@ begin
   return new;
 end $$;
 comment on function private.guard_invoices() is
-  'P2-T06 (docs/02 F20, P1-T04b QA O-9), signed-in callers: no internal brand; source and sent_by system-set; sent fills sent_on and due_on; paid needs paid_on; payment statuses, void and credit notes only for private.writes_billing().';
+  'P2-T06 (docs/02 F20, P1-T04b QA O-9), signed-in callers: no internal brand; source and sent_by system-set; sent fills sent_on and due_on; paid needs paid_on; payment statuses, void, credit notes and taking back "sent" after the due date only for private.writes_billing().';
 revoke all on function private.guard_invoices() from public, anon, authenticated;
 create trigger guard_invoices before insert or update on public.invoices
   for each row execute function private.guard_invoices();
@@ -294,6 +298,12 @@ begin
     end if;
   end if;
   perform private.settle_invoice(new.invoice_id);
+  -- settle_invoice now holds the invoice's row, so this also sees a void that another session saved after
+  -- guard_payments looked. Every writer; correcting or cancelling a payment already there stays possible.
+  if (tg_op = 'INSERT' or new.invoice_id is distinct from old.invoice_id) and new.cancelled_at is null
+     and exists (select 1 from public.invoices i where i.id = new.invoice_id and i.status = 'void') then
+    raise exception using errcode = '22023', message = 'payments.invoice_id: a void invoice or a credit note takes no payment';
+  end if;
   return null;
 end $$;
 

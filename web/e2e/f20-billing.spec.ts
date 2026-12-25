@@ -17,7 +17,7 @@ import {
 //   Finance adds the month's invoice from "To send"; the Account Manager marks
 //   it sent (the database stamps who and when); Finance records a part payment
 //   and then the rest, and the invoice becomes part paid, then paid with its
-//   date. An internal brand's contract is in no list.
+//   date. Finance then corrects that payment with TDS, and cancels it. An internal brand's contract is in no list.
 //
 // Settings (names only), as f09-f22-registers.spec.ts: NEXT_PUBLIC_SUPABASE_URL
 // (local only), NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on,
@@ -332,5 +332,47 @@ test.describe("F20 billing", () => {
     // 4. Sent, so the contract is no longer waiting this month.
     await finance.goto("/billing");
     await expect(due).toHaveCount(0);
+
+    // 5. Finance corrects the 1,00,000 to 90,000 with 10,000 of TDS: still paid.
+    await finance.goto(path);
+    const fact = (name: string) =>
+      finance.locator("dl > div", {
+        has: finance.getByText(name, { exact: true }),
+      });
+    const payment = (amount: string) =>
+      finance.locator("details[data-correct-payment]", {
+        hasText: `${amount} of`,
+      });
+    await payment("₹1,00,000.00").locator("summary").click();
+    const correct = payment("₹1,00,000.00").getByRole("form", {
+      name: "Correct the payment",
+    });
+    await correct
+      .getByLabel("Amount received, in rupees", { exact: true })
+      .fill("90,000");
+    await correct
+      .getByLabel("TDS withheld, in rupees (optional)", { exact: true })
+      .fill("10,000");
+    await correct.getByRole("button", { name: "Save payment" }).click();
+    await expect(fact("Received")).toContainText("₹1,08,000.00");
+    await expect(fact("TDS withheld")).toContainText("₹10,000.00");
+    expect(invoiceState()).toMatch(/^paid\|/);
+
+    // 6. Cancelled with a reason: part paid again, and the payment stays listed.
+    await finance.reload();
+    await payment("₹90,000.00").locator("summary").click();
+    const cancel = payment("₹90,000.00").getByRole("form", {
+      name: "Cancel the payment",
+    });
+    await cancel
+      .getByLabel("Why it is cancelled", { exact: true })
+      .fill("E2E20 typed twice");
+    await cancel.getByRole("button", { name: "Cancel payment" }).click();
+    await expect(
+      finance.locator("tr[data-payment-id]", { hasText: "₹90,000.00" }),
+    ).toContainText(/Cancelled .*E2E20 typed twice/);
+    await expect(fact("Balance")).toContainText("₹1,00,000.00");
+    await expect(payment("₹90,000.00")).toHaveCount(0);
+    expect(invoiceState()).toMatch(/^partially_paid\|/);
   });
 });

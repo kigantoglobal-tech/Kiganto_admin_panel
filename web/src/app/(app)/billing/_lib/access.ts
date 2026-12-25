@@ -1,4 +1,5 @@
 import type { AppRole } from "@/lib/enums";
+import type { InvoiceRow } from "./model";
 
 /**
  * What a role does on /billing (docs/04 §3 "Invoices and payments": Founder,
@@ -29,8 +30,26 @@ export function canMarkSent(access: BillingAccess): boolean {
 }
 
 /**
+ * Taking "sent" back restarts the unpaid alert, so once the due date has
+ * passed (India time) only Finance does it. The database decides.
+ */
+export function canUndoSent(
+  access: BillingAccess,
+  row: Pick<InvoiceRow, "status" | "due_on">,
+  today: string,
+): boolean {
+  if (row.status !== "sent") return false;
+  return (
+    access === "write" ||
+    (access === "send" && (row.due_on === null || row.due_on >= today))
+  );
+}
+
+/**
  * Whether a brand page shows its billing tab: never for an internal brand
  * (docs/02 F20, BUILD_PLAN P2-T01), and only for the roles that read billing.
+ * The role is not enough: an Account Manager reads only the brands they
+ * manage, so the page also asks can_see_brand_fees.
  */
 export function showsBrandBilling(
   role: AppRole,

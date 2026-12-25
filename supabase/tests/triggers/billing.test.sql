@@ -2,7 +2,7 @@
 -- and public.invoices_to_send per role. Policies are P1-T03's (rls/14_billing); the column limits are
 -- P1-T04b's (rls/27, rls/29). Fictional rows only, in a rolled-back transaction.
 begin;
-select plan(71);
+select plan(75);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -104,7 +104,7 @@ select is(pg_temp.act(pg_temp.p(13), format('update public.invoices set sent_on 
 select is(pg_temp.inv(1), 'sent by=08 sent=3 paid=-', 'who marked it sent stays');
 select is(pg_temp.act(pg_temp.p(13), format('update public.invoices set sent_on = %L where id = %L', pg_temp.today() + 1, pg_temp.i(1))),
   '22023 invoices.sent_on', 'a sent date is not in the future');
-select is(pg_temp.act(pg_temp.p(8), format('update public.invoices set status = ''not_sent'' where id = %L', pg_temp.i(1))) || ' / ' || pg_temp.inv(1),
+select is(pg_temp.act(pg_temp.p(13), format('update public.invoices set status = ''not_sent'' where id = %L', pg_temp.i(1))) || ' / ' || pg_temp.inv(1),
   'ok 1 / not_sent by=- sent=- paid=-', 'undoing "sent" clears who and when');
 select is(pg_temp.act(pg_temp.p(8), format('update public.invoices set status = ''sent'' where id = %L', pg_temp.i(1))), 'ok 1', 'sent again');
 
@@ -195,7 +195,7 @@ create function pg_temp.pay(n int) returns text language sql volatile as $$
 -- 11: sent; 12: not sent; 13: void; 14: for part payment, never marked sent
 insert into public.invoices (id, brand_id, contract_id, kind, period_month, issued_on, due_on, amount, gst, total, status, sent_on) values
   (pg_temp.i(11), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-05-01', '2026-05-02', '2026-05-17', 10000000, 1800000, 11800000, 'sent', '2026-05-02'),
-  (pg_temp.i(12), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-06-01', '2026-06-02', null, 10000000, 1800000, 11800000, 'not_sent', null),
+  (pg_temp.i(12), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-06-01', '2026-06-02', pg_temp.today() + 5, 10000000, 1800000, 11800000, 'not_sent', null),
   (pg_temp.i(13), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-07-01', '2026-07-02', null, 10000000, 1800000, 11800000, 'void', null),
   (pg_temp.i(14), 'b0000000-0000-4000-8000-000000000001', pg_temp.i(901), 'tax_invoice', '2026-08-01', '2026-08-02', null, 10000000, 1800000, 11800000, 'not_sent', null);
 
@@ -223,6 +223,25 @@ select is(pg_temp.am(format('update public.invoices set period_month = ''2026-09
   'ok 1 / ok 1 / ok 1 / ok 1', 'M-1 control: they correct the month of an unsent one, mark it sent and undo it');
 select is(pg_temp.fin(format('update public.invoices set status = ''sent'' where id = %L', pg_temp.i(13))) || ' / '
        || pg_temp.fin(format('update public.invoices set status = ''void'' where id = %L', pg_temp.i(13))), 'ok 1 / ok 1', 'M-1 control: Finance brings one back and voids it');
+
+-- Round 3, R-2: "sent" is taken back by the Account Manager until the due date, in India time, whatever the
+-- session's time zone (between these two, current_date is always wrong in one).
+create function pg_temp.undo(who int, tz text, due date, back text) returns text language plpgsql as $$
+declare
+  res text;
+begin
+  update public.invoices set status = 'sent', sent_on = pg_temp.today() - 9, due_on = due where id = pg_temp.i(12);
+  perform set_config('TimeZone', tz, true);
+  res := pg_temp.act(pg_temp.p(who), format('update public.invoices set status = %L where id = %L', back, pg_temp.i(12)));
+  perform set_config('TimeZone', 'UTC', true);
+  return res;
+end $$;
+select is(array[pg_temp.undo(8, 'Pacific/Kiritimati', pg_temp.today(), 'not_sent'), pg_temp.undo(8, 'Etc/GMT+12', pg_temp.today(), 'not_sent')],
+  '{"ok 1","ok 1"}'::text[], 'R-2: on the due date itself the Account Manager still takes "sent" back');
+select is(array[pg_temp.undo(8, 'Pacific/Kiritimati', pg_temp.today() - 1, 'not_sent'), pg_temp.undo(8, 'Etc/GMT+12', pg_temp.today() - 1, 'not_sent'),
+                pg_temp.undo(8, 'UTC', pg_temp.today() - 1, 'draft')],
+  array_fill('42501 invoices.status'::text, array[3]), 'R-2: the day after they do not, to draft neither');
+select is(pg_temp.undo(13, 'UTC', pg_temp.today() - 30, 'not_sent'), 'ok 1', 'R-2 control: Finance does');
 
 -- D2: part paid always has a due date
 select is(pg_temp.fin(format('insert into public.payments (id, invoice_id, amount, received_on) values (%L, %L, 100, %L)', pg_temp.i(811), pg_temp.i(14), pg_temp.today())) || ' / '
@@ -256,6 +275,10 @@ select is(pg_temp.fin(format('insert into public.payments (invoice_id, amount, r
        || pg_temp.fin(format('update public.payments set received_on = %L where id = %L', pg_temp.today() + 1, pg_temp.i(812))),
   '22023 payments.received_on / ok 1 / 22023 payments.received_on', 'M-4: tomorrow (IST) is refused, today is not');
 select throws_ok(format('insert into public.payments (invoice_id, amount, received_on) values (%L, 1, ''2099-01-01'')', pg_temp.i(11)), '22023', null, 'M-4: for the system too');
+
+-- Round 3, R-4: the check after the invoice's row is locked (the system skips the one before it).
+select throws_ok(format('insert into public.payments (invoice_id, amount, received_on) values (%L, 1, %L)', pg_temp.i(13), pg_temp.today()),
+  '22023', 'payments.invoice_id: a void invoice or a credit note takes no payment', 'R-4: a void invoice takes no payment, from the system neither');
 
 -- L-2: a typed status does not override the payments
 select is(pg_temp.fin(format('update public.invoices set status = ''sent'' where id = %L', pg_temp.i(11))) || ' / ' || (pg_temp.inv(11) ~ 'partially_paid')

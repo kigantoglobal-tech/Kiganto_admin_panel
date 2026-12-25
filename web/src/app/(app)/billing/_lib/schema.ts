@@ -200,7 +200,7 @@ const KNOWN: readonly [RegExp, string][] = [
     "This payment was cancelled. Record a new one instead.",
   ],
   [
-    /Finance (voids an invoice|writes credit notes|corrects an invoice)/,
+    /Finance (voids an invoice|writes credit notes|corrects an invoice|takes back)/,
     "Only Finance can make this change. Ask them to correct it.",
   ],
   [

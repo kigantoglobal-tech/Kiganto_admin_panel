@@ -50,6 +50,22 @@ function toInvoice({ sender, payments, ...raw }: InvoiceRaw): InvoiceRow {
 
 export type InvoiceFilter = "unsent" | "unpaid" | "all";
 
+/**
+ * Whether RLS returns this brand's invoices and contracts to the person
+ * (can_see_brand_fees is their select policy). Without it an empty list would
+ * read as "no invoices". Null when the read failed.
+ */
+export async function loadSeesBilling(
+  brandId: string,
+): Promise<boolean | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("can_see_brand_fees", {
+    p_brand_id: brandId,
+  });
+  return error ? null : data === true;
+}
+
 /** Null when the read failed. */
 export async function loadInvoices(
   filter: InvoiceFilter,

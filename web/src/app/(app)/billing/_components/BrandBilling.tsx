@@ -13,6 +13,7 @@ import {
   loadInvoices,
   loadLastReviews,
   loadMonthlyFees,
+  loadSeesBilling,
 } from "../_lib/data";
 import { balance, isOverdue, isUnpaid, totalOf } from "../_lib/model";
 import { InvoiceTable } from "./InvoiceTable";
@@ -25,8 +26,8 @@ export { showsBrandBilling };
  * The billing tab of a brand page (docs/02 F20, docs/09 §4): what is unpaid,
  * every invoice, and the contracts with their renewal dates. Self-contained:
  * it reads what it needs as the signed-in person, so RLS decides. It renders
- * nothing for an internal brand or a role that does not read billing; the
- * page uses showsBrandBilling(me.role, brand.kind) to leave the tab out.
+ * nothing for an internal brand, or for someone who may not read this
+ * brand's invoices; the page leaves the tab out in the same cases.
  */
 export async function BrandBilling({
   brand,
@@ -35,6 +36,12 @@ export async function BrandBilling({
 }) {
   const me = await requireMe();
   if (!showsBrandBilling(me.role, brand.kind)) return null;
+  const sees = await loadSeesBilling(brand.id);
+  if (sees === false) return null;
+  if (sees === null)
+    return (
+      <ErrorState description="The invoices could not be loaded. Try again in a moment." />
+    );
   const today = istToday();
   const [invoices, contracts] = await Promise.all([
     loadInvoices("all", brand.id),

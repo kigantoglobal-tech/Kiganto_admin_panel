@@ -41,6 +41,7 @@ const data = vi.hoisted(() => ({
   loadBillingAlerts: vi.fn(),
   loadDueInvoices: vi.fn(),
   loadClientBrands: vi.fn(),
+  loadSeesBilling: vi.fn(),
 }));
 vi.mock("./_lib/data", () => ({ BILLING_LIMIT: 500, ...data }));
 
@@ -96,6 +97,7 @@ beforeEach(() => {
   data.loadBillingAlerts.mockResolvedValue(new Map());
   data.loadDueInvoices.mockResolvedValue([]);
   data.loadClientBrands.mockResolvedValue([]);
+  data.loadSeesBilling.mockResolvedValue(true);
 });
 
 describe("/billing", () => {
@@ -273,10 +275,25 @@ describe("/billing/[id]", () => {
     ]);
     view.unmount();
     view = await open("account_manager");
-    expect(forms()).toEqual(["Undo mark sent"]);
+    expect(forms()).toEqual([]); // due in 2020: only Finance undoes it (R-2)
+    expect(screen.getByText(/only Finance can undo this/)).toBeTruthy();
     view.unmount();
     await open("founder");
     expect(forms()).toEqual([]);
+  });
+
+  it.each([
+    ["2026-12-10T18:29:00Z", 1], // 11:59 pm on the due date in India
+    ["2026-12-10T18:30:00Z", 0], // midnight: it has passed
+  ])("at %s the Account Manager has %i undo form", async (now, count) => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date(now) });
+    try {
+      data.loadInvoice.mockResolvedValue(invoice({ due_on: "2026-12-10" }));
+      await open("account_manager");
+      expect(forms()).toHaveLength(count);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("lets Finance correct or cancel a payment, also on a paid invoice (D3)", async () => {
@@ -378,6 +395,19 @@ describe("BrandBilling", () => {
       "₹1,18,000.00",
     );
     expect(screen.queryByRole("link", { name: "Add invoice" })).toBeNull();
+  });
+
+  it("says nothing about invoices to someone who may not read them (R-1)", async () => {
+    as("account_manager");
+    data.loadInvoices.mockResolvedValue([]);
+    data.loadSeesBilling.mockResolvedValue(false);
+    const brand = { ...BRAND, kind: "client" as const };
+    expect(await BrandBilling({ brand })).toBeNull();
+    expect(data.loadInvoices).not.toHaveBeenCalled();
+    data.loadSeesBilling.mockResolvedValue(null);
+    render(await BrandBilling({ brand }));
+    expect(screen.getByText(/could not be loaded\. Try/)).toBeTruthy();
+    expect(screen.queryByText("No invoices yet")).toBeNull();
   });
 
   it.each([

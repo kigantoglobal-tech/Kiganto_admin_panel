@@ -151,3 +151,26 @@ Fixes for the first security and QA reviews, plus TDS. The two P2-T06 migrations
 - Mutants, 4 of 4 caught: cancelled payments counted again; TDS left out of the settlement; the Account Manager added to `writes_billing()`; the `key` taken off the selects.
 - The e2e spec was not run or extended (Playwright runs only in CI). It passes typecheck and lint.
 - Nothing committed or pushed. The container `t06b` is removed.
+
+# Round 3 (2026-12-25)
+
+From the re-check (`P2-T06-recheck.md`), started at `8b966bd`. The P2-T06 trigger migration was changed in place. Not committed.
+
+| Item | What changed | Proof |
+|---|---|---|
+| R-1 | The brand page loads the header first and hides the Billing tab, also for `?tab=billing`, when `header.contracts` is "hidden". `BrandBilling` asks `can_see_brand_fees` itself (the select policy of invoices and contracts): no access renders nothing, a failed check is an error | `brands/[slug]/page.test.tsx` (4), `billing/page.test.tsx` (1) |
+| R-2 | `guard_invoices`: once the due date has passed (India time), only `private.writes_billing()` takes "sent" back, to not sent or draft. The invoice page shows the Account Manager a line instead of the button. docs/04 note 6 updated | `triggers/billing` R-2 (3), under two session time zones; `billing/page.test.tsx` at 11:59 pm and midnight IST |
+| R-4 | `payments_settle` checks for a void invoice again, after `settle_invoice` has locked the row. No new lock. It now binds the import and the system too | `triggers/billing` R-4; two real sessions on kdb: the payment waited for the void, then was refused, 0 rows saved |
+| e2e | `f20-billing.spec.ts` steps 5 and 6: correct with TDS, then cancel | Typecheck and lint only; CI runs it |
+
+**R-3 is left as it is** (the same payment saved in two sessions at the same moment). A row lock is not enough: the database would also have to be told that the person confirmed the repeat, which needs a new column or function. Finance can cancel one of the two.
+
+One earlier test changed: in `triggers/billing`, "undoing sent clears who and when" is now done by Finance, because that invoice is overdue. The M-1 control invoice got a due date in the future.
+
+## Gates, round 3
+
+- Fresh `kdb.sh up t06b` (75 migrations): `triggers/billing`, `alerts/09`, `imports` and all of `rls/`: 46 files, 6142 tests, 0 failed.
+- Mutant, 1 of 1 caught (test 55): the due date compared with `current_date` instead of the India day.
+- Web: typecheck, lint and format:check clean; billing and brands tests: 13 files, 180 passed.
+- Not run here (CI does): the other pgTAP files, the other web tests, the build and e2e.
+- Nothing committed or pushed. The container `t06b` is removed.

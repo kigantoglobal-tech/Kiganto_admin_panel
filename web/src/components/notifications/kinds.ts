@@ -182,6 +182,16 @@ export const NOTIFICATION_KINDS: readonly KindSpec[] = [
     text: "Your work was approved",
   },
   {
+    kind: "issue_assigned",
+    label: "Client issue assigned",
+    priority: "high",
+    push: true,
+    email: "if_unread",
+    whatsapp: false,
+    can_mute: false,
+    text: "A client issue was assigned to you",
+  },
+  {
     kind: "access_requested",
     label: "Access requested",
     priority: "normal",

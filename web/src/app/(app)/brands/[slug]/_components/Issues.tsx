@@ -18,7 +18,12 @@ import {
   loadIssues,
 } from "./IssuesData";
 import { IssueActions, IssueFocus, IssueLogForm } from "./IssuesForms";
-import { type IssueRow, responseText, wasReopened } from "./IssuesModel";
+import {
+  closersText,
+  type IssueRow,
+  responseText,
+  roundText,
+} from "./IssuesModel";
 
 interface Brand {
   id: string;
@@ -29,20 +34,23 @@ interface Brand {
 /**
  * Client issues of one brand (P2-T07, docs/02 F14): log, assign, answer,
  * resolve, reopen, with the time each must be answered by. Everyone who can
- * open the brand reads them; the brand's writers change them (docs/04 §3).
+ * open the brand reads them; the brand's writers (`mayEdit`, can_edit_brand)
+ * change them (docs/04 §3), and the others are told who that is.
  * `issueParam` is the page's ?issue=<id>: that issue is outlined and brought
  * into view (the client_issue_sla alert links here).
  */
 export async function IssuesSection({
   brand,
+  mayEdit,
   issueParam,
 }: {
   brand: Brand;
+  mayEdit: boolean;
   issueParam?: string;
 }) {
   await requireMe();
   const focus = issueParam?.toLowerCase();
-  const load = await loadIssues(brand.id, focus);
+  const load = await loadIssues(brand.id, mayEdit, focus);
   return (
     <section
       id="issues"
@@ -101,9 +109,13 @@ function Lists({
           brandId={brand.id}
           owners={load.owners}
           departments={load.departments}
-          defaultOwner={load.accountManagerId}
+          defaultOwner={load.accountManager?.id ?? null}
         />
-      ) : null}
+      ) : (
+        <p className="text-muted-foreground max-w-2xl text-sm" data-closers="">
+          {closersText(load.accountManager?.name ?? null)}
+        </p>
+      )}
       {focus && !focused ? (
         <p role="status" className="text-muted-foreground text-sm">
           The issue in the link is not on this brand.
@@ -212,7 +224,6 @@ function IssueItem({
         )}
       >
         {response.text}
-        {wasReopened(issue) ? ". Reopened" : ""}
       </p>
       <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1 text-sm">
         <Fact label="Who answers">{issue.owner?.name ?? "Not assigned"}</Fact>
@@ -225,12 +236,41 @@ function IssueItem({
             ? `, ${enumLabel("contact_channel", issue.channel)}`
             : ""}
         </Fact>
+        {issue.reopened_at ? (
+          <Fact label="Reopened">
+            {formatDateTime(issue.reopened_at, { now })}
+          </Fact>
+        ) : null}
         {issue.resolved_at ? (
           <Fact label="Resolved">
             {formatDateTime(issue.resolved_at, { now })}
           </Fact>
         ) : null}
       </dl>
+      {issue.earlier_rounds.length > 0 ? (
+        <details className="text-sm">
+          <summary className="w-fit cursor-pointer font-medium">
+            Before it was reopened
+          </summary>
+          <ol className="text-muted-foreground mt-2 flex flex-col gap-1">
+            {issue.earlier_rounds.map((round, index) => (
+              <li key={round.opened_at}>
+                {roundText(round, index === 0, now)}
+              </li>
+            ))}
+          </ol>
+        </details>
+      ) : null}
+      {!load.canWrite &&
+      issue.owner?.id === load.meId &&
+      (issue.status === "open" || issue.status === "responded") ? (
+        <p className="text-sm" data-owner-note="">
+          You answer this one. Tell{" "}
+          {load.accountManager?.name ?? "the brand's Account Manager"} when the
+          client has {issue.responded_at ? "a solution" : "an answer"}, so they
+          can record it.
+        </p>
+      ) : null}
       {load.canWrite ? (
         <IssueActions
           key={issue.status}

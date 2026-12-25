@@ -1,4 +1,4 @@
-import type { AppRole, EnumValue } from "@/lib/enums";
+import type { EnumValue } from "@/lib/enums";
 import { formatDateTime, istDateKey } from "@/lib/format";
 
 /**
@@ -8,6 +8,15 @@ import { formatDateTime, istDateKey } from "@/lib/format";
  */
 
 export type IssueStatus = EnumValue<"issue_status">;
+
+/** The times of one round: from when it was raised or reopened until it was closed. */
+export interface IssueRound {
+  opened_at: string;
+  due_at: string | null;
+  responded_at: string | null;
+  resolved_at: string | null;
+  status: IssueStatus;
+}
 
 export interface IssueRow {
   id: string;
@@ -19,6 +28,10 @@ export interface IssueRow {
   due_at: string | null;
   responded_at: string | null;
   resolved_at: string | null;
+  /** When it was last reopened: the response time counts from here. */
+  reopened_at: string | null;
+  /** The rounds before that, oldest first. */
+  earlier_rounds: IssueRound[];
   owner: { id: string; name: string } | null;
   department: { id: string; name: string } | null;
 }
@@ -28,28 +41,24 @@ export interface Option {
   label: string;
 }
 
-/** Shows the buttons to the brand's writers (docs/04 §3 Brands); RLS is the control (G-04). */
-export function mayWriteIssues(
-  me: { role: AppRole; id: string },
-  accountManagerId: string | null,
-): boolean {
-  return (
-    me.role === "founder" ||
-    me.role === "business_head" ||
-    me.role === "sales_head" ||
-    (me.role === "account_manager" && accountManagerId === me.id)
-  );
+/** Who closes an issue, in words: the brand's writers (docs/04 §3 Brands). */
+export function closersText(accountManager: string | null): string {
+  return `Only ${
+    accountManager
+      ? `the Account Manager (${accountManager})`
+      : "the brand's Account Manager"
+  }, the Head of Sales, the Business Head or the Founder can mark an issue answered, resolve it or reopen it.`;
 }
 
 export type IssueMove = "responded" | "resolved" | "open" | "cancelled";
 
 /** The moves the database accepts from here, in the order they are offered. */
 export function movesOf(
-  issue: Pick<IssueRow, "status" | "responded_at">,
+  issue: Pick<IssueRow, "status" | "earlier_rounds">,
 ): IssueMove[] {
   switch (issue.status) {
     case "open":
-      return issue.responded_at
+      return issue.earlier_rounds.some((round) => round.responded_at)
         ? ["responded", "resolved"]
         : ["responded", "resolved", "cancelled"];
     case "responded":
@@ -77,7 +86,10 @@ function late(due: string | null, at: Date): boolean {
 }
 
 /** The response time in words. A missing due time says so (G-10). */
-export function responseText(issue: IssueRow, now: Date): TimeText {
+export function responseText(
+  issue: Pick<IssueRow, "status" | "due_at" | "responded_at">,
+  now: Date,
+): TimeText {
   if (issue.responded_at) {
     const when = formatDateTime(issue.responded_at, { now });
     if (!issue.due_at) {
@@ -105,11 +117,19 @@ export function responseText(issue: IssueRow, now: Date): TimeText {
     : { text: `Answer due ${due}`, late: false };
 }
 
-/** Open again after it was answered or resolved once. */
-export function wasReopened(
-  issue: Pick<IssueRow, "status" | "responded_at">,
-): boolean {
-  return issue.status === "open" && issue.responded_at !== null;
+/** One earlier round in words, the first one from when the client raised it. */
+export function roundText(
+  round: IssueRound,
+  first: boolean,
+  now: Date,
+): string {
+  return [
+    `${first ? "Raised" : "Reopened"} ${formatDateTime(round.opened_at, { now })}`,
+    responseText(round, now).text,
+    ...(round.resolved_at
+      ? [`Resolved ${formatDateTime(round.resolved_at, { now })}`]
+      : []),
+  ].join(". ");
 }
 
 const LOCAL = /^(\d{4})-(\d{2})-(\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
@@ -146,6 +166,7 @@ const KNOWN: readonly string[] = [
   "This issue is closed; reopen it before changing it",
   "The client was already answered, so the time it was raised and the severity stay as they were",
   "The answer is after the client raised it and not in the future",
+  "The answer is after the issue was reopened and not in the future",
   "The client was already answered, so resolve the issue instead of cancelling it",
   "Pick someone who works on this brand, or add them to the brand first",
 ];

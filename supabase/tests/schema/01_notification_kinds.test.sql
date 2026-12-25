@@ -14,6 +14,7 @@ select results_eq(
          ('daily_update_reminder', 'low'::text, true),
          ('decision_needed', 'high'::text, false),
          ('digest', 'low'::text, true),
+         ('issue_assigned', 'high'::text, false),
          ('meeting_conflict', 'high'::text, false),
          ('meeting_invite', 'normal'::text, true),
          ('new_joiner', 'normal'::text, true),
@@ -33,7 +34,7 @@ select results_eq(
          ('task_returned', 'high'::text, false),
          ('task_submitted', 'normal'::text, true),
          ('welcome', 'normal'::text, false) $$,
-  'threads.notification_kinds(): the 28 kinds of the spec, with priority (null = by severity) and can_mute');
+  'threads.notification_kinds(): the 29 kinds of the spec, with priority (null = by severity) and can_mute');
 select results_eq(
   $$ select k.kind, k.push, k.email, k.whatsapp from delivery.kind_channels() k order by k.kind collate "C" $$,
   $$ values
@@ -46,6 +47,7 @@ select results_eq(
          ('daily_update_reminder', true, 'none'::text, false),
          ('decision_needed', true, 'now'::text, false),
          ('digest', false, 'now'::text, false),
+         ('issue_assigned', true, 'if_unread'::text, false),
          ('meeting_conflict', true, 'now'::text, false),
          ('meeting_invite', true, 'none'::text, false),
          ('new_joiner', true, 'if_unread'::text, false),
@@ -65,7 +67,7 @@ select results_eq(
          ('task_returned', true, 'if_unread'::text, false),
          ('task_submitted', true, 'if_unread'::text, false),
          ('welcome', false, 'now'::text, false) $$,
-  'delivery.kind_channels(): push, email and WhatsApp defaults of the 28 kinds');
+  'delivery.kind_channels(): push, email and WhatsApp defaults of the 29 kinds');
 select is_empty(
   $$ select kind from threads.notification_kinds() except select kind from delivery.kind_channels() $$,
   'every kind notify() accepts has delivery defaults');

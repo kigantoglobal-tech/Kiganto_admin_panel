@@ -405,10 +405,12 @@ Client queries and complaints, for response and resolution SLAs.
 | `severity` | enum severity | imp, default `'medium'` | Account Manager | Drives the SLA |
 | `owner_id` | uuid | imp, → `people` | Account Manager | Who answers |
 | `department_id` | uuid | imp, → `departments` | Account Manager | Department responsible |
-| `due_at` | timestamptz |  | System (computed or set automatically) | raised_on + SLA for the severity (settings) |
-| `responded_at` | timestamptz |  | Account Manager, Team Lead (department head) | First answer to the client |
+| `due_at` | timestamptz |  | System (computed or set automatically) | raised_on (or reopened_at) + SLA for the severity (settings) |
+| `responded_at` | timestamptz |  | Account Manager, Team Lead (department head) | First answer to the client since it was raised or last reopened |
 | `resolved_at` | timestamptz |  | Account Manager, Team Lead (department head) | Closed |
 | `status` | enum issue_status | default `'open'` | Account Manager, Team Lead (department head) | open, responded, resolved |
+| `reopened_at` | timestamptz |  | System (computed or set automatically) | When it was last reopened; the response time starts again from here |
+| `earlier_rounds` | jsonb |  | System (computed or set automatically) | One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it |
 
 ## Catalogue
 

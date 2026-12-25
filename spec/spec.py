@@ -325,10 +325,12 @@ summary: text req imp @am -- What the client asked or complained about
 severity: enum:severity def:'medium' imp @am -- Drives the SLA
 owner_id: uuid fk:people imp @am -- Who answers
 department_id: uuid fk:departments imp @am -- Department responsible
-due_at: timestamptz @sys -- raised_on + SLA for the severity (settings)
-responded_at: timestamptz @am/tl -- First answer to the client
+due_at: timestamptz @sys -- raised_on (or reopened_at) + SLA for the severity (settings)
+responded_at: timestamptz @am/tl -- First answer to the client since it was raised or last reopened
 resolved_at: timestamptz @am/tl -- Closed
 status: enum:issue_status def:'open' @am/tl -- open, responded, resolved
+reopened_at: timestamptz @sys -- When it was last reopened; the response time starts again from here
+earlier_rounds: jsonb @sys -- One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it
 """, when="As clients raise things", rls="Same as the brand.")
 
 # ---------------- Catalogue and contracts ----------------
@@ -1883,6 +1885,7 @@ NOTIFS = [
     ("task_submitted",      "normal",  1, "if_unread", 0, 1, "Work is waiting for your review"),
     ("task_returned",       "high",    1, "if_unread", 0, 0, "Your work came back with changes"),
     ("task_approved",       "low",     0, "none",      0, 1, "Your work was approved"),
+    ("issue_assigned",      "high",    1, "if_unread", 0, 0, "A client issue was assigned to you"),
     ("access_requested",    "normal",  1, "if_unread", 0, 1, "Someone asked for access"),
     ("access_decided",      "normal",  1, "if_unread", 0, 1, "Your access request was decided"),
     ("meeting_invite",      "normal",  1, "none",      0, 1, "You were added to a meeting"),

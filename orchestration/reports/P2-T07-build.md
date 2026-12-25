@@ -125,3 +125,119 @@ $ git status --short
 ?? web/e2e/f14-client-issues.spec.ts
 ?? web/src/app/(app)/brands/[slug]/_components/
 ~~~
+
+# Round 2: client issues on the brand page
+
+On top of the merge of p2-t01 (622d8c7). Not committed. Where this section and the text above differ, this
+section holds. The two P2-T07 migrations were edited in place: they are on no other branch.
+
+## What changed
+
+1. **Mounted** on the Overview tab, where P2-T01 left the marked place, between health and "About the brand".
+   docs/09 and the prototype give client issues no tab or place of their own.
+2. **Brand id in the address.** `/brands/<id>` goes on to `/brands/<slug>` with the whole query kept. An id the
+   person may not open gives the same no-access panel as an unknown slug, with no name.
+3. **Reopening starts a new response time** from that moment, by severity, and the issue can alert again. New
+   columns `client_issues.reopened_at` and `earlier_rounds` (jsonb: opened, due, answered, resolved and status of
+   each earlier round), written by the trigger only. The issue shows them under "Before it was reopened".
+4. **The new owner is told**: new notification kind `issue_assigned` (high, push, email if unread, cannot be
+   muted), through spec.py. Not when they assign themself, and not for an import. It names neither the client nor
+   the summary, and links the brand by id.
+5. **Who closes it**: everyone who only reads sees "Only the Account Manager (name), the Head of Sales, the
+   Business Head or the Founder can mark an issue answered, resolve it or reopen it." An owner who only reads is
+   also told whom to tell. No access was widened.
+6. **No alert to someone who cannot open the issue.** The delivery head is told only when they can open the
+   brand; otherwise the Business Head is. An owner who has left the brand is replaced by the Account Manager.
+   `alerts.targets` is no longer re-created: only `alerts.run` and `alerts.targets_known` are.
+7. **Dropdowns** keep their value after a refused save; the tests check what the second save sends. The section
+   has no tick boxes.
+8. The e2e spec runs through the real page, with axe and a sideways-scroll check at 1280 and 375 px. **Written,
+   typechecked and linted, not run**: no local Playwright. Nobody has looked at the section in a browser yet.
+
+## For the coordinator
+
+- **Types must be regenerated**: two columns and `client_issue_owners`.
+- `threads.notification_kinds()` and `delivery.kind_channels()` are re-created in 20261225070000 (29 kinds). Another
+  branch that adds a kind must regenerate from the merged spec.py, and the later migration must carry all kinds.
+- AM-07 (answers in time) must also count `earlier_rounds`; the current row holds only the latest round, so
+  without that a late first answer would disappear from the KPI when an issue is reopened.
+- Shared files touched: `spec/spec.py` and its generated files, docs/02 F14, `web/src/components/notifications/kinds.ts`,
+  `supabase/functions/_shared/kinds.test.ts`, `threads/01_shape.test.sql`, and under `brands/**` `[slug]/page.tsx`,
+  `_components/BrandOverview.tsx` and `_lib/brand-data.ts`.
+- `kinds.test.ts` (Deno) was updated; see below for whether it ran.
+
+## Checks
+
+Fresh container, final tree. The one failure is the known stand-in gap, `session_check` #10. All 4 mutants caught.
+
+~~~
+kdb kdb-p2t07 ready: 75 migrations from /c/Users/ADMIN/Downloads/admin_panel-p2-t07
+== DB ALL
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+# Failed test 10: "sign-out: the session's refresh tokens went with it"
+#         have: 1
+#         want: 0
+# Looks like you failed 1 test of 41
+kdb summary: files=110 tests=11749 failed_files=1
+== MUTANTS
+reopening keeps the old due time -> CAUGHT ['not ok 44 - reopening starts a new response time from now, by the severity']
+earlier rounds can be rewritten -> CAUGHT ['not ok 46 - nobody rewrites the earlier rounds', 'not ok 47 - nor the time it was reopened']
+a head who cannot open the brand is told -> CAUGHT ['not ok 16 - the Operations Head cannot open the brand: the Business Head instead', "not ok 28 - delivery_head: Studio is the Operations Head's, who cannot open this brand: the Business Head"]
+people are told of their own assignment -> CAUGHT ['not ok 58 - the person named at logging and the next one are told once each; edits, answers and reopening tell nobody', 'not ok 63 - nobody is told about their own assignment']
+ok triggers/client_issues.test.sql plan=71 ok=71 not_ok=0 errors=0
+kdb summary: files=1 tests=71 failed_files=0
+ ok alerts/09_client_issue_rule.test.sql plan=36 ok=36 not_ok=0 errors=0
+kdb summary: files=1 tests=36 failed_files=0
+
+== DOWN
+removed kdb-p2t07
+== SPEC
+ok: 113 tables, 1590 columns, 74 enums, 117 KPIs, 45 alert rules, 29 notification kinds, 41 import templates, 2510 schema tests
+~~~
+
+Web, one after the other: typecheck, lint, format:check, test and build all exit 0.
+
+~~~
+ Test Files  102 passed (102)
+      Tests  1476 passed (1476)
+~~~
+
+`kinds.test.ts` was not run (no Deno on this PC). Its two checks were repeated in Python and hold: 29 kinds, and the
+newest migration contains `spec/notification_kinds.sql` word for word.
+
+~~~
+$ git status --short
+ M docs/02-system-design-flows.md
+ M docs/03a-alert-rules.generated.md
+ M docs/05-data-model.generated.md
+ M docs/06-role-data-sheets-and-kpis.generated.md
+ M spec/notification_kinds.json
+ M spec/notification_kinds.sql
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/functions/_shared/kinds.test.ts
+ M supabase/migrations/20261225070000_06_triggers_client_issues.sql
+ M supabase/migrations/20261225071000_09_alert_rules_client_issues.sql
+ M supabase/tests/alerts/09_client_issue_rule.test.sql
+ M supabase/tests/schema/00_spec_columns.test.sql
+ M supabase/tests/schema/01_notification_kinds.test.sql
+ M supabase/tests/threads/01_shape.test.sql
+ M supabase/tests/triggers/client_issues.test.sql
+ M web/e2e/f14-client-issues.spec.ts
+ M web/src/app/(app)/brands/[slug]/_components/Issues.test.tsx
+ M web/src/app/(app)/brands/[slug]/_components/Issues.tsx
+ M web/src/app/(app)/brands/[slug]/_components/IssuesActions.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesData.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesForms.tsx
+ M web/src/app/(app)/brands/[slug]/_components/IssuesModel.test.ts
+ M web/src/app/(app)/brands/[slug]/_components/IssuesModel.ts
+ M web/src/app/(app)/brands/[slug]/page.tsx
+ M web/src/app/(app)/brands/_components/BrandOverview.tsx
+ M web/src/app/(app)/brands/_lib/brand-data.ts
+ M web/src/components/notifications/kinds.ts
+?? web/src/app/(app)/brands/[slug]/_components/IssuesForms.test.tsx
+?? web/src/app/(app)/brands/[slug]/page.test.tsx
+~~~
+

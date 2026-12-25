@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useEffect, useId, useState } from "react";
+import {
+  type ComponentProps,
+  useActionState,
+  useEffect,
+  useId,
+  useState,
+} from "react";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import { Field, INPUT } from "../../../tasks/_components/BlockerForms";
@@ -34,28 +40,50 @@ function Message({ state }: { state: IssueFormState }) {
   ) : null;
 }
 
+/**
+ * A dropdown that shows `defaultValue` after every save, as the brand's own
+ * forms do: React resets a form once its action is done, and a plain select
+ * then goes back to its first value, which the next save would store.
+ */
+function Select(props: ComponentProps<"select"> & { defaultValue: string }) {
+  return <select key={props.defaultValue} {...props} />;
+}
+
+/** What Field puts on its control, passed on to the select. */
+type Described = Pick<
+  ComponentProps<"select">,
+  "aria-describedby" | "aria-invalid"
+>;
+
 function Choice({
   id,
   name,
   value,
   empty,
   options,
+  ...described
 }: {
   id: string;
   name: string;
   value: string;
   empty: string;
   options: Option[];
-}) {
+} & Described) {
   return (
-    <select id={id} name={name} defaultValue={value} className={INPUT}>
+    <Select
+      {...described}
+      id={id}
+      name={name}
+      defaultValue={value}
+      className={INPUT}
+    >
       <option value="">{empty}</option>
       {options.map((o) => (
         <option key={o.id} value={o.id}>
           {o.label}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 
@@ -64,15 +92,25 @@ const SEVERITIES = ENUM_VALUES.severity.map((s) => ({
   label: enumLabel("severity", s),
 }));
 
-function SeveritySelect({ id, value }: { id: string; value: string }) {
+function SeveritySelect({
+  id,
+  value,
+  ...described
+}: { id: string; value: string } & Described) {
   return (
-    <select id={id} name="severity" defaultValue={value} className={INPUT}>
+    <Select
+      {...described}
+      id={id}
+      name="severity"
+      defaultValue={value}
+      className={INPUT}
+    >
       {SEVERITIES.map((s) => (
         <option key={s.id} value={s.id}>
           {s.label}
         </option>
       ))}
-    </select>
+    </Select>
   );
 }
 
@@ -285,7 +323,7 @@ const MOVE_TEXT: Readonly<Record<IssueMove, string>> = {
   responded:
     "The client has a first answer, and the issue stays open to solve.",
   resolved: "The issue is solved and the client knows.",
-  open: "The issue goes back to open. The time of the first answer stays.",
+  open: "The issue goes back to open, and the time to answer starts again now. The earlier times stay in its history.",
   cancelled: "Only for an issue logged by mistake. It stays in the list.",
 };
 
@@ -313,7 +351,7 @@ function MoveForm({ issue, move }: { issue: IssueRow; move: IssueMove }) {
           id={`${base}-at`}
           label="When the client was answered (IST)"
           error={state.fields?.responded_at}
-          hint="It is recorded once and does not change later."
+          hint="It is recorded once and does not change later. Check it before you confirm."
         >
           <input
             id={`${base}-at`}

@@ -127,7 +127,7 @@ export async function editIssue(
   if (error) return { error: issueErrorMessage(error), values };
   if (!data?.length) return { error: NOT_CHANGED, values };
   revalidatePath("/brands/[slug]", "page");
-  return { saved: true, values };
+  return { saved: true };
 }
 
 /** Answered, resolved, reopened or cancelled. Only from the status the person saw. */

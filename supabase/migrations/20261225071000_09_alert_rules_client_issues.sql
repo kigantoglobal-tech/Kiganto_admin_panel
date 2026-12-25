@@ -7,14 +7,9 @@
 -- name neither the brand's Account Manager nor "whichever of the two heads runs this department", so
 -- Section A adds two escalation targets. Changed there (create or replace, no other rule names them):
 --   alerts.targets_known()  + account_manager, delivery_head
---   alerts.targets()        08's text + delivery_head
---   alerts.targets_on_brand()  new: alerts.targets plus the Account Manager of the alert's brand
+--   alerts.targets_on_brand()  new: alerts.targets plus those two, worked out for the alert's brand
 --   alerts.run()            10's text; its two calls of alerts.targets now pass the alert's brand
--- A later migration that re-creates alerts.run or alerts.targets must start from this text.
---
--- Who sees the alert: unchanged. The brand's Account Manager reads the issue, so the alert too
--- (can_see_record); a delivery head without the brand is let in by can_see_alert_reached, which works from
--- alerts.targets.
+-- A later migration that re-creates alerts.run or alerts.targets_known must start from this text.
 --
 -- What alert text may say (09_alert_rules_work header): the rule's own words, people's names and times. Not
 -- the client, the summary, the channel or the severity. The link names the brand by id, not by slug: the
@@ -23,7 +18,7 @@
 -- =====================================================================================================
 -- A. Two escalation targets
 -- =====================================================================================================
---   account_manager  the Account Manager of the alert's brand (alerts.targets_on_brand only)
+--   account_manager  the Account Manager of the alert's brand
 --   delivery_head    the Digital Marketing Head for a department of the Agency unit, else the Operations
 --                    Head (docs/04 §1); from the alert's department, else the owner's
 create or replace function alerts.targets_known() returns text[]
@@ -31,59 +26,40 @@ create or replace function alerts.targets_known() returns text[]
   select '{manager,team_lead,unit_head,account_manager,delivery_head,operations_head,digital_marketing_head,sales_head,hr,business_head,founder}'::text[];
 $$;
 
-create or replace function alerts.targets(p_targets text[], p_owner uuid, p_department uuid) returns uuid[]
-  language sql stable security definer set search_path = public, pg_temp as $$
-  with o as (
-    select p.id, p.manager_id, p.department_id, p.unit_id from public.people p where p.id = p_owner
-  ), d as (
-    select d.id, d.lead_person_id, d.unit_id
-    from public.departments d, o
-    where d.id = coalesce(p_department, o.department_id)
-  ), picked as (
-    select o.manager_id as person from o where 'manager' = any (p_targets)
-    union all
-    select coalesce(case when coalesce(d.lead_person_id, od.lead_person_id) = o.id then o.manager_id
-                         else coalesce(d.lead_person_id, od.lead_person_id) end,
-                    o.manager_id)
-    from o left join d on true left join public.departments od on od.id = o.department_id
-    where 'team_lead' = any (p_targets)
-    union all
-    select case when u.head_person_id = o.id then o.manager_id else u.head_person_id end
-    from o left join d on true
-    left join public.business_units u on u.id = coalesce(d.unit_id, o.unit_id)
-    where 'unit_head' = any (p_targets)
-    union all
-    select p.id from public.people p
-    where p.role::text = any (p_targets)
-      and p.role in ('operations_head', 'digital_marketing_head', 'sales_head', 'hr', 'business_head', 'founder')
-    union all
-    -- P2-T07: the head who runs delivery for the alert's department, else the owner's unit.
+-- alerts.targets_on_brand answers both, and only with people who can open the brand, so nobody is told about
+-- an issue they cannot open: a delivery head who cannot (no live contract line of theirs on it), or no such
+-- head, means the Business Head, who opens every brand. An alert with no brand has neither target.
+-- alerts.targets is not changed and does not know them, so public.can_see_alert_reached lets nobody in through
+-- them: whoever they reach reads the alert because they can open the issue.
+create or replace function alerts.targets_on_brand(p_targets text[], p_owner uuid, p_department uuid, p_brand uuid)
+  returns uuid[]
+  language sql volatile security definer set search_path = public, pg_temp as $$
+  with heads as materialized (
+    -- The head who runs delivery for the alert's department, else the owner's unit.
     select p.id
-    from o left join d on true
+    from public.people o
+    left join public.departments d on d.id = coalesce(p_department, o.department_id)
     left join public.business_units u on u.id = coalesce(d.unit_id, o.unit_id)
     join public.people p on p.role = case when u.code = 'agency' then 'digital_marketing_head'::public.app_role
                                           else 'operations_head'::public.app_role end
-    where 'delivery_head' = any (p_targets)
+    where o.id = p_owner and p_brand is not null and 'delivery_head' = any (p_targets)
+      and auth_hooks.person_has_access(p.id) and threads.person_sees(p.id, 'brand', p_brand, null)
   )
-  select coalesce(array_agg(distinct x.person order by x.person), '{}')
-  from picked x
-  where x.person is not null and x.person is distinct from p_owner and auth_hooks.person_has_access(x.person);
-$$;
-
-create or replace function alerts.targets_on_brand(p_targets text[], p_owner uuid, p_department uuid, p_brand uuid)
-  returns uuid[]
-  language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce(array_agg(distinct x.person order by x.person), '{}')
   from (select unnest(alerts.targets(p_targets, p_owner, p_department)) as person
         union all
         select b.account_manager_id from public.brands b
         where b.id = p_brand and 'account_manager' = any (p_targets)
-          and b.account_manager_id is distinct from p_owner
-          and auth_hooks.person_has_access(b.account_manager_id)) x
-  where x.person is not null;
+        union all
+        select h.id from heads h
+        union all
+        select p.id from public.people p
+        where p.role = 'business_head' and p_brand is not null and 'delivery_head' = any (p_targets)
+          and not exists (select 1 from heads)) x
+  where x.person is not null and x.person is distinct from p_owner and auth_hooks.person_has_access(x.person);
 $$;
 comment on function alerts.targets_on_brand(text[], uuid, uuid, uuid) is
-  'P2-T07: alerts.targets, plus the Account Manager of the alert''s brand for the target account_manager.';
+  'P2-T07: alerts.targets, plus the targets account_manager and delivery_head, who depend on the alert''s brand; a delivery head who cannot open it is replaced by the Business Head.';
 
 create or replace function alerts.run(p_schedule text default 'all', p_now timestamptz default now(),
                                       p_rule text default null)
@@ -308,27 +284,28 @@ $$;
 comment on function alerts.registry_client_issues() is
   'The client issue rule (P2-T07): code, run bucket, first responders besides the owner, default escalation ladder, clear note.';
 
--- client_issue_sla: an open issue nobody has answered at its due_at. Owner: who answers it while they have
--- access, else the brand's Account Manager, else the Head of Sales (who writes every brand). A reopened
--- issue keeps its first answer, so it does not raise again.
+-- client_issue_sla: an open issue nobody has answered at its due_at. Owner: who answers it while they can open
+-- the brand, else the brand's Account Manager, else the Head of Sales (who opens every brand). A reopened
+-- issue is due again from the moment it was reopened, so it can raise again.
 create or replace function alerts.rule_client_issue_sla(p_now timestamptz default now()) returns setof alerts.hit
   language sql stable security definer set search_path = public, pg_temp as $$
   select ('client_issue_sla:' || i.id)::text, 'client_issue'::text, i.id, o.owner,
          alerts.rule_severity('client_issue_sla'),
          'Client issue not answered in time'::text,
-         'Raised ' || alerts.at_text(i.raised_on) || ', answer due ' || alerts.at_text(i.due_at)
+         case when i.reopened_at is null then 'Raised ' else 'Reopened ' end || alerts.at_text(coalesce(i.reopened_at, i.raised_on)) || ', answer due ' || alerts.at_text(i.due_at)
            || '. Waiting on ' || alerts.name_of(o.owner) || '.',
          '/brands/' || i.brand_id, ('issue=' || i.id)::text, i.brand_id, i.department_id
   from public.client_issues i
   join public.brands b on b.id = i.brand_id
   cross join lateral (
-    select case when auth_hooks.person_has_access(i.owner_id) then i.owner_id
+    select case when auth_hooks.person_has_access(i.owner_id)
+                     and threads.person_sees(i.owner_id, 'brand', i.brand_id, null) then i.owner_id
                 when auth_hooks.person_has_access(b.account_manager_id) then b.account_manager_id
                 else setup.holder('sales_head') end as owner) o
   where i.status = 'open' and i.responded_at is null and i.due_at <= p_now;
 $$;
 
-revoke all on function alerts.targets_known(), alerts.targets(text[], uuid, uuid),
+revoke all on function alerts.targets_known(),
   alerts.targets_on_brand(text[], uuid, uuid, uuid), alerts.run(text, timestamptz, text),
   alerts.registry_client_issues(), alerts.rule_client_issue_sla(timestamptz)
   from public, anon, authenticated, service_role;

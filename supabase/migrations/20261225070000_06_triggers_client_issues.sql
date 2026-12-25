@@ -10,7 +10,8 @@
 -- due_at     raised_on plus the working hours settings.client_issue_sla_hours gives the severity
 --            (work.add_working_hours, G-09). The company calendar, not the owner's: the client waits the
 --            same whoever answers, and reassigning does not move the time. Worked out when the issue is
---            logged and again when raised_on or the severity changes before the first answer. A later change
+--            logged, when raised_on or the severity changes before the answer, and when it is reopened (from
+--            that moment). A later change
 --            of the setting or of the holidays does not move issues already logged.
 -- status     open       logged, or reopened
 --            responded  the client got a first answer (responded_at)
@@ -18,10 +19,21 @@
 --            cancelled  logged by mistake; only while nobody has answered (G-02: never deleted)
 --   moves    open -> responded, resolved, cancelled; responded -> resolved;
 --            resolved, cancelled -> open (reopen)
--- Reopening clears resolved_at and keeps responded_at and due_at: they measure the first answer (AM-07),
--- which a later reopening does not undo. A new complaint is a new issue with its own response time.
+-- Reopening starts a new round (round 2, coordinator's choice): reopened_at is now, due_at is worked out from
+-- it, responded_at and resolved_at are empty, and the times of the round before go to earlier_rounds, which
+-- only this trigger writes. So a reopened issue is due again and can alert again, and its first answer stays
+-- on record. AM-07, which measures answers against due_at, must count the earlier rounds too.
+-- A new owner is told (issue_assigned), unless they assigned themself.
 -- The guard binds signed-in callers only, like P1-T04b's; due_at is worked out for every caller that does
 -- not give one.
+
+alter table public.client_issues
+  add column if not exists reopened_at timestamptz,
+  add column if not exists earlier_rounds jsonb;
+comment on column public.client_issues.due_at is 'raised_on (or reopened_at) + SLA for the severity (settings) [filled by: sys]';
+comment on column public.client_issues.responded_at is 'First answer to the client since it was raised or last reopened [filled by: am, tl]';
+comment on column public.client_issues.reopened_at is 'When it was last reopened; the response time starts again from here [filled by: sys]';
+comment on column public.client_issues.earlier_rounds is 'One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it [filled by: sys]';
 
 -- =====================================================================================================
 -- A. Due time
@@ -98,6 +110,8 @@ declare
   v_api boolean := current_user = 'authenticated';
   v_now timestamptz := pg_catalog.now();
   v_moves constant text[] := '{status,responded_at,resolved_at,updated_at,updated_by}';
+  v_opened timestamptz;    -- when this round started
+  v_answered boolean;      -- the client was answered in this round or an earlier one
 begin
   new.severity := coalesce(new.severity, 'medium');
   new.status := coalesce(new.status, 'open');
@@ -120,10 +134,19 @@ begin
       if new.status <> 'open' or new.responded_at is not null or new.resolved_at is not null then
         raise exception using errcode = '22023', message = 'A new issue starts open; record the answer after logging it';
       end if;
+      if new.reopened_at is not null or new.earlier_rounds is not null then
+        raise exception using errcode = '42501', message = 'The earlier rounds of an issue are recorded, never typed';
+      end if;
     end if;
     new.due_at := coalesce(new.due_at, private.client_issue_due(new.raised_on, new.severity));
   else
+    v_opened := coalesce(old.reopened_at, old.raised_on);
+    v_answered := old.responded_at is not null
+                  or jsonb_path_exists(coalesce(old.earlier_rounds, '[]'), '$[*] ? (@.responded_at != null)');
     if v_api then
+      if (new.reopened_at, new.earlier_rounds) is distinct from (old.reopened_at, old.earlier_rounds) then
+        raise exception using errcode = '42501', message = 'The earlier rounds of an issue are recorded, never typed';
+      end if;
       if new.brand_id is distinct from old.brand_id then
         raise exception using errcode = '42501', message = 'An issue stays with its brand; cancel it and log it on the other brand';
       end if;
@@ -135,8 +158,8 @@ begin
          and (to_jsonb(new) - v_moves) is distinct from (to_jsonb(old) - v_moves) then
         raise exception using errcode = '22023', message = 'This issue is closed; reopen it before changing it';
       end if;
-      if old.responded_at is not null
-         and (new.raised_on, new.severity) is distinct from (old.raised_on, old.severity) then
+      if (old.responded_at is not null and new.severity is distinct from old.severity)
+         or ((v_answered or old.reopened_at is not null) and new.raised_on is distinct from old.raised_on) then
         raise exception using errcode = '22023',
           message = 'The client was already answered, so the time it was raised and the severity stay as they were';
       end if;
@@ -147,15 +170,17 @@ begin
         end if;
       elsif (old.status = 'open' and new.status in ('responded', 'resolved'))
             or (old.status = 'responded' and new.status = 'resolved') then
-        -- The first answer is recorded once. The time may be given (the call was earlier today).
+        -- The first answer of a round is recorded once. The time may be given (the call was earlier today).
         if old.responded_at is not null then
           if new.responded_at is distinct from old.responded_at then
             raise exception using errcode = '42501', message = 'The first answer is already recorded and stays';
           end if;
         else
           new.responded_at := coalesce(new.responded_at, v_now);
-          if new.responded_at < new.raised_on or new.responded_at > v_now then
-            raise exception using errcode = '22023', message = 'The answer is after the client raised it and not in the future';
+          if new.responded_at < coalesce(old.reopened_at, new.raised_on) or new.responded_at > v_now then
+            raise exception using errcode = '22023',
+              message = case when old.reopened_at is null then 'The answer is after the client raised it and not in the future'
+                             else 'The answer is after the issue was reopened and not in the future' end;
           end if;
         end if;
         if new.status = 'resolved' then
@@ -167,23 +192,30 @@ begin
           raise exception using errcode = '22023', message = 'A resolve time goes with resolving the issue';
         end if;
       elsif old.status = 'open' and new.status = 'cancelled' then
-        if old.responded_at is not null then
+        if v_answered then
           raise exception using errcode = '22023', message = 'The client was already answered, so resolve the issue instead of cancelling it';
         end if;
         new.responded_at := old.responded_at;
         new.resolved_at := old.resolved_at;
       elsif old.status in ('resolved', 'cancelled') and new.status = 'open' then
-        new.responded_at := old.responded_at;
-        new.resolved_at := null;
+        null;  -- a new round, below
       else
         raise exception using errcode = '22023',
           message = format('An issue cannot go from %s to %s', old.status, new.status);
       end if;
     end if;
-    if new.responded_at is null
+    if old.status in ('resolved', 'cancelled') and new.status = 'open' then
+      new.earlier_rounds := coalesce(old.earlier_rounds, '[]') || jsonb_build_array(jsonb_build_object(
+        'opened_at', v_opened, 'due_at', old.due_at, 'responded_at', old.responded_at,
+        'resolved_at', old.resolved_at, 'status', old.status));
+      new.reopened_at := v_now;
+      new.responded_at := null;
+      new.resolved_at := null;
+      new.due_at := private.client_issue_due(v_now, new.severity);
+    elsif new.responded_at is null
        and (new.raised_on, new.severity) is distinct from (old.raised_on, old.severity)
        and new.due_at is not distinct from old.due_at then
-      new.due_at := private.client_issue_due(new.raised_on, new.severity);
+      new.due_at := private.client_issue_due(coalesce(new.reopened_at, new.raised_on), new.severity);
     end if;
   end if;
 
@@ -206,3 +238,120 @@ update public.client_issues set due_at = private.client_issue_due(raised_on, sev
 
 create trigger work_client_issues_flow before insert or update on public.client_issues
   for each row execute function private.work_client_issues_flow();
+
+-- =====================================================================================================
+-- D. The new owner is told
+-- =====================================================================================================
+-- Told by a signed-in person's assignment only (an import or a migration tells nobody), and never when they
+-- assign themself (notify drops the actor). notify asks whether the owner can open the brand: an issue is not
+-- a remark record type of its own, its remarks sit on the brand. The words name neither the client nor the
+-- summary, which would go into an email or a push; the link names the brand by id for the same reason.
+create or replace function private.work_client_issue_assigned() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_actor uuid := public.current_person_id();
+begin
+  if v_actor is null or new.owner_id is null or new.status in ('resolved', 'cancelled')
+     or (tg_op = 'UPDATE' and new.owner_id is not distinct from old.owner_id) then
+    return null;
+  end if;
+  perform threads.notify(
+    'issue_assigned', 'assigned', array[new.owner_id], v_actor,
+    'A client issue was assigned to you',
+    coalesce((select coalesce(p.display_name, p.full_name) from public.people p where p.id = v_actor), 'Someone')
+      || case when new.responded_at is null
+              then ' asks you to answer it by ' || to_char(new.due_at at time zone 'Asia/Kolkata', 'DD Mon HH24:MI') || '.'
+              else ' asks you to solve it. The client already has a first answer.' end,
+    '/brands/' || new.brand_id, 'issue=' || new.id, 'brand', new.brand_id,
+    p_group_base => 'client_issue:' || new.id);
+  return null;
+end $$;
+comment on function private.work_client_issue_assigned() is
+  'P2-T07 (docs/02 F14): tells the person a client issue is assigned to (issue_assigned), unless they assigned it to themself.';
+revoke all on function private.work_client_issue_assigned() from public, anon, authenticated, service_role;
+
+create trigger work_client_issue_assigned after insert or update of owner_id on public.client_issues
+  for each row execute function private.work_client_issue_assigned();
+
+-- =====================================================================================================
+-- E. The notification kinds with issue_assigned
+-- =====================================================================================================
+-- BEGIN spec/notification_kinds.sql
+-- Generated by spec/spec.py from NOTIFS. Do not edit by hand. A migration copies this file verbatim;
+-- supabase/tests/schema/01_notification_kinds.test.sql pins the database to the same list.
+-- Needs schemas threads (P1-T09) and delivery (P1-T12).
+
+-- Kind, default priority (null = the caller passes it: alert_raised goes by severity) and whether a
+-- person may mute it. 29 kinds.
+create or replace function threads.notification_kinds()
+  returns table (kind text, priority public.notif_priority, can_mute boolean)
+  language sql stable set search_path = public, pg_temp as $$
+  values
+    ('access_decided', 'normal'::public.notif_priority, true),
+    ('access_requested', 'normal'::public.notif_priority, true),
+    ('alert_auto_resolved', 'normal'::public.notif_priority, true),
+    ('alert_escalated', 'high'::public.notif_priority, false),
+    ('alert_raised', null::public.notif_priority, false),
+    ('call_claim_needed', 'high'::public.notif_priority, false),
+    ('daily_update_reminder', 'low'::public.notif_priority, true),
+    ('decision_needed', 'high'::public.notif_priority, false),
+    ('digest', 'low'::public.notif_priority, true),
+    ('issue_assigned', 'high'::public.notif_priority, false),
+    ('meeting_conflict', 'high'::public.notif_priority, false),
+    ('meeting_invite', 'normal'::public.notif_priority, true),
+    ('new_joiner', 'normal'::public.notif_priority, true),
+    ('remark_assigned', 'high'::public.notif_priority, false),
+    ('remark_done_check', 'high'::public.notif_priority, false),
+    ('remark_escalation', 'critical'::public.notif_priority, false),
+    ('remark_mention', 'high'::public.notif_priority, false),
+    ('remark_overdue', 'high'::public.notif_priority, false),
+    ('remark_reopened', 'high'::public.notif_priority, false),
+    ('remark_reply', 'normal'::public.notif_priority, true),
+    ('remark_resolved', 'low'::public.notif_priority, true),
+    ('role_changed', 'high'::public.notif_priority, false),
+    ('setup_request', 'high'::public.notif_priority, false),
+    ('task_approved', 'low'::public.notif_priority, true),
+    ('task_assigned', 'normal'::public.notif_priority, true),
+    ('task_due_soon', 'normal'::public.notif_priority, true),
+    ('task_returned', 'high'::public.notif_priority, false),
+    ('task_submitted', 'normal'::public.notif_priority, true),
+    ('welcome', 'normal'::public.notif_priority, false);
+$$;
+
+-- Default channels per kind (in-app is always on): push, email (now, if_unread, digest, none or
+-- by_severity) and WhatsApp (critical items only, for people who opted in).
+create or replace function delivery.kind_channels()
+  returns table (kind text, push boolean, email text, whatsapp boolean)
+  language sql stable set search_path = public, pg_temp as $$
+  values
+    ('access_decided', true, 'if_unread', false),
+    ('access_requested', true, 'if_unread', false),
+    ('alert_auto_resolved', true, 'if_unread', false),
+    ('alert_escalated', true, 'now', true),
+    ('alert_raised', true, 'by_severity', true),
+    ('call_claim_needed', true, 'now', false),
+    ('daily_update_reminder', true, 'none', false),
+    ('decision_needed', true, 'now', false),
+    ('digest', false, 'now', false),
+    ('issue_assigned', true, 'if_unread', false),
+    ('meeting_conflict', true, 'now', false),
+    ('meeting_invite', true, 'none', false),
+    ('new_joiner', true, 'if_unread', false),
+    ('remark_assigned', true, 'if_unread', false),
+    ('remark_done_check', true, 'if_unread', false),
+    ('remark_escalation', true, 'now', true),
+    ('remark_mention', true, 'if_unread', false),
+    ('remark_overdue', true, 'now', false),
+    ('remark_reopened', true, 'if_unread', false),
+    ('remark_reply', true, 'digest', false),
+    ('remark_resolved', false, 'none', false),
+    ('role_changed', true, 'now', false),
+    ('setup_request', true, 'if_unread', false),
+    ('task_approved', false, 'none', false),
+    ('task_assigned', true, 'if_unread', false),
+    ('task_due_soon', true, 'none', false),
+    ('task_returned', true, 'if_unread', false),
+    ('task_submitted', true, 'if_unread', false),
+    ('welcome', false, 'now', false);
+$$;
+-- END spec/notification_kinds.sql

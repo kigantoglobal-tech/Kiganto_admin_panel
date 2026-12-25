@@ -4115,7 +4115,7 @@
      "by": [
       "sys"
      ],
-     "desc": "raised_on + SLA for the severity (settings)",
+     "desc": "raised_on (or reopened_at) + SLA for the severity (settings)",
      "imp": false,
      "pii": false
     },
@@ -4130,7 +4130,7 @@
       "am",
       "tl"
      ],
-     "desc": "First answer to the client",
+     "desc": "First answer to the client since it was raised or last reopened",
      "imp": false,
      "pii": false
     },
@@ -4161,6 +4161,34 @@
       "tl"
      ],
      "desc": "open, responded, resolved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "reopened_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was last reopened; the response time starts again from here",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "earlier_rounds",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it",
      "imp": false,
      "pii": false
     },

@@ -28,10 +28,10 @@ Deno.test("the newest migration defining the kind functions copies spec/notifica
   }
 });
 
-Deno.test("the generated list has the spec's 28 kinds (P1-T13 added alert_auto_resolved; P1-T25 removed sheet_ready), each with delivery defaults", async () => {
+Deno.test("the generated list has the spec's 29 kinds (P1-T13 added alert_auto_resolved; P1-T25 removed sheet_ready; P2-T07 added issue_assigned), each with delivery defaults", async () => {
   const kinds = JSON.parse(await Deno.readTextFile(new URL("notification_kinds.json", SPEC))) as { kind: string }[];
   const generated = await Deno.readTextFile(new URL("notification_kinds.sql", SPEC));
-  assertEquals(kinds.length, 28);
+  assertEquals(kinds.length, 29);
   for (const k of kinds) {
     assertEquals(generated.split(`('${k.kind}', `).length - 1, 2, `${k.kind}: once in each function`);
   }

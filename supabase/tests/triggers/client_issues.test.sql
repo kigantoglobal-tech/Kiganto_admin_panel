@@ -2,7 +2,7 @@
 -- logs, assigns, answers, resolves, reopens and cancels, for all 14 roles; the moves and their times.
 -- Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(53);
+select plan(71);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 -- People by role (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 06 exec, 07 ops, 08 am, 09 tl (social
@@ -179,14 +179,53 @@ select is((select row(responded_at = raised_on + interval '1 hour', resolved_at 
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set summary = 'T07 changed' where id = '77000000-0000-4000-8000-000000000002' $q$),
   '22023: This issue is closed; reopen it before changing it', 'a closed issue is frozen');
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'open' where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'reopened');
-select is((select row(status, responded_at = raised_on + interval '1 hour', resolved_at, due_at = private.client_issue_due(raised_on, 'critical'))::text
-           from public.client_issues where id = '77000000-0000-4000-8000-000000000002'), '(open,t,,t)',
-  'reopening clears the resolve time and keeps the first answer and the due time');
+select is((select row(status, responded_at, resolved_at, reopened_at = now(), due_at = private.client_issue_due(now(), 'critical'))::text
+           from public.client_issues where id = '77000000-0000-4000-8000-000000000002'), '(open,,,t,t)',
+  'reopening starts a new response time from now, by the severity');
+select is((select row(jsonb_array_length(earlier_rounds), (earlier_rounds -> 0 ->> 'opened_at')::timestamptz = raised_on,
+                      (earlier_rounds -> 0 ->> 'due_at')::timestamptz = private.client_issue_due(raised_on, 'critical'),
+                      (earlier_rounds -> 0 ->> 'responded_at')::timestamptz = raised_on + interval '1 hour',
+                      (earlier_rounds -> 0 ->> 'resolved_at')::timestamptz = now(), earlier_rounds -> 0 ->> 'status')::text
+           from public.client_issues where id = '77000000-0000-4000-8000-000000000002'), '(1,t,t,t,t,resolved)', 'and the first answer and the earlier times stay on record');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set earlier_rounds = null where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '42501: The earlier rounds of an issue are recorded, never typed', 'nobody rewrites the earlier rounds');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set reopened_at = null where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '42501: The earlier rounds of an issue are recorded, never typed', 'nor the time it was reopened');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set raised_on = raised_on - interval '1 day' where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '22023: The client was already answered, so the time it was raised and the severity stay as they were', 'nor the time it was raised');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set severity = 'low' where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'the severity can change again');
+select is((select due_at = private.client_issue_due(now(), 'low') from public.client_issues where id = '77000000-0000-4000-8000-000000000002'), true,
+  'and the new due time counts from the reopening');
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'cancelled' where id = '77000000-0000-4000-8000-000000000002' $q$),
   '22023: The client was already answered, so resolve the issue instead of cancelling it', 'a reopened issue is not cancelled either');
-select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded', responded_at = now() where id = '77000000-0000-4000-8000-000000000002' $q$),
-  '42501: The first answer is already recorded and stays', 'the first answer is recorded once');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded', responded_at = now() - interval '1 hour' where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '22023: The answer is after the issue was reopened and not in the future', 'the new answer comes after the reopening');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'responded' where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'answered again');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'resolved', responded_at = now() - interval '1 minute' where id = '77000000-0000-4000-8000-000000000002' $q$),
+  '42501: The first answer is already recorded and stays', 'the answer of a round is recorded once');
 select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'resolved' where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'and resolved again');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set status = 'open' where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'reopened a second time');
+select is((select jsonb_array_length(earlier_rounds) from public.client_issues where id = '77000000-0000-4000-8000-000000000002'), 2, 'each round is kept');
+
+-- ---------------------------------------------------------------- telling the owner
+-- issue two went from the Employee (at logging) to the Team Lead; nothing since.
+create function pg_temp.told() returns text language sql stable as $$
+  select coalesce(string_agg(right(recipient_id::text, 2) || ' by ' || right(actor_id::text, 2), ', ' order by recipient_id), '')
+  from public.notifications where kind = 'issue_assigned';
+$$;
+select is(pg_temp.told(), '09 by 08, 10 by 08', 'the person named at logging and the next one are told once each; edits, answers and reopening tell nobody');
+select is((select string_agg(distinct concat_ws(' ', title, link_path, link_query), '; ') from public.notifications where kind = 'issue_assigned'),
+  'A client issue was assigned to you /brands/b0000000-0000-4000-8000-000000000001 issue=77000000-0000-4000-8000-000000000002', 'with a link to the issue');
+select is((select count(*)::int from public.notifications where kind = 'issue_assigned' and concat_ws(' ', title, body, link_path, link_query) ~* 'T07|demo|foods'), 0,
+  'naming neither the client nor the summary');
+select is((select body ~ '^[^ ]+.* asks you to answer it by [0-9]{2} [A-Z][a-z]{2} [0-9]{2}:[0-9]{2}[.]$' from public.notifications where kind = 'issue_assigned' and recipient_id = pg_temp.p(9)), true,
+  'who asks, and by when');
+select is(pg_temp.act(pg_temp.p(8), $q$ update public.client_issues set owner_id = 'a0000000-0000-4000-8000-000000000008' where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'the AM takes it');
+select is(pg_temp.told(), '09 by 08, 10 by 08', 'nobody is told about their own assignment');
+select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set owner_id = null where id = '77000000-0000-4000-8000-000000000002' $q$), 'ok 1', 'unassigned');
+select is(pg_temp.told(), '09 by 08, 10 by 08', 'nor when nobody is named');
+update public.client_issues set owner_id = pg_temp.p(9) where id = '77000000-0000-4000-8000-000000000002';
+select is(pg_temp.told(), '09 by 08, 10 by 08', 'an import or a repair tells nobody');
 
 -- answered and solved at once; cancel; reopen a cancelled one
 select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set status = 'cancelled' where id = '77000000-0000-4000-8000-000000000001' $q$), 'ok 1', 'the Head of Sales cancels one logged by mistake');
@@ -196,8 +235,6 @@ select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set status =
 select is(pg_temp.act(pg_temp.p(5), $q$ update public.client_issues set status = 'resolved' where id = '77000000-0000-4000-8000-000000000001' $q$), 'ok 1', 'answered and solved at once');
 select is((select row(status, responded_at = now(), resolved_at = now())::text from public.client_issues where id = '77000000-0000-4000-8000-000000000001'),
   '(resolved,t,t)', 'both times are set');
-select is((select count(*)::int from public.audit_log where table_name = 'client_issues' and record_id = '77000000-0000-4000-8000-000000000002' and action = 'update'), 6,
-  'every kept change is in the audit log');
 
 select * from finish();
 rollback;

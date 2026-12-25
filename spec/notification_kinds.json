@@ -144,6 +144,15 @@
   "text": "Your work was approved"
  },
  {
+  "kind": "issue_assigned",
+  "priority": "high",
+  "push": true,
+  "email": "if_unread",
+  "whatsapp": false,
+  "can_mute": false,
+  "text": "A client issue was assigned to you"
+ },
+ {
   "kind": "access_requested",
   "priority": "normal",
   "push": true,

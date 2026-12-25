@@ -53,6 +53,8 @@ const ISSUE: IssueRow = {
   due_at: "2026-01-05T08:30:00Z",
   responded_at: null,
   resolved_at: null,
+  reopened_at: null,
+  earlier_rounds: [],
   owner: null,
   department: null,
 };
@@ -65,13 +67,14 @@ const ok = (over: Partial<Extract<IssuesLoad, { state: "ok" }>> = {}) => ({
   canWrite: true,
   owners: [{ id: "p1", label: "Jai T." }],
   departments: [],
-  accountManagerId: "p1",
+  meId: "p1",
+  accountManager: { id: "p1", name: "Harish T." },
   alerts: new Map(),
   ...over,
 });
 async function show(load: IssuesLoad, issueParam?: string) {
   loadIssues.mockResolvedValue(load);
-  render(await IssuesSection({ brand: BRAND, issueParam }));
+  render(await IssuesSection({ brand: BRAND, mayEdit: true, issueParam }));
 }
 
 beforeEach(() => {
@@ -112,31 +115,55 @@ describe("IssuesSection", () => {
     ).toBe(`client_issue:${ID}`);
   });
 
-  it("gives readers no buttons", async () => {
-    await show(ok({ active: [ISSUE], canWrite: false }));
+  it("gives readers no buttons and says who closes an issue", async () => {
+    await show(ok({ active: [ISSUE], canWrite: false, meId: "p9" }));
+    screen.getByText(/^Only the Account Manager \(Harish T\.\), the Head of/);
+    expect(document.querySelector("[data-owner-note]")).toBeNull();
     expect(screen.queryByRole("button", { name: "Log an issue" })).toBeNull();
     expect(screen.queryByRole("button", { name: "Mark answered" })).toBeNull();
   });
 
-  it("asks for the time of the first answer, and only once", async () => {
-    await show(ok({ active: [ISSUE] }));
+  it("tells an owner who only reads whom to tell", async () => {
+    const mine = { ...ISSUE, owner: { id: "p9", name: "Jai T." } };
+    await show(ok({ active: [mine], canWrite: false, meId: "p9" }));
+    expect(document.querySelector("[data-owner-note]")).toHaveTextContent(
+      "Tell Harish T. when the client has an answer",
+    );
+  });
+
+  it("asks for the time of the answer, also after a reopening, and shows the earlier times", async () => {
+    await show(
+      ok({
+        active: [
+          {
+            ...ISSUE,
+            reopened_at: "2026-01-07T04:30:00Z",
+            due_at: "2026-01-07T08:30:00Z",
+            earlier_rounds: [
+              {
+                opened_at: ISSUE.raised_on,
+                due_at: ISSUE.due_at,
+                responded_at: "2026-01-05T06:30:00Z",
+                resolved_at: "2026-01-05T07:30:00Z",
+                status: "resolved",
+              },
+            ],
+          },
+        ],
+      }),
+    );
+    screen.getByText(/^Not answered, was due Wed 7 Jan/);
+    expect(
+      screen.getByText("Before it was reopened").parentElement,
+    ).toHaveTextContent(/Raised Mon 5 Jan.*Answered .* in time.*Resolved/);
     fireEvent.click(screen.getByRole("button", { name: "Mark answered" }));
     screen.getByLabelText("When the client was answered (IST)");
-    cleanup();
-    await show(
-      ok({ active: [{ ...ISSUE, responded_at: "2026-01-05T06:30:00Z" }] }),
-    );
-    screen.getByText(/in time\. Reopened/);
-    fireEvent.click(screen.getByRole("button", { name: "Mark answered" }));
-    expect(
-      screen.queryByLabelText("When the client was answered (IST)"),
-    ).toBeNull();
   });
 
   it("opens the closed list for a linked issue and brings it into view", async () => {
     const closed: IssueRow = { ...ISSUE, status: "cancelled" };
     await show(ok({ closed: [closed] }), ID.toUpperCase());
-    expect(loadIssues).toHaveBeenLastCalledWith(BRAND.id, ID);
+    expect(loadIssues).toHaveBeenLastCalledWith(BRAND.id, true, ID);
     expect(document.querySelector("details")?.open).toBe(true);
     expect(Element.prototype.scrollIntoView).toHaveBeenCalled();
     screen.getByRole("button", { name: "Reopen" });

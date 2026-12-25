@@ -536,6 +536,8 @@ create table public.client_issues (
   responded_at timestamptz,
   resolved_at timestamptz,
   status public.issue_status default 'open',
+  reopened_at timestamptz,
+  earlier_rounds jsonb,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -551,10 +553,12 @@ comment on column public.client_issues.summary is 'What the client asked or comp
 comment on column public.client_issues.severity is 'Drives the SLA [filled by: am]';
 comment on column public.client_issues.owner_id is 'Who answers [filled by: am]';
 comment on column public.client_issues.department_id is 'Department responsible [filled by: am]';
-comment on column public.client_issues.due_at is 'raised_on + SLA for the severity (settings) [filled by: sys]';
-comment on column public.client_issues.responded_at is 'First answer to the client [filled by: am, tl]';
+comment on column public.client_issues.due_at is 'raised_on (or reopened_at) + SLA for the severity (settings) [filled by: sys]';
+comment on column public.client_issues.responded_at is 'First answer to the client since it was raised or last reopened [filled by: am, tl]';
 comment on column public.client_issues.resolved_at is 'Closed [filled by: am, tl]';
 comment on column public.client_issues.status is 'open, responded, resolved [filled by: am, tl]';
+comment on column public.client_issues.reopened_at is 'When it was last reopened; the response time starts again from here [filled by: sys]';
+comment on column public.client_issues.earlier_rounds is 'One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it [filled by: sys]';
 comment on column public.client_issues.created_at is 'Created [filled by: sys]';
 comment on column public.client_issues.created_by is 'Creator [filled by: sys]';
 comment on column public.client_issues.updated_at is 'Last change [filled by: sys]';

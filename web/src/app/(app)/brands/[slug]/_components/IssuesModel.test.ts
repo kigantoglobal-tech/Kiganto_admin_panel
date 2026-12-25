@@ -4,10 +4,10 @@ import {
   isoToIstInput,
   issueErrorMessage,
   istInputToIso,
-  mayWriteIssues,
+  closersText,
   movesOf,
   responseText,
-  wasReopened,
+  roundText,
 } from "./IssuesModel";
 
 const NOW = new Date("2027-01-04T06:30:00Z"); // Mon 4 Jan, 12:00 pm IST
@@ -21,6 +21,8 @@ const ISSUE: IssueRow = {
   due_at: "2027-01-04T06:30:00+00:00",
   responded_at: null,
   resolved_at: null,
+  reopened_at: null,
+  earlier_rounds: [],
   owner: null,
   department: null,
 };
@@ -75,27 +77,57 @@ describe("responseText", () => {
 describe("movesOf", () => {
   it("offers what the database accepts", () => {
     expect(movesOf(ISSUE)).toEqual(["responded", "resolved", "cancelled"]);
-    const reopened = { ...ISSUE, responded_at: "2027-01-04T05:30:00Z" };
+    // Answered in an earlier round: it is resolved, never cancelled.
+    const reopened = {
+      ...ISSUE,
+      earlier_rounds: [
+        {
+          opened_at: ISSUE.raised_on,
+          due_at: ISSUE.due_at,
+          responded_at: "2027-01-04T05:30:00Z",
+          resolved_at: "2027-01-04T06:00:00Z",
+          status: "resolved" as const,
+        },
+      ],
+    };
     expect(movesOf(reopened)).toEqual(["responded", "resolved"]);
-    expect(wasReopened(reopened)).toBe(true);
     expect(movesOf({ ...reopened, status: "responded" })).toEqual(["resolved"]);
     expect(movesOf({ ...reopened, status: "resolved" })).toEqual(["open"]);
     expect(movesOf({ ...ISSUE, status: "cancelled" })).toEqual(["open"]);
   });
 });
 
-describe("mayWriteIssues", () => {
-  it("is for the brand's writers (docs/04 §3)", () => {
-    for (const role of ["founder", "business_head", "sales_head"] as const) {
-      expect(mayWriteIssues({ role, id: "a" }, "b")).toBe(true);
-    }
-    expect(mayWriteIssues({ role: "account_manager", id: "a" }, "a")).toBe(
-      true,
+describe("roundText", () => {
+  it("keeps the first answer and says whether it was in time", () => {
+    const round = {
+      opened_at: ISSUE.raised_on,
+      due_at: ISSUE.due_at,
+      responded_at: "2027-01-04T05:30:00Z",
+      resolved_at: "2027-01-04T06:00:00Z",
+      status: "resolved" as const,
+    };
+    expect(roundText(round, true, NOW)).toBe(
+      "Raised Mon 4 Jan, 10:00 am. Answered Mon 4 Jan, 11:00 am, in time. Resolved Mon 4 Jan, 11:30 am",
     );
-    expect(mayWriteIssues({ role: "account_manager", id: "a" }, "b")).toBe(
-      false,
-    );
-    expect(mayWriteIssues({ role: "team_lead", id: "a" }, "a")).toBe(false);
+    expect(
+      roundText(
+        {
+          ...round,
+          responded_at: null,
+          resolved_at: null,
+          status: "cancelled",
+        },
+        false,
+        NOW,
+      ),
+    ).toBe("Reopened Mon 4 Jan, 10:00 am. Cancelled before an answer");
+  });
+});
+
+describe("closersText", () => {
+  it("names the Account Manager when there is one", () => {
+    expect(closersText("Harish T.")).toContain("Account Manager (Harish T.)");
+    expect(closersText(null)).toContain("the brand's Account Manager");
   });
 });
 

@@ -17,8 +17,7 @@ import {
 // issue, sees when it must be answered, gets the client_issue_sla alert past
 // that time, assigns it, marks it answered (the alert clears), resolves and
 // reopens it; a member of the brand reads it without any button. Against local
-// Supabase. Needs IssuesSection mounted on /brands/[slug] with ?issue=, and the
-// page answering to the brand's id as well as its slug (the alert's link).
+// Supabase. The alert's link carries the brand's id; the page goes on to the slug.
 //
 // Settings (names only): as f-brand-work.spec.ts.
 // Fixtures of this file (ids e2e37000-...); identity ids start with "e2e37-".
@@ -168,7 +167,8 @@ function unlink(who: Person) {
 
 function removeData() {
   localSql(
-    `delete from public.notifications where alert_id in (select id from public.alerts where brand_id = :'brand'::uuid);
+    `delete from public.notifications where alert_id in (select id from public.alerts where brand_id = :'brand'::uuid)
+       or (kind = 'issue_assigned' and record_id = :'brand'::uuid);
      delete from public.alert_events where alert_id in (select id from public.alerts where brand_id = :'brand'::uuid);
      delete from public.alerts where brand_id = :'brand'::uuid;
      delete from public.client_issues where brand_id = :'brand'::uuid;
@@ -251,7 +251,7 @@ test.describe("F14 client issues", () => {
     await form
       .getByLabel("What the client asked or complained about")
       .fill(SUMMARY);
-    await form.getByLabel("Severity").selectOption("critical");
+    await form.getByLabel("Severity", { exact: true }).selectOption("critical");
     await form.getByLabel("When the client raised it (IST)").fill(tenDaysAgo());
     await form.getByLabel("How it came in (optional)").selectOption("call");
     await expectNoAxeViolations(am, "/brands/[slug] issue form");
@@ -269,7 +269,13 @@ test.describe("F14 client issues", () => {
       { brand: BRAND.id },
     ).split(" ");
     expect(count).toBe("1");
+    expect(link).toContain(`/brands/${BRAND.id}?issue=`); // the id: no client name in it
     await am.goto(link);
+    await expect(am).toHaveURL(
+      (url) =>
+        url.pathname === `/brands/${BRAND.slug}` &&
+        url.searchParams.has("issue"),
+    );
     await expect(item).toBeInViewport();
     await expect(
       item.getByRole("img", { name: /^1 open alert on this issue/ }),
@@ -279,12 +285,18 @@ test.describe("F14 client issues", () => {
     await am.goto(`/brands/${BRAND.slug}`);
     await item.getByRole("button", { name: "Assign or edit" }).click();
     await item
-      .getByLabel("Who answers")
+      .getByLabel("Who answers", { exact: true })
       .selectOption({ label: WORKER.display });
     await item.getByRole("button", { name: "Save changes" }).click();
     await expect(item.locator("dl")).toContainText(WORKER.display);
 
-    // 4. The member reads it and has no button.
+    // 4. The member is told, reads it, and is shown who closes it.
+    expect(
+      localSql(
+        `select count(*) from public.notifications where kind = 'issue_assigned' and recipient_id = :'worker'::uuid;`,
+        { worker: WORKER.person },
+      ),
+    ).toBe("1");
     const worker = await newPage(browser);
     await signInAndLink(worker, request, WORKER);
     await worker.goto(`/brands/${BRAND.slug}`);
@@ -296,6 +308,8 @@ test.describe("F14 client issues", () => {
     await expect(
       seen.getByRole("button", { name: "Mark answered" }),
     ).toHaveCount(0);
+    await expect(seen.locator("[data-closers]")).toContainText(AM.display);
+    await expect(seen.locator("[data-owner-note]")).toContainText(AM.display);
     await expectNoAxeViolations(worker, "/brands/[slug] issues, reader");
 
     // 5. Answered: late, and the alert clears.
@@ -307,7 +321,7 @@ test.describe("F14 client issues", () => {
     await am.reload();
     await expect(item.getByRole("img", { name: /open alert/ })).toHaveCount(0);
 
-    // 6. Resolved, then reopened: the first answer stays.
+    // 6. Resolved, then reopened: a new time to answer, the first answer kept.
     await item.getByRole("button", { name: "Resolve" }).click();
     await item.getByRole("button", { name: "Confirm: resolve" }).click();
     await expect(item).toHaveAttribute("data-issue", "resolved");
@@ -315,7 +329,33 @@ test.describe("F14 client issues", () => {
     await item.getByRole("button", { name: "Reopen" }).click();
     await item.getByRole("button", { name: "Confirm: reopen" }).click();
     await expect(item).toHaveAttribute("data-issue", "open");
-    await expect(item).toContainText("Reopened");
-    await expectNoAxeViolations(am, "/brands/[slug] issues");
+    await expect(item).toContainText("Answer due");
+    await item.getByText("Before it was reopened").click();
+    await expect(item.locator("ol")).toContainText("late: it was due");
+    for (const width of [1280, 375]) {
+      await am.setViewportSize({ width, height: 812 });
+      await expectNoAxeViolations(am, `/brands/[slug] issues at ${width}`);
+      expect(
+        await am.evaluate(
+          () =>
+            document.documentElement.scrollWidth -
+            document.documentElement.clientWidth,
+        ),
+        "no sideways scrolling",
+      ).toBeLessThanOrEqual(0);
+    }
+
+    // 7. Someone who may not open the brand gets no name from its id.
+    localSql(
+      `update public.brand_members set to_date = current_date - 1 where person_id = :'worker'::uuid and brand_id = :'brand'::uuid;`,
+      { worker: WORKER.person, brand: BRAND.id },
+    );
+    await worker.goto(link);
+    await expect(
+      worker.getByRole("heading", {
+        name: "You do not have access to this brand",
+      }),
+    ).toBeVisible();
+    await expect(worker.getByText(BRAND.name)).toHaveCount(0);
   });
 });

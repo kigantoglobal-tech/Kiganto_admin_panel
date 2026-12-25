@@ -3,7 +3,7 @@ import type { EnumValue } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
 import type { AlertBadgeCount } from "../../../tasks/_shared/alert-badges";
-import { type IssueRow, mayWriteIssues, type Option } from "./IssuesModel";
+import type { IssueRow, IssueRound, Option } from "./IssuesModel";
 
 /**
  * Reads for the client issues section (P2-T07), as the signed-in person
@@ -19,9 +19,11 @@ export type IssuesLoad =
       activeCut: boolean;
       closedCut: boolean;
       canWrite: boolean;
+      /** The signed-in person. */
+      meId: string;
       owners: Option[];
       departments: Option[];
-      accountManagerId: string | null;
+      accountManager: { id: string; name: string } | null;
       alerts: Map<string, AlertBadgeCount>;
     }
   | { state: "no_access" }
@@ -31,9 +33,19 @@ export const ACTIVE_LIMIT = 100;
 export const CLOSED_LIMIT = 20;
 
 const COLUMNS =
-  "id, summary, channel, severity, status, raised_on, due_at, responded_at, resolved_at, " +
+  "id, summary, channel, severity, status, raised_on, due_at, responded_at, resolved_at, reopened_at, earlier_rounds, " +
   "owner:people!client_issues_owner_id_fkey(id, full_name, display_name), " +
   "department:departments(id, name)";
+
+interface RawPerson {
+  id: string;
+  full_name: string;
+  display_name: string | null;
+}
+
+function toPerson(raw: RawPerson | null): { id: string; name: string } | null {
+  return raw ? { id: raw.id, name: raw.display_name || raw.full_name } : null;
+}
 
 interface RawIssue {
   id: string;
@@ -45,7 +57,9 @@ interface RawIssue {
   due_at: string | null;
   responded_at: string | null;
   resolved_at: string | null;
-  owner: { id: string; full_name: string; display_name: string | null } | null;
+  reopened_at: string | null;
+  earlier_rounds: IssueRound[] | null;
+  owner: RawPerson | null;
   department: { id: string; name: string } | null;
 }
 
@@ -54,12 +68,8 @@ function toIssue(raw: RawIssue): IssueRow {
     ...raw,
     severity: raw.severity ?? "medium",
     status: raw.status ?? "open",
-    owner: raw.owner
-      ? {
-          id: raw.owner.id,
-          name: raw.owner.display_name || raw.owner.full_name,
-        }
-      : null,
+    earlier_rounds: raw.earlier_rounds ?? [],
+    owner: toPerson(raw.owner),
   };
 }
 
@@ -69,6 +79,7 @@ function rows(data: unknown): IssueRow[] {
 
 export async function loadIssues(
   brandId: string,
+  canWrite: boolean,
   focusId?: string,
 ): Promise<IssuesLoad> {
   const me = await requireMe();
@@ -76,7 +87,9 @@ export async function loadIssues(
   const [brand, active, closed] = await Promise.all([
     supabase
       .from("brands")
-      .select("id, account_manager_id")
+      .select(
+        "id, manager:people!brands_account_manager_id_fkey(id, full_name, display_name)",
+      )
       .eq("id", brandId)
       .maybeSingle(),
     supabase
@@ -126,11 +139,6 @@ export async function loadIssues(
     }
   }
 
-  const accountManagerId = brand.data.account_manager_id as string | null;
-  const canWrite = mayWriteIssues(
-    { role: me.role, id: me.person.id },
-    accountManagerId,
-  );
   const ids = [...load.active, ...load.closed].map((i) => i.id);
   const [owners, departments, alerts] = await Promise.all([
     canWrite
@@ -164,7 +172,10 @@ export async function loadIssues(
   return {
     ...load,
     canWrite,
-    accountManagerId,
+    meId: me.person.id,
+    accountManager: toPerson(
+      (brand.data as unknown as { manager: RawPerson | null }).manager,
+    ),
     owners: (
       (owners.data ?? []) as { person_id: string; person_name: string }[]
     ).map((o) => ({ id: o.person_id, label: o.person_name })),

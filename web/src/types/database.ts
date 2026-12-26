@@ -5748,7 +5748,7 @@ isOneToOne: false
             }[]
                            },
 "save_competitor_snapshot":
-{ Args: { "p_active_ads_google": number,"p_active_ads_meta": number,"p_channels": (string)[],"p_competitor_id": string,"p_differentiators": string,"p_main_formats": (string)[],"p_posts_per_week": number,"p_seen": string }; Returns: string
+{ Args: { "p_active_ads_google": number,"p_active_ads_meta": number,"p_channels": (string)[],"p_competitor_id": string,"p_differentiators": string,"p_main_formats": (string)[],"p_posts_per_week": number,"p_seen": string,"p_week": string }; Returns: string
                            },
 "save_joiner_private":
 { Args: { "p_private": Json,"p_setup_id": string }; Returns: string

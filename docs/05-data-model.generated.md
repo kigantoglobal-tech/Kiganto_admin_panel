@@ -1179,6 +1179,7 @@ Daily metrics per account and campaign. Ratios are always sum over sum.
 | `purchases` | numeric | default `0` | Meta Marketing API / Graph API sync, Google Ads API sync | Purchases |
 | `revenue` | money (paise) | default `0` | Meta Marketing API / Graph API sync, Google Ads API sync | Attributed revenue (paise) |
 | `frequency` | numeric(6,2) |  | Meta Marketing API / Graph API sync | Meta frequency |
+| `search_impression_share` | numeric(5,4) |  | Google Ads API sync | Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged |
 | `synced_at` | timestamptz |  | System (computed or set automatically) | When pulled |
 
 ### ad_spend_intraday
@@ -2446,6 +2447,7 @@ Every sync job run.
 | `rows_failed` | int |  | System (computed or set automatically) | Read but not usable |
 | `targets_total` | int |  | System (computed or set automatically) | Accounts, pages or sites to read |
 | `targets_failed` | int |  | System (computed or set automatically) | Of those, how many failed |
+| `operations` | int |  | System (computed or set automatically) | Requests that count against the provider's daily limit (Google Ads) |
 | `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
 | `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
 | `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |

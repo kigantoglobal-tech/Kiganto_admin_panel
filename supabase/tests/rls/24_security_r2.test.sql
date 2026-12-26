@@ -334,7 +334,7 @@ insert into public.invoices (id, brand_id, kind, amount) values
 insert into public.payments (id, invoice_id, amount, received_on) values
   ('d9000000-0000-4000-8000-000000000015', 'd9000000-0000-4000-8000-000000000014', 10000000, '2026-12-20');
 insert into public.ad_accounts (id, brand_id, platform, external_id, name) values
-  ('d9000000-0000-4000-8000-000000000016', 'b0000000-0000-4000-8000-000000000004', 'meta', 'act_r3', 'R3 motors ads');
+  ('d9000000-0000-4000-8000-000000000016', 'b0000000-0000-4000-8000-000000000004', 'meta', '9000005003', 'R3 motors ads');
 insert into public.ad_campaigns (id, ad_account_id, external_id) values
   ('d9000000-0000-4000-8000-000000000017', 'd9000000-0000-4000-8000-000000000016', 'r3_campaign');
 insert into public.ad_creatives (id, ad_account_id, external_ad_id) values

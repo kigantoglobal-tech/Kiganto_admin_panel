@@ -75,6 +75,12 @@ create function pg_temp.stage(p_to text, p_deal uuid default 'c2020000-0000-4000
   returns text language sql as $$
   select pg_temp.act(w, format('update public.opportunities set stage = %L where id = %L', p_to, p_deal), p_msg);
 $$;
+-- The onboarding checklist of a deal, closed by the owner (P2-T05; its own rules are in triggers/onboarding).
+create function pg_temp.finish(p_deal uuid default 'c2020000-0000-4000-8000-000000000001') returns text language plpgsql as $$
+begin
+  update public.onboarding_items set status = 'not_applicable', na_reason = 'Test' where opportunity_id = p_deal;
+  return '';
+end $$;
 create function pg_temp.form(k text) returns jsonb language sql as $$
   select jsonb_object_agg(f.key, 'Answer') from public.sales_call_form(k::public.call_kind) f;
 $$;
@@ -178,7 +184,8 @@ select is(pg_temp.sow('status = ''signed''') || ', ' || pg_temp.sow('status = ''
   'P0001 sow_unsigned_fields, P0001 sow_unsigned_fields', 'signed needs the date, the signatory and the file, and a date after the approval');
 select is(pg_temp.sow('status = ''sent''') || ', ' || pg_temp.sow('status = ''signed'', signed_on = private.sales_today(), client_signatory = ''A Client'', signed_file_url = ''https://drive.example/s.pdf'''),
   'ok 1, ok 1', 'sent, then signed');
-select is(pg_temp.stage('onboarding') || ', ' || pg_temp.stage('active'), 'ok 1, ok 1', 'approved and signed: the deal goes to onboarding and active');
+select is(pg_temp.stage('onboarding') || ', ' || pg_temp.stage('active') || ', ' || pg_temp.finish() || pg_temp.stage('active'), 'ok 1, P0001 stage_gate, ok 1',
+  'approved and signed: the deal goes to onboarding and, with its checklist done, to active');
 select is((select string_agg(to_stage::text, ' ' order by changed_at, created_at) from public.opportunity_stage_history
            where opportunity_id = 'c2020000-0000-4000-8000-000000000001'),
   'lead contacted c1 c2 growth_plan proposal pro_forma payment sow onboarding active', 'every move is in the history, once');
@@ -535,7 +542,7 @@ create function pg_temp.con1(p_set text, w text default 'hos') returns text lang
   select pg_temp.act(w, format('update public.contracts set %s where id = %L', p_set, '27020000-0000-4000-8000-0000000000a1'));
 $$;
 select is(pg_temp.act('hos', $q$ insert into public.contracts (id, brand_id, opportunity_id, pricing_model, start_on, term_months, monthly_fee)
-    values ('27020000-0000-4000-8000-0000000000a1', 'b0000000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000001', 'retainer', '2027-02-01', 12, 100) $q$)
+    values ('27020000-0000-4000-8000-0000000000a1', (select brand_id from public.opportunities where id = 'c2020000-0000-4000-8000-000000000001'), 'c2020000-0000-4000-8000-000000000001', 'retainer', '2027-02-01', 12, 100) $q$)
   || ' ' || (select status::text from public.sows where id = '74020000-0000-4000-8000-000000000031') || ', ' || pg_temp.stage('onboarding', p_msg => true) || ', ' || pg_temp.stage('active', w => 'bh') || ', ' || pg_temp.stage('review', w => 'hos'),
   'ok 1 signed, The fee on the contract is not the price approved with SOW version 4. Set the fee back to the approved price, or write a new SOW version, get it approved and have the client sign it., P0001 stage_gate, P0001 stage_gate',
   'M-1: the contract is saved and the signed SOW stays, but the deal does not go to onboarding, for anyone');
@@ -708,7 +715,7 @@ select is(pg_temp.con5('opportunity_id = null') is not null and pg_temp.act('hos
     values ('27020000-0000-4000-8000-0000000000a7', 'b0000000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000005', 'retainer', '2027-02-01', 12, 5000000) $q$) = 'ok 1', true, '(another contract takes its place)');
 select is(pg_temp.to5('onboarding') || ', ' || split_part(pg_temp.con5('end_on = ''2027-02-28''', 7), ' +', 1) || ', ' || left(pg_temp.to5('active'), 36) || ', ' || split_part(pg_temp.con5('status = ''cancelled''', 7), ' +', 1) || ', ' || left(pg_temp.to5('active'), 39),
   'ok 1, ok 1 signed approved, The dates or the length of the contr, ok 1 signed approved, The contract of this deal was taken off', 'one at the approved fee and term opens it; in onboarding both rules hold again before active');
-select is(split_part(pg_temp.con5('status = ''draft'', end_on = null', 7), ' +', 1) || ', ' || pg_temp.to5('active'), 'ok 1 signed approved, ok 1', 'with the approved contract back the deal is active');
+select is(split_part(pg_temp.con5('status = ''draft'', end_on = null', 7), ' +', 1) || ', ' || pg_temp.finish((select opportunity_id from public.sows where id = '74020000-0000-4000-8000-000000000061')) || pg_temp.to5('active'), 'ok 1 signed approved, ok 1', 'with the approved contract back the deal is active');
 -- Active: contracts are renewed as usual.
 update n0 set n = pg_temp.told2('5') where d = '5';
 select is(pg_temp.con5('end_on = ''2029-01-31'', term_months = 24', 7) || ', ' || pg_temp.act('hos', $q$ insert into public.contracts (id, brand_id, opportunity_id, pricing_model, start_on, term_months)
@@ -835,7 +842,7 @@ select is(pg_temp.sow('reporting_cadence = ''weekly''', '74020000-0000-4000-8000
   'ok 1, 42501, ok 1, 42501', 'L-9: the Account Manager still writes the SOW and takes the contract out; naming another one, or that one again, stays refused');
 
 -- L-4: active once, then a new SOW version: the old "active" does not excuse the contract's term.
-select is(pg_temp.fresh6('opportunity_id = ''c2020000-0000-4000-8000-000000000006'', term_months = 12') || ' ' || pg_temp.sign5('74020000-0000-4000-8000-000000000071') || ', ' || pg_temp.to6('onboarding') || ' ' || pg_temp.to6('active') || ' ' || pg_temp.to6('sow')
+select is(pg_temp.fresh6('opportunity_id = ''c2020000-0000-4000-8000-000000000006'', term_months = 12') || ' ' || pg_temp.sign5('74020000-0000-4000-8000-000000000071') || ', ' || pg_temp.to6('onboarding') || ' ' || pg_temp.finish('c2020000-0000-4000-8000-000000000006') || pg_temp.to6('active') || ' ' || pg_temp.to6('sow')
   || ', ' || pg_temp.act('am', $q$ insert into public.sows (id, opportunity_id, file_url, start_on) values ('74020000-0000-4000-8000-000000000072', 'c2020000-0000-4000-8000-000000000006', 'https://drive.example/six2.pdf', '2027-02-01') $q$)
   || ' ' || pg_temp.act('am', $q$ insert into public.sow_items (sow_id, service_id, deliverable) select '74020000-0000-4000-8000-000000000072', id, 'Reels' from public.services where code = 'social_media' $q$)
   || ' ' || pg_temp.sow('status = ''in_review''', '74020000-0000-4000-8000-000000000072'), 'ok 1 ok 1 ok 1, ok 1 ok 1 ok 1, ok 1 ok 1 ok 1', '(active once, back at SOW, version 2 sent for approval)');

@@ -150,6 +150,7 @@ Checkbox key: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked (reason i
 | [x] | P4-T08 ∥ | AI and Tech: `/tech`, defects with SLA, releases, incidents, evaluations, `docs_complete`, `proposal_approval_waiting` | db-engineer + frontend-engineer | — | `web/src/app/(app)/tech/**`, rule | F26 e2e |
 | [ ] | P4-T09 | Handover page (bulk reassign); optional `people_costs` and brand profitability | frontend-engineer | Q-28 | `web/src/app/(app)/handover/**` | F24 e2e |
 | [ ] | P4-T10 | Home v2: Founder and BH four-unit grid with KPIs, alerts and decisions; DMH and Ops homes complete | frontend-engineer | T04 | `web/src/components/home/**` | Each number traceable by click; matches the SQL check |
+| [ ] | P4-T11 | Admin pages that no task had: `/admin/settings` (every key with its meaning, limits and history), `/admin/alert-rules` (thresholds, severity, escalation, on and off, from `alert_rules_overview`), `/admin/audit` (search by record, person, time; read only) (added by the coordinator, 2026-12-26) | db-engineer + frontend-engineer | — | `web/src/app/(app)/admin/{settings,alert-rules,audit}/**`, tests | Who sees and edits per docs/04; a wrong value is refused with a reason; hidden columns stay hidden in the audit log; e2e |
 
 **Gate G-4:** KPI values for one real month reviewed with the Founder and Business Head, with any formula disputes fixed in `spec/spec.py`.
 

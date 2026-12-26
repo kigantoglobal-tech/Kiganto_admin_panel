@@ -147,16 +147,26 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F6. SOW and monthly deliverables
 
 - A SOW has one `sow_items` line per deliverable per service, holding: quantity per month, owning department and person, timeline, exclusions, acceptance criteria, and the goal metric.
-- On the 1st of each month a job creates a `monthly_deliverables` row per active SOW line, with `planned_qty`.
-- `delivered_qty` is counted automatically from linked work:
+- On the 1st of each month a job creates a `monthly_deliverables` row per active SOW line, with `planned_qty` (P2-T04).
+  - A line is active when its SOW version is signed and in force on a day of that month, and the brand is active, onboarding or on notice. A version is in force from the later of its start and its signing, to its end or the day before the next signed version takes over.
+  - A brand on notice has months until its last day: the latest `end_on` of its running contracts (user decision, 2026-12-26). When none runs any more it is the latest end of those that ended. An open-ended running contract, or no contract with a date, means no last day: the months go on until the brand is churned. The last day also caps what is due in its month.
+  - `planned_qty` is the quantity of a full month, never pro-rated. A SOW that starts, ends or is replaced during the month is only expected to deliver for the working days it ran; an old and a new version each keep their own row that month. Days on which the brand was paused are not due.
+  - A SOW signed during the month, or a brand that becomes active, opens its rows at once. A version that turns out not to be in force on any day of the month, because the next one was signed for an earlier day, loses its plan for that month. The job runs every night at 00:30, so a missed night is made good; running it again changes nothing.
+- `delivered_qty` is counted automatically from linked work, never typed:
   - content items published;
   - studio items delivered;
   - tasks closed with that `sow_item_id`.
 
-  The Team Lead can correct it with a note.
+  Each counts once, in the month (India time) it happened.
+  - Work that is reopened, cancelled, linked to another line or moved to another brand no longer counts where it did. Finished again, it counts in the month it was finished **again**.
+  - A studio item and the posts made from it on the same line count together: as many as there are published posts, and at least 1 once the item is delivered. Of the delivery date and the publishing dates the earliest ones count, each in its own month. So three posts from one item count 3; an item delivered in November with one post in December counts once, in November; with three posts in December it counts 1 in November and 2 in December.
+  - Finished work without a date counts in no month; the brand page says so.
+  - Work for a line that is not planned that month is shown with nothing planned.
+- Work names a line of its own brand's signed SOW (`sow_item_id` on tasks, content and studio items), chosen by someone who may edit that work.
+- The Team Lead of the department that delivers a line can correct the count, with a reason. The correction (`correction_qty`) is a number beside the count, shown as such, and stays when the count changes. It can be made for the running month and the one before; older months are closed. The department is the line's own, else its service's; the lead of the service's department does not correct a line another department delivers.
 - A change to the scope makes a new SOW version (`superseded`), never an edit to a signed one.
-- **Alerts:** `deliverables_behind` (after the 15th, more than 20% below the pro-rated plan).
-- **Brand page:** a "This month" strip shows planned against delivered for every line.
+- **Alerts:** `deliverables_behind` (from the 16th, more than 20% below the pro-rated plan: planned × working days run so far ÷ working days of the month). It goes on for a brand on notice until its last day. The Team Lead of the line's department has it; after 1 working day the Account Manager is told, after 3 the Digital Marketing Head or the Operations Head, whoever runs that department and can open the brand.
+- **Brand page:** a "This month" strip shows planned against delivered for every line, the correction and what is behind, then the five months before, without prices. A brand without a signed SOW says so.
 
 ### F7. Brand page and account management
 
@@ -232,7 +242,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Connect:** partner or manager access only (F5). One `ad_accounts` row per platform account, with daily cap, monthly budget, ROAS floor and CPL or CPA targets.
 - **Sync:**
   - hourly: today's spend and metrics;
-  - nightly: a 7-day backfill, because conversions arrive late.
+  - nightly: the last days again, because conversions arrive late (Meta 7 days, Google 31).
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
 - **Change log:** every optimisation is recorded with what, why and the result after 3 to 7 days.
 - **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns.
@@ -465,14 +475,14 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
 | `digest` (edge) | 09:00 | Morning digest email |
-| `sync-meta`, `sync-google-ads` (edge) | hourly :00; nightly 7-day backfill 03:00 | Ad accounts, campaigns, metrics, intraday spend |
+| `sync-meta`, `sync-google-ads` (edge) | hourly; nightly 01:30 to 05:30, the last days again (docs/08) | Ad accounts, campaigns, metrics, intraday spend |
 | `sync-social`, `sync-seo` (edge) | 02:00 | Instagram, Facebook, YouTube, LinkedIn, GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
 | `daily-client-report` (edge) | 07:30 | Client daily reports |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
-| `deliverables.open_month()` | 1st, 00:30 | Monthly deliverables |
+| `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
 | `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |

@@ -113,8 +113,8 @@ select is(
   array(select tg.tgname::text from pg_trigger tg
         where tg.tgrelid = 'public.tasks'::regclass and not tg.tgisinternal
           and tg.tgtype & 2 = 2 order by tg.tgname),
-  array['_stamp_actor', 'guard_tasks', 'work_tasks_flow'],
-  'shape: BEFORE ROW triggers on tasks fire _stamp_actor, guard_tasks, then work_tasks_flow (name order)');
+  array['_stamp_actor', 'guard_tasks', 'sow_line_link', 'work_tasks_flow'],
+  'shape: BEFORE ROW triggers on tasks fire _stamp_actor, guard_tasks, sow_line_link (P2-T04), then work_tasks_flow (name order)');
 select ok(exists (select 1 from pg_trigger where tgrelid = 'public.tasks'::regclass and tgname = 'work_tasks_log'
                   and tgtype & 2 = 0 and tgtype & 16 = 16),
   'shape: work_tasks_log is an AFTER UPDATE trigger');

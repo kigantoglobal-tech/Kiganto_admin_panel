@@ -540,7 +540,7 @@ One line of deliverables per service per month.
 
 ### monthly_deliverables
 
-Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.
+Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead's correction is a separate number.
 
 - **Updated:** Created on the 1st; updated as work is delivered
 - **Who can see it (RLS):** Same as the brand.
@@ -551,8 +551,12 @@ Planned vs delivered per SOW line per month. delivered_qty is counted from linke
 | `brand_id` | uuid | required, → `brands` | System (computed or set automatically) | Brand |
 | `sow_item_id` | uuid | required, → `sow_items` | System (computed or set automatically) | SOW line |
 | `month` | date | required | System (computed or set automatically) | First day of the month |
-| `planned_qty` | numeric |  | System (computed or set automatically) | From the SOW line |
-| `delivered_qty` | numeric |  | System (computed or set automatically), Team Lead (department head) | Counted from content, studio and task records; Team Lead corrects |
+| `planned_qty` | numeric |  | System (computed or set automatically) | From the SOW line; 0 when the line is not planned this month |
+| `delivered_qty` | numeric |  | System (computed or set automatically) | Counted from linked work: content published, studio items delivered, tasks closed |
+| `correction_qty` | numeric |  | Team Lead (department head) | The Team Lead's correction, added to the count; can be negative |
+| `correction_note` | text |  | Team Lead (department head) | Why the count is corrected; required with a correction |
+| `corrected_by` | uuid | → `people` | System (computed or set automatically) | Who corrected it |
+| `corrected_at` | timestamptz |  | System (computed or set automatically) | When |
 | `note` | text |  | Team Lead (department head) | Why it is behind |
 
 ## Sales
@@ -882,6 +886,7 @@ The operating backbone (blueprint section 5). Every change is logged in task_eve
 | `brand_id` | uuid | imp, → `brands` | Team Lead (department head), Account Manager | Brand |
 | `project_id` | uuid | imp, → `projects` | Team Lead (department head) | Project |
 | `milestone_id` | uuid | → `milestones` | Team Lead (department head) | Milestone |
+| `sow_item_id` | uuid | → `sow_items` | Team Lead (department head), Account Manager | SOW line it delivers |
 | `unit_id` | uuid | → `business_units` | System (computed or set automatically) | From department |
 | `department_id` | uuid | required, imp, → `departments` | Team Lead (department head) | Where the work belongs |
 | `assigned_by` | uuid | required, → `people` | System (computed or set automatically) | Creator or delegator |
@@ -1180,7 +1185,7 @@ Campaigns from the platforms plus planned launch dates.
 
 Daily metrics per account and campaign. Ratios are always sum over sum.
 
-- **Updated:** Hourly for today, daily backfill of 7 days
+- **Updated:** Hourly for today; every night the last 7 days again (Meta) or 31 (Google)
 - **Who can see it (RLS):** Same as the ad account.
 - **Unique:** (ad_account_id, date, campaign_id)
 
@@ -1199,6 +1204,7 @@ Daily metrics per account and campaign. Ratios are always sum over sum.
 | `purchases` | numeric | default `0` | Meta Marketing API / Graph API sync, Google Ads API sync | Purchases |
 | `revenue` | money (paise) | default `0` | Meta Marketing API / Graph API sync, Google Ads API sync | Attributed revenue (paise) |
 | `frequency` | numeric(6,2) |  | Meta Marketing API / Graph API sync | Meta frequency |
+| `search_impression_share` | numeric(5,4) |  | Google Ads API sync | Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged |
 | `synced_at` | timestamptz |  | System (computed or set automatically) | When pulled |
 
 ### ad_spend_intraday
@@ -1335,6 +1341,7 @@ Content calendar: every post, reel, story, blog page; QC before publishing.
 | `owner_id` | uuid | required, imp, → `people` | Team Lead (department head) | Social executive |
 | `designer_id` | uuid | imp, → `people` | Team Lead (department head) | Designer or editor |
 | `studio_item_id` | uuid | → `studio_items` | Employee | Studio asset used |
+| `sow_item_id` | uuid | → `sow_items` | Employee, Team Lead (department head) | SOW line it delivers |
 | `qc_checklist` | jsonb |  | Employee, Team Lead (department head) | Kiganto QC checklist answers |
 | `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer |
 | `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling) |
@@ -2467,6 +2474,7 @@ Every sync job run.
 | `rows_failed` | int |  | System (computed or set automatically) | Read but not usable |
 | `targets_total` | int |  | System (computed or set automatically) | Accounts, pages or sites to read |
 | `targets_failed` | int |  | System (computed or set automatically) | Of those, how many failed |
+| `operations` | int |  | System (computed or set automatically) | Requests that count against the provider's daily limit (Google Ads) |
 | `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
 | `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
 | `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |

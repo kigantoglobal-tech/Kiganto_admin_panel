@@ -417,12 +417,16 @@ goal_metric: text imp @am/tl -- Service goal, e.g. ROAS 2.5x or 40 qualified lea
 archived_at: timestamptz @am/tl -- Taken off the SOW before signing; the line counts nowhere
 """, when="With the SOW", rls="Same as sows.")
 
-T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.", """
+T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead's correction is a separate number.", """
 brand_id: uuid req fk:brands @sys -- Brand
 sow_item_id: uuid req fk:sow_items @sys -- SOW line
 month: date req @sys -- First day of the month
-planned_qty: numeric @sys -- From the SOW line
-delivered_qty: numeric @sys/tl -- Counted from content, studio and task records; Team Lead corrects
+planned_qty: numeric @sys -- From the SOW line; 0 when the line is not planned this month
+delivered_qty: numeric @sys -- Counted from linked work: content published, studio items delivered, tasks closed
+correction_qty: numeric @tl -- The Team Lead's correction, added to the count; can be negative
+correction_note: text @tl -- Why the count is corrected; required with a correction
+corrected_by: uuid fk:people @sys -- Who corrected it
+corrected_at: timestamptz @sys -- When
 note: text @tl -- Why it is behind
 """, when="Created on the 1st; updated as work is delivered", rls="Same as the brand.")
 
@@ -637,6 +641,7 @@ acceptance_criteria: text imp @tl -- How it will be checked
 brand_id: uuid fk:brands imp @tl/am -- Brand
 project_id: uuid fk:projects imp @tl -- Project
 milestone_id: uuid fk:milestones @tl -- Milestone
+sow_item_id: uuid fk:sow_items @tl/am -- SOW line it delivers
 unit_id: uuid fk:business_units @sys -- From department
 department_id: uuid req fk:departments imp @tl -- Where the work belongs
 assigned_by: uuid req fk:people @sys -- Creator or delegator
@@ -846,8 +851,9 @@ qualified_leads: numeric @integ.crm -- Leads marked qualified in the client's CR
 purchases: numeric def:0 @integ.meta/integ.google_ads -- Purchases
 revenue: money def:0 @integ.meta/integ.google_ads -- Attributed revenue (paise)
 frequency: numeric(6,2) @integ.meta -- Meta frequency
+search_impression_share: numeric(5,4) @integ.google_ads -- Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged
 synced_at: timestamptz @sys -- When pulled
-""", bare=True, when="Hourly for today, daily backfill of 7 days", rls="Same as the ad account.")
+""", bare=True, when="Hourly for today; every night the last 7 days again (Meta) or 31 (Google)", rls="Same as the ad account.")
 
 T("ad_spend_intraday", "Performance ads", "Today's spend snapshots for cap alerts.", """
 ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
@@ -926,6 +932,7 @@ status: enum:content_status req def:'idea' @emp/tl/am -- Lifecycle
 owner_id: uuid req fk:people imp @tl -- Social executive
 designer_id: uuid fk:people imp @tl -- Designer or editor
 studio_item_id: uuid fk:studio_items @emp -- Studio asset used
+sow_item_id: uuid fk:sow_items @emp/tl -- SOW line it delivers
 qc_checklist: jsonb @emp/tl -- Kiganto QC checklist answers
 qc_passed_by: uuid fk:people @tl -- QC reviewer
 qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling)
@@ -1647,6 +1654,7 @@ rows_upserted: int @sys -- Written
 rows_failed: int @sys -- Read but not usable
 targets_total: int @sys -- Accounts, pages or sites to read
 targets_failed: int @sys -- Of those, how many failed
+operations: int @sys -- Requests that count against the provider's daily limit (Google Ads)
 error: text @sys -- First error, a short code (never a provider's text)
 connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
 lease_until: timestamptz @sys -- A running run past this has died
@@ -1932,7 +1940,7 @@ A("posts_behind_plan","Social media","Posts behind plan","Published to date belo
 A("qc_skipped","Social media","Published without QC","A content item reached scheduled or published without qc_passed_at.","Social Team Lead","Digital Marketing Head","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
 A("studio_item_late","Studio","Studio item late","Past due_on and not delivered.","Studio owner","Studio Team Lead after 1 day; Operations Head after 3.","medium","Daily 09:00","Delivered or date moved.","studio_items.due_on studio_items.delivered_on studio_items.stage")
-A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager and Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty",{"pct":20})
+A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager, then Digital Marketing Head or Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty monthly_deliverables.correction_qty",{"pct":20})
 A("meeting_conflict","Work","Meeting conflict","A person is a required participant in two overlapping meetings.","The person and both organisers","Head of Sales for client calls.","high","On create or change","One meeting moves or the person declines.","meetings.starts_at meetings.ends_at meeting_participants.person_id meeting_participants.required")
 A("access_request_pending","Collaboration","Access request waiting","Access request pending more than 24 hours.","Team Lead (or delegate)","Business Head","low","Hourly","Decided.","access_requests.status access_requests.created_at",{"hours":24})
 A("joining_documents_due","People","Joining documents due","New joiner's documents not complete 48 hours after joining.","HR","Business Head","medium","Daily 10:00","documents_complete true.","people_private.documents_complete people_private.documents_due_on")

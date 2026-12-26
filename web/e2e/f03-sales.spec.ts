@@ -177,6 +177,7 @@ function removeDealData() {
      delete from public.thread_participants where thread_id in (select id from e2e203_threads);
      delete from public.threads where id in (select id from e2e203_threads);
      delete from private.deal_amounts where opportunity_id in (select id from e2e203_deals);
+     delete from public.monthly_deliverables where brand_id in (select id from e2e203_brands);
      delete from public.sow_items where sow_id in
        (select id from public.sows where opportunity_id in (select id from e2e203_deals));
      delete from public.sows where opportunity_id in (select id from e2e203_deals);
@@ -243,6 +244,8 @@ async function moveTo(page: Page, code: string, label: string, stage: string) {
   await mover(page).getByLabel("Move to").selectOption({ label });
   await mover(page).getByRole("button", { name: "Move deal" }).click();
   await expect.poll(() => stageOf(code)).toBe(stage);
+  // The page is read again after the move, and its buttons fade back in: start from a page that is at rest.
+  await page.reload();
 }
 
 /** Tries onboarding; the database refuses, says why, and nothing typed is lost. */

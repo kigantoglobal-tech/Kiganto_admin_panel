@@ -107,6 +107,15 @@ Defined in [`FILE_STRUCTURE.md`](../FILE_STRUCTURE.md): one repository with `app
 | Derived fields (`is_late`, `first_pass`, `due_at` from SLA, `renewal_on`) | Triggers or generated columns | Always consistent |
 | Working-day maths | `work.add_working_hours(ts, hours, person)`, `work.working_days_between()` | Holidays and per-person working days in one place |
 
+**Ads figures that can still change.** A KPI or report on `ad_metrics_daily` must not treat a period as final too early, because platforms add conversions to past days:
+
+| Platform | A conversion belongs to the day of | Days that are read again every night | A month is final |
+|---|---|---|---|
+| Google Ads | the click | today and the last **31** full days | 31 days after its end |
+| Meta | the click or view | today and the last **7** full days | 7 days after its end |
+
+This holds for results, leads, purchases and revenue; spend settles within days. `leads`, `purchases` and `revenue` are empty, not 0, where the account does not count them: then CPL, CPA or ROAS is "not known".
+
 Business logic in TypeScript is limited to formatting, forms and integration mapping.
 
 ## 7. Security

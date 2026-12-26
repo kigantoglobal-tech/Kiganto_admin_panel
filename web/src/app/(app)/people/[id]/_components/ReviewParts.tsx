@@ -49,8 +49,13 @@ export function ReviewTable({
   if (rows.length === 0)
     return <p className="text-muted-foreground text-sm">{empty}</p>;
   return (
-    // relative: the screen-reader text inside must not widen the page.
-    <div className="relative overflow-x-auto rounded-xl border">
+    // relative: the screen-reader text inside must not widen the page. A stop for the keyboard, which scrolls it.
+    <div
+      role="region"
+      aria-label={label}
+      tabIndex={0}
+      className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+    >
       <table className="w-full text-[13px]" aria-label={label}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>

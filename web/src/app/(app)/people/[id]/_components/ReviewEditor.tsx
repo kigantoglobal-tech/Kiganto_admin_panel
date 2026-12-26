@@ -56,7 +56,7 @@ export function ReviewEditor({
   seen,
   canShare,
   whyNotShare,
-  runsUntil,
+  notFinal,
 }: {
   id: string;
   personName: string;
@@ -68,8 +68,8 @@ export function ReviewEditor({
   canShare: boolean;
   /** Said in place of the Share button. */
   whyNotShare: string | null;
-  /** The last day of the period while it is still running, in words. */
-  runsUntil: string | null;
+  /** Said before sharing: why the KPI numbers can still change. */
+  notFinal: string | null;
 }) {
   const router = useRouter();
   const [text, setText] = useState(current);
@@ -466,11 +466,7 @@ export function ReviewEditor({
                 changed afterwards. A mistake is corrected with a new version.
               </p>
             )}
-            {runsUntil ? (
-              <p>
-                The period runs until {runsUntil}, so its numbers are not final.
-              </p>
-            ) : null}
+            {notFinal ? <p className="max-w-prose">{notFinal}</p> : null}
             <div className="flex flex-wrap gap-2">
               <Button
                 type="button"

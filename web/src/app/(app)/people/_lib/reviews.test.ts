@@ -8,6 +8,7 @@ import {
   kpiWords,
   missingBeforeSharing,
   newestPerPeriod,
+  openUntil,
   overdueDays,
   periodsText,
   quarterChoices,
@@ -29,6 +30,7 @@ const row = (over: Partial<ReviewRow> = {}): ReviewRow => ({
   reviewer: { id: "p2", name: "Isha" },
   cycle: "2026-Q4",
   version: 1,
+  replaces_id: null,
   due_on: "2027-01-15",
   status: "draft",
   completed_at: null,
@@ -91,6 +93,15 @@ describe("state", () => {
         row({ id: "y" }),
       ]).map((r) => r.id),
     ).toEqual(["y"]);
+  });
+
+  it("a cancelled draft was never replaced (L-3)", () => {
+    expect(
+      reviewState(row({ status: "cancelled" }), "2027-01-01", true).label,
+    ).toBe("Cancelled");
+    expect(
+      reviewState(row({ status: "acknowledged" }), "2027-01-01", true).label,
+    ).toBe("Replaced");
   });
 
   it("progress counts people, not versions, and leaves cancelled ones out", () => {
@@ -164,6 +175,7 @@ describe("KPI numbers", () => {
         { by: "platform", key: "meta", num: 3 },
         { by: "platform", key: "google", num: 2 },
         { by: "left_out", key: "no_budget", num: 1 },
+        { by: "open_until", key: "yyyymmdd", num: 20270131 },
       ],
     });
     expect(kpiWords(split)).toMatchObject({
@@ -171,6 +183,18 @@ describe("KPI numbers", () => {
       verdict: null,
     });
     expect(kpiParts(split)?.map((p) => p.key)).toEqual(["meta", "google"]);
+  });
+
+  it("says until when the last of them can change, never of a hidden one (L-4)", () => {
+    expect(openUntil(null)).toBeNull();
+    expect(openUntil([kpi()])).toBeNull();
+    expect(
+      openUntil([
+        kpi({ open_until: "2027-01-10" }),
+        kpi({ open_until: "2027-01-31" }),
+        kpi({ open_until: "2027-03-31", hidden: true }),
+      ]),
+    ).toBe("2027-01-31");
   });
 
   it("counts the periods on target instead of averaging them", () => {

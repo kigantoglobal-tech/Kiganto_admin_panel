@@ -64,6 +64,7 @@ const stored = (over: object = {}) => ({
   reviewer_id: ISHA,
   cycle: "2026-Q4",
   version: 1,
+  replaces_id: null as string | null,
   due_on: "2020-01-15",
   status: "submitted",
   completed_at: "2027-01-10T05:00:00Z",
@@ -144,6 +145,9 @@ beforeEach(() => {
         num: 7,
         den: 10,
         value: 70,
+        start: "2026-12-01",
+        end: "2026-12-31",
+        open_until: "2027-01-31",
         complete: true,
         breakdown: null,
         periods: [],
@@ -260,6 +264,35 @@ describe("/people?tab=reviews", () => {
     expect(lines).toHaveTextContent("1 of 1 shared, 0 acknowledged");
   });
 
+  it("an overdue draft older than the newest 300 is still there (L-5)", async () => {
+    as("team_lead", ISHA);
+    const old = stored({ status: "draft", completed_at: null });
+    const history = Array.from({ length: 300 }, (_, i) =>
+      stored({ id: `h${i}`, person_id: `p${i}` }),
+    );
+    db.from.mockImplementation((table: string) => {
+      const chain = chainFor(table);
+      if (table !== "performance_reviews") return chain;
+      let drafts = false;
+      const eq = chain.eq as (c: string, v: unknown) => unknown;
+      chain.eq = (c: string, v: unknown) => {
+        if (c === "status" && v === "draft") drafts = true;
+        eq(c, v);
+        return chain;
+      };
+      chain.then = (done: (r: unknown) => unknown) =>
+        done({ data: drafts ? [old] : history, error: null });
+      return chain;
+    });
+    await people();
+    const write = screen.getByRole("table", { name: "Reviews to write" });
+    expect(within(write).getByText(/^Overdue by/)).toBeVisible();
+    expect(
+      screen.getByRole("list", { name: "Progress by period" }),
+    ).toHaveTextContent("1 overdue");
+    expect(screen.getByText(/counts of older periods/)).toBeVisible();
+  });
+
   it("the lists read no text of a review", async () => {
     as("hr");
     const seen: string[] = [];
@@ -325,13 +358,29 @@ describe("/people/[id]?tab=reviews", () => {
     expect(screen.getByText("4.5 of 5")).toBeVisible();
     expect(screen.getByText("Kept every launch")).toBeVisible();
     expect(screen.getByText("Nothing was written.")).toBeVisible();
-    expect(screen.getByText(/Two launches/)).toHaveTextContent("31 Mar 2027");
+    expect(screen.getByText(/Two launches/)).toHaveTextContent("31 Mar");
     const table = screen.getByRole("table", {
       name: "KPI numbers of the period",
     });
     expect(within(table).getByText("70%")).toBeVisible();
     expect(within(table).getAllByText("Not shown to you").length).toBe(4);
-    expect(table.parentElement).toHaveClass("relative", "overflow-x-auto");
+    // M-2: the frame scrolls, so the keyboard stops at it.
+    const frame = screen.getByRole("region", {
+      name: "KPI numbers of the period",
+    });
+    expect(frame).toBe(table.parentElement);
+    expect(frame).toHaveClass("relative", "overflow-x-auto");
+    expect(frame).toHaveAttribute("tabindex", "0");
+    const list = screen.getByRole("region", { name: "Performance reviews" });
+    expect(list).toHaveAttribute("tabindex", "0");
+    // L-2 and L-4: of which month it is, and that it was not final.
+    expect(within(table).getByText(/^month until .*31 Dec/)).toBeVisible();
+    expect(within(table).getByText("was not final")).toBeVisible();
+    expect(
+      screen.getByText(
+        /were not final on the day the review was shared.*31 Jan/,
+      ),
+    ).toBeVisible();
     expect(screen.getByText(/when the review was shared/)).toBeVisible();
     // Half a comment survives leaving the page.
     fireEvent.change(screen.getByLabelText("Your comment (optional)"), {
@@ -407,7 +456,17 @@ describe("/people/[id]?tab=reviews", () => {
   it("an older version says what replaced it; the newer one says what it corrects", async () => {
     as("team_lead", ISHA);
     reviews = [
-      stored({ id: R2, version: 2, correction_reason: "Wrong month" }),
+      stored({
+        id: R2,
+        version: 2,
+        replaces_id: R1,
+        correction_reason: "Wrong month",
+      }),
+      // Cancelled before the first one was started: also a version 1 (L-3).
+      stored({
+        id: "50000000-0000-4000-8000-000000000003",
+        status: "cancelled",
+      }),
       stored({
         status: "acknowledged",
         acknowledged_at: "2027-01-12T05:00:00Z",

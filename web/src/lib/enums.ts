@@ -364,8 +364,7 @@ export const STATUS_TONES: ToneMap = {
     draft: "neutral",
     submitted: "info",
     acknowledged: "ok",
-    // P4-T05. Spread, so it also compiles before database.ts knows the value.
-    ...({ cancelled: "neutral" } as const),
+    cancelled: "neutral",
   },
   priority: {
     low: "neutral",

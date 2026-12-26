@@ -109,9 +109,10 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Cancelled | As a draft | Nothing changes; a new review for the period can be started |
 
 - A shared or acknowledged review is corrected with a new version, by its reviewer. When that reviewer has left or is not above the person any more, the manager of today who may review them can do it.
-- **Reviewer** can be a Digital Marketing Head, Head of Sales or Team Lead above the person, HR for its own reports, and (Q-43, its default) the Business Head and the Founder for whoever reports to them directly. A reviewer who is not above the person any more still reads what they were named on, with its KPI numbers.
+- **Reviewer** can be a Digital Marketing Head, Head of Sales or Team Lead above the person, HR for its own reports, and (Q-43, its default) the Business Head and the Founder for whoever reports to them directly. Whoever has no such reviewer above them, for example only the Operations Head, is reviewed by the Business Head: TODO(user question, 2026-12-27). A reviewer who is not above the person any more still reads what they were named on. In a draft of theirs, a correction included, that is also the KPI numbers of its own period made after the person moved, money included; they need them to finish it. Never those of another period.
+- **Direct writes** follow the same rules as the pages: the person, the period and the version of a review never change, a period is a quarter or a half year written one way, only HR changes the due day, and a review without a score and a text, with a goal without a date, or a correction without a reason is not shared.
 - **KPI numbers.** `kpi_snapshot` cannot be read from the table. `performance_review_kpis(id)` gives it to whoever reads the review; HR gets only the name of a KPI made of money (note 9).
-- **One place:** `private.runs_reviews()` says who starts, hands over and cancels reviews. It includes the Founder and the Business Head as soon as P2-T11 (note 15) is there.
+- **One place:** `private.runs_reviews()` says who starts, hands over and cancels reviews. It includes the Founder and the Business Head as soon as P2-T11 (note 15) is there. The service role reads reviews and cannot write them.
 
 ## 4. How RLS is written
 

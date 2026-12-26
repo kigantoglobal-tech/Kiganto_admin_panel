@@ -31,7 +31,7 @@ const props = (over: object = {}) => ({
   seen: "v1",
   canShare: true,
   whyNotShare: null,
-  runsUntil: null,
+  notFinal: null,
   ...over,
 });
 const well = () => screen.getByLabelText("What went well");
@@ -136,7 +136,7 @@ describe("ReviewEditor", () => {
       <ReviewEditor
         {...props({
           current: { ...TEXT, score: null },
-          runsUntil: "31 Dec 2026",
+          notFinal: "The period runs until 31 Dec 2026.",
         })}
       />,
     );

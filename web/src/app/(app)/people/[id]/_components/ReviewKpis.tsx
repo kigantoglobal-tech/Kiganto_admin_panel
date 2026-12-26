@@ -1,10 +1,15 @@
 import { KpiChip } from "@/components/data/KpiTile";
 import { humanizeEnumValue } from "@/lib/enums";
-import { formatDateTime } from "@/lib/format";
-import { formatKpiValue, targetText } from "@/app/(app)/kpis/_lib/model";
+import { formatDate, formatDateTime } from "@/lib/format";
+import {
+  CADENCE_WORD,
+  formatKpiValue,
+  targetText,
+} from "@/app/(app)/kpis/_lib/model";
 import {
   kpiParts,
   kpiWords,
+  openUntil,
   periodLine,
   periodsText,
   type ReviewKpi,
@@ -28,6 +33,7 @@ export function ReviewKpis({ kpis }: { kpis: Kpis }) {
         There are no KPIs on this person&apos;s scorecard.
       </p>
     );
+  const until = openUntil(kpis.kpis);
   return (
     <>
       <p className="text-muted-foreground max-w-prose text-sm">
@@ -35,8 +41,20 @@ export function ReviewKpis({ kpis }: { kpis: Kpis }) {
           ? "As they stand now. They are frozen when the review is shared."
           : `As they were on ${formatDateTime(kpis.taken_at ?? null)}, when the review was shared. The KPI pages may say something else by now.`}
       </p>
-      {/* relative: the screen-reader text inside must not widen the page. */}
-      <div className="relative overflow-x-auto rounded-xl border">
+      {until ? (
+        <p className="max-w-prose text-sm" data-not-final="">
+          {kpis.live
+            ? `Some of these numbers are not final. The last week, month or quarter is worked out again every night, so they can still change until ${formatDate(until)} at the latest.`
+            : `Some of these numbers were not final on the day the review was shared. They could still change until ${formatDate(until)} at the latest, and are kept here as they were.`}
+        </p>
+      ) : null}
+      {/* relative: the screen-reader text inside must not widen the page. A stop for the keyboard, which scrolls it. */}
+      <div
+        role="region"
+        aria-label="KPI numbers of the period"
+        tabIndex={0}
+        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+      >
         <table
           className="w-full text-[13px]"
           aria-label="KPI numbers of the period"
@@ -62,7 +80,7 @@ export function ReviewKpis({ kpis }: { kpis: Kpis }) {
           </thead>
           <tbody>
             {kpis.kpis.map((kpi) => (
-              <KpiLine key={kpi.code} kpi={kpi} />
+              <KpiLine key={kpi.code} kpi={kpi} live={kpis.live} />
             ))}
           </tbody>
         </table>
@@ -71,7 +89,7 @@ export function ReviewKpis({ kpis }: { kpis: Kpis }) {
   );
 }
 
-function KpiLine({ kpi }: { kpi: ReviewKpi }) {
+function KpiLine({ kpi, live }: { kpi: ReviewKpi; live: boolean }) {
   const words = kpiWords(kpi);
   const parts = kpiParts(kpi);
   const periods = periodsText(kpi);
@@ -94,8 +112,17 @@ function KpiLine({ kpi }: { kpi: ReviewKpi }) {
         >
           {words.value}
         </span>
-        {kpi.running ? (
-          <span className="block text-xs">still running</span>
+        {!kpi.hidden && kpi.measured && kpi.end ? (
+          <span className="block text-xs">
+            {kpi.running
+              ? `still running, until ${formatDate(kpi.end)}`
+              : `${CADENCE_WORD[kpi.cadence ?? "month"].toLowerCase()} until ${formatDate(kpi.end)}`}
+          </span>
+        ) : null}
+        {!kpi.hidden && kpi.open_until ? (
+          <span className="block text-xs">
+            {live ? "not final yet" : "was not final"}
+          </span>
         ) : null}
         {words.note ? (
           <span className="block text-xs">{words.note}</span>

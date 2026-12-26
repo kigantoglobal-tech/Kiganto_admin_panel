@@ -9,11 +9,18 @@
 --        guard_performance_reviews     a draft may be cancelled (performance_reviews_flow says by whom)
 --   C. performance_reviews_flow        a shared review never changes, only the person acknowledges it; the KPI numbers
 --                                      are frozen when it is shared; a correction is a new version (G-02).
---   D. kpi.review_snapshot             what is frozen: values, targets, weights, completeness, period by period.
+--                                      Period, due day and content are checked here, so a direct write holds to them too.
+--   D. kpi.review_snapshot             what is frozen: values, targets, weights, completeness, period by period, and until
+--                                      when a number could still change.
 --   E. What the pages call             start_performance_reviews, save_, share_, acknowledge_ and correct_performance_review,
 --                                      performance_review_kpis, performance_review_facts, performance_reviewers,
 --                                      can_start_performance_reviews.
 --   F. The audit log                   says that a text changed, never what it says (audit.secret_columns).
+--   G. Other tasks                     HR-04 counts first versions that are not cancelled; P4-T02's rows say until when
+--                                      they can change (kpi.commercial_tidy); a review can be handed over to a head.
+--
+-- This file sorts after 20261226070000_31_hiring, which writes the list of masked columns anew, and after
+-- 20261226150000_10_kpi_commercial_people, whose two functions it changes.
 --
 -- docs/03 names no notification and no alert for a performance review, so none is sent.
 -- TODO(user question, 2026-12-26): should the person get a bell message when a review is shared with them, and the
@@ -49,19 +56,27 @@ comment on function private.runs_reviews() is
 -- B. The functions of P1-T04 (P2-T11 changes other lines of the same three)
 -- =====================================================================================================
 -- TODO(Q-43), its default: the heads report to the Business Head, who only read reviews, so nobody could review them.
+-- TODO(user question, 2026-12-27): somebody who has no one above them who reviews (only the Operations Head, say) is
+-- reviewed by the Business Head above them.
 select pg_temp.patch('private.can_be_performance_reviewer(uuid, uuid)',
   '''team_lead'', ''hr'')',
   '''team_lead'', ''hr'',
-                      -- P4-T05 (Q-43): the Founder and the Business Head, for whoever reports to them directly.
+                      -- P4-T05 (Q-43): the Founder and the Business Head, for whoever reports to them directly; the
+                      -- Business Head also for somebody without any other reviewer above them.
                       (select r.role from public.people p
-                       where p.id = p_person_id and p.manager_id = r.id and r.role = any (''{founder,business_head}''::public.app_role[])))');
+                       where p.id = p_person_id and r.role = any (''{founder,business_head}''::public.app_role[])
+                         and (p.manager_id = r.id
+                              or (r.role = ''business_head'' and not exists (
+                                    select 1 from public.people x
+                                    where x.role = any (''{digital_marketing_head,sales_head,team_lead,hr}''::public.app_role[])
+                                      and auth_hooks.person_has_access(x.id) and private.is_above(x.id, p_person_id))))))');
 select pg_temp.patch('public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status)',
   'and me.role in (''digital_marketing_head''', 'and me.role in (''founder'', ''business_head'', ''digital_marketing_head''');
 select pg_temp.patch('private.guard_performance_reviews()',
   'if new.status is distinct from old.status then',
   'if new.status is distinct from old.status and not (old.status = ''draft'' and new.status = ''cancelled'') then');
 comment on function private.can_be_performance_reviewer(uuid, uuid) is
-  'P1-T04m R2-M2: a performance reviewer is above the person, in a reviewer role (DMH, Head of Sales, TL, HR; docs/04 §3); HR only for its own reports. P4-T05 (Q-43): the Founder and the Business Head for whoever reports to them directly.';
+  'P1-T04m R2-M2: a performance reviewer is above the person, in a reviewer role (DMH, Head of Sales, TL, HR; docs/04 §3); HR only for its own reports. P4-T05 (Q-43): the Founder and the Business Head for whoever reports to them directly, and the Business Head for whoever has no other reviewer above them.';
 
 -- Acting as the reviewer of a review: the person named on it; with P2-T11 also the Founder and the Business Head.
 create function private.acts_as_reviewer(p_person_id uuid, p_reviewer_id uuid) returns boolean
@@ -131,6 +146,18 @@ exception when datetime_field_overflow or invalid_datetime_format then
   return false;
 end $$;
 
+-- What a review still needs before it can be shared; null when it is whole.
+create function private.review_lacks(p_version int, p_score numeric, p_strengths text, p_improvements text, p_goals jsonb, p_reason text)
+  returns text language sql immutable set search_path = public, pg_temp as $$
+  select case
+    when p_score is null or (nullif(btrim(p_strengths), '') is null and nullif(btrim(p_improvements), '') is null)
+      then 'write a score and what went well or what to improve first'
+    when exists (select 1 from jsonb_array_elements(coalesce(p_goals, '[]')) g
+                 where btrim(g.value ->> 'goal') = '' or g.value ->> 'due_on' is null)
+      then 'every goal needs a text and a date'
+    when p_version > 1 and nullif(btrim(p_reason), '') is null then 'say why the review is corrected' end;
+$$;
+
 -- For signed-in callers, after guard_performance_reviews (triggers run in the order of their names): that one says who
 -- submits and who acknowledges, this one says what is left alone.
 create function private.performance_reviews_flow() returns trigger
@@ -139,12 +166,16 @@ declare
   me uuid := public.current_person_id();
   d record;
   g record;
+  v_lacks text;
 begin
   if me is null then
     return new;  -- a migration, a seed or a job
   end if;
 
   if tg_op = 'INSERT' then
+    if new.status is distinct from 'draft' then
+      raise exception using errcode = '42501', message = 'performance_reviews: a review starts as a draft';
+    end if;
     if new.replaces_id is null then
       new.version := 1;
       new.correction_reason := null;
@@ -152,9 +183,15 @@ begin
     if exists (select 1 from public.people p where p.id = new.person_id and p.employment_status = 'exited') then
       raise exception using errcode = '22023', message = 'performance_reviews: this person has left';
     end if;
+    -- Written one way only, so the unique index sees a second review of the same period.
+    if (select x.period_start from private.review_period(new.cycle) x) is null then
+      raise exception using errcode = '22023', message = 'performance_reviews.cycle: a quarter such as 2027-Q1, or a half year such as 2027-H1';
+    end if;
   else
-    if (new.person_id, new.version, new.replaces_id) is distinct from (old.person_id, old.version, old.replaces_id) then
-      raise exception using errcode = '42501', message = 'performance_reviews: whose review it is and its version do not change';
+    -- The period decides whose and which KPI numbers a draft shows, so nobody moves a review to another one: HR cancels it
+    -- and starts the right one.
+    if (new.person_id, new.cycle, new.version, new.replaces_id) is distinct from (old.person_id, old.cycle, old.version, old.replaces_id) then
+      raise exception using errcode = '42501', message = 'performance_reviews: whose review it is, its period and its version do not change';
     end if;
     if old.status is distinct from 'draft' then
       -- Shared, acknowledged or cancelled: nothing changes any more, except that the person acknowledges a shared one.
@@ -186,6 +223,9 @@ begin
   end if;
 
   -- A draft: written, or shared now.
+  if tg_op = 'UPDATE' and new.due_on is distinct from old.due_on and not private.runs_reviews() then
+    raise exception using errcode = '42501', message = 'performance_reviews: HR sets the day a review is due';
+  end if;
   if new.person_comment is not null or new.acknowledged_at is not null then
     raise exception using errcode = '42501', message = 'performance_reviews: only the person comments, when they acknowledge a shared review';
   end if;
@@ -219,18 +259,20 @@ begin
     if new.reviewer_id is distinct from me and private.acts_as_reviewer(new.person_id, new.reviewer_id) then
       new.reviewer_id := me;
     end if;
+    v_lacks := private.review_lacks(new.version, new.score, new.strengths, new.improvements, new.goals, new.correction_reason);
+    if v_lacks is not null then
+      raise exception using errcode = '22023', message = 'performance_reviews: ' || v_lacks;
+    end if;
     select * into d from private.review_period(new.cycle);
-    if d.period_start > work.local_date(now()) then
+    if d.period_start is null or d.period_start > work.local_date(now()) then
       raise exception using errcode = '22023', message = 'performance_reviews: this period has not started';
     end if;
-    if d.period_start is not null then
-      new.kpi_snapshot := kpi.review_snapshot(new.person_id, d.period_start, d.period_end);
-    end if;
+    new.kpi_snapshot := kpi.review_snapshot(new.person_id, d.period_start, d.period_end);
   end if;
   return new;
 end $$;
 comment on function private.performance_reviews_flow() is
-  'P4-T05: a shared or cancelled review never changes, except that the person acknowledges the newest one, once, with a comment; the KPI snapshot is taken when it is shared; HR cancels a draft; texts, score and goals are checked.';
+  'P4-T05: a shared or cancelled review never changes, except that the person acknowledges the newest one, once, with a comment; the KPI snapshot is taken when it is shared; the period never changes; HR sets the due day and cancels a draft; texts, score and goals are checked, and whole when it is shared.';
 create trigger performance_reviews_flow before insert or update on public.performance_reviews
   for each row execute function private.performance_reviews_flow();
 
@@ -249,6 +291,8 @@ revoke select on public.performance_reviews from authenticated, anon;
 grant select (id, person_id, cycle, version, replaces_id, correction_reason, reviewer_id, due_on, score, strengths, improvements,
               goals, status, completed_at, person_comment, acknowledged_at, created_at, created_by, updated_at, updated_by)
   on public.performance_reviews to authenticated;
+-- No job and no edge function writes a review, and an overwritten one could not be found again: the audit log masks it.
+revoke insert, update, delete, truncate on public.performance_reviews from service_role;
 
 -- =====================================================================================================
 -- D. The KPI numbers of a review
@@ -259,6 +303,9 @@ grant select (id, person_id, cycle, version, replaces_id, correction_reason, rev
 --   figures as kpi_scorecard shows for that period;
 --   weight and "counts" as they stood on the last day of the period, or today;
 --   breakdown: fixed keys and numbers (kpi.breakdown_ok), needed for a KPI that is several numbers;
+--   open_until: the last day the number of a finished period could still change, or null. The row says it itself
+--   (breakdown open_until), else the nightly run works the period before the running one out again, so it is the end of
+--   the period after it. A KPI that reads how things are now (kpi.registry, snapshot) keeps its past numbers;
 --   periods: every finished number of the period, oldest first. Never added up or averaged (G-11).
 -- What is missing stays missing (G-10): measured = false, or value null.
 create function kpi.review_snapshot(p_person_id uuid, p_from date, p_to date) returns jsonb
@@ -278,7 +325,7 @@ create function kpi.review_snapshot(p_person_id uuid, p_from date, p_to date) re
     'target', case when m.id is null or m.running then t.target_value else m.target_value end, 'baseline', t.baseline_value,
     'measured', m.id is not null, 'start', m.period_start, 'end', m.period_end, 'running', coalesce(m.running, false),
     'num', m.numerator, 'den', m.denominator, 'value', m.actual_value, 'complete', coalesce(m.data_complete, false),
-    'breakdown', m.breakdown, 'periods', coalesce(h.periods, '[]'))
+    'breakdown', m.breakdown, 'open_until', case when o.day >= today.day then o.day end, 'periods', coalesce(h.periods, '[]'))
     order by not c.listed, d.department_code nulls first, d.code), '[]'))
   from codes c
   join public.kpi_definitions d on d.code = c.code
@@ -294,7 +341,11 @@ create function kpi.review_snapshot(p_person_id uuid, p_from date, p_to date) re
                                         'target', x.target_value, 'complete', coalesce(x.data_complete, false)) order by x.period_end) as periods
     from public.kpi_measurements x
     where x.kpi_code = d.code and x.subject_type = 'person' and x.subject_id = p_person_id
-      and x.period_end between p_from and p_to and x.period_end < today.day) h on true;
+      and x.period_end between p_from and p_to and x.period_end < today.day) h on true
+  left join lateral (
+    select coalesce((select to_date(e.value ->> 'num', 'YYYYMMDD') from jsonb_array_elements(m.breakdown) e where e.value ->> 'by' = 'open_until'),
+                    (select n.period_end from kpi.period_of(d.cadence, m.period_end + 1) n)) as day
+    where not m.running and not exists (select 1 from kpi.registry() x where x.code = d.code and x.snapshot)) o on true;
 $$;
 
 -- What the reader of a review sees of it: frozen for a shared one, as they stand now for a draft. HR sees no KPI made
@@ -480,27 +531,11 @@ end $$;
 comment on function public.save_performance_review(uuid, text, numeric, text, text, jsonb, text) is
   'P4-T05: saves the text of a draft review as the caller, refused when it is not the text the form was filled from; returns the version of what is stored now.';
 
--- Shares a draft with the person, and freezes the KPI numbers (performance_reviews_flow). Needs a score, something
--- written, whole goals, and the reason of a correction.
+-- Shares a draft with the person: only the text the reviewer was looking at. performance_reviews_flow checks that it is
+-- whole and freezes the KPI numbers.
 create function public.share_performance_review(p_id uuid, p_seen text) returns void
   language plpgsql volatile security invoker set search_path = public, pg_temp as $$
-declare
-  r record;
 begin
-  select x.version, x.score, x.strengths, x.improvements, x.goals, x.correction_reason into r
-  from public.performance_reviews x where x.id = p_id and x.status = 'draft';
-  if found then
-    if r.score is null or (r.strengths is null and r.improvements is null) then
-      raise exception using errcode = '22023', message = 'performance_reviews: write a score and what went well or what to improve first';
-    end if;
-    if exists (select 1 from jsonb_array_elements(coalesce(r.goals, '[]')) g
-               where btrim(g.value ->> 'goal') = '' or g.value ->> 'due_on' is null) then
-      raise exception using errcode = '22023', message = 'performance_reviews: every goal needs a text and a date';
-    end if;
-    if r.version > 1 and r.correction_reason is null then
-      raise exception using errcode = '22023', message = 'performance_reviews: say why the review is corrected';
-    end if;
-  end if;
   update public.performance_reviews x set status = 'submitted'
    where x.id = p_id and x.status = 'draft'
      and private.review_text_version(x.score, x.strengths, x.improvements, x.goals, x.correction_reason) = p_seen;
@@ -579,11 +614,29 @@ select pg_temp.patch('audit.secret_columns()', '(''joiner_setups'', ''draft''),'
 select audit.attach('public.performance_reviews');
 
 -- =====================================================================================================
+-- G. Other tasks
+-- =====================================================================================================
+-- HR-04 (P4-T02): the first version of a review HR wants. A correction is no second review that was due, and a cancelled
+-- one is none.
+select pg_temp.patch('kpi.hr_04(date, date)', 'kpi.due_records(''performance_reviews'', ''due_on'', p_from, p_to)',
+  'kpi.due_records(''performance_reviews'', ''due_on'', p_from, p_to, ''t.version = 1 and t.status <> ''''cancelled'''''')');
+-- The last day a row of P4-T02 can change, in the words of P4-T03 (P4-T03 build report, "The one line for P4-T02").
+select pg_temp.patch('kpi.commercial_tidy(kpi.result, date)',
+  'coalesce(p_row.breakdown, ''[]'') || ''[{"by": "status", "key": "still_open", "num": 1}]'';',
+  'coalesce(p_row.breakdown, ''[]'')
+      || jsonb_build_array(''{"by": "status", "key": "still_open", "num": 1}''::jsonb,
+                           jsonb_build_object(''by'', ''open_until'', ''key'', ''yyyymmdd'', ''num'', to_char(p_open_until, ''YYYYMMDD'')::int));');
+-- Handover (P4-T09): the two may be the reviewer now, so a review to write can go to them. Who may review this very
+-- person is asked for each one (handover_refusal).
+select pg_temp.patch('private.handover_kinds()', '''{digital_marketing_head,sales_head,team_lead,hr}'', ''HR chooses who writes a performance review.''',
+  '''{founder,business_head,digital_marketing_head,sales_head,team_lead,hr}'', ''HR chooses who writes a performance review.''');
+
+-- =====================================================================================================
 -- Grants
 -- =====================================================================================================
 revoke all on function private.runs_reviews(), private.acts_as_reviewer(uuid, uuid), private.may_correct_review(uuid, uuid),
   private.review_period(text), private.review_text_version(numeric, text, text, jsonb, text), private.review_goals_ok(jsonb),
-  private.performance_reviews_flow(), private.default_reviewer(uuid) from public, anon, authenticated;
+  private.review_lacks(int, numeric, text, text, jsonb, text), private.performance_reviews_flow(), private.default_reviewer(uuid) from public, anon, authenticated;
 -- The invoker functions above call it as the signed-in person; it reads nothing.
 grant execute on function private.review_text_version(numeric, text, text, jsonb, text) to authenticated;
 revoke all on function kpi.review_snapshot(uuid, date, date) from public, anon, authenticated, service_role;

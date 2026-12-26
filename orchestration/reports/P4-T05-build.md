@@ -134,3 +134,85 @@ Tests of other tasks: `rls/03` (hidden and masked columns), `rls/20, 24, 25, 26,
 ?? web/src/app/(app)/people/reviews-actions.ts
 ?? web/src/app/(app)/people/reviews-pages.test.tsx
 ```
+
+---
+
+# Round 2: after the combined review (FAIL: M-1, M-2, L-1 to L-6) and the join with main
+
+From 6a20ad2. Not committed. Where this section and round 1 differ, this section is right. Database results are from the private kdb `t405` (removed). The browser spec has still not been run: only GitHub runs it.
+
+## From the join
+
+- **The migrations are renamed** (`git mv`): `20261226152000_02_review_columns.sql` and `20261226153000_33_performance_reviews.sql`. They sort after P3's hiring file, which writes the whole list of masked columns anew and had dropped the review columns, and after P4-T02. I looked for every function I change in place: `audit.secret_columns`, `kpi.record_card`, the three of P1-T04, `kpi.hr_04`, `kpi.commercial_tidy`, `private.handover_kinds`. No later file on this branch re-creates one.
+- **HR-04** counts only first versions that are not cancelled. Three tests in `kpis/21`: a correction and a cancelled review change nothing, a draft past its due day still counts.
+- **`kpi.commercial_tidy`** gives the last day (`open_until`), P4-T03's line; its two expected values in `kpis/20` follow.
+- **Handover** (not asked for): a review to write could not be handed to the Business Head or the Founder, though they can be the reviewer since round 1. Their roles are added to that one kind; who may review the very person is still checked for each review.
+
+## The review, point by point
+
+| Point | What changed | Test (`triggers/performance_reviews` unless named) |
+|---|---|---|
+| **M-1** period | `cycle` never changes after a review is filed, for anyone. On filing it must be a period `review_period` knows | The former manager with the money figure of the running quarter first; six roles, three periods; seven spellings filed by HR |
+| **M-1** due day | Only through `private.runs_reviews()` | The reviewer, a Team Lead above who is not the reviewer, HR |
+| **M-1** empty review | One function, `private.review_lacks`, asked by the trigger. The pages' function has no rules of its own any more | Six incomplete ones by a direct write, and a whole one as control |
+| **M-1** filing | A review filed as anything but a draft is refused before its content is looked at | `rls/25` #24, #25 |
+| **M-2** | `ReviewKpis` and `ReviewTable`: `role="region"`, a name, `tabIndex={0}` and a focus ring | `reviews-pages.test` |
+| **L-1** | `service_role` may read reviews, not insert, update, delete or truncate. No job and no edge function names the table | Privileges |
+| **L-2** | "month until 31 Dec" under every number | `reviews-pages.test` |
+| **L-3** | "It corrects version 1" follows `replaces_id`; a cancelled row says "Cancelled", never "Replaced" | `reviews-pages.test`, `reviews.test` |
+| **L-4** | The snapshot keeps `open_until` for each number that could still change that day. A draft says "not final yet" and until when at the latest, the question before sharing says it, and the shared review says "were not final on the day the review was shared" with the day | 3 database tests, `reviews.test`, `reviews-pages.test` |
+| **L-5** | Open drafts are read on their own, longest waiting first. "To write" comes from them, and they are counted in the progress. When the list is cut, the page says that counts of older periods can be too low | `reviews-pages.test`, 300 newer reviews |
+| **L-6** | Tests for the three mutants | all three caught |
+
+**Operations Head only, TODO(user question, 2026-12-27):** the Business Head reviews whoever has no Digital Marketing Head, Head of Sales, Team Lead or HR with access above them. It starts by itself; only the Founder is still skipped for having no reviewer.
+
+## What the user should know
+
+- A former reviewer still reads the KPI numbers of the draft's own quarter, also those made after the person moved, money included. They need them to finish it. docs/04 note 20 says so.
+- "Until ... at the latest" is careful. A KPI that names its last day keeps it. For the others it is the end of the next week, month or quarter, when the nightly run stops working the period out again; some close earlier.
+- **HR-04 looks at the review as it is today** (the line I was given), so an overdue review that HR cancels stops counting as missed, as long as its quarter is still worked out. The other HR KPIs judge by how the record stood then. If that is not wanted, the condition belongs on `d.was`.
+
+## At the merge
+
+- **Types: no new run needed.** No public function, table or column changed since they were regenerated. The two casts for the new enum value are gone.
+- **P4-T04 round 2 should be in main before this, or with it.** On this branch the KPI page still lists `open_until` as a part of the number; its round 2 knows it (070cfda).
+- **P2-T11.** My test file passes with its lines for reviews too (120 of 120). Its own tests use periods that are refused now: `T211b` and `T211c` in `access/03` and `access/04` must be real quarters, and what those files share needs a real period, a score and a text. `access/03` line 246 shares an empty review.
+
+## Commands and real output
+
+**Mutants** (4): the three of the review, and "the period may change". Caught by 1, 1, 1 and 3 tests.
+
+**Affected folders** (`kpis triggers access handover schema`, `rls/0*`, `rls/2*`, `rls/90*`):
+
+```
+FAIL rls/25_workflow_integrity.test.sql plan=159 ok=158 not_ok=1   <- #25, "nor one already submitted": refused, but with 22023 instead of 42501
+kdb summary: files=66 tests=8073 failed_files=1
+```
+
+The trigger now refuses that first. Then, on a fresh database of the final migrations (126), the files that changed and those nearest to them:
+
+```
+ok triggers/performance_reviews.test.sql plan=120 ok=120 not_ok=0 errors=0
+ok kpis/20_commercial_kpis.test.sql plan=193 ok=193 not_ok=0 errors=0
+ok kpis/21_people_kpis.test.sql plan=94 ok=94 not_ok=0 errors=0
+ok rls/25_workflow_integrity.test.sql plan=159 ok=159 not_ok=0 errors=0
+(the other 20 are ok too)
+kdb summary: files=24 tests=4526 failed_files=0
+```
+
+**Web:**
+
+```
+typecheck ok   lint ok   format:check ok   clientserver.py: found 0
+vitest people, enums:                       Test Files 14 passed (14), Tests 242 passed (242)
+```
+
+`linkscan.py` names 7 links, none in `people/`: they came with the ads, hiring and admin pages and use a constant for the class. `requireMe`, client-values and theme-contrast passed in the run before. The full web run was not repeated.
+
+**Spec:** no further diff.
+
+## Not done
+
+- `kdb.sh all`, `pnpm build`, the browser spec: GitHub.
+- The rest of `rls/` (the 14 role files), `alerts/`, `threads/`: not run in this round.
+- The pages were not opened in a browser, so M-2 rests on the attributes, not on axe.

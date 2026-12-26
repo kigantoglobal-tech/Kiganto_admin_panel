@@ -46,6 +46,8 @@ export interface ReviewRow {
   reviewer: Place;
   cycle: string;
   version: number;
+  /** The shared version this one corrects. */
+  replaces_id: string | null;
   due_on: string;
   status: ReviewStatus;
   completed_at: string | null;
@@ -141,7 +143,9 @@ export function reviewState(
   today: string,
   replaced = false,
 ): { label: string; tone: Tone } {
-  if (replaced) return { label: "Replaced", tone: "neutral" };
+  // A cancelled draft of version 1 has the same period as the one started after it: it was never replaced.
+  if (replaced && row.status !== "cancelled")
+    return { label: "Replaced", tone: "neutral" };
   switch (row.status) {
     case "submitted":
       return { label: "Shared", tone: "info" };
@@ -252,6 +256,8 @@ export interface ReviewKpi {
   value?: number | null;
   complete?: boolean;
   breakdown?: BreakdownPart[] | null;
+  /** A finished number that could still change when the numbers were taken: until this day at the latest. */
+  open_until?: string | null;
   periods?: {
     end: string;
     num: number | null;
@@ -301,7 +307,7 @@ export function kpiParts(kpi: ReviewKpi): BreakdownPart[] | null {
   const parts = kpi.breakdown ?? [];
   if (kpi.hidden || !parts.some((p) => isMark(p, "split_only"))) return null;
   return parts.filter(
-    (p) => !["status", "left_out", "not_counted"].includes(p.by),
+    (p) => !["status", "left_out", "not_counted", "open_until"].includes(p.by),
   );
 }
 
@@ -375,6 +381,14 @@ export function periodLine(
       : measuredText(period.value, kpi.unit ?? "", period.num, period.den) +
         (period.complete ? "" : ", data incomplete");
   return `Until ${formatDate(period.end)}: ${value}`;
+}
+
+/** The last day any of these numbers could still change; null when all of them are final or still running. */
+export function openUntil(kpis: readonly ReviewKpi[] | null): string | null {
+  return (kpis ?? []).reduce<string | null>((last, kpi) => {
+    const day = kpi.hidden ? null : (kpi.open_until ?? null);
+    return day && (!last || day > last) ? day : last;
+  }, null);
 }
 
 // --------------------------------------------------------------------- texts

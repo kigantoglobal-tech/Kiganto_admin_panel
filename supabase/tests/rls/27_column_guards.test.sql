@@ -550,9 +550,9 @@ select is(
 -- =====================================================================================================
 -- 3. Performance reviews: completed_at and kpi_snapshot are the system's
 -- =====================================================================================================
-insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, status) values
+insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, score, strengths, status) values
   ('27e30000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', '2026-H1', 'a0000000-0000-4000-8000-000000000009',
-   '2027-06-30', 'draft');
+   '2027-06-30', 4.0, 'x', 'draft');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ update public.performance_reviews set kpi_snapshot = '{"EMP-01": 99}' where id = '27e30000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ update public.performance_reviews set kpi_snapshot = '{"EMP-01": 99}' where id = '27e30000-0000-4000-8000-000000000001' $q$)

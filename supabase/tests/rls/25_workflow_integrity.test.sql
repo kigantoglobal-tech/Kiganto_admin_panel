@@ -292,27 +292,27 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
 -- Insert: HR, only as a draft that is not completed, with a reviewer who may review the person.
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on, score, status)
-        values ('a0000000-0000-4000-8000-000000000010', 'Y', 'a0000000-0000-4000-8000-000000000009', current_date, 4.0, 'acknowledged') $q$),
+        values ('a0000000-0000-4000-8000-000000000010', '2025-Q2', 'a0000000-0000-4000-8000-000000000009', current_date, 4.0, 'acknowledged') $q$),
   '42501', 'R2-M2 (H25, REST b22): HR cannot insert a review already acknowledged');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on, score, status)
-        values ('a0000000-0000-4000-8000-000000000010', 'Y', 'a0000000-0000-4000-8000-000000000009', current_date, 4.0, 'submitted') $q$),
+        values ('a0000000-0000-4000-8000-000000000010', '2025-Q2', 'a0000000-0000-4000-8000-000000000009', current_date, 4.0, 'submitted') $q$),
   '42501', 'R2-M2: nor one already submitted');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on, completed_at)
-        values ('a0000000-0000-4000-8000-000000000010', 'Y', 'a0000000-0000-4000-8000-000000000009', current_date, now()) $q$),
+        values ('a0000000-0000-4000-8000-000000000010', '2025-Q2', 'a0000000-0000-4000-8000-000000000009', current_date, now()) $q$),
   '42501', 'R2-M2: nor a draft that already has a completion time');
 -- HR prepares the Employee's review, naming each user as reviewer: only someone above the Employee in a
 -- role that writes reviews (the DMH, the TL). Not HR itself (H28), not the BH or the Founder (R only).
 select is(pg_temp.naming('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on)
-        values ('a0000000-0000-4000-8000-000000000010', 'W25', %L, '2027-06-30') $q$),
+        values ('a0000000-0000-4000-8000-000000000010', '2025-Q2', %L, '2027-06-30') $q$),
   pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
   'R2-M2: the Employee''s review names the DMH or the TL as reviewer; never HR, an outsider or the person');
 -- Talent reports to HR: there docs/04 makes HR the reviewer, and HR may name itself.
 select is(pg_temp.naming('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on)
-        values ('a0000000-0000-4000-8000-000000000012', 'W25', %L, '2027-06-30') $q$),
+        values ('a0000000-0000-4000-8000-000000000012', '2025-Q2', %L, '2027-06-30') $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1 42501 42501 42501'),
   'R2-M2: Talent''s review names HR, Talent''s manager; nobody else');
 -- Status: nobody but the person reviewed reaches acknowledged, and only from submitted.

@@ -29,7 +29,7 @@ import { reviewRpc } from "./_lib/reviews-data";
  * Performance review writes (docs/02 F19 step 5), as the signed-in person. The
  * database decides who starts, writes, shares, acknowledges and corrects one,
  * refuses a save on an older text, and freezes a shared review
- * (20261226051000_33_performance_reviews.sql).
+ * (20261226153000_33_performance_reviews.sql).
  */
 
 function refresh() {
@@ -135,8 +135,7 @@ export async function cancelReview(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("performance_reviews")
-    // TODO: without the cast once database.ts is regenerated (perf_review_status).
-    .update({ status: "cancelled" as never })
+    .update({ status: "cancelled" })
     .eq("id", id)
     .eq("status", "draft")
     .select("id");

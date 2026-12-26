@@ -19,9 +19,9 @@ import type {
 type Client = Awaited<ReturnType<typeof createClient>>;
 
 /**
- * The functions of 20261226051000_33_performance_reviews.sql, newer than the
- * generated types. TODO: call supabase.rpc directly once database.ts is
- * regenerated.
+ * The functions of 20261226153000_33_performance_reviews.sql. The generated
+ * types know neither their json answers nor which arguments may be null, so
+ * the caller names the answer.
  */
 export async function reviewRpc<T>(
   supabase: Client,
@@ -49,7 +49,7 @@ export const REVIEW_LIMIT = 300;
 
 // Never kpi_snapshot: it cannot be read from the table. The lists read no text.
 const LIST: string =
-  "id, person_id, reviewer_id, cycle, version, due_on, status, completed_at, acknowledged_at";
+  "id, person_id, reviewer_id, cycle, version, replaces_id, due_on, status, completed_at, acknowledged_at";
 const FULL: string = `${LIST}, correction_reason, score, strengths, improvements, goals, person_comment`;
 
 interface Stored {
@@ -58,6 +58,7 @@ interface Stored {
   reviewer_id: string;
   cycle: string;
   version: number;
+  replaces_id: string | null;
   due_on: string;
   status: ReviewRow["status"];
   completed_at: string | null;
@@ -101,9 +102,13 @@ export interface ReviewList {
   cut: boolean;
 }
 
-/** The reader's own reviews, everybody else's that they may read, or one person's. Newest period first. */
+/**
+ * The reader's own reviews, everybody else's that they may read, or one
+ * person's, newest due day first; or the open drafts of other people, longest
+ * waiting first, so that a long history never pushes an overdue one out.
+ */
 export async function loadReviews(
-  who: "mine" | "others" | { person: string },
+  who: "mine" | "others" | "drafts" | { person: string },
 ): Promise<ReviewList | null> {
   const me = await requireMe();
   const supabase = await createClient();
@@ -113,9 +118,11 @@ export async function loadReviews(
       ? base.eq("person_id", me.person.id)
       : who === "others"
         ? base.neq("person_id", me.person.id)
-        : base.eq("person_id", who.person);
+        : who === "drafts"
+          ? base.neq("person_id", me.person.id).eq("status", "draft")
+          : base.eq("person_id", who.person);
   const { data, error } = await query
-    .order("due_on", { ascending: false })
+    .order("due_on", { ascending: who === "drafts" })
     .order("id")
     .limit(REVIEW_LIMIT);
   if (error || !data) return null;

@@ -588,8 +588,10 @@ select is(pg_temp.then_(array[$$set local session_replication_role = replica; up
 select is(array(select (kpi.commercial_tidy(row('company', null, n, d, null, '{}', true, b::jsonb)::kpi.result, u)).breakdown
                 from (values (1, 1, 2, null, work.local_date(now())), (2, 1, 2, null, work.local_date(now()) - 1), (3, null, null, null, work.local_date(now())),
                              (4, 1, 2, '[{"by": "not_counted", "key": "x", "num": 0}, {"by": "not_counted", "key": "y", "num": 2}]', work.local_date(now()))) v(i, n, d, b, u) order by i),
-  array['[{"by": "status", "key": "still_open", "num": 1}]', null, null, '[{"by": "not_counted", "key": "y", "num": 2}, {"by": "status", "key": "still_open", "num": 1}]']::jsonb[],
-  'R-4: still_open up to and with the last day, not on the night after it; a reason that counts nothing is not shown');
+  array[jsonb_build_array('{"by": "status", "key": "still_open", "num": 1}'::jsonb, d.last), null, null,
+        jsonb_build_array('{"by": "not_counted", "key": "y", "num": 2}'::jsonb, '{"by": "status", "key": "still_open", "num": 1}'::jsonb, d.last)],
+  'R-4: still_open with its last day up to and with that day, not on the night after it; a reason that counts nothing is not shown')
+from (select jsonb_build_object('by', 'open_until', 'key', 'yyyymmdd', 'num', to_char(work.local_date(now()), 'YYYYMMDD')::int) as last) d;
 create function pg_temp.open_ones(p_from date, p_to date, p_cadence text) returns text language plpgsql as $$
 declare
   c text;

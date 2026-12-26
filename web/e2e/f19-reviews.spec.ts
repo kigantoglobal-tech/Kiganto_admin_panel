@@ -13,7 +13,7 @@ import {
   requireLocalSupabaseUrl,
 } from "./helpers/local-db";
 
-// P4-T05 (docs/02 F19 step 5, docs/04 §3 note 16 and §6), against local Supabase:
+// P4-T05 (docs/02 F19 step 5, docs/04 §3 note 20 and §6), against local Supabase:
 // 1. HR starts the review of one person for the last quarter. The Team Lead finds it under "To write", writes it, leaves
 //    the page and comes back to what was typed. The person sees nothing of it.
 // 2. HR changes the text while the Team Lead has the page open: the Team Lead's text is not saved over it, stays on the

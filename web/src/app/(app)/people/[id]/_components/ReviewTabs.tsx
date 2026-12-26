@@ -13,6 +13,7 @@ import {
   cycleText,
   isReplaced,
   newestPerPeriod,
+  openUntil,
   quarterChoices,
   reviewState,
   scoreText,
@@ -53,42 +54,40 @@ function Failed({ what }: { what: string }) {
   );
 }
 
-function Cut() {
-  return (
-    <p role="status" className="text-muted-foreground text-sm">
-      Only the latest {REVIEW_LIMIT} are shown.
-    </p>
-  );
-}
-
 /** /people?tab=reviews: what I have to write, how far everybody is, and my own. */
 export async function ReviewsTab() {
   const me = await requireMe();
   const starts = await mayStartReviews();
-  const [mine, others, directory] = await Promise.all([
+  const [mine, others, drafts, directory] = await Promise.all([
     loadReviews("mine"),
     loadReviews("others"),
+    loadReviews("drafts"),
     starts ? loadDirectory() : null,
   ]);
   const today = istToday();
   const cycles = quarterChoices(today);
   const toWrite =
-    others?.rows.filter(
-      (r) =>
-        r.status === "draft" &&
-        r.reviewer.id === me.person.id &&
-        !r.facts?.person_left,
+    drafts?.rows.filter(
+      (r) => r.reviewer.id === me.person.id && !r.facts?.person_left,
     ) ?? [];
-  const rest = others ? newestPerPeriod(others.rows) : [];
+  // The open drafts are read on their own: the list of everything stops at its newest.
+  const all = [
+    ...(others?.rows ?? []),
+    ...(drafts?.rows.filter((d) => !others?.rows.some((r) => r.id === d.id)) ??
+      []),
+  ];
+  const rest = newestPerPeriod(all);
   return (
     <div className="flex flex-col gap-5">
-      {others === null ? <Failed what="The reviews of other people" /> : null}
+      {others === null || drafts === null ? (
+        <Failed what="The reviews of other people" />
+      ) : null}
       {toWrite.length > 0 ? (
         <Card id="reviews-write" title="To write">
           <ReviewTable
             label="Reviews to write"
             rows={toWrite}
-            all={others?.rows}
+            all={all}
             today={today}
             named
             empty=""
@@ -116,18 +115,23 @@ export async function ReviewsTab() {
           </>
         )}
       </Card>
-      {others && others.rows.length > 0 ? (
+      {others && drafts && all.length > 0 ? (
         <Card id="reviews-others" title="Reviews of other people">
-          <CycleLines lines={cycleProgress(others.rows, today)} />
+          <CycleLines lines={cycleProgress(all, today)} />
           <ReviewTable
             label="Reviews of other people"
             rows={rest}
-            all={others.rows}
+            all={all}
             today={today}
             named
             empty="No reviews."
           />
-          {others.cut ? <Cut /> : null}
+          {others.cut || drafts.cut ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              Only the latest {REVIEW_LIMIT} reviews and every open draft are
+              read, so the counts of older periods can be too low.
+            </p>
+          ) : null}
         </Card>
       ) : null}
       {starts ? (
@@ -235,9 +239,8 @@ async function OneReview({
   );
   const replacedBy = newer.find((r) => r.status !== "draft");
   const correction = newer.find((r) => r.status === "draft");
-  const before = all.find(
-    (r) => r.cycle === review.cycle && r.version === review.version - 1,
-  );
+  const before = all.find((r) => r.id === review.replaces_id);
+  const until = kpis === null || kpis === "error" ? null : openUntil(kpis.kpis);
   const state = reviewState(review, today, isReplaced(review, all));
   const period = cyclePeriod(review.cycle);
   const problem = draftProblem(review);
@@ -354,8 +357,12 @@ async function OneReview({
                 ? null
                 : `${review.reviewer.name} is the reviewer and shares it.`
             }
-            runsUntil={
-              period && period.end >= today ? formatDate(period.end) : null
+            notFinal={
+              period && period.end >= today
+                ? `The period runs until ${formatDate(period.end)}, so its numbers are not final. They are frozen as they are now.`
+                : until
+                  ? `Some KPI numbers of the period are not final: they can still change until ${formatDate(until)} at the latest. They are frozen as they are now.`
+                  : null
             }
           />
         ) : (

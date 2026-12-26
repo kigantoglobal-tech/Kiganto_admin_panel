@@ -5994,15 +5994,15 @@ isOneToOne: false
             }[]
                            },
 "seo_sync_done":
-{ Args: { "p_error"?: string,"p_property": string,"p_provider": string,"p_read_to": string,"p_site_id": string }; Returns: undefined
+{ Args: { "p_domain": string,"p_error"?: string,"p_property": string,"p_provider": string,"p_read_to": string,"p_site_id": string }; Returns: undefined
                            },
 "seo_sync_targets":
 { Args: { "p_provider": string }; Returns: {
-              "is_new": boolean,"keywords": (string)[],"property": string,"site_id": string
+              "awaited": boolean,"domain": string,"is_new": boolean,"keywords": (string)[],"property": string,"site_id": string
             }[]
                            },
 "seo_sync_write":
-{ Args: { "p_property": string,"p_provider": string,"p_rows": Json,"p_site_id": string }; Returns: number
+{ Args: { "p_domain": string,"p_property": string,"p_provider": string,"p_rows": Json,"p_site_id": string }; Returns: number
                            },
 "set_brand_contact_archived":
 { Args: { "p_archived": boolean,"p_contact_id": string,"p_leave_none"?: boolean,"p_next_primary_id"?: string }; Returns: undefined

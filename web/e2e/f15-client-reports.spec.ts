@@ -398,7 +398,7 @@ test.describe("F15: client reports", () => {
     await page.reload();
     await expect(
       page.locator('[data-report-section="meta"] dd').first(),
-    ).toHaveText(spend);
+    ).toHaveText(spend, { useInnerText: true });
 
     await press(page, "Send to the client");
     await expect(status(page)).toHaveAttribute("data-report-status", "sending");

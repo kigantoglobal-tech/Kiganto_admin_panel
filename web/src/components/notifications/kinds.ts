@@ -182,6 +182,16 @@ export const NOTIFICATION_KINDS: readonly KindSpec[] = [
     text: "Your work was approved",
   },
   {
+    kind: "issue_assigned",
+    label: "Client issue assigned",
+    priority: "high",
+    push: true,
+    email: "if_unread",
+    whatsapp: false,
+    can_mute: false,
+    text: "A client issue was assigned to you",
+  },
+  {
     kind: "access_requested",
     label: "Access requested",
     priority: "normal",
@@ -280,6 +290,16 @@ export const NOTIFICATION_KINDS: readonly KindSpec[] = [
     whatsapp: false,
     can_mute: false,
     text: "Your role or department changed; new steps are waiting",
+  },
+  {
+    kind: "deal_amount",
+    label: "Deal amount",
+    priority: "normal",
+    push: true,
+    email: "if_unread",
+    whatsapp: false,
+    can_mute: false,
+    text: "A deal has an amount, or its amount changed",
   },
   {
     kind: "setup_request",

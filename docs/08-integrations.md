@@ -137,6 +137,7 @@
   1. the job prepares a row per competitor with direct links to their Ad Library and Transparency Center pages;
   2. a team member fills the counts and formats.
 - The rule "do not scrape sites against their terms" applies (CLAUDE.md G-12). Revisit if Meta extends the API.
+- **Where a connector would go:** the job is SQL only (`private.open_competitor_snapshots()`, P3-T10), so there is no edge function. A later `sync-*` connector (contract below, nothing called without `LIVE_CALLS=1`) reads this week's `competitor_snapshots` rows whose `active_ads_meta` is empty and whose competitor has a `meta_page_id`, and fills only that column, only while it is still empty. A number a person typed is never replaced.
 
 ## Connector contract (every edge function `sync-*`)
 

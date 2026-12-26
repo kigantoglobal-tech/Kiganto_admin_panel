@@ -129,6 +129,7 @@ select is(
         'brands.guard_stamp_health -> guard_stamp_health',
         'budget_plans.guard_columns -> guard_columns',
         'business_units.guard_head_person_id -> guard_top_only_columns',
+        'calls.guard_calls -> guard_calls',
         'campaign_creators.guard_columns -> guard_columns',
         'campaign_creators.guard_creator_stage -> guard_creator_stage',
         'candidates.guard_columns -> guard_columns',
@@ -136,6 +137,7 @@ select is(
         'competitor_snapshots.guard_columns -> guard_columns',
         'content_items.guard_columns -> guard_columns',
         'content_items.guard_content_items -> guard_content_items',
+        'contract_services.guard_contract_services -> guard_contract_services',
         'contracts.guard_columns -> guard_columns',
         'contracts.guard_contracts -> guard_contracts',
         'creator_outreach.guard_creator_outreach -> guard_creator_outreach',
@@ -145,6 +147,7 @@ select is(
         'decisions.guard_decisions -> guard_decisions',
         'departments.guard_columns -> guard_columns',
         'departments.guard_lead_person_id -> guard_top_only_columns',
+        'growth_plans.guard_growth_plans -> guard_growth_plans',
         'handoffs.guard_handoff_studio_item -> guard_handoff_studio_item',
         'handoffs.guard_handoffs -> guard_handoffs',
         'hr_requests.guard_request_decisions -> guard_request_decisions',
@@ -159,11 +162,13 @@ select is(
         'meetings.guard_columns -> guard_columns',
         'monthly_deliverables.guard_columns -> guard_columns',
         'opportunities.guard_account_manager -> guard_account_manager',
+        'opportunities.guard_opportunities -> guard_opportunities',
         'payments.guard_columns -> guard_columns',
         'payments.guard_payments -> guard_payments',
         'people.guard_people -> guard_people',
         'people.guard_people_self -> guard_people_self',
         'performance_reviews.guard_performance_reviews -> guard_performance_reviews',
+        'proposal_follow_ups.guard_proposal_follow_ups -> guard_proposal_follow_ups',
         'proposals.guard_columns -> guard_columns',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer',
         'proposals.guard_proposals -> guard_proposals',
@@ -177,9 +182,11 @@ select is(
         'setup_requests.guard_request_decisions -> guard_request_decisions',
         'setup_requests.guard_setup_approver -> guard_setup_approver',
         'social_accounts.guard_columns -> guard_columns',
+        'sow_items.guard_sow_items -> guard_sow_items',
+        'sows.guard_sows -> guard_sows',
         'studio_items.guard_studio_items -> guard_studio_items',
         'tasks.guard_tasks -> guard_tasks'],
-  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); P2-T06 invoices and payments (checked in triggers/billing)');
+  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); the P2-T02 sales guards (triggers/sales); P2-T06 invoices and payments (checked in triggers/billing)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_top_only_columns', 'guard_people')

@@ -21,7 +21,7 @@ create type public.member_role as enum ('account_manager', 'team_lead', 'executo
 create type public.link_kind as enum ('meta_ads_manager', 'google_ads', 'meta_business_suite', 'instagram', 'facebook', 'youtube_studio', 'linkedin', 'google_analytics', 'search_console', 'drive_folder', 'website', 'crm', 'brand_guidelines', 'other');
 create type public.pricing_model as enum ('retainer', 'project', 'performance', 'hybrid');
 create type public.contract_status as enum ('draft', 'active', 'paused', 'ended', 'cancelled');
-create type public.sow_status as enum ('draft', 'sent', 'signed', 'superseded');
+create type public.sow_status as enum ('draft', 'in_review', 'approved', 'sent', 'signed', 'superseded');
 create type public.opp_stage as enum ('lead', 'contacted', 'c1', 'c2', 'growth_plan', 'proposal', 'negotiation', 'pro_forma', 'payment', 'sow', 'onboarding', 'active', 'review', 'lost', 'nurture');
 create type public.lead_source as enum ('website', 'referral', 'meta_ads', 'google_ads', 'outbound', 'event', 'partner', 'crm', 'import', 'other');
 create type public.qualification as enum ('unqualified', 'qualified', 'disqualified');
@@ -546,6 +546,8 @@ create table public.client_issues (
   responded_at timestamptz,
   resolved_at timestamptz,
   status public.issue_status default 'open',
+  reopened_at timestamptz,
+  earlier_rounds jsonb,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -561,10 +563,12 @@ comment on column public.client_issues.summary is 'What the client asked or comp
 comment on column public.client_issues.severity is 'Drives the SLA [filled by: am]';
 comment on column public.client_issues.owner_id is 'Who answers [filled by: am]';
 comment on column public.client_issues.department_id is 'Department responsible [filled by: am]';
-comment on column public.client_issues.due_at is 'raised_on + SLA for the severity (settings) [filled by: sys]';
-comment on column public.client_issues.responded_at is 'First answer to the client [filled by: am, tl]';
+comment on column public.client_issues.due_at is 'raised_on (or reopened_at) + SLA for the severity (settings) [filled by: sys]';
+comment on column public.client_issues.responded_at is 'First answer to the client since it was raised or last reopened [filled by: am, tl]';
 comment on column public.client_issues.resolved_at is 'Closed [filled by: am, tl]';
 comment on column public.client_issues.status is 'open, responded, resolved [filled by: am, tl]';
+comment on column public.client_issues.reopened_at is 'When it was last reopened; the response time starts again from here [filled by: sys]';
+comment on column public.client_issues.earlier_rounds is 'One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it [filled by: sys]';
 comment on column public.client_issues.created_at is 'Created [filled by: sys]';
 comment on column public.client_issues.created_by is 'Creator [filled by: sys]';
 comment on column public.client_issues.updated_at is 'Last change [filled by: sys]';
@@ -645,7 +649,7 @@ comment on column public.contracts.payment_terms_days is 'Days to pay after invo
 comment on column public.contracts.renewal_on is 'end_on, or start_on + term_months [filled by: sys]';
 comment on column public.contracts.signed_on is 'Deed signed [filled by: sales_head]';
 comment on column public.contracts.signed_deed_url is 'Link to the signed deed [filled by: sales_head]';
-comment on column public.contracts.approved_by is 'Commercial approver [filled by: founder, bh]';
+comment on column public.contracts.approved_by is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.contracts.below_billing_rule is 'True when under the per-category or per-deed minimum [filled by: sys] [computed]';
 comment on column public.contracts.created_at is 'Created [filled by: sys]';
 comment on column public.contracts.created_by is 'Creator [filled by: sys]';
@@ -688,6 +692,13 @@ create table public.sows (
   version int default 1 not null,
   status public.sow_status default 'draft' not null,
   written_by uuid,
+  proposal_id uuid,
+  start_on date,
+  end_on date,
+  file_url text,
+  review_requested_at timestamptz,
+  approved_by uuid,
+  approved_at timestamptz,
   sent_on date,
   signed_on date,
   signed_file_url text,
@@ -700,14 +711,21 @@ create table public.sows (
   unique nulls not distinct (opportunity_id, version)
 );
 alter table public.sows enable row level security;
-comment on table public.sows is 'Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.';
+comment on table public.sows is 'Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.';
 comment on column public.sows.id is 'Primary key [filled by: sys]';
 comment on column public.sows.brand_id is 'Set when the brand exists [filled by: sys]';
 comment on column public.sows.opportunity_id is 'Deal [filled by: am]';
 comment on column public.sows.contract_id is 'Contract it details [filled by: am]';
 comment on column public.sows.version is 'New version supersedes the old [filled by: sys]';
-comment on column public.sows.status is 'draft, sent, signed, superseded [filled by: am]';
+comment on column public.sows.status is 'draft, in_review, approved, sent, signed, superseded [filled by: am]';
 comment on column public.sows.written_by is 'Account Manager [filled by: sys]';
+comment on column public.sows.proposal_id is 'The deal''s latest proposal: the price this SOW carries (read it there; SOW readers may not see prices) [filled by: sys]';
+comment on column public.sows.start_on is 'Work starts [filled by: am]';
+comment on column public.sows.end_on is 'Work ends (empty = ongoing) [filled by: am]';
+comment on column public.sows.file_url is 'The SOW file sent for approval, before signing [filled by: am]';
+comment on column public.sows.review_requested_at is 'When it was last sent for approval [filled by: sys]';
+comment on column public.sows.approved_by is 'Business Head or Founder who approved it [filled by: sys]';
+comment on column public.sows.approved_at is 'Approved; empties when the price, file, services or dates change [filled by: sys]';
 comment on column public.sows.sent_on is 'Sent to client [filled by: am]';
 comment on column public.sows.signed_on is 'Client signed [filled by: am]';
 comment on column public.sows.signed_file_url is 'Signed SOW file [filled by: am]';
@@ -731,6 +749,7 @@ create table public.sow_items (
   exclusions text,
   acceptance_criteria text,
   goal_metric text,
+  archived_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -750,6 +769,7 @@ comment on column public.sow_items.timeline is 'e.g. by the 25th each month [fil
 comment on column public.sow_items.exclusions is 'What is not included [filled by: am, tl]';
 comment on column public.sow_items.acceptance_criteria is 'How the client accepts it [filled by: am, tl]';
 comment on column public.sow_items.goal_metric is 'Service goal, e.g. ROAS 2.5x or 40 qualified leads a month [filled by: am, tl]';
+comment on column public.sow_items.archived_at is 'Taken off the SOW before signing; the line counts nowhere [filled by: am, tl]';
 comment on column public.sow_items.created_at is 'Created [filled by: sys]';
 comment on column public.sow_items.created_by is 'Creator [filled by: sys]';
 comment on column public.sow_items.updated_at is 'Last change [filled by: sys]';
@@ -974,6 +994,8 @@ create table public.proposals (
   value bigint,
   monthly_value bigint,
   term_months int,
+  services text[],
+  below_billing_rule boolean,
   file_url text,
   sent_at timestamptz,
   valid_until date,
@@ -987,18 +1009,20 @@ create table public.proposals (
   unique nulls not distinct (opportunity_id, version)
 );
 alter table public.proposals enable row level security;
-comment on table public.proposals is 'Proposal versions with approval and follow-up.';
+comment on table public.proposals is 'Proposal versions with their price and follow-up.';
 comment on column public.proposals.id is 'Primary key [filled by: sys]';
 comment on column public.proposals.opportunity_id is 'Deal [filled by: am, sales]';
 comment on column public.proposals.version is 'Version [filled by: sys]';
 comment on column public.proposals.status is 'Lifecycle [filled by: am, sales, bh]';
 comment on column public.proposals.brief_sent_at is 'Internal proposal brief sent to Team Leads (SLA) [filled by: am]';
 comment on column public.proposals.prepared_by is 'Commercial owner [filled by: am, sales]';
-comment on column public.proposals.approver_id is 'Who must approve pricing and scope [filled by: sys]';
-comment on column public.proposals.approved_at is 'Approval [filled by: founder, bh, sales_head]';
+comment on column public.proposals.approver_id is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
+comment on column public.proposals.approved_at is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.proposals.value is 'Total value (paise) [filled by: am, sales]';
 comment on column public.proposals.monthly_value is 'Monthly part (paise) [filled by: am, sales]';
 comment on column public.proposals.term_months is 'Term [filled by: am, sales]';
+comment on column public.proposals.services is 'Service codes this version prices (from the deal unless named) [filled by: am, sales]';
+comment on column public.proposals.below_billing_rule is 'True when under the per-category or per-deed minimum; empty while there is no price [filled by: sys] [computed]';
 comment on column public.proposals.file_url is 'Proposal file [filled by: am, sales]';
 comment on column public.proposals.sent_at is 'Sent to the client [filled by: am, sales]';
 comment on column public.proposals.valid_until is 'Validity [filled by: am, sales]';
@@ -1170,6 +1194,12 @@ create table public.projects (
   value bigint,
   approver_id uuid,
   waiting_since timestamptz,
+  approval_owner_ids uuid[],
+  approval_asker_ids uuid[],
+  approved_by uuid,
+  approved_at timestamptz,
+  proposal_version int default 1 not null,
+  needs_approval boolean,
   docs_complete boolean default false,
   description text,
   created_at timestamptz default now() not null,
@@ -1195,7 +1225,13 @@ comment on column public.projects.target_end_on is 'Target end [filled by: tl]';
 comment on column public.projects.next_milestone_id is 'Earliest open milestone [filled by: sys]';
 comment on column public.projects.value is 'Project value (paise) [filled by: sales_head, am, bh, founder, finance]';
 comment on column public.projects.approver_id is 'Internal approver of the proposal (AI and Tech) [filled by: tl]';
-comment on column public.projects.waiting_since is 'Entered awaiting_approval [filled by: sys]';
+comment on column public.projects.waiting_since is 'Entered awaiting_approval; empty once approved or returned [filled by: sys]';
+comment on column public.projects.approval_owner_ids is 'Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approval_asker_ids is 'Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approved_by is 'Who approved the proposal (AI and Tech) [filled by: sys]';
+comment on column public.projects.approved_at is 'Approved; empties when the proposal changes or goes back to drafting (AI and Tech) [filled by: sys]';
+comment on column public.projects.proposal_version is 'Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw [filled by: sys]';
+comment on column public.projects.needs_approval is 'True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';
 comment on column public.projects.description is 'Scope summary [filled by: tl]';
 comment on column public.projects.created_at is 'Created [filled by: sys]';
@@ -1233,6 +1269,7 @@ create table public.milestones (
   acceptance_criteria text,
   accepted_by uuid,
   accepted_at timestamptz,
+  accept_barred_ids uuid[],
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1248,6 +1285,7 @@ comment on column public.milestones.status is 'Lifecycle [filled by: tl, emp]';
 comment on column public.milestones.acceptance_criteria is 'How it is accepted [filled by: tl]';
 comment on column public.milestones.accepted_by is 'Reviewer or client proxy [filled by: tl, am]';
 comment on column public.milestones.accepted_at is 'When accepted [filled by: sys]';
+comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) [filled by: sys]';
 comment on column public.milestones.created_at is 'Created [filled by: sys]';
 comment on column public.milestones.created_by is 'Creator [filled by: sys]';
 comment on column public.milestones.updated_at is 'Last change [filled by: sys]';
@@ -2424,7 +2462,7 @@ comment on column public.defects.severity is 'Severity [filled by: tl]';
 comment on column public.defects.status is 'open, fixed, closed [filled by: emp, tl]';
 comment on column public.defects.owner_id is 'Fixer [filled by: tl]';
 comment on column public.defects.reported_on is 'Reported [filled by: emp, tl, am]';
-comment on column public.defects.due_on is 'reported_on + SLA by severity [filled by: sys]';
+comment on column public.defects.due_on is 'reported_on + SLA by severity (settings.defect_sla_hours, working hours) [filled by: sys]';
 comment on column public.defects.resolved_on is 'Fixed [filled by: emp]';
 comment on column public.defects.created_at is 'Created [filled by: sys]';
 comment on column public.defects.created_by is 'Creator [filled by: sys]';
@@ -2451,7 +2489,7 @@ comment on column public.releases.project_id is 'Project [filled by: emp, tl]';
 comment on column public.releases.version is 'Version [filled by: emp, tl]';
 comment on column public.releases.released_at is 'When [filled by: emp, tl]';
 comment on column public.releases.rolled_back is 'Rolled back [filled by: tl]';
-comment on column public.releases.caused_incident is 'Caused a production incident [filled by: tl]';
+comment on column public.releases.caused_incident is 'Caused a production incident: true while an incident names this release [filled by: sys]';
 comment on column public.releases.notes is 'What shipped [filled by: emp]';
 comment on column public.releases.created_at is 'Created [filled by: sys]';
 comment on column public.releases.created_by is 'Creator [filled by: sys]';
@@ -2520,6 +2558,8 @@ create table public.competitors (
   meta_page_id text,
   google_advertiser_id text,
   notes text,
+  archived_at timestamptz,
+  archived_by uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2529,11 +2569,13 @@ alter table public.competitors enable row level security;
 comment on table public.competitors is 'A brand''s competitors.';
 comment on column public.competitors.id is 'Primary key [filled by: sys]';
 comment on column public.competitors.brand_id is 'Brand [filled by: am, tl]';
-comment on column public.competitors.name is 'Competitor [filled by: am, tl]';
+comment on column public.competitors.name is 'Competitor. A brand has each one once while it is not archived, compared as brand names are [filled by: am, tl]';
 comment on column public.competitors.website is 'Website [filled by: am, tl]';
 comment on column public.competitors.meta_page_id is 'For Meta Ad Library [filled by: am, tl]';
 comment on column public.competitors.google_advertiser_id is 'For Google Ads Transparency Center [filled by: am, tl]';
 comment on column public.competitors.notes is 'Notes [filled by: am, tl]';
+comment on column public.competitors.archived_at is 'When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots [filled by: sys]';
+comment on column public.competitors.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.competitors.created_at is 'Created [filled by: sys]';
 comment on column public.competitors.created_by is 'Creator [filled by: sys]';
 comment on column public.competitors.updated_at is 'Last change [filled by: sys]';
@@ -2552,15 +2594,16 @@ create table public.competitor_snapshots (
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
-  updated_by uuid default current_person_id()
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (competitor_id, captured_on)
 );
 alter table public.competitor_snapshots enable row level security;
 comment on table public.competitor_snapshots is 'Weekly snapshot of what each competitor runs.';
 comment on column public.competitor_snapshots.id is 'Primary key [filled by: sys]';
 comment on column public.competitor_snapshots.competitor_id is 'Competitor [filled by: integ.adlibrary, emp]';
-comment on column public.competitor_snapshots.captured_on is 'Date [filled by: sys]';
-comment on column public.competitor_snapshots.active_ads_meta is 'Active Meta ads [filled by: integ.adlibrary, emp]';
-comment on column public.competitor_snapshots.active_ads_google is 'Active Google ads [filled by: integ.adlibrary, emp]';
+comment on column public.competitor_snapshots.captured_on is 'Monday of the week counted, one row per competitor and week [filled by: sys]';
+comment on column public.competitor_snapshots.active_ads_meta is 'Active Meta ads; empty means not counted, 0 means none [filled by: integ.adlibrary, emp]';
+comment on column public.competitor_snapshots.active_ads_google is 'Active Google ads; empty means not counted, 0 means none [filled by: integ.adlibrary, emp]';
 comment on column public.competitor_snapshots.main_formats is 'Formats seen [filled by: emp]';
 comment on column public.competitor_snapshots.channels is 'Channels used [filled by: emp]';
 comment on column public.competitor_snapshots.posts_per_week is 'Organic cadence [filled by: emp]';
@@ -2601,6 +2644,7 @@ create table public.budget_plans (
   splits jsonb not null,
   status text default 'draft',
   approved_by uuid,
+  approved_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2613,9 +2657,10 @@ comment on column public.budget_plans.id is 'Primary key [filled by: sys]';
 comment on column public.budget_plans.brand_id is 'Brand [filled by: am, tl]';
 comment on column public.budget_plans.month is 'Month (first day) [filled by: am, tl]';
 comment on column public.budget_plans.total is 'Paise [filled by: am, tl]';
-comment on column public.budget_plans.splits is '[{channel, share_pct, amount_paise, reason}] summing to 100 [filled by: am, tl]';
-comment on column public.budget_plans.status is 'draft, approved [filled by: am, tl, dmh]';
+comment on column public.budget_plans.splits is '[{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise [filled by: am, tl]';
+comment on column public.budget_plans.status is 'draft, approved. A change of the plan makes it a draft again [filled by: am, tl, dmh]';
 comment on column public.budget_plans.approved_by is 'Approver [filled by: dmh, am]';
+comment on column public.budget_plans.approved_at is 'When it was approved [filled by: sys]';
 comment on column public.budget_plans.created_at is 'Created [filled by: sys]';
 comment on column public.budget_plans.created_by is 'Creator [filled by: sys]';
 comment on column public.budget_plans.updated_at is 'Last change [filled by: sys]';
@@ -4038,6 +4083,8 @@ alter table public.sows add foreign key (brand_id) references public.brands(id);
 alter table public.sows add foreign key (opportunity_id) references public.opportunities(id);
 alter table public.sows add foreign key (contract_id) references public.contracts(id);
 alter table public.sows add foreign key (written_by) references public.people(id);
+alter table public.sows add foreign key (proposal_id) references public.proposals(id);
+alter table public.sows add foreign key (approved_by) references public.people(id);
 alter table public.sows add foreign key (created_by) references public.people(id);
 alter table public.sows add foreign key (updated_by) references public.people(id);
 alter table public.sow_items add foreign key (sow_id) references public.sows(id);
@@ -4100,6 +4147,7 @@ alter table public.projects add foreign key (department_id) references public.de
 alter table public.projects add foreign key (owner_id) references public.people(id);
 alter table public.projects add foreign key (next_milestone_id) references public.milestones(id);
 alter table public.projects add foreign key (approver_id) references public.people(id);
+alter table public.projects add foreign key (approved_by) references public.people(id);
 alter table public.projects add foreign key (created_by) references public.people(id);
 alter table public.projects add foreign key (updated_by) references public.people(id);
 alter table public.project_members add foreign key (project_id) references public.projects(id);
@@ -4265,6 +4313,7 @@ alter table public.evaluations add foreign key (release_id) references public.re
 alter table public.evaluations add foreign key (created_by) references public.people(id);
 alter table public.evaluations add foreign key (updated_by) references public.people(id);
 alter table public.competitors add foreign key (brand_id) references public.brands(id);
+alter table public.competitors add foreign key (archived_by) references public.people(id);
 alter table public.competitors add foreign key (created_by) references public.people(id);
 alter table public.competitors add foreign key (updated_by) references public.people(id);
 alter table public.competitor_snapshots add foreign key (competitor_id) references public.competitors(id);
@@ -4454,6 +4503,8 @@ create index on public.sows (brand_id);
 create index on public.sows (opportunity_id);
 create index on public.sows (contract_id);
 create index on public.sows (written_by);
+create index on public.sows (proposal_id);
+create index on public.sows (approved_by);
 create index on public.sow_items (sow_id);
 create index on public.sow_items (service_id);
 create index on public.sow_items (owner_department_id);
@@ -4492,6 +4543,7 @@ create index on public.projects (department_id);
 create index on public.projects (owner_id);
 create index on public.projects (next_milestone_id);
 create index on public.projects (approver_id);
+create index on public.projects (approved_by);
 create index on public.project_members (project_id);
 create index on public.project_members (person_id);
 create index on public.milestones (project_id);
@@ -4587,6 +4639,7 @@ create index on public.incidents (release_id);
 create index on public.evaluations (project_id);
 create index on public.evaluations (release_id);
 create index on public.competitors (brand_id);
+create index on public.competitors (archived_by);
 create index on public.competitor_snapshots (competitor_id);
 create index on public.recommendations (brand_id);
 create index on public.budget_plans (brand_id);

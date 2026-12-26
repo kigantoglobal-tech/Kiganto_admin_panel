@@ -166,7 +166,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'business_head', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 people=14 role_profiles=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=40 opportunities_public=8',
+select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 opportunity_stage_history=8 people=14 role_profiles=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=40 opportunities_public=8',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, 'demo-foods demo-internal-lab mock-motors placeholder-fitness sample-skincare test-threads',
   '§8.1 brands, by slug');
@@ -366,7 +366,7 @@ insert into qa (k, label, q, want) values
  (82, 'W03 contract_services update (Founder read only)', 'update public.contract_services set start_on = start_on where id::text like ''92%''', '7'),
  (83, 'W04 proposals update P1 (Founder read only; preparing TL cannot edit)', 'update public.proposals set status = status where id = ''94000000-0000-4000-8000-000000000001''', '1'),
  (84, 'W05 proposals insert on OPP-0006', 'insert into public.proposals (opportunity_id, version) values (''c0000000-0000-4000-8000-000000000006'', 9)', '1'),
- (85, 'W06 proposals: owner moves P1 to OPP-0005 (not theirs)', 'update public.proposals set opportunity_id = ''c0000000-0000-4000-8000-000000000005'' where id = ''94000000-0000-4000-8000-000000000001''', '1'),
+ (85, 'W06 proposals: owner moves P1 to OPP-0005 (not theirs) [P2-T02: a proposal keeps its deal]', 'update public.proposals set opportunity_id = ''c0000000-0000-4000-8000-000000000005'' where id = ''94000000-0000-4000-8000-000000000001''', 'P0001'),
  (86, 'W07 brands update city on demo-foods', 'update public.brands set city = city where slug = ''demo-foods''', '1'),
  (87, 'W08 brands: hand demo-foods to the Head of Sales (AM refused) [QA P1-T03 wanted 1; P1-T04b column guards (docs/04 §3, §7)]', 'update public.brands set account_manager_id = ''a0000000-0000-4000-8000-000000000005'' where slug = ''demo-foods''', 'G42501'),
  (88, 'W09 brand_contacts: move BC1 to placeholder-fitness (AM refused)', 'update public.brand_contacts set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''93000000-0000-4000-8000-000000000001''', '1'),
@@ -628,8 +628,8 @@ select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.thread_messages'))
   '§8.5 Postgres Changes on thread_messages: the rows this role can select');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.message_reactions'))::text, '0',
   '§8.5 Postgres Changes on message_reactions: the rows this role can select');
-select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '0',
-  '§8.5 Postgres Changes on notifications: the rows this role can select');
+select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '5',
+  '§8.5 Postgres Changes on notifications: the rows this role can select [P2-T02 deal_amount: the 4 fixture proposals, and contract K7, whose deal OPP-0004 has no proposal price]');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications where recipient_id is distinct from public.current_person_id()'))::text, '0',
   '§8.5 notifications of anyone else: none');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 where public.can_use_realtime_topic(''thread:07070000-0000-4000-8000-000000000001'')'))::text, '1',

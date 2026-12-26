@@ -1,5 +1,6 @@
 import type { Me } from "@/lib/auth/me";
 import type { EnumValue } from "@/lib/enums";
+import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
 import { istToday } from "../../updates/_lib/dates";
 import {
@@ -144,21 +145,25 @@ export interface BrandRecord {
   drive_folder_url: string | null;
   notes: string | null;
   manager: string | null;
+  account_manager_id: string;
+  /** Sent back with an edit, so a save never overwrites a change the person has not seen. */
+  updated_at: string;
 }
 
+/** By slug, or by id: alert and notification links carry the id, as a slug would tell the client's name. */
 export async function loadBrand(
   _me: Me,
-  slug: string,
+  ref: string,
 ): Promise<BrandRecord | "error" | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("brands")
     .select(
       "id, slug, name, kind, status, health, health_reason, health_updated_at, industry, city, website, " +
-        "client_since, next_review_on, drive_folder_url, notes, " +
+        "client_since, next_review_on, drive_folder_url, notes, account_manager_id, updated_at, " +
         "manager:people!brands_account_manager_id_fkey(full_name, display_name)",
     )
-    .eq("slug", slug)
+    .eq(isUuid(ref) ? "id" : "slug", ref)
     .maybeSingle();
   if (error) return "error";
   if (!data) return null;
@@ -262,6 +267,8 @@ export interface BrandContact {
   receives_daily_report: boolean | null;
   whatsapp_opt_in: boolean | null;
   whatsapp_opt_in_at: string | null;
+  /** Sent back with an edit (Filled.tsx). */
+  updated_at: string;
 }
 
 export async function loadContacts(
@@ -275,9 +282,10 @@ export async function loadContacts(
       .from("brand_contacts_public")
       .select(
         "id, name, designation, email, phone, is_primary, is_decision_maker, is_billing, is_approver, " +
-          "receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at",
+          "receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at, updated_at",
       )
       .eq("brand_id", brandId)
+      .is("archived_at", null) // archived ones are in History
       .order("is_primary", { ascending: false, nullsFirst: false })
       .order("name"),
   ]);
@@ -355,6 +363,30 @@ export async function loadPeopleOptions(
   }));
 }
 
+/**
+ * Who can hold a brand: Account Managers who still work here (the database's
+ * private.can_hold_brand). Null: could not be loaded.
+ */
+export async function loadAccountManagers(
+  me: Me,
+): Promise<{ id: string; label: string }[] | null> {
+  void me; // only proof that requireMe() has run
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("people")
+    .select("id, full_name, display_name")
+    .eq("role", "account_manager")
+    .neq("employment_status", "exited")
+    .or(`exit_on.is.null,exit_on.gte.${istToday()}`)
+    .order("full_name")
+    .limit(500);
+  if (error) return null;
+  return (data ?? []).map((p) => ({
+    id: p.id as string,
+    label: (p.display_name || p.full_name) as string,
+  }));
+}
+
 // ------------------------------------------------------------------ links
 
 export interface BrandLink {
@@ -362,6 +394,8 @@ export interface BrandLink {
   kind: EnumValue<"link_kind">;
   label: string | null;
   url: string;
+  /** Sent back with an edit (Filled.tsx). */
+  updated_at: string;
 }
 
 export async function loadLinks(
@@ -371,8 +405,9 @@ export async function loadLinks(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("brand_links")
-    .select("id, kind, label, url")
+    .select("id, kind, label, url, updated_at")
     .eq("brand_id", brandId)
+    .is("archived_at", null)
     .order("kind")
     .order("created_at");
   return error ? null : ((data ?? []) as BrandLink[]);
@@ -400,8 +435,8 @@ export async function loadHistory(
   const supabase = await createClient();
   const n = HISTORY_LIMIT + 1;
   const newest = { ascending: false } as const;
-  const [threads, decisions, stages, sows, members, alerts] = await Promise.all(
-    [
+  const [threads, decisions, stages, sows, members, alerts, changes] =
+    await Promise.all([
       supabase
         .from("threads")
         .select(
@@ -457,16 +492,31 @@ export async function loadHistory(
         .eq("brand_id", brand.id)
         .order("first_seen_at", newest)
         .limit(n),
-    ],
-  );
-  const results = { threads, decisions, stages, sows, members, alerts };
+      // Health, Account Manager and archived contacts and links: the database
+      // returns these events from its audit log, and nothing else of it.
+      supabase.rpc("brand_changes", { p_brand_id: brand.id, p_limit: n }),
+    ]);
+  const results = {
+    threads,
+    decisions,
+    stages,
+    sows,
+    members,
+    alerts,
+    changes,
+  };
   const kinds = Object.keys(results) as (keyof HistoryRows)[];
   const rows = Object.fromEntries(
-    kinds.map((k) => [k, (results[k].data ?? []).slice(0, HISTORY_LIMIT)]),
+    kinds.map((k) => [
+      k,
+      ((results[k].data ?? []) as unknown[]).slice(0, HISTORY_LIMIT),
+    ]),
   ) as unknown as HistoryRows;
   return {
     events: buildHistory(rows, brand.slug, istToday()),
     failed: kinds.filter((k) => results[k].error),
-    cut: kinds.some((k) => (results[k].data ?? []).length > HISTORY_LIMIT),
+    cut: kinds.some(
+      (k) => ((results[k].data ?? []) as unknown[]).length > HISTORY_LIMIT,
+    ),
   };
 }

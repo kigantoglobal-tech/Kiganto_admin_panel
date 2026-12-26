@@ -55,7 +55,7 @@ insert into public.opportunities (id, code, company_name, source, owner_id, stag
   (pg_temp.i(50), 'OPP-T39', 'HIDDENNAME', 'website', pg_temp.p(6), 'proposal', '2027-01-01 12:00+05:30');
 insert into public.proposals (id, opportunity_id, version, status) values (pg_temp.i(51), pg_temp.i(50), 1, 'in_review');
 
-select is((select r.bucket || ' ' || a.severity || ' ' || (a.params ->> 'days') from alerts.registry_tech() r join public.alert_rules a on a.code = r.code),
+select is((select r.bucket || ' ' || a.severity || ' ' || (a.params ->> 'days') from alerts.registry_sales() r join public.alert_rules a on a.code = r.code where r.code = 'proposal_approval_waiting'),
   'daily medium 3', 'registered: daily, medium, 3 days (spec A)');
 select pg_temp.run('2027-01-16 11:59+05:30');
 select is((select count(*)::int from public.alerts where rule_code = 'proposal_approval_waiting'), 0, 'quiet a minute before 3 days');

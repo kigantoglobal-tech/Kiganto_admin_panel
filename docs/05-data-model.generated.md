@@ -22,7 +22,7 @@
 | `link_kind` | meta_ads_manager, google_ads, meta_business_suite, instagram, facebook, youtube_studio, linkedin, google_analytics, search_console, drive_folder, website, crm, brand_guidelines, other |  |
 | `pricing_model` | retainer, project, performance, hybrid | From the company profile: monthly retainer, one-time project, performance-based. |
 | `contract_status` | draft, active, paused, ended, cancelled |  |
-| `sow_status` | draft, sent, signed, superseded |  |
+| `sow_status` | draft, in_review, approved, sent, signed, superseded |  |
 | `opp_stage` | lead, contacted, c1, c2, growth_plan, proposal, negotiation, pro_forma, payment, sow, onboarding, active, review, lost, nurture | negotiation is optional (blueprint stage 8). sow sits between payment and onboarding. |
 | `lead_source` | website, referral, meta_ads, google_ads, outbound, event, partner, crm, import, other |  |
 | `qualification` | unqualified, qualified, disqualified |  |
@@ -309,7 +309,7 @@ Every client brand and Kiganto's own internal brands.
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
-| `slug` | text | required, unique, imp | Account Manager, Head of Sales | URL key, e.g. urban-threads |
+| `slug` | text | required, unique, imp | Account Manager, Head of Sales | URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work |
 | `name` | text | required, imp | Account Manager, Head of Sales | Brand name |
 | `legal_name` | text | imp | Account Manager, Finance / accounts | For invoices |
 | `kind` | enum brand_kind | required, imp, default `'client'` | Head of Sales, Business Head | client or internal |
@@ -354,6 +354,8 @@ People at the client.
 | `receives_daily_report` | boolean | imp, default `false` | Account Manager | Gets the 7:30 report |
 | `whatsapp_opt_in` | boolean | imp, default `false` | Account Manager | Agreed to WhatsApp messages (record when) |
 | `whatsapp_opt_in_at` | timestamptz |  | Account Manager | When consent was given |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### brand_members
 
@@ -387,6 +389,8 @@ Quick-access links on the brand page (Ads Manager, Drive, analytics). Never pass
 | `kind` | enum link_kind | required, imp | Account Manager, Team Lead (department head) | Which platform |
 | `label` | text | imp | Account Manager, Team Lead (department head) | Button text |
 | `url` | text | required, imp | Account Manager, Team Lead (department head) | https address only |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the link was archived (kept, never deleted) |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### client_issues
 
@@ -405,10 +409,12 @@ Client queries and complaints, for response and resolution SLAs.
 | `severity` | enum severity | imp, default `'medium'` | Account Manager | Drives the SLA |
 | `owner_id` | uuid | imp, → `people` | Account Manager | Who answers |
 | `department_id` | uuid | imp, → `departments` | Account Manager | Department responsible |
-| `due_at` | timestamptz |  | System (computed or set automatically) | raised_on + SLA for the severity (settings) |
-| `responded_at` | timestamptz |  | Account Manager, Team Lead (department head) | First answer to the client |
+| `due_at` | timestamptz |  | System (computed or set automatically) | raised_on (or reopened_at) + SLA for the severity (settings) |
+| `responded_at` | timestamptz |  | Account Manager, Team Lead (department head) | First answer to the client since it was raised or last reopened |
 | `resolved_at` | timestamptz |  | Account Manager, Team Lead (department head) | Closed |
 | `status` | enum issue_status | default `'open'` | Account Manager, Team Lead (department head) | open, responded, resolved |
+| `reopened_at` | timestamptz |  | System (computed or set automatically) | When it was last reopened; the response time starts again from here |
+| `earlier_rounds` | jsonb |  | System (computed or set automatically) | One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it |
 
 ## Catalogue
 
@@ -457,7 +463,7 @@ The commercial agreement: retainer, project, performance or hybrid.
 | `renewal_on` | date |  | System (computed or set automatically) | end_on, or start_on + term_months |
 | `signed_on` | date | imp | Head of Sales | Deed signed |
 | `signed_deed_url` | text | imp | Head of Sales | Link to the signed deed |
-| `approved_by` | uuid | → `people` | Founder, Business Head | Commercial approver |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
 | `below_billing_rule` | boolean | computed | System (computed or set automatically) | True when under the per-category or per-deed minimum |
 
 ### contract_services
@@ -480,7 +486,7 @@ Services inside a contract, with fee per service.
 
 ### sows
 
-Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.
+Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.
 
 - **Updated:** Within 3 days of payment
 - **Who can see it (RLS):** Same as the brand; Team Leads of the services in it.
@@ -493,8 +499,15 @@ Scope of work. Written after the final invoice is paid; the client signs it; it 
 | `opportunity_id` | uuid | imp, → `opportunities` | Account Manager | Deal |
 | `contract_id` | uuid | imp, → `contracts` | Account Manager | Contract it details |
 | `version` | int | required, default `1` | System (computed or set automatically) | New version supersedes the old |
-| `status` | enum sow_status | required, imp, default `'draft'` | Account Manager | draft, sent, signed, superseded |
+| `status` | enum sow_status | required, imp, default `'draft'` | Account Manager | draft, in_review, approved, sent, signed, superseded |
 | `written_by` | uuid | → `people` | System (computed or set automatically) | Account Manager |
+| `proposal_id` | uuid | → `proposals` | System (computed or set automatically) | The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices) |
+| `start_on` | date | imp | Account Manager | Work starts |
+| `end_on` | date | imp | Account Manager | Work ends (empty = ongoing) |
+| `file_url` | text | imp | Account Manager | The SOW file sent for approval, before signing |
+| `review_requested_at` | timestamptz |  | System (computed or set automatically) | When it was last sent for approval |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Business Head or Founder who approved it |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the price, file, services or dates change |
 | `sent_on` | date | imp | Account Manager | Sent to client |
 | `signed_on` | date | imp | Account Manager | Client signed |
 | `signed_file_url` | text | imp | Account Manager | Signed SOW file |
@@ -522,6 +535,7 @@ One line of deliverables per service per month.
 | `exclusions` | text | imp | Account Manager, Team Lead (department head) | What is not included |
 | `acceptance_criteria` | text | imp | Account Manager, Team Lead (department head) | How the client accepts it |
 | `goal_metric` | text | imp | Account Manager, Team Lead (department head) | Service goal, e.g. ROAS 2.5x or 40 qualified leads a month |
+| `archived_at` | timestamptz |  | Account Manager, Team Lead (department head) | Taken off the SOW before signing; the line counts nowhere |
 
 ### monthly_deliverables
 
@@ -647,7 +661,7 @@ The plan presented after C2: who prepared it, who presented it, what it proposes
 
 ### proposals
 
-Proposal versions with approval and follow-up.
+Proposal versions with their price and follow-up.
 
 - **Updated:** From growth plan to acceptance
 - **Who can see it (RLS):** Same as the opportunity.
@@ -661,11 +675,13 @@ Proposal versions with approval and follow-up.
 | `status` | enum proposal_status | required, default `'drafting'` | Account Manager, Sales executive, Business Head | Lifecycle |
 | `brief_sent_at` | timestamptz |  | Account Manager | Internal proposal brief sent to Team Leads (SLA) |
 | `prepared_by` | uuid | imp, → `people` | Account Manager, Sales executive | Commercial owner |
-| `approver_id` | uuid | → `people` | System (computed or set automatically) | Who must approve pricing and scope |
-| `approved_at` | timestamptz |  | Founder, Business Head, Head of Sales | Approval |
+| `approver_id` | uuid | → `people` | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
 | `value` | money (paise) | imp | Account Manager, Sales executive | Total value (paise) |
 | `monthly_value` | money (paise) | imp | Account Manager, Sales executive | Monthly part (paise) |
 | `term_months` | int | imp | Account Manager, Sales executive | Term |
+| `services` | text[] |  | Account Manager, Sales executive | Service codes this version prices (from the deal unless named) |
+| `below_billing_rule` | boolean | computed | System (computed or set automatically) | True when under the per-category or per-deed minimum; empty while there is no price |
 | `file_url` | text | imp | Account Manager, Sales executive | Proposal file |
 | `sent_at` | timestamptz |  | Account Manager, Sales executive | Sent to the client |
 | `valid_until` | date | imp | Account Manager, Sales executive | Validity |

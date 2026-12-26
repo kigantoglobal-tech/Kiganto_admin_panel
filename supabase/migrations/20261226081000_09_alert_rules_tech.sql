@@ -4,23 +4,12 @@
 --   proposal_approval_waiting  project   owner its approver   daily (09:00 IST)
 --
 -- Only projects: sales proposals are never approved (user decision 2026-12-25, Q-15).
--- MERGE with P2-T02: its 20261225020200 also lists this code in alerts.registry_sales() and defines the same rule
--- function. This file sorts later, so this function is the one that runs; the line in registry_sales() must go,
--- or the rule is listed twice (alerts/01_engine_shape fails then). See P4-T08-build.md.
+-- P2-T02 (20261225020200) lists the code in alerts.registry_sales(), with this ladder, and has a first version of
+-- the rule. This file sorts later: the rule function below replaces that version, and no registry is added here,
+-- or the rule would run twice.
 --
 -- What alert text may say (09_alert_rules_work header): the rule's own words, the code and dates. Never the
 -- project's name, its client or its value.
-create or replace function alerts.registry_tech()
-  returns table (code text, bucket text, first_also text[], ladder jsonb, cleared text)
-  language sql immutable set search_path = public, pg_temp as $$
-  values
-    -- Spec: escalation "Business Head", no time given: after 1 more working day.
-    ('proposal_approval_waiting', 'daily', '{}'::text[],
-     '[{"level": 3, "to": ["business_head"], "after_working_days": 1}]'::jsonb,
-     'Cleared: it was approved or returned.');
-$$;
-comment on function alerts.registry_tech() is 'The AI and Tech rule (P4-T08): proposal_approval_waiting.';
-
 -- A project awaiting its internal approval for `days` (3) days. waiting_since empties when it is approved or
 -- returned (private.tech_projects_flow, public.decide_project_proposal). Owner: its approver while they have
 -- access and can open the project (threads.record_readers), else the Business Head, who opens every project.
@@ -37,5 +26,5 @@ create or replace function alerts.rule_proposal_approval_waiting(p_now timestamp
     and p.waiting_since <= p_now - make_interval(days => alerts.num('proposal_approval_waiting', 'days', 3)::int);
 $$;
 
-revoke all on function alerts.registry_tech(), alerts.rule_proposal_approval_waiting(timestamptz)
+revoke all on function alerts.rule_proposal_approval_waiting(timestamptz)
   from public, anon, authenticated, service_role;

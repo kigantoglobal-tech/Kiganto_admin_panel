@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { RequestAccessPanel } from "@/components/access/RequestAccessPanel";
 import {
   BrandBilling,
@@ -22,6 +23,8 @@ import { loadBrand, loadBrandHeader, mayEditBrand } from "../_lib/brand-data";
  * shows the no-access panel with "Request access" (F17, P1-T17): only who
  * decides is sent to the browser, never the brand's name or anything else
  * about it (N3), and the panel is the same whether or not the brand exists.
+ * An id in place of the slug (the links of alerts and notifications) opens the
+ * same page at its slug with the query kept, or the same no-access panel.
  * The Portal Admin gets the plain panel, without "Request access" (docs/04 §1).
  */
 export default async function BrandPage({
@@ -52,6 +55,16 @@ export default async function BrandPage({
           </Link>
         }
       />
+    );
+  }
+  if (slug !== brand.slug) {
+    const kept = new URLSearchParams(
+      Object.entries(query).flatMap(([name, value]) =>
+        [value ?? []].flat().map((one) => [name, one]),
+      ),
+    ).toString();
+    redirect(
+      `/brands/${encodeURIComponent(brand.slug)}${kept ? `?${kept}` : ""}`,
     );
   }
   const from = first(query.from);
@@ -87,7 +100,12 @@ export default async function BrandPage({
       />
       {/* A later tab: turn it on in _lib/brand.ts and add its panel here. */}
       {tab === "overview" ? (
-        <BrandOverview me={me} brand={brand} mayEdit={mayEdit} />
+        <BrandOverview
+          me={me}
+          brand={brand}
+          mayEdit={mayEdit}
+          issueParam={first(query.issue)}
+        />
       ) : null}
       {/* P1-T26: the brand's AM, the Founder and the Business Head; others get the tasks they can read. */}
       {tab === "work" ? (
@@ -101,7 +119,9 @@ export default async function BrandPage({
       {tab === "links" ? (
         <BrandLinks me={me} brand={brand} mayEdit={mayEdit} />
       ) : null}
-      {tab === "history" ? <BrandHistory me={me} brand={brand} /> : null}
+      {tab === "history" ? (
+        <BrandHistory me={me} brand={brand} mayEdit={mayEdit} />
+      ) : null}
     </div>
   );
 }

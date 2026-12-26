@@ -125,7 +125,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/agency/influencers` | Creators, campaigns | Influencer |
 | `/studio` | Production board by stage and category | Studio, AM, DMH |
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
-| `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also corrects contracts without a deal | Finance, AM, Sales head |
+| `/billing` | Invoices to send, unpaid, payments. The brand's `billing` tab also ends, pauses and reopens contracts, with what that changes, and corrects contracts without a deal | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |
 | `/kpis` | Scorecards (me, my team, unit, company): `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`) | all, scoped; targets: Founder, BH, TL |
 | `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard, for the latest or the last finished period (`?period=finished`): formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |

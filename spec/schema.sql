@@ -651,6 +651,11 @@ create table public.contracts (
   approved_by uuid,
   below_billing_rule boolean,
   imported_on date,
+  status_on date,
+  status_reason text,
+  paused_on date,
+  end_decided_at timestamptz,
+  ended_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -678,6 +683,11 @@ comment on column public.contracts.signed_deed_url is 'Link to the signed deed [
 comment on column public.contracts.approved_by is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.contracts.below_billing_rule is 'True when under the per-category or per-deed minimum [filled by: sys] [computed]';
 comment on column public.contracts.imported_on is 'Loaded from a file on this day: the contract of a client from before the panel [filled by: sys]';
+comment on column public.contracts.status_on is 'The day the last end, pause, resuming or reopening counts from [filled by: sys]';
+comment on column public.contracts.status_reason is 'Why it was last ended, paused, resumed or reopened, as typed on the Billing tab [filled by: sys]';
+comment on column public.contracts.paused_on is 'Paused since; empty while it runs, and kept when it ends during the pause [filled by: sys]';
+comment on column public.contracts.end_decided_at is 'When somebody decided to end it; after end_on the status becomes ended by itself [filled by: sys]';
+comment on column public.contracts.ended_at is 'When the status became ended; it can be reopened for 7 days from then [filled by: sys]';
 comment on column public.contracts.created_at is 'Created [filled by: sys]';
 comment on column public.contracts.created_by is 'Creator [filled by: sys]';
 comment on column public.contracts.updated_at is 'Last change [filled by: sys]';

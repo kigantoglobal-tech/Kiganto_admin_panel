@@ -55,6 +55,9 @@ vi.mock("./_lib/contracts", async (original) => ({
   ...(await original<object>()),
   loadLooseContracts,
 }));
+const loadContractLife = vi.hoisted(() => vi.fn());
+vi.mock("./_lib/life-data", () => ({ loadContractLife }));
+vi.mock("./life-actions", () => ({ moveContract: vi.fn() }));
 vi.mock("./contract-actions", () => ({
   correctContract: vi.fn(),
   correctContractService: vi.fn(),
@@ -113,6 +116,7 @@ beforeEach(() => {
   data.loadDueInvoices.mockResolvedValue([]);
   data.loadClientBrands.mockResolvedValue([]);
   data.loadSeesBilling.mockResolvedValue(true);
+  loadContractLife.mockResolvedValue({ contracts: [], events: [] });
 });
 
 describe("/billing", () => {
@@ -420,7 +424,11 @@ describe("BrandBilling", () => {
       invoice(),
       invoice({ id: ID.replace(/1$/, "2"), status: "paid" }),
     ]);
-    render(await BrandBilling({ brand: { ...BRAND, kind: "client" } }));
+    render(
+      await BrandBilling({
+        brand: { ...BRAND, kind: "client", status: "active" },
+      }),
+    );
     expect(data.loadInvoices).toHaveBeenCalledWith("all", BRAND.id);
     expect(screen.getByText("Unpaid:").parentElement?.textContent).toContain(
       "₹1,18,000.00",
@@ -469,7 +477,11 @@ describe("BrandBilling", () => {
       as(role);
       data.loadInvoices.mockResolvedValue([]);
       loadLooseContracts.mockResolvedValue([LOOSE]);
-      render(await BrandBilling({ brand: { ...BRAND, kind: "client" } }));
+      render(
+        await BrandBilling({
+          brand: { ...BRAND, kind: "client", status: "active" },
+        }),
+      );
       expect(
         screen
           .queryAllByRole("button", { name: /^Correct / })
@@ -510,11 +522,54 @@ describe("BrandBilling", () => {
     },
   );
 
+  it.each([
+    ["business_head", true],
+    ["sales_head", true],
+    ["finance", false],
+    ["founder", false],
+    ["account_manager", false],
+  ] as const)("%s ends and pauses a contract: %s", async (role, may) => {
+    as(role);
+    data.loadInvoices.mockResolvedValue([]);
+    loadLooseContracts.mockResolvedValue([]);
+    loadContractLife.mockResolvedValue({
+      contracts: [
+        {
+          id: LOOSE.id,
+          number: "KG-9",
+          status: "active",
+          end_on: null,
+          paused_on: null,
+          status_reason: null,
+          end_decided_at: null,
+          ended_at: null,
+          updated_at: "v1",
+        },
+      ],
+      events: [],
+    });
+    render(
+      await BrandBilling({
+        brand: { ...BRAND, kind: "client", status: "active" },
+      }),
+    );
+    expect(screen.getByText("No end planned.")).toBeTruthy();
+    expect(
+      screen
+        .queryAllByRole("button", { name: /contract KG-9$/ })
+        .map((button) => button.textContent),
+    ).toEqual(may ? ["End contract KG-9", "Pause contract KG-9"] : []);
+  });
+
   it("says when the contracts without a deal could not be read", async () => {
     as("finance");
     data.loadInvoices.mockResolvedValue([]);
     loadLooseContracts.mockResolvedValue(null);
-    render(await BrandBilling({ brand: { ...BRAND, kind: "client" } }));
+    render(
+      await BrandBilling({
+        brand: { ...BRAND, kind: "client", status: "active" },
+      }),
+    );
     expect(
       screen.getByText(/contracts without a deal could not be loaded/),
     ).toBeTruthy();
@@ -524,7 +579,11 @@ describe("BrandBilling", () => {
     as("account_manager");
     data.loadInvoices.mockResolvedValue([]);
     data.loadSeesBilling.mockResolvedValue(false);
-    const brand = { ...BRAND, kind: "client" as const };
+    const brand = {
+      ...BRAND,
+      kind: "client" as const,
+      status: "active" as const,
+    };
     expect(await BrandBilling({ brand })).toBeNull();
     expect(data.loadInvoices).not.toHaveBeenCalled();
     data.loadSeesBilling.mockResolvedValue(null);
@@ -538,7 +597,9 @@ describe("BrandBilling", () => {
     ["team_lead", "client"],
   ] as const)("renders nothing for %s on a %s brand", async (role, kind) => {
     as(role);
-    expect(await BrandBilling({ brand: { ...BRAND, kind } })).toBeNull();
+    expect(
+      await BrandBilling({ brand: { ...BRAND, kind, status: "active" } }),
+    ).toBeNull();
     expect(data.loadInvoices).not.toHaveBeenCalled();
   });
 });

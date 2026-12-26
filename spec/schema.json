@@ -5046,6 +5046,76 @@
      "pii": false
     },
     {
+     "name": "status_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The day the last end, pause, resuming or reopening counts from",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it was last ended, paused, resumed or reopened, as typed on the Billing tab",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "paused_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Paused since; empty while it runs, and kept when it ends during the pause",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "end_decided_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When somebody decided to end it; after end_on the status becomes ended by itself",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ended_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the status became ended; it can be reopened for 7 days from then",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",

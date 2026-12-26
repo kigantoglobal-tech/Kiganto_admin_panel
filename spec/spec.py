@@ -379,6 +379,11 @@ signed_deed_url: text imp @sales_head -- Link to the signed deed
 approved_by: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
 below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum
 imported_on: date @sys -- Loaded from a file on this day: the contract of a client from before the panel
+status_on: date @sys -- The day the last end, pause, resuming or reopening counts from
+status_reason: text @sys -- Why it was last ended, paused, resumed or reopened, as typed on the Billing tab
+paused_on: date @sys -- Paused since; empty while it runs, and kept when it ends during the pause
+end_decided_at: timestamptz @sys -- When somebody decided to end it; after end_on the status becomes ended by itself
+ended_at: timestamptz @sys -- When the status became ended; it can be reopened for 7 days from then
 """, nk="number", when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 
 T("contract_services", "Catalogue", "Services inside a contract, with fee per service.", """

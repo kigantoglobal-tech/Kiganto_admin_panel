@@ -74,6 +74,7 @@ const brandSchema = z.object({
   id,
   seen: z.string().min(1),
   account_manager_id: id.optional(),
+  status: z.enum(ENUM_VALUES.brand_status, "Choose a status.").optional(),
 });
 
 const contactSchema = z.object({
@@ -209,7 +210,9 @@ export async function saveBrand(
       .update(fields)
       .eq("id", brandId)
       .eq("updated_at", seen)
-      .select("updated_at, name, notes, client_since, account_manager_id"),
+      .select(
+        "updated_at, name, notes, client_since, account_manager_id, status",
+      ),
     values,
   );
 }

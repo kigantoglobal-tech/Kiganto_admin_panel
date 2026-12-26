@@ -390,7 +390,14 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   - Option B: invoices are entered in the panel.
 - **Monthly:** an invoice for every active client contract must be sent by the 5th, or `invoice_not_sent` fires.
 - **Overdue:** if not paid after `due_on`, `invoice_unpaid` fires and escalates to the Business Head at 7 days and the Founder at 30.
-- **Renewal:** 30 days before `renewal_on`, `renewal_due` fires if no recent review.
+- **Renewal:** 30 days before `renewal_on`, `renewal_due` fires if no recent review. Not for a contract whose end is decided.
+- **Ending, pausing, reopening** a contract, from a deal or loaded, is done on the brand's **Billing** tab by the Business Head and the Head of Sales, always with a day and a reason (`move_contract`). A direct change of the status past it is refused. The tab says what changes before saving, and lists what happened, when, why and by whom.
+  - **End:** a last day ahead leaves the contract running; the night after that day it becomes `ended` (`private.end_due_contracts()`). Today or an earlier day ends it at once, never before the start; a day that has passed is asked for once more. A planned end can be taken back. An end date alone, a term that runs out, never ends a contract: it waits to be renewed.
+  - **After the end:** the invoice for the month of the last day is still asked for, no later one; nothing that was added, sent or paid changes. Fees count until the last day. Services without an end of their own stop with the contract. The signed SOW stays as it is. Whoever opened the brand only through these services no longer does.
+  - **Pause:** from today or an earlier day. No invoice is asked for, also not this month's when it was not sent, no fee counts and no renewal is asked for. Access, deliverables and client reports go on. A contract that ends during a pause owes no invoice for that month.
+  - **Reopen:** for 7 days after it ended (TODO(user question, 2026-12-27)), with a new end date or none. Later a new contract is needed.
+  - **The brand's status does not change with it.** It is a decision of its own, under Edit the brand: on notice, deliverables stop after the last day of its contracts; paused or churned, they stop at once (F6).
+  - Nobody is sent a message: no notification kind fits.
 - Internal brands are excluded.
 
 ### F21. People: joiners, leave, HR requests, hiring
@@ -553,6 +560,7 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
 | `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
+| `private.end_due_contracts()` | 00:05 every night | Contracts whose decided last day is over become `ended` |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |

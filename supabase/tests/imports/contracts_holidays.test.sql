@@ -244,7 +244,7 @@ select is(pg_temp.call_as(5, format('with x as (insert into public.contracts (br
     'b5000000-0000-4000-8000-000000000001', pg_temp.today(), pg_temp.today())) ->> 'message', '42501: The day a contract was loaded from a file is filled in by the system.', 'nobody types the day it was loaded');
 select is(pg_temp.call_as(2, $$ with x as (update public.contracts set imported_on = null where number = 'P5-1' returning id) select to_jsonb(count(*)) from x $$) ->> 'message',
   '42501: The day a contract was loaded from a file is filled in by the system.', 'nor takes it away');
-select is(pg_temp.call_as(2, $$ with x as (update public.contracts set status = 'paused' where number = 'P5-1' returning id) select to_jsonb(count(*)) from x $$), '1', 'the rest is edited as before');
+select is(pg_temp.call_as(2, $$ with x as (update public.contracts set status = 'cancelled' where number = 'P5-1' returning id) select to_jsonb(count(*)) from x $$), '1', 'the rest is edited as before');
 select is(pg_temp.call_as(10, $$ select to_jsonb(count(*)) from public.contracts where number like 'P5-_' $$), '0', 'an employee reads none of them');
 select is(array(select p.proname || ' ' || p.prosecdef from pg_proc p where p.oid = any (array['private.importing_sheet()', 'private.check_contract()', 'private.check_contract_service()', 'private.contract_number_key(text)', 'private.contract_start_ok(date)', 'private.sheet_notes(text)']::regprocedure[]) order by 1),
   '{check_contract false,check_contract_service false,contract_number_key false,contract_start_ok false,importing_sheet false,sheet_notes false}'::text[], 'no new function runs with more rights than the uploader');

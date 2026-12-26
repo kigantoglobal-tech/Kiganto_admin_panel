@@ -409,6 +409,15 @@ test.describe("F20 billing", () => {
     ).toBe("30");
     await page.reload();
     await expect(contract).toContainText("30 days to pay");
+    // Finance reads how the contract stands, and may not end or pause it.
+    await expect(
+      page
+        .locator(`[data-life="${CLIENT.contract}"]`)
+        .filter({ visible: true }),
+    ).toContainText("No end planned.");
+    await expect(
+      page.getByRole("button", { name: /^End contract/ }),
+    ).toHaveCount(0);
     await expectNoAxeViolations(page, "the brand's billing tab");
   });
 });

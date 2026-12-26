@@ -143,6 +143,7 @@ export default async function BrandPage({
             slug: brand.slug,
             name: brand.name,
             kind: brand.kind,
+            status: brand.status,
           }}
         />
       ) : null}

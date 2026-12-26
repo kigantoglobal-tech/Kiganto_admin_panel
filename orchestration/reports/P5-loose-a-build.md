@@ -262,3 +262,90 @@ Not run: the browser tests (one new test in `f20-billing.spec.ts`: Finance corre
 
 1. May a contract from before the panel start at the earliest on 1 January 2010? Is any older?
 2. Should there be a way to end a contract in the panel? There is none today.
+
+# Round 3 (2026-12-27): ending, pausing and reopening a contract
+
+On 1324be16. Nothing committed. **Types must be regenerated:** five new columns of `contracts` (`status_on`, `status_reason`, `paused_on`, `end_decided_at`, `ended_at`), two new public functions (`move_contract`, `contract_history`), and `holidays.added_at` if that was not done after round 2. The web typechecks without it.
+
+## What there is now
+
+On the brand's **Billing** tab, for every contract, from a deal or loaded (`20261226236000_38_contract_life.sql`):
+
+- **End contract:** last day and reason. A day ahead leaves it running; the job `private.end_due_contracts()` (00:05 IST, new, no job did this) ends it the night after that day. Today or earlier ends it at once, never before the start; a passed day has to be confirmed.
+- **Take back the end**, for an end that is still ahead.
+- **Pause** and **Resume**, from today or an earlier day.
+- **Reopen**, for 7 days after it ended (`TODO(user question, 2026-12-27)`).
+- **History** under each contract: what, from which day, why, who and when, from the audit log.
+
+**Who:** the Business Head and the Head of Sales, the two who could change `contracts.status` before. `move_contract` runs as the caller. Founder, Finance and the Account Manager read the state and the history.
+
+**A direct change of the status is now refused.** Pausing, ending, resuming and reopening go through `move_contract` only, or the reason and the 7 days could be passed by. Signing (draft to active) and cancelling stay as they were. One older test paused a contract directly (`rls/qa_p1t04b_r3_probes`); it now uses the function.
+
+**An end date alone ends nothing.** A term that runs out waits to be renewed, as before; the page says so.
+
+## What changes with it, checked in the code
+
+| | After the last day | While paused |
+|---|---|---|
+| Invoice asked for (`invoices_to_send`, `invoice_not_sent`, AM-09) | the month of the last day still is, later ones are not | no, also not this month's |
+| Monthly fees on the home (P4-T10, `home_top_fees`) | count until the last day | do not count |
+| `renewal_due` | no, from the moment the end is planned | no |
+| Deliverables, client reports | go on: they follow the signed SOW and the brand's status | go on |
+| Who opens the brand only through these services | no longer does | still does |
+
+Two readers changed for this:
+
+- **The last month's invoice.** Until now only an end date could end a contract, and its last month was still asked for. With the status `ended` it would have dropped off the list the night after, unsent. It stays, also in AM-09. A contract that ended during a pause owes none.
+- **`renewal_due`** asked to book a review for a contract that is to end.
+
+Services without an end of their own need nothing: every reader looks at the contract's end too. The signed SOW is untouched (tested).
+
+## The brand's own status had no page
+
+Ending a contract does not stop deliverables while the brand is active, and nobody could change a brand's status in the panel. So **Edit the brand** (Overview) has the field **Status** now, for those who may already write it: Founder, Business Head, Head of Sales, the brand's Account Manager. The Billing tab links to it and changes nothing there itself.
+
+## Messages
+
+No notification kind fits, so nobody is sent one, and the page says so. `deal_amount` is for prices and goes to the Business Head and the Founder only; as before, it can tell them when an already deviating contract of a deal changes. A kind such as `contract_ended` to Finance and the Account Manager would need the list of kinds and the settings page.
+
+## For the merge: P4-T10
+
+- **Loaded contracts in their first month.** The alert and AM-09 leave them out. The Billing list and the home do not: both read `invoices_to_send`, which still returns them without a day. So the two places agree with each other, but not with the alert. One change makes all of them agree: in `public.invoices_to_send`, add `and (c.imported_on is null or c.imported_on < d.month)` to the first condition on `c` (where `c.pricing_model <> 'project'` stands). Then two expectations in `imports/contracts_holidays` change from "no day" to "not listed", and the words "Loaded this month, not asked for" in `ToSend.tsx` can go.
+- **Renewals on the home** (`private.home_facts`, case `'renewals'`) should skip a planned end as the alert does: `and c.end_decided_at is null`.
+
+## Commands run and real output
+
+Database `loosea`, built from the final migrations, removed:
+
+```
+alerts, imports, schema, handover, helpers, rls, kpis (all), delivery (two files), and the trigger files of contracts,
+sales, billing's neighbours, onboarding, deliverables, audit, clients, brands and ads:
+kdb summary: files=110 tests=12961 failed_files=0
+triggers/billing plan=78 ok=78 (same database)
+```
+
+New: `triggers/contract_life` (50). Added to: `kpis/20_commercial_kpis` (+1).
+
+Mutants, all caught: the job ends every contract whose date passed; a direct reopening; an invoice for a contract that ended while paused; a renewal alert for a planned end.
+
+```
+tsc: 0 errors   eslint: 0   prettier: all matched files use Prettier code style
+Test Files  207 passed (207)
+     Tests  3113 passed (3113)
+clientserver.py: found 0   clientconst.py: found 0   linkscan.py: nothing in the changed pages
+python spec/spec.py: no difference
+```
+
+Not run: browser tests (`f20-billing.spec.ts` also checks now that Finance reads the state and gets no End button), `kdb.sh all`, `pnpm build`.
+
+## Questions for the user
+
+1. Is 7 days right for reopening a contract that was ended by mistake?
+2. Should Finance and the Account Manager get a message when a contract ends or is paused? Today they see it on the Billing tab only.
+3. The invoice for the month of the last day is asked for in full, whichever day that is. Right?
+
+## Limits
+
+- A pause cannot be planned ahead.
+- A day in the past does not change KPIs of periods that are closed.
+- `invoice_not_sent` for that last month closes only when the invoice is sent: an ended contract cannot be cancelled any more.

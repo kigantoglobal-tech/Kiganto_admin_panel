@@ -5,12 +5,14 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { buttonVariants } from "@/components/ui/button";
 import { istToday } from "@/app/(app)/decisions/_lib/registers";
 import { requireMe } from "@/lib/auth/require-me";
+import type { EnumValue } from "@/lib/enums";
 import {
   billingAccess,
   contractWriter,
   showsBrandBilling,
 } from "../_lib/access";
 import { loadLooseContracts } from "../_lib/contracts";
+import { loadContractLife } from "../_lib/life-data";
 import {
   BILLING_LIMIT,
   loadBillingAlerts,
@@ -21,6 +23,7 @@ import {
   loadSeesBilling,
 } from "../_lib/data";
 import { balance, isOverdue, isUnpaid, totalOf } from "../_lib/model";
+import { ContractLife } from "./ContractLife";
 import { InvoiceTable } from "./InvoiceTable";
 import { LooseContracts } from "./LooseContracts";
 import { CutNote, TotalLine } from "./parts";
@@ -43,6 +46,7 @@ export async function BrandBilling({
     slug: string;
     name: string;
     kind: "client" | "internal";
+    status: EnumValue<"brand_status">;
   };
 }) {
   const me = await requireMe();
@@ -55,10 +59,11 @@ export async function BrandBilling({
     );
   const today = istToday();
   const writer = contractWriter(me.role);
-  const [invoices, contracts, loose] = await Promise.all([
+  const [invoices, contracts, loose, life] = await Promise.all([
     loadInvoices("all", brand.id),
     loadContracts(brand.id),
     writer ? loadLooseContracts(brand.id) : [],
+    loadContractLife(brand.id),
   ]);
   const [invoiceAlerts, contractAlerts, fees, reviews] = await Promise.all([
     loadBillingAlerts(
@@ -142,6 +147,19 @@ export async function BrandBilling({
           today={today}
           caption={`Contracts of ${brand.name}`}
           showBrand={false}
+        />
+      )}
+      {life === null ? (
+        <ErrorState description="What happened to the contracts could not be loaded, so none can be ended or paused now. Try again in a moment." />
+      ) : (
+        <ContractLife
+          slug={brand.slug}
+          brandStatus={brand.status}
+          contracts={life.contracts}
+          events={life.events}
+          canMove={writer === "sales"}
+          today={today}
+          now={new Date()}
         />
       )}
       {loose === null ? (

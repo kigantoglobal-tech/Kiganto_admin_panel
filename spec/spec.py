@@ -1435,6 +1435,13 @@ done_at: timestamptz @emp/sys -- Done (by the person or ticked automatically)
 skipped_reason: text @emp -- Reason when an optional step is skipped
 """, when="Created on add or role change; ticked as done", rls="The person, their managers up the line, HR.")
 
+T("handovers", "People", "Who took over what from whom (docs/02 F24): one row per kind of record and receiver in one hand-over. Each record keeps its own history as well.", """
+person_id: uuid req fk:people @sys -- Whose work it was
+to_person_id: uuid fk:people @sys -- Who took it over; empty when a cover was only ended
+kind: text req @sys -- The kind of record: task, brand, report, deal and so on
+record_ids: uuid[] req @sys -- The records that moved
+""", when="Written with each hand-over on the Handover page", rls="Whoever may hand over the person's work: their managers up the line, HR, Founder, Business Head. Nobody writes it by hand.")
+
 # ---------------- Collaboration: remarks, notifications, alerts ----------------
 T("threads", "Collaboration", "A remark thread on any record, page element or page. Slack-style; never deleted.", """
 record_type: text req @sys -- brand, task, opportunity, invoice, ad_account, content_item, studio_item, project, meeting, person, kpi, alert, page

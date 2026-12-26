@@ -1865,6 +1865,44 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"handovers": {
+                  Row: {
+                    "created_at": string,"created_by": string | null,"id": string,"kind": string,"person_id": string,"record_ids": (string)[],"to_person_id": string | null,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": string,"person_id": string,"record_ids": (string)[],"to_person_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: string,"person_id"?: string,"record_ids"?: (string)[],"to_person_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "handovers_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handovers_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handovers_to_person_id_fkey"
+      columns: ["to_person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "handovers_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"holidays": {
                   Row: {
                     "created_at": string,"created_by": string | null,"day": string,"id": string,"name": string,"updated_at": string,"updated_by": string | null
@@ -5719,6 +5757,9 @@ isOneToOne: false
 "can_write_task_columns":
 { Args: { "p_assigned_by": string,"p_assignee_id": string,"p_due_at": string,"p_id": string }; Returns: boolean
                            },
+"change_person_place":
+{ Args: { "p_department_id": string,"p_manager_id": string,"p_person_id": string,"p_role": Database["public"]['Enums']["app_role"],"p_unit_id": string,"p_was": Json }; Returns: Json
+                           },
 "client_issue_owners":
 { Args: { "p_brand_id": string }; Returns: {
               "has_login": boolean,"person_id": string,"person_name": string
@@ -5802,12 +5843,33 @@ isOneToOne: false
 "end_delegation":
 { Args: { "p_delegation_id": string }; Returns: undefined
                            },
+"grant_remit":
+{ Args: { "p_person_id": string,"p_reason": string,"p_scope_id": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: string
+                           },
+"hand_over":
+{ Args: { "p_check": boolean,"p_moves": Json,"p_person_id": string }; Returns: Json
+                           },
 "handoff_side":
 { Args: { "p_from": string,"p_requested_by": string,"p_to": string }; Returns: string
                            },
 "handover_items":
 { Args: { "p_person_id": string }; Returns: {
               "kind": string,"label": string,"link_path": string,"record_id": string
+            }[]
+                           },
+"handover_people":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "cannot_sign_in": boolean,"department": string,"last_day": string,"name": string,"open_items": number,"person_id": string,"role": Database["public"]['Enums']["app_role"]
+            }[]
+                           },
+"handover_records":
+{ Args: { "p_person_id": string }; Returns: {
+              "detail": string,"kind": string,"label": string,"link_path": string,"record_id": string
+            }[]
+                           },
+"handover_sections":
+{ Args: { "p_person_id": string }; Returns: {
+              "how": string,"kind": string,"many": string,"one": string,"roles": (Database["public"]['Enums']["app_role"])[],"total": number,"who": string
             }[]
                            },
 "import_rows":
@@ -5928,6 +5990,11 @@ isOneToOne: false
               "blocked_reason": string,"stage": Database["public"]['Enums']["opp_stage"]
             }[]
                            },
+"person_changes":
+{ Args: { "p_person_id": string }; Returns: {
+              "by_name": string,"changed_at": string,"field": string,"from_text": string,"to_text": string
+            }[]
+                           },
 "person_private":
 { Args: { "p_person_id": string }; Returns: {
               "date_of_birth": string,"documents_complete": boolean,"documents_due_on": string,"emergency_contact": string,"personal_email": string,"personal_phone": string,"version": string
@@ -5999,6 +6066,9 @@ isOneToOne: false
                            },
 "set_competitor_archived":
 { Args: { "p_archived": boolean,"p_competitor_id": string }; Returns: undefined
+                           },
+"set_person_exit":
+{ Args: { "p_confirmed": boolean,"p_exit_on": string,"p_left": boolean,"p_person_id": string,"p_was": Json }; Returns: Json
                            },
 "set_person_role":
 { Args: { "p_person_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined

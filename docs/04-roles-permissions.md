@@ -174,6 +174,19 @@ These are implemented as **views with `security_invoker = true`**, plus column g
 
 Access is never granted by hand for a role's normal reach. Adding a person with a role (F27) gives them exactly the rows that role, unit and department allow, because every policy reads `people.role`, `unit_id`, `department_id` and `manager_id` live. Changing those columns changes access at once. Only reach beyond the role (the Operations Head's units, an employee added to a brand) needs `access_grants` or `brand_members`. The role profile's joiner checklist reminds the right person to add them.
 
+**Changing people** (Admin, People and roles; P4-T09). Role, unit, department, manager and last working day:
+
+| Who | Whom | Limits |
+|---|---|---|
+| Founder | everyone but themselves | none |
+| Business Head | everyone below the Founder and the Business Head, but themselves | never makes a Founder or Business Head |
+| HR | the same people as the Business Head | roles only between employee, sales executive and talent; the manager only of those three, chosen from the managing posts and never themselves or someone below them; never moves a Team Lead to another department or a unit head to another unit |
+| Portal Admin | reads the page | changes nobody (§1) |
+
+For everyone: a department belongs to its unit, a manager works here and does not report to the person, and the last Founder and the last Portal Admin who can sign in keep their role and access. Units and departments for an Operations Head to oversee are given by the Business Head or the Founder. Each change shows who made it and when; who is on notice is hidden from the Portal Admin (§6), and access from HR.
+
+**Handing over work** (F24, `/handover`) gives nobody a right: every record moves as a single change by the same person would. HR therefore moves people, joiner items, candidates, performance reviews and covers, and sees only the number of tasks, brands and deals.
+
 HR can create people and joiner sheets, but cannot by itself grant reach that belongs to others. In the New joiner panel such reach becomes `setup_requests`, approved by: the Business Head (department lead, units to oversee), the Founder (unit head), the Head of Sales (brands to a new Account Manager), the brand's Account Manager or the department's Team Lead (brands and projects to join), and Sales Operations (lead routing). Approval runs a `security definer` function that applies exactly that one change and audits it.
 
 **Google Sheets (F28).** `work_sheets`, `work_sheet_columns` and `work_sheet_rows` are read by the person, their line managers, HR, the Founder and the Business Head; Portal Admin reads only the status fields of `work_sheets` (view `work_sheet_status`). HR writes `work_sheets` and `work_sheet_columns`. Only the `sync-sheets` function writes `work_sheet_rows`. The same people get the same access in Google itself: the person edits; their manager and HR view. When a manager changes, `sheets-make` moves the reader permission at the next run.

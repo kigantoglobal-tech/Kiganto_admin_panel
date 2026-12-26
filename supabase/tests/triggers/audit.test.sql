@@ -37,8 +37,8 @@ select is(
         where t.tgname in ('audit_row_change', 'audit_truncate') and c.relname = any (audit.excluded_tables())
         order by 1),
   '{}'::text[], 'no excluded table has an audit trigger');
-select is((select count(*)::int from pg_trigger t where t.tgname = 'audit_row_change'), 104,
-  '104 of the 115 tables are audited');
+select is((select count(*)::int from pg_trigger t where t.tgname = 'audit_row_change'), 105,
+  '105 of the 116 tables are audited');
 -- tgtype 29 = row (1) + insert (4) + delete (8) + update (16), after.
 select is(
   array(select t.tgrelid::regclass::text from pg_trigger t where t.tgname = 'audit_row_change' and t.tgtype <> 29 order by 1),

@@ -27,6 +27,10 @@ begin
   perform set_config('request.jwt.claims', '', true);
   return c;
 end $$;
+-- The real Meta jobs (P3-T02) step aside, so that Meta's lateness here is that of the made-up ones.
+create or replace function private.sync_registry_meta()
+  returns table (job text, function_name text, provider text, cadence text, cron text, token text)
+  language sql immutable as $$ select null::text, null::text, null::text, null::text, null::text, null::text where false $$;
 create function private.sync_registry_stale_test()
   returns table (job text, function_name text, provider text, cadence text, cron text, token text)
   language sql immutable as $$

@@ -46,6 +46,20 @@
   - the panel uses **7-day click, 1-day view** for every account, and the report says so (Q-26).
 - **Rate limits:** Meta uses business-use-case limits per ad account. The connector reads the `x-business-use-case-usage` header and backs off when usage passes 75%.
 - **Connection status:** errors code 190 (expired token), 200 or 10 (permission removed), and account `disable_reason` or a payment issue are mapped to `ad_accounts.connection_status`. These raise `ad_account_disconnected`.
+- **Built (P3-T02, TODO(Q-24), TODO(Q-26)):** edge function `sync-meta` with two jobs on the one Meta connection: `meta.spend.hourly` (:07 and :37; health, today's spend, today's metrics) and `meta.insights.daily` (01:47 to 05:17 India time; the last 7 days again, campaigns, ads). The mapping rules are at the top of `sync-meta/meta.ts`; the SQL (`public.ads_sync_*`) is written for Google Ads too.
+  - **Accounts:** only those the team entered in `ad_accounts`, by their number (`act_123` or `123`). Others the token can reach are never created. An account that was never read stays `request_sent`, with the error code, until Meta gives us access.
+  - **Results:** 7-day click plus 1-day view, never Meta's own `value` (it follows each ad set's setting). Leads are `lead`, purchases `omni_purchase`; results follow the campaign's objective, and for the account's total the objective entered in the panel. Awareness has no result number.
+  - **Not in INR:** not converted. The account shows its currency and `currency_not_inr`; money columns are empty, counts are kept, and there is no snapshot for the cap alert.
+  - **Days** are the ad account's own. For an account in another time zone "today" starts and ends at another hour than in India.
+  - **Status:** 3, 7, 8, 9 or a payment `disable_reason`: `payment_issue`. Otherwise disabled or closed: `disconnected`. Both are still read.
+  - **For the Ads pages:** a day without delivery has no row; `launched_on` is empty for a campaign that began before we read it; a reel shows as `video`; picture links expire, so the page needs a stand-in; the campaigns' sum can be under the account's total, because Meta may leave out deleted ones; an account of a client who left is still read until its access is removed.
+- **Setting it up** (production; needs an admin of Kiganto's Business Manager, Q-24):
+  1. Clients share their ad accounts through **partner access**. In **Business settings**, **System users**, add "Kiganto OS" and assign it those ad accounts with **View performance** only.
+  2. A Meta app of type Business in the same Business Manager, with the **Marketing API**. In **App Review**, ask for **Advanced access** to `ads_read` and for **Full access** to the Marketing API: Meta asks for both before an app may read other companies' accounts in production, and for Full access it wants 500 calls in the last 15 days, so the first weeks run on the lower limits. Leave **Require app secret** off: the panel stores no app secret.
+  3. On the system user, **Generate new token** for that app with `ads_read` (`business_management`, `pages_read_engagement` and `instagram_basic` only when Social needs them), without an expiry if Meta offers it. Some businesses only get 60-day tokens: then enter the expiry date in the panel and replace the token in time. Put it straight into Supabase Vault as `integ_meta`; never into a chat, a file or the panel.
+  4. Panel, **Integrations**, Meta, **Set up**: the Business Manager id and the name `integ_meta`. Then enter each ad account on its brand (or import `ad_accounts.csv`).
+  5. `LIVE_CALLS` = `1`, `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11).
+- **To check on the first real connection** (the tests use hand-written answers, not recordings): that the token works in the `Authorization` header; that every action has the `7d_click` and `1d_view` numbers; compare one account's spend, leads and purchases of 7 days with Ads Manager (7-day click, 1-day view); the size of a page for the biggest account.
 
 ### Google Ads API
 

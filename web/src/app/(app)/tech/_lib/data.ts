@@ -1,0 +1,478 @@
+import {
+  istToday,
+  person,
+  PERSON_EMBED,
+  type PersonEmbed,
+  type PersonRef,
+  UUID,
+} from "@/app/(app)/decisions/_lib/registers";
+import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
+import { requireMe } from "@/lib/auth/require-me";
+import type { EnumValue } from "@/lib/enums";
+import { createClient } from "@/lib/supabase/server";
+import {
+  asDefectStatus,
+  type DefectStatus,
+  type MilestoneStatus,
+  NO_RIGHTS,
+  type ProjectStatus,
+  type Rights,
+  type Severity,
+  TECH_UNITS,
+} from "./model";
+
+/**
+ * AI and Tech reads (docs/02 F26), as the signed-in person: RLS decides every
+ * row (defects, releases, incidents and evaluations: same as the project).
+ * Null means the database could not answer.
+ */
+
+export const LIST_LIMIT = 200;
+
+type Client = Awaited<ReturnType<typeof createClient>>;
+
+/**
+ * The functions of 20261226080000_30_tech.sql, newer than the generated types.
+ * TODO: call supabase.rpc directly once database.ts is regenerated.
+ */
+export async function techRpc<T>(
+  supabase: Client,
+  name:
+    | "tech_project_rights"
+    | "tech_project_people"
+    | "defect_fix_hours"
+    | "decide_project_proposal",
+  args: Record<string, unknown> = {},
+): Promise<{
+  data: T | null;
+  error: { code?: string; message?: string } | null;
+}> {
+  await requireMe();
+  const { data, error } = await supabase.rpc(name as never, args as never);
+  return { data: data as T | null, error };
+}
+
+export interface ProjectRef {
+  id: string;
+  code: string;
+  name: string;
+}
+export interface TechProject extends ProjectRef {
+  kind: EnumValue<"project_kind">;
+  status: ProjectStatus;
+  health: EnumValue<"health"> | null;
+  health_reason: string | null;
+  start_on: string | null;
+  target_end_on: string | null;
+  docs_complete: boolean | null;
+  waiting_since: string | null;
+  approved_at: string | null;
+  brand_id: string | null;
+  brand: { name: string } | null;
+  department: { name: string } | null;
+  unit: { code: string; name: string } | null;
+  owner: PersonRef | null;
+}
+export interface TechProjectDetail extends TechProject {
+  description: string | null;
+  owner_id: string;
+  approver_id: string | null;
+  approver: PersonRef | null;
+  approved_by: PersonRef | null;
+  approval_requested_by: PersonRef | null;
+}
+export interface Milestone {
+  id: string;
+  name: string;
+  due_on: string;
+  status: MilestoneStatus;
+  acceptance_criteria: string | null;
+  accepted_at: string | null;
+  accepted_by: PersonRef | null;
+}
+export interface Defect {
+  id: string;
+  title: string;
+  severity: Severity;
+  status: DefectStatus;
+  reported_on: string;
+  due_on: string | null;
+  resolved_on: string | null;
+  owner_id: string | null;
+  owner: PersonRef | null;
+  project: ProjectRef;
+}
+export interface Release {
+  id: string;
+  version: string;
+  released_at: string;
+  rolled_back: boolean | null;
+  caused_incident: boolean | null;
+  notes: string | null;
+  project: ProjectRef;
+}
+export interface Incident {
+  id: string;
+  severity: Severity;
+  started_at: string;
+  restored_at: string | null;
+  cause: string | null;
+  release_id: string | null;
+  release: { id: string; version: string } | null;
+  project: ProjectRef;
+}
+export interface Evaluation {
+  id: string;
+  metric: string;
+  value: number;
+  target: number | null;
+  run_at: string;
+  release_id: string | null;
+  release: { id: string; version: string } | null;
+  project: ProjectRef;
+}
+export interface RecordOf {
+  defects: Defect;
+  releases: Release;
+  incidents: Incident;
+  evaluations: Evaluation;
+}
+
+const UNIT = "unit:business_units!inner(code, name)";
+const PROJECT: string =
+  "id, code, name, kind, status, health, health_reason, start_on, target_end_on, docs_complete, " +
+  "waiting_since, approved_at, brand_id, brand:brands(name), department:departments(name), " +
+  `${UNIT}, owner:people!projects_owner_id_fkey(${PERSON_EMBED})`;
+const PROJECT_DETAIL: string =
+  `${PROJECT}, description, owner_id, approver_id, ` +
+  `approver:people!projects_approver_id_fkey(${PERSON_EMBED}), ` +
+  `approved_by:people!projects_approved_by_fkey(${PERSON_EMBED}), ` +
+  `approval_requested_by:people!projects_approval_requested_by_fkey(${PERSON_EMBED})`;
+const OF_PROJECT = "project:projects!inner(id, code, name)";
+const COLUMNS: Readonly<Record<keyof RecordOf, string>> = {
+  defects: `id, title, severity, status, reported_on, due_on, resolved_on, owner_id, owner:people!defects_owner_id_fkey(${PERSON_EMBED}), ${OF_PROJECT}`,
+  releases: `id, version, released_at, rolled_back, caused_incident, notes, ${OF_PROJECT}`,
+  incidents: `id, severity, started_at, restored_at, cause, release_id, release:releases(id, version), ${OF_PROJECT}`,
+  evaluations: `id, metric, value, target, run_at, release_id, release:releases(id, version), ${OF_PROJECT}`,
+};
+
+type WithPeople<T, K extends keyof T> = Omit<T, K> &
+  Record<K, PersonEmbed | null>;
+
+function toProject(raw: WithPeople<TechProject, "owner">): TechProject {
+  return { ...raw, owner: person(raw.owner) };
+}
+function toDefect(raw: WithPeople<Defect, "owner">): Defect {
+  return {
+    ...raw,
+    status: asDefectStatus(raw.status),
+    owner: person(raw.owner),
+  };
+}
+
+export interface ProjectFilters {
+  status: ProjectStatus | null;
+  health: EnumValue<"health"> | null;
+  /** Only projects whose documentation is not confirmed. */
+  docs: boolean;
+}
+
+export async function loadTechProjects(
+  filters: ProjectFilters,
+): Promise<TechProject[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  let query = supabase
+    .from("projects")
+    .select(PROJECT)
+    .in("unit.code", TECH_UNITS);
+  if (filters.status) query = query.eq("status", filters.status);
+  if (filters.health) query = query.eq("health", filters.health);
+  if (filters.docs)
+    query = query.or("docs_complete.is.null,docs_complete.eq.false");
+  const { data, error } = await query
+    .order("code", { ascending: true })
+    .limit(LIST_LIMIT);
+  if (error || !data) return null;
+  return (data as unknown as WithPeople<TechProject, "owner">[]).map(toProject);
+}
+
+/** The projects a list can be filtered by, or a record filed on. */
+export async function loadProjectOptions(): Promise<Option[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("projects")
+    .select(`id, code, name, ${UNIT}`)
+    .in("unit.code", TECH_UNITS)
+    .order("code", { ascending: true })
+    .limit(500);
+  if (error || !data) return null;
+  return (data as unknown as ProjectRef[]).map((row) => ({
+    id: row.code,
+    label: `${row.code} · ${row.name}`,
+  }));
+}
+
+/** Each list shows newest first, except open defects: the earliest due first. */
+export interface RecordFilters {
+  /** A project code. */
+  project: string | null;
+  severity: Severity | null;
+  /** defects: open, fixed, closed; releases: rolled_back, incident; incidents: open, restored. */
+  state: string | null;
+  /** Open defects past their due day. */
+  late: boolean;
+  metric: string | null;
+}
+export const NO_FILTERS: RecordFilters = {
+  project: null,
+  severity: null,
+  state: null,
+  late: false,
+  metric: null,
+};
+
+export async function loadDefects(
+  f: RecordFilters,
+  limit = LIST_LIMIT,
+): Promise<Defect[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  let query = supabase.from("defects").select(COLUMNS.defects);
+  if (f.project) query = query.eq("project.code", f.project);
+  if (f.severity) query = query.eq("severity", f.severity);
+  if (f.state) query = query.eq("status", f.state);
+  if (f.late) query = query.eq("status", "open").lt("due_on", istToday());
+  const { data, error } = await query
+    .order("due_on", { ascending: f.state === "open" || f.late })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error || !data) return null;
+  return (data as unknown as WithPeople<Defect, "owner">[]).map(toDefect);
+}
+
+export async function loadReleases(
+  f: RecordFilters,
+  limit = LIST_LIMIT,
+): Promise<Release[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  let query = supabase.from("releases").select(COLUMNS.releases);
+  if (f.project) query = query.eq("project.code", f.project);
+  if (f.state === "rolled_back") query = query.eq("rolled_back", true);
+  if (f.state === "incident") query = query.eq("caused_incident", true);
+  const { data, error } = await query
+    .order("released_at", { ascending: false })
+    .limit(limit);
+  return error || !data ? null : (data as unknown as Release[]);
+}
+
+export async function loadIncidents(
+  f: RecordFilters,
+  limit = LIST_LIMIT,
+): Promise<Incident[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  let query = supabase.from("incidents").select(COLUMNS.incidents);
+  if (f.project) query = query.eq("project.code", f.project);
+  if (f.severity) query = query.eq("severity", f.severity);
+  if (f.state === "open") query = query.is("restored_at", null);
+  if (f.state === "restored") query = query.not("restored_at", "is", null);
+  const { data, error } = await query
+    .order("started_at", { ascending: false })
+    .limit(limit);
+  return error || !data ? null : (data as unknown as Incident[]);
+}
+
+export async function loadEvaluations(
+  f: RecordFilters,
+  limit = LIST_LIMIT,
+): Promise<Evaluation[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  let query = supabase.from("evaluations").select(COLUMNS.evaluations);
+  if (f.project) query = query.eq("project.code", f.project);
+  if (f.metric)
+    query = query.ilike("metric", f.metric.replace(/[\\%_]/g, "\\$&"));
+  const { data, error } = await query
+    .order("run_at", { ascending: false })
+    .limit(limit);
+  return error || !data ? null : (data as unknown as Evaluation[]);
+}
+
+/** One record; "missing" when it does not exist or the person may not see it (they look the same). */
+export async function loadRecord<K extends keyof RecordOf>(
+  kind: K,
+  id: string,
+): Promise<RecordOf[K] | "missing" | null> {
+  await requireMe();
+  if (!UUID.test(id)) return "missing";
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from(kind as "defects")
+    .select(COLUMNS[kind])
+    .eq("id", id)
+    .maybeSingle();
+  if (error) return null;
+  if (!data) return "missing";
+  return (
+    kind === "defects"
+      ? toDefect(data as unknown as WithPeople<Defect, "owner">)
+      : data
+  ) as RecordOf[K];
+}
+
+/** One AI and Tech project by its code. */
+export async function loadTechProject(
+  code: string,
+): Promise<TechProjectDetail | "missing" | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("projects")
+    .select(PROJECT_DETAIL)
+    .eq("code", code)
+    .in("unit.code", TECH_UNITS)
+    .maybeSingle();
+  if (error) return null;
+  if (!data) return "missing";
+  const raw = data as unknown as WithPeople<
+    TechProjectDetail,
+    "owner" | "approver" | "approved_by" | "approval_requested_by"
+  >;
+  return {
+    ...raw,
+    owner: person(raw.owner),
+    approver: person(raw.approver),
+    approved_by: person(raw.approved_by),
+    approval_requested_by: person(raw.approval_requested_by),
+  };
+}
+
+/** What the person may do on the project: which buttons show. Nothing when it could not be asked. */
+export async function loadRights(projectId: string): Promise<Rights> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await techRpc<Rights[]>(supabase, "tech_project_rights", {
+    p_project_id: projectId,
+  });
+  return data?.[0] ?? NO_RIGHTS;
+}
+
+export interface ProjectPerson extends PersonRef {
+  can_fix: boolean;
+  can_approve: boolean;
+}
+export async function loadPeople(projectId: string): Promise<ProjectPerson[]> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await techRpc<
+    {
+      person_id: string;
+      person_name: string;
+      can_fix: boolean;
+      can_approve: boolean;
+    }[]
+  >(supabase, "tech_project_people", { p_project_id: projectId });
+  return (data ?? []).map((row) => ({
+    id: row.person_id,
+    name: row.person_name,
+    can_fix: row.can_fix,
+    can_approve: row.can_approve,
+  }));
+}
+
+export async function loadMilestones(
+  projectId: string,
+): Promise<Milestone[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("milestones")
+    .select(
+      `id, name, due_on, status, acceptance_criteria, accepted_at, accepted_by:people!milestones_accepted_by_fkey(${PERSON_EMBED})`,
+    )
+    .eq("project_id", projectId)
+    .order("due_on", { ascending: true });
+  if (error || !data) return null;
+  return (data as unknown as WithPeople<Milestone, "accepted_by">[]).map(
+    (row) => ({ ...row, accepted_by: person(row.accepted_by) }),
+  );
+}
+
+export async function loadMembers(
+  projectId: string,
+): Promise<
+  { id: string; person: PersonRef | null; role: string | null }[] | null
+> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("project_members")
+    .select(
+      `id, role, person:people!project_members_person_id_fkey(${PERSON_EMBED})`,
+    )
+    .eq("project_id", projectId)
+    .order("created_at", { ascending: true });
+  if (error || !data) return null;
+  return (
+    data as unknown as {
+      id: string;
+      role: string | null;
+      person: PersonEmbed | null;
+    }[]
+  ).map((row) => ({ ...row, person: person(row.person) }));
+}
+
+/** Working hours to fix a defect, by severity, as the database counts them (G-09). */
+export async function loadFixHours(): Promise<
+  { severity: Severity; hours: number }[]
+> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await techRpc<{ severity: Severity; hours: number }[]>(
+    supabase,
+    "defect_fix_hours",
+  );
+  return data ?? [];
+}
+
+/** Brands and owners for a new project. The database checks both again. */
+export async function loadNewProjectOptions(): Promise<{
+  brands: Option[];
+  owners: Option[];
+} | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const [brands, people] = await Promise.all([
+    supabase
+      .from("brands")
+      .select("id, name")
+      .neq("status", "churned")
+      .order("name", { ascending: true })
+      .limit(500),
+    supabase
+      .from("people")
+      .select(PERSON_EMBED)
+      .in("role", [
+        "business_head",
+        "digital_marketing_head",
+        "operations_head",
+        "account_manager",
+        "team_lead",
+        "employee",
+      ])
+      .neq("employment_status", "exited")
+      .order("full_name", { ascending: true })
+      .limit(500),
+  ]);
+  if (brands.error || people.error) return null;
+  return {
+    brands: (brands.data ?? []).map((b) => ({ id: b.id, label: b.name })),
+    owners: ((people.data ?? []) as PersonEmbed[]).map((p) => ({
+      id: p.id,
+      label: p.display_name || p.full_name,
+    })),
+  };
+}

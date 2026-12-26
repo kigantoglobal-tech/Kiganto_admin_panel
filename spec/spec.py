@@ -571,7 +571,10 @@ target_end_on: date imp @tl -- Target end
 next_milestone_id: uuid fk:milestones @sys -- Earliest open milestone
 value: money imp @sales_head/am/bh/founder/finance -- Project value (paise)
 approver_id: uuid fk:people @tl -- Internal approver of the proposal (AI and Tech)
-waiting_since: timestamptz @sys -- Entered awaiting_approval
+waiting_since: timestamptz @sys -- Entered awaiting_approval; empty once approved or returned
+approval_requested_by: uuid fk:people @sys -- Who sent the proposal for internal approval; they do not approve it (AI and Tech)
+approved_by: uuid fk:people @sys -- Who approved the proposal (AI and Tech)
+approved_at: timestamptz @sys -- Approved; empties when the proposal changes or goes back to drafting (AI and Tech)
 docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
 description: text imp @tl -- Scope summary
 """, nk="code", when="When work is planned", rls="Brand visibility rules plus project_members; internal projects: unit and department.")
@@ -1039,7 +1042,7 @@ severity: enum:severity req @tl -- Severity
 status: text def:'open' @emp/tl -- open, fixed, closed
 owner_id: uuid fk:people @tl -- Fixer
 reported_on: date req @emp/tl/am -- Reported
-due_on: date @sys -- reported_on + SLA by severity
+due_on: date @sys -- reported_on + SLA by severity (settings.defect_sla_hours, working hours)
 resolved_on: date @emp -- Fixed
 """, when="As found", rls="Same as the project.")
 
@@ -1048,7 +1051,7 @@ project_id: uuid req fk:projects @emp/tl -- Project
 version: text req @emp/tl -- Version
 released_at: timestamptz req @emp/tl -- When
 rolled_back: boolean def:false @tl -- Rolled back
-caused_incident: boolean def:false @tl -- Caused a production incident
+caused_incident: boolean def:false @sys -- Caused a production incident: true while an incident names this release
 notes: text @emp -- What shipped
 """, when="Every release", rls="Same as the project.")
 
@@ -2293,6 +2296,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "client_daily_report_time": ("07:30", "Client daily report time, AM or PM to confirm (Q-10)"),
     "billing_rules": ({"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}, "Billing minimums (Q-15)"),
     "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 9, "low": 18}, "Client issue response SLA in working hours (Q-13)"),
+    "defect_sla_hours": ({"critical": 9, "high": 18, "medium": 45, "low": 90}, "Time to fix a defect in working hours, by severity; a day is 9 (P4-T08 default, not confirmed)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),

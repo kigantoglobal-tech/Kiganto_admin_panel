@@ -38,6 +38,8 @@ export interface ProjectRow {
   brand: string | null;
   owner: string | null;
   unit: string | null;
+  /** AI Studio and Tech projects also have a page under /tech (P4-T08). */
+  tech: boolean;
   department: string | null;
 }
 
@@ -83,7 +85,7 @@ const nameOf = (value: Named | null | undefined) =>
 const COLUMNS =
   "id, code, name, kind, status, health, health_reason, start_on, target_end_on, brand_id, " +
   "brand:brands(name), owner:people!projects_owner_id_fkey(full_name, display_name), " +
-  "unit:business_units(name), department:departments(name)";
+  "unit:business_units(code, name), department:departments(name)";
 
 interface RowRaw {
   id: string;
@@ -98,7 +100,7 @@ interface RowRaw {
   brand_id: string | null;
   brand: { name: string } | null;
   owner: Named | null;
-  unit: { name: string } | null;
+  unit: { code: string; name: string } | null;
   department: { name: string } | null;
 }
 
@@ -119,6 +121,7 @@ function toRow(raw: RowRaw, values: ValueMap): ProjectRow {
     brand: raw.brand?.name ?? null,
     owner: nameOf(raw.owner),
     unit: raw.unit?.name ?? null,
+    tech: raw.unit?.code === "ai_studio" || raw.unit?.code === "tech",
     department: raw.department?.name ?? null,
   };
 }

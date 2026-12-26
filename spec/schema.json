@@ -8690,7 +8690,49 @@
      "by": [
       "sys"
      ],
-     "desc": "Entered awaiting_approval",
+     "desc": "Entered awaiting_approval; empty once approved or returned",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approval_requested_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who sent the proposal for internal approval; they do not approve it (AI and Tech)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who approved the proposal (AI and Tech)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Approved; empties when the proposal changes or goes back to drafting (AI and Tech)",
      "imp": false,
      "pii": false
     },
@@ -17086,7 +17128,7 @@
      "by": [
       "sys"
      ],
-     "desc": "reported_on + SLA by severity",
+     "desc": "reported_on + SLA by severity (settings.defect_sla_hours, working hours)",
      "imp": false,
      "pii": false
     },
@@ -17265,9 +17307,9 @@
      "fk": null,
      "default": "false",
      "by": [
-      "tl"
+      "sys"
      ],
-     "desc": "Caused a production incident",
+     "desc": "Caused a production incident: true while an incident names this release",
      "imp": false,
      "pii": false
     },

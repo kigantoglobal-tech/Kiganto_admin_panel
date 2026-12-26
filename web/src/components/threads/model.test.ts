@@ -109,6 +109,16 @@ describe("conversation keys", () => {
     expect(outlineTargets(thread())).toEqual([`brand|${BRAND}||`]);
   });
 
+  it("leads Go to to the page of a defect remarked on its project", () => {
+    const project = { ...conversationOf(thread()), recordType: "project" };
+    expect(goToHref({ ...project, anchor: `defect:${ME}` }, "Store")).toBe(
+      `/tech/defects/${ME}`,
+    );
+    expect(goToHref({ ...project, anchor: "blocker:x" }, "Store")).toBe(
+      "/projects",
+    );
+  });
+
   it("leads Go to to the record's page", () => {
     const brand = conversationOf(thread());
     expect(goToHref(brand, "Demo Foods", { slug: "demo-foods" })).toBe(

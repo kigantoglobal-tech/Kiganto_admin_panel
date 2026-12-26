@@ -1,0 +1,233 @@
+import type { AppRole, EnumValue } from "@/lib/enums";
+
+/**
+ * AI and Tech (docs/02 F26): the kinds of records, the steps and the words.
+ * Pure. The steps mirror the database (20261226080000_30_tech.sql), which
+ * decides; here they only choose which buttons show.
+ */
+
+export type ProjectStatus = EnumValue<"project_status">;
+export type MilestoneStatus = EnumValue<"milestone_status">;
+export type Severity = EnumValue<"severity">;
+
+export const RECORD_KINDS = [
+  "defects",
+  "releases",
+  "incidents",
+  "evaluations",
+] as const;
+export type RecordKind = (typeof RECORD_KINDS)[number];
+export const TABS = ["projects", ...RECORD_KINDS] as const;
+export type Tab = (typeof TABS)[number];
+
+export const TAB_LABEL: Readonly<Record<Tab, string>> = {
+  projects: "Projects",
+  defects: "Defects",
+  releases: "Releases",
+  incidents: "Incidents",
+  evaluations: "Evaluations",
+};
+export const KIND_ONE: Readonly<Record<RecordKind, string>> = {
+  defects: "defect",
+  releases: "release",
+  incidents: "incident",
+  evaluations: "evaluation",
+};
+
+export function isRecordKind(value: string): value is RecordKind {
+  return (RECORD_KINDS as readonly string[]).includes(value);
+}
+export function isTab(value: string | undefined): value is Tab {
+  return (TABS as readonly string[]).includes(value ?? "");
+}
+
+/** The two teams of docs/02 F26: a department and its unit. */
+export const TEAMS = [
+  { department: "ai", unit: "ai_studio", label: "AI Studio" },
+  { department: "tech", unit: "tech", label: "Tech" },
+] as const;
+export const TECH_UNITS: string[] = TEAMS.map((team) => team.unit);
+
+/**
+ * Who is offered New project (docs/04 §3 "Tasks and projects" W): the
+ * Business Head, the Operations Head, an Account Manager for their brands and
+ * the Team Lead of AI or Tech. The database decides.
+ */
+export function offersNewProject(
+  role: AppRole,
+  department: string | null,
+): boolean {
+  if (role === "team_lead") return department === "ai" || department === "tech";
+  return ["business_head", "operations_head", "account_manager"].includes(role);
+}
+
+const PROJECT_NEXT: Readonly<Record<ProjectStatus, readonly ProjectStatus[]>> =
+  {
+    proposal_drafting: ["awaiting_approval", "on_hold", "cancelled"],
+    awaiting_approval: ["proposal_sent", "proposal_drafting", "cancelled"],
+    proposal_sent: ["planning", "proposal_drafting", "on_hold", "cancelled"],
+    planning: ["build", "on_hold", "cancelled"],
+    build: ["uat", "planning", "on_hold", "cancelled"],
+    uat: ["live", "build", "on_hold", "cancelled"],
+    live: ["active", "build", "done", "on_hold"],
+    active: ["live", "build", "done", "on_hold", "cancelled"],
+    on_hold: [
+      "proposal_drafting",
+      "planning",
+      "build",
+      "uat",
+      "live",
+      "active",
+      "cancelled",
+    ],
+    done: ["live", "build"],
+    cancelled: ["proposal_drafting", "planning"],
+  };
+
+/**
+ * The steps offered now. Sending for approval has its own form (it names the
+ * approver), and a proposal is sent only once it is approved.
+ */
+export function projectSteps(
+  status: ProjectStatus,
+  approved: boolean,
+): ProjectStatus[] {
+  return PROJECT_NEXT[status].filter(
+    (next) =>
+      next !== "awaiting_approval" && (next !== "proposal_sent" || approved),
+  );
+}
+
+const MILESTONE_NEXT: Readonly<
+  Record<MilestoneStatus, readonly MilestoneStatus[]>
+> = {
+  planned: ["in_progress", "submitted", "missed", "cancelled"],
+  in_progress: ["submitted", "planned", "missed", "cancelled"],
+  submitted: ["accepted", "changes_requested", "in_progress", "cancelled"],
+  changes_requested: ["in_progress", "submitted", "missed", "cancelled"],
+  accepted: ["changes_requested"],
+  missed: ["in_progress", "submitted", "cancelled"],
+  cancelled: ["planned"],
+};
+
+export interface Rights {
+  can_edit: boolean;
+  can_work: boolean;
+  can_lead: boolean;
+  can_accept: boolean;
+  can_decide: boolean;
+}
+export const NO_RIGHTS: Rights = {
+  can_edit: false,
+  can_work: false,
+  can_lead: false,
+  can_accept: false,
+  can_decide: false,
+};
+
+export function milestoneSteps(
+  status: MilestoneStatus,
+  rights: Rights,
+): MilestoneStatus[] {
+  if (!rights.can_work) return [];
+  return MILESTONE_NEXT[status].filter((next) => {
+    if (next === "accepted" || next === "changes_requested")
+      return rights.can_accept;
+    if (next === "cancelled" || next === "missed" || status === "cancelled")
+      return rights.can_lead;
+    return true;
+  });
+}
+
+export const DEFECT_STATUSES = ["open", "fixed", "closed"] as const;
+export type DefectStatus = (typeof DEFECT_STATUSES)[number];
+export const DEFECT_LABEL: Readonly<Record<DefectStatus, string>> = {
+  open: "Open",
+  fixed: "Fixed",
+  closed: "Closed",
+};
+
+export interface DefectStep {
+  to: DefectStatus;
+  label: string;
+}
+export function defectSteps(
+  status: DefectStatus,
+  rights: Rights,
+): DefectStep[] {
+  if (!rights.can_work) return [];
+  switch (status) {
+    case "open":
+      return [
+        { to: "fixed", label: "Mark fixed" },
+        ...(rights.can_lead
+          ? [{ to: "closed", label: "Close without a fix" } as const]
+          : []),
+      ];
+    case "fixed":
+      return [
+        ...(rights.can_lead
+          ? [{ to: "closed", label: "Close, the fix is checked" } as const]
+          : []),
+        { to: "open", label: "Open again, the fix did not hold" },
+      ];
+    case "closed":
+      return rights.can_lead ? [{ to: "open", label: "Open again" }] : [];
+  }
+}
+
+export function asDefectStatus(value: string | null): DefectStatus {
+  return (DEFECT_STATUSES as readonly string[]).includes(value ?? "")
+    ? (value as DefectStatus)
+    : "open";
+}
+
+/** Still open after its due day (both are India dates). */
+export function isOverdue(
+  row: { status: string | null; due_on: string | null },
+  today: string,
+): boolean {
+  return row.status === "open" && row.due_on !== null && row.due_on < today;
+}
+
+/** "2 h 15 min": the clock time from start to restore, never working hours. */
+export function restoreText(
+  startedAt: string,
+  restoredAt: string | null,
+): string {
+  if (!restoredAt) return "Not restored yet";
+  const minutes = Math.round(
+    (Date.parse(restoredAt) - Date.parse(startedAt)) / 60_000,
+  );
+  const days = Math.floor(minutes / 1440);
+  const hours = Math.floor((minutes % 1440) / 60);
+  const parts = [
+    days ? `${days} d` : "",
+    hours ? `${hours} h` : "",
+    minutes % 60 ? `${minutes % 60} min` : "",
+  ].filter(Boolean);
+  return parts.length ? parts.join(" ") : "Under a minute";
+}
+
+/**
+ * A run beside its target, in words. For some metrics (a load time) lower is
+ * better, so this says where the result is and gives no verdict.
+ */
+export function targetText(value: number, target: number | null): string {
+  if (target === null) return "No target set";
+  if (value === target) return "At the target";
+  return value > target ? "Above the target" : "Below the target";
+}
+
+/** The runs with the newest of each metric only, in the order given (newest first). */
+export function latestPerMetric<T extends { metric: string }>(
+  runs: readonly T[],
+): T[] {
+  const seen = new Set<string>();
+  return runs.filter((run) => {
+    const key = run.metric.toLowerCase();
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}

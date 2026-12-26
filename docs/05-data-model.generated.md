@@ -786,7 +786,10 @@ Any piece of delivery larger than a task: a retainer, campaign, website, AI agen
 | `next_milestone_id` | uuid | → `milestones` | System (computed or set automatically) | Earliest open milestone |
 | `value` | money (paise) | imp | Head of Sales, Account Manager, Business Head, Founder, Finance / accounts | Project value (paise) |
 | `approver_id` | uuid | → `people` | Team Lead (department head) | Internal approver of the proposal (AI and Tech) |
-| `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval |
+| `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval; empty once approved or returned |
+| `approval_requested_by` | uuid | → `people` | System (computed or set automatically) | Who sent the proposal for internal approval; they do not approve it (AI and Tech) |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Who approved the proposal (AI and Tech) |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the proposal changes or goes back to drafting (AI and Tech) |
 | `docs_complete` | boolean | default `false` | Team Lead (department head) | Architecture, runbook, configuration, handover notes done (AI and Tech) |
 | `description` | text | imp | Team Lead (department head) | Scope summary |
 
@@ -1530,7 +1533,7 @@ Bugs and defects with severity and age.
 | `status` | text | default `'open'` | Employee, Team Lead (department head) | open, fixed, closed |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Fixer |
 | `reported_on` | date | required | Employee, Team Lead (department head), Account Manager | Reported |
-| `due_on` | date |  | System (computed or set automatically) | reported_on + SLA by severity |
+| `due_on` | date |  | System (computed or set automatically) | reported_on + SLA by severity (settings.defect_sla_hours, working hours) |
 | `resolved_on` | date |  | Employee | Fixed |
 
 ### releases
@@ -1546,7 +1549,7 @@ Deployments, for release success and change failure rate.
 | `version` | text | required | Employee, Team Lead (department head) | Version |
 | `released_at` | timestamptz | required | Employee, Team Lead (department head) | When |
 | `rolled_back` | boolean | default `false` | Team Lead (department head) | Rolled back |
-| `caused_incident` | boolean | default `false` | Team Lead (department head) | Caused a production incident |
+| `caused_incident` | boolean | default `false` | System (computed or set automatically) | Caused a production incident: true while an incident names this release |
 | `notes` | text |  | Employee | What shipped |
 
 ### incidents

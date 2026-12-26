@@ -1,0 +1,346 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import type { ReactNode } from "react";
+import { isoToIstLocal } from "@/app/(app)/calendar/_lib/schema";
+import { dayText, istToday } from "@/app/(app)/decisions/_lib/registers";
+import { projectsAccess } from "@/app/(app)/tasks/_lib/access";
+import { ErrorState } from "@/components/data/ErrorState";
+import { StatusChip } from "@/components/data/StatusChip";
+import { requireMe } from "@/lib/auth/require-me";
+import { formatDateTime } from "@/lib/format";
+import {
+  Fact,
+  LINK,
+  ProjectLink,
+  RecordBadge,
+  Section,
+  TechNoAccess,
+} from "../../_components/parts";
+import {
+  defectFields,
+  evaluationFields,
+  type FieldContext,
+  incidentFields,
+  releaseFields,
+} from "../../_components/record-fields";
+import { incidentName, releaseOutcome } from "../../_components/tables";
+import {
+  type FieldSpec,
+  StepButtons,
+  TechForm,
+} from "../../_components/TechForm";
+import {
+  type Defect,
+  type Evaluation,
+  type Incident,
+  loadFixHours,
+  loadPeople,
+  loadRecord,
+  loadReleases,
+  loadRights,
+  NO_FILTERS,
+  type ProjectRef,
+  type Release,
+} from "../../_lib/data";
+import {
+  DEFECT_LABEL,
+  defectSteps,
+  isOverdue,
+  isRecordKind,
+  KIND_ONE,
+  type RecordKind,
+  restoreText,
+  TAB_LABEL,
+  targetText,
+} from "../../_lib/model";
+import {
+  moveDefect,
+  saveDefect,
+  saveEvaluation,
+  saveIncident,
+  saveRelease,
+} from "../../actions";
+
+export const metadata: Metadata = { title: "AI and Tech · Kiganto OS" };
+
+const SAVE = {
+  defects: saveDefect,
+  releases: saveRelease,
+  incidents: saveIncident,
+  evaluations: saveEvaluation,
+};
+
+interface View {
+  name: string;
+  project: ProjectRef;
+  facts: ReactNode;
+  fields: (context: FieldContext) => FieldSpec[];
+  /** Sent with the form whatever the person chose. */
+  hidden?: (context: FieldContext) => Record<string, string>;
+}
+
+function defectView(row: Defect, today: string): View {
+  return {
+    name: row.title,
+    project: row.project,
+    fields: (c) => defectFields(c, row),
+    facts: (
+      <>
+        <Fact label="Severity">
+          <StatusChip enumName="severity" value={row.severity} />
+        </Fact>
+        <Fact label="Status">
+          {DEFECT_LABEL[row.status]}
+          {row.status === "closed" && !row.resolved_on ? " without a fix" : ""}
+        </Fact>
+        <Fact label="Fixer">{row.owner?.name ?? "Nobody yet"}</Fact>
+        <Fact label="Reported">{dayText(row.reported_on)}</Fact>
+        <Fact label="Fix by">
+          {dayText(row.due_on)}
+          {isOverdue(row, today) ? (
+            <span className="text-status-critical font-medium"> Overdue</span>
+          ) : null}
+        </Fact>
+        <Fact label="Fixed">
+          {dayText(row.resolved_on, "Not yet")}
+          {row.resolved_on && row.due_on
+            ? row.resolved_on <= row.due_on
+              ? ", in time"
+              : ", late"
+            : ""}
+        </Fact>
+      </>
+    ),
+  };
+}
+
+function releaseView(row: Release): View {
+  return {
+    name: `Release ${row.version}`,
+    project: row.project,
+    fields: (c) => releaseFields(c, row),
+    hidden: (c): Record<string, string> => (c.lead ? { leads: "yes" } : {}),
+    facts: (
+      <>
+        <Fact label="Released">{formatDateTime(row.released_at)}</Fact>
+        <Fact label="Outcome">{releaseOutcome(row)}</Fact>
+        <Fact label="What shipped">
+          <span className="whitespace-pre-line">
+            {row.notes ?? "Not recorded"}
+          </span>
+        </Fact>
+      </>
+    ),
+  };
+}
+
+function incidentView(row: Incident): View {
+  return {
+    name: incidentName(row),
+    project: row.project,
+    fields: (c) => incidentFields(c, row),
+    facts: (
+      <>
+        <Fact label="Severity">
+          <StatusChip enumName="severity" value={row.severity} />
+        </Fact>
+        <Fact label="Started">{formatDateTime(row.started_at)}</Fact>
+        <Fact label="Restored">
+          {formatDateTime(row.restored_at, { missing: "Not restored yet" })}
+        </Fact>
+        <Fact label="Time to restore">
+          {restoreText(row.started_at, row.restored_at)}
+        </Fact>
+        <Fact label="Release that caused it">
+          {row.release ? (
+            <Link href={`/tech/releases/${row.release.id}`} className={LINK}>
+              {row.release.version}
+            </Link>
+          ) : (
+            "None named"
+          )}
+        </Fact>
+        <Fact label="Root cause">
+          <span className="whitespace-pre-line">
+            {row.cause ?? "Not recorded"}
+          </span>
+        </Fact>
+      </>
+    ),
+  };
+}
+
+function evaluationView(row: Evaluation): View {
+  return {
+    name: `Evaluation of ${row.metric}`,
+    project: row.project,
+    fields: (c) => evaluationFields(c, row),
+    facts: (
+      <>
+        <Fact label="Result">{row.value}</Fact>
+        <Fact label="Target">{row.target ?? "Not set"}</Fact>
+        <Fact label="Against the target">
+          {targetText(row.value, row.target)}
+        </Fact>
+        <Fact label="Run">{formatDateTime(row.run_at)}</Fact>
+        <Fact label="Release">
+          {row.release ? (
+            <Link href={`/tech/releases/${row.release.id}`} className={LINK}>
+              {row.release.version}
+            </Link>
+          ) : (
+            "None named"
+          )}
+        </Fact>
+      </>
+    ),
+  };
+}
+
+async function loadView(
+  kind: RecordKind,
+  id: string,
+  today: string,
+): Promise<{ view: View; defect: Defect | null } | "missing" | null> {
+  switch (kind) {
+    case "defects": {
+      const row = await loadRecord("defects", id);
+      return row === null || row === "missing"
+        ? row
+        : { view: defectView(row, today), defect: row };
+    }
+    case "releases": {
+      const row = await loadRecord("releases", id);
+      return row === null || row === "missing"
+        ? row
+        : { view: releaseView(row), defect: null };
+    }
+    case "incidents": {
+      const row = await loadRecord("incidents", id);
+      return row === null || row === "missing"
+        ? row
+        : { view: incidentView(row), defect: null };
+    }
+    case "evaluations": {
+      const row = await loadRecord("evaluations", id);
+      return row === null || row === "missing"
+        ? row
+        : { view: evaluationView(row), defect: null };
+    }
+  }
+}
+
+/**
+ * /tech/defects/[id], /tech/releases/[id], /tech/incidents/[id] and
+ * /tech/evaluations/[id] (docs/02 F26): one record, its remarks, and the
+ * changes this person may make. A record that does not exist and one they may
+ * not see look the same.
+ */
+export default async function RecordPage({
+  params,
+}: {
+  params: Promise<{ kind: string; id: string }>;
+}) {
+  const me = await requireMe();
+  const { kind, id } = await params;
+  if (!isRecordKind(kind)) notFound();
+  const one = KIND_ONE[kind];
+  const title = one.charAt(0).toUpperCase() + one.slice(1);
+  if (!projectsAccess(me.role)) return <TechNoAccess title={title} />;
+  const today = istToday();
+  const found = await loadView(kind, id, today);
+  if (found === null)
+    return (
+      <div className="flex flex-col gap-6">
+        <h1 className="text-2xl font-semibold">{title}</h1>
+        <ErrorState
+          description={`This ${one} could not be loaded. Try again in a moment.`}
+        />
+      </div>
+    );
+  if (found === "missing")
+    return (
+      <TechNoAccess title={title} heading={`${title} not found`}>
+        There is no such {one} on a project you can see. Ask the project&apos;s
+        Team Lead.
+      </TechNoAccess>
+    );
+  const { view, defect } = found;
+  const rights = await loadRights(view.project.id);
+  const [people, releases, hours] = await Promise.all([
+    kind === "defects" && rights.can_lead ? loadPeople(view.project.id) : [],
+    (kind === "incidents" || kind === "evaluations") && rights.can_lead
+      ? loadReleases({ ...NO_FILTERS, project: view.project.code })
+      : [],
+    kind === "defects" ? loadFixHours() : [],
+  ]);
+  const context: FieldContext = {
+    lead: rights.can_lead,
+    fixers: people
+      .filter((p) => p.can_fix)
+      .map((p) => ({ id: p.id, label: p.name })),
+    releases: (releases ?? []).map((r) => ({ id: r.id, label: r.version })),
+    hours,
+    today,
+    now: isoToIstLocal(new Date().toISOString()),
+  };
+  const fields = rights.can_work ? view.fields(context) : [];
+  const steps = defect ? defectSteps(defect.status, rights) : [];
+
+  return (
+    <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-2">
+        <Link href={`/tech?tab=${kind}`} className={`${LINK} text-sm`}>
+          Back to {TAB_LABEL[kind].toLowerCase()}
+        </Link>
+        <div className="group/badge flex flex-wrap items-center gap-2">
+          <h1 className="text-2xl font-semibold break-words">{view.name}</h1>
+          <RecordBadge
+            kind={kind}
+            id={id}
+            project={view.project}
+            label={view.name}
+          />
+        </div>
+      </div>
+      <section
+        aria-labelledby="facts"
+        className="bg-card flex flex-col gap-4 rounded-xl border p-4"
+      >
+        <h2 id="facts" className="text-base font-semibold">
+          Details
+        </h2>
+        <dl className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Fact label="Project">
+            <ProjectLink project={view.project} />
+          </Fact>
+          {view.facts}
+        </dl>
+        {steps.length ? (
+          <StepButtons
+            action={moveDefect}
+            label="Move the defect"
+            id={id}
+            steps={steps}
+          />
+        ) : null}
+      </section>
+      {fields.length ? (
+        <Section id="edit" title="Change the details">
+          <TechForm
+            action={SAVE[kind]}
+            label="Change the details"
+            hidden={{ id, ...view.hidden?.(context) }}
+            submit="Save changes"
+            fields={fields}
+          />
+        </Section>
+      ) : rights.can_work ? (
+        <p className="text-muted-foreground text-sm">
+          The project&apos;s Team Lead corrects this record.
+        </p>
+      ) : null}
+    </div>
+  );
+}

@@ -343,12 +343,15 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
 - **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
+  - This is the internal check of an AI or Tech project. Sales proposals are not approved.
+  - The approver is the Business Head, or a head or Team Lead who can open the project and does not own it. Whoever asked, and the project's owner, never approve it (the Business Head excepted). Whoever covers the approver's approvals (F17) may decide.
+  - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change to the name, kind, brand, value or scope after the approval asks for it again.
 - **Tracking:**
-  - defects by severity with an SLA;
+  - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 9, high 18, medium 45, low 90, a default to confirm); open, fixed, then closed by the Team Lead;
   - releases (rolled back, or caused an incident);
   - incidents with time to restore;
   - AI evaluations against targets;
-  - `docs_complete` at each milestone.
+  - `docs_complete`, which the Team Lead confirms and checks again at each milestone.
 - **KPIs:** AI-01 to AI-06, TEC-01 to TEC-06.
 
 ---

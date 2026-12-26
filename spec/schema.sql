@@ -1160,6 +1160,9 @@ create table public.projects (
   value bigint,
   approver_id uuid,
   waiting_since timestamptz,
+  approval_requested_by uuid,
+  approved_by uuid,
+  approved_at timestamptz,
   docs_complete boolean default false,
   description text,
   created_at timestamptz default now() not null,
@@ -1185,7 +1188,10 @@ comment on column public.projects.target_end_on is 'Target end [filled by: tl]';
 comment on column public.projects.next_milestone_id is 'Earliest open milestone [filled by: sys]';
 comment on column public.projects.value is 'Project value (paise) [filled by: sales_head, am, bh, founder, finance]';
 comment on column public.projects.approver_id is 'Internal approver of the proposal (AI and Tech) [filled by: tl]';
-comment on column public.projects.waiting_since is 'Entered awaiting_approval [filled by: sys]';
+comment on column public.projects.waiting_since is 'Entered awaiting_approval; empty once approved or returned [filled by: sys]';
+comment on column public.projects.approval_requested_by is 'Who sent the proposal for internal approval; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approved_by is 'Who approved the proposal (AI and Tech) [filled by: sys]';
+comment on column public.projects.approved_at is 'Approved; empties when the proposal changes or goes back to drafting (AI and Tech) [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';
 comment on column public.projects.description is 'Scope summary [filled by: tl]';
 comment on column public.projects.created_at is 'Created [filled by: sys]';
@@ -2397,7 +2403,7 @@ comment on column public.defects.severity is 'Severity [filled by: tl]';
 comment on column public.defects.status is 'open, fixed, closed [filled by: emp, tl]';
 comment on column public.defects.owner_id is 'Fixer [filled by: tl]';
 comment on column public.defects.reported_on is 'Reported [filled by: emp, tl, am]';
-comment on column public.defects.due_on is 'reported_on + SLA by severity [filled by: sys]';
+comment on column public.defects.due_on is 'reported_on + SLA by severity (settings.defect_sla_hours, working hours) [filled by: sys]';
 comment on column public.defects.resolved_on is 'Fixed [filled by: emp]';
 comment on column public.defects.created_at is 'Created [filled by: sys]';
 comment on column public.defects.created_by is 'Creator [filled by: sys]';
@@ -2424,7 +2430,7 @@ comment on column public.releases.project_id is 'Project [filled by: emp, tl]';
 comment on column public.releases.version is 'Version [filled by: emp, tl]';
 comment on column public.releases.released_at is 'When [filled by: emp, tl]';
 comment on column public.releases.rolled_back is 'Rolled back [filled by: tl]';
-comment on column public.releases.caused_incident is 'Caused a production incident [filled by: tl]';
+comment on column public.releases.caused_incident is 'Caused a production incident: true while an incident names this release [filled by: sys]';
 comment on column public.releases.notes is 'What shipped [filled by: emp]';
 comment on column public.releases.created_at is 'Created [filled by: sys]';
 comment on column public.releases.created_by is 'Creator [filled by: sys]';
@@ -4045,6 +4051,8 @@ alter table public.projects add foreign key (department_id) references public.de
 alter table public.projects add foreign key (owner_id) references public.people(id);
 alter table public.projects add foreign key (next_milestone_id) references public.milestones(id);
 alter table public.projects add foreign key (approver_id) references public.people(id);
+alter table public.projects add foreign key (approval_requested_by) references public.people(id);
+alter table public.projects add foreign key (approved_by) references public.people(id);
 alter table public.projects add foreign key (created_by) references public.people(id);
 alter table public.projects add foreign key (updated_by) references public.people(id);
 alter table public.project_members add foreign key (project_id) references public.projects(id);
@@ -4432,6 +4440,8 @@ create index on public.projects (department_id);
 create index on public.projects (owner_id);
 create index on public.projects (next_milestone_id);
 create index on public.projects (approver_id);
+create index on public.projects (approval_requested_by);
+create index on public.projects (approved_by);
 create index on public.project_members (project_id);
 create index on public.project_members (person_id);
 create index on public.milestones (project_id);

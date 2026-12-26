@@ -107,6 +107,7 @@ export default async function BrandPage({
           brand={brand}
           mayEdit={mayEdit}
           issueParam={first(query.issue)}
+          lineParam={first(query.line)}
         />
       ) : null}
       {/* P1-T26: the brand's AM, the Founder and the Business Head; others get the tasks they can read. */}

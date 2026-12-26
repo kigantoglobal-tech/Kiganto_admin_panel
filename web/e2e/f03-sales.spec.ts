@@ -177,6 +177,7 @@ function removeDealData() {
      delete from public.thread_participants where thread_id in (select id from e2e203_threads);
      delete from public.threads where id in (select id from e2e203_threads);
      delete from private.deal_amounts where opportunity_id in (select id from e2e203_deals);
+     delete from public.monthly_deliverables where brand_id in (select id from e2e203_brands);
      delete from public.sow_items where sow_id in
        (select id from public.sows where opportunity_id in (select id from e2e203_deals));
      delete from public.sows where opportunity_id in (select id from e2e203_deals);

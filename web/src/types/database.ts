@@ -2185,14 +2185,14 @@ isOneToOne: false
                   ]
                 },"kpi_measurements": {
                   Row: {
-                    "actual_value": number | null,"computed_at": string,"created_at": string,"created_by": string | null,"data_complete": boolean | null,"denominator": number | null,"id": string,"kpi_code": string,"numerator": number | null,"period_end": string,"period_start": string,"source_record_ids": (string)[] | null,"subject_id": string | null,"subject_type": string,"target_value": number | null,"updated_at": string,"updated_by": string | null
+                    "actual_value": number | null,"breakdown": Json | null,"computed_at": string,"created_at": string,"created_by": string | null,"data_complete": boolean | null,"denominator": number | null,"id": string,"kpi_code": string,"numerator": number | null,"period_end": string,"period_start": string,"source_record_ids": (string)[] | null,"subject_id": string | null,"subject_type": string,"target_value": number | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "actual_value"?: number | null,"computed_at"?: string,"created_at"?: string,"created_by"?: string | null,"data_complete"?: boolean | null,"denominator"?: number | null,"id"?: string,"kpi_code": string,"numerator"?: number | null,"period_end": string,"period_start": string,"source_record_ids"?: (string)[] | null,"subject_id"?: string | null,"subject_type": string,"target_value"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "actual_value"?: number | null,"breakdown"?: Json | null,"computed_at"?: string,"created_at"?: string,"created_by"?: string | null,"data_complete"?: boolean | null,"denominator"?: number | null,"id"?: string,"kpi_code": string,"numerator"?: number | null,"period_end": string,"period_start": string,"source_record_ids"?: (string)[] | null,"subject_id"?: string | null,"subject_type": string,"target_value"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "actual_value"?: number | null,"computed_at"?: string,"created_at"?: string,"created_by"?: string | null,"data_complete"?: boolean | null,"denominator"?: number | null,"id"?: string,"kpi_code"?: string,"numerator"?: number | null,"period_end"?: string,"period_start"?: string,"source_record_ids"?: (string)[] | null,"subject_id"?: string | null,"subject_type"?: string,"target_value"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "actual_value"?: number | null,"breakdown"?: Json | null,"computed_at"?: string,"created_at"?: string,"created_by"?: string | null,"data_complete"?: boolean | null,"denominator"?: number | null,"id"?: string,"kpi_code"?: string,"numerator"?: number | null,"period_end"?: string,"period_start"?: string,"source_record_ids"?: (string)[] | null,"subject_id"?: string | null,"subject_type"?: string,"target_value"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5442,6 +5442,9 @@ isOneToOne: false
                            },
 "can_see_joiner_setup_row":
 { Args: { "p_manager_id": string,"p_status": Database["public"]['Enums']["joiner_setup_status"] }; Returns: boolean
+                           },
+"can_see_kpi":
+{ Args: { "p_kpi_code": string,"p_scope_id": string,"p_scope_type": string }; Returns: boolean
                            },
 "can_see_kpi_scope":
 { Args: { "p_scope_id": string,"p_scope_type": string }; Returns: boolean

@@ -38,6 +38,8 @@ export interface ProjectRow {
   brand: string | null;
   owner: string | null;
   unit: string | null;
+  /** AI Studio and Tech projects also have a page under /tech (P4-T08). */
+  tech: boolean;
   department: string | null;
 }
 
@@ -83,7 +85,7 @@ const nameOf = (value: Named | null | undefined) =>
 const COLUMNS =
   "id, code, name, kind, status, health, health_reason, start_on, target_end_on, brand_id, " +
   "brand:brands(name), owner:people!projects_owner_id_fkey(full_name, display_name), " +
-  "unit:business_units(name), department:departments(name)";
+  "unit:business_units(code, name), department:departments(name)";
 
 interface RowRaw {
   id: string;
@@ -98,7 +100,7 @@ interface RowRaw {
   brand_id: string | null;
   brand: { name: string } | null;
   owner: Named | null;
-  unit: { name: string } | null;
+  unit: { code: string; name: string } | null;
   department: { name: string } | null;
 }
 
@@ -119,6 +121,7 @@ function toRow(raw: RowRaw, values: ValueMap): ProjectRow {
     brand: raw.brand?.name ?? null,
     owner: nameOf(raw.owner),
     unit: raw.unit?.name ?? null,
+    tech: raw.unit?.code === "ai_studio" || raw.unit?.code === "tech",
     department: raw.department?.name ?? null,
   };
 }
@@ -191,6 +194,8 @@ export type ProjectLoad =
       milestones: MilestoneRow[];
       members: MemberRow[];
       tasks: ProjectTaskRow[];
+      /** Show "Accept" on open milestones (the database decides again). */
+      canAcceptMilestones: boolean;
     }
   | { state: "missing" }
   | { state: "error" };
@@ -201,19 +206,20 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
   const { data, error } = await supabase
     .from("projects")
     .select(
-      `${COLUMNS}, description, docs_complete, waiting_since, approver:people!projects_approver_id_fkey(full_name, display_name)`,
+      `${COLUMNS}, owner_id, description, docs_complete, waiting_since, approver:people!projects_approver_id_fkey(full_name, display_name)`,
     )
     .eq("code", code)
     .maybeSingle();
   if (error) return { state: "error" };
   if (!data) return { state: "missing" };
   const raw = data as unknown as RowRaw & {
+    owner_id: string;
     description: string | null;
     docs_complete: boolean | null;
     waiting_since: string | null;
     approver: Named | null;
   };
-  const [values, milestones, members, tasks] = await Promise.all([
+  const [values, milestones, members, tasks, editable] = await Promise.all([
     loadValues(supabase, me, [raw]),
     supabase
       .from("milestones")
@@ -234,13 +240,21 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
       .eq("project_id", raw.id)
       .order("due_at", { ascending: true })
       .limit(200),
+    supabase.rpc("can_edit_project", { p_project_id: raw.id }),
   ]);
   if (!values || milestones.error || members.error || tasks.error)
     return { state: "error" };
+  const project = toRow(raw, values);
   return {
     state: "found",
+    // Never the project's owner, the Business Head excepted. AI and Tech
+    // milestones have their own steps and page (P4-T08).
+    canAcceptMilestones:
+      editable.data === true &&
+      !project.tech &&
+      (me.role === "business_head" || raw.owner_id !== me.person.id),
     project: {
-      ...toRow(raw, values),
+      ...project,
       description: raw.description,
       docs_complete: raw.docs_complete,
       waiting_since: raw.waiting_since,

@@ -2,7 +2,7 @@
 -- that fails, the nightly job and its running time. The value of each KPI is in 02_management_kpis.
 -- Fixtures are fictional and rolled back.
 begin;
-select plan(55);
+select plan(64);
 
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01e:' || p)::uuid $$;
 create function pg_temp.dept(c text) returns uuid language sql stable as $$ select id from public.departments where code = c $$;
@@ -41,14 +41,21 @@ select is((select count(*)::int from kpi.registry_management()), 26, 'registry_m
 
 -- ---- roll-up -------------------------------------------------------------------------------------------
 create temp table f on commit drop as
-  select array[row(1, 2, false, null, null, null, array[pg_temp.i('a')])::kpi.fact,
-               row(9, 98, false, null, null, null, array[pg_temp.i('b'), pg_temp.i('a')])::kpi.fact] as facts;
+  select array[row(1, 2, false, null, null, null, array[pg_temp.i('a')], null)::kpi.fact,
+               row(9, 98, false, null, null, null, array[pg_temp.i('b'), pg_temp.i('a')], null)::kpi.fact] as facts;
 select is((select r.actual_value from f, kpi.rollup(f.facts, 'pct', true, kpi.company()) r), 10.00,
   'roll-up: 1 of 2 and 9 of 98 is 10 of 100, 10 percent; the average of the two would be 29.6 (G-11)');
 select is((select r.actual_value from f, kpi.rollup(f.facts, 'ratio', true, kpi.company()) r), 0.1000, 'roll-up: the same as a ratio');
 select is((select r.source_record_ids from f, kpi.rollup(f.facts, 'pct', true, kpi.company()) r),
   array(select x from unnest(array[pg_temp.i('a'), pg_temp.i('b')]) x order by 1), 'roll-up: each record once, sorted');
 select throws_ok($$ select * from kpi.rollup(null, 'average', true, kpi.company()) $$, '22023', null, 'roll-up: there is no average');
+select throws_ok($$ select * from kpi.rollup(array[row(1, 1, false, null, null, null, null, '{"brand:Urban Threads": 1}')::kpi.fact], 'pct', true, kpi.company(), '{health:green}') $$,
+  '22023', null, 'roll-up: a split has the fixed keys only');
+select is(array[kpi.breakdown_ok(null), kpi.breakdown_ok('[{"by": "stage_value", "key": "c1", "num": 5, "den": 6, "unit": "inr"}]'), kpi.breakdown_ok('[{"by": "brand", "key": "Urban Threads", "num": 5}]'),
+                kpi.breakdown_ok('[{"by": "health", "key": "red", "num": 5, "note": "x"}]'), kpi.breakdown_ok('[{"by": "health", "key": "red"}]'), kpi.breakdown_ok('{"by": "health"}')],
+  '{t,t,f,f,f,f}'::boolean[], 'a breakdown holds fixed words and numbers: no name, no other field');
+select throws_ok($$ select kpi.write_rows('BH-03', 'week', '2025-03-03', '2025-03-09',
+    array[row('company', null, 1, 1, 1, '{}', true, '[{"by": "brand", "key": "Urban Threads", "num": 5}]')::kpi.result], false) $$, '22023', null, 'and the writer refuses any other');
 
 -- ---- one KPI, written twice ----------------------------------------------------------------------------
 set local session_replication_role = replica;
@@ -69,15 +76,16 @@ update public.handoffs set accepted_at = pg_temp.at('03-06 09:00'), status = 'ac
 select lives_ok($$ select kpi.compute('BH-03', '2025-03-05') $$, 'a run after a late entry');
 select is(pg_temp.row_of('BH-03', '2025-03-03'), '2025-03-09 3/4 75 target - complete', 'updates the row in place');
 select is((select count(*)::int from public.kpi_measurements where kpi_code = 'BH-03'), 2, 'and adds none');
+select is((select count(*)::int from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()), 1, 'a hand run takes a lock (L-7)');
 select is((select count(*)::int from public.audit_log where table_name = 'kpi_measurements'), 0, 'measurements are not in the audit log (05_audit)');
 
 select throws_ok($$ select kpi.compute('ZZZ-01') $$, '22023', null, 'compute: a code that is not in the catalogue');
 select throws_ok($$ select kpi.compute(null) $$, '22023', null, 'compute: no code');
 select throws_ok(format($$ select kpi.compute('OPS-03', %L) $$, work.local_date(now())), '22023', null, 'compute: a day that is not over yet');
 select throws_ok($$ select kpi.write_rows('BH-03', 'week', '2025-03-03', '2025-03-09',
-    array[row('company', null, 1, 1, 1, '{}', null)::kpi.result], false) $$, '22023', null, 'the writer refuses a row that does not say whether its data are complete');
+    array[row('company', null, 1, 1, 1, '{}', null, null)::kpi.result], false) $$, '22023', null, 'the writer refuses a row that does not say whether its data are complete');
 select throws_ok($$ select kpi.write_rows('BH-03', 'week', '2025-03-03', '2025-03-09',
-    array[row('role', null, 1, 1, 1, '{}', true)::kpi.result], false) $$, '22023', null, 'and an unknown subject');
+    array[row('role', null, 1, 1, 1, '{}', true, null)::kpi.result], false) $$, '22023', null, 'and an unknown subject');
 
 -- ---- targets (Q-18) --------------------------------------------------------------------------------------
 select is((select count(*)::int from public.kpi_definitions where active), 0, 'no KPI is active, and they are measured all the same (Q-18)');
@@ -124,6 +132,7 @@ select is((select array[count(*) filter (where d.cadence = 'day' and m.period_st
                         count(*) filter (where r.snapshot and m.period_end < work.local_date(now()) - 1 and m.period_start > '2025-06-30' and m.computed_at = now()) > 0]
            from public.kpi_measurements m join kpi.registry_management() r on r.code = m.kpi_code join public.kpi_definitions d on d.code = r.code),
   array[true, false], 'compute_all: also the period before, for late entries; never of a snapshot');
+select is((select count(*)::int from pg_locks where locktype = 'advisory' and pid = pg_backend_pid()), 1, 'compute_all takes the same lock, so the two wait for each other (L-7)');
 create temp table all1 on commit drop as select pg_temp.fingerprint() as f;
 select is((select kpi.compute_all() -> 'failures'), '[]'::jsonb, 'compute_all again');
 select is(pg_temp.fingerprint(), (select a.f from all1 a), 'leaves the same rows and numbers');
@@ -144,7 +153,25 @@ select is((select count(*)::int from public.kpi_measurements where kpi_code = 'O
 select is((select count(*)::int from public.kpi_measurements where kpi_code <> 'BH-03'), (select n from others), 'and no row is lost');
 select is((select bool_or(m.data_complete) from public.kpi_measurements m where m.kpi_code = 'BH-03' and m.period_start > '2025-06-30'), false,
   'the rows of the KPI that failed are marked incomplete: they are stale');
-select is((select jsonb_array_length(failures) || ' ' || (finished_at is not null)::text || ' ' || (failures -> 0 ->> 'message') from kpi.runs order by id desc limit 1),
+-- What the page can show (L-4). OPS-06 has never run in the month of May 2025: rows are made for its people.
+select is((select bool_and(m.breakdown @> '[{"by": "status", "key": "not_calculated"}]') from public.kpi_measurements m where m.kpi_code = 'BH-03' and m.period_start > '2025-06-30'), true,
+  'and say "not calculated"');
+create or replace function kpi.ops_06(p_from date, p_to date) returns setof kpi.result
+  language plpgsql stable set search_path = public, pg_temp as $$ begin raise exception 'broken' using errcode = 'XT009'; end $$;
+create temp table run3 on commit drop as select kpi.compute_all('2025-05-15') as r;
+select results_eq($$ select m.subject_type, m.subject_id, m.actual_value, m.data_complete, m.breakdown from public.kpi_measurements m
+                     where m.kpi_code = 'OPS-06' and m.period_start = '2025-05-01' order by 1 $$,
+  $$ values ('company', null::uuid, null::numeric, false, '[{"by": "status", "key": "not_calculated", "num": 1}]'::jsonb),
+            ('person', 'a0000000-0000-4000-8000-000000000004'::uuid, null, false, '[{"by": "status", "key": "not_calculated", "num": 1}]') $$,
+  'L-4: a KPI that fails on the first night of a period leaves rows that say so');
+create temp table run4 on commit drop as select kpi.compute_all('2025-05-15') as r;
+select is((select jsonb_array_length(m.breakdown) from public.kpi_measurements m where m.kpi_code = 'OPS-06' and m.period_start = '2025-05-01' and m.subject_type = 'company'), 1, 'said once, however many nights it fails');
+create or replace function kpi.ops_06(p_from date, p_to date) returns setof kpi.result
+  language sql stable set search_path = public, pg_temp as $$
+  select r.* from kpi.rollup(null, 'pct', true, kpi.operations_rows(p_from, p_to)) r $$;
+do $$ begin perform kpi.compute('OPS-06', '2025-05-15'); end $$;
+select is((select count(*)::int from public.kpi_measurements m where m.kpi_code = 'OPS-06' and m.period_start = '2025-05-01' and m.breakdown is not null), 0, 'the next good run writes over it');
+select is((select jsonb_array_length(failures) || ' ' || (finished_at is not null)::text || ' ' || (failures -> 0 ->> 'message') from kpi.runs order by id desc offset 2 limit 1),
   '3 true broken on purpose', 'kpi.runs keeps the errors of the run');
 
 -- ---- the nightly job -------------------------------------------------------------------------------------

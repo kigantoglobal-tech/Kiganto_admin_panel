@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { KpiRemarkButton } from "@/components/threads/KpiRemarkButton";
 import { keyId } from "@/components/threads/model";
 import { humanizeEnumValue } from "@/lib/enums";
-import { MISSING_LABEL } from "@/lib/format";
+import { formatRupees, MISSING_LABEL } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Scorecard, ScorecardTile } from "./scorecard-data";
 
@@ -14,7 +14,7 @@ import type { Scorecard, ScorecardTile } from "./scorecard-data";
  * KPI tiles for one scorecard (docs/09 §5 KPI tile, N19). Every tile has the
  * speech-bubble button in its corner, which opens that KPI's chat; clicking
  * the tile itself opens How it is measured. Missing values read "data
- * incomplete", never zero (G-10).
+ * incomplete", never zero, and a value from incomplete data says so (G-10).
  */
 export function ScorecardTiles({
   scorecard,
@@ -93,9 +93,14 @@ function Tile({
           )}
         >
           {tile.actual === null
-            ? MISSING_LABEL.incomplete
+            ? emptyLabel(tile)
             : formatValue(tile.actual, tile.unit)}
         </span>
+        {tile.actual !== null && !tile.complete ? (
+          <span className="text-muted-foreground text-xs">
+            {tile.failed ? FAILED_LABEL : MISSING_LABEL.incomplete}
+          </span>
+        ) : null}
         <span className="text-tertiary text-xs">
           {humanizeEnumValue(tile.cadence)}
           {tile.target !== null
@@ -120,7 +125,17 @@ function Tile({
   );
 }
 
+const FAILED_LABEL = "could not be calculated";
+
+/** Why there is no value: the run failed, an input is missing, or nothing was due (G-10). */
+function emptyLabel(tile: ScorecardTile): string {
+  if (tile.failed) return FAILED_LABEL;
+  return tile.complete ? "nothing due" : MISSING_LABEL.incomplete;
+}
+
 function formatValue(value: number, unit: string): string {
+  // Money is stored in paise (G-08).
+  if (unit === "inr") return formatRupees(Math.round(value));
   const n = value.toLocaleString("en-IN", { maximumFractionDigits: 2 });
   if (unit === "pct") return `${n}%`;
   if (unit === "days") return `${n} days`;

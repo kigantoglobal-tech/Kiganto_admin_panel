@@ -1157,7 +1157,7 @@ period_type: enum:period_type req imp @founder/bh/tl -- Period
 target_value: numeric req imp @founder/bh/tl -- Target
 baseline_value: numeric imp @founder/bh/tl -- Baseline
 effective_from: date req imp @founder/bh/tl -- From
-""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all.")
+""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all, HR none made of money (unit inr, ADS-02, ADS-05).")
 
 T("kpi_measurements", "Management", "Computed KPI values with the source record ids, so every number can be traced.", """
 kpi_code: text req fk:kpi_definitions @sys -- KPI
@@ -1171,8 +1171,9 @@ actual_value: numeric @sys -- Value
 target_value: numeric @sys -- Target in force
 source_record_ids: uuid[] @sys -- Records counted
 data_complete: boolean @sys -- False when inputs were missing or stale
+breakdown: jsonb @sys -- The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed
 computed_at: timestamptz req def:now() @sys -- When
-""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets.")
+""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().")
 
 T("performance_reviews", "Management", "Review cycles built on the KPI snapshot.", """
 person_id: uuid req fk:people @hr -- Employee

@@ -44,22 +44,38 @@ The person rows are what the present `/kpis` page reads, and what a KPI remark h
 
 ## How to add a KPI (P4-T02, P4-T03)
 
-Everything goes in your own migration. Do not touch the engine or `registry_management`.
+(Updated in round 2.) Everything goes in your own migration. Do not touch the engine or `registry_management`.
 
 1. Write `kpi.<code>(p_from date, p_to date) returns setof kpi.result`; the name is the code in lower case with `_` for `-` (AM-07 is `kpi.am_07`). Use `stable` and `set search_path = public, pg_temp`. Both dates are included and `p_to` is never later than yesterday.
 2. Add `kpi.registry_<area>()`, for example `registry_commercial` or `registry_delivery`, with one row per KPI: `code, snapshot, records, measures`. `kpi.registry()` finds it by name, so there is no shared list to edit.
-   - `snapshot`: true if the KPI reads how things are now and no history is kept.
+   - `snapshot`: true if the KPI reads how things are now; its past periods are never worked out again.
    - `records`: record types as `public.can_see_record` names them.
 3. End the migration with `revoke all on all functions in schema kpi from public, anon, authenticated, service_role;`. `03_access` fails if you forget.
 
-Most functions are one query that builds an array of `kpi.fact` and calls `kpi.rollup(facts, how, tracked, subjects)`:
+**Two naming rules**, because two builders write into one schema:
 
-- `how`: `pct`, `ratio`, `of` (count out of a population) or `sum`. For a median, return the `kpi.result` rows yourself.
+- A helper starts with its area: `kpi.commercial_...`, `kpi.delivery_...`.
+- Use `create function`, never `create or replace`. Two helpers with one name then fail, instead of one silently replacing the other.
+
+**Judge a past period by how things stood then**, never by today's rows:
+
+| For | Use |
+|---|---|
+| Records with a due date or time | `kpi.due_records(table, column, from, to, condition)`: the records whose due date was in force when it came, each as it stood then (`was`) and today (`now`) |
+| Done in time | `kpi.kept(was, now, states, time column, by)`: true, false, or null when the time is missing |
+| A count at the end of a period | `kpi.row_at(table, id, moment, today's row)` |
+| Who led, which department, which role | `kpi.was(table, id, column, moment, today's value)` |
+
+Most functions are one query that builds an array of `kpi.fact` and calls `kpi.rollup(facts, how, tracked, subjects, keys)`:
+
+- A fact is `row(num, den, missing, unit_ids, department_ids, person_ids, source_ids, split)::kpi.fact`.
+- `how`: `pct`, `ratio`, `of` (count out of a population) or `sum`. For a median, return the `kpi.result` rows yourself; the last field is the breakdown.
 - `tracked`: false when nothing of this kind existed by `p_to`.
-- `subjects`: join with `||` from `kpi.company()`, `kpi.holders(role, from, to)`, `kpi.each_person(role, from, to)` (own records, matched on `fact.person_ids`), `kpi.units()`, `kpi.departments()`, `kpi.overseers()`.
-- Write day bounds as `(select kpi.day_end(p_to))`, in brackets. Without them the run on test volume took 16.8 s instead of 0.9 s.
+- `subjects`: join with `||` from `kpi.company()`, `kpi.holders(role, from, to)`, `kpi.each_person(role, from, to)` (own records), `kpi.each_lead(from, to)` (each Team Lead over the departments they led), `kpi.units()`, `kpi.departments()`, `kpi.department(code)`, `kpi.overseers()`.
+- `keys`: the fixed keys of the breakdown, `by:key` or `by:key:inr`. A fact adds to them with its `split`, for example `{"health:green": 1}`. TL-07, INF-05 and AI-03 need one.
+- Write day bounds as `(select kpi.day_end(p_to))`, in brackets, so they are worked out once.
 
-`01_engine` and `03_access` check every registered KPI, yours included. AM-07 must count `client_issues.earlier_rounds` once P2-T07 is merged.
+`01_engine` and `03_access` check every registered KPI, yours included. AM-07 must count `client_issues.earlier_rounds` once P2-T07 is merged. SAL-06 must not get a department or unit row, or an Operations Head with that grant reads revenue.
 
 ## KPIs that cannot be computed in full
 
@@ -197,3 +213,137 @@ Web lint, typecheck and unit tests were not run: no web file changed.
 - No web change, no type regeneration, no run on the real stack or in CI.
 - The nightly job was only scheduled inside a rolled-back test; it has not run on staging.
 - BUILD_PLAN.md and LOG.md are not touched.
+
+---
+
+# Round 2 (2026-12-26)
+
+After the combined review (FAIL: M-1 to M-5, L-1 to L-10). The two migrations were changed in place and a third was added. Where this section and round 1 differ, this section is right.
+
+## What changed, point by point
+
+| Point | What was done | Test |
+|---|---|---|
+| **M-1** OPS-04 | Due time, status and department as they stood at the end of the period | `04_later_changes` |
+| **M-2** FND-07, BH-02, OPS-05 | The Team Lead, their role and whether the department was active, as of the due time; leaving by `exit_on`. OPS-05 counts a summary for `submitted_by` | All five rows of the review's table |
+| **Same dependence elsewhere** | Found and fixed in: FND-02, BH-01, DMH-02 (project's unit and status), FND-05, DMH-05 (department, unit, owner), FND-06, BH-03, DMH-03, OPS-02 (a handoff nobody accepted could still be moved), BH-04 (cancelled, reopened or handed on later), BH-06, OPS-06, DMH-04 (contract cancelled later), DMH-06, OPS-03 (cancelled or reopened later), and who holds a role or heads a unit | `04_later_changes` |
+| **L-1** | The date that counts is the first one still in force when it passed. A record counts once, for that date | Moved after, moved before, moved on the day up to midnight, moved twice |
+| **M-3** | Trigger `work_milestones_accept`, back-fill from the audit log, and an **Accept** button on the project page | `triggers/milestone_acceptance`, 24 tests; `projects/actions.test.ts` |
+| **M-4** | Money in rupees; "data incomplete" beside a value; "nothing due" and "could not be calculated" where there is none | `ScorecardTiles.test.tsx` |
+| **M-5** | `public.can_see_kpi(code, scope_type, scope_id)` in the read rules of `kpi_measurements` and `kpi_targets` and in `kpi_measurement_records`; docs/04 | `03_access`, 14 roles |
+| **breakdown** | `kpi_measurements.breakdown`, spec first; `kpi.result` carries it; filled for the seven KPIs | `02_management_kpis`, 14 tests |
+| **L-2** | Someone who left or changed role in the period keeps their row, worked out to its end | `04_later_changes` |
+| **L-3** | No working days: that escalation is missing input; BH-04 goes on | `04_later_changes` |
+| **L-4** | A failed KPI leaves rows with `{"by": "status", "key": "not_calculated"}` for the role's people and the company | `01_engine` |
+| **L-5** | The unit on the day of the review | `04_later_changes` |
+| **L-6** | DMH-07 needs a live contract, as DMH-01 | `04_later_changes` |
+| **L-7** | `kpi.compute` takes the lock of `compute_all` | `01_engine` checks that both hold the same single lock; two sessions at once were not run again |
+| **L-8** | Not changed: P4-T04 should page the record list | none |
+| **L-9** | Tests for a person's own working days, a cancelled project, and a role taken later | `04_later_changes` |
+| **L-10** | `compute` and `compute_all` are no longer security definer | none needed |
+| `kpi.runs` | One line in docs/07 §5 | none |
+
+The history comes from `audit_log`, which keeps each row before every change. One index was added for it: `(table_name, record_id, at)`.
+
+## The breakdown
+
+A flat list, for example `[{"by": "health", "key": "red", "num": 1, "den": 6}]`. Fixed keys and numbers only; the writer refuses anything else, so it cannot hold a name. `unit: "inr"` marks paise. It is read by exactly the people who read the number.
+
+| KPI | `by` |
+|---|---|
+| FND-01 | `health` (green, amber, red, not_set) |
+| FND-03 | `health` (with not_reviewed), `escalations_open`, `issues_past_due` |
+| FND-04 | `stage`, `stage_value` (paise), `proposals_sent`, `proposals_waiting`, `outcome` (won, lost), `lost_at` |
+| BH-05 | `health`, `overdue_tasks` by the health of the brand |
+| DMH-01 | `health`, `overdue_commitments` (overdue tasks of Agency departments on those brands) |
+| OPS-03 | `age`, `severity` |
+| OPS-04 | `status` |
+
+## Milestones and P4-T08: what must be joined
+
+I ran the P4-T08 migration (branch head 72abd7c) on top of mine: my 24 milestone tests and the KPI tests pass. Of its 118 tech tests, 117 pass; #71 (default defect hours) fails, I think because P4-T08's own settings seed was not loaded.
+
+- **Same rule, same name.** `private.accepts_milestones(p_project_id)` exists in both with the same rule: the lead side or the brand's Account Manager, never the project's owner, the Business Head excepted. P4-T08 runs later and replaces it; my trigger then follows it.
+- **Order.** My trigger's name sorts after `tech_milestones_flow`, so on AI and Tech projects P4-T08's steps and messages come first and mine writes the same values.
+- **To join after both merge:** P4-T08's round 2 (not committed when I read it) also bars whoever handed the milestone in, or owned the project since (`accept_barred_ids`), on AI and Tech projects only. Take that check for every project. Until then an owner elsewhere can give the project away and then accept.
+- **The page.** The Accept button shows on all projects except AI and Tech, whose milestones P4-T08 accepts on its own page. Until P4-T08 is merged those have no button. Both branches add the same lines to `projects/_lib/data.ts`.
+
+## Decisions the user should know
+
+1. **A past week is judged by how it stood then.** Cancelling a missed milestone, task, decision or escalation later does not remove the miss, and taking back an acceptance later does not remove the success. This goes one step further than the decision on due dates.
+2. **Who accepts a milestone is now enforced on every project**, not only AI and Tech, and the same people take it back. Before, any project member could. An accepted milestone keeps its due day.
+3. **HR sees no KPI in money**: FND-04, SAL-06, ADS-02 to ADS-05, with target and breakdown.
+4. **Losses in FND-04** are counted from the audit log, because no column holds the day a deal was lost.
+
+## For P4-T04
+
+- HR opening the Founder's scorecard sees "data incomplete" on FND-04. It should say that it is not shown.
+- `kpi_targets.target_value` for a KPI in money must be stored in paise, because it is compared with paise. The CSV import does not convert it.
+- Page the record list (L-8).
+- Remarks on the FND-04 tile are still readable by HR: a remark's rule knows the scorecard, not the KPI.
+
+## Formulas after other merges
+
+The round 1 table stands. DMH-06 already keeps a first round that was solved in time and reopened later; what is left for P2-T07 is to count the later rounds.
+
+## Shared files touched
+
+`spec/spec.py` and its generated files, `docs/04`, `docs/07`, `web/src/app/(app)/kpis/_components/*`, `web/src/app/(app)/projects/*`. `docs/04` note 9 follows notes 7 and 8, which are on other branches.
+
+**Types must be regenerated**: `kpi_measurements.breakdown`, `public.can_see_kpi`.
+
+## Commands run and real output
+
+Private kdb `t401` only.
+
+**Full suite**, once at the end, on a fresh `up` (all 118 files):
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=118 tests=12246 failed_files=1
+```
+
+That one is the known gap of the kdb stand-ins. Before it, on another fresh `up`, `kpis/*`, `rls/*`, `schema/*`, `triggers/audit*` and `triggers/milestone_acceptance`:
+
+```
+kdb summary: files=54 tests=9003 failed_files=0
+```
+
+| KPI and milestone files | Tests |
+|---|---|
+| `kpis/01_engine` | 64 |
+| `kpis/02_management_kpis` | 141 (the 127 values of round 1 are unchanged, plus 14 breakdowns) |
+| `kpis/03_access` | 37 |
+| `kpis/04_later_changes` | 55 |
+| `triggers/milestone_acceptance` | 24 |
+
+**Mutants** (3, all caught, then restored and green again):
+
+| Change | Caught by |
+|---|---|
+| Today's due date counts, not the one in force then | `04_later_changes`, 11 tests |
+| Today's Team Lead owes the summary | `04_later_changes`, 3 tests |
+| ADS-05 left out of the money rule | `03_access`, 2 tests |
+
+**Running time of `compute_all`**: 258 ms on the seed; 6.5 s with 30,000 tasks, 30,000 reviews, 5,000 handoffs, 3,000 escalations and 120,000 date changes in the audit log. The limit is 10 minutes.
+
+**Web**: typecheck, lint and format:check clean. Tests in `kpis`, `projects`, `tasks`, `components/home` and `lib/auth`:
+
+```
+ Test Files  15 passed (15)
+      Tests  211 passed (211)
+```
+
+**Spec check**: `python spec/spec.py`, run twice, same files:
+
+```
+ok: 114 tables, 1608 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2537 schema tests
+```
+
+## Not done
+
+- No browser test for the Accept button, and no e2e run. The page was not opened in a browser.
+- L-8, see above.
+- Nothing ran on the real stack, in CI or on staging.
+- BUILD_PLAN.md and LOG.md are not touched. The review asks for a line on `kpi.runs` in LOG.md.

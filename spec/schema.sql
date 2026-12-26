@@ -2737,6 +2737,7 @@ create table public.kpi_measurements (
   target_value numeric,
   source_record_ids uuid[],
   data_complete boolean,
+  breakdown jsonb,
   computed_at timestamptz default now() not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -2758,6 +2759,7 @@ comment on column public.kpi_measurements.actual_value is 'Value [filled by: sys
 comment on column public.kpi_measurements.target_value is 'Target in force [filled by: sys]';
 comment on column public.kpi_measurements.source_record_ids is 'Records counted [filled by: sys]';
 comment on column public.kpi_measurements.data_complete is 'False when inputs were missing or stale [filled by: sys]';
+comment on column public.kpi_measurements.breakdown is 'The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed [filled by: sys]';
 comment on column public.kpi_measurements.computed_at is 'When [filled by: sys]';
 comment on column public.kpi_measurements.created_at is 'Created [filled by: sys]';
 comment on column public.kpi_measurements.created_by is 'Creator [filled by: sys]';

@@ -1,8 +1,8 @@
--- P4-T01: who reads a KPI measurement (docs/04 §3, unchanged: can_see_kpi_scope), that nobody signed in writes one
+-- P4-T01: who reads a KPI measurement (docs/04 §3: can_see_kpi_scope, and HR none made of money), that nobody signed in writes one
 -- or runs the engine, and that the records behind a number show only what the reader may open. The 14 seeded
 -- users; fixtures are rolled back.
 begin;
-select plan(28);
+select plan(37);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, id uuid not null) on commit drop;
@@ -48,7 +48,17 @@ from (values (1, 'company', null::uuid), (2, 'person', 'a0000000-0000-4000-8000-
              (7, 'department', pg_temp.dept('studio')), (8, 'person', 'a0000000-0000-4000-8000-000000000010'), (9, 'person', 'a0000000-0000-4000-8000-000000000006')) v(n, t, s);
 insert into public.kpi_measurements (id, kpi_code, subject_type, subject_id, period_start, period_end, numerator, actual_value, source_record_ids, data_complete)
 values (pg_temp.m(10), 'FND-03', 'unit', pg_temp.unit('agency'), '2025-03-03', '2025-03-09', 6, 6, (select array_agg(id) from public.brands), true),
-       (pg_temp.m(11), 'FND-04', 'company', null, '2025-03-03', '2025-03-09', 1, 1, (select array_agg(id) from public.opportunities), true);
+       (pg_temp.m(11), 'FND-04', 'company', null, '2025-03-03', '2025-03-09', 1, 1, (select array_agg(id) from public.opportunities), true),
+       (pg_temp.m(12), 'ADS-02', 'department', pg_temp.dept('performance_ads'), '2025-03-03', '2025-03-09', 1, 1, null, true),
+       (pg_temp.m(13), 'ADS-03', 'department', pg_temp.dept('performance_ads'), '2025-03-03', '2025-03-09', 1, 1, null, true),
+       (pg_temp.m(14), 'ADS-04', 'department', pg_temp.dept('performance_ads'), '2025-03-03', '2025-03-09', 1, 1, null, true),
+       (pg_temp.m(15), 'ADS-05', 'department', pg_temp.dept('performance_ads'), '2025-03-03', '2025-03-09', 1, 1, null, true),
+       (pg_temp.m(16), 'ADS-06', 'department', pg_temp.dept('performance_ads'), '2025-03-03', '2025-03-09', 1, 1, null, true),
+       (pg_temp.m(17), 'SAL-06', 'company', null, '2025-03-01', '2025-03-31', 1, 1, null, true);
+update public.kpi_measurements set breakdown = '[{"by": "health", "key": "red", "num": 1, "den": 6}]' where id in (pg_temp.m(1), pg_temp.m(10), pg_temp.m(11));
+insert into public.kpi_targets (id, kpi_code, scope_type, scope_id, period_type, target_value, effective_from) values
+  (pg_temp.m(21), 'FND-04', 'company', null, 'week', 1, '2025-01-01'), (pg_temp.m(22), 'FND-03', 'company', null, 'week', 1, '2025-01-01'),
+  (pg_temp.m(23), 'ADS-05', 'department', pg_temp.dept('performance_ads'), 'month', 1, '2025-01-01');
 
 -- ---- who reads a measurement (docs/04) ---------------------------------------------------------------------
 create function pg_temp.readers(n int) returns text language sql as $$
@@ -63,6 +73,20 @@ select is(pg_temp.readers(6), '1 1 1 0 0 0 0 0 1 0 1 0 0 0', 'the Social media d
 select is(pg_temp.readers(7), '1 1 0 1 0 0 0 0 0 0 1 0 0 0', 'the Studio department: also the Operations Head');
 select is(pg_temp.readers(8), '1 1 1 0 0 0 0 0 1 1 1 0 0 0', 'an employee''s scorecard: themself and their line');
 select is(pg_temp.readers(9), '1 1 0 0 1 1 0 0 0 0 1 0 0 0', 'a sales executive''s: themself, the Head of Sales and up');
+
+-- ---- money (review M-5; the coordinator's choice): HR reads no KPI made of money ---------------------------
+select is((select array_agg(d.code order by d.code) from public.kpi_definitions d where d.unit = 'inr'), '{ADS-03,ADS-04,FND-04,SAL-06}'::text[], 'the KPIs in rupees; ADS-02 and ADS-05 are ratios of rupees');
+select is(pg_temp.readers(11), '1 1 0 0 0 0 0 0 0 0 0 0 0 0', 'FND-04, the value of all open deals: not HR');
+select is(pg_temp.readers(17), '1 1 0 0 0 0 0 0 0 0 0 0 0 0', 'SAL-06, the revenue booked: not HR');
+select is(array(select pg_temp.readers(n) from generate_series(12, 15) n order by n), array_fill('1 1 1 0 0 0 0 0 0 0 0 0 0 0'::text, array[4]), 'ADS-02 to ADS-05, ad money: not HR; the DMH as before');
+select is(pg_temp.readers(16), '1 1 1 0 0 0 0 0 0 0 1 0 0 0', 'ADS-06, a rate: HR too');
+create function pg_temp.targets(n int) returns text language sql as $$ select pg_temp.matrix(format('select target_value from public.kpi_targets where id = %L', pg_temp.m(n))) $$;
+select is(array[pg_temp.targets(21), pg_temp.targets(22), pg_temp.targets(23)], '{1 1 0 0 0 0 0 0 0 0 0 0 0 0,1 1 0 0 0 0 0 0 0 0 1 0 0 0,1 1 1 0 0 0 0 0 0 0 0 0 0 0}'::text[], 'targets: the same rule');
+select is(array[pg_temp.matrix('select breakdown from public.kpi_measurements where breakdown is not null and kpi_code = ''FND-04'''), pg_temp.matrix('select breakdown from public.kpi_measurements where breakdown is not null and kpi_code = ''FND-03''')],
+  '{1 1 0 0 0 0 0 0 0 0 0 0 0 0,1 1 1 0 0 0 0 0 0 0 1 0 0 0}'::text[], 'a breakdown is read with its number, by nobody else');
+select is(pg_temp.matrix($$select 1 from (values (public.can_see_kpi('FND-04', 'company', null))) v(x) where x$$) || ' / ' || pg_temp.matrix($$select 1 from (values (public.can_see_kpi('FND-03', 'company', null))) v(x) where x$$),
+  '1 1 0 0 0 0 0 0 0 0 0 0 0 0 / 1 1 0 0 0 0 0 0 0 0 1 0 0 0', 'can_see_kpi says the same');
+select ok(not has_function_privilege('anon', 'public.can_see_kpi(text, text, uuid)', 'EXECUTE'), 'and anon cannot ask');
 
 -- ---- the records behind it -----------------------------------------------------------------------------------
 create function pg_temp.refused() returns text language sql as $$ select btrim(repeat('42501 ', 14)) $$;

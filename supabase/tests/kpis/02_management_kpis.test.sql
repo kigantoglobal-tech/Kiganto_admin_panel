@@ -6,7 +6,7 @@
 -- the month 1 to 31 March, all times IST. Fixtures are fictional and rolled back. Triggers are off while they are
 -- written, so the times below are the times stored (the triggers would stamp now()).
 begin;
-select plan(127);
+select plan(141);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01:' || p)::uuid $$;
@@ -34,16 +34,33 @@ begin
     into v using p_from, p_to, p_subject;
   return v;
 end $$;
+-- The breakdown of the week's row: 'by:key=num/den', without the keys that are 0.
+create function pg_temp.split(p_code text, p_from date, p_to date, p_subject text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  execute format($q$
+    select string_agg((e.x ->> 'by') || ':' || (e.x ->> 'key') || '=' || (e.x ->> 'num') || coalesce('/' || (e.x ->> 'den'), '') || coalesce(' ' || (e.x ->> 'unit'), ''), ', ' order by e.n)
+           filter (where e.x ->> 'num' <> '0')
+    from kpi.%I($1, $2) r cross join lateral jsonb_array_elements(r.breakdown) with ordinality e(x, n)
+    where r.subject_type = split_part($3, ':', 1)
+      and case r.subject_type when 'company' then true when 'person' then r.subject_id = (select p.id from public.people p where p.role::text = split_part($3, ':', 2))
+                              when 'unit' then r.subject_id = pg_temp.unit(split_part($3, ':', 2)) else r.subject_id = pg_temp.dept(split_part($3, ':', 2)) end $q$, kpi.function_of(p_code))
+    into v using p_from, p_to, p_subject;
+  return v;
+end $$;
 create function pg_temp.week(p_code text, p_subject text) returns text language sql as $$
   select pg_temp.got(p_code, '2025-03-03', '2025-03-09', p_subject) $$;
 create function pg_temp.month(p_code text, p_subject text) returns text language sql as $$
   select pg_temp.got(p_code, '2025-03-01', '2025-03-31', p_subject) $$;
--- The same after a change, which is then undone.
+-- The same after a change, which is then undone. The change is made with the triggers off, so the audit log does not
+-- know it: the data had always been like that. (Changes made later, in the open, are in 04_later_changes.)
 create function pg_temp.after(p_change text, p_code text, p_from date, p_to date, p_subject text) returns text language plpgsql as $$
 declare
   v text;
 begin
   begin
+    execute 'set local session_replication_role = replica';
     execute p_change;
     v := pg_temp.got(p_code, p_from, p_to, p_subject);
     raise exception using errcode = 'XT001', message = v;
@@ -139,9 +156,9 @@ from (values
   ('OT2', 'tech', 'assigned', 'manual', '03-09 18:30', null, null),
   ('OT3', 'social_media', 'cancelled', 'manual', '03-05 18:30', null, null),
   ('OT4', 'social_media', 'cancelled', 'manual', '03-05 18:30', null, null)) v(c, d, s, o, due, ap, cl);
-insert into public.task_events (id, task_id, kind, from_value, to_value, at) values
-  (pg_temp.i('EV3'), pg_temp.i('OT3'), 'status', 'assigned', 'cancelled', pg_temp.at('03-11 10:00')),
-  (pg_temp.i('EV4'), pg_temp.i('OT4'), 'status', 'assigned', 'cancelled', pg_temp.at('03-06 10:00'));
+insert into public.audit_log (action, table_name, record_id, at, before, after)
+select 'update', 'tasks', t.id, pg_temp.at(a), to_jsonb(t) || '{"status": "assigned"}', to_jsonb(t)
+from (values ('OT3', '03-11 10:00'), ('OT4', '03-06 10:00')) v(c, a) join public.tasks t on t.id = pg_temp.i(v.c);
 
 -- Reviews. First rounds in March: T1 yes, T2 no, T3 yes, M3 yes, an ad creative no. T2's second round and T4's
 -- (1 April in India, 31 March in UTC) do not count.
@@ -223,6 +240,17 @@ from (values ('B1', 'T3', null, 'open', '03-01 10:00', null),              -- Te
              ('B4', 'T1', null, 'cancelled', '03-02 10:00', null),
              ('B5', 'T1', null, 'open', '03-06 10:00', null),               -- raised later
              ('B6', 'T1', null, 'open', '03-02 10:00', null)) v(c, t, p, s, b, r);  -- Social
+-- For the breakdowns: OT2 is on brand B (amber), TD3 on D (red), T2 (approved) on A. O5 was lost on the 5th.
+update public.tasks set brand_id = pg_temp.i('B') where id = pg_temp.i('OT2');
+update public.tasks set brand_id = pg_temp.i('D') where id = pg_temp.i('TD3');
+update public.tasks set brand_id = pg_temp.i('A') where id = pg_temp.i('T2');
+update public.opportunities set lost_at_stage = 'proposal' where id = pg_temp.i('O5');
+insert into public.audit_log (action, table_name, record_id, at, before, after)
+select 'update', 'opportunities', o.id, pg_temp.at('03-05 10:00'), to_jsonb(o) || '{"stage": "proposal"}', to_jsonb(o) from public.opportunities o where o.id = pg_temp.i('O5');
+insert into public.proposals (id, opportunity_id, version, status, sent_at, created_at)
+select pg_temp.i(c), pg_temp.i(o), 1, s::public.proposal_status, pg_temp.at(a), pg_temp.at('02-20 10:00')
+from (values ('PR1', 'O2', 'sent', '03-04 10:00'), ('PR2', 'O1', 'sent', '02-21 10:00'), ('PR3', 'O3', 'accepted', '03-05 10:00'),
+             ('PR4', 'O7', 'sent', '03-04 10:00'), ('PR5', 'O4', 'drafting', null)) v(c, o, s, a);
 set local session_replication_role = origin;
 
 -- Weeks used below: 7 to 13 April has nothing due; 1 to 7 January 2024 is before anything was recorded.
@@ -423,6 +451,48 @@ select is(pg_temp.month('OPS-06', 'person:operations_head'), '1/1 100 [1] comple
 select is(pg_temp.month_after($$update public.tasks set status = 'closed' where id = pg_temp.i('TI2')$$, 'OPS-06', 'company'), '1/1 100 [1] incomplete', 'OPS-06: missing input');
 select is(pg_temp.got('OPS-06', '2025-05-01', '2025-05-31', 'company'), '0/0 - [0] complete', 'OPS-06: nothing due');
 select is(pg_temp.month_after($$update public.tasks set source = 'manual'$$, 'OPS-06', 'company'), '-/- - [0] incomplete', 'OPS-06: no improvement task was ever filed: not known');
+
+-- =====================================================================================================
+-- Breakdowns (docs/06: the splits the formulas name)
+-- =====================================================================================================
+select is(pg_temp.split('FND-01', '2025-03-03', '2025-03-09', 'company'), 'health:green=2/3, health:amber=1/3', 'FND-01: projects by health');
+select is((select r.breakdown -> 2 from kpi.fnd_01('2025-03-03', '2025-03-09') r where r.subject_type = 'company'), '{"by": "health", "key": "red", "num": 0, "den": 3}'::jsonb,
+  'a breakdown is a list of {by, key, num, den}; a key with nothing is there, with 0');
+-- Escalations E4 and E6 are open on brand A. Issues I3 and I4 are past due; I5 is of the internal brand.
+select is(pg_temp.split('FND-03', '2025-03-03', '2025-03-09', 'company'),
+  'health:green=2/4, health:amber=1/4, health:red=1/4, escalations_open:brands=2, issues_past_due:client_issues=2', 'FND-03: brands by health; open escalations; issues past due');
+-- PR1 and PR3 were sent in the week (PR4 is of the internal brand); PR1 and PR2 wait. O4 was won on 2 March.
+select is(pg_temp.split('FND-04', '2025-03-01', '2025-03-09', 'company'),
+  'stage:lead=1/3, stage:proposal=1/3, stage:payment=1/3, stage_value:lead=1000000/4000000 inr, stage_value:proposal=2500000/4000000 inr, stage_value:payment=500000/4000000 inr, '
+  || 'proposals_sent:period=2, proposals_waiting:now=2, outcome:won=1/2, outcome:lost=1/2, lost_at:proposal=1/1', 'FND-04: deals and paise by stage; proposals; wins and losses; where they were lost');
+select is(pg_temp.split('FND-04', '2025-03-10', '2025-03-16', 'company') ~ 'outcome|proposals_sent|lost_at', false, 'FND-04: no win, loss or proposal of another week');
+-- OT2 (brand B, amber) and TD3 (brand D, red) are past due; T2 (brand A) is approved.
+select is(pg_temp.split('BH-05', '2025-03-03', '2025-03-09', 'company'),
+  'health:green=2/4, health:amber=1/4, health:red=1/4, overdue_tasks:amber=1/2, overdue_tasks:red=1/2', 'BH-05: brands by health, with the overdue tasks of each colour');
+select is(pg_temp.split('DMH-01', '2025-03-03', '2025-03-09', 'unit:agency'), 'health:green=1/2, health:amber=1/2', 'DMH-01: Agency brands by health; a Tech task on B is not an Agency commitment');
+create function pg_temp.split_after(p_change text, p_code text, p_subject text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  begin
+    execute 'set local session_replication_role = replica';
+    execute p_change;
+    v := pg_temp.split(p_code, '2025-03-03', '2025-03-09', p_subject);
+    raise exception using errcode = 'XT001', message = v;
+  exception when sqlstate 'XT001' then v := sqlerrm;
+  end;
+  return v;
+end $$;
+select is(pg_temp.split_after($$update public.tasks set due_at = pg_temp.at('03-08 18:30'), brand_id = pg_temp.i('B') where id = pg_temp.i('TI2')$$, 'DMH-01', 'unit:agency'),
+  'health:green=1/2, health:amber=1/2, overdue_commitments:tasks=1', 'DMH-01: an overdue Social media task on B is');
+select is(pg_temp.split_after($$update public.brands set health_updated_at = null where id = pg_temp.i('B')$$, 'BH-05', 'company'),
+  'health:green=2/4, health:red=1/4, health:not_reviewed=1/4, overdue_tasks:red=1/2, overdue_tasks:not_reviewed=1/2', 'a brand that was not reviewed is shown as that, not under its old colour');
+-- On 5 March: B1 is 4 days old, B6 3 days, B2 1 day.
+select is(pg_temp.split('OPS-03', '2025-03-05', '2025-03-05', 'company'), 'age:days_0_2=1/3, age:days_3_7=2/3, severity:high=3/3', 'OPS-03: by age and severity');
+select is(pg_temp.split('OPS-03', '2025-03-05', '2025-03-05', 'person:operations_head'), 'age:days_0_2=1/2, age:days_3_7=1/2, severity:high=2/2', 'OPS-03: only what the Operations Head oversees');
+select is(pg_temp.split('OPS-04', '2025-03-03', '2025-03-09', 'company'), 'status:not_started=2/4, status:in_progress=1/4, status:not_known=1/4', 'OPS-04: by status at the end of the week');
+select is(pg_temp.split('OPS-04', '2025-03-03', '2025-03-09', 'department:tech'), 'status:not_started=1/1', 'OPS-04: a department''s own');
+select is((select r.breakdown from kpi.ops_03('2024-01-01', '2024-01-01') r where r.subject_type = 'company'), null, 'nothing known: no breakdown, not a list of zeros');
 
 select * from finish();
 rollback;

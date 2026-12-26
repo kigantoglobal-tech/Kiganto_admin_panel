@@ -59,7 +59,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
 | People costs | R | R | — | — | — | — | — | — | — | — | RW¹ | — | RW | — |
-| KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R | O | O | — |
+| KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | — |
 | Performance reviews | R | R | S | — | S | O | O | O | S W | O | RW | O | O | — |
 | Leave, HR requests | R | R | — | — | — | O | O | O | S decide | O | RW | O | O | — |
 | Hiring | R | RW | — | — | — | — | — | — | S W | — | R | RW | — | — |
@@ -82,6 +82,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 ⁶ 2026-12-25, coordinator's choice, told to the user (P2-T06 security review M-1): the Account Manager reads the invoices and payments of their own brands and marks an invoice sent. They may take "sent" back until the due date has passed (India time); after that only Finance does, because it would restart the unpaid alert (coordinator's decision, 2026-12-25, R-2). While it is not sent they may also correct its month, contract or brand. Adding an invoice, its amounts, voiding it or bringing it back, credit notes and payments are Finance's (`private.writes_billing()`). Before this the row said "S W".
 
+⁹ 2026-12-26, coordinator's choice, told to the user (P4-T01 review M-5): HR reads every scorecard except the KPIs made of money, because HR reads no deals, contracts or ad accounts. Money is a KPI in rupees (`kpi_definitions.unit = 'inr'`: FND-04, SAL-06, ADS-03, ADS-04) or a ratio of two amounts (ADS-02, ADS-05). The rule covers the number, its breakdown, its records and its target (`can_see_kpi`). Rates and counts stay: HR needs them for appraisals.
+
 ## 4. How RLS is written
 
 ### Helper functions
@@ -98,6 +100,7 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `can_see_brand(brand_id)` | top, or sales_head, or AM of the brand, or member, or the brand has a contract service whose department is mine, or DMH and the brand has an Agency service, or granted |
 | `can_see_project(project_id)`, `can_see_task(task_id)`, `can_see_opportunity(id)` | Same pattern |
 | `can_see_record(record_type, record_id)` | Dispatcher used by threads, alerts, notifications, attachments |
+| `can_see_kpi_scope(scope_type, scope_id)`, `can_see_kpi(code, scope_type, scope_id)` | True if I may see that scorecard; and this KPI on it (HR: none made of money, §3 note 9) |
 | `delegated_to_me(person_id, what)` | Active delegation from that person to me covering `what` |
 
 ### Policy pattern
@@ -153,6 +156,8 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`). The brand's AM gets only the lines logged to their brands (task, hours), never the text or the times (function `brand_work_lines`, §3 note 5) |
 | Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
 | `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
+| `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway |
+| `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by the project's owner (Business Head excepted) |
 
 These are implemented as **views with `security_invoker = true`**, plus column grants. The base table is not selectable by roles that may only see the view.
 

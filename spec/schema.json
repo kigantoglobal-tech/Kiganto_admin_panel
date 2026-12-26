@@ -19167,7 +19167,7 @@
    "purpose": "Targets per person, department, unit, role or company.",
    "nk": null,
    "when": "Quarterly",
-   "rls": "Person reads own; managers read their teams; Founder, Business Head, HR read all.",
+   "rls": "Person reads own; managers read their teams; Founder, Business Head, HR read all, HR none made of money (unit inr, ADS-02, ADS-05).",
    "bare": false,
    "columns": [
     {
@@ -19397,7 +19397,7 @@
    "purpose": "Computed KPI values with the source record ids, so every number can be traced.",
    "nk": null,
    "when": "Nightly 01:00 IST; weekly and monthly roll-ups",
-   "rls": "Same as kpi_targets.",
+   "rls": "Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().",
    "bare": false,
    "columns": [
     {
@@ -19575,6 +19575,20 @@
       "sys"
      ],
      "desc": "False when inputs were missing or stale",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "breakdown",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The number split up: [{\"by\", \"key\", \"num\", \"den\", \"unit\"}], fixed keys only, no names; {\"by\": \"status\", \"key\": \"not_calculated\"} when the last run failed",
      "imp": false,
      "pii": false
     },

@@ -11,11 +11,30 @@ export interface ScorecardTile {
   actual: number | null;
   target: number | null;
   complete: boolean;
+  /** The last nightly run could not work it out (kpi.mark_failed): the value, if any, is an older one. */
+  failed?: boolean;
 }
 
 export interface Scorecard {
   person: { id: string; name: string; role: AppRole };
   tiles: ScorecardTile[];
+}
+
+interface MeasurementRow {
+  kpi_code: string;
+  actual_value: number | null;
+  target_value: number | null;
+  data_complete: boolean | null;
+  breakdown: unknown;
+}
+
+function isFailed(breakdown: unknown): boolean {
+  return (
+    Array.isArray(breakdown) &&
+    breakdown.some(
+      (part) => part?.by === "status" && part?.key === "not_calculated",
+    )
+  );
 }
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -51,14 +70,16 @@ export async function loadScorecard(
       .order("code"),
     supabase
       .from("kpi_measurements")
-      .select("kpi_code, actual_value, target_value, data_complete, period_end")
+      .select(
+        "kpi_code, actual_value, target_value, data_complete, period_end, breakdown",
+      )
       .eq("subject_type", "person")
       .eq("subject_id", personId)
       .order("period_end", { ascending: false })
       .limit(200),
   ]);
-  const latest = new Map<string, NonNullable<typeof measurements>[number]>();
-  for (const m of measurements ?? [])
+  const latest = new Map<string, MeasurementRow>();
+  for (const m of (measurements ?? []) as unknown as MeasurementRow[])
     if (!latest.has(m.kpi_code)) latest.set(m.kpi_code, m);
   return {
     person: {
@@ -77,6 +98,7 @@ export async function loadScorecard(
         actual: m?.actual_value ?? null,
         target: m?.target_value ?? null,
         complete: m?.data_complete === true,
+        failed: isFailed(m?.breakdown),
       };
     }),
   };

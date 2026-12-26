@@ -16,7 +16,9 @@ import {
 import { brandText, projectsAccess } from "../../tasks/_lib/access";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "../../tasks/_shared/alert-badges";
+import { AcceptMilestone } from "../_components/AcceptMilestone";
 import { loadProject } from "../_lib/data";
+import { canStillBeAccepted } from "../_lib/milestones";
 
 type Params = Promise<{ code: string }>;
 
@@ -89,7 +91,7 @@ export default async function ProjectPage({ params }: { params: Params }) {
       </div>
     );
   }
-  const { project, milestones, members, tasks } = load;
+  const { project, milestones, members, tasks, canAcceptMilestones } = load;
   const now = new Date();
   const alerts = await loadAlertBadges("project", [project.id]);
 
@@ -224,10 +226,17 @@ export default async function ProjectPage({ params }: { params: Params }) {
                       />
                     </td>
                     <td className="px-3 py-1.5">
-                      {formatDateTime(row.accepted_at, {
-                        now,
-                        missing: "Not yet",
-                      })}
+                      {canAcceptMilestones && canStillBeAccepted(row.status) ? (
+                        <AcceptMilestone id={row.id} name={row.name} />
+                      ) : (
+                        formatDateTime(row.accepted_at, {
+                          now,
+                          missing:
+                            row.status === "accepted"
+                              ? "Time not recorded"
+                              : "Not yet",
+                        })
+                      )}
                     </td>
                   </tr>
                 ))}

@@ -1,14 +1,14 @@
--- P4-T01 (1 of 2): the KPI engine (docs/02 F19, docs/07 §5; spec kpi_definitions, kpi_targets,
+-- P4-T01 (1 of 3): the KPI engine (docs/02 F19, docs/07 §5; spec kpi_definitions, kpi_targets,
 -- kpi_measurements). The functions of the Founder, Business Head, Digital Marketing Head and Operations
--- Head KPIs are in 20261226011000_10_kpi_management.
+-- Head KPIs are in 20261226011000_10_kpi_management; who accepts a milestone is in 20261226012000.
 --
---   A. Schema kpi, its types and kpi.runs (one row per nightly run, with the KPIs that failed).
+--   A. Column kpi_measurements.breakdown (spec first), schema kpi, its types and kpi.runs.
 --   B. Days and periods.
---   C. Who a row is for (subjects) and kpi.rollup: facts in, one result per subject out.
---   D. kpi.registry(), kpi.target_for(), kpi.write_rows() (the one writer), kpi.compute(), kpi.compute_all().
---   E. source_record_ids is not readable through the API; public.kpi_measurement_records() gives the
---      records of a measurement that the caller may open.
---   F. The nightly job, 01:00 IST.
+--   C. How things stood then: the audit log as history.
+--   D. Who a row is for (subjects) and kpi.rollup: facts in, one result per subject out.
+--   E. kpi.registry(), kpi.target_for(), kpi.write_rows() (the one writer), kpi.compute(), kpi.compute_all().
+--   F. Who reads a KPI: public.can_see_kpi(), and the records behind a number.
+--   G. The nightly job, 01:00 IST.
 --
 -- HOW TO ADD A KPI (P4-T02, P4-T03): in your own migration, touching nothing here:
 --   1. create function kpi.<code in lower case, - as _>(p_from date, p_to date) returns setof kpi.result
@@ -17,7 +17,11 @@
 --   2. create function kpi.registry_<area>() with the columns of kpi.registry(), one row per KPI of yours.
 --      kpi.registry() reads every kpi.registry_*() function, so nobody edits a shared list.
 --   3. revoke all on all functions in schema kpi from public, anon, authenticated, service_role;
---   Most KPIs are: select the facts, then return kpi.rollup(facts, how, tracked, subjects).
+--   Two naming rules, because several people write into this schema:
+--     * a helper of yours starts with its area: kpi.commercial_..., kpi.delivery_...;
+--     * "create function", never "create or replace": two helpers with one name then fail instead of one
+--       silently replacing the other.
+--   Most KPIs are: select the facts, then return kpi.rollup(facts, how, tracked, subjects, split keys).
 --   Put day bounds in brackets, (select kpi.day_end(p_to)), so they are worked out once and not per row.
 --
 -- RULES
@@ -26,6 +30,9 @@
 --   * A record whose input is missing or stale is left out of both sums, and the row says data_complete =
 --     false (G-10). When nothing could be counted the numbers are null, never 0.
 --   * Nothing due in the period, on a register that is in use: 0 of 0, no value, data_complete = true.
+--   * A past period is judged by how things stood then, not by today's rows (section C): the due date that was in
+--     force when it came, the Team Lead of that Monday, the department of that day. A date moved, a record
+--     cancelled or a person moved afterwards changes nothing. What was recorded late with an earlier time counts.
 --   * Money is paise (G-08). Days are days in work.time_zone() (G-09).
 --   * TODO(Q-18): every KPI is measured whether kpi_definitions.active is set or not, and nothing is scored:
 --     no weight is read here. target_value is filled only where somebody set a target.
@@ -33,8 +40,11 @@
 --     renewals. Their work counts in the delivery KPIs.
 
 -- =====================================================================================================
--- A. Schema, types, runs
+-- A. Column, schema, types, runs
 -- =====================================================================================================
+alter table public.kpi_measurements add column breakdown jsonb;
+comment on column public.kpi_measurements.breakdown is 'The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed [filled by: sys]';
+
 create schema if not exists kpi;
 comment on schema kpi is 'KPI engine (P4-T01): kpi.compute_all() and one function per KPI. Not exposed through the Data API; owner only.';
 revoke all on schema kpi from public;
@@ -44,16 +54,19 @@ revoke all on schema kpi from public;
 --   missing         an input is missing or stale: not counted, and the row is not complete
 --   *_ids           where it belongs; it counts for a subject that shares one of them
 --   source_ids      the records to show for it (kpi_measurements.source_record_ids)
+--   split           what it adds to the breakdown: {"health:green": 1}, {"stage_value:lead:inr": 500000}. A
+--                   missing record may have one too ("health:not_set").
+-- A fact with neither num nor den adds only to the breakdown.
 create type kpi.fact as (num numeric, den numeric, missing boolean, unit_ids uuid[], department_ids uuid[],
-                         person_ids uuid[], source_ids uuid[]);
+                         person_ids uuid[], source_ids uuid[], split jsonb);
 -- One row to write. everything: every fact counts. Otherwise the facts of these units, departments, people.
 create type kpi.subject as (subject_type text, subject_id uuid, everything boolean, unit_ids uuid[],
                             department_ids uuid[], person_ids uuid[]);
 create type kpi.result as (subject_type text, subject_id uuid, numerator numeric, denominator numeric,
-                           actual_value numeric, source_record_ids uuid[], data_complete boolean);
+                           actual_value numeric, source_record_ids uuid[], data_complete boolean, breakdown jsonb);
 
--- The record of the nightly runs. Not a business table and not in the spec: nobody reads it through the API,
--- and an error message may quote a value. The audit log takes no such rows (audit.check_insert).
+-- The record of the nightly runs (docs/07 §5). Not a business table and not in the spec: nobody reads it through
+-- the API, and an error message may quote a value. The audit log takes no such rows (audit.check_insert).
 create table kpi.runs (
   id bigint generated always as identity primary key,
   started_at timestamptz not null default clock_timestamp(),
@@ -74,20 +87,19 @@ revoke all on kpi.runs from public, anon, authenticated, service_role;
 -- =====================================================================================================
 -- B. Days and periods
 -- =====================================================================================================
-create or replace function kpi.day_start(p_day date) returns timestamptz
+create function kpi.day_start(p_day date) returns timestamptz
   language sql stable set search_path = public, pg_temp as $$
   select p_day::timestamp at time zone work.time_zone();
 $$;
 -- The first moment after the day (use with <).
-create or replace function kpi.day_end(p_day date) returns timestamptz
+create function kpi.day_end(p_day date) returns timestamptz
   language sql stable set search_path = public, pg_temp as $$
   select (p_day + 1)::timestamp at time zone work.time_zone();
 $$;
 
 -- The period of a cadence that holds a day: the day; Monday to Sunday; the calendar month; the calendar
 -- quarter. A review cycle is a quarter (performance_reviews.cycle, "e.g. 2027-Q1").
-create or replace function kpi.period_of(p_cadence public.period_type, p_day date,
-                                         out period_start date, out period_end date)
+create function kpi.period_of(p_cadence public.period_type, p_day date, out period_start date, out period_end date)
   language sql immutable set search_path = public, pg_temp as $$
   select x.s, case p_cadence when 'day' then x.s when 'week' then x.s + 6
                              when 'month' then (x.s + interval '1 month')::date - 1
@@ -99,26 +111,121 @@ create or replace function kpi.period_of(p_cadence public.period_type, p_day dat
 $$;
 
 -- =====================================================================================================
--- C. Subjects and the roll-up
+-- C. How things stood then
+-- =====================================================================================================
+-- audit_log keeps the row before every change (05_audit), so it is the history of every audited table. A change
+-- made at or after a moment shows, in "before", how the row stood at that moment.
+create index if not exists audit_log_table_record_at_idx on public.audit_log (table_name, record_id, at);
+
+-- The row as it stood at p_at; p_now (the row today) when nothing changed since.
+create function kpi.row_at(p_table text, p_id uuid, p_at timestamptz, p_now jsonb) returns jsonb
+  language sql stable set search_path = public, pg_temp as $$
+  select coalesce((select a.before from public.audit_log a
+                   where a.table_name = p_table and a.record_id = p_id and a.action = 'update' and a.at >= p_at
+                   order by a.at, a.id limit 1), p_now);
+$$;
+-- One column of it. p_now: today's value.
+create function kpi.was(p_table text, p_id uuid, p_column text, p_at timestamptz, p_now text) returns text
+  language sql stable set search_path = public, pg_temp as $$
+  select kpi.row_at(p_table, p_id, p_at, jsonb_build_object(p_column, p_now)) ->> p_column;
+$$;
+
+-- A due value as text ("2025-03-04", or a time): the moment it has passed, and its day in India.
+create function kpi.due_over(p_due text) returns timestamptz
+  language plpgsql stable set search_path = public, pg_temp as $$
+begin
+  if p_due ~ '^\d{4}-\d{2}-\d{2}$' then
+    return kpi.day_end(p_due::date);
+  end if;
+  return p_due::timestamptz;
+end $$;
+create function kpi.due_day(p_due text) returns date
+  language plpgsql stable set search_path = public, pg_temp as $$
+begin
+  if p_due ~ '^\d{4}-\d{2}-\d{2}$' then
+    return p_due::date;
+  end if;
+  return (p_due::timestamptz at time zone work.time_zone())::date;
+end $$;
+
+-- The due value that counts for a record: the first one that was still in force when it passed. Moved before it
+-- passed, it does not count; moved afterwards, it still does. A record counts once, for that date. A date that had
+-- already passed when the record was filed was never in force (a typing mistake or an old record loaded).
+create function kpi.due_that_counts(p_table text, p_id uuid, p_column text, p_now jsonb) returns text
+  language sql stable set search_path = public, pg_temp as $$
+  select coalesce((select a.before ->> p_column from public.audit_log a
+                   where a.table_name = p_table and a.record_id = p_id and a.action = 'update'
+                     and a.before ->> p_column is distinct from a.after ->> p_column
+                     and a.at >= kpi.due_over(a.before ->> p_column)
+                     and (p_now ->> 'created_at')::timestamptz < kpi.due_over(a.before ->> p_column)
+                   order by a.at, a.id limit 1), p_now ->> p_column);
+$$;
+
+-- The records of a table due in the days counted.
+--   p_column   its due column (a date or a time); the table needs id, created_at and an audit trigger
+--   p_only     a condition on the row t, written by the KPI ('t.source = ''decision''')
+-- Returns when it was over, the row as it stood then (was) and today (now). Judge by "was"; take a time out of
+-- "now" as well, for what was recorded late.
+create function kpi.due_records(p_table text, p_column text, p_from date, p_to date, p_only text default 'true')
+  returns table (id uuid, over_at timestamptz, was jsonb, now jsonb)
+  language plpgsql stable set search_path = public, pg_temp as $$
+begin
+  return query execute format($q$
+    with cand as (
+      select t.id, to_jsonb(t) as now from public.%1$I t
+      where (%3$s)
+        and ((t.%2$I >= $3 and t.%2$I < $4)
+             or t.id in (select a.record_id from public.audit_log a
+                         where a.table_name = %1$L and a.action = 'update' and a.at >= $3
+                           and a.before ->> %2$L is distinct from a.after ->> %2$L
+                           and kpi.due_day(a.before ->> %2$L) between $1 and $2))
+    ), d as (
+      select c.id, c.now, kpi.due_that_counts(%1$L, c.id, %2$L, c.now) as due from cand c
+    )
+    select d.id, o.over_at, kpi.row_at(%1$L, d.id, o.over_at, d.now), d.now
+    from d cross join lateral (select kpi.due_over(d.due) as over_at) o
+    where kpi.due_day(d.due) between $1 and $2 $q$, p_table, p_column, p_only)
+    using p_from, p_to, kpi.day_start(p_from), kpi.day_end(p_to);
+end $$;
+
+-- Was it done in time? True when the row, as it stood when it was over or as it is today, is in one of the states
+-- and its time is before p_by; null (missing input) when it is done and has no time; else false. So undoing it later
+-- does not take it back, and an entry made late with an earlier time counts.
+create function kpi.kept(p_was jsonb, p_now jsonb, p_states text[], p_column text, p_by timestamptz) returns boolean
+  language sql stable set search_path = public, pg_temp as $$
+  select case
+    when coalesce(p_was ->> 'status' = any (p_states) and (p_was ->> p_column)::timestamptz < p_by, false)
+      or coalesce(p_now ->> 'status' = any (p_states) and (p_now ->> p_column)::timestamptz < p_by, false) then true
+    when p_now ->> 'status' = any (p_states) and p_now ->> p_column is null then null
+    else false end;
+$$;
+
+-- =====================================================================================================
+-- D. Subjects and the roll-up
 -- =====================================================================================================
 -- The whole company (read by the Founder, the Business Head and HR: can_see_kpi_scope).
-create or replace function kpi.company() returns kpi.subject[]
+create function kpi.company() returns kpi.subject[]
   language sql immutable set search_path = public, pg_temp as $$
   select array[row('company', null, true, null, null, null)::kpi.subject];
 $$;
 
--- People who held the role in the period: not left before it, joined and took the role by its last day.
-create or replace function kpi.people_of(p_role public.app_role, p_from date, p_to date) returns setof uuid
+-- People who held the role when the period began or when it ended, and were still here when it began. Someone who
+-- left or changed role in between keeps their row, worked out to its end (exit_on, not today's status).
+create function kpi.people_of(p_role public.app_role, p_from date, p_to date) returns setof uuid
   language sql stable set search_path = public, pg_temp as $$
   select p.id from public.people p
-  where p.role = p_role and p.employment_status <> 'exited'
-    and (p.exit_on is null or p.exit_on >= p_from)
-    and (p.joined_on is null or p.joined_on <= p_to)
-    and (p.role_changed_at is null or p.role_changed_at < kpi.day_end(p_to));
+  where (p.joined_on is null or p.joined_on <= p_to)
+    and case when p.exit_on is not null then p.exit_on >= p_from
+             else p.employment_status <> 'exited'
+                  or kpi.was('people', p.id, 'employment_status', (select kpi.day_start(p_from)), null) <> 'exited' end
+    and ((p.role = p_role and (p.role_changed_at is null or p.role_changed_at < (select kpi.day_end(p_to))))
+         or (p.role_changed_at >= (select kpi.day_start(p_from))
+             and p_role::text in (kpi.was('people', p.id, 'role', (select kpi.day_start(p_from)), null),
+                                  kpi.was('people', p.id, 'role', (select kpi.day_end(p_to)), null))));
 $$;
 
 -- A row on the scorecard of everyone who holds the role: over the whole company, or over one unit.
-create or replace function kpi.holders(p_role public.app_role, p_from date, p_to date, p_unit_code text default null)
+create function kpi.holders(p_role public.app_role, p_from date, p_to date, p_unit_code text default null)
   returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$
   select coalesce(array_agg(row('person', p, p_unit_code is null,
@@ -129,15 +236,25 @@ create or replace function kpi.holders(p_role public.app_role, p_from date, p_to
 $$;
 
 -- A row for each person of the role over their own facts (fact.person_ids).
-create or replace function kpi.each_person(p_role public.app_role, p_from date, p_to date) returns kpi.subject[]
+create function kpi.each_person(p_role public.app_role, p_from date, p_to date) returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$
   select coalesce(array_agg(row('person', p, false, null, null, array[p])::kpi.subject), '{}')
   from kpi.people_of(p_role, p_from, p_to) p;
 $$;
 
+-- A row for each Team Lead over the departments they led at the end of the period.
+create function kpi.each_lead(p_from date, p_to date) returns kpi.subject[]
+  language sql stable set search_path = public, pg_temp as $$
+  select coalesce(array_agg(row('person', p, false, null,
+           array(select d.id from public.departments d
+                 where kpi.was('departments', d.id, 'lead_person_id', (select kpi.day_end(p_to)), d.lead_person_id::text) = p::text),
+           null)::kpi.subject), '{}')
+  from kpi.people_of('team_lead', p_from, p_to) p;
+$$;
+
 -- A row for each Operations Head over the units and departments they oversee (docs/04 §1): grants live at the
--- end of the period, and units they head. The reach of private.unit_ids, without stand-in turns.
-create or replace function kpi.overseers(p_from date, p_to date) returns kpi.subject[]
+-- end of the period, and units they headed then. The reach of private.unit_ids, without stand-in turns.
+create function kpi.overseers(p_from date, p_to date) returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$
   with g as (
     select p.id as person, a.scope_type::text as kind, a.scope_id as id
@@ -147,7 +264,8 @@ create or replace function kpi.overseers(p_from date, p_to date) returns kpi.sub
       and (a.expires_at is null or a.expires_at >= kpi.day_end(p_to))
     union
     select p.id, 'unit', u.id
-    from kpi.people_of('operations_head', p_from, p_to) p(id) join public.business_units u on u.head_person_id = p.id
+    from kpi.people_of('operations_head', p_from, p_to) p(id) join public.business_units u
+      on kpi.was('business_units', u.id, 'head_person_id', kpi.day_end(p_to), u.head_person_id::text) = p.id::text
   )
   select coalesce(array_agg(row('person', p.id, false,
            array(select g.id from g where g.person = p.id and g.kind = 'unit'),
@@ -158,19 +276,24 @@ create or replace function kpi.overseers(p_from date, p_to date) returns kpi.sub
 $$;
 
 -- A row per active unit (or one), over facts of the unit and of its departments.
-create or replace function kpi.units(p_code text default null) returns kpi.subject[]
+create function kpi.units(p_code text default null) returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$
   select coalesce(array_agg(row('unit', u.id, false, array[u.id],
            array(select d.id from public.departments d where d.unit_id = u.id), null)::kpi.subject), '{}')
   from public.business_units u where coalesce(u.active, true) and (p_code is null or u.code = p_code);
 $$;
 
--- A row per active department (of one unit).
-create or replace function kpi.departments(p_unit_code text default null) returns kpi.subject[]
+-- A row per active department (of one unit); one department by its code.
+create function kpi.departments(p_unit_code text default null) returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$
   select coalesce(array_agg(row('department', d.id, false, null, array[d.id], null)::kpi.subject), '{}')
   from public.departments d join public.business_units u on u.id = d.unit_id
   where coalesce(d.active, true) and (p_unit_code is null or u.code = p_unit_code);
+$$;
+create function kpi.department(p_code text) returns kpi.subject[]
+  language sql stable set search_path = public, pg_temp as $$
+  select coalesce(array_agg(row('department', d.id, false, null, array[d.id], null)::kpi.subject), '{}')
+  from public.departments d where d.code = p_code;
 $$;
 
 -- Facts to results. p_how:
@@ -178,35 +301,45 @@ $$;
 --   of      sum(num), out of sum(den)                      sum     sum(num); no denominator
 -- p_tracked: false when nothing of this kind had ever been recorded by the end of the period, so an empty
 -- period means "not in use", not "none" (ignored when there are facts).
-create or replace function kpi.rollup(p_facts kpi.fact[], p_how text, p_tracked boolean, p_subjects kpi.subject[])
+-- p_keys: every key the breakdown may have, "by:key" or "by:key:unit", in the order to show; each is written, 0
+-- included, and a split with another key is an error. den is the total of a "by" that has more than one key.
+create function kpi.rollup(p_facts kpi.fact[], p_how text, p_tracked boolean, p_subjects kpi.subject[],
+                           p_keys text[] default null)
   returns setof kpi.result
   language plpgsql stable set search_path = public, pg_temp as $$
 declare
   s kpi.subject;
   r kpi.result;
+  v_mine kpi.fact[];
   v_num numeric;
   v_den numeric;
   v_counted int;
   v_missing int;
   v_known boolean;
+  v_tracked boolean;
 begin
   if p_how is null or p_how not in ('pct', 'ratio', 'of', 'sum') then
     raise exception using errcode = '22023', message = 'kpi.rollup: how is pct, ratio, of or sum';
   end if;
+  if exists (select 1 from unnest(p_facts) f, jsonb_object_keys(f.split) k where k <> all (coalesce(p_keys, '{}'))) then
+    raise exception using errcode = '22023', message = 'kpi.rollup: a split has a key that is not in the list';
+  end if;
+  v_tracked := coalesce(p_tracked, false)
+               or exists (select 1 from unnest(p_facts) f where f.num is not null or f.den is not null or f.missing);
   foreach s in array coalesce(p_subjects, '{}') loop
     -- Someone who oversees nothing has nothing to measure: not a 0.
     v_known := s.everything or cardinality(coalesce(s.unit_ids, '{}') || coalesce(s.department_ids, '{}')
                                            || coalesce(s.person_ids, '{}')) > 0;
+    v_mine := array(select f from unnest(p_facts) f
+                    where s.everything or f.unit_ids && s.unit_ids or f.department_ids && s.department_ids
+                       or f.person_ids && s.person_ids);
     select coalesce(sum(f.num) filter (where not f.missing), 0), coalesce(sum(f.den) filter (where not f.missing), 0),
-           count(*) filter (where not f.missing), count(*) filter (where f.missing)
+           count(*) filter (where not f.missing and (f.num is not null or f.den is not null)), count(*) filter (where f.missing)
       into v_num, v_den, v_counted, v_missing
-    from (select x.num, x.den, coalesce(x.missing, false) as missing, x.unit_ids, x.department_ids, x.person_ids
-          from unnest(p_facts) x) f
-    where s.everything or f.unit_ids && s.unit_ids or f.department_ids && s.department_ids or f.person_ids && s.person_ids;
+    from (select x.num, x.den, coalesce(x.missing, false) as missing from unnest(v_mine) x) f;
 
-    r := row(s.subject_type, s.subject_id, null, null, null, '{}'::uuid[], null)::kpi.result;
-    r.data_complete := v_known and v_missing = 0
-                       and (coalesce(p_tracked, false) or cardinality(coalesce(p_facts, '{}')) > 0);
+    r := row(s.subject_type, s.subject_id, null, null, null, '{}'::uuid[], null, null)::kpi.result;
+    r.data_complete := v_known and v_missing = 0 and v_tracked;
     if v_counted > 0 or r.data_complete then
       r.numerator := v_num;
       r.denominator := case when p_how <> 'sum' then v_den end;
@@ -215,26 +348,34 @@ begin
                                    when 'pct' then round(100 * v_num / nullif(v_den, 0), 2)
                                    else round(v_num / nullif(v_den, 0), 4) end;
       r.source_record_ids := array(
-        select distinct i from unnest(p_facts) f, unnest(f.source_ids) i
-        where not coalesce(f.missing, false) and i is not null
-          and (s.everything or f.unit_ids && s.unit_ids or f.department_ids && s.department_ids
-               or f.person_ids && s.person_ids)
-        order by i);
+        select distinct i from unnest(v_mine) f, unnest(f.source_ids) i
+        where not coalesce(f.missing, false) and (f.num is not null or f.den is not null) and i is not null order by i);
+    end if;
+    if p_keys is not null and v_known and v_tracked then
+      select jsonb_agg(jsonb_strip_nulls(jsonb_build_object('by', x.by, 'key', x.key, 'num', x.num,
+               'den', case when x.keys > 1 then x.total end, 'unit', x.unit)) order by x.n)
+        into r.breakdown
+      from (select k.n, split_part(k.k, ':', 1) as by, split_part(k.k, ':', 2) as key, nullif(split_part(k.k, ':', 3), '') as unit,
+                   coalesce(v.num, 0) as num, count(*) over w as keys, sum(coalesce(v.num, 0)) over w as total
+            from unnest(p_keys) with ordinality k(k, n)
+            left join (select e.key, sum(e.value::numeric) as num from unnest(v_mine) f, jsonb_each_text(f.split) e
+                       group by e.key) v on v.key = k.k
+            window w as (partition by split_part(k.k, ':', 1))) x;
     end if;
     return next r;
   end loop;
 end $$;
 
 -- =====================================================================================================
--- D. Registry, targets, writer, compute
+-- E. Registry, targets, writer, compute
 -- =====================================================================================================
 -- Every kpi.registry_<area>() unioned (as alerts.rules()). Columns:
 --   code       kpi_definitions.code; the function is kpi.<code, lower case, - as _>
---   snapshot   true when the KPI reads how things are now (a health colour, a deal's stage) and the panel keeps
---              no history of it. A past period of such a KPI is never worked out again: its rows stay.
+--   snapshot   true when the KPI reads how things are now (a health colour, a deal's stage). A past period of such a
+--              KPI is never worked out again: its rows stay.
 --   records    the record types of its source ids, as public.can_see_record names them ('department' too)
---   measures   what the number is, and what the formula names that one number cannot hold
-create or replace function kpi.registry()
+--   measures   what the number is, and what its breakdown holds
+create function kpi.registry()
   returns table (code text, snapshot boolean, records text[], measures text)
   language plpgsql stable set search_path = public, pg_temp as $$
 declare
@@ -249,15 +390,15 @@ begin
   end loop;
 end $$;
 
-create or replace function kpi.function_of(p_code text) returns text
+create function kpi.function_of(p_code text) returns text
   language sql immutable set search_path = public, pg_temp as $$
   select replace(lower(p_code), '-', '_');
 $$;
 
 -- The target in force at the end of the period: the subject's own; for a person, else the role's target
 -- (scope_type 'role' has no id: a KPI belongs to one role). Never one of another scope.
-create or replace function kpi.target_for(p_code text, p_cadence public.period_type, p_subject_type text,
-                                          p_subject_id uuid, p_period_end date) returns numeric
+create function kpi.target_for(p_code text, p_cadence public.period_type, p_subject_type text,
+                               p_subject_id uuid, p_period_end date) returns numeric
   language sql stable set search_path = public, pg_temp as $$
   select t.target_value from public.kpi_targets t
   where t.kpi_code = p_code and t.period_type = p_cadence and t.effective_from <= p_period_end
@@ -267,20 +408,33 @@ create or replace function kpi.target_for(p_code text, p_cadence public.period_t
   limit 1;
 $$;
 
+-- A breakdown is null or a flat list of {by, key, num, den?, unit?}: fixed words and numbers, so that it can hold
+-- no name and no free text.
+create function kpi.breakdown_ok(p jsonb) returns boolean
+  language sql immutable set search_path = public, pg_temp as $$
+  select p is null or (jsonb_typeof(p) = 'array' and not exists (
+    select 1 from jsonb_array_elements(p) e
+    where jsonb_typeof(e) <> 'object'
+       or coalesce(e ->> 'by', '') !~ '^[a-z][a-z0-9_]{0,40}$' or coalesce(e ->> 'key', '') !~ '^[a-z0-9][a-z0-9_]{0,40}$'
+       or jsonb_typeof(e -> 'num') is distinct from 'number' or coalesce(jsonb_typeof(e -> 'den'), 'number') <> 'number'
+       or coalesce(e ->> 'unit', 'inr') <> 'inr' or e - '{by,key,num,den,unit}'::text[] <> '{}'::jsonb));
+$$;
+
 -- The one writer of kpi_measurements. One row per KPI, subject and period: a second run updates it in place.
 -- p_keep: a snapshot KPI of a past period. Rows already there stay; where there is none, the row says that
 -- the number is not known (null, not complete).
-create or replace function kpi.write_rows(p_code text, p_cadence public.period_type, p_start date, p_end date,
-                                          p_results kpi.result[], p_keep boolean) returns int
+create function kpi.write_rows(p_code text, p_cadence public.period_type, p_start date, p_end date,
+                               p_results kpi.result[], p_keep boolean) returns int
   language plpgsql volatile set search_path = public, pg_temp as $$
 declare
   n int;
 begin
   if exists (select 1 from unnest(p_results) r
              where r.subject_type is null or r.subject_type not in ('person', 'department', 'unit', 'company')
-                or (r.subject_type = 'company') <> (r.subject_id is null) or r.data_complete is null) then
+                or (r.subject_type = 'company') <> (r.subject_id is null) or r.data_complete is null
+                or not kpi.breakdown_ok(r.breakdown)) then
     raise exception using errcode = '22023',
-      message = format('%s: a result needs a person, department, unit (with its id) or company, and data_complete', p_code);
+      message = format('%s: a result needs a person, department, unit (with its id) or company, data_complete, and a breakdown of by, key, num, den, unit', p_code);
   end if;
   if p_keep then
     insert into public.kpi_measurements (kpi_code, subject_type, subject_id, period_start, period_end, target_value,
@@ -290,25 +444,26 @@ begin
     from unnest(p_results) r
     on conflict (kpi_code, subject_type, subject_id, period_start, period_end) do nothing;
   else
-    insert into public.kpi_measurements (kpi_code, subject_type, subject_id, period_start, period_end, numerator,
-                                         denominator, actual_value, target_value, source_record_ids, data_complete, computed_at)
+    insert into public.kpi_measurements (kpi_code, subject_type, subject_id, period_start, period_end, numerator, denominator,
+                                         actual_value, target_value, source_record_ids, data_complete, breakdown, computed_at)
     select p_code, r.subject_type, r.subject_id, p_start, p_end, r.numerator, r.denominator, r.actual_value,
            kpi.target_for(p_code, p_cadence, r.subject_type, r.subject_id, p_end),
-           coalesce(r.source_record_ids, '{}'), r.data_complete, now()
+           coalesce(r.source_record_ids, '{}'), r.data_complete, r.breakdown, now()
     from unnest(p_results) r
     on conflict (kpi_code, subject_type, subject_id, period_start, period_end) do update
       set numerator = excluded.numerator, denominator = excluded.denominator, actual_value = excluded.actual_value,
           target_value = excluded.target_value, source_record_ids = excluded.source_record_ids,
-          data_complete = excluded.data_complete, computed_at = excluded.computed_at;
+          data_complete = excluded.data_complete, breakdown = excluded.breakdown, computed_at = excluded.computed_at;
   end if;
   get diagnostics n = row_count;
   return n;
 end $$;
 
 -- One KPI for the period of its cadence that holds p_day (default yesterday). Counts finished days only, so
--- what falls due later today or this week is not yet late. Safe to repeat. Errors go to the caller.
-create or replace function kpi.compute(p_code text, p_day date default null) returns int
-  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+-- what falls due later today or this week is not yet late. Safe to repeat. Errors go to the caller. Takes the
+-- lock of compute_all, so a hand run and the nightly one wait for each other.
+create function kpi.compute(p_code text, p_day date default null) returns int
+  language plpgsql volatile set search_path = public, pg_temp as $$
 declare
   v_yesterday date := work.local_date(now()) - 1;
   v_cadence public.period_type;
@@ -317,6 +472,7 @@ declare
   v_end date;
   v_results kpi.result[];
 begin
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('kpi.compute'));
   select d.cadence into v_cadence from public.kpi_definitions d where d.code = p_code;
   if not found then
     raise exception using errcode = '22023', message = format('kpi.compute: %s is not in the KPI catalogue', coalesce(p_code, 'null'));
@@ -337,24 +493,54 @@ end $$;
 comment on function kpi.compute(text, date) is
   'P4-T01 (docs/02 F19): works out one KPI for the period that holds the day (default yesterday, IST) and writes its kpi_measurements rows. Safe to repeat. Owner only.';
 
+-- What the page shows for a KPI that failed: every row of the period gets data_complete = false (its number, if
+-- any, is from an earlier run) and {"by": "status", "key": "not_calculated"} in its breakdown. The people of the
+-- role, and the company or the department, get such a row if they have none. The next good run writes over it.
+create function kpi.mark_failed(p_code text, p_start date, p_end date) returns void
+  language plpgsql volatile set search_path = public, pg_temp as $$
+declare
+  k public.kpi_definitions;
+  v_mark constant jsonb := '[{"by": "status", "key": "not_calculated", "num": 1}]';
+begin
+  select * into k from public.kpi_definitions d where d.code = p_code;
+  if not found then
+    return;
+  end if;
+  insert into public.kpi_measurements (kpi_code, subject_type, subject_id, period_start, period_end, target_value,
+                                       source_record_ids, data_complete, computed_at)
+  select p_code, s.subject_type, s.subject_id, p_start, p_end,
+         kpi.target_for(p_code, k.cadence, s.subject_type, s.subject_id, p_end), '{}', false, now()
+  from (select 'person' as subject_type, p.id as subject_id
+        from kpi.people_of(k.role, p_start, least(p_end, work.local_date(now()) - 1)) h join public.people p on p.id = h
+        where k.department_code is null or p.department_id = (select d.id from public.departments d where d.code = k.department_code)
+        union all select 'company', null where k.department_code is null
+        union all select 'department', d.id from public.departments d where d.code = k.department_code) s
+  on conflict (kpi_code, subject_type, subject_id, period_start, period_end) do nothing;
+  update public.kpi_measurements m
+  set data_complete = false,
+      breakdown = case when m.breakdown @> v_mark then m.breakdown else coalesce(m.breakdown, '[]') || v_mark end
+  where m.kpi_code = p_code and m.period_start = p_start and m.period_end = p_end;
+end $$;
+
 -- Every registered KPI: the period that holds p_day (default yesterday), and the one before it, for what was
 -- recorded late. A snapshot KPI only the first. A KPI that fails changes nothing of the others: its rows of
--- that period are marked not complete, because they are stale, and kpi.runs keeps the error.
-create or replace function kpi.compute_all(p_day date default null) returns jsonb
-  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+-- that period say so (kpi.mark_failed), and kpi.runs keeps the error.
+create function kpi.compute_all(p_day date default null) returns jsonb
+  language plpgsql volatile set search_path = public, pg_temp as $$
 declare
   v_day date := coalesce(p_day, work.local_date(now()) - 1);
   v_run bigint;
   r record;
   v_period_day date;
   v_start date;
+  v_end date;
   v_state text;
   v_message text;
   v_failures jsonb := '[]'::jsonb;
   v_kpis int := 0;
   v_rows int := 0;
 begin
-  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('kpi.compute_all'));
+  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('kpi.compute'));
   insert into kpi.runs (day) values (v_day) returning id into v_run;
   for r in select x.code, bool_or(x.snapshot) as snapshot, min(d.cadence) as cadence
            from kpi.registry() x left join public.kpi_definitions d on d.code = x.code
@@ -368,9 +554,8 @@ begin
         v_rows := v_rows + kpi.compute(r.code, v_period_day);
       exception when others then
         get stacked diagnostics v_state = returned_sqlstate, v_message = message_text;
-        v_start := (select p.period_start from kpi.period_of(r.cadence, v_period_day) p);
-        update public.kpi_measurements m set data_complete = false
-        where m.kpi_code = r.code and m.period_start = v_start and m.data_complete;
+        select p.period_start, p.period_end into v_start, v_end from kpi.period_of(r.cadence, v_period_day) p;
+        perform kpi.mark_failed(r.code, v_start, v_end);
         v_failures := v_failures || jsonb_build_object('code', r.code, 'period_start', v_start,
                                                        'sqlstate', v_state, 'message', left(v_message, 500));
         raise warning 'kpi.compute_all: % failed for the period from % (%)', r.code, v_start, v_state;
@@ -387,18 +572,38 @@ comment on function kpi.compute_all(date) is
   'P4-T01 (docs/02 jobs, 01:00 IST): every registered KPI for the period that holds the day (default yesterday) and, unless it is a snapshot, the period before. One failing KPI does not stop the others (kpi.runs). Owner only.';
 
 -- =====================================================================================================
--- E. The records behind a number
+-- F. Who reads a KPI
 -- =====================================================================================================
--- Whoever may read a measurement may read the number (kpi_measurements_select, unchanged), but not every
--- record it was counted from: HR reads all measurements and no tasks. So the id list is not readable, and
--- the records come from a function that asks public.can_see_record for each. A column added to
--- kpi_measurements later is not readable until a migration grants it.
+-- docs/04 §3 KPIs and targets: whoever sees the scorecard (can_see_kpi_scope), except that HR, who reads no deals,
+-- contracts or ad accounts, sees no KPI made of money: the unit is rupees, or both of its parts are (ADS-02 is
+-- spend over budget, ADS-05 revenue over spend). Rates and counts stay: HR needs them for appraisals.
+create function public.can_see_kpi(p_kpi_code text, p_scope_type text, p_scope_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select public.can_see_kpi_scope(p_scope_type, p_scope_id)
+     and not (coalesce(public.my_role() = 'hr', false)
+              and (p_kpi_code in ('ADS-02', 'ADS-05')
+                   or exists (select 1 from public.kpi_definitions d where d.code = p_kpi_code and d.unit = 'inr')));
+$$;
+comment on function public.can_see_kpi(text, text, uuid) is
+  'P4-T01 (docs/04 §3): may I read this KPI of this scorecard, its number, breakdown and target? can_see_kpi_scope, and HR no KPI made of money (unit inr, ADS-02, ADS-05).';
+revoke all on function public.can_see_kpi(text, text, uuid) from public, anon;
+grant execute on function public.can_see_kpi(text, text, uuid) to authenticated;
+
+alter policy kpi_measurements_select on public.kpi_measurements
+  using ((select public.can_see_kpi(kpi_code, subject_type, subject_id)));
+alter policy kpi_targets_select on public.kpi_targets
+  using ((select public.can_see_kpi(kpi_code, scope_type, scope_id)));
+
+-- Whoever may read a measurement may read the number and its breakdown, but not every record it was counted from:
+-- HR reads most measurements and few tasks. So the id list is not readable, and the records come from a
+-- function that asks public.can_see_record for each. A column added to kpi_measurements later is not readable
+-- until a migration grants it.
 revoke select on public.kpi_measurements from authenticated, anon;
 grant select (id, kpi_code, subject_type, subject_id, period_start, period_end, numerator, denominator,
-              actual_value, target_value, data_complete, computed_at, created_at, created_by, updated_at, updated_by)
+              actual_value, target_value, data_complete, breakdown, computed_at, created_at, created_by, updated_at, updated_by)
   on public.kpi_measurements to authenticated;
 
-create or replace function public.kpi_measurement_records(p_measurement_id uuid)
+create function public.kpi_measurement_records(p_measurement_id uuid)
   returns table (record_type text, record_id uuid)
   language sql stable security definer set search_path = public, pg_temp as $$
   select t.type, i.id
@@ -407,23 +612,23 @@ create or replace function public.kpi_measurement_records(p_measurement_id uuid)
   cross join lateral unnest(r.records) t(type)
   cross join lateral unnest(m.source_record_ids) i(id)
   where m.id = p_measurement_id
-    and public.can_see_kpi_scope(m.subject_type, m.subject_id)
+    and public.can_see_kpi(m.kpi_code, m.subject_type, m.subject_id)
     -- Departments are directory data: everyone signed in reads them, and whoever gets here is signed in.
     and case when t.type = 'department' then exists (select 1 from public.departments d where d.id = i.id)
              else public.can_see_record(t.type, i.id) end
   order by 1, 2;
 $$;
 comment on function public.kpi_measurement_records(uuid) is
-  'P4-T01 (docs/02 F19 step 4): the records counted in a KPI measurement that the caller may open (can_see_record), for a caller who may read the measurement; empty otherwise.';
+  'P4-T01 (docs/02 F19 step 4): the records counted in a KPI measurement that the caller may open (can_see_record), for a caller who may read the measurement (can_see_kpi); empty otherwise.';
 revoke all on function public.kpi_measurement_records(uuid) from public, anon;
 grant execute on function public.kpi_measurement_records(uuid) to authenticated;
 
 -- =====================================================================================================
--- F. The nightly job
+-- G. The nightly job
 -- =====================================================================================================
 -- Its own function, so private.schedule_kiganto_jobs (20261225082000) is not redefined. pg_cron is UTC:
 -- 19:30 UTC = 01:00 IST.
-create or replace function private.schedule_kpi_job(p_quiet boolean default false) returns int
+create function private.schedule_kpi_job(p_quiet boolean default false) returns int
   language plpgsql volatile security definer set search_path = pg_catalog, public, pg_temp as $$
 declare
   v_env text := coalesce(nullif(current_setting('app.environment', true), ''), 'not set');

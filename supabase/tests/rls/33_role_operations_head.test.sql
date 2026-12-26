@@ -132,7 +132,7 @@ begin
       if n > 0 then
         res := res || r.relname || '=' ||
                case when r.relname = 'audit_log' then 'some'
-                    when r.relname = any (array['alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'kpi_definitions', 'role_profiles', 'services', 'settings', 'sheet_template_columns', 'sheet_templates']) and n = total then 'all'
+                    when r.relname = any (array['alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'kpi_definitions', 'role_profiles', 'sectors', 'services', 'settings', 'sheet_template_columns', 'sheet_templates']) and n = total then 'all'
                     else n::text end || ' ';
       end if;
     exception when others then
@@ -164,7 +164,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'operations_head', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all business_units=all departments=all kpi_definitions=all people=14 role_profiles=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=1',
+select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all business_units=all departments=all kpi_definitions=all people=14 role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=1',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, '',
   '§8.1 brands, by slug');

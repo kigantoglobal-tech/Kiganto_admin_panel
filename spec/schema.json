@@ -15533,7 +15533,7 @@
       "emp",
       "tl"
      ],
-     "desc": "Profile link",
+     "desc": "Profile link (https)",
      "imp": true,
      "pii": false
     },
@@ -15918,7 +15918,7 @@
      "by": [
       "sys"
      ],
-     "desc": "When",
+     "desc": "When it was logged",
      "imp": false,
      "pii": false
     },
@@ -15974,7 +15974,21 @@
      "by": [
       "emp"
      ],
-     "desc": "Result",
+     "desc": "Result; closes the contact",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "follow_up_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp"
+     ],
+     "desc": "When to contact again; empty once there is an outcome",
      "imp": false,
      "pii": false
     },
@@ -16178,7 +16192,7 @@
      "by": [
       "tl"
      ],
-     "desc": "planning, live, done",
+     "desc": "planning, live, done, cancelled",
      "imp": false,
      "pii": false
     },
@@ -16390,7 +16404,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Live post",
+     "desc": "Live post (https link)",
      "imp": false,
      "pii": false
     },
@@ -16448,7 +16462,7 @@
       "emp",
       "tl"
      ],
-     "desc": "Signed agreement",
+     "desc": "Signed agreement (https link)",
      "imp": false,
      "pii": false
     },
@@ -16571,7 +16585,15 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "campaign_id",
+      "creator_id"
+     ]
+    }
+   ]
   },
   {
    "name": "studio_items",

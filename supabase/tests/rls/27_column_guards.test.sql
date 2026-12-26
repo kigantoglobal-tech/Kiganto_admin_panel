@@ -139,6 +139,7 @@ select is(
         'budget_plans.guard_columns -> guard_columns 23',
         'business_units.guard_head_person_id -> guard_top_only_columns 23',
         'campaign_creators.guard_columns -> guard_columns 23',
+        'campaign_creators.guard_creator_stage -> guard_creator_stage 23',
         'candidates.guard_columns -> guard_columns 23',
         'candidates.guard_stamp_stage -> guard_stamp_stage 23',
         'competitor_snapshots.guard_columns -> guard_columns 23',
@@ -146,6 +147,8 @@ select is(
         'content_items.guard_content_items -> guard_content_items 23',
         'contracts.guard_columns -> guard_columns 23',
         'contracts.guard_contracts -> guard_contracts 23',
+        'creator_outreach.guard_creator_outreach -> guard_creator_outreach 23',
+        'creators.guard_creators -> guard_creators 23',
         'daily_updates.guard_daily_updates -> guard_daily_updates 23',
         'decisions.guard_columns -> guard_columns 23',
         'decisions.guard_decisions -> guard_decisions 23',
@@ -155,6 +158,7 @@ select is(
         'hr_requests.guard_request_decisions -> guard_request_decisions 19',
         'imports.guard_columns -> guard_columns 23',
         'imports.guard_imports -> guard_imports 23',
+        'influencer_campaigns.guard_influencer_campaigns -> guard_influencer_campaigns 23',
         'invoices.guard_columns -> guard_columns 23',
         'invoices.guard_invoices -> guard_invoices 23',
         'leave_requests.guard_request_decisions -> guard_request_decisions 19',
@@ -249,7 +253,8 @@ select is_empty(
                          'guard_proposal_preparer', 'guard_people', 'guard_people_self', 'guard_top_only_columns',
                          'guard_request_decisions', 'guard_setup_approver', 'guard_imports', 'guard_settings', 'guard_daily_updates',
                          'guard_proposals', 'guard_contracts', 'guard_decisions', 'guard_stamp_health', 'guard_stamp_stage',
-                         'guard_content_items', 'column_guard_rules')
+                         'guard_content_items', 'guard_creators', 'guard_creator_outreach',
+                         'guard_influencer_campaigns', 'guard_creator_stage', 'column_guard_rules')
        and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
             or has_function_privilege('public', p.oid, 'EXECUTE')
             or has_function_privilege('anon', p.oid, 'EXECUTE')

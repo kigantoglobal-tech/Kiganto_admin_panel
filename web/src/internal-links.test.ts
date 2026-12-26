@@ -9,11 +9,7 @@ const SRC = resolve(__dirname);
 const ROOT = resolve(SRC, "../..");
 
 /** Pages that are being built on other branches. The test fails once one of them is here: take its line out. */
-const ELSEWHERE: readonly string[] = [
-  "/admin/alert-rules",
-  "/admin/audit",
-  "/admin/settings",
-];
+const ELSEWHERE: readonly string[] = [];
 
 /**
  * Paths written out in full that only a page with a [param] answers: a wrong last word ("/people/mee") looks the same.

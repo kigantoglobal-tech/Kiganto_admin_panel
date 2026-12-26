@@ -141,7 +141,7 @@ Checkbox key: `[ ]` todo, `[~]` in progress, `[x]` done, `[!]` blocked (reason i
 | | ID | Task | Owner | Needs | Writes | Done when |
 |---|---|---|---|---|---|---|
 | [x] | P4-T01 | KPI engine: `kpi.compute_all()`, measurement writer with `source_record_ids` and `data_complete`, nightly cron; KPI functions for Founder, BH, DMH and Ops | db-engineer | G-3 | `*_10_kpi_engine.sql`, `*_10_kpi_management.sql`, `supabase/tests/kpis/*` | Each KPI has a test: known seed → known value; missing input → `data_complete = false` |
-| [ ] | P4-T02 ∥ | KPI functions: Sales, Sales Ops, AM, HR, Talent | db-engineer | T01 | `*_10_kpi_commercial_people.sql`, tests | Same |
+| [x] | P4-T02 ∥ | KPI functions: Sales, Sales Ops, AM, HR, Talent | db-engineer | T01 | `*_10_kpi_commercial_people.sql`, tests | Same |
 | [ ] | P4-T03 ∥ | KPI functions: TL common, Employee, and the 7 department scorecards (ratios sum over sum; unlike metrics never combined) | db-engineer | T01 | `*_10_kpi_delivery.sql`, tests | Same |
 | [ ] | P4-T04 | KPI UI: `/kpis` scorecards, `/kpis/[code]` detail panel (formula, inputs with who fills each, records counted, trend), targets and weights admin, activation | frontend-engineer | T01, Q-18 | `web/src/app/(app)/kpis/**`, `web/src/components/data/KpiTile.tsx` | F19 e2e; an inactive KPI shows "tracking only" ; from P1-T10: a KPI remark's link names whose scorecard it is (today /kpis/<code> only; ?thread= still opens the right window); replaces P1-T10's thin /kpis pages |
 | [ ] | P4-T05 | Performance reviews with KPI snapshot | frontend-engineer | T04 | `web/src/app/(app)/people/[id]/_components/Review*` | Visibility per 04 §6 tested |

@@ -191,7 +191,7 @@ docs/10 step 8.8 may already have turned Google on in the staging project, befor
 
    Then read the `FAIL` line: it names the setting and the step of this page. Common ones:
    - `WARN db no kiganto cron jobs`: the background jobs were not scheduled (for example `app.environment` was set after the first push). In the **SQL Editor** run `select private.schedule_kiganto_jobs(); select private.schedule_sync_jobs();` (safe to run again; it replaces the jobs), then **Re-run all jobs**.
-   - In the same case, also run `select private.schedule_kpi_job();` in the **SQL Editor**: it schedules the nightly KPI job (01:00 IST). Safe to run again.
+   - In the same case, also run `select private.schedule_kpi_job();` in the **SQL Editor**: it schedules the nightly KPI job (01:00 IST). Safe to run again. The same for `select private.schedule_kpi_late_ads_job();` (01:15 IST: ads KPIs whose conversions still arrive).
    - In the same case, also run `select private.schedule_competitor_job();`: it schedules the weekly competitor snapshots (Monday 06:00 IST). Safe to run again.
    - "Not set: ..." names a GitHub secret or variable that is missing or misspelt: add it (step 4), then **Re-run failed jobs**.
    - **Build and publish** stops with a message about signing in, access or the project not being found: the token has expired or was copied wrongly (step 2.8), or `NETLIFY_SITE_ID` is wrong (step 2.7). Update the GitHub secret, then **Re-run failed jobs**.

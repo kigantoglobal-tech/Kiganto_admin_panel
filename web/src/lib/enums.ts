@@ -364,6 +364,7 @@ export const STATUS_TONES: ToneMap = {
     draft: "neutral",
     submitted: "info",
     acknowledged: "ok",
+    cancelled: "neutral",
   },
   priority: {
     low: "neutral",

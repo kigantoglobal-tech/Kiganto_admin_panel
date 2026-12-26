@@ -216,7 +216,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F10. Daily updates and weekly summaries
 
 - **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
-  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00.
+  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00. Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
   - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
   - Holidays and the person's non-working days are skipped.
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
@@ -372,7 +372,15 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
    - **Several numbers** (ROAS on Meta and on Google, say) are shown side by side, never added up, and not compared with a target.
    - **"Can still change until ..."**: some KPIs follow what began in the period to the end of the next one, for example the win rate of the leads of a month.
    - **After a change of role** the results of the last period stay on the scorecard, marked with the role they belong to, until the next period is over.
-5. **Performance reviews** take a `kpi_snapshot` at cycle start. The manager adds a score and comments. The employee sees it after it is submitted and acknowledges it.
+5. **Performance reviews** (`/people?tab=reviews`, and the Reviews tab of a person; who may do what: docs/04 §3 note 20).
+   - **Start:** HR starts the reviews of a quarter that has begun, for everyone or for one person, with a day they are due. The reviewer is the nearest manager who may review; HR can name another one or cancel a draft. Whoever joined after the quarter, already has one, or has nobody above them who may review is skipped, and HR is told who. The period of a review never changes; for a wrong one HR cancels the draft and starts the right one.
+   - **Write:** the reviewer gives a score (1 to 5, in halves), what went well, what to improve, and up to 10 goals with dates for the next period. The page saves the draft itself every few seconds. A save on an older text is refused. The person sees nothing of a draft, not even that there is one.
+   - **Share** (`submitted`): a score and one of the two texts are needed, and a text and a date for every goal. The database freezes the KPI numbers of the period then: values, targets, weights, whether they counted, completeness, and every week or month of it. They never change afterwards, whatever the KPI pages say later. A draft shows them as they stand. The last week, month or quarter is worked out again every night until the next one is over, so a number can still change on the day the review is shared: the page says so before sharing, and the review keeps until which day.
+   - **Acknowledge:** the person reads it and says so, once, with their own comment if they want. It means read, not agreed.
+   - **Correct:** a shared review is never changed. The reviewer opens a new version with a reason, which the person reads. The person keeps seeing the shared version until the new one is shared, and both stay readable. The new version has the KPI numbers of the day it is shared.
+   - **Another manager meanwhile:** the reviewer who was named may still finish the draft, and HR can hand it over; the list says so. A shared review is corrected by its reviewer, or by the manager of today when that reviewer can no longer review the person.
+   - **Someone who left:** nothing is shared with them; HR cancels the draft.
+   - The score is the reviewer's own judgement: nothing is worked out from the KPIs (G-11). Nobody gets a message about a review (docs/03 names none).
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
 
 ### F20. Billing: invoices, payments, renewals
@@ -522,6 +530,7 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | Job | When | What |
 |---|---|---|
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
+| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off, once a day for each person (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |
 | `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |

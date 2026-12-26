@@ -207,8 +207,10 @@ select is_empty(
        -- brand, department and unit, the columns projects_select itself uses, so no hidden column decides it.
        -- P3-T01 round 2: sync_runs hides the runner's own saved place and Vault name, from everyone; the check
        -- is the reader's role, as in sync_runs_select.
-       and c.relname not in ('projects', 'sync_runs') $$,
-  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule; sync_runs: by role only)');
+       -- P4-T05: performance_reviews hides only kpi_snapshot. Whoever reads the row reads the numbers through
+       -- performance_review_kpis, which holds back money from HR; no hidden column decides who reads the review.
+       and c.relname not in ('projects', 'sync_runs', 'performance_reviews') $$,
+  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule; sync_runs: by role only; performance_reviews: the KPI numbers only)');
 select is(
   array(select c.relname::text from pg_class c, pg_proc f
         where f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
@@ -337,9 +339,9 @@ select is(
         'opportunities.contact_phone',
         'people.auth_user_id', 'people_costs.monthly_cost', 'people_private.date_of_birth',
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
-        'people_private.personal_phone', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
+        'people_private.personal_phone', 'performance_reviews.kpi_snapshot', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
         'proposals.value', 'sync_runs.resume', 'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
-  'hidden columns: exactly these 42 are not selectable by authenticated (projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07)');
+  'hidden columns: exactly these 43 are not selectable by authenticated (projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -409,8 +411,8 @@ select is_empty(
   'none of the Portal Admin''s audit tables has a hidden or personal-data column');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  '{candidates.name,candidates.source,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_due_on,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
-  'audit.secret_columns: the P1-T05 four plus people.auth_user_id, people_private.documents_due_on candidates.name and candidates.source (P4-T07, Q-30)');
+  '{candidates.name,candidates.source,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_due_on,performance_reviews.correction_reason,performance_reviews.goals,performance_reviews.improvements,performance_reviews.kpi_snapshot,performance_reviews.person_comment,performance_reviews.score,performance_reviews.strengths,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
+  'audit.secret_columns: the P1-T05 four plus people.auth_user_id and people_private.documents_due_on, candidates.name and candidates.source (P4-T07, Q-30), and what a performance review says (P4-T05)');
 -- Every hidden column of an audited table is masked in the trail (pii comment or secret_columns), or is
 -- on this allowlist of hidden columns the Founder (the one reader of every audit row) may read on the
 -- table. A new hidden column fails this test until it is masked or allowlisted after review.

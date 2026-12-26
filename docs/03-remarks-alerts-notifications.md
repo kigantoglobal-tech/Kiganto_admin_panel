@@ -246,7 +246,7 @@ New thread composer (from a badge `+`, the `C` key or the rail):
 
 1. **Pick a type chip.** Note is preselected. Picking any other type shows the owner and reply-by fields, already filled.
 2. **Owner** defaults to the record owner: the task assignee, the brand's Account Manager, the ad account owner, the content item owner, the lead owner, the person whose KPI it is, or the page owner (`settings.page_owners`). Change it with `@`.
-3. **Reply-by** defaults from the type (table above), skipping holidays and the owner's non-working days.
+3. **Reply-by** defaults from the type (table above; the times are in `settings.remark_default_reply_by`, P4-T11), skipping holidays and the owner's non-working days.
 4. **Priority** defaults to normal. High is one click. Escalation is always critical.
 5. **Enter** sends. The new thread appears at once with its badge updated.
 
@@ -337,7 +337,7 @@ stateDiagram-v2
 - **"I'm on it"** pauses the ladder for 24 hours from the first time it was clicked in the episode. Neither a note nor a later "I'm on it" (for example after waking the alert) restarts that clock. Once escalated, only the Business Head, the Founder or someone the ladder reached may say "I'm on it", never its owner or someone who handed it over.
 - **Severity rising during a snooze:** if a low or medium alert becomes high or critical while snoozed, its snooze is cut to what is left of the 24 hours high and critical alerts allow for the episode (it opens at once if nothing is left).
 - **Auto-resolve** when the condition is false on the next run, with a system note "Cleared: spend back under cap". The owner is told only if the alert was high or critical.
-- **Thresholds are data.** `alert_rules.params` (for example `{"days": 3}`) can be edited by the Founder or Business Head. Each change is audited.
+- **Thresholds are data.** `alert_rules.params` (for example `{"days": 3}`) can be edited by the Founder or Business Head on `/admin/alert-rules`, within the limits of their unit (`alerts.param_limit`, P4-T11). Each change is audited. The same page changes the severity, the escalation steps (a sentence shows who would be told, and when, the people a rule tells by itself included), and switches a rule on or off; switching off a high or critical rule is asked once more, and its open alerts close at the next run.
 - **Every alert can be discussed.** The alert window has its own thread (`record_type = 'alert'`), so "why is this red?" stays with the alert.
 
 ### The alert window
@@ -407,6 +407,10 @@ The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It 
 - `deal_amount` goes to the Business Head and the Founder only, when a deal first has an amount, when the amount changes or is taken out, when a change of services puts it below the minimum, and when the contract's fee or pricing, or until the deal is active its term, is not the approved one ([02 F4](02-system-design-flows.md)). It is a notification, never an alert or a remark, because those are read by everyone who can open the deal. Whoever made the change is not told about it. A remark that quotes the amount is read by everyone who can open the deal.
 - `decision_needed` goes to the Business Head and the Founder at once when a SOW is sent for approval, but not to the one who sent it. Its text holds no amount.
 - `sow_approval_waiting` (an alert, 3 days after the SOW was sent for approval) goes to the Business Head, then the Founder. Its text holds no amount.
+
+### Performance reviews
+
+No notification, email or alert is sent for a performance review, and there are no remarks on one: people see theirs under Reviews on the People page. TODO(user question, 2026-12-26): a bell message to the person when a review is shared, and to the reviewer when one is due. It would never hold the text, the score or a KPI number. The audit log records that a review changed, never what it says.
 
 ### Default channels by kind
 

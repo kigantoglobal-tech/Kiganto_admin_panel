@@ -245,8 +245,8 @@ select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'ack
   pg_temp.want('0 0 0 0 42501 1 0 0 0 0 42501 0 0 0'),
   'performance_reviews update (PR2, submitted): only the employee acknowledges; not the reviewer (P1-T04m R2-M2), nor HR (round 2, M-3)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'draft' where id = '20300000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 1 42501 0 0 0 0 42501 0 0 0'),
-  'R2: the employee cannot move their review back to draft; nor HR after submission (round 2, M-3: only the reviewer)');
+  pg_temp.want('0 0 0 0 42501 42501 0 0 0 0 42501 0 0 0'),
+  'R2: a shared review does not go back to draft: not by the employee, HR (M-3) or, since P4-T05, the reviewer');
 select is(pg_temp.matrix($q$ update public.performance_reviews set reviewer_id = 'a0000000-0000-4000-8000-000000000003'
                              where id = '20300000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 0 0 0 0 0 0 42501 0 1 0 0 0'), 'R2: only HR changes the reviewer');

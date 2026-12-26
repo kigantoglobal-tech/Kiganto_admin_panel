@@ -242,14 +242,14 @@ async function save(target: Locator, button: string) {
  */
 function syncSearchConsole() {
   localSql(
-    `select public.seo_sync_write(s.id, 'search_console', s.gsc_property,
+    `select public.seo_sync_write(s.id, 'search_console', s.gsc_property, s.domain,
               (select jsonb_agg(jsonb_build_object('kind', 'day', 'date', d.day, 'clicks', 100, 'impressions', 1000,
                                                    'position', case when d.n < 28 then 3 else 8 end))
                from (select n, work.local_date(now()) - 3 - n as day from generate_series(0, 59) n) d)
               || jsonb_build_object('kind', 'keyword', 'keyword', :'keyword'::text, 'position', 8.25,
                                     'checked_on', work.local_date(now()) - 3))
      from public.seo_sites s where s.domain = :'site'::text;
-     select public.seo_sync_done(id, 'search_console', gsc_property, now()) from public.seo_sites where domain = :'site'::text;`,
+     select public.seo_sync_done(id, 'search_console', gsc_property, domain, now()) from public.seo_sites where domain = :'site'::text;`,
     { keyword: KEYWORD, site: SITE },
   );
 }

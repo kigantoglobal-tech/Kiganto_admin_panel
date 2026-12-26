@@ -5,6 +5,7 @@ import { ActionButton } from "../../_components/ActionButton";
 import { enumOptions, money, words } from "../../_components/fields";
 import { type FieldSpec, RecordForm } from "../../_components/RecordForm";
 import { HIDDEN, type SalesAccess } from "../../_lib/access";
+import { performanceText } from "../../_lib/approval-values";
 import type { Contract, ContractLine, DealPage } from "../../_lib/data";
 import {
   activateContract,
@@ -73,8 +74,10 @@ export function Invoices({
       ) : page.deal.brand_id === null ? (
         <Muted>
           Invoices belong to a brand, and the brand is created when onboarding
-          starts. Until then, write the pro forma and payment details in the
-          note when you move the deal.
+          starts. Until then, write in the note when you move the deal that the
+          pro forma was sent or the payment came in, and on which day. Leave out
+          the amounts: everyone who can open the deal reads its notes, also
+          people who may not see prices.
         </Muted>
       ) : page.invoices.length === 0 ? (
         <Muted>No invoices recorded for this brand yet.</Muted>
@@ -166,6 +169,11 @@ export function Contracts({
                 <Fact label="Pricing model">
                   {enumLabel("pricing_model", row.pricing_model)}
                 </Fact>
+                {performanceText(row.performance_terms) ? (
+                  <Fact label="Performance terms">
+                    {performanceText(row.performance_terms)}
+                  </Fact>
+                ) : null}
                 <Fact label="Monthly fee">
                   {formatRupees(row.monthly_fee, { missing: NO_PRICE })}
                 </Fact>
@@ -217,11 +225,16 @@ export function Contracts({
                           {line.service_name ?? "Service not known"}
                         </span>{" "}
                         ·{" "}
-                        {formatRupees(line.monthly_fee, { missing: NO_PRICE })}{" "}
-                        a month
-                        {line.one_time_fee !== null
-                          ? ` · ${formatRupees(line.one_time_fee)} once`
-                          : ""}
+                        {[
+                          line.monthly_fee !== null
+                            ? `${formatRupees(line.monthly_fee)} a month`
+                            : null,
+                          line.one_time_fee !== null
+                            ? `${formatRupees(line.one_time_fee)} once`
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ") || NO_PRICE}
                       </span>
                       {editable ? (
                         <RecordForm
@@ -303,17 +316,19 @@ export function Contracts({
       {access.editsContracts && deal.brand_id !== null ? (
         <>
           <Muted>
-            Until the deal is active, a fee, a date or a number of months other
-            than the approved one clears the approval of the SOW. Once the SOW
-            is signed, the deal cannot move to onboarding or active until the
-            contract matches again, or a new SOW version is approved and signed.
-            Taking the contract off or cancelling it does not change that. The
-            Business Head and the Founder are told.
+            Until the deal is active, a fee, a pricing model, performance terms,
+            a date or a number of months other than the approved one clears the
+            approval of the SOW. Once the SOW is signed, the deal cannot move to
+            onboarding or active until the contract matches again, or a new SOW
+            version is approved and signed. Taking the contract off or
+            cancelling it does not change that. The Business Head and the
+            Founder are told.
           </Muted>
           <Muted>
             Enter the fee on the contract first, then add its services. Without
             a fee on the contract its services add up, so each one you save is a
-            new total that they are told about.
+            new total that they are told about. Services that add up to more
+            than the fee count as the price.
           </Muted>
           <RecordForm
             title="New contract"

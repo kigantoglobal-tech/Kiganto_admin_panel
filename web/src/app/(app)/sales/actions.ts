@@ -212,7 +212,8 @@ export async function moveDeal(ref: DealRef, values: Values): Promise<Saved> {
   if (!parsed.success) return invalid(parsed.error);
   const move = parsed.data;
   const db = await createClient();
-  const { error } = await db.rpc("move_opportunity", {
+  // Named apart, so it also fits the generated types from before p_seen_stage.
+  const args = {
     p_opportunity_id: ref.id,
     p_stage: move.stage,
     p_note: move.note ?? undefined,
@@ -220,7 +221,13 @@ export async function moveDeal(ref: DealRef, values: Values): Promise<Saved> {
       move.stage === "lost" ? (move.lost_reason ?? undefined) : undefined,
     p_nurture_until:
       move.stage === "nurture" ? (move.nurture_until ?? undefined) : undefined,
-  });
+    p_seen_stage: move.seen_stage,
+  };
+  const { error } = await db.rpc("move_opportunity", args);
+  if (error?.details === "stage_changed") {
+    done(ref); // the page behind shows the stage it is at now
+    return { ok: false, error: salesErrorMessage(error), code: error.details };
+  }
   return error ? refused(error) : done(ref, "Deal moved.");
 }
 
@@ -315,7 +322,11 @@ async function writeCall(
     { ...parsed.data, notes },
     base,
   );
-  if ("failed" in result) return result.failed;
+  if ("failed" in result) {
+    // The form gets the new version and the other person's answers, else it could never be saved again.
+    if (!result.failed.ok && result.failed.error === CHANGED) done(ref);
+    return result.failed;
+  }
   if (draft) return { ok: true, base: result.base };
   return done(
     ref,
@@ -550,6 +561,25 @@ export async function takeOffSowLine(
     {},
     base,
     "Line taken off.",
+  );
+}
+
+/** Takes back a SOW version the client has not signed. It is kept (G-02), and the version before it counts again. */
+export async function withdrawSow(
+  ref: DealRef,
+  sowId: string,
+  base: string | null,
+): Promise<Saved> {
+  await requireMe();
+  return save(
+    await createClient(),
+    ref,
+    "sows",
+    sowId,
+    { status: "superseded" },
+    {},
+    base,
+    "SOW version withdrawn.",
   );
 }
 

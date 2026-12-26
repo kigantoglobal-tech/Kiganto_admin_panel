@@ -2,7 +2,7 @@
 -- raises one alert with the right owner, keeps it to one on the next run, and resolves it when the condition
 -- ends. Then: escalation, no hidden text, and who may read the alerts.
 begin;
-select plan(36);
+select plan(37);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
@@ -65,6 +65,13 @@ select is(pg_temp.a('call_notes_missing:76130000-0000-4000-8000-000000000001'), 
 update public.calls set notes = (select jsonb_object_agg(key, 'x') from public.sales_call_form('c1')) where id = '76130000-0000-4000-8000-000000000001';
 select pg_temp.run('call_notes_missing', pg_temp.t('58 hours'));
 select is(pg_temp.a('call_notes_missing:76130000-0000-4000-8000-000000000001'), '0 1', '... cleared when the form is complete');
+insert into public.calls (id, opportunity_id, kind, scheduled_at, held_at, status, owner_id) values
+  ('76130000-0000-4000-8000-000000000009', 'c2030000-0000-4000-8000-000000000001', 'negotiation', pg_temp.t('48 hours'), pg_temp.t('48 hours'), 'completed', pg_temp.p(9)),
+  ('76130000-0000-4000-8000-00000000000a', 'c2030000-0000-4000-8000-000000000001', 'negotiation', pg_temp.t('48 hours'), pg_temp.t('48 hours'), 'completed', pg_temp.p(6));
+select pg_temp.run('call_notes_missing', pg_temp.t('58 hours'));
+select is(pg_temp.a('call_notes_missing:76130000-0000-4000-8000-000000000009') || ', ' || pg_temp.a('call_notes_missing:76130000-0000-4000-8000-00000000000a'),
+  '1 1 08 medium Call notes missing: OPP-T1, 1 1 06 medium Call notes missing: OPP-T1', '... a Team Lead who took the call cannot open the deal, so the Account Manager hears of it (review L-8); the lead owner can');
+update public.calls set status = 'cancelled' where id in ('76130000-0000-4000-8000-000000000009', '76130000-0000-4000-8000-00000000000a');
 
 -- ---- deal_stuck
 select pg_temp.run('deal_stuck', pg_temp.t('7 days'));

@@ -192,19 +192,58 @@ No answer says whether a lead like it exists. The website should have its own pr
   1. the job prepares a row per competitor with direct links to their Ad Library and Transparency Center pages;
   2. a team member fills the counts and formats.
 - The rule "do not scrape sites against their terms" applies (CLAUDE.md G-12). Revisit if Meta extends the API.
+- **Where a connector would go:** the job is SQL only (`private.open_competitor_snapshots()`, P3-T10), so there is no edge function. A later `sync-*` connector (contract below, nothing called without `LIVE_CALLS=1`) reads this week's `competitor_snapshots` rows whose `active_ads_meta` is empty and whose competitor has a `meta_page_id`, and fills only that column, only while it is still empty. A number a person typed is never replaced.
 
 ## Connector contract (every edge function `sync-*`)
 
+Built in P3-T01: `supabase/functions/_shared/connector.ts` (the interface), `runner.ts` (the runner), `vault.ts` (the token). `sync-calendar` (P2-T08) has its own handler; it shares the registry, `sync_runs` and the stale rule.
+
 ```ts
-// supabase/functions/_shared/connector.ts
-export interface Connector<Row> {
-  provider: Provider;                       // enum provider
-  job: string;                              // e.g. 'meta.insights.hourly'
-  listTargets(db): Promise<Target[]>;       // e.g. connected ad_accounts
-  fetch(target, window, secrets): AsyncIterable<RawRecord>;  // paginated, rate-limit aware
-  map(raw): Row;                            // pure; unit-tested against fixtures
-  upsert(db, rows: Row[]): Promise<number>; // on natural key, in batches of 500
+interface Connector<T extends Target, Raw, Row> {
+  provider: Provider;                                   // enum provider
+  job: string;                                          // e.g. 'meta.insights.hourly'
+  hosts: readonly string[];                             // the only hosts it may call, e.g. ['graph.facebook.com']
+  alertRules?: string[];                                // rules to run when the run ends
+  window(now, lastRead): Window;                        // the days to read of one account, e.g. lastDays(now, 7, lastRead)
+  listTargets(ctx): Promise<T[]>;                       // e.g. connected ad_accounts
+  fetchPage(ctx, target, window, cursor): Promise<Page<Raw>>;  // one page and the next cursor
+  map(raw, target): Row | null;                         // pure; unit-tested against fixtures
+  upsert(rows, target): Promise<number>;                // on the natural key, at most 500 rows
+  targetDone?(target, outcome): Promise<void>;          // its own last_synced_at (outcome.readTo) and status
 }
-// runner: opens sync_runs row → for each target: fetch→map→upsert, catches per target,
-// updates connection_status on auth errors → closes sync_runs with counts → triggers dependent alerts
 ```
+
+What the runner does for every connector:
+
+- **One run per connection.** The lock is the running `sync_runs` row, on a 5-minute lease. A run that died is closed as `failed`, `lease_expired`, by the next one.
+- **Records the run:** records read, written and unusable, accounts read and failed, a short error code. One account that fails does not stop the others; the run is then `partial`.
+- **Waits and retries:** a server error or timeout is tried 4 times in all; a rate limit is waited out when there is time. When there is not, that account is left for the next run and the others go on; refused again there, with no page in between, it counts as failed. Two accounts limited in a row stop the run: the limit is then the whole connection's.
+- **Asks every account in every run:** an account that needs more than one turn stays open, with its own window and page, and goes on after the others with the time that is left, in this run and the next ones. While others wait, one account takes at most half of the time that is left. When one run is too short to ask everyone, the next one asks the rest first.
+- **Ends every account:** a next page that repeats, more than 1,000 pages in one window, or an answer over 5 MB fails that account only. An empty next page is the end. A failed account is read again in the next round, from where it was last read to.
+- **Stops at 40 seconds** and saves its place after every page.
+- **Says how good the data is:** up to the time to which **every** account was read, not up to the last run. One slow or failing account holds that time back: the page says "Not every account is read yet", `integration_stale` opens when that time is more than 3 hours (hourly) or 30 hours (daily) ago, and `alerts.source_stale()` is true from the first run until everyone was read once. Only an account we have no access to does not hold it back.
+- **Token:** read from Vault by the run that holds the lock, never logged or stored, and sent only to the connector's `hosts`: https, no user name in the address, no other port, no redirect. A run stops at its next page when the connection is disconnected or given another Vault name. Errors are codes from a fixed list (`http_403`, `graph.190`), never a provider's text, link, account or name.
+- **`LIVE_CALLS`** unset: nothing is called and no run is recorded.
+
+### How to add a connector
+
+1. **Connector:** copy the shape of `_shared/fixtures/fixture_connector.ts`. Record the provider's answers as fixtures, without tokens or real names, and test with `runConnector` as `_shared/runner.test.ts` does. Put the token in a header, not in the URL. Return the cursor value only, never the provider's "next" link, and put a cursor or an account id into the address with `URLSearchParams` or `encodeURIComponent` only.
+   - `hosts`: every host it calls, the token endpoint too. Use `ctx.call` for every request, never `fetch`.
+   - `window(now, lastRead)`: called for each account when it is begun. Start at `lastRead` or earlier, or days are lost after an outage longer than the window (`lastDays` does it, up to 90 days).
+   - `targetDone`: write `outcome.readTo` into `last_synced_at`, never `now()`.
+   - An account we have no access to (removed, closed, unpaid): give the `SyncError` a `status`. Without one, the sync keeps saying that not every account is read. HTTP 403 has one already.
+   - Rate limits: throw kind `rate_limit` with the provider's wait. Meta's are per ad account, and the runner then goes on with the others. When one account must be given up at once, throw kind `target`.
+   - A refused token stops the run without `targetDone`: accounts that show their own `connection_status` have to be marked by the connector.
+   - A new error code goes into `CODES` in `runner.ts` and into `private.sync_error_code`, in a new migration (`runner.test.ts` compares the two: point it at that migration). Provider error numbers need no entry: `graph.`, `google.`, `youtube.` or `linkedin.` and up to 6 digits.
+2. **Function `sync-<name>`:** `Deno.serve((req) => handleSync(req, "sync-<name>", [connectors], { store: createSyncStore(db), fetch, live: liveFromEnv(env), log, cronSecret }))`, with `verify_jwt = false` in `config.jsonc` as `dispatch` has.
+3. **Migration:** a function `private.sync_registry_<name>()` returning `(job, function_name, provider, cadence, cron, token)`: cadence `hourly` or `daily`, cron in UTC, token `vault`. Revoke execute on it from `public, anon, authenticated, service_role`. End with `select private.schedule_sync_jobs(true);`. Nothing else is needed for the schedule or for `integration_stale`.
+   - **Two jobs on one connection** never run together: the second answers `busy` and does nothing until its next time. Give them different minutes (Meta ads and social share the Meta connection).
+   - **More than 40 seconds of work** needs more than one cron time: a daily job that needs 3 runs gets 3 or more times a night, an hourly one runs every 20 minutes. Otherwise the data is late by design, and the page and the alert say so.
+4. **CI:** a step for the new function in `.github/workflows/ci.yml`.
+5. **Alert rules on the data:** begin the rule with `where not alerts.source_stale('<provider>', p_now)`, and name it in the connector's `alertRules`, so that it runs when the sync ends.
+
+### How to connect a provider (Portal Admin)
+
+1. Supabase, **Integrations**, **Vault**, **Add new secret**: name `integ_<provider>`, for example `integ_meta`, or `integ_<provider>_<something>`; secret: the token. A connection can only name a token of its own provider.
+2. In the panel, **Integrations**, **Set up**: the account id, that Vault name, and the expiry date if the token has one. The panel has no field for the token itself.
+3. To replace a token, edit the secret in Vault. To stop, **Disconnect** in the panel and remove the secret from Vault.

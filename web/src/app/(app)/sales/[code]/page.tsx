@@ -85,6 +85,18 @@ function Amount({ page }: { page: DealPage }) {
   );
 }
 
+/** The database's own answer (opportunity_stage_checks), which knows the SOW's versions and the contract. */
+function onboardingText({ deal, checks }: DealPage): string {
+  if (["onboarding", "active", "review"].includes(deal.stage))
+    return "This deal is past the SOW stage.";
+  const check = checks.find((item) => item.stage === "onboarding");
+  if (deal.stage === "sow" && check && check.blocked === null)
+    return "The SOW is approved and signed, so this deal can go to onboarding.";
+  return deal.stage === "sow" && check?.blocked
+    ? `Not ready for onboarding yet: ${check.blocked}`
+    : "Onboarding starts once the SOW is approved and the client has signed it.";
+}
+
 /** /sales/[code] (docs/09 §4). A deal that does not exist and one the person may not see look the same. */
 export default async function DealPageView({
   params,
@@ -309,11 +321,7 @@ export default async function DealPageView({
 
       <Section id="onboarding" title="Onboarding">
         {/* P2-T05: the brand and the onboarding checklist go here, _components/Onboarding*. */}
-        <Muted>
-          {load.sows.some((sow) => sow.status === "signed")
-            ? "The SOW is signed, so this deal can go to onboarding after the SOW stage."
-            : "Onboarding starts once the SOW is approved and the client has signed it."}
-        </Muted>
+        <Muted>{onboardingText(load)}</Muted>
       </Section>
 
       <Section id="history" title="Stage history">

@@ -92,6 +92,28 @@ export function useFilledAction<T extends object>(
   }, {});
 }
 
+/**
+ * The save button of such a form. It is off while the new values load: a save
+ * in that moment would send the old version and be refused.
+ */
+export function SaveFilled<T>({
+  filled,
+  pending,
+  label,
+}: {
+  filled: Filled<T>;
+  pending: boolean;
+  label: string;
+}) {
+  return (
+    <div>
+      <Button type="submit" disabled={pending || filled.loading}>
+        {pending ? "Saving" : label}
+      </Button>
+    </div>
+  );
+}
+
 /** Says that the fields are out of date, and loads the new values when asked. */
 export function FilledNotice<T>({
   filled,
@@ -171,13 +193,18 @@ export function AnnounceArea({
       <p
         role="status"
         data-panel-result=""
-        className={message ? "text-status-ok text-sm" : "sr-only"}
+        className={message ? "text-status-ok text-sm break-words" : "sr-only"}
       >
         {message}
       </p>
       {children}
     </Announce>
   );
+}
+
+/** Says something in the panel, for a form that goes with its row only sometimes. */
+export function useAnnounce() {
+  return useContext(Announce);
 }
 
 /** useActionState for a form that goes with its row: `done` is said in the panel. */

@@ -296,6 +296,7 @@ The 28 Studio production categories (list to be confirmed).
 |---|---|---|---|---|
 | `code` | text | required, unique, imp | Team Lead (department head) | e.g. product_photography |
 | `name` | text | required, imp | Team Lead (department head) | Display name |
+| `active` | boolean | required, default `true` | Team Lead (department head) | Offered on new items; false keeps the category on old items only (nothing is deleted) |
 
 ## Clients
 
@@ -802,7 +803,13 @@ Any piece of delivery larger than a task: a retainer, campaign, website, AI agen
 | `next_milestone_id` | uuid | → `milestones` | System (computed or set automatically) | Earliest open milestone |
 | `value` | money (paise) | imp | Head of Sales, Account Manager, Business Head, Founder, Finance / accounts | Project value (paise) |
 | `approver_id` | uuid | → `people` | Team Lead (department head) | Internal approver of the proposal (AI and Tech) |
-| `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval |
+| `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval; empty once approved or returned |
+| `approval_owner_ids` | uuid[] |  | System (computed or set automatically) | Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech) |
+| `approval_asker_ids` | uuid[] |  | System (computed or set automatically) | Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech) |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Who approved the proposal (AI and Tech) |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the proposal changes or goes back to drafting (AI and Tech) |
+| `proposal_version` | int | required, default `1` | System (computed or set automatically) | Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw |
+| `needs_approval` | boolean |  | System (computed or set automatically) | True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) |
 | `docs_complete` | boolean | default `false` | Team Lead (department head) | Architecture, runbook, configuration, handover notes done (AI and Tech) |
 | `description` | text | imp | Team Lead (department head) | Scope summary |
 
@@ -836,6 +843,7 @@ Dated, accepted checkpoints of a project.
 | `acceptance_criteria` | text | imp | Team Lead (department head) | How it is accepted |
 | `accepted_by` | uuid | → `people` | Team Lead (department head), Account Manager | Reviewer or client proxy |
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
+| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) |
 
 ### tasks
 
@@ -956,6 +964,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
 | `notes_complete` | boolean | default `false` | Employee | Handed over with notes, links and next action |
 | `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
+| `studio_item_id` | uuid | → `studio_items` | Team Lead (department head), Employee | Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) |
 
 ### reviews
 
@@ -975,6 +984,8 @@ Every review decision on a task, content item, studio item, milestone or creator
 | `note` | text |  | Team Lead (department head), Account Manager | Required for changes_requested |
 | `decided_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When it was submitted (turnaround) |
+| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item, written down for them) |
+| `files_url` | text |  | System (computed or set automatically) | The final files link a studio approval was given for; it must be the item's link at that moment |
 
 ### daily_updates
 
@@ -1419,7 +1430,7 @@ Creator database across 28 sectors.
 | `name` | text | required, imp | Employee, Team Lead (department head) | Creator name |
 | `handle` | text | required, imp | Employee, Team Lead (department head) | @handle |
 | `platform` | enum social_platform | required, imp | Employee, Team Lead (department head) | Main platform |
-| `profile_url` | text | imp | Employee, Team Lead (department head) | Profile link |
+| `profile_url` | text | imp | Employee, Team Lead (department head) | Profile link (https) |
 | `sector_id` | uuid | required, imp, → `sectors` | Employee, Team Lead (department head) | One of the 28 sectors |
 | `categories` | text[] | imp | Employee, Team Lead (department head) | Niche tags |
 | `city` | text | imp | Employee, Team Lead (department head) | City |
@@ -1447,11 +1458,12 @@ Outreach log for the response-rate KPI.
 | `brand_id` | uuid | → `brands` | Employee | Brand |
 | `campaign_id` | uuid | → `influencer_campaigns` | Employee | Campaign |
 | `by_id` | uuid | → `people` | System (computed or set automatically) | Who contacted |
-| `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
+| `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When it was logged |
 | `channel` | enum contact_channel |  | Employee | How |
 | `responded` | boolean | default `false` | Employee | Replied |
 | `responded_at` | timestamptz |  | Employee | When |
-| `outcome` | text |  | Employee | Result |
+| `outcome` | text |  | Employee | Result; closes the contact |
+| `follow_up_on` | date |  | Employee | When to contact again; empty once there is an outcome |
 
 ### influencer_campaigns
 
@@ -1469,7 +1481,7 @@ A brand's creator campaign.
 | `start_on` | date |  | Team Lead (department head) | Start |
 | `end_on` | date |  | Team Lead (department head) | End |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Owner |
-| `status` | text | default `'planning'` | Team Lead (department head) | planning, live, done |
+| `status` | text | default `'planning'` | Team Lead (department head) | planning, live, done, cancelled |
 
 ### campaign_creators
 
@@ -1477,6 +1489,7 @@ Creators in a campaign, from shortlist to paid, with rights.
 
 - **Updated:** Per campaign
 - **Who can see it (RLS):** Same as the campaign.
+- **Unique:** (campaign_id, creator_id)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -1487,11 +1500,11 @@ Creators in a campaign, from shortlist to paid, with rights.
 | `deliverables` | text |  | Employee, Team Lead (department head) | What they post |
 | `due_on` | date |  | Employee, Team Lead (department head) | Content due |
 | `received_on` | date |  | Employee | Content received |
-| `live_url` | text |  | Employee | Live post |
+| `live_url` | text |  | Employee | Live post (https link) |
 | `disclosure_ok` | boolean |  | Team Lead (department head) | Ad disclosure present |
 | `approved` | boolean |  | Team Lead (department head) | Approved against brief |
 | `usage_rights_until` | date |  | Employee, Team Lead (department head) | Rights expiry |
-| `rights_doc_url` | text |  | Employee, Team Lead (department head) | Signed agreement |
+| `rights_doc_url` | text |  | Employee, Team Lead (department head) | Signed agreement (https link) |
 | `reach` | bigint |  | Employee, Meta Marketing API / Graph API sync | Reach |
 | `engagements` | bigint |  | Employee, Meta Marketing API / Graph API sync | Engagements |
 | `clicks` | bigint |  | Employee | Clicks |
@@ -1518,16 +1531,20 @@ Every production item: shoot, photo, video, edit, design, UGC, AI creative.
 | `sow_item_id` | uuid | → `sow_items` | Team Lead (department head) | SOW line it delivers |
 | `brief_ready` | boolean | default `false` | Employee, Team Lead (department head) | Brief, shot list, product and resources ready |
 | `brief_ready_at` | timestamptz |  | System (computed or set automatically) | When |
-| `shot_list_url` | text |  | Employee | Shot list |
+| `shot_list_url` | text |  | Employee | Brief or shot list (https link) |
 | `shoot_date` | date | imp | Team Lead (department head) | Shoot date |
 | `location` | text |  | Team Lead (department head) | Location |
 | `due_on` | date | required, imp | Team Lead (department head) | Delivery due |
 | `delivered_on` | date |  | Employee | Delivered |
-| `asset_url` | text |  | Employee | Final files (Drive) |
+| `asset_url` | text |  | Employee | Final files (Drive, https link) |
 | `handover_ok` | boolean |  | Team Lead (department head) | Files named, organised and shared |
 | `rework` | boolean | default `false` | Team Lead (department head) | Needed rework from internal error |
 | `rework_reason` | text |  | Team Lead (department head) | Why |
 | `updated_by_name` | text | computed | System (computed or set automatically) | Last person who updated (shown on the board) |
+| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned it since production first started or put in final files; they do not review it or check its handover |
+| `handover_files_url` | text |  | System (computed or set automatically) | The files link the Team Lead saw when they checked it; it must be the item's link at that moment |
+| `approved_by_id` | uuid | → `people` | System (computed or set automatically) | Who approved the current work in internal review; empty again when it goes back or its files change |
+| `client_approved_at` | timestamptz |  | System (computed or set automatically) | When the client's approval of the current work was recorded; empty again when it goes back or its files change |
 
 ## AI and Tech
 
@@ -1546,7 +1563,7 @@ Bugs and defects with severity and age.
 | `status` | text | default `'open'` | Employee, Team Lead (department head) | open, fixed, closed |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Fixer |
 | `reported_on` | date | required | Employee, Team Lead (department head), Account Manager | Reported |
-| `due_on` | date |  | System (computed or set automatically) | reported_on + SLA by severity |
+| `due_on` | date |  | System (computed or set automatically) | reported_on + SLA by severity (settings.defect_sla_hours, working hours) |
 | `resolved_on` | date |  | Employee | Fixed |
 
 ### releases
@@ -1562,7 +1579,7 @@ Deployments, for release success and change failure rate.
 | `version` | text | required | Employee, Team Lead (department head) | Version |
 | `released_at` | timestamptz | required | Employee, Team Lead (department head) | When |
 | `rolled_back` | boolean | default `false` | Team Lead (department head) | Rolled back |
-| `caused_incident` | boolean | default `false` | Team Lead (department head) | Caused a production incident |
+| `caused_incident` | boolean | default `false` | System (computed or set automatically) | Caused a production incident: true while an incident names this release |
 | `notes` | text |  | Employee | What shipped |
 
 ### incidents
@@ -1610,11 +1627,13 @@ A brand's competitors.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Account Manager, Team Lead (department head) | Brand |
-| `name` | text | required, imp | Account Manager, Team Lead (department head) | Competitor |
+| `name` | text | required, imp | Account Manager, Team Lead (department head) | Competitor. A brand has each one once while it is not archived, compared as brand names are |
 | `website` | text | imp | Account Manager, Team Lead (department head) | Website |
 | `meta_page_id` | text | imp | Account Manager, Team Lead (department head) | For Meta Ad Library |
 | `google_advertiser_id` | text | imp | Account Manager, Team Lead (department head) | For Google Ads Transparency Center |
 | `notes` | text | imp | Account Manager, Team Lead (department head) | Notes |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### competitor_snapshots
 
@@ -1622,13 +1641,14 @@ Weekly snapshot of what each competitor runs.
 
 - **Updated:** Weekly (Monday 06:00) or on demand
 - **Who can see it (RLS):** Brand visibility.
+- **Unique:** (competitor_id, captured_on)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `competitor_id` | uuid | required, → `competitors` | Meta Ad Library and Google Ads Transparency Center, Employee | Competitor |
-| `captured_on` | date | required | System (computed or set automatically) | Date |
-| `active_ads_meta` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Meta ads |
-| `active_ads_google` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Google ads |
+| `captured_on` | date | required | System (computed or set automatically) | Monday of the week counted, one row per competitor and week |
+| `active_ads_meta` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Meta ads; empty means not counted, 0 means none |
+| `active_ads_google` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Google ads; empty means not counted, 0 means none |
 | `main_formats` | text[] |  | Employee | Formats seen |
 | `channels` | text[] |  | Employee | Channels used |
 | `posts_per_week` | numeric |  | Employee | Organic cadence |
@@ -1661,9 +1681,10 @@ Channel split of a client's ad budget, each share with a reason.
 | `brand_id` | uuid | required, → `brands` | Account Manager, Team Lead (department head) | Brand |
 | `month` | date | required | Account Manager, Team Lead (department head) | Month (first day) |
 | `total` | money (paise) | required | Account Manager, Team Lead (department head) | Paise |
-| `splits` | jsonb | required | Account Manager, Team Lead (department head) | [{channel, share_pct, amount_paise, reason}] summing to 100 |
-| `status` | text | default `'draft'` | Account Manager, Team Lead (department head), Digital Marketing Head (Agency) | draft, approved |
+| `splits` | jsonb | required | Account Manager, Team Lead (department head) | [{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise |
+| `status` | text | default `'draft'` | Account Manager, Team Lead (department head), Digital Marketing Head (Agency) | draft, approved. A change of the plan makes it a draft again |
 | `approved_by` | uuid | → `people` | Digital Marketing Head (Agency), Account Manager | Approver |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | When it was approved |
 
 ### client_reports
 
@@ -2390,16 +2411,18 @@ Files uploaded to Supabase Storage (growth plans, SOWs, proposals). Drive links 
 Company-level connections. Secrets live in Supabase Vault; only the reference is here.
 
 - **Updated:** Once per provider
-- **Who can see it (RLS):** Portal Admin, Founder.
+- **Who can see it (RLS):** Portal Admin; Founder and Business Head read.
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `provider` | enum provider | required | Portal Admin (IT) | Which system |
 | `account_ref` | text |  | Portal Admin (IT) | Business Manager id, MCC id, sender address |
 | `status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Health |
-| `scopes` | text[] |  | Portal Admin (IT) | Granted scopes |
-| `secret_ref` | text |  | Portal Admin (IT) | Vault secret name (never the secret) |
+| `scopes` | text[] |  | System (computed or set automatically) | Granted scopes |
+| `secret_ref` | text |  | Portal Admin (IT) | Vault secret name, integ_<provider> or integ_<provider>_... (never the secret) |
+| `token_expires_at` | timestamptz |  | Portal Admin (IT) | When the token stops working, if it does |
 | `connected_by` | uuid | → `people` | System (computed or set automatically) | Who |
+| `connected_at` | timestamptz |  | System (computed or set automatically) | When this secret name was set; lateness counts from here |
 | `last_ok_at` | timestamptz |  | System (computed or set automatically) | Last success |
 | `last_error` | text |  | System (computed or set automatically) | Last error |
 
@@ -2419,7 +2442,17 @@ Every sync job run.
 | `status` | enum run_status | required, default `'running'` | System (computed or set automatically) | Result |
 | `rows_in` | int |  | System (computed or set automatically) | Read |
 | `rows_upserted` | int |  | System (computed or set automatically) | Written |
-| `error` | text |  | System (computed or set automatically) | Error |
+| `rows_failed` | int |  | System (computed or set automatically) | Read but not usable |
+| `targets_total` | int |  | System (computed or set automatically) | Accounts, pages or sites to read |
+| `targets_failed` | int |  | System (computed or set automatically) | Of those, how many failed |
+| `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
+| `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
+| `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |
+| `resume` | jsonb |  | System (computed or set automatically) | Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it |
+| `has_more` | boolean | computed | System (computed or set automatically) | Something is left for the next run |
+| `up_to_date` | boolean |  | System (computed or set automatically) | False while an account is unread since the last good sync |
+| `complete_at` | timestamptz |  | System (computed or set automatically) | Every account was read up to this time |
+| `secret_ref` | text |  | System (computed or set automatically) | The Vault name the run started with. Nobody signed in reads it |
 
 ### imports
 

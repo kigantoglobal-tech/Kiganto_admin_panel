@@ -21,6 +21,8 @@ const INPUT = "bg-background rounded-lg border px-3 py-2 text-sm";
  * database's own reason, from opportunity_stage_checks). The button still
  * asks the database, so a check that is out of date never decides, and a
  * refusal keeps the stage, the note and the reason as they were typed.
+ * The stage on the page goes with the move: if someone else moved the deal
+ * meanwhile, nothing happens, and the next stage is chosen anew.
  */
 export function StageMover({
   stage,
@@ -40,11 +42,17 @@ export function StageMover({
   const [nurture, setNurture] = useState("");
   const [result, setResult] = useState<Saved | null>(null);
   const [pending, startTransition] = useTransition();
+  /** The stage our own last move went to. */
+  const [ownMove, setOwnMove] = useState<Stage | null>(null);
+  const [movedByOther, setMovedByOther] = useState(false);
 
-  // The deal moved: offer the stage after the new one.
+  // The deal moved. After our own move, offer the stage after it. After
+  // someone else's, nothing is chosen: "Move deal" would go one stage too far.
   if (from !== stage) {
     setFrom(stage);
-    setChosen(nextStage(stage) ?? "");
+    setChosen(ownMove === stage ? (nextStage(stage) ?? "") : "");
+    setMovedByOther(ownMove !== stage);
+    setOwnMove(null);
   }
 
   const order = (item: StageCheck) => {
@@ -60,6 +68,7 @@ export function StageMover({
   function pick(value: string) {
     setChosen(isEnumValue("opp_stage", value) ? value : "");
     setResult(null);
+    setMovedByOther(false);
   }
 
   return (
@@ -70,10 +79,13 @@ export function StageMover({
       onSubmit={(event) => {
         event.preventDefault();
         if (pending) return;
+        // Before the answer: the page may show the new stage first.
+        setOwnMove(chosen || null);
         startTransition(async () => {
           try {
             const answer = await action({
               stage: chosen,
+              seen_stage: stage,
               note,
               lost_reason: lostReason,
               nurture_until: nurture,
@@ -84,8 +96,11 @@ export function StageMover({
               setLostReason("");
               setNurture("");
               router.refresh();
+            } else {
+              setOwnMove(null);
             }
           } catch {
+            setOwnMove(null);
             setResult({
               ok: false,
               error:
@@ -177,6 +192,12 @@ export function StageMover({
               {step.label}
             </a>
           ) : null}
+        </p>
+      ) : null}
+      {movedByOther && !refusal ? (
+        <p role="status" className="text-status-attention text-sm">
+          Someone moved this deal to {enumLabel("opp_stage", stage)}. Choose the
+          stage again.
         </p>
       ) : null}
       <div>

@@ -7,7 +7,7 @@
 --     people_private.documents_due_on added to audit.secret_columns), and row filtering for the Portal
 --     Admin, whose tables have no hidden column (pinned in 03_policy_shape_t04).
 --   * settings.working_hours and settings.timezone: only the Founder and the Business Head.
--- settings is seeded (22 keys); every other row is a fictional fixture in a rolled-back transaction.
+-- settings is seeded (23 keys); every other row is a fictional fixture in a rolled-back transaction.
 -- Expected counts are worked out in the comments.
 -- Every module test ends with the access rule of P1-T06 round 2: a person whose exit_on (last working day)
 -- has passed in IST gets nothing, whatever their status; exit_on today changes nothing; then an exited
@@ -142,8 +142,8 @@ select is(
 -- =====================================================================================================
 -- Seeded rows
 -- =====================================================================================================
-select is((select count(*)::int from public.settings), 22, 'seed: 22 settings keys (seed/reference.sql)');
-select is(pg_temp.matrix('select 1 from public.settings'), pg_temp.everyone('22'), 'settings: everyone signed in reads all 22');
+select is((select count(*)::int from public.settings), 23, 'seed: 23 settings keys (seed/reference.sql)');
+select is(pg_temp.matrix('select 1 from public.settings'), pg_temp.everyone('23'), 'settings: everyone signed in reads all 23');
 
 -- =====================================================================================================
 -- settings writes (BUILD_PLAN P1-T04: only the Founder and the Business Head change working_hours and
@@ -163,7 +163,7 @@ select is(pg_temp.matrix($q$ update public.settings set value = value
                              where key in ('joiner_tools', 'notification_email_delay_min', 'people_sheets_folder', 'sheet_sync_minutes') $q$),
   pg_temp.want('4 4 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: the Portal Admin changes its 4 platform keys');
 select is(pg_temp.matrix('update public.settings set value = value'),
-  pg_temp.want('22 22 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 22 keys; the Portal Admin 4; nobody else any');
+  pg_temp.want('23 23 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 23 keys; the Portal Admin 4; nobody else any');
 select is(pg_temp.matrix($q$ update public.settings set key = 't04_renamed' where key = 'sheet_sync_minutes' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 42501'), 'R2: the Portal Admin cannot turn its key into another key');
 select is(pg_temp.matrix($q$ insert into public.settings (key, value) values ('t04_new', '1') $q$),
@@ -217,11 +217,11 @@ select is(pg_temp.matrix('update public.attachments set name = name'), pg_temp.e
 -- integrations, sync runs, imports
 -- =====================================================================================================
 select is(pg_temp.matrix('select 1 from public.integration_connections'),
-  pg_temp.want('1 0 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections: the Founder and the Portal Admin (spec)');
-select is(pg_temp.matrix($q$ insert into public.integration_connections (provider, account_ref) values ('meta', 't04-meta') returning id $q$),
+  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections: the Founder, the Business Head (user decision 2026-12-25) and the Portal Admin');
+select is(pg_temp.matrix($q$ insert into public.integration_connections (provider, account_ref) values ('meta', '1234567') returning id $q$),
   pg_temp.want('42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 1'), 'integration_connections insert: the Portal Admin');
-select is(pg_temp.matrix($q$ update public.integration_connections set last_error = 'token expired' where id = '23000000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections update: the Portal Admin');
+select is(pg_temp.matrix($q$ update public.integration_connections set account_ref = 't04@kigantoglobal.test' where id = '23000000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 0 0 0 0 0 1'), 'integration_connections update: the Portal Admin (last_error is the system''s since P3-T01)');
 select is(pg_temp.matrix('select 1 from public.sync_runs'),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 1'), 'sync_runs: Founder, BH, the Portal Admin');
 select is(pg_temp.matrix($q$ insert into public.sync_runs (provider, job) values ('meta', 'x') $q$),

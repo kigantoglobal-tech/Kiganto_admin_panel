@@ -133,7 +133,7 @@ begin
       if n > 0 then
         res := res || r.relname || '=' ||
                case when r.relname = 'audit_log' then 'some'
-                    when r.relname = any (array['alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'kpi_definitions', 'role_profiles', 'services', 'settings', 'sheet_template_columns', 'sheet_templates']) and n = total then 'all'
+                    when r.relname = any (array['alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'kpi_definitions', 'role_profiles', 'sectors', 'services', 'settings', 'sheet_template_columns', 'sheet_templates', 'studio_categories']) and n = total then 'all'
                     else n::text end || ' ';
       end if;
     exception when others then
@@ -165,7 +165,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'sales_head', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'alert_rules=all brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 opportunity_stage_history=8 people=14 role_profiles=all services=all settings=all sheet_template_columns=all sheet_templates=all tasks=14 opportunities_public=8',
+select is((pg_temp.seen(pg_temp.me()))::text, 'alert_rules=all brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 opportunity_stage_history=8 people=14 role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=14 opportunities_public=8',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, 'demo-foods demo-internal-lab mock-motors placeholder-fitness sample-skincare test-threads',
   '§8.1 brands, by slug');

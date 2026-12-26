@@ -1,4 +1,4 @@
-import { cleanup, render } from "@testing-library/react";
+import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { AppRole } from "@/lib/enums";
@@ -52,6 +52,15 @@ vi.mock("./UnitGrid", () => ({
   UnitScorecardsPlaceholder: stub("unit-scorecards"),
 }));
 
+const loadIntegrations = vi.fn();
+const loadRunsSummary = vi.fn();
+vi.mock("@/app/(app)/admin/integrations/_lib/load", () => ({
+  loadIntegrations: () => loadIntegrations(),
+}));
+vi.mock("@/app/(app)/admin/sync-runs/_lib/load", () => ({
+  loadRunsSummary: () => loadRunsSummary(),
+}));
+
 const { PersonalHome } = await import("./PersonalHome");
 const { ManagerHome } = await import("./ManagerHome");
 const { LeadershipHome } = await import("./LeadershipHome");
@@ -66,6 +75,10 @@ const HOMES = {
 
 beforeEach(() => {
   requireMe.mockReset();
+  loadIntegrations
+    .mockReset()
+    .mockResolvedValue({ connections: [], health: [] });
+  loadRunsSummary.mockReset().mockResolvedValue({ any: false, failed: 0 });
 });
 afterEach(cleanup);
 
@@ -156,5 +169,34 @@ describe("role homes", () => {
   it("admin home: my tasks and my alerts (I-3), no team or blocker sections", async () => {
     const shown = await sections("admin", "portal_admin");
     expect(shown).toEqual(["my-tasks", "my-alerts"]);
+  });
+
+  it("admin home: integration health and sync runs link to their pages (P3-T01)", async () => {
+    await sections("admin", "portal_admin");
+    expect(
+      screen.getByRole("link", { name: /Not connected Integration health/ }),
+    ).toHaveAttribute("href", "/admin/integrations");
+    expect(
+      screen.getByRole("link", { name: /No sync has run yet Sync runs/ }),
+    ).toHaveAttribute("href", "/admin/sync-runs");
+  });
+
+  it("admin home: failures are counted, and what could not be read says so", async () => {
+    loadIntegrations.mockResolvedValue({ connections: null, health: null });
+    loadRunsSummary.mockResolvedValue({ any: true, failed: 2 });
+    await sections("admin", "portal_admin");
+    expect(
+      screen.getByRole("link", { name: /Not loaded Integration health/ }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: /2 failed in the last 24 hours/ }),
+    ).toBeInTheDocument();
+  });
+
+  it("admin home for a role that may open neither page: no tile, nothing read", async () => {
+    await sections("admin", "employee");
+    expect(document.querySelector("[data-tile]")).toBeNull();
+    expect(loadIntegrations).not.toHaveBeenCalled();
+    expect(loadRunsSummary).not.toHaveBeenCalled();
   });
 });

@@ -15,6 +15,8 @@ import { BrandTabs } from "../_components/BrandParts";
 import { BrandWork } from "../_components/BrandWork";
 import { brandTabs, pickTab } from "../_lib/brand";
 import { loadBrand, loadBrandHeader, mayEditBrand } from "../_lib/brand-data";
+import { BudgetTab } from "./_components/Budget";
+import { CompetitorsTab } from "./_components/Competitors";
 
 /**
  * One brand (docs/02 F7, docs/09 §3): header, this brand's alerts and the
@@ -111,6 +113,8 @@ export default async function BrandPage({
       {tab === "work" ? (
         <BrandWork brand={brand} fromParam={from} toParam={to} />
       ) : null}
+      {tab === "competitors" ? <CompetitorsTab brand={brand} /> : null}
+      {tab === "budget" ? <BudgetTab brand={brand} /> : null}
       {tab === "billing" ? (
         <BrandBilling
           brand={{ id: brand.id, name: brand.name, kind: brand.kind }}

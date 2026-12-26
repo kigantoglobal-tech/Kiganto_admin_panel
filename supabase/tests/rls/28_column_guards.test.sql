@@ -10,7 +10,7 @@
 --   7 content_items (TL, AM and synced columns)                    8 campaign_creators (TL columns)
 -- Fixtures are fictional, inserted as postgres in this rolled-back transaction.
 begin;
-select plan(31);
+select plan(32);
 
 -- ---- sign-in (the harness of 24_security_r2 and 25_workflow_integrity) ---------------------------------
 update public.people set auth_user_id = id
@@ -228,16 +228,16 @@ select is(pg_temp.matrix($q$ insert into public.decisions (title, owner_id, deci
 -- 6. budget_plans.approved_by (spec @dmh/am)
 -- =====================================================================================================
 insert into public.budget_plans (id, brand_id, month, total, splits) values
-  ('28e60000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', '2027-01-01', 20000000, '{"meta": 0.7, "google": 0.3}');
-select is(pg_temp.matrix($q$ update public.budget_plans set status = 'proposed' where id = '28e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 1 1 0 0 0 0 0'), 'control: BP1''s writers (BH, AM, TL) move its status');
+  ('28e60000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', '2027-01-01', 20000000, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]');
+select is(pg_temp.matrix($q$ update public.budget_plans set total = total + 1 where id = '28e60000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 1 0 0 0 0 0 1 1 0 0 0 0 0'), 'control: BP1''s writers (BH, AM, TL) change it');
 select is(pg_temp.matrix($q$ update public.budget_plans set approved_by = public.current_person_id() where id = '28e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 0 0 0 1 42501 0 0 0 0 0'), 'budget_plans: the AM approves (the DMH writes no b2 plan); the BH and the TL do not');
+  pg_temp.want('0 42501 0 0 0 0 0 42501 42501 0 0 0 0 0'), 'budget_plans: nobody writes approved_by, the AM neither (P3-T10: approve_budget_plan(), triggers/competitors_budget)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ insert into public.budget_plans (brand_id, month, total, splits, approved_by)
-        values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '{}', public.current_person_id()) $q$)
+        values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]', public.current_person_id()) $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
-    $q$ insert into public.budget_plans (brand_id, month, total, splits) values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '{}') $q$),
+    $q$ insert into public.budget_plans (brand_id, month, total, splits) values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]') $q$),
   '42501 1', 'budget_plans: the TL files a plan, never an approved one');
 
 -- =====================================================================================================
@@ -270,12 +270,18 @@ insert into public.influencer_campaigns (id, brand_id, name) values
   ('28e80000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'Winter creators');
 insert into public.campaign_creators (id, campaign_id, creator_id) values
   ('28e80000-0000-4000-8000-000000000003', '28e80000-0000-4000-8000-000000000002', '28e80000-0000-4000-8000-000000000001');
+-- P3-T07: accepted follows submitted, and the content and its disclosure are checked on content that came and is live.
+update public.campaign_creators set status = 'submitted' where id = '28e80000-0000-4000-8000-000000000003';
 select is(pg_temp.matrix($q$ update public.campaign_creators set status = 'accepted' where id = '28e80000-0000-4000-8000-000000000003' $q$),
   pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'control: CC1''s writers (DMH, AM, TL, Employee) move its status');
 select is(pg_temp.matrix($q$ update public.campaign_creators set fee = 500000 where id = '28e80000-0000-4000-8000-000000000003' $q$),
   pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL agrees the fee');
-select is(pg_temp.matrix($q$ update public.campaign_creators set approved = true, disclosure_ok = true where id = '28e80000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL approves the content and its disclosure');
+update public.campaign_creators set status = 'content_received', fee = 0, due_on = '2026-12-20', received_on = '2026-12-19' where id = '28e80000-0000-4000-8000-000000000003';
+select is(pg_temp.matrix($q$ update public.campaign_creators set approved = true where id = '28e80000-0000-4000-8000-000000000003' $q$),
+  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL approves the content');
+update public.campaign_creators set status = 'live', approved = true, live_url = 'https://social.example/p/1' where id = '28e80000-0000-4000-8000-000000000003';
+select is(pg_temp.matrix($q$ update public.campaign_creators set disclosure_ok = true where id = '28e80000-0000-4000-8000-000000000003' $q$),
+  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL confirms its disclosure');
 
 select * from finish();
 rollback;

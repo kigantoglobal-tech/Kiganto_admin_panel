@@ -123,7 +123,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
 | `/agency/seo` | Sites, keywords, issues | SEO |
 | `/agency/influencers` | Creators, campaigns | Influencer |
-| `/studio` | Production board by stage and category | Studio |
+| `/studio` | Production board by stage and category | Studio, AM, DMH |
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
 | `/billing` | Invoices to send, unpaid, payments | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |

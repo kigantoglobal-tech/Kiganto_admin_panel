@@ -87,6 +87,15 @@ export async function axeViolations(page: Page): Promise<AxeFinding[]> {
  * line "axe incomplete"), so the report can list it.
  */
 export async function expectNoAxeViolations(page: Page, where: string) {
+  // A colour that is still fading reads as too little contrast.
+  await page.evaluate(() =>
+    Promise.all(
+      document
+        .getAnimations()
+        .filter((a) => a.effect?.getComputedTiming().endTime !== Infinity)
+        .map((a) => a.finished.catch(() => undefined)),
+    ),
+  );
   const { violations, incomplete } = await axeCheck(page);
   if (incomplete.length > 0) {
     const description = `${where}: ${incomplete

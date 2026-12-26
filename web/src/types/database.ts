@@ -1345,14 +1345,14 @@ isOneToOne: false
                   ]
                 },"contracts": {
                   Row: {
-                    "approved_by": string | null,"below_billing_rule": boolean | null,"brand_id": string,"created_at": string,"created_by": string | null,"end_on": string | null,"gst_rate": number | null,"id": string,"imported_on": string | null,"monthly_fee": number | null,"number": string | null,"one_time_fee": number | null,"opportunity_id": string | null,"payment_terms_days": number | null,"performance_terms": Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on": string | null,"signed_deed_url": string | null,"signed_on": string | null,"start_on": string,"status": Database["public"]['Enums']["contract_status"],"term_months": number | null,"updated_at": string,"updated_by": string | null
+                    "approved_by": string | null,"below_billing_rule": boolean | null,"brand_id": string,"created_at": string,"created_by": string | null,"end_decided_at": string | null,"end_on": string | null,"ended_at": string | null,"gst_rate": number | null,"id": string,"imported_on": string | null,"monthly_fee": number | null,"number": string | null,"one_time_fee": number | null,"opportunity_id": string | null,"paused_on": string | null,"payment_terms_days": number | null,"performance_terms": Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on": string | null,"signed_deed_url": string | null,"signed_on": string | null,"start_on": string,"status": Database["public"]['Enums']["contract_status"],"status_on": string | null,"status_reason": string | null,"term_months": number | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"gst_rate"?: number | null,"id"?: string,"imported_on"?: string | null,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on": string,"status"?: Database["public"]['Enums']["contract_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"end_decided_at"?: string | null,"end_on"?: string | null,"ended_at"?: string | null,"gst_rate"?: number | null,"id"?: string,"imported_on"?: string | null,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"paused_on"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on": string,"status"?: Database["public"]['Enums']["contract_status"],"status_on"?: string | null,"status_reason"?: string | null,"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"gst_rate"?: number | null,"id"?: string,"imported_on"?: string | null,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model"?: Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on"?: string,"status"?: Database["public"]['Enums']["contract_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_decided_at"?: string | null,"end_on"?: string | null,"ended_at"?: string | null,"gst_rate"?: number | null,"id"?: string,"imported_on"?: string | null,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"paused_on"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model"?: Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on"?: string,"status"?: Database["public"]['Enums']["contract_status"],"status_on"?: string | null,"status_reason"?: string | null,"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -2011,14 +2011,14 @@ isOneToOne: false
                   ]
                 },"holidays": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"day": string,"id": string,"name": string,"removed_at": string | null,"updated_at": string,"updated_by": string | null
+                    "added_at": string,"created_at": string,"created_by": string | null,"day": string,"id": string,"name": string,"removed_at": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"day": string,"id"?: string,"name": string,"removed_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "added_at"?: string,"created_at"?: string,"created_by"?: string | null,"day": string,"id"?: string,"name": string,"removed_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"day"?: string,"id"?: string,"name"?: string,"removed_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "added_at"?: string,"created_at"?: string,"created_by"?: string | null,"day"?: string,"id"?: string,"name"?: string,"removed_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -6147,6 +6147,11 @@ isOneToOne: false
               "id": string,"name": string
             }[]
                            },
+"contract_history":
+{ Args: { "p_brand_id": string }; Returns: {
+              "at": string,"contract_id": string,"day": string,"reason": string,"what": string,"who": string
+            }[]
+                           },
 "correct_deliverable":
 { Args: { "p_correction_note": string,"p_correction_qty": number,"p_id": string,"p_note": string,"p_seen": Json }; Returns: {
               "correction_note": string,"correction_qty": number,"id": string,"note": string
@@ -6397,6 +6402,9 @@ isOneToOne: false
                            },
 "move_candidate":
 { Args: { "p_id": string,"p_note"?: string,"p_on"?: string,"p_seen": Database["public"]['Enums']["candidate_stage"],"p_to": Database["public"]['Enums']["candidate_stage"] }; Returns: undefined
+                           },
+"move_contract":
+{ Args: { "p_day": string,"p_id": string,"p_move": string,"p_reason": string,"p_seen": string }; Returns: string
                            },
 "move_opportunity":
 { Args: { "p_lost_reason"?: string,"p_note"?: string,"p_nurture_until"?: string,"p_opportunity_id": string,"p_seen_stage"?: Database["public"]['Enums']["opp_stage"],"p_stage": Database["public"]['Enums']["opp_stage"] }; Returns: undefined

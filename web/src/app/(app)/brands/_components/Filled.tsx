@@ -100,14 +100,21 @@ export function SaveFilled<T>({
   filled,
   pending,
   label,
+  ariaLabel,
 }: {
   filled: Filled<T>;
   pending: boolean;
   label: string;
+  /** Says what is saved, on a page with many such forms. */
+  ariaLabel?: string;
 }) {
   return (
     <div>
-      <Button type="submit" disabled={pending || filled.loading}>
+      <Button
+        type="submit"
+        disabled={pending || filled.loading}
+        aria-label={pending ? undefined : ariaLabel}
+      >
         {pending ? "Saving" : label}
       </Button>
     </div>

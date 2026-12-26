@@ -5612,6 +5612,11 @@ isOneToOne: false
               "can_edit": boolean,"code": string,"editable_columns": (string)[],"enabled": boolean,"escalation": Json,"escalation_in_force": Json,"manual_resolve": boolean,"name": string,"param_defaults": Json,"params": Json,"run_bucket": string,"runs": boolean,"schedule": string,"severity": Database["public"]['Enums']["severity"]
             }[]
                            },
+"alert_rules_state":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "changed_at": string,"changed_by": string,"code": string,"first_also": (string)[],"limits": Json,"open_count": number,"standard_ladder": Json
+            }[]
+                           },
 "approve_budget_plan":
 { Args: { "p_plan_id": string,"p_seen": string }; Returns: undefined
                            },
@@ -5626,6 +5631,16 @@ isOneToOne: false
                            },
 "assign_policy":
 { Args: { "p_department_id"?: string,"p_person_id"?: string,"p_policy": string }; Returns: Json
+                           },
+"audit_coverage":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "column_name": string,"kind": string,"table_name": string
+            }[]
+                           },
+"audit_images":
+{ Args: { "p_ids": (number)[] }; Returns: {
+              "after": Json,"before": Json,"id": number
+            }[]
                            },
 "book_interview":
 { Args: { "p_candidate_id": string,"p_conflict_reason"?: string,"p_details": Json,"p_interview_id": string,"p_people": (string)[],"p_seen"?: Json,"p_version": string }; Returns: Json
@@ -6089,6 +6104,11 @@ isOneToOne: false
 "close_meta_leads":
 { Args: { "p_count": number,"p_newest": string }; Returns: undefined
                            },
+"config_changes":
+{ Args: { "p_table": string }; Returns: {
+              "after": Json,"at": string,"before": Json,"changed_by": string,"id": number,"key": string
+            }[]
+                           },
 "content_item_reviewers":
 { Args: { "p_id": string }; Returns: {
               "id": string,"name": string
@@ -6481,6 +6501,11 @@ isOneToOne: false
                            },
 "set_person_role":
 { Args: { "p_person_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined
+                           },
+"settings_overview":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_edit": boolean,"changed_at": string,"changed_by": string,"description": string,"in_use": boolean,"key": string,"rule": Json,"value": Json
+            }[]
                            },
 "setup_request_card":
 { Args: { "p_request_id": string }; Returns: Json

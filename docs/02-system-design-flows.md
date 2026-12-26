@@ -216,7 +216,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F10. Daily updates and weekly summaries
 
 - **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
-  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00.
+  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00. Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
   - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
   - Holidays and the person's non-working days are skipped.
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
@@ -522,6 +522,7 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | Job | When | What |
 |---|---|---|
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
+| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off, once a day for each person (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |
 | `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |

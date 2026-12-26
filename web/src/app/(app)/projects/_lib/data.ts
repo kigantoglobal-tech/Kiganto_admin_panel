@@ -2,6 +2,8 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
 import type { Me } from "@/lib/auth/me";
+import { loadRights } from "../../tech/_lib/data";
+import type { Rights } from "../../tech/_lib/model";
 import {
   projectValueAccess,
   projectValueColumn,
@@ -57,6 +59,8 @@ export interface MilestoneRow {
   status: EnumValue<"milestone_status">;
   acceptance_criteria: string | null;
   accepted_at: string | null;
+  /** They handed it in, or owned the project then or since: they do not accept it. */
+  accept_barred_ids: string[] | null;
 }
 
 export interface MemberRow {
@@ -194,8 +198,8 @@ export type ProjectLoad =
       milestones: MilestoneRow[];
       members: MemberRow[];
       tasks: ProjectTaskRow[];
-      /** Show "Accept" on open milestones (the database decides again). */
-      canAcceptMilestones: boolean;
+      /** What the viewer may do here (tech_project_rights, for every project). Null: it could not be asked. */
+      rights: Rights | null;
     }
   | { state: "missing" }
   | { state: "error" };
@@ -206,24 +210,25 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
   const { data, error } = await supabase
     .from("projects")
     .select(
-      `${COLUMNS}, owner_id, description, docs_complete, waiting_since, approver:people!projects_approver_id_fkey(full_name, display_name)`,
+      `${COLUMNS}, description, docs_complete, waiting_since, approver:people!projects_approver_id_fkey(full_name, display_name)`,
     )
     .eq("code", code)
     .maybeSingle();
   if (error) return { state: "error" };
   if (!data) return { state: "missing" };
   const raw = data as unknown as RowRaw & {
-    owner_id: string;
     description: string | null;
     docs_complete: boolean | null;
     waiting_since: string | null;
     approver: Named | null;
   };
-  const [values, milestones, members, tasks, editable] = await Promise.all([
+  const [values, milestones, members, tasks, rights] = await Promise.all([
     loadValues(supabase, me, [raw]),
     supabase
       .from("milestones")
-      .select("id, name, due_on, status, acceptance_criteria, accepted_at")
+      .select(
+        "id, name, due_on, status, acceptance_criteria, accepted_at, accept_barred_ids",
+      )
       .eq("project_id", raw.id)
       .order("due_on", { ascending: true }),
     supabase
@@ -240,21 +245,15 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
       .eq("project_id", raw.id)
       .order("due_at", { ascending: true })
       .limit(200),
-    supabase.rpc("can_edit_project", { p_project_id: raw.id }),
+    loadRights(raw.id),
   ]);
   if (!values || milestones.error || members.error || tasks.error)
     return { state: "error" };
-  const project = toRow(raw, values);
   return {
     state: "found",
-    // Never the project's owner, the Business Head excepted. AI and Tech
-    // milestones have their own steps and page (P4-T08).
-    canAcceptMilestones:
-      editable.data === true &&
-      !project.tech &&
-      (me.role === "business_head" || raw.owner_id !== me.person.id),
+    rights,
     project: {
-      ...project,
+      ...toRow(raw, values),
       description: raw.description,
       docs_complete: raw.docs_complete,
       waiting_since: raw.waiting_since,

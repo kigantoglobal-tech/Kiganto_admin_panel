@@ -6,7 +6,7 @@
 -- the month 1 to 31 March, all times IST. Fixtures are fictional and rolled back. Triggers are off while they are
 -- written, so the times below are the times stored (the triggers would stamp now()).
 begin;
-select plan(141);
+select plan(142);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01:' || p)::uuid $$;
@@ -403,6 +403,7 @@ select is(pg_temp.got('DMH-06', '2024-01-01', '2024-01-07', 'unit:agency'), '-/-
 select is(pg_temp.month('DMH-07', 'unit:agency'), '2/4 50 [6] complete', 'DMH-07: 2 of 4 lines have a goal and a write-up');
 select is(pg_temp.got('DMH-07', '2025-03-01', '2025-03-04', 'unit:agency'), '0/0 - [0] complete', 'DMH-07: on the 4th no report is due yet: no value, not 0');
 select is(pg_temp.month_after($$update public.client_reports set kind = 'weekly' where id = pg_temp.i('RP3')$$, 'DMH-07', 'unit:agency'), '1/3 33.33 [4] incomplete', 'DMH-07: no monthly report on file for a line: incomplete');
+select is(pg_temp.month_after($$update public.sow_items set archived_at = now() where id = pg_temp.i('L2')$$, 'DMH-07', 'unit:agency'), '2/3 66.67 [5] complete', 'DMH-07: a line that was taken off the SOW does not count');
 select is(pg_temp.month_after($$update public.sows set status = 'superseded'$$, 'DMH-07', 'unit:agency'), '0/0 - [0] complete', 'DMH-07: no active line');
 select is(pg_temp.got('DMH-07', '2024-01-01', '2024-01-31', 'unit:agency'), '-/- - [0] incomplete', 'DMH-07: before the first SOW');
 

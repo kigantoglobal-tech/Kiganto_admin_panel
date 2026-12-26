@@ -221,7 +221,7 @@ export function PipelineBoard({
                   >
                     <Link
                       href={dealHref(row.code)}
-                      className="font-medium underline-offset-4 hover:underline"
+                      className="font-medium wrap-anywhere underline-offset-4 hover:underline"
                     >
                       {row.company_name}
                     </Link>

@@ -4,7 +4,7 @@
 --
 -- The week is Mon 3 to Sun 9 March 2025, times IST. Fixtures are fictional and rolled back.
 begin;
-select plan(69);
+select plan(71);
 
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01l:' || p)::uuid $$;
 create function pg_temp.dept(c text) returns uuid language sql stable as $$ select id from public.departments where code = c $$;
@@ -254,6 +254,15 @@ select is(array[pg_temp.moved('OPS-02', 'person:a0000000-0000-4000-8000-00000000
 select is(pg_temp.later($$update public.departments set unit_id = pg_temp.unit('studio') where code = 'seo'$$, 'DMH-06', 'unit:agency'), '1/2 complete', 'and for client issues: DMH-06');
 
 select is(pg_temp.later($$update public.client_issues set due_at = null where id = pg_temp.i('I1')$$, 'DMH-06', 'unit:agency'), '1/2 complete', 'DMH-06: a due time emptied after it had passed: one miss, counted once');
+-- An issue that was solved in time on the 4th, reopened on the 11th and due again on the 12th (P2-T07 keeps the rounds).
+create function pg_temp.rounds(p_from date, p_to date) returns text language sql as $$ select pg_temp.later($q$
+  set local session_replication_role = replica;
+  update public.client_issues set status = 'open', resolved_at = null, due_at = pg_temp.at('03-12 12:00'), reopened_at = pg_temp.at('03-11 10:00'),
+    earlier_rounds = jsonb_build_array(jsonb_build_object('opened_at', raised_on, 'due_at', due_at, 'responded_at', resolved_at, 'resolved_at', resolved_at, 'status', status))
+  where id = pg_temp.i('I2') $q$, 'DMH-06', 'unit:agency', p_from, p_to) $$;
+select is(array[pg_temp.rounds('2025-03-03', '2025-03-09'), pg_temp.rounds('2025-03-10', '2025-03-16')], '{1/2 complete,0/1 complete}'::text[],
+  'DMH-06: each round counts in its own week: solved in time in the first, missed in the second');
+select is(pg_temp.later($$update public.client_issues set status = 'open' where id = pg_temp.i('I2')$$, 'DMH-06', 'unit:agency'), '1/2 complete', 'DMH-06: reopened today through the real triggers: the finished week stays');
 select is(pg_temp.ops($$insert into public.access_grants (person_id, scope_type, scope_id, reason) values ('a0000000-0000-4000-8000-000000000004', 'unit', pg_temp.unit('agency'), 'Fictional')$$, 'OPS-04'),
   '1/- complete', 'a unit granted after the week does not count for it');
 

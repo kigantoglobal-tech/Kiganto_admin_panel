@@ -600,13 +600,14 @@
   "name": "SOW deliverables behind",
   "condition": "delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.",
   "first_to": "Owning Team Lead",
-  "escalation": "Account Manager and Operations Head.",
+  "escalation": "Account Manager, then Digital Marketing Head or Operations Head.",
   "severity": "medium",
   "schedule": "Daily 10:00",
   "clears_when": "Back within 20%.",
   "inputs": [
    "monthly_deliverables.planned_qty",
-   "monthly_deliverables.delivered_qty"
+   "monthly_deliverables.delivered_qty",
+   "monthly_deliverables.correction_qty"
   ],
   "params": {
    "pct": 20

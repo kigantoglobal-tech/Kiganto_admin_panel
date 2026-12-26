@@ -19,7 +19,7 @@ const SOURCE: Readonly<Record<keyof HistoryRows, string>> = {
   sows: "SOW versions",
   members: "member changes",
   alerts: "alerts",
-  changes: "health, Account Manager, contact and link changes",
+  changes: "health, status, Account Manager, contact and link changes",
 };
 
 /** The handover record (docs/02 F7): everything on the brand this person can open, newest first. */
@@ -50,8 +50,8 @@ export function HistoryList({
     <Panel id="brand-history" title="History" announces={mayEdit}>
       <p className="text-muted-foreground text-sm">
         Remarks, decisions, stage changes, SOW versions, alerts, and changes of
-        health, Account Manager, members, contacts and links, newest first. You
-        see the ones you can open.
+        health, status, Account Manager, members, contacts and links, newest
+        first. You see the ones you can open.
       </p>
       {failed.length > 0 ? (
         <p role="alert" className="text-status-critical text-sm">

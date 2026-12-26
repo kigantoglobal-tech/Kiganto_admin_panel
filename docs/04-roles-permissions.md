@@ -157,13 +157,16 @@ Channels are created with `config: { private: true }`. Public channels are not u
 |---|---|
 | Contract and proposal fees (`monthly_fee`, `value`), and whether they are below the billing minimum | Founder, BH, Head of Sales, Finance, the brand's AM. Delivery teams see service names only (view `contract_services_public`) |
 | Client contact email and phone | Brand members except `observer` role, AM, Head of Sales |
+| Lead contact email and phone, and what the prospect wrote in a form | Founder, BH, Head of Sales, Sales Ops, the lead's owner, the deal's AM. A lead's owner and AM are also told that a deal they may not see has the same email, phone or company, and nothing more about it; whoever tries out many numbers that way learns only that a match exists, and the changes are in the audit log (accepted, 2026-12-26) |
 | Creator contact fields | Influencer department, DMH |
 | `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |
 | Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`). The brand's AM gets only the lines logged to their brands (task, hours), never the text or the times (function `brand_work_lines`, §3 note 5) |
 | Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
 | `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
+| Who is away | The person's team (the same department, the others under the same manager, their direct manager, everyone below them) and HR, Founder, BH: the name and the days of approved leave, about a month back at most, never the kind or the reason (function `team_away`, P4-T06) |
+| On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active (coordinator's decision, 2026-12-26, P4-T06 review S-4) |
 | `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway |
-| `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by the project's owner (Business Head excepted) |
+| `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by whoever handed it in or has owned the project since (Business Head excepted) |
 
 These are implemented as **views with `security_invoker = true`**, plus column grants. The base table is not selectable by roles that may only see the view.
 

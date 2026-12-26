@@ -170,6 +170,28 @@ export async function loadWeek(
   );
 }
 
+export interface Away {
+  person_id: string;
+  person_name: string;
+  from_date: string;
+  to_date: string;
+}
+
+/**
+ * Who in the person's team is on approved leave this week (P4-T06, docs/02
+ * F21): names and days only, never the kind or the reason. Null when it could
+ * not be read.
+ */
+export async function loadTeamAway(week: string): Promise<Away[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("team_away", {
+    p_from: week,
+    p_to: addDays(week, 6),
+  });
+  return error || !Array.isArray(data) ? null : (data as Away[]);
+}
+
 export async function loadMeeting(
   id: string,
 ): Promise<MeetingDetail | null | "error"> {

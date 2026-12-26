@@ -118,6 +118,26 @@ describe("what to do next after a refusal", () => {
       "The contract of this deal was taken off or cancelled, or its fee or length was taken out, after SOW version 1 was approved.",
       "#contracts",
     ],
+    [
+      "Finish the onboarding checklist first. Still open: Signed scope, Contacts.",
+      "#onboarding",
+    ],
+    [
+      "There is already a brand with the name of this company. Link the deal to that brand first, or ask the Head of Sales to correct the company name.",
+      "#onboarding",
+    ],
+    [
+      "The contract or the SOW of this deal is on another brand than the deal. Link the deal to that brand first.",
+      "#onboarding",
+    ],
+    [
+      "Name the Account Manager of this deal first. The brand is created with them.",
+      "#details",
+    ],
+    [
+      "No contract recorded. Add the contract of this deal before it becomes active.",
+      "#contracts",
+    ],
   ])("%s", (message, href) => {
     expect(nextStepFor(message)?.href).toBe(href);
   });

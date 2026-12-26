@@ -9,6 +9,7 @@ import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { AlertBadge } from "../../tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "../../tasks/_shared/alert-badges";
+import { deliveryText } from "../_lib/brand";
 import type { BrandListRow } from "../_lib/brand-data";
 import { HealthChips, InternalTag } from "./BrandParts";
 
@@ -78,8 +79,8 @@ export function BrandList({ brands }: { brands: BrandRow[] }) {
                     ? b.services.join(", ")
                     : "No services recorded"}
               </p>
+              <Delivery brand={b} />
             </div>
-            {/* P2-T04: this month's delivery goes here. */}
             <InternalTag kind={b.kind} />
             <HealthChips health={b.health} updatedAt={b.health_updated_at} />
             <StatusChip enumName="brand_status" value={b.status} />
@@ -101,4 +102,21 @@ export function BrandList({ brands }: { brands: BrandRow[] }) {
       </ul>
     </div>
   );
+}
+
+/** This month's delivery (docs/09 §4); a brand behind says so in words, the colour only helps. */
+function Delivery({ brand }: { brand: BrandRow }) {
+  const delivery = deliveryText(brand.delivery, brand.kind);
+  return delivery ? (
+    <p
+      data-delivery={brand.slug}
+      className={
+        delivery.behind
+          ? "text-status-attention text-xs"
+          : "text-muted-foreground text-xs"
+      }
+    >
+      {delivery.text}
+    </p>
+  ) : null;
 }

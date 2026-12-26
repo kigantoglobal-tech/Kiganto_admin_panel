@@ -121,6 +121,24 @@ describe("the list", () => {
       expect((await loadBrandHeader(me, "b")).services).toBeNull();
     },
   );
+
+  it("brings this month's delivery of each brand in one call; none, failed and hidden are told apart", async () => {
+    tables.brands = {
+      data: [
+        { id: "b", name: "Demo" },
+        { id: "c", name: "Other" },
+      ],
+      error: null,
+    };
+    const lines = { behind: 1, open: 0, done: 2, not_counted: 0 };
+    answers.brands_delivery = [{ brand_id: "b", ...lines }];
+    const delivery = async (who = me) =>
+      (await loadBrands(who))?.brands.map((b) => b.delivery);
+    expect(await delivery()).toEqual([lines, "none"]);
+    expect(await delivery(meFor("sales_ops"))).toEqual(["hidden", "hidden"]);
+    tables.brands_delivery = failed;
+    expect(await delivery()).toEqual([null, null]);
+  });
 });
 
 describe("contacts", () => {

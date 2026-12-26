@@ -3,6 +3,7 @@ import type { EnumValue } from "@/lib/enums";
 import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
 import { istToday } from "../../updates/_lib/dates";
+import type { BrandDelivery } from "./brand";
 import {
   buildHistory,
   type HistoryEvent,
@@ -43,6 +44,8 @@ export interface BrandListRow {
   manager: string | null;
   /** null: could not be loaded, which is not the same as none (G-10). */
   services: string[] | null;
+  /** This month's SOW lines: "none", "hidden" from Sales Ops, null when not loaded. */
+  delivery: BrandDelivery | "none" | "hidden" | null;
 }
 
 export const BRAND_LIMIT = 500;
@@ -89,7 +92,7 @@ export async function loadBrands(
         "manager:people!brands_account_manager_id_fkey(full_name, display_name)",
     );
   if (mine) list = list.eq("account_manager_id", me.person.id);
-  const [brands, services, closed] = await Promise.all([
+  const [brands, services, closed, delivery] = await Promise.all([
     list.order("name").limit(BRAND_LIMIT + 1),
     supabase
       .from("contract_services_public")
@@ -100,8 +103,14 @@ export async function loadBrands(
       .select("id")
       .in("status", ["ended", "cancelled"])
       .limit(1000),
+    supabase.rpc("brands_delivery"),
   ]);
   if (brands.error) return null;
+  const month = new Map<string, BrandDelivery>(
+    ((delivery.data ?? []) as (BrandDelivery & { brand_id: string })[]).map(
+      ({ brand_id, ...lines }) => [brand_id, lines],
+    ),
+  );
   const rows = (brands.data ?? []) as unknown as (Omit<
     BrandListRow,
     "manager" | "services"
@@ -123,6 +132,12 @@ export async function loadBrands(
         services.error || closed.error
           ? null
           : liveServices(byBrand.get(b.id) ?? [], today, shut),
+      delivery:
+        me.role === "sales_ops"
+          ? "hidden"
+          : delivery.error
+            ? null
+            : (month.get(b.id) ?? "none"),
     })),
   };
 }

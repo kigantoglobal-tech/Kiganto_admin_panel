@@ -25,9 +25,11 @@ A person has one role. Extra reach comes from `access_grants` (unit, department,
 
 ## 2. Home page per role
 
+What each number counts is in `private.home_facts`, and which role has it in `private.home_tiles()` (note ¹⁷).
+
 | Role | Home shows |
 |---|---|
-| Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): health, overdue, alerts by severity, pipeline, revenue booked, decisions waiting. Below: needs attention, KPI scorecards by unit |
+| Founder, Business Head | Symmetric four-unit grid (Agency, Studio, AI Studio, Tech): a few KPIs with the way to the unit's scorecard, health of its client brands, overdue tasks, alerts by severity, pipeline, monthly fees booked. Below: what waits for my decision, by kind; what changed in the last 7 days; work across the company; decisions past their date; weekly summaries |
 | Digital Marketing Head | Agency departments side by side, Agency brands by health, ad spend against cap today, reports due |
 | Operations Head | Delivery board across granted units: overdue, blockers by age, handoffs waiting, weekly summaries status |
 | Head of Sales | Pipeline by stage with days in stage, calls this week without owner, proposals waiting, SOWs not signed, invoices not sent |
@@ -38,7 +40,7 @@ A person has one role. Extra reach comes from `access_grants` (unit, department,
 | HR | People changes, joiners, leave waiting, HR requests, appraisal progress |
 | Talent | Requisitions and pipeline |
 | Finance | Invoices to send, unpaid, payments received |
-| Portal Admin | Integration health, sync runs, imports, users without a role |
+| Portal Admin | Integration health, sync runs, imports, people who never signed in or have no department (a user without a role cannot exist: `people.role` is required) |
 
 ## 3. Module access matrix
 
@@ -46,7 +48,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 | Module | Founder | BH | DMH | Ops | Sales head | Sales | Sales ops | AM | TL | Emp | HR | Talent | Finance | Admin |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Home dashboards | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
+| Home dashboards¹⁷ | R | R | S | S | S | O | S | S | S | O | S | S | S | S |
 | Brands | RW | RW | S, assign⁴ | S, assign⁴ | RW | — | R | S W | S, assign⁴ | S | — | — | R | — |
 | Sales pipeline | R | RW | — | — | RW | O W | RW | S W | brief only | — | — | — | R | — |
 | Contracts and fees | R | RW | — | — | RW | — | — | S | — | — | — | — | RW | — |
@@ -114,6 +116,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 - **One place:** `private.runs_reviews()` says who starts, hands over and cancels reviews. It includes the Founder and the Business Head as soon as P2-T11 (note 15) is there. The service role reads reviews and cannot write them.
 
 ¹⁶ P4-T11, 2026-12-26, builder's defaults, to be confirmed by the user. No right to change or read a record is widened. (a) **Values:** a signed-in person's settings value is checked in the database (`private.setting_rule`, trigger `values_check`) against the type and limits of its key; a key without a rule keeps the shape of its value. The daily update reminder is at least 15 minutes before the cut-off, office hours last at least 4 hours, a weekly summary that is due on a Sunday is due by 23:30, a time zone is that of a place and is asked about once more, whole numbers are digits only, and a more serious issue or defect never gets more time than a less serious one. Alert thresholds have limits by their unit (`alerts.param_limit`): 1 to 365 days, 60 working days, 720 hours, the 28th of a month, 1,000 percent. Nobody signed in changes the key of a setting, or the code, name or schedule of a rule: they belong to the release. (b) **Last change:** `/admin/settings` and `/admin/alert-rules` show the Founder, the Business Head and the Portal Admin who changed a key or a rule last, and when (`settings_overview`, `alert_rules_state`). Earlier changes come from the audit log (`config_changes`, the newest five of each) and are shown only to who reads it. (c) **Open alerts** of a rule are counted for the Founder and the Business Head; the Portal Admin gets the count of the integration rules only. (d) **Audit log:** `/admin/audit` only reads. Which entries there are is what `audit_log_select` gives; what they held comes from `audit_images`, which hides every column that is hidden today, in entries from before it was hidden too (the log itself is never rewritten); a link to a record is there only when the person can read that record now. `audit_coverage` names the hidden and the unrecorded columns, never their values, and only to who reads the log. The web asks one function who that is (`admin/audit/_lib/access.ts`).
+
+¹⁷ Builder's defaults of P4-T10, 2026-12-26, to be confirmed by the user. (a) A number on a home counts only records its reader may open (RLS), and clicking it lists exactly those (`/home/<number>`). A number of another role is not answered, not as 0 either, and its list is closed by address too. (b) No right is widened; the homes show less than the matrix allows: amounts of money only to the Founder, the Business Head, the Head of Sales (pipeline) and Finance (billing); leave, HR requests, joiners and people on notice only to HR; candidates only to Talent. (c) What waits for my decision is everything the database lets the person decide now, for themself or for someone they cover for (F17), by the function or policy that decides each kind, never by a rule of the home (`private.home_waiting`; `06_home` tries every decision as every role). A leave request is therefore on the home of everyone above the person who may decide it, and a draft budget plan on both who may approve it. Two things are told apart: a decision asked of the other of Founder and Business Head is a line of its own, and a task that names another reviewer waits for that reviewer and is counted under Reviews waiting. (d) Pipeline by unit follows the services a deal asks for, and a deal for two units is in both with its whole expected value. Monthly fees booked are those of running client contracts, each the higher of its own fee and its running lines (docs/02 F4): a line's fee is with its unit; what the contract costs above its lines is with the unit when all its lines are of that unit, else outside the units as "not split by service", so no rupee is lost or counted twice. One-time fees are not added. (e) "The last 7 days" is today and the 6 days before it, for the Founder and the Business Head.
 
 ## 4. How RLS is written
 

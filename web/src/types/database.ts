@@ -571,17 +571,23 @@ isOneToOne: false
                   ]
                 },"brand_contacts": {
                   Row: {
-                    "brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null
+                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name": string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name": string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name"?: string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"designation"?: string | null,"email"?: string | null,"id"?: string,"is_approver"?: boolean | null,"is_billing"?: boolean | null,"is_decision_maker"?: boolean | null,"is_primary"?: boolean | null,"name"?: string,"phone"?: string | null,"receives_daily_report"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null,"whatsapp_opt_in"?: boolean | null,"whatsapp_opt_in_at"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "brand_contacts_archived_by_fkey"
+      columns: ["archived_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "brand_contacts_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false
@@ -603,17 +609,23 @@ isOneToOne: false
                   ]
                 },"brand_links": {
                   Row: {
-                    "brand_id": string,"created_at": string,"created_by": string | null,"id": string,"kind": Database["public"]['Enums']["link_kind"],"label": string | null,"updated_at": string,"updated_by": string | null,"url": string
+                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"id": string,"kind": Database["public"]['Enums']["link_kind"],"label": string | null,"updated_at": string,"updated_by": string | null,"url": string
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["link_kind"],"label"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url": string
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["link_kind"],"label"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url": string
                   }
                   Update: {
-                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["link_kind"],"label"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["link_kind"],"label"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"url"?: string
                   }
                   Relationships: [
                     {
+      foreignKeyName: "brand_links_archived_by_fkey"
+      columns: ["archived_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "brand_links_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false
@@ -4504,11 +4516,17 @@ isOneToOne: false
           Views: {
             "brand_contacts_public": {
                   Row: {
-                    "brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null
+                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"designation": string | null,"email": string | null,"id": string,"is_approver": boolean | null,"is_billing": boolean | null,"is_decision_maker": boolean | null,"is_primary": boolean | null,"name": string,"phone": string | null,"receives_daily_report": boolean | null,"updated_at": string,"updated_by": string | null,"whatsapp_opt_in": boolean | null,"whatsapp_opt_in_at": string | null
                   }
                   ComputedFields: never
                   Relationships: [
                     {
+      foreignKeyName: "brand_contacts_archived_by_fkey"
+      columns: ["archived_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "brand_contacts_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false
@@ -5170,6 +5188,11 @@ isOneToOne: false
 "approve_sow":
 { Args: { "p_seen": Json,"p_sow_id": string }; Returns: undefined
                            },
+"brand_changes":
+{ Args: { "p_brand_id": string,"p_limit"?: number }; Returns: {
+              "at": string,"detail": string,"new_value": string,"old_value": string,"record_id": string,"still_archived": boolean,"what": string,"who": string
+            }[]
+                           },
 "brand_work_lines":
 { Args: { "p_brand_id": string,"p_from": string,"p_to": string }; Returns: {
               "day": string,"hours": number,"line_id": string,"on_brand": boolean,"person_id": string,"person_name": string,"status": string,"task_hidden": boolean,"task_id": string,"task_key": string,"task_title": string
@@ -5709,6 +5732,9 @@ isOneToOne: false
 "request_access_to":
 { Args: { "p_reason": string,"p_ref": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: undefined
                            },
+"review_brand_health":
+{ Args: { "p_brand_id": string,"p_health": Database["public"]['Enums']["health"],"p_reason": string,"p_seen": string }; Returns: string
+                           },
 "revoke_access_grant":
 { Args: { "p_grant_id": string,"p_note"?: string }; Returns: undefined
                            },
@@ -5733,8 +5759,14 @@ isOneToOne: false
               "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
             }[]
                            },
+"set_brand_contact_archived":
+{ Args: { "p_archived": boolean,"p_contact_id": string,"p_leave_none"?: boolean,"p_next_primary_id"?: string }; Returns: undefined
+                           },
 "set_brand_health":
 { Args: { "p_brand_id": string,"p_health": Database["public"]['Enums']["health"],"p_reason"?: string }; Returns: undefined
+                           },
+"set_brand_link_archived":
+{ Args: { "p_archived": boolean,"p_link_id": string }; Returns: undefined
                            },
 "set_person_role":
 { Args: { "p_person_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined

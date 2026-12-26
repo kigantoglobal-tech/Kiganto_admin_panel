@@ -633,7 +633,8 @@ select is(
         'private.brand_member_line_in_scope(uuid) definer=true path=search_path=public, pg_temp anon=false authenticated=true',
         'private.brand_member_scope() definer=true path=search_path=public, pg_temp anon=false authenticated=false',
         'private.brand_members_scope_message() definer=false path=search_path=public, pg_temp anon=false authenticated=false',
-        'brand_members_scope_message 23 private.brand_members_scope_message'],
+        'brand_members_scope_message 23 private.brand_members_scope_message',
+        'last_day_stays_past 19 private.last_day_stays_past'],
   'D21: the helpers: definer with a fixed search_path, anon runs none; the scope itself only inside them; the message trigger is an invoker BEFORE INSERT OR UPDATE row trigger');
 select is(
   array(select policyname || ' ' || cmd || ' ' || coalesce(qual, '-') || ' / ' || coalesce(with_check, '-')

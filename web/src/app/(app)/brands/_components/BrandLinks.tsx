@@ -9,6 +9,7 @@ import {
   type BrandRecord,
   loadLinks,
 } from "../_lib/brand-data";
+import { ArchiveLinkForm } from "./BrandEditForms";
 import { Disclosure, LinkForm } from "./BrandForms";
 import { Panel } from "./BrandParts";
 
@@ -23,7 +24,7 @@ export async function BrandLinks({
 }) {
   const links = await loadLinks(me, brand.id);
   return (
-    <Panel id="brand-links" title="Files and links">
+    <Panel id="brand-links" title="Files and links" announces={mayEdit}>
       {links === null ? (
         <ErrorState description="The links could not be loaded. Try again in a moment." />
       ) : (
@@ -80,9 +81,14 @@ export function LinkList({
               url={link.url}
             />
             {mayEdit ? (
-              <Disclosure label={`Edit ${link.label || platform}`}>
-                <LinkForm brandId={brand.id} link={link} />
-              </Disclosure>
+              <>
+                <Disclosure label={`Edit ${link.label || platform}`}>
+                  <LinkForm brandId={brand.id} link={link} />
+                </Disclosure>
+                <Disclosure label={`Archive ${link.label || platform}`}>
+                  <ArchiveLinkForm id={link.id} name={link.label || platform} />
+                </Disclosure>
+              </>
             ) : null}
           </li>
         );

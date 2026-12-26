@@ -155,7 +155,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Account reviews:**
   - one every `review_cadence_months` (default 3), held as a call with `kind = account_review`;
   - `renewal_due` fires 30 days before renewal if no review was held in the last 60 days.
-- **History tab:** every remark, decision, stage change, SOW version, member change and alert on the brand, newest first. This is the handover record the Script asked for (the 3-month history example).
+- **Creating and editing** (P2-T10):
+  - the Founder, the Business Head and the Head of Sales add a brand and set its Account Manager, who must be an Account Manager who still works here; they and the brand's AM edit its name, notes and "client since";
+  - the address (`slug`) is made from the name once and never changes, so old links still open a renamed brand;
+  - contacts and links are archived, never deleted: they leave the lists, stay in History and can be brought back. The only day-to-day contact goes only with a successor, and the last contact only once that is confirmed.
+- **History tab:** every remark, decision, stage change, SOW version, member change and alert on the brand, and every change of its health or Account Manager and every archived contact or link, newest first. This is the handover record the Script asked for (the 3-month history example).
 
 ### F8. Tasks, reviews and recurring work
 

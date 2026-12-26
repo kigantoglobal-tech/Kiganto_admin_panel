@@ -262,7 +262,7 @@ name: text req imp @tl -- Display name
 
 # ---------------- Clients ----------------
 T("brands", "Clients", "Every client brand and Kiganto's own internal brands.", """
-slug: text req uniq imp @am/sales_head -- URL key, e.g. urban-threads
+slug: text req uniq imp @am/sales_head -- URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work
 name: text req imp @am/sales_head -- Brand name
 legal_name: text imp @am/finance -- For invoices
 kind: enum:brand_kind req def:'client' imp @sales_head/bh -- client or internal
@@ -299,6 +299,8 @@ is_approver: boolean def:false imp @am -- Approves creatives
 receives_daily_report: boolean def:false imp @am -- Gets the 7:30 report
 whatsapp_opt_in: boolean def:false imp @am -- Agreed to WhatsApp messages (record when)
 whatsapp_opt_in_at: timestamptz @am -- When consent was given
+archived_at: timestamptz @sys -- When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; when people change", rls="Same as the brand. Phone and email hidden from employees who are only observers.")
 
 T("brand_members", "Clients", "Who works on which brand, with history kept (to_date set, never deleted).", """
@@ -315,6 +317,8 @@ brand_id: uuid req fk:brands imp @am/tl -- Brand
 kind: enum:link_kind req imp @am/tl -- Which platform
 label: text imp @am/tl -- Button text
 url: text req imp @am/tl -- https address only
+archived_at: timestamptz @sys -- When the link was archived (kept, never deleted)
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding", rls="Same as the brand.")
 
 T("client_issues", "Clients", "Client queries and complaints, for response and resolution SLAs.", """

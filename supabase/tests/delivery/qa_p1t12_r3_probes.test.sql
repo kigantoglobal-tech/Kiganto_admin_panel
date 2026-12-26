@@ -153,7 +153,7 @@ select is((select count(*)::int from information_schema.column_privileges
 select is((select string_agg(distinct p.proname, ',' order by p.proname) from pg_proc p
            where p.prosrc ~* 'insert\s+into\s+public\.notifications' and p.pronamespace::regnamespace::text not in ('pg_temp')
              and p.pronamespace::regnamespace::text !~ '^pg_temp'),
-          'digest_claim,notify,send_update_reminders,tell,tell_decider,tell_people_request', 'only six functions insert notifications: threads.notify, delivery.digest_claim, private.send_update_reminders (P1-T15), setup.tell (P1-T20), setup.tell_decider (P1-T21 r2: the approver and their approvals delegates) and private.tell_people_request (P4-T06: leave and HR requests), all owner-only');
+          'digest_claim,notify,send_update_reminders,tell,tell_decider,tell_hiring,tell_people_request', 'only seven functions insert notifications: threads.notify, delivery.digest_claim, private.send_update_reminders (P1-T15), setup.tell (P1-T20), setup.tell_decider (P1-T21 r2: the approver and their approvals delegates), private.tell_people_request (P4-T06: leave and HR requests) and private.tell_hiring (P4-T07), all owner-only');
 select ok(not has_function_privilege('authenticated', 'setup.tell_decider(uuid, text, text, text, text, text, uuid, uuid[])', 'execute')
           and not has_function_privilege('anon', 'setup.tell_decider(uuid, text, text, text, text, text, uuid, uuid[])', 'execute')
           and not has_function_privilege('service_role', 'setup.tell_decider(uuid, text, text, text, text, text, uuid, uuid[])', 'execute'),

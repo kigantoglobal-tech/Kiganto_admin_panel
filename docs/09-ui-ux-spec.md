@@ -119,7 +119,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/updates` | My daily update form; team view (TL): submitted, late or missing | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
 | `/calendar` | Meetings, shoots, interviews; conflicts | all |
-| `/agency/content` | Content calendar with QC | Social, Studio, AM |
+| `/agency/content` | Content calendar with QC: month, week, list; `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
 | `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
 | `/agency/seo` | Sites, keywords, issues | SEO |
 | `/agency/influencers` | Creators, campaigns | Influencer |
@@ -132,9 +132,9 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/people`, `/people/[id]` | Directory; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
-| `/handover` | Bulk reassignment (F24) | TL, HR |
+| `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
 | `/settings` | My notifications, quiet hours, push, theme | all |
-| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH |
+| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too |
 | `/no-access` | Request access panel (F17) | all |
 
 ## 5. Key components

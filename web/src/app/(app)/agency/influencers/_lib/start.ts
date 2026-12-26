@@ -1,12 +1,8 @@
 import { toRupeesString } from "@/lib/format";
+import type { Start } from "../../_lib/form-state";
 import { RATE_FORMATS, rateCard } from "./model";
 
-/**
- * The stored row as the text its form is filled from. The page fills the form
- * with it and the action compares with it (save.ts), so both read a stored
- * value the same way.
- */
-export type Start = Record<string, string>;
+export type { Start };
 
 const text = (value: string | number | null | undefined) =>
   value === null || value === undefined ? "" : String(value);

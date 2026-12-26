@@ -1,4 +1,4 @@
--- P4-T05 (2 of 2): performance reviews with a KPI snapshot (docs/02 F19 step 5, docs/04 §3 note 16 and §6).
+-- P4-T05 (2 of 2): performance reviews with a KPI snapshot (docs/02 F19 step 5, docs/04 §3 note 20 and §6).
 -- Who reads a review is unchanged (can_see_performance_review_row): the person once it is shared, the reviewer, the
 -- line, HR, the Founder and the Business Head. A draft or a cancelled one is never the person's to see.
 --

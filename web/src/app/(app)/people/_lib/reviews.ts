@@ -12,7 +12,7 @@ import { formatDate } from "@/lib/format";
 import type { Place } from "./model";
 
 /**
- * Performance reviews (docs/02 F19 step 5, docs/04 §3 note 16): types, words and
+ * Performance reviews (docs/02 F19 step 5, docs/04 §3 note 20): types, words and
  * checks. No database and no React here, so server and client files may use it;
  * the form schemas and error texts are in reviews-schema.ts, for the server.
  */

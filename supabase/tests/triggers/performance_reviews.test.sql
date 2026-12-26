@@ -1,4 +1,4 @@
--- P4-T05: performance reviews (docs/02 F19 step 5, docs/04 §3 note 16 and §6). Who starts, writes, shares, reads,
+-- P4-T05: performance reviews (docs/02 F19 step 5, docs/04 §3 note 20 and §6). Who starts, writes, shares, reads,
 -- acknowledges, corrects and cancels one: all 14 roles by direct access, in every state. The KPI numbers frozen when it is
 -- shared, versions instead of overwriting, one's own review, a manager who changed, someone who left, and that no text
 -- reaches the audit log. Where P2-T11 gives the Founder and the Business Head the right too, the test asks

@@ -106,7 +106,7 @@ jobs:
       - name: Type-check and test the shared delivery code (web push, Gmail and Resend email, render; no network calls; reads the spec and migrations)
         working-directory: supabase/functions/_shared
         run: |
-          deno check auth.ts base64url.ts config.ts connector.ts email.ts gcal.ts gmail.ts http.ts render.ts retry.ts runner.ts vault.ts webpush.ts whatsapp.ts fixtures/fixture_connector.ts email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
+          deno check auth.ts base64url.ts config.ts connector.ts email.ts gcal.ts gmail.ts google_sa.ts http.ts render.ts retry.ts runner.ts vault.ts webpush.ts whatsapp.ts fixtures/fixture_connector.ts email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
           deno test --allow-read=../../../spec,../../migrations,../../tests/integrations email.test.ts gcal.test.ts gmail.test.ts kinds.test.ts render.test.ts runner.test.ts webpush.test.ts
       - name: Type-check and test dispatch (mock adapters, no network calls from the tests)
         working-directory: supabase/functions/dispatch
@@ -123,6 +123,11 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test sync-seo (a fake Google, no network calls from the tests; reads its database test)
+        working-directory: supabase/functions/sync-seo
+        run: |
+          deno check index.ts seo.ts fixtures.ts seo.test.ts
+          deno test --allow-read=../../tests/integrations seo.test.ts
       - name: Type-check and test lead-intake (mocked, no network calls from the tests)
         working-directory: supabase/functions/lead-intake
         run: |

@@ -229,12 +229,19 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - **Statuses:** `idea → brief → in_production → internal_review → (changes_requested) → client_review → approved → scheduled → published`.
 - **QC gate:**
-  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21);
-  - `qc_passed_at` is required before `scheduled`, enforced by a database trigger, not only in the UI;
-  - publishing without it raises `qc_skipped`.
-- Client approval is recorded by the AM (`client_approved_at`).
-- After publishing, `published_url` is filled and Meta and YouTube metrics are attached by the sync.
-- **Alerts:** `posts_behind_plan`, `qc_skipped`.
+  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21; a general 10-point list until then). One checklist is in use at a time; every point is yes, or "does not apply" where that is allowed. An answer counts only for the words the person read, so a list that changes meanwhile is answered again;
+  - QC is done at internal review by a Team Lead who did not work on the post or on its Studio item (04 §3, note 12). Nothing goes to the client, is approved, scheduled or published before it. `qc_passed_at` is required before `scheduled` and `published`, enforced by a database trigger for every writer, not only in the UI;
+  - another format, caption, account or creative (new files on its Studio item too) clears QC and the client's approval, and the post goes back to internal review. Another planned time or working title does not;
+  - a post that went out without QC is said, not hidden: its link is recorded, the status waits, `qc_skipped` is raised, and the Team Lead does QC afterwards with a reason.
+- Asking for changes is a review with a note; it moves the post to `changes_requested`. A passed QC is the internal review (SOC-03).
+- Client approval is recorded by the AM (`client_approved_at`) while the post is at client review. The Team Lead may go on without it; the page then says it is missing. An internal brand has no client review.
+- Before a post is scheduled it has its social account; a blog post, a page and a newsletter have none.
+- Only the Team Lead and the Digital Marketing Head cancel a post, open it again, or take back that it was published. A post taken back goes to internal review, and QC is done again.
+- Once a post is live, what went out and its planned time stay as recorded, for every writer.
+- A post may name the SOW line it delivers (F6).
+- After publishing, `published_url` is filled, and every night for 28 days the sync adds the post's figures, found by that link. A post nobody recorded is not brought in.
+- **Social accounts** (`/agency/content/accounts`): the Team Lead or the Digital Marketing Head enters the handle, the planned posts a month and the owner; the sync finds the rest. A handle written in two ways is one account.
+- **Alerts:** `posts_behind_plan` (per account and month: posts planned until yesterday, or the monthly plan since the account was entered if that is higher, against those of the month that went out; the month before is looked at for 7 more days), `qc_skipped`.
 - **KPIs:** SOC-01 to SOC-06.
 
 ### F12. Performance ads
@@ -391,12 +398,22 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ### F24. Handover
 
-- **When someone leaves or a brand changes hands:**
-  - their open tasks, threads they own, alerts and brand memberships are listed on one **Handover** page;
-  - the Team Lead reassigns each in bulk;
-  - `brand_members.to_date` is set, never deleted.
+- **When someone leaves, changes team, is away for long, or a brand changes hands:** everything they hold is on one **Handover** page (`/handover?person=`), by kind: departments and units they lead, people reporting to them, brands as Account Manager, brand and project teams, projects, deals and calls, client issues, onboarding items and SOW lines, Studio items, creator campaigns, content, ad and social accounts, SEO sites and issues, defects, tasks, reviews and approvals waiting with them, blockers, blocked work that waits for them, decisions, joiner items, candidates, interviews they booked, remarks, alerts and covers. Listed without a tick, because they follow something else or keep the name of whoever began them: leave requests, task templates, joiner approvals, decisions and requisitions they raised, and interviews they are to take part in. Not listed: joiner sheets still in draft that name them as manager or buddy (HR changes the sheet), and other meetings they organise (the organiser is fixed; the others on it book a new one). Releases, incidents and task templates name no person, so there is nothing of theirs to move.
+- **Who:** the person's managers up the line, HR, the Business Head and the Founder; never the person themself, never the Portal Admin. When someone changed teams, the Team Lead or head of the department their open tasks are in opens it too, for what they can open. A record the reader cannot open is counted, not named. Each kind says who moves it.
+- **Moving:** tick, choose one or several people, check, hand over.
+  - Every record goes through the rules of a single change: who may move it, who may receive it, nobody reviews or approves their own work. Someone who has left receives nothing.
+  - The check runs the same moves and undoes them. Many records go in parts, each done in a few seconds; the page says how far it is, and when it has to stop, what was handed over and what was not.
+  - A kind moves as a whole or not at all, with the reason beside each record that stands in the way; the other kinds still move.
+  - Two people moving the same record: the second is told it has moved.
+  - `brand_members.to_date` is set, never deleted, and the receiver's own membership starts that day, until the same last day if there was one. A membership that has not started yet passes over as it is.
+  - What a record takes along counts as moved: a brand in onboarding brings its open checklist items to its new Account Manager.
+  - An interview they booked is called off and waits to be booked again by someone else.
+  - The list of receivers says who is on approved leave, to those who may see it (docs/04 §6).
+  - Each receiver gets one message for all of it. Each record keeps its history, and `handovers` keeps who took over what, shown on the page.
 - The new person reads the brand's **History** tab (F7) and its `notes`.
-- **Exit:** set `employment_status = exited` with `exit_on`. Access ends that day (F1).
+- **Last working day and exit** (Admin, People and roles): the Founder, the Business Head or HR sets `exit_on` (an active person becomes "on notice"); access ends by itself after that day (F1). "They have already left" sets `employment_status = exited`: signed out at once, account closed. Either can be taken back; an old session never comes back with it. Once access has ended, HR takes it back only for an employee, a sales executive or talent; for any other role the Business Head or the Founder does (docs/04 §7).
+  - Open work never blocks an exit, because access must be able to end at once. The page says what is still with the person and asks to confirm it, their manager is asked to hand it over by that day, and Handover lists first who can no longer sign in and still holds something. There is no alert for it (docs/03 names none).
+  - The last Founder and the last Portal Admin who can sign in cannot be removed.
 
 ### F25. Bringing existing sheets in
 
@@ -446,7 +463,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Role or department change:** the same function runs again.
   - Access moves at once.
-  - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager.
+  - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager; when the manager changes too, the one before is asked as well.
+  - Who leads a department or a unit hands that over first. What an Operations Head oversees (`access_grants` for units and departments) ends with the role, and with an exit.
   - The new role's steps are added, and the person gets `role_changed`.
   - KPI history stays with the old role up to the change date.
 - **Leaving:** F24 and F1. Status `exited` ends access that day.

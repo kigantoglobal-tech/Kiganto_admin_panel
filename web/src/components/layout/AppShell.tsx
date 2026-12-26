@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { type ReactNode, useEffect, useState } from "react";
+import { AlertPopover, AlertsProvider } from "@/components/alerts";
 import { NotificationsProvider } from "@/components/notifications/NotificationsProvider";
 import {
   PopoverProvider,
@@ -94,7 +95,12 @@ export function AppShell({
   );
   return viewer ? (
     <PopoverProvider viewer={viewer}>
-      <NotificationsProvider>{frame}</NotificationsProvider>
+      <AlertsProvider>
+        <NotificationsProvider>
+          {frame}
+          <AlertPopover />
+        </NotificationsProvider>
+      </AlertsProvider>
     </PopoverProvider>
   ) : (
     frame

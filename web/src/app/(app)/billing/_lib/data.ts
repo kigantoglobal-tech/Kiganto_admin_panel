@@ -287,6 +287,7 @@ export async function loadBillingAlerts(
       recordId: row.record_id,
       open: row.open_count,
       severity: row.top_severity,
+      alertId: row.newest_alert_id,
     });
   return map;
 }

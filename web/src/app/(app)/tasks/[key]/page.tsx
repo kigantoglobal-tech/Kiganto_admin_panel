@@ -4,6 +4,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { StatusChip } from "@/components/data/StatusChip";
 import { buttonVariants } from "@/components/ui/button";
+import { AlertLink } from "@/components/alerts/AlertLink";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, isEnumValue } from "@/lib/enums";
@@ -261,7 +262,19 @@ export default async function TaskPage({ params }: { params: Params }) {
               (task.sow_item_id ? "Hidden from you" : "Not linked")}
           </Fact>
           <Fact label="Source">
-            {task.source ? enumLabel("task_source", task.source) : MISSING}
+            {task.source === "alert" && task.source_ref ? (
+              <AlertLink
+                alertId={task.source_ref}
+                href={`/tasks/${encodeURIComponent(task.key)}?alert=${task.source_ref}`}
+                className="text-link underline underline-offset-4"
+              >
+                {enumLabel("task_source", task.source)}
+              </AlertLink>
+            ) : task.source ? (
+              enumLabel("task_source", task.source)
+            ) : (
+              MISSING
+            )}
           </Fact>
           <Fact label="Evidence">
             {task.deliverable_url &&

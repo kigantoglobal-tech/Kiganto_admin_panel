@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { useAlertsOptional } from "@/components/alerts/AlertsProvider";
 import { useThreads } from "@/components/threads/PopoverProvider";
 import {
   loadActive,
@@ -137,6 +138,8 @@ function capToasts(
 
 export function NotificationsProvider({ children }: { children: ReactNode }) {
   const { viewer, bump, openThread } = useThreads();
+  const alerts = useAlertsOptional();
+  const openAlert = alerts?.openAlert;
   const me = viewer.personId;
   const [rows, setRows] = useState<NotificationRow[]>([]);
   const rowsRef = useRef<NotificationRow[]>([]);
@@ -373,11 +376,17 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
 
   const openUpdate = useCallback(
     (row: NotificationRow, opener?: HTMLElement | null) => {
+      // An alert opens itself, not the text of the notification (docs/03 §4).
+      if (row.alert_id && openAlert) {
+        setUpdate(null);
+        openAlert(row.alert_id, { opener });
+        return;
+      }
       updateOpener.current =
         opener ?? (document.activeElement as HTMLElement | null);
       setUpdate(row);
     },
-    [],
+    [openAlert],
   );
 
   const value = useMemo<NotificationsContextValue>(
@@ -423,8 +432,10 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
           );
           bell?.focus();
           setToasts((list) => list.filter((t) => t.id !== item.id));
-          if (item.row.thread_id) void openThread(item.row.thread_id);
-          else openUpdate(item.row, bell);
+          if (item.row.thread_id) {
+            alerts?.closeAlert();
+            void openThread(item.row.thread_id);
+          } else openUpdate(item.row, bell);
         }}
         onDone={(item) => {
           removeToast(item.id);

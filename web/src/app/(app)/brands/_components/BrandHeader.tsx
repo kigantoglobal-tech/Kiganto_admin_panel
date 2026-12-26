@@ -1,6 +1,6 @@
-import Link from "next/link";
 import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
+import { AlertLink } from "@/components/alerts/AlertLink";
 import { alertHref } from "@/components/home/model";
 import { keyId } from "@/components/threads/model";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
@@ -123,10 +123,17 @@ export function BrandAlerts({
             <li
               key={alert.id}
               data-alert={alert.id}
+              data-remark-anchor={keyId({
+                recordType: "alert",
+                recordId: alert.id,
+                pageKey: null,
+                anchor: null,
+              })}
               className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm"
             >
               <StatusChip enumName="severity" value={alert.severity} />
-              <Link
+              <AlertLink
+                alertId={alert.id}
                 href={href}
                 className="min-w-0 flex-1 underline-offset-4 hover:underline"
               >
@@ -134,7 +141,7 @@ export function BrandAlerts({
                 <span className="text-muted-foreground block text-xs">
                   {alert.detail}
                 </span>
-              </Link>
+              </AlertLink>
               {alert.state !== "open" ? (
                 <StatusChip enumName="alert_state" value={alert.state} />
               ) : null}

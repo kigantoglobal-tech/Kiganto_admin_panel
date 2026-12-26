@@ -10,7 +10,6 @@ const data = {
   loadMyTasks: vi.fn(),
   loadMyAlerts: vi.fn(),
   loadMyUpdateToday: vi.fn(),
-  loadUnitGrid: vi.fn(),
 };
 
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
@@ -19,7 +18,6 @@ vi.mock("./data", async (importOriginal) => ({
   loadMyTasks: () => data.loadMyTasks(),
   loadMyAlerts: () => data.loadMyAlerts(),
   loadMyUpdateToday: () => data.loadMyUpdateToday(),
-  loadUnitGrid: () => data.loadUnitGrid(),
 }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
 vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
@@ -43,7 +41,6 @@ vi.mock("@/components/threads/ThreadBadge", () => ({
 
 const { MyAlertsSection, MyTasksSection, MyUpdateSection } =
   await import("./sections");
-const { UnitGrid } = await import("./UnitGrid");
 
 const now = new Date("2026-12-24T06:30:00Z");
 const ctx = { me: meFor("employee"), now, today: "2026-12-24" };
@@ -94,7 +91,7 @@ describe("My tasks", () => {
     expect(count("my-open")).toHaveAttribute("data-value", "2");
     expect(screen.getByRole("link", { name: "1 Overdue" })).toHaveAttribute(
       "href",
-      "/tasks?view=mine",
+      "/home/my-overdue",
     );
     const list = screen.getByRole("list", {
       name: "My tasks, nearest due first",
@@ -211,7 +208,10 @@ describe("My open alerts", () => {
     render(await MyAlertsSection({ ctx }));
     expect(count("my-alerts-high")).toHaveAttribute("data-value", "1");
     expect(count("my-alerts-medium")).toHaveAttribute("data-value", "1");
-    expect(count("my-alerts-critical")?.tagName).toBe("DIV");
+    expect(count("my-alerts-critical")).toHaveAttribute(
+      "href",
+      "/home/my-alerts?key=critical",
+    );
     const items = within(
       screen.getByRole("list", { name: "My open alerts, highest first" }),
     ).getAllByRole("listitem");
@@ -232,60 +232,6 @@ describe("My open alerts", () => {
   });
 });
 
-describe("Founder and Business Head unit grid", () => {
-  it("shows the four units with real work counts and placeholders, never invented numbers", async () => {
-    const unit = (code: string, name: string, overdue: number) => ({
-      code,
-      name,
-      tagline: null,
-      overdueTasks: overdue,
-      alerts: { critical: 0, high: 1, medium: 2, low: 0 },
-    });
-    data.loadUnitGrid.mockResolvedValue({
-      units: [
-        unit("agency", "Kiganto Agency", 4),
-        unit("studio", "Kiganto Studio", 0),
-        unit("ai_studio", "Kiganto AI Studio", 1),
-        unit("tech", "Kiganto Tech", 2),
-      ],
-      alertsOutsideUnits: 3,
-      truncated: false,
-    });
-    render(await UnitGrid({ ctx: { ...ctx, me: meFor("founder") } }));
-    const cards = within(
-      screen.getByRole("list", { name: "Business units" }),
-    ).getAllByRole("listitem");
-    expect(cards.map((c) => c.getAttribute("data-unit"))).toEqual([
-      "agency",
-      "studio",
-      "ai_studio",
-      "tech",
-    ]);
-    expect(count("unit-agency-overdue")).toHaveAttribute("data-value", "4");
-    // No unit filter on /tasks yet: the unit's number is not a link to every unit's tasks (I-3).
-    expect(count("unit-agency-overdue")?.tagName).toBe("DIV");
-    expect(count("unit-agency-alerts")).toHaveAttribute("data-value", "3");
-    for (const card of cards) {
-      expect(within(card).getAllByText("Not available yet")).toHaveLength(3);
-      expect(within(card).getByText("Revenue booked")).toBeInTheDocument();
-      expect(card.querySelector("[data-badge^='page::unit:']")).not.toBeNull();
-    }
-    expect(
-      screen.getByText(/3 open alerts belong to shared/),
-    ).toBeInTheDocument();
-  });
-
-  it("says when the unit counts could not be read", async () => {
-    data.loadUnitGrid.mockResolvedValue(null);
-    render(await UnitGrid({ ctx }));
-    expect(
-      screen.getByText(
-        "The unit counts could not be loaded. Try again in a moment.",
-      ),
-    ).toBeInTheDocument();
-  });
-});
-
 /**
  * Every exported loader in components/home calls requireMe() first (P1-T08:
  * data loaders under (app) do; require-me.test.ts scans pages and Server
@@ -298,12 +244,19 @@ describe("home loaders and sections call requireMe()", () => {
       /\.tsx?$/.test(f) &&
       !f.includes(".test.") &&
       f !== "model.ts" &&
+      f !== "tiles.ts" &&
       f !== "parts.tsx",
   );
 
   it("finds the modules", () => {
     expect(modules).toEqual(
-      expect.arrayContaining(["data.ts", "sections.tsx", "UnitGrid.tsx"]),
+      expect.arrayContaining([
+        "data.ts",
+        "sections.tsx",
+        "UnitGrid.tsx",
+        "TileSection.tsx",
+        "Departments.tsx",
+      ]),
     );
   });
 
@@ -333,4 +286,26 @@ describe("home loaders and sections call requireMe()", () => {
       }
     },
   );
+});
+
+/**
+ * A grid without a column of its own on a phone is as wide as its longest
+ * line, also one that is cut short: the page then scrolls sideways
+ * (P4-T10 round 2, found at 375 px with long task titles).
+ */
+it("gives every grid of the home a column that can shrink on a phone", () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const loose = readdirSync(dir)
+    .filter((f) => f.endsWith(".tsx") && !f.includes(".test."))
+    .flatMap((f) =>
+      [
+        ...readFileSync(join(dir, f), "utf8").matchAll(
+          /"(?:[^"\n]* )?grid [^"\n]*"/g,
+        ),
+      ]
+        .map((m) => m[0])
+        .filter((c) => !c.includes(" grid-cols-1"))
+        .map((c) => `${f}: ${c}`),
+    );
+  expect(loose).toEqual([]);
 });

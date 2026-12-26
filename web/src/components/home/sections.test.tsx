@@ -15,7 +15,7 @@ const loaders = {
   loadBlockers: vi.fn(),
   loadHandoffs: vi.fn(),
   loadDecisions: vi.fn(),
-  loadBoardRows: vi.fn(),
+  loadSection: vi.fn(),
   loadTeamTasks: vi.fn(),
   loadScorecard: vi.fn(),
 };
@@ -59,7 +59,7 @@ vi.mock("@/app/(app)/kpis/_components/scorecard-data", () => ({
 }));
 vi.mock("./data", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./data")>()),
-  loadBoardRows: () => loaders.loadBoardRows(),
+  loadSection: (...args: unknown[]) => loaders.loadSection(...args),
   loadTeamTasks: () => loaders.loadTeamTasks(),
 }));
 
@@ -163,15 +163,30 @@ describe("Team updates", () => {
   it.each([false, true])(
     "statusOnly %s: says the board could not be loaded, with no count",
     async (statusOnly) => {
-      loaders.loadBoardRows.mockResolvedValue(null);
+      loaders.loadSection.mockResolvedValue(null);
       render(await TeamUpdatesSection({ ctx, statusOnly }));
       expect(notLoaded("The update board")).toBeInTheDocument();
       expect(count("board-missing")).toBeNull();
     },
   );
 
+  const numbers = (n: number, keys: Record<string, number> = {}) => ({
+    n,
+    amount: null,
+    missing: 0,
+    oldest: null,
+    keys: Object.fromEntries(
+      Object.entries(keys).map(([key, v]) => [
+        key,
+        { n: v, amount: null, missing: 0, oldest: null },
+      ]),
+    ),
+  });
+
   it("says nobody must submit when the board is empty, not 0 missing", async () => {
-    loaders.loadBoardRows.mockResolvedValue([]);
+    loaders.loadSection.mockResolvedValue({
+      tiles: { board: numbers(0), "board-missing-7d": numbers(0) },
+    });
     render(await TeamUpdatesSection({ ctx }));
     expect(
       screen.getByText(
@@ -179,6 +194,36 @@ describe("Team updates", () => {
       ),
     ).toBeInTheDocument();
     expect(count("board-missing")).toBeNull();
+  });
+
+  it("takes its numbers from the database's count, however many people there are (Q-11)", async () => {
+    loaders.loadSection.mockResolvedValue({
+      tiles: {
+        board: numbers(1500, { submitted: 1300, missing: 200 }),
+        "board-missing-7d": numbers(2100),
+      },
+    });
+    render(await TeamUpdatesSection({ ctx }));
+    expect(loaders.loadSection).toHaveBeenCalledWith([
+      "board",
+      "board-missing-7d",
+    ]);
+    expect(count("board-submitted")).toHaveAttribute("data-value", "1300");
+    expect(count("board-late")).toHaveAttribute("data-value", "0");
+    expect(count("board-missing-7d")).toHaveAttribute("data-value", "2100");
+    expect(count("board-missing")).toHaveAttribute(
+      "href",
+      "/home/board?key=missing",
+    );
+    expect(
+      screen.getByText(/^1500 people must submit today\./),
+    ).toBeInTheDocument();
+  });
+
+  it("is left out for a role that has no board", async () => {
+    loaders.loadSection.mockResolvedValue({ tiles: {} });
+    render(<>{await TeamUpdatesSection({ ctx })}</>);
+    expect(document.querySelector("[data-home-section]")).toBeNull();
   });
 });
 

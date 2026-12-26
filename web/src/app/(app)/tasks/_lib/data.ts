@@ -52,6 +52,8 @@ export interface TaskDetail extends TaskListRow {
   blocked_needed_from: PersonRef | null;
   cancelled_reason: string | null;
   source: EnumValue<"task_source"> | null;
+  /** The remark, alert or decision it was made from. */
+  source_ref?: string | null;
   project: { code: string; name: string } | null;
   sow_item_id: string | null;
   /** null while sow_item_id is set: the viewer may not read the SOW (G-10). */
@@ -180,6 +182,8 @@ interface DetailRaw extends ListRowRaw {
   blocked_by: PersonEmbed | null;
   cancelled_reason: string | null;
   source: EnumValue<"task_source"> | null;
+  /** The remark, alert or decision it was made from. */
+  source_ref?: string | null;
   project: { code: string; name: string } | null;
   sow_item_id: string | null;
   sow_item: { deliverable: string } | null;
@@ -205,7 +209,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
     .select(
       `${LIST_COLUMNS}, description, acceptance_criteria, assigned_by, acknowledged_at, started_at, ` +
         "submitted_at, reviewed_at, approved_at, closed_at, first_pass, deliverable_url, blocked_reason, " +
-        "cancelled_reason, source, created_at, sow_item_id, sow_item:sow_items(deliverable), " +
+        "cancelled_reason, source, source_ref, created_at, sow_item_id, sow_item:sow_items(deliverable), " +
         "assigner:people!tasks_assigned_by_fkey(id, full_name, display_name), " +
         "blocked_by:people!tasks_blocked_needed_from_fkey(id, full_name, display_name), " +
         "project:projects(code, name)",
@@ -258,6 +262,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       blocked_needed_from: person(raw.blocked_by),
       cancelled_reason: raw.cancelled_reason,
       source: raw.source,
+      source_ref: raw.source_ref ?? null,
       project: raw.project,
       sow_item_id: raw.sow_item_id ?? null,
       sow_item: raw.sow_item ?? null,

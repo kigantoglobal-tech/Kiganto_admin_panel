@@ -1885,6 +1885,7 @@ create table public.ad_metrics_daily (
   purchases numeric default 0,
   revenue bigint default 0,
   frequency numeric(6,2),
+  search_impression_share numeric(5,4),
   synced_at timestamptz,
   unique nulls not distinct (ad_account_id, date, campaign_id)
 );
@@ -1903,6 +1904,7 @@ comment on column public.ad_metrics_daily.qualified_leads is 'Leads marked quali
 comment on column public.ad_metrics_daily.purchases is 'Purchases [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_metrics_daily.revenue is 'Attributed revenue (paise) [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_metrics_daily.frequency is 'Meta frequency [filled by: integ.meta]';
+comment on column public.ad_metrics_daily.search_impression_share is 'Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged [filled by: integ.google_ads]';
 comment on column public.ad_metrics_daily.synced_at is 'When pulled [filled by: sys]';
 
 create table public.ad_spend_intraday (
@@ -3938,6 +3940,7 @@ create table public.sync_runs (
   rows_failed int,
   targets_total int,
   targets_failed int,
+  operations int,
   error text,
   connection_id uuid,
   lease_until timestamptz,
@@ -3964,6 +3967,7 @@ comment on column public.sync_runs.rows_upserted is 'Written [filled by: sys]';
 comment on column public.sync_runs.rows_failed is 'Read but not usable [filled by: sys]';
 comment on column public.sync_runs.targets_total is 'Accounts, pages or sites to read [filled by: sys]';
 comment on column public.sync_runs.targets_failed is 'Of those, how many failed [filled by: sys]';
+comment on column public.sync_runs.operations is 'Requests that count against the provider''s daily limit (Google Ads) [filled by: sys]';
 comment on column public.sync_runs.error is 'First error, a short code (never a provider''s text) [filled by: sys]';
 comment on column public.sync_runs.connection_id is 'The connection it ran for; one running run each [filled by: sys]';
 comment on column public.sync_runs.lease_until is 'A running run past this has died [filled by: sys]';

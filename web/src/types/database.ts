@@ -5533,7 +5533,7 @@ isOneToOne: false
                            },
 "client_issue_owners":
 { Args: { "p_brand_id": string }; Returns: {
-              "person_id": string,"person_name": string
+              "has_login": boolean,"person_id": string,"person_name": string
             }[]
                            },
 "create_joiner":

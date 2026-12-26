@@ -369,3 +369,91 @@ ok: 119 tables, 1734 columns, 74 enums, 117 KPIs, 46 alert rules, 30 notificatio
  M supabase/tests/kpis/30_delivery_kpis.test.sql
  M supabase/tests/kpis/31_delivery_access.test.sql
 ```
+
+---
+
+# L-11 (2026-12-26)
+
+From a2759d7. Two new files; nothing else changed:
+
+- `supabase/migrations/20261226141000_10_kpi_due_moved_back.sql`
+- `supabase/tests/kpis/32_due_moved_back.test.sql`, 15 tests
+
+## What was done
+
+A due date moved back to a day that had already passed was never in force, so the date before it counts. The migration changes one line in `kpi.due_that_counts` and one in `kpi.due_records`, in place, and raises when a line is not found exactly once. Run a second time it stops:
+
+```
+ERROR:  P4-T03: the line to change in kpi.due_that_counts(text,uuid,text,jsonb) was not found once
+```
+
+The engine's own file is untouched, so its text no longer shows these two lines as they run. The comment on `kpi.due_that_counts` says so.
+
+## Tests
+
+Each case is a task (TL-02) and a milestone (TL-01), over three weeks:
+
+| Direction | When it is changed | Counts in |
+|---|---|---|
+| Back, 18 to 12 March | before both, between them, after both | the 12th; the 18th; the 18th |
+| Back into a week that is over | on the 14th | the 18th |
+| On, 12 to 18 March | before both, between them, after both | the 18th; the 12th; the 12th |
+
+- The two neighbouring weeks added up give one task and one milestone in all six cases of 12 and 18 March.
+- One case is made with the triggers on, today.
+- Without the migration, tests 2, 3 and 11 to 14 fail. The cases in the other direction were right before and still are.
+
+**A limit.** A slip into the past that is then put right to a **new** day (on 7 March from the 18th to the 5th, minutes later to the 12th) counts for the 18th, not the 12th. Before, it counted as a miss in the week of the 5th. Put right to the old day, it is correct. It is always in one week.
+
+## Commands run and real output
+
+Private kdb `t403`, removed afterwards. Fresh `up` of this branch (116 migrations): `kpis/`, `rls/01`, `rls/02`, `schema/`:
+
+```
+kdb summary: files=10 tests=3441 failed_files=0
+```
+
+`compute_all` with the realistic volume of round 1: 51.5 s (62.2 s in round 2; the PC's load differs, so the change is at least not noticeable).
+
+**Types must be regenerated: no.**
+
+## Trial with P4-T02
+
+A scratch copy, removed afterwards: the committed tree of `wt/p4-t02` at 565ef88 (db3ccd5 with the main branch merged in, P3-T05 too), plus my two migrations and three test files. 122 migrations, all of `kpis/`:
+
+```
+ok kpis/01_engine.test.sql plan=66 ok=66 not_ok=0 errors=0
+ok kpis/02_management_kpis.test.sql plan=142 ok=142 not_ok=0 errors=0
+ok kpis/03_access.test.sql plan=37 ok=37 not_ok=0 errors=0
+ok kpis/04_later_changes.test.sql plan=71 ok=71 not_ok=0 errors=0
+ok kpis/20_commercial_kpis.test.sql plan=193 ok=193 not_ok=0 errors=0
+ok kpis/21_people_kpis.test.sql plan=91 ok=91 not_ok=0 errors=0
+ok kpis/22_commercial_people_access.test.sql plan=20 ok=20 not_ok=0 errors=0
+ok kpis/23_hiring_flow.test.sql plan=17 ok=17 not_ok=0 errors=0
+ok kpis/30_delivery_kpis.test.sql plan=340 ok=340 not_ok=0 errors=0
+ok kpis/31_delivery_access.test.sql plan=12 ok=12 not_ok=0 errors=0
+ok kpis/32_due_moved_back.test.sql plan=15 ok=15 not_ok=0 errors=0
+kdb summary: files=11 tests=1004 failed_files=0
+```
+
+`compute_all` there: all 117 KPIs, no failure, none missing. So L-11's change holds with P4-T02's KPIs on due dates, and the SOC KPIs with P3-T05 as it is merged now.
+
+### still_open
+
+- **The same entry and the same days.** For the same last day, both put the mark on and take it off on the same day: 122 rows over 61 days compared, no difference. Neither marks a row without numbers.
+- **One difference.** While a period is still running, all 56 of mine are marked. P4-T02 marks only the KPIs whose records can still come in after it, so SAL-01 of this week has no mark. A page should therefore treat a period that has not ended as open by its dates, mark or not.
+
+### The one line for P4-T02
+
+In `kpi.commercial_tidy` (20261226150000, line 235), instead of the present assignment:
+
+```
+p_row.breakdown := coalesce(p_row.breakdown, '[]') || jsonb_build_array('{"by": "status", "key": "still_open", "num": 1}'::jsonb, jsonb_build_object('by', 'open_until', 'key', 'yyyymmdd', 'num', to_char(p_open_until, 'YYYYMMDD')::int));
+```
+
+Tried in the trial: the breakdowns of both are then identical for the 122 rows. One test of P4-T02 must follow, because it spells out the breakdown: `20_commercial_kpis`, number 182 ("R-4: still_open up to and with the last day"), its two expected values. `21`, `22` and `01_engine` pass with it; the others were not run again with the line.
+
+## Not done
+
+- P4-T02's worktree was only read; the line above is not made there.
+- `alerts/`, the rest of `rls/`, `all`, the real stack: not run for this change.

@@ -1082,13 +1082,15 @@ website: text imp @am/tl -- Website
 meta_page_id: text imp @am/tl -- For Meta Ad Library
 google_advertiser_id: text imp @am/tl -- For Google Ads Transparency Center
 notes: text imp @am/tl -- Notes
+archived_at: timestamptz @sys -- When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; quarterly", rls="Brand visibility.")
 
 T("competitor_snapshots", "Insight", "Weekly snapshot of what each competitor runs.", """
 competitor_id: uuid req fk:competitors @integ.adlibrary/emp -- Competitor
-captured_on: date req @sys -- Date
-active_ads_meta: int @integ.adlibrary/emp -- Active Meta ads
-active_ads_google: int @integ.adlibrary/emp -- Active Google ads
+captured_on: date req @sys -- Monday of the week counted, one row per competitor and week
+active_ads_meta: int @integ.adlibrary/emp -- Active Meta ads; empty means not counted, 0 means none
+active_ads_google: int @integ.adlibrary/emp -- Active Google ads; empty means not counted, 0 means none
 main_formats: text[] @emp -- Formats seen
 channels: text[] @emp -- Channels used
 posts_per_week: numeric @emp -- Organic cadence
@@ -1106,9 +1108,10 @@ T("budget_plans", "Insight", "Channel split of a client's ad budget, each share 
 brand_id: uuid req fk:brands @am/tl -- Brand
 month: date req @am/tl -- Month (first day)
 total: money req @am/tl -- Paise
-splits: jsonb req @am/tl -- [{channel, share_pct, amount_paise, reason}] summing to 100
-status: text def:'draft' @am/tl/dmh -- draft, approved
+splits: jsonb req @am/tl -- [{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise
+status: text def:'draft' @am/tl/dmh -- draft, approved. A change of the plan makes it a draft again
 approved_by: uuid fk:people @dmh/am -- Approver
+approved_at: timestamptz @sys -- When it was approved
 """, when="Monthly or on budget change", rls="Brand visibility.")
 
 T("client_reports", "Insight", "Every report due to a client and when it was sent.", """
@@ -1658,6 +1661,8 @@ UNIQUES = {
     "alerts": [("where state in ('open','acknowledged','snoozed')", "dedupe_key")],
     "onboarding_items": [("unique", "brand_id item_code")],
     "invoices": [("where kind = 'tax_invoice' and status <> 'void'", "brand_id contract_id period_month")],
+    "competitors": [("where archived_at is null", "brand_id name")],
+    "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],
     "sows": [("unique", "opportunity_id version")],

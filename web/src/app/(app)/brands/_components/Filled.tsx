@@ -180,6 +180,11 @@ export function AnnounceArea({
   );
 }
 
+/** Says something in the panel, for a form that goes with its row only sometimes. */
+export function useAnnounce() {
+  return useContext(Announce);
+}
+
 /** useActionState for a form that goes with its row: `done` is said in the panel. */
 export function useAnnouncedAction(action: Action, done: string) {
   const say = useContext(Announce);

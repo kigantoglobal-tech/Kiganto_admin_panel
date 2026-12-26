@@ -298,10 +298,18 @@ export function goToHref(
   extra: { slug?: string | null } = {},
 ): string {
   switch (key.recordType) {
-    case "brand":
+    case "brand": {
+      // P3-T10: rows of a brand that are on a tab of their own.
+      const row = /^(competitor|recommendation|budget_plan):/.exec(
+        key.anchor ?? "",
+      );
+      const tab = row
+        ? `?tab=${row[1] === "budget_plan" ? "budget" : "competitors"}`
+        : "";
       return extra.slug
-        ? `/brands/${encodeURIComponent(extra.slug)}`
+        ? `/brands/${encodeURIComponent(extra.slug)}${tab}`
         : "/brands";
+    }
     case "task": {
       const taskKey = label.split(" · ")[0];
       return /^[A-Z]+-\d+$/.test(taskKey) ? `/tasks/${taskKey}` : "/tasks";

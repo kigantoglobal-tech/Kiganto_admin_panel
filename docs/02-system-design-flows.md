@@ -324,9 +324,10 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Competitors:**
   - each brand has competitors with their Meta page id and Google advertiser id;
-  - a weekly snapshot (Monday 06:00) records the active ads count from the Meta Ad Library API and Google Ads Transparency Center, plus formats and cadence noted by the team;
+  - every Monday at 06:00 a job opens an empty snapshot for each competitor that is not archived. The team opens the Meta Ad Library and the Google Ads Transparency Center from the page, counts the active ads and notes formats, channels and cadence (docs/08 says why it is not automatic). Until then the week reads "Not counted yet", never 0; a week that was not counted stays that way;
+  - a competitor is archived, never deleted; its snapshots stay;
   - recommendations are tracked to done.
-- **Budget plans:** monthly channel splits that add up to 100%, each share with a reason, and approval.
+- **Budget plans:** one per month and brand. The shares add up to exactly 100%, each with a reason; the database works out the amounts in paise. A plan is a draft until the brand's Account Manager or the Digital Marketing Head approves it. The approval covers only the version that was on their screen, and any change makes the plan a draft again.
 
 ### F24. Handover
 
@@ -426,6 +427,6 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `deliverables.open_month()` | 1st, 00:30 | Monthly deliverables |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
-| `competitors.snapshot` (edge) | Monday 06:00 | Ad Library and Transparency Center counts |
+| `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
 | `threads.auto_resolve()` | hourly | Done-check older than 3 working days |
 | `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions, retention |

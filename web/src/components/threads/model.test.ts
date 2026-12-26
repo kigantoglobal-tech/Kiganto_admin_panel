@@ -114,6 +114,15 @@ describe("conversation keys", () => {
     expect(goToHref(brand, "Demo Foods", { slug: "demo-foods" })).toBe(
       "/brands/demo-foods",
     );
+    // Rows on a tab of their own (P3-T10).
+    for (const [anchor, tab] of [
+      ["competitor:c1", "competitors"],
+      ["recommendation:r1", "competitors"],
+      ["budget_plan:p1", "budget"],
+    ])
+      expect(
+        goToHref({ ...brand, anchor }, "Demo Foods", { slug: "demo-foods" }),
+      ).toBe(`/brands/demo-foods?tab=${tab}`);
     expect(goToHref({ ...brand, recordType: "invoice" }, "INV-1")).toBe(
       `/billing/${brand.recordId}`,
     );

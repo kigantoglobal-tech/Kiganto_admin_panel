@@ -110,7 +110,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/` | Role home (04 §2) | all |
 | `/inbox` | Inbox: conversation list, chat and details, like a messenger (03 §4) | all |
 | `/brands` | Brand list: health, AM, services, this month's delivery, alerts, badges | scoped |
-| `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, reports, billing, links, history` | scoped |
+| `/brands/[slug]` | Brand page with tabs `overview, work, content, ads, seo, influencers, studio, competitors, budget, reports, billing, links, history` | scoped |
 | `/sales` | Pipeline board and table; stage filters; days in stage | sales roles, AM |
 | `/sales/[code]` | Opportunity: stages, calls (C1/C2 forms), growth plan, proposals, pro forma, payment, **SOW** (`#sow` anchor kept from the prototype), onboarding | sales roles, AM |
 | `/tasks` | My tasks, team tasks (TL), review queue; board and table | all |

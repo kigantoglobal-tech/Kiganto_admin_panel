@@ -5644,7 +5644,7 @@ isOneToOne: false
                            },
 "integration_health":
 { Args: Record<PropertyKey, never>; Returns: {
-              "connection_id": string,"last_run_failed": boolean,"stale_since": string,"token_stored": boolean
+              "all_read": boolean,"connection_id": string,"last_run_failed": boolean,"stale_since": string,"token_stored": boolean
             }[]
                            },
 "invoices_to_send":

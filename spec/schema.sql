@@ -780,6 +780,10 @@ create table public.monthly_deliverables (
   month date not null,
   planned_qty numeric,
   delivered_qty numeric,
+  correction_qty numeric,
+  correction_note text,
+  corrected_by uuid,
+  corrected_at timestamptz,
   note text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -788,13 +792,17 @@ create table public.monthly_deliverables (
   unique nulls not distinct (sow_item_id, month)
 );
 alter table public.monthly_deliverables enable row level security;
-comment on table public.monthly_deliverables is 'Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.';
+comment on table public.monthly_deliverables is 'Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead''s correction is a separate number.';
 comment on column public.monthly_deliverables.id is 'Primary key [filled by: sys]';
 comment on column public.monthly_deliverables.brand_id is 'Brand [filled by: sys]';
 comment on column public.monthly_deliverables.sow_item_id is 'SOW line [filled by: sys]';
 comment on column public.monthly_deliverables.month is 'First day of the month [filled by: sys]';
-comment on column public.monthly_deliverables.planned_qty is 'From the SOW line [filled by: sys]';
-comment on column public.monthly_deliverables.delivered_qty is 'Counted from content, studio and task records; Team Lead corrects [filled by: sys, tl]';
+comment on column public.monthly_deliverables.planned_qty is 'From the SOW line; 0 when the line is not planned this month [filled by: sys]';
+comment on column public.monthly_deliverables.delivered_qty is 'Counted from linked work: content published, studio items delivered, tasks closed [filled by: sys]';
+comment on column public.monthly_deliverables.correction_qty is 'The Team Lead''s correction, added to the count; can be negative [filled by: tl]';
+comment on column public.monthly_deliverables.correction_note is 'Why the count is corrected; required with a correction [filled by: tl]';
+comment on column public.monthly_deliverables.corrected_by is 'Who corrected it [filled by: sys]';
+comment on column public.monthly_deliverables.corrected_at is 'When [filled by: sys]';
 comment on column public.monthly_deliverables.note is 'Why it is behind [filled by: tl]';
 comment on column public.monthly_deliverables.created_at is 'Created [filled by: sys]';
 comment on column public.monthly_deliverables.created_by is 'Creator [filled by: sys]';
@@ -1284,6 +1292,7 @@ create table public.tasks (
   brand_id uuid,
   project_id uuid,
   milestone_id uuid,
+  sow_item_id uuid,
   unit_id uuid,
   department_id uuid not null,
   assigned_by uuid not null,
@@ -1323,6 +1332,7 @@ comment on column public.tasks.acceptance_criteria is 'How it will be checked [f
 comment on column public.tasks.brand_id is 'Brand [filled by: tl, am]';
 comment on column public.tasks.project_id is 'Project [filled by: tl]';
 comment on column public.tasks.milestone_id is 'Milestone [filled by: tl]';
+comment on column public.tasks.sow_item_id is 'SOW line it delivers [filled by: tl, am]';
 comment on column public.tasks.unit_id is 'From department [filled by: sys]';
 comment on column public.tasks.department_id is 'Where the work belongs [filled by: tl]';
 comment on column public.tasks.assigned_by is 'Creator or delegator [filled by: sys]';
@@ -2017,6 +2027,7 @@ create table public.content_items (
   owner_id uuid not null,
   designer_id uuid,
   studio_item_id uuid,
+  sow_item_id uuid,
   qc_checklist jsonb,
   qc_passed_by uuid,
   qc_passed_at timestamptz,
@@ -2044,6 +2055,7 @@ comment on column public.content_items.status is 'Lifecycle [filled by: emp, tl,
 comment on column public.content_items.owner_id is 'Social executive [filled by: tl]';
 comment on column public.content_items.designer_id is 'Designer or editor [filled by: tl]';
 comment on column public.content_items.studio_item_id is 'Studio asset used [filled by: emp]';
+comment on column public.content_items.sow_item_id is 'SOW line it delivers [filled by: emp, tl]';
 comment on column public.content_items.qc_checklist is 'Kiganto QC checklist answers [filled by: emp, tl]';
 comment on column public.content_items.qc_passed_by is 'QC reviewer [filled by: tl]';
 comment on column public.content_items.qc_passed_at is 'When QC passed (required before scheduling) [filled by: sys]';
@@ -4029,6 +4041,7 @@ alter table public.sow_items add foreign key (created_by) references public.peop
 alter table public.sow_items add foreign key (updated_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (brand_id) references public.brands(id);
 alter table public.monthly_deliverables add foreign key (sow_item_id) references public.sow_items(id);
+alter table public.monthly_deliverables add foreign key (corrected_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (created_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (updated_by) references public.people(id);
 alter table public.opportunities add foreign key (sector_id) references public.sectors(id);
@@ -4094,6 +4107,7 @@ alter table public.milestones add foreign key (updated_by) references public.peo
 alter table public.tasks add foreign key (brand_id) references public.brands(id);
 alter table public.tasks add foreign key (project_id) references public.projects(id);
 alter table public.tasks add foreign key (milestone_id) references public.milestones(id);
+alter table public.tasks add foreign key (sow_item_id) references public.sow_items(id);
 alter table public.tasks add foreign key (unit_id) references public.business_units(id);
 alter table public.tasks add foreign key (department_id) references public.departments(id);
 alter table public.tasks add foreign key (assigned_by) references public.people(id);
@@ -4188,6 +4202,7 @@ alter table public.content_items add foreign key (social_account_id) references 
 alter table public.content_items add foreign key (owner_id) references public.people(id);
 alter table public.content_items add foreign key (designer_id) references public.people(id);
 alter table public.content_items add foreign key (studio_item_id) references public.studio_items(id);
+alter table public.content_items add foreign key (sow_item_id) references public.sow_items(id);
 alter table public.content_items add foreign key (qc_passed_by) references public.people(id);
 alter table public.content_items add foreign key (created_by) references public.people(id);
 alter table public.content_items add foreign key (updated_by) references public.people(id);
@@ -4440,6 +4455,7 @@ create index on public.sow_items (owner_department_id);
 create index on public.sow_items (owner_person_id);
 create index on public.monthly_deliverables (brand_id);
 create index on public.monthly_deliverables (sow_item_id);
+create index on public.monthly_deliverables (corrected_by);
 create index on public.opportunities (sector_id);
 create index on public.opportunities (owner_id);
 create index on public.opportunities (account_manager_id);
@@ -4479,6 +4495,7 @@ create index on public.milestones (accepted_by);
 create index on public.tasks (brand_id);
 create index on public.tasks (project_id);
 create index on public.tasks (milestone_id);
+create index on public.tasks (sow_item_id);
 create index on public.tasks (unit_id);
 create index on public.tasks (department_id);
 create index on public.tasks (assigned_by);
@@ -4537,6 +4554,7 @@ create index on public.content_items (social_account_id);
 create index on public.content_items (owner_id);
 create index on public.content_items (designer_id);
 create index on public.content_items (studio_item_id);
+create index on public.content_items (sow_item_id);
 create index on public.content_items (qc_passed_by);
 create index on public.seo_sites (brand_id);
 create index on public.seo_sites (owner_id);

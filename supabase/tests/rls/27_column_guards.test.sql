@@ -226,8 +226,8 @@ select is(
         'meeting_participants frozen - response',
         'meetings frozen - organizer_id',
         'meetings system - gcal_event_id,meet_url',
-        'monthly_deliverables roles team_lead delivered_qty,note',
-        'monthly_deliverables system - brand_id,sow_item_id,month,planned_qty',
+        'monthly_deliverables roles team_lead correction_qty,correction_note,note',
+        'monthly_deliverables system - brand_id,sow_item_id,month,planned_qty,delivered_qty,corrected_by,corrected_at',
         'payments writers finance *',
         'proposals frozen - prepared_by',
         'proposals system - approved_at,approver_id',
@@ -242,7 +242,7 @@ select is(
         'setup_requests system - joiner_setup_id',
         'social_accounts frozen - external_id,connection_status',
         'social_accounts system - last_synced_at'],
-  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh)');
+  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P2-T04: the count of monthly_deliverables the system''s, its correction the Team Lead''s)');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
      where col <> '*'

@@ -53,6 +53,9 @@ export interface TaskDetail extends TaskListRow {
   cancelled_reason: string | null;
   source: EnumValue<"task_source"> | null;
   project: { code: string; name: string } | null;
+  sow_item_id: string | null;
+  /** null while sow_item_id is set: the viewer may not read the SOW (G-10). */
+  sow_item: { deliverable: string } | null;
   created_at: string;
 }
 
@@ -178,6 +181,8 @@ interface DetailRaw extends ListRowRaw {
   cancelled_reason: string | null;
   source: EnumValue<"task_source"> | null;
   project: { code: string; name: string } | null;
+  sow_item_id: string | null;
+  sow_item: { deliverable: string } | null;
   created_at: string;
 }
 
@@ -200,7 +205,7 @@ export async function loadTask(key: string): Promise<TaskLoad> {
     .select(
       `${LIST_COLUMNS}, description, acceptance_criteria, assigned_by, acknowledged_at, started_at, ` +
         "submitted_at, reviewed_at, approved_at, closed_at, first_pass, deliverable_url, blocked_reason, " +
-        "cancelled_reason, source, created_at, " +
+        "cancelled_reason, source, created_at, sow_item_id, sow_item:sow_items(deliverable), " +
         "assigner:people!tasks_assigned_by_fkey(id, full_name, display_name), " +
         "blocked_by:people!tasks_blocked_needed_from_fkey(id, full_name, display_name), " +
         "project:projects(code, name)",
@@ -254,6 +259,8 @@ export async function loadTask(key: string): Promise<TaskLoad> {
       cancelled_reason: raw.cancelled_reason,
       source: raw.source,
       project: raw.project,
+      sow_item_id: raw.sow_item_id ?? null,
+      sow_item: raw.sow_item ?? null,
       created_at: raw.created_at,
     },
     events: (
@@ -272,6 +279,46 @@ export async function loadTask(key: string): Promise<TaskLoad> {
 export interface Option {
   id: string;
   label: string;
+}
+
+/** A line of a brand's signed SOW that work can name (P2-T04). */
+export interface SowLineOption extends Option {
+  brandId: string;
+}
+
+/**
+ * The SOW lines work can name, of one brand or of every brand whose SOW the
+ * person can see (public.sow_lines_to_link). Empty when they could not be
+ * read: the link is optional and the form still works.
+ */
+export async function loadSowLines(brandId?: string): Promise<SowLineOption[]> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("sow_lines_to_link", {
+    p_brand_id: brandId ?? null,
+  });
+  if (error || !Array.isArray(data)) return [];
+  return (
+    data as {
+      id: string;
+      brand_id: string;
+      deliverable: string;
+      service: string;
+      quantity_per_month: number | null;
+    }[]
+  ).map((row) => ({
+    id: row.id,
+    brandId: row.brand_id,
+    label: `${row.deliverable} (${row.service}${row.quantity_per_month === null ? "" : `, ${row.quantity_per_month} a month`})`,
+  }));
+}
+
+/** Whether the person may change this task's fields (public.can_edit_task). */
+export async function mayEditTask(taskId: string): Promise<boolean> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await supabase.rpc("can_edit_task", { p_task_id: taskId });
+  return data === true;
 }
 
 export interface FormOptions {

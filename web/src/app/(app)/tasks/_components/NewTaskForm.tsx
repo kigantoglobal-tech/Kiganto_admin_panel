@@ -1,14 +1,16 @@
 "use client";
 
-import { useActionState } from "react";
+import { useActionState, useState } from "react";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
-import type { FormOptions } from "../_lib/data";
+import type { FormOptions, SowLineOption } from "../_lib/data";
 import { createTask, type FormState } from "../actions";
 
 export interface NewTaskFormProps {
   options: FormOptions;
+  /** Lines of the signed SOWs the person can see, of every brand (P2-T04). */
+  sowLines?: SowLineOption[];
   meId: string;
   /** The default due time, as an IST datetime-local value. */
   defaultDue: string;
@@ -50,6 +52,7 @@ function Field({
  */
 export function NewTaskForm({
   options,
+  sowLines = [],
   meId,
   defaultDue,
   defaultDepartment,
@@ -59,6 +62,9 @@ export function NewTaskForm({
     {},
   );
   const values = state.values ?? {};
+  // Only which lines are offered: the form itself sends the brand.
+  const [brandId, setBrandId] = useState("");
+  const lines = sowLines.filter((line) => line.brandId === brandId);
   const errors = state.fields ?? {};
   const described = (name: string) =>
     errors[name]
@@ -120,6 +126,7 @@ export function NewTaskForm({
             id="task-brand_id"
             name="brand_id"
             defaultValue={values.brand_id ?? ""}
+            onChange={(event) => setBrandId(event.target.value)}
             className={INPUT}
             {...described("brand_id")}
           >
@@ -131,6 +138,33 @@ export function NewTaskForm({
             ))}
           </FormSelect>
         </Field>
+        {lines.length > 0 ? (
+          <Field
+            name="sow_item_id"
+            label="SOW line it delivers"
+            error={errors.sow_item_id}
+          >
+            <FormSelect
+              key={brandId}
+              id="task-sow_item_id"
+              name="sow_item_id"
+              defaultValue={
+                lines.some((line) => line.id === values.sow_item_id)
+                  ? values.sow_item_id
+                  : ""
+              }
+              className={INPUT}
+              {...described("sow_item_id")}
+            >
+              <option value="">Not linked</option>
+              {lines.map((line) => (
+                <option key={line.id} value={line.id}>
+                  {line.label}
+                </option>
+              ))}
+            </FormSelect>
+          </Field>
+        ) : null}
         <Field
           name="assignee_id"
           label="Assignee (required)"

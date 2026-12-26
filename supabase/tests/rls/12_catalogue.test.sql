@@ -196,13 +196,13 @@ select is(pg_temp.matrix($q$ update public.sow_items set quantity_per_month = 20
 select is(pg_temp.matrix($q$ update public.sow_items set quantity_per_month = 3 where id = '75100000-0000-4000-8000-000000000002' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 1 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'sow_items update (the Studio line): the AM, not the social media Team Lead');
-select is(pg_temp.matrix($q$ update public.monthly_deliverables set delivered_qty = 10, note = 'T03'
+select is(pg_temp.matrix($q$ update public.monthly_deliverables set correction_qty = 10, correction_note = 'T03', note = 'T03'
                              where id = '75200000-0000-4000-8000-000000000001' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'monthly_deliverables update (the social media line): the line''s Team Lead corrects delivered_qty and the note; the SOW''s AM passes RLS but not the column guard (P1-T04b round 3, QA D-4: spec @sys/tl, @tl)');
-select is(pg_temp.matrix($q$ update public.monthly_deliverables set delivered_qty = 1 where id = '75200000-0000-4000-8000-000000000002' $q$),
+  'monthly_deliverables update (the social media line): the line''s Team Lead corrects the count beside it (P2-T04) and fills the note; the SOW''s AM passes RLS but not the column guard (P1-T04b round 3, QA D-4)');
+select is(pg_temp.matrix($q$ update public.monthly_deliverables set correction_qty = 1, correction_note = 'T03' where id = '75200000-0000-4000-8000-000000000002' $q$),
   'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'monthly_deliverables update (the Studio line): not the social media Team Lead (RLS); the SOW''s AM not delivered_qty (P1-T04b round 3, QA D-4)');
+  'monthly_deliverables update (the Studio line): not the social media Team Lead (RLS); the SOW''s AM not the correction (P1-T04b round 3, QA D-4)');
 select is(pg_temp.matrix($q$ insert into public.monthly_deliverables (brand_id, sow_item_id, month)
                              values ('b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000001', '2027-01-01') returning id $q$),
   pg_temp.everyone('42501'), 'monthly_deliverables insert: nobody signed in (the monthly job writes them)');

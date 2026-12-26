@@ -5,13 +5,27 @@ import { meFor } from "@/components/layout/testing";
 // apart (G-10). Fictional data (G-13).
 const tables: Record<string, { data: unknown; error: unknown }> = {};
 const answers: Record<string, unknown> = {};
+const filters: unknown[][] = [];
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    rpc: async (name: string) => ({ data: answers[name], error: null }),
+    rpc: async (name: string) =>
+      tables[name] ?? { data: answers[name], error: null },
     from: (table: string) => {
       const query: Record<string, unknown> = {};
-      for (const step of ["select", "eq", "in", "order", "limit"])
-        query[step] = () => query;
+      for (const step of [
+        "select",
+        "eq",
+        "neq",
+        "in",
+        "is",
+        "or",
+        "order",
+        "limit",
+      ])
+        query[step] = (...args: unknown[]) => {
+          filters.push([table, step, ...args]);
+          return query;
+        };
       query.then = (resolve: (v: unknown) => unknown) =>
         Promise.resolve(tables[table] ?? { data: [], error: null }).then(
           resolve,
@@ -24,15 +38,18 @@ vi.mock("@/lib/supabase/server", () => ({
 const {
   HISTORY_LIMIT,
   liveServices,
+  loadAccountManagers,
   loadBrandHeader,
   loadBrands,
   loadContacts,
   loadHistory,
+  loadLinks,
 } = await import("./brand-data");
 const me = meFor("account_manager");
 const failed = { data: null, error: { code: "XX000" } };
 
 beforeEach(() => {
+  filters.length = 0;
   for (const key of Object.keys(tables)) delete tables[key];
   for (const key of Object.keys(answers)) delete answers[key];
 });
@@ -106,6 +123,41 @@ describe("contacts", () => {
     tables.brand_contacts_public = failed;
     expect(await loadContacts(me, "b")).toBeNull();
   });
+
+  it("leaves archived contacts and links out of the lists", async () => {
+    await loadContacts(me, "b");
+    await loadLinks(me, "b");
+    for (const table of ["brand_contacts_public", "brand_links"])
+      expect(filters).toContainEqual([table, "is", "archived_at", null]);
+  });
+});
+
+describe("the Account Managers to choose from", () => {
+  it("are people with that role who still work here", async () => {
+    tables.people = {
+      data: [{ id: "p8", full_name: "Harish Test", display_name: "Harish T." }],
+      error: null,
+    };
+    expect(await loadAccountManagers(me)).toEqual([
+      { id: "p8", label: "Harish T." },
+    ]);
+    expect(filters).toContainEqual(["people", "eq", "role", "account_manager"]);
+    expect(filters).toContainEqual([
+      "people",
+      "neq",
+      "employment_status",
+      "exited",
+    ]);
+    expect(filters).toContainEqual([
+      "people",
+      "or",
+      expect.stringMatching(
+        /^exit_on\.is\.null,exit_on\.gte\.\d{4}-\d{2}-\d{2}$/,
+      ),
+    ]);
+    tables.people = failed;
+    expect(await loadAccountManagers(me)).toBeNull();
+  });
 });
 
 describe("the history", () => {
@@ -128,6 +180,27 @@ describe("the history", () => {
     expect(history.failed).toEqual(["sows"]);
     expect(history.events).toHaveLength(1);
     expect(history.cut).toBe(false);
+  });
+
+  it("takes the brand's own changes from the database, and says when that failed", async () => {
+    answers.brand_changes = [
+      {
+        at: "2026-01-01T05:00:00Z",
+        what: "health",
+        who: "Harish T.",
+        old_value: "green",
+        new_value: "amber",
+        detail: "Late approvals",
+        record_id: null,
+        still_archived: false,
+      },
+    ];
+    expect((await loadHistory(me, brand)).events[0]).toMatchObject({
+      kind: "health",
+      text: "Health changed from green to amber",
+    });
+    tables.brand_changes = failed;
+    expect((await loadHistory(me, brand)).failed).toEqual(["changes"]);
   });
 
   it("says when there is more than it read", async () => {

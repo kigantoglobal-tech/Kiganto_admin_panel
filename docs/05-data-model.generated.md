@@ -310,7 +310,7 @@ Every client brand and Kiganto's own internal brands.
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
-| `slug` | text | required, unique, imp | Account Manager, Head of Sales | URL key, e.g. urban-threads |
+| `slug` | text | required, unique, imp | Account Manager, Head of Sales | URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work |
 | `name` | text | required, imp | Account Manager, Head of Sales | Brand name |
 | `legal_name` | text | imp | Account Manager, Finance / accounts | For invoices |
 | `kind` | enum brand_kind | required, imp, default `'client'` | Head of Sales, Business Head | client or internal |
@@ -355,6 +355,8 @@ People at the client.
 | `receives_daily_report` | boolean | imp, default `false` | Account Manager | Gets the 7:30 report |
 | `whatsapp_opt_in` | boolean | imp, default `false` | Account Manager | Agreed to WhatsApp messages (record when) |
 | `whatsapp_opt_in_at` | timestamptz |  | Account Manager | When consent was given |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### brand_members
 
@@ -388,6 +390,8 @@ Quick-access links on the brand page (Ads Manager, Drive, analytics). Never pass
 | `kind` | enum link_kind | required, imp | Account Manager, Team Lead (department head) | Which platform |
 | `label` | text | imp | Account Manager, Team Lead (department head) | Button text |
 | `url` | text | required, imp | Account Manager, Team Lead (department head) | https address only |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the link was archived (kept, never deleted) |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### client_issues
 

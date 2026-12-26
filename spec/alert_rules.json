@@ -530,15 +530,16 @@
   "code": "posts_behind_plan",
   "module": "Social media",
   "name": "Posts behind plan",
-  "condition": "Published to date below planned to date for the month by 2 or more.",
+  "condition": "Published this month below planned to yesterday by 2 or more, per account. Planned: the calendar, or the account's monthly plan so far if that is higher.",
   "first_to": "Social owner",
-  "escalation": "Social Team Lead, then Digital Marketing Head.",
+  "escalation": "Social Team Lead after 1 day; Digital Marketing Head after 3.",
   "severity": "medium",
   "schedule": "Daily 10:00",
   "clears_when": "Back on plan.",
   "inputs": [
    "content_items.status",
    "content_items.planned_publish_at",
+   "content_items.published_at",
    "social_accounts.posts_per_month_target"
   ],
   "params": {
@@ -549,15 +550,16 @@
   "code": "qc_skipped",
   "module": "Social media",
   "name": "Published without QC",
-  "condition": "A content item reached scheduled or published without qc_passed_at.",
+  "condition": "A post is live, scheduled or published without a passed QC.",
   "first_to": "Social Team Lead",
-  "escalation": "Digital Marketing Head",
+  "escalation": "Digital Marketing Head after 1 day",
   "severity": "high",
   "schedule": "On change",
   "clears_when": "QC recorded after the fact with a reason.",
   "inputs": [
    "content_items.qc_passed_at",
-   "content_items.status"
+   "content_items.status",
+   "content_items.published_at"
   ],
   "params": {}
  },

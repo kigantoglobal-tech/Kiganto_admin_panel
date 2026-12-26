@@ -8,6 +8,7 @@ import {
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
+import { BrandContent, showsBrandContent } from "../_components/BrandContent";
 import { BrandHistory } from "../_components/BrandHistory";
 import { BrandLinks } from "../_components/BrandLinks";
 import { BrandOverview } from "../_components/BrandOverview";
@@ -81,6 +82,7 @@ export default async function BrandPage({
     showsBrandBilling(me.role, brand.kind) && header.contracts !== "hidden"
       ? []
       : ["billing"];
+  if (!showsBrandContent(me.role)) hidden.push("content");
   const tab = pickTab(
     brand.kind,
     first(query.tab),
@@ -114,6 +116,7 @@ export default async function BrandPage({
       {tab === "work" ? (
         <BrandWork brand={brand} fromParam={from} toParam={to} />
       ) : null}
+      {tab === "content" ? <BrandContent brand={brand} /> : null}
       {tab === "competitors" ? <CompetitorsTab brand={brand} /> : null}
       {tab === "budget" ? <BudgetTab brand={brand} /> : null}
       {tab === "billing" ? (

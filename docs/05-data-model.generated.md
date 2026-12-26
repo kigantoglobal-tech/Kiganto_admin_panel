@@ -1009,8 +1009,9 @@ Every review decision on a task, content item, studio item, milestone or creator
 | `note` | text |  | Team Lead (department head), Account Manager | Required for changes_requested |
 | `decided_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When it was submitted (turnaround) |
-| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item, written down for them) |
+| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item or a post, written down for them) |
 | `files_url` | text |  | System (computed or set automatically) | The final files link a studio approval was given for; it must be the item's link at that moment |
+| `content_version` | int |  | System (computed or set automatically) | The version of the post a content review was given for; it must be the post's version at that moment |
 
 ### daily_updates
 
@@ -1294,11 +1295,12 @@ Each brand's social profiles.
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Portal Admin (IT) | Brand |
 | `platform` | enum social_platform | required, imp | Team Lead (department head), Portal Admin (IT) | Platform |
 | `handle` | text | required, imp | Team Lead (department head), Portal Admin (IT) | @handle or channel |
-| `external_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Platform id |
+| `external_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Platform id, found by the sync from the handle |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Link health |
 | `posts_per_month_target` | int | imp | Team Lead (department head) | Planned posts a month (from SOW) |
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | Social executive |
 | `last_synced_at` | timestamptz |  | System (computed or set automatically) | Freshness |
+| `last_error` | text |  | System (computed or set automatically) | Last sync error |
 
 ### social_metrics_daily
 
@@ -1311,7 +1313,7 @@ Daily profile metrics; baselines are trailing 90-day medians.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `social_account_id` | uuid | required, → `social_accounts` | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Account |
-| `date` | date | required | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Day |
+| `date` | date | required | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC) |
 | `followers` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Followers |
 | `reach` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Accounts reached |
 | `impressions` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Impressions or views |
@@ -1341,15 +1343,21 @@ Content calendar: every post, reel, story, blog page; QC before publishing.
 | `designer_id` | uuid | imp, → `people` | Team Lead (department head) | Designer or editor |
 | `studio_item_id` | uuid | → `studio_items` | Employee | Studio asset used |
 | `sow_item_id` | uuid | → `sow_items` | Employee, Team Lead (department head) | SOW line it delivers |
-| `qc_checklist` | jsonb |  | Employee, Team Lead (department head) | Kiganto QC checklist answers |
-| `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer |
-| `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling) |
+| `qc_checklist` | jsonb |  | Team Lead (department head) | The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]} |
+| `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer (never someone who worked on the post) |
+| `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling; empty again when the post changes) |
 | `client_approved_at` | timestamptz |  | Account Manager | Client approval |
 | `published_at` | timestamptz |  | Meta Marketing API / Graph API sync, Employee | Actually published |
 | `published_url` | text |  | Meta Marketing API / Graph API sync, Employee | Live link |
 | `publish_correct` | boolean | default `true` | Team Lead (department head) | False if wrong copy, asset, tag or time went out |
-| `reach` | bigint |  | Meta Marketing API / Graph API sync | Post reach |
-| `engagements` | bigint |  | Meta Marketing API / Graph API sync | Post engagements |
+| `reach` | bigint |  | Meta Marketing API / Graph API sync, LinkedIn Community Management API sync | Post reach |
+| `engagements` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Post engagements |
+| `asset_url` | text |  | Employee, Team Lead (department head) | Final creative (https link), when it is not a Studio item |
+| `content_version` | int | required, default `1` | System (computed or set automatically) | Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version |
+| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned or designed it in production or changed what goes out; they do not pass its QC |
+| `qc_late_reason` | text |  | Team Lead (department head) | Why QC was recorded after the post was scheduled or went out |
+| `views` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Post views |
+| `external_post_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | The platform's id of the post, found by the sync from its link |
 
 ### qc_templates
 

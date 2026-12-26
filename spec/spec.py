@@ -727,8 +727,9 @@ score: int @tl -- Optional 1-5 quality score
 note: text @tl/am -- Required for changes_requested
 decided_at: timestamptz req def:now() @sys -- When
 submitted_at: timestamptz @sys -- When it was submitted (turnaround)
-kind: text req def:'internal' @sys -- internal, or client (the client's answer to a studio item, written down for them)
+kind: text req def:'internal' @sys -- internal, or client (the client's answer to a studio item or a post, written down for them)
 files_url: text @sys -- The final files link a studio approval was given for; it must be the item's link at that moment
+content_version: int @sys -- The version of the post a content review was given for; it must be the post's version at that moment
 """, when="Every review", rls="Same as the reviewed record.")
 
 T("daily_updates", "Work", "Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as no work.", """
@@ -900,16 +901,17 @@ T("social_accounts", "Social media", "Each brand's social profiles.", """
 brand_id: uuid req fk:brands imp @tl/admin -- Brand
 platform: enum:social_platform req imp @tl/admin -- Platform
 handle: text req imp @tl/admin -- @handle or channel
-external_id: text @integ.meta/integ.youtube/integ.linkedin -- Platform id
+external_id: text @integ.meta/integ.youtube/integ.linkedin -- Platform id, found by the sync from the handle
 connection_status: enum:connection_status def:'request_sent' @sys -- Link health
 posts_per_month_target: int imp @tl -- Planned posts a month (from SOW)
 owner_id: uuid fk:people imp @tl -- Social executive
 last_synced_at: timestamptz @sys -- Freshness
+last_error: text @sys -- Last sync error
 """, when="At onboarding", rls="Brand visibility; Social Media department.")
 
 T("social_metrics_daily", "Social media", "Daily profile metrics; baselines are trailing 90-day medians.", """
 social_account_id: uuid req fk:social_accounts @integ.meta/integ.youtube/integ.linkedin -- Account
-date: date req @integ.meta/integ.youtube/integ.linkedin -- Day
+date: date req @integ.meta/integ.youtube/integ.linkedin -- Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC)
 followers: bigint @integ.meta/integ.youtube/integ.linkedin -- Followers
 reach: bigint @integ.meta/integ.youtube/integ.linkedin -- Accounts reached
 impressions: bigint @integ.meta/integ.youtube/integ.linkedin -- Impressions or views
@@ -931,15 +933,21 @@ owner_id: uuid req fk:people imp @tl -- Social executive
 designer_id: uuid fk:people imp @tl -- Designer or editor
 studio_item_id: uuid fk:studio_items @emp -- Studio asset used
 sow_item_id: uuid fk:sow_items @emp/tl -- SOW line it delivers
-qc_checklist: jsonb @emp/tl -- Kiganto QC checklist answers
-qc_passed_by: uuid fk:people @tl -- QC reviewer
-qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling)
+qc_checklist: jsonb @tl -- The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]}
+qc_passed_by: uuid fk:people @tl -- QC reviewer (never someone who worked on the post)
+qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling; empty again when the post changes)
 client_approved_at: timestamptz @am -- Client approval
 published_at: timestamptz @integ.meta/emp -- Actually published
 published_url: text @integ.meta/emp -- Live link
 publish_correct: boolean def:true @tl -- False if wrong copy, asset, tag or time went out
-reach: bigint @integ.meta -- Post reach
-engagements: bigint @integ.meta -- Post engagements
+reach: bigint @integ.meta/integ.linkedin -- Post reach
+engagements: bigint @integ.meta/integ.youtube/integ.linkedin -- Post engagements
+asset_url: text @emp/tl -- Final creative (https link), when it is not a Studio item
+content_version: int req def:1 @sys -- Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version
+worker_ids: uuid[] @sys -- Everyone who owned or designed it in production or changed what goes out; they do not pass its QC
+qc_late_reason: text @tl -- Why QC was recorded after the post was scheduled or went out
+views: bigint @integ.meta/integ.youtube/integ.linkedin -- Post views
+external_post_id: text @integ.meta/integ.youtube/integ.linkedin -- The platform's id of the post, found by the sync from its link
 """, when="Planning weekly; status daily", rls="Brand visibility; Social Media department; Studio for linked items.")
 
 T("qc_templates", "Social media", "The Kiganto QC checklist and editing SOP as checklists.", """
@@ -1933,8 +1941,8 @@ A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend
 A("ad_account_disconnected","Performance ads","Ad account disconnected","connection_status is token_expired, access_removed, payment_issue or disconnected.","Ads owner and Portal Admin","Digital Marketing Head","high","On sync","Status back to connected.","ad_accounts.connection_status")
 A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Studio Team Lead (replacement brief).","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
 A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
-A("posts_behind_plan","Social media","Posts behind plan","Published to date below planned to date for the month by 2 or more.","Social owner","Social Team Lead, then Digital Marketing Head.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at social_accounts.posts_per_month_target",{"gap":2})
-A("qc_skipped","Social media","Published without QC","A content item reached scheduled or published without qc_passed_at.","Social Team Lead","Digital Marketing Head","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status")
+A("posts_behind_plan","Social media","Posts behind plan","Published this month below planned to yesterday by 2 or more, per account. Planned: the calendar, or the account's monthly plan so far if that is higher.","Social owner","Social Team Lead after 1 day; Digital Marketing Head after 3.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at content_items.published_at social_accounts.posts_per_month_target",{"gap":2})
+A("qc_skipped","Social media","Published without QC","A post is live, scheduled or published without a passed QC.","Social Team Lead","Digital Marketing Head after 1 day","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status content_items.published_at")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
 A("studio_item_late","Studio","Studio item late","Past due_on and not delivered.","Studio owner","Studio Team Lead after 1 day; Operations Head after 3.","medium","Daily 09:00","Delivered or date moved.","studio_items.due_on studio_items.delivered_on studio_items.stage")
 A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager, then Digital Marketing Head or Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty monthly_deliverables.correction_qty",{"pct":20})
@@ -2390,6 +2398,21 @@ STUDIO_CATEGORIES = [  # code, name
 ]
 assert len(STUDIO_CATEGORIES) == 28 and len({c for c, _ in STUDIO_CATEGORIES}) == 28
 
+# TODO(Q-21): a general 10-point checklist, until Kiganto's own QC checklist and editing SOP are shared. Seeded once,
+# only while no checklist for posts exists, so what a Team Lead writes at /agency/content/checklists stays.
+QC_CHECKLIST = [  # code, question, required (required: the answer must be yes; else "does not apply" is fine too)
+    ("spelling", "Spelling and grammar are right in the caption and on the creative", True),
+    ("brief", "It says and shows what the brief asks for", True),
+    ("brand_look", "Logo, colours and fonts follow the brand's guidelines", True),
+    ("size", "Size and length suit the platform and the format", True),
+    ("safe_area", "On a phone nothing important is cut off or covered", True),
+    ("claims", "Prices, offers and claims are correct and approved", False),
+    ("rights", "We may use the music, the photos and the people in it", True),
+    ("links", "Links, tags, mentions and hashtags are right", False),
+    ("subtitles", "The video can be followed without sound", False),
+    ("account", "It is set for the right account", True),
+]
+
 SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders until QUESTIONS.md is answered.
     "timezone": ("Asia/Kolkata", "Display time zone"),
     "daily_update_cutoff": ("19:00", "Daily update cut-off (Q-11)"),
@@ -2545,6 +2568,9 @@ def write_reference_sql():
     L.append("-- TODO(Q-17): draft list, to be confirmed. Never overwrites a name changed in the panel.\n")
     for code, name in STUDIO_CATEGORIES:
         L.append(f"insert into public.studio_categories (code, name) values ({q(code)}, {q(name)}) on conflict (code) do nothing;\n")
+    L.append("-- TODO(Q-21): a general checklist, only while there is none for posts.\n")
+    items = json.dumps([{"code": c, "question": t, "required": need} for c, t, need in QC_CHECKLIST])
+    L.append(f"insert into public.qc_templates (name, applies_to, items) select 'General post checklist', 'content_item', {q(items)}::jsonb where not exists (select 1 from public.qc_templates where applies_to = 'content_item');\n")
     L.append("\n")
     for k, (v, desc) in SETTINGS.items():
         L.append(f"insert into public.settings (key, value, description) values ({q(k)}, {q(json.dumps(v))}::jsonb, {q(desc)}) on conflict (key) do nothing;\n")

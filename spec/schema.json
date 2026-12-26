@@ -11440,7 +11440,7 @@
      "by": [
       "sys"
      ],
-     "desc": "internal, or client (the client's answer to a studio item, written down for them)",
+     "desc": "internal, or client (the client's answer to a studio item or a post, written down for them)",
      "imp": false,
      "pii": false
     },
@@ -11455,6 +11455,20 @@
       "sys"
      ],
      "desc": "The final files link a studio approval was given for; it must be the item's link at that moment",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "content_version",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The version of the post a content review was given for; it must be the post's version at that moment",
      "imp": false,
      "pii": false
     },
@@ -14570,7 +14584,7 @@
       "integ.youtube",
       "integ.linkedin"
      ],
-     "desc": "Platform id",
+     "desc": "Platform id, found by the sync from the handle",
      "imp": false,
      "pii": false
     },
@@ -14631,6 +14645,20 @@
       "sys"
      ],
      "desc": "Freshness",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last sync error",
      "imp": false,
      "pii": false
     },
@@ -14746,7 +14774,7 @@
       "integ.youtube",
       "integ.linkedin"
      ],
-     "desc": "Day",
+     "desc": "Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC)",
      "imp": false,
      "pii": false
     },
@@ -15087,10 +15115,9 @@
      "fk": null,
      "default": null,
      "by": [
-      "emp",
       "tl"
      ],
-     "desc": "Kiganto QC checklist answers",
+     "desc": "The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]}",
      "imp": false,
      "pii": false
     },
@@ -15104,7 +15131,7 @@
      "by": [
       "tl"
      ],
-     "desc": "QC reviewer",
+     "desc": "QC reviewer (never someone who worked on the post)",
      "imp": false,
      "pii": false
     },
@@ -15118,7 +15145,7 @@
      "by": [
       "sys"
      ],
-     "desc": "When QC passed (required before scheduling)",
+     "desc": "When QC passed (required before scheduling; empty again when the post changes)",
      "imp": false,
      "pii": false
     },
@@ -15188,7 +15215,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "integ.meta"
+      "integ.meta",
+      "integ.linkedin"
      ],
      "desc": "Post reach",
      "imp": false,
@@ -15202,9 +15230,102 @@
      "fk": null,
      "default": null,
      "by": [
-      "integ.meta"
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
      ],
      "desc": "Post engagements",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "asset_url",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp",
+      "tl"
+     ],
+     "desc": "Final creative (https link), when it is not a Studio item",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "content_version",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "worker_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Everyone who owned or designed it in production or changed what goes out; they do not pass its QC",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "qc_late_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Why QC was recorded after the post was scheduled or went out",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "views",
+     "type": "bigint",
+     "sql": "bigint",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
+     ],
+     "desc": "Post views",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "external_post_id",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
+     ],
+     "desc": "The platform's id of the post, found by the sync from its link",
      "imp": false,
      "pii": false
     },

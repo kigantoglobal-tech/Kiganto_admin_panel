@@ -1,0 +1,133 @@
+-- P3-T05: posts_behind_plan and qc_skipped (20261226181000): raise, dedupe, resolve, escalate, who sees them, and no
+-- free text in them (docs/02 F11, docs/03 §5). The month is March 2027; "to date" is until yesterday, and the day
+-- changes at 10:00 IST (04:30 UTC).
+begin;
+select plan(33);
+update public.people set auth_user_id = id
+where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
+-- People by role (seed): 03 dmh, 09 tl (leads social media), 10 emp (social media; on b1).
+create function pg_temp.p(n int) returns uuid language sql immutable as $$
+  select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
+$$;
+create function pg_temp.b(n int) returns uuid language sql immutable as $$
+  select ('b0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
+$$;
+create function pg_temp.c(n int) returns uuid language sql immutable as $$
+  select ('33100000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid;
+$$;
+create function pg_temp.run(t timestamptz) returns void language sql as $$
+  select null::void from alerts.run('daily', t, 'posts_behind_plan') a cross join alerts.run('15m', t, 'qc_skipped') b;
+$$;
+-- '<state> <owner> <title> | <detail>' of the newest alert with this key.
+create function pg_temp.alert(k text) returns text language sql volatile as $$
+  select state || ' ' || right(owner_id::text, 2) || ' ' || title || ' | ' || detail from public.alerts where dedupe_key = k order by first_seen_at desc, created_at desc limit 1;
+$$;
+create function pg_temp.told(k text) returns text language sql volatile as $$
+  select coalesce(string_agg(x.kind || ' ' || right(x.recipient_id::text, 2), ', ' order by x.kind, x.recipient_id), '')
+  from public.notifications x join public.alerts a on a.id = x.alert_id where a.dedupe_key = k;
+$$;
+-- A post of account a (or none) planned at t; published at u.
+create function pg_temp.post(n int, a int, t timestamptz, u timestamptz default null, s text default null, brand int default 1) returns void language sql as $$
+  insert into public.content_items (id, brand_id, social_account_id, format, title, planned_publish_at, status, owner_id, published_at, qc_passed_by, qc_passed_at)
+  values (pg_temp.c(n), pg_temp.b(brand), case when a is not null then pg_temp.c(900 + a) end, 'post', 'HIDDENTITLE', t,
+          coalesce(s, case when u is null then 'approved' else 'published' end)::public.content_status, pg_temp.p(10), u, pg_temp.p(9), now());
+$$;
+insert into public.social_accounts (id, brand_id, platform, handle, owner_id, posts_per_month_target) values
+  (pg_temp.c(901), pg_temp.b(1), 'instagram', 'hiddenhandle1', pg_temp.p(10), null),
+  (pg_temp.c(902), pg_temp.b(1), 'facebook', 'hiddenhandle2', null, 31),
+  (pg_temp.c(903), pg_temp.b(5), 'instagram', 'hiddenhandle3', pg_temp.p(10), 31),   -- b5 is paused
+  (pg_temp.c(904), pg_temp.b(2), 'youtube', 'hiddenhandle4', pg_temp.p(10), 0);
+
+-- ---- posts_behind_plan --------------------------------------------------------------------------------------
+select is((select string_agg(planned || '/' || published, ' ') from private.posts_to_date('2027-03-01 12:00+05:30') where social_account_id is not null and brand_id = pg_temp.b(1)), '0/0', 'on the 1st nothing is due yet');
+-- Instagram, by the calendar: planned on 1, 2, 3, 4 and 9 March; one of them went out.
+select pg_temp.post(1, 1, '2027-03-01 18:00+05:30', '2027-03-01 18:05+05:30');
+select pg_temp.post(2, 1, '2027-03-02 18:00+05:30');
+select pg_temp.post(3, 1, '2027-03-03 18:00+05:30');
+select pg_temp.post(4, 1, '2027-03-04 18:00+05:30');
+select pg_temp.post(5, 1, '2027-03-09 18:00+05:30');
+select pg_temp.post(6, 1, '2027-03-02 10:00+05:30', null, 'cancelled');
+create function pg_temp.todate(t timestamptz, a int) returns text language sql volatile as $$
+  select planned || '/' || published from private.posts_to_date(t) where social_account_id = pg_temp.c(900 + a);
+$$;
+select is(pg_temp.todate('2027-03-03 12:00+05:30', 1), '2/1', 'planned until yesterday; the cancelled one does not count');
+select is(pg_temp.todate('2027-03-04 09:59+05:30', 1), '2/1', 'before 10:00 it is still yesterday''s count');
+select is(pg_temp.todate('2027-03-04 10:00+05:30', 1), '3/1', 'from 10:00 today''s');
+select is(pg_temp.todate('2027-03-31 12:00+05:30', 2), '30/0', 'an empty calendar: the monthly plan for the days that are over');
+select is(pg_temp.todate('2027-03-02 12:00+05:30', 2), '1/0', 'one a day');
+select is(pg_temp.todate('2027-03-31 12:00+05:30', 3), null, 'nothing is asked of a paused brand');
+select is(pg_temp.todate('2027-03-31 12:00+05:30', 4), null, 'no plan and no calendar: nothing to be behind of');
+select pg_temp.run('2027-03-03 12:00+05:30');
+select is(pg_temp.alert('posts_behind_plan:' || pg_temp.c(901)), null, 'one post behind is not an alert');
+select pg_temp.run('2027-03-04 10:00+05:30');
+select is(pg_temp.alert('posts_behind_plan:' || pg_temp.c(901)), 'open 10 Posts behind plan: 2 behind on Instagram | 3 planned this month until yesterday, 1 published.', 'two behind: the account''s owner is told');
+select is((select record_type || ' ' || severity || ' ' || link_path || '?' || split_part(link_query, '&', 1) from public.alerts where dedupe_key = 'posts_behind_plan:' || pg_temp.c(901)), 'social_account medium /agency/content?account=' || pg_temp.c(901), 'it opens the calendar of that account');
+select is(pg_temp.alert('posts_behind_plan:' || pg_temp.c(902)), 'open 09 Posts behind plan: 3 behind on Facebook | 3 planned this month until yesterday, 0 published.', 'an account without an owner: the Social Team Lead');
+select pg_temp.run('2027-03-04 11:00+05:30');
+select is((select count(*)::int from public.alerts where dedupe_key = 'posts_behind_plan:' || pg_temp.c(901)), 1, 'one episode');
+select is(pg_temp.told('posts_behind_plan:' || pg_temp.c(901)), 'alert_raised 10', 'the owner was told once');
+select pg_temp.run('2027-03-05 11:00+05:30');
+select is(pg_temp.told('posts_behind_plan:' || pg_temp.c(901)), 'alert_escalated 09, alert_raised 10', 'after a day the Social Team Lead');
+select pg_temp.run('2027-03-07 11:00+05:30');
+select is(pg_temp.told('posts_behind_plan:' || pg_temp.c(901)), 'alert_escalated 03, alert_escalated 09, alert_raised 10', 'after three the Digital Marketing Head');
+update public.content_items set status = 'published', published_at = '2027-03-07 15:00+05:30' where id = pg_temp.c(3);
+select pg_temp.run('2027-03-08 10:00+05:30');
+select matches(pg_temp.alert('posts_behind_plan:' || pg_temp.c(901)), '^open 10 Posts behind plan: 2 behind', '4 planned, 2 out: still behind');
+update public.content_items set status = 'published', published_at = '2027-03-08 09:00+05:30' where id = pg_temp.c(4);
+select pg_temp.run('2027-03-08 10:01+05:30');
+select matches(pg_temp.alert('posts_behind_plan:' || pg_temp.c(901)), '^auto_resolved', 'a late post counts: back on plan');
+select is((select resolution_note from public.alerts where dedupe_key = 'posts_behind_plan:' || pg_temp.c(901)), 'Cleared: back on plan, or a new month began.', 'and says so');
+select pg_temp.run('2027-04-01 10:00+05:30');
+select matches(pg_temp.alert('posts_behind_plan:' || pg_temp.c(902)), '^auto_resolved', 'a new month starts from nothing');
+-- Posts without an account are counted for their brand.
+select pg_temp.post(11, null, '2027-05-01 10:00+05:30', null, null, 2);
+select pg_temp.post(12, null, '2027-05-02 10:00+05:30', null, null, 2);
+select pg_temp.run('2027-05-03 10:00+05:30');
+select is(pg_temp.alert('posts_behind_plan:' || pg_temp.b(2)), 'open 09 Posts behind plan: 2 behind | 2 planned this month until yesterday, 0 published.', 'posts without an account are not lost');
+select is((select record_type || ' ' || split_part(link_query, '&', 1) from public.alerts where dedupe_key = 'posts_behind_plan:' || pg_temp.b(2)), 'brand brand=' || pg_temp.b(2), 'they open the brand''s calendar');
+-- The gap is a setting.
+update public.alert_rules set params = '{"gap": 5}' where code = 'posts_behind_plan';
+select pg_temp.run('2027-05-03 10:15+05:30');
+select matches(pg_temp.alert('posts_behind_plan:' || pg_temp.b(2)), '^auto_resolved', 'the gap comes from the rule''s settings');
+
+-- ---- qc_skipped ---------------------------------------------------------------------------------------------
+insert into public.content_items (id, brand_id, format, title, caption, planned_publish_at, status, owner_id) values
+  (pg_temp.c(21), pg_temp.b(1), 'reel', 'HIDDENTITLE', 'x', '2027-05-10 10:00+05:30', 'in_production', pg_temp.p(10));
+select pg_temp.run('2027-05-10 11:00+05:30');
+select is(pg_temp.alert('qc_skipped:' || pg_temp.c(21)), null, 'no alert while nothing went out');
+update public.content_items set published_at = '2027-05-10 10:30+05:30' where id = pg_temp.c(21);
+select pg_temp.run('2027-05-10 11:15+05:30');
+select matches(pg_temp.alert('qc_skipped:' || pg_temp.c(21)), '^open 09 Post published without QC \| Live since .* Owner .*\. Check it now and say why QC was skipped\.$', 'live without QC: the Social Team Lead is told');
+select is((select record_type || ' ' || severity || ' ' || link_path from public.alerts where dedupe_key = 'qc_skipped:' || pg_temp.c(21)), 'content_item high /agency/content/' || pg_temp.c(21), 'and the alert opens the post');
+select pg_temp.run('2027-05-11 11:30+05:30');
+select is(pg_temp.told('qc_skipped:' || pg_temp.c(21)), 'alert_escalated 03, alert_raised 09', 'after a day the Digital Marketing Head');
+update public.content_items set qc_passed_by = pg_temp.p(9), qc_passed_at = now(), qc_late_reason = 'Fictional', status = 'published' where id = pg_temp.c(21);
+select pg_temp.run('2027-05-11 11:45+05:30');
+select matches(pg_temp.alert('qc_skipped:' || pg_temp.c(21)), '^auto_resolved', 'QC afterwards clears it');
+-- A scheduled row from before the gate.
+alter table public.content_items disable trigger guard_content_items;
+insert into public.content_items (id, brand_id, format, title, planned_publish_at, status, owner_id) values (pg_temp.c(22), pg_temp.b(1), 'reel', 'HIDDENTITLE', '2027-05-20 10:00+05:30', 'scheduled', pg_temp.p(10));
+alter table public.content_items enable trigger guard_content_items;
+select pg_temp.run('2027-05-11 12:00+05:30');
+select matches(pg_temp.alert('qc_skipped:' || pg_temp.c(22)), '^open 09 Post scheduled without QC \| Owner ', 'a scheduled post from before the gate');
+select is((select count(*)::int from public.alerts where rule_code in ('posts_behind_plan', 'qc_skipped') and title || detail ~* 'hidden'), 0, 'no title and no handle in any of them');
+-- No lead: nobody is not told.
+update public.departments set lead_person_id = null where code = 'social_media';
+select is(right(alerts.social_owner(null)::text, 2), '03', 'without a Social Team Lead the Digital Marketing Head gets it');
+
+-- ---- who sees them ------------------------------------------------------------------------------------------
+create function pg_temp.sees(p int, k text) returns int language plpgsql as $$
+declare
+  r int;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.p(p), 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select count(*) into r from public.alerts where dedupe_key = k;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return r;
+end $$;
+select is((select string_agg(pg_temp.sees(n, 'qc_skipped:' || pg_temp.c(21))::text, ' ' order by n) from generate_series(1, 14) n), '1 1 1 0 1 0 0 1 1 1 0 0 0 0', 'qc_skipped: the readers of the post');
+select is((select string_agg(pg_temp.sees(n, 'posts_behind_plan:' || pg_temp.c(901))::text, ' ' order by n) from generate_series(1, 14) n), '1 1 1 0 1 0 0 1 1 1 0 0 0 0', 'posts_behind_plan: the readers of the account');
+select * from finish();
+rollback;

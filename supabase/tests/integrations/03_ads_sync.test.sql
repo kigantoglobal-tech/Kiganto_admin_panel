@@ -57,10 +57,10 @@ select is(
    where has_function_privilege(r, f, 'EXECUTE') is distinct from (r = 'service_role' and f like 'public.%')), null,
   'the ads sync functions: service_role only; the private ones: owner only');
 select results_eq(
-  $$ select job, function_name, provider, cadence, cron, token from private.sync_jobs() where provider = 'meta' order by job $$,
+  $$ select job, function_name, provider, cadence, cron, token from private.sync_jobs() where provider = 'meta' and function_name = 'sync-meta' order by job $$,
   $$ values ('meta.insights.daily', 'sync-meta', 'meta', 'daily', '2,12,22,32,42,52 20-23 * * *', 'vault'),
             ('meta.spend.hourly', 'sync-meta', 'meta', 'hourly', '7,27,47 * * * *', 'vault') $$,
-  'two Meta jobs, at different minutes');
+  'two jobs of sync-meta, at different minutes');
 
 -- =====================================================================================================
 -- B. The connector's rows, in the runner's path

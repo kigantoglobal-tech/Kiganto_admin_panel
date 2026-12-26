@@ -7,7 +7,7 @@
 --     people_private.documents_due_on added to audit.secret_columns), and row filtering for the Portal
 --     Admin, whose tables have no hidden column (pinned in 03_policy_shape_t04).
 --   * settings.working_hours and settings.timezone: only the Founder and the Business Head.
--- settings is seeded (24 keys); every other row is a fictional fixture in a rolled-back transaction.
+-- settings is seeded (25 keys); every other row is a fictional fixture in a rolled-back transaction.
 -- Expected counts are worked out in the comments.
 -- Every module test ends with the access rule of P1-T06 round 2: a person whose exit_on (last working day)
 -- has passed in IST gets nothing, whatever their status; exit_on today changes nothing; then an exited
@@ -142,8 +142,8 @@ select is(
 -- =====================================================================================================
 -- Seeded rows
 -- =====================================================================================================
-select is((select count(*)::int from public.settings), 24, 'seed: 24 settings keys (seed/reference.sql)');
-select is(pg_temp.matrix('select 1 from public.settings'), pg_temp.everyone('24'), 'settings: everyone signed in reads all 24');
+select is((select count(*)::int from public.settings), 25, 'seed: 25 settings keys (seed/reference.sql)');
+select is(pg_temp.matrix('select 1 from public.settings'), pg_temp.everyone('25'), 'settings: everyone signed in reads all 25');
 
 -- =====================================================================================================
 -- settings writes (BUILD_PLAN P1-T04: only the Founder and the Business Head change working_hours and
@@ -163,7 +163,7 @@ select is(pg_temp.matrix($q$ update public.settings set value = value
                              where key in ('joiner_tools', 'notification_email_delay_min', 'people_sheets_folder', 'sheet_sync_minutes') $q$),
   pg_temp.want('4 4 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: the Portal Admin changes its 4 platform keys');
 select is(pg_temp.matrix('update public.settings set value = value'),
-  pg_temp.want('24 24 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 24 keys; the Portal Admin 4; nobody else any');
+  pg_temp.want('25 25 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 25 keys; the Portal Admin 4; nobody else any');
 select is(pg_temp.matrix($q$ update public.settings set key = 't04_renamed' where key = 'sheet_sync_minutes' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 42501'), 'R2: the Portal Admin cannot turn its key into another key');
 select is(pg_temp.matrix($q$ insert into public.settings (key, value) values ('t04_new', '1') $q$),

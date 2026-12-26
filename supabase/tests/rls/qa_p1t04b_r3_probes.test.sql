@@ -47,7 +47,7 @@ insert into kept select 'D2', pg_temp.keep_as('a0000000-0000-4000-8000-000000000
 select is((select v from kept where k = 'D2') || ' ' || coalesce((select decided_at::text from public.decisions where id = '93e40000-0000-4000-8000-000000000001'), 'null'),
   '1 null', 'QA r3: deferring a decided decision clears decided_at');
 
--- 3. Contracts: a pause and a re-price in one statement clear the approval, so it does not go active again.
+-- 3. Contracts: a pause and a re-price in one statement; no approval is needed to go active again (P2-T02, Q-15).
 insert into public.contracts (id, brand_id, pricing_model, status, start_on, monthly_fee, approved_by) values
   ('93e30000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'retainer', 'active', current_date, 9000000,
    'a0000000-0000-4000-8000-000000000001');
@@ -56,18 +56,18 @@ insert into kept select 'C1', pg_temp.keep_as('a0000000-0000-4000-8000-000000000
 insert into kept select 'C2', pg_temp.keep_as('a0000000-0000-4000-8000-000000000005',
   $q$ update public.contracts set status = 'active' where id = '93e30000-0000-4000-8000-000000000001' $q$);
 select is((select v from kept where k = 'C1') || ' ' || (select v from kept where k = 'C2') || ' '
-          || (select status || ' ' || coalesce(approved_by::text, 'null') from public.contracts where id = '93e30000-0000-4000-8000-000000000001'),
-  '1 42501 paused null', 'QA r3: pausing and re-pricing in one statement clears approved_by; the contract is not re-activated unapproved');
+          || (select status || ' ' || below_billing_rule::text from public.contracts where id = '93e30000-0000-4000-8000-000000000001'),
+  '1 1 active true', 'QA r3 (P2-T02, Q-15): pausing and re-pricing in one statement: flagged below the minimum, and active again without an approval');
 
--- 4. Proposals: an accepted (approved) proposal re-priced loses its approval and is revised.
+-- 4. Proposals: an accepted proposal re-priced is revised.
 insert into public.proposals (id, opportunity_id, version, status, prepared_by, value, monthly_value, term_months, approved_at, approver_id) values
   ('93e20000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000006', 21, 'accepted',
    'a0000000-0000-4000-8000-000000000009', 18000000, 1500000, 12, now(), 'a0000000-0000-4000-8000-000000000005');
 insert into kept select 'P1', pg_temp.keep_as('a0000000-0000-4000-8000-000000000008',
   $q$ update public.proposals set value = 100 where id = '93e20000-0000-4000-8000-000000000001' $q$);
 select is((select v from kept where k = 'P1') || ' '
-          || (select status || ' ' || coalesce(approved_at::text, 'null') || ' ' || coalesce(approver_id::text, 'null') from public.proposals where id = '93e20000-0000-4000-8000-000000000001'),
-  '1 revised null null', 'QA r3: re-pricing an accepted proposal clears its approval and makes it revised');
+          || (select status::text from public.proposals where id = '93e20000-0000-4000-8000-000000000001'),
+  '1 revised', 'QA r3: re-pricing an accepted proposal makes it revised');
 
 -- 5. People: HR's direct role change stamps role_changed_at (not only set_person_role).
 -- P1-T20 (QA P1-T04b O-11): Talent leads the talent department, and a department lead keeps the role

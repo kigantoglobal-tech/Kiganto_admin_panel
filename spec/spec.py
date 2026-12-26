@@ -360,7 +360,7 @@ payment_terms_days: int def:7 imp @finance -- Days to pay after invoice
 renewal_on: date @sys -- end_on, or start_on + term_months
 signed_on: date imp @sales_head -- Deed signed
 signed_deed_url: text imp @sales_head -- Link to the signed deed
-approved_by: uuid fk:people @founder/bh -- Not used since Q-15 (deal amounts are informed, not approved)
+approved_by: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
 below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum
 """, when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 
@@ -406,6 +406,7 @@ timeline: text imp @am/tl -- e.g. by the 25th each month
 exclusions: text imp @am/tl -- What is not included
 acceptance_criteria: text imp @am/tl -- How the client accepts it
 goal_metric: text imp @am/tl -- Service goal, e.g. ROAS 2.5x or 40 qualified leads a month
+archived_at: timestamptz @am/tl -- Taken off the SOW before signing; the line counts nowhere
 """, when="With the SOW", rls="Same as sows.")
 
 T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.", """
@@ -495,8 +496,8 @@ version: int req def:1 @sys -- Version
 status: enum:proposal_status req def:'drafting' @am/sales/bh -- Lifecycle
 brief_sent_at: timestamptz @am -- Internal proposal brief sent to Team Leads (SLA)
 prepared_by: uuid fk:people imp @am/sales -- Commercial owner
-approver_id: uuid fk:people @sys -- Not used since Q-15 (deal amounts are informed, not approved)
-approved_at: timestamptz @founder/bh/sales_head -- Not used since Q-15 (deal amounts are informed, not approved)
+approver_id: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
+approved_at: timestamptz @sys -- Not used (Q-15: deal amounts are informed, not approved)
 value: money imp @am/sales -- Total value (paise)
 monthly_value: money imp @am/sales -- Monthly part (paise)
 term_months: int imp @am/sales -- Term
@@ -557,6 +558,10 @@ amount: money req imp @finance/integ.crm -- Paise
 received_on: date req imp @finance/integ.crm -- Date
 method: enum:payment_method imp @finance -- How
 reference: text imp @finance -- UTR or receipt number
+tds: money imp @finance/integ.crm -- Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received
+cancelled_at: timestamptz @sys -- When it was cancelled; a cancelled payment counts nowhere
+cancelled_by: uuid fk:people @sys -- Who cancelled it
+cancel_reason: text @finance -- Why; writing it cancels the payment (payments are never deleted)
 """, when="When money arrives", rls="Same as invoices.")
 
 # ---------------- Work ----------------
@@ -742,6 +747,9 @@ gcal_event_id: text @integ.calendar -- Calendar event id
 agenda: text @am/tl -- Agenda
 outcome: text @am/tl -- Outcome
 status: text def:'scheduled' @am/tl -- scheduled, done, cancelled
+conflict_reason: text @am/tl/emp -- Why it was saved although a required person was busy
+gcal_synced_at: timestamptz @integ.calendar -- When the calendar event last matched this meeting; empty while a change waits
+gcal_error: text @integ.calendar -- Why Google Calendar refused it (a short code)
 """, when="When booked", rls="Participants; organiser; Head of Sales for client calls; managers of participants; Founder, Business Head.")
 
 T("meeting_participants", "Work", "Who is in a meeting (for conflicts).", """
@@ -750,7 +758,17 @@ person_id: uuid fk:people @am/tl/integ.calendar -- Internal person
 external_email: citext pii @am/integ.calendar -- Client or candidate
 response: enum:rsvp def:'needs_action' @integ.calendar -- RSVP
 required: boolean def:true @am/tl -- Required attendee
+removed_at: timestamptz @sys -- When they were taken off the meeting (kept, never deleted)
+gcal_response: enum:rsvp @integ.calendar -- The last answer seen in Google Calendar; the newer of the two answers wins
 """, when="When booked", rls="Same as the meeting.")
+
+T("calendar_busy", "Work", "Busy times read from people's Google Calendars, for conflicts: the time only, never the title or the guests.", """
+person_id: uuid req fk:people @integ.calendar -- Whose calendar
+gcal_event_id: text req @integ.calendar -- Calendar event id
+starts_at: timestamptz req @integ.calendar -- Busy from
+ends_at: timestamptz req @integ.calendar -- Busy until
+cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, never deleted)
+""", when="Calendar sync, every 15 min", rls="The person. Others only learn that they are busy, through the conflict check. Only the sync writes.")
 
 # ---------------- Agency: performance ads ----------------
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
@@ -1661,6 +1679,7 @@ UNIQUES = {
     "brand_members": [("where to_date is null", "brand_id person_id department_id")],
     "contract_services": [("unique", "contract_id service_id")],
     "meeting_participants": [("unique", "meeting_id person_id external_email")],
+    "calendar_busy": [("unique", "person_id gcal_event_id")],
     "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],
     "saved_views": [("unique", "person_id page_key name")],
     "person_setup_steps": [("unique", "person_id step_code")],

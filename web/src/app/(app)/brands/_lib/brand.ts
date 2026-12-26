@@ -32,15 +32,25 @@ const TABS: readonly (BrandTab & { built: boolean; clientOnly?: boolean })[] = [
   { id: "influencers", label: "Influencers", built: false }, // P3
   { id: "studio", label: "Studio", built: false }, // P3
   { id: "reports", label: "Reports", built: false }, // P3
-  { id: "billing", label: "Billing", built: false, clientOnly: true }, // P2-T06
+  { id: "billing", label: "Billing", built: true, clientOnly: true },
   { id: "links", label: "Files and links", built: true },
   { id: "history", label: "History", built: true },
 ];
 
-/** The tabs a brand of this kind has; `all` includes the ones not built yet (tests). */
-export function brandTabs(kind: string, all = false): BrandTab[] {
+/**
+ * The tabs a brand of this kind has; `all` includes the ones not built yet
+ * (tests). `hidden`: tabs this person does not get (Billing, by role).
+ */
+export function brandTabs(
+  kind: string,
+  all = false,
+  hidden: readonly string[] = [],
+): BrandTab[] {
   return TABS.filter(
-    (tab) => (all || tab.built) && !(tab.clientOnly && isInternal(kind)),
+    (tab) =>
+      (all || tab.built) &&
+      !(tab.clientOnly && isInternal(kind)) &&
+      !hidden.includes(tab.id),
   ).map(({ id, label }) => ({ id, label }));
 }
 
@@ -52,9 +62,12 @@ export function pickTab(
   kind: string,
   tab: string | undefined,
   hasWorkDates: boolean,
+  hidden: readonly string[] = [],
 ): string {
   const wanted = tab ?? (hasWorkDates ? "work" : "overview");
-  return brandTabs(kind).some((t) => t.id === wanted) ? wanted : "overview";
+  return brandTabs(kind, false, hidden).some((t) => t.id === wanted)
+    ? wanted
+    : "overview";
 }
 
 /** Older than 8 days, or never made: "not reviewed" (docs/02 F7). */

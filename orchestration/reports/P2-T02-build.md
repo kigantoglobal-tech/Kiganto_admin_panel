@@ -4,7 +4,8 @@ Worktree `C:\Users\ADMIN\Downloads\admin_panel-p2-t02`, branch `p2-t02`, from p1
 committed. No web page or file under `web/` was changed.
 
 > Round 2 (at the end) replaces what this report says about approvals: proposals and contracts are no longer approved,
-> the SOW is. The section "For P2-T03, P2-T04 and P2-T05" is already the round 2 version.
+> the SOW is. Round 3 makes the contract fee follow the approved price. The section "For P2-T03, P2-T04 and P2-T05" is
+> already the round 3 version.
 
 ## Result
 
@@ -94,7 +95,8 @@ probe, not part of the suite; the suite covers the same orders in one session.
 
 `sow_approval_values` returns `version`, `file_url`, `start_on`, `end_on`, `reporting_cadence`, `items` (a list of `service`, `deliverable`,
 `quantity_per_month`, `unit`, `department`, `timeline`, `exclusions`, `acceptance_criteria`, `goal_metric`; services and departments as codes)
-and, for a deal: `proposal_version`, `value`, `monthly_value`, `term_months`, `services`, `below_billing_rule`. For a SOW without a deal, the contract's
+and, for a deal: `proposal_version`, `value`, `monthly_value`, `term_months`, `services`, `below_billing_rule`, and from its contract
+`contract_monthly_fee`, `contract_one_time_fee`, `contract_term_months`, `contract_fee_differs` (all four null while no contract has a fee). `items` leaves out lines taken off. For a SOW without a deal, the contract's
 `monthly_fee`, `one_time_fee`, `term_months`, `contract_services` and `below_billing_rule`.
 
 **SOW steps** (plain updates of `sows.status`, except the approval)
@@ -109,6 +111,8 @@ and, for a deal: `proposal_version`, `value`, `monthly_value`, `term_months`, `s
 
 - Before signing, a change of the file, dates, cadence, a line, or the proposal's price, term, services or file clears the approval and puts the SOW back to
   `draft`. A new proposal version does too. `sow_items.owner_person_id` is not part of the approval and stays editable, also after signing.
+- A fee on the deal's contract that is not the approved price also clears the approval before signing. After signing, the move to onboarding or active is refused (`stage_gate`) until the two match or a new version is approved and signed.
+- `sow_items.archived_at`: set it to take a line off, set it to null to put it back. Read lines with `archived_at is null`.
 - After signing, all of that is refused (`sow_signed`). A change is a new SOW version. Signing it supersedes the older ones; nobody sets a signed SOW to `superseded` by hand.
 - `approved_by` and `approved_at` are readable by everyone who reads the SOW.
 
@@ -130,7 +134,7 @@ makes it `revised`; send it again.
 
 **`below_billing_rule` is now hidden like the price.** Read it from `proposals_public`, not from `proposals`.
 
-**P2-T04.** The lines of a signed SOW are frozen in the database now, so that part of your task is done.
+**P2-T04.** Count only lines with `archived_at is null`, also when a deliverable or studio item is linked to one. The lines of a signed SOW are frozen in the database now, so that part of your task is done.
 
 **P2-T05.** Add the onboarding checklist gate for `active` in `private.sales_stage_blocker`. The `onboarding_incomplete` alert rule is not built, and no
 BUILD_PLAN row names it.
@@ -245,3 +249,105 @@ generated types. The Deno tests were not run.
 - A SOW does not move between a deal and no deal; write a new one (`rls/37` D15 is pinned to that).
 - W06 (moving a proposal to another deal) still stops at the trigger, so the update policy is not proved there.
 - Two people changing two versions of the same deal's SOW at the same moment can meet a Postgres deadlock: one gets an error and tries again.
+
+# Round 3
+
+The five points of 2026-12-25 09:43. Started again from `fb913e0`; the migrations are changed in place. I reused most of the interrupted attempt (`wip/p2-t02`)
+as a patch, after reading it line by line. The changes I made to it are listed under "Changed from the attempt".
+
+## Built
+
+| Point | What |
+|---|---|
+| M-1, informing | A fee on a deal's contract that is not the proposal's price sends `deal_amount`, and so does every later change of it. One per real change; whoever made it is not told. |
+| M-1, before signing | Such a fee clears the SOW's approval. `sow_approval_values` shows the contract's fees next to the proposal's, so a fee changed since then is refused as stale. If the approver approves a different fee they saw, that fee is the approved price. |
+| M-1, after signing | The SOW stays signed. The move to onboarding, and from onboarding to active, is refused with a plain message until the fee matches or a new SOW version is approved and signed. |
+| M-1, the comparison | Monthly and one-time are compared separately; an empty part counts as zero. No fee at all on the contract: nothing to compare. A contract is never refused because of its amount. |
+| L-1 | A price taken out is told, with the price before. So is a change of services alone that puts the price below the minimum. |
+| L-2 | Sending a SOW for approval notifies the Business Head and the Founder at once, not the sender. It reuses `decision_needed` ("A decision is waiting for you"), so the list stays at 29 kinds. No amount in the text. |
+| L-3 | `sow_items.archived_at` takes a line off before signing, or puts it back. It clears the approval. The line is not in the approval values, does not count as a deliverable, and no longer lets its Team Lead or owner see the SOW. |
+| L-4 | The leftovers in `spec/spec.py`, the generated files, BUILD_PLAN rows P2-T02 and P2-T03, and `seed.sql:261`. |
+
+**Which contracts count for a deal:** those that name it, and the one named by its latest SOW version that names one. Ended and cancelled contracts do not count. Several add up. The
+contract's own fee counts first, else the sum of its service lines.
+
+**Changed from the attempt**
+- It added up the contracts named by every open SOW version, so signing a new version could change the total and block the deal. Now only the latest version's contract counts.
+- A SOW version withdrawn before signing loses its signing date, so it cannot stand in for the signed version's contract.
+- The new price helpers in `private` can no longer be executed by signed-in people.
+- A fee on a deal with no proposal price has its own title.
+- The three failing tests were test errors, as reported: two read old data inside one statement, one compared times inside one transaction.
+
+## Tests
+
+`triggers/sales.test.sql` has 125 tests (was 96). All database results come from kdb. Fresh `kdb.sh up`, then `kdb.sh all`, on the final tree:
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=110 tests=11800 failed_files=1
+```
+
+That one is the known kdb gap. `python spec/spec.py` run again gives no new diff.
+
+Earlier runs, for the record:
+- The full run before this one (11,799 tests) also failed `rls/30` #308 and `rls/31` #307. Both count the approver's notifications: 5 instead of 4. The fifth is right: fixture contract QA-K7 has a fee and its deal
+  OPP-0004 has no proposal price. I updated both pins.
+- One full run before that is not evidence: another agent wrote to the same scratch file, and I stopped the run.
+- Two mutant runs were void, because the script did not reach the database (0 tests ran). The run below starts with a control.
+
+**Two real sessions**, the first holding its transaction open for 4 seconds (a manual probe, not in the suite; the second waited each time):
+
+| First | Second | Result |
+|---|---|---|
+| Head of Sales changes the fee | BH approves the old values | refused as stale |
+| BH approves | Head of Sales changes the fee | the approval is cleared, back to `draft` |
+| Head of Sales adds a second contract | BH approves the old values | refused as stale |
+| BH approves | Head of Sales adds a second contract | the approval is cleared |
+| SOW signed; the fee changes | the move to onboarding | refused, with the message below |
+| SOW signed; the move to onboarding | the fee changes | both succeed; the move to active is then refused |
+| SOW signed; the fee is set back | the move to onboarding | moves |
+| Head of Sales changes the fee | AM signs | refused, not approved |
+
+> The fee on the contract is not the price approved with SOW version 1. Set the fee back to the approved price, or write a new SOW version, get it approved and have the client sign it.
+
+**Mutants** (3; control and restored: 125 of 125):
+
+| Mutant | Result |
+|---|---|
+| The onboarding gate ignores the contract fee | killed (4) |
+| A differing fee keeps the approval | killed (5) |
+| A line taken off still counts as a deliverable | killed (1) |
+
+Not run: anything under `web/` (no file there changed), Deno, e2e, and the real Supabase stack.
+
+## What P2-T03 must change
+
+1. **`_lib/data.ts`, the `sow_items` query:** add `.is("archived_at", null)`. Without it, lines taken off still show.
+2. **`actions.ts`, `createSow`:** add the same filter where it copies the lines of the old version. Without it, **lines taken off come back in the new version**.
+3. **`Sow.tsx`:** a "Take off" button on each line while the SOW is not signed. It updates `sow_items.archived_at` to the current time. Say that it clears the approval. The people who can edit the line can do it.
+4. **`_lib/approval-values.ts`:** wording for four new keys: `contract_monthly_fee`, `contract_one_time_fee`, `contract_term_months` (in months) and `contract_fee_differs`. All four are null while no contract has a fee, so show
+   "No contract fee yet", not "No price yet". Make `contract_fee_differs = true` stand out. Until then the page shows them under generated labels, and approving works.
+5. **`Contracts.tsx`:** a line saying that a fee other than the approved price clears the SOW's approval, or stops the move to onboarding or active once the SOW is signed, and that the Business Head and the Founder are told. Ask for
+   the fee on the contract first: with only service lines, each line saved is a new total, and is told.
+6. **Nothing to do** for the refusal (`stage_gate`; `salesErrorMessage` lets the text through) or for `decision_needed` (already in `kinds.ts`; it opens `/sales/<code>`).
+7. **`web/e2e/f03-sales.spec.ts`, `removeDealData`:** if a test approves a SOW while the deal's contract has a fee, delete its row in `private.sow_contract_prices` before the `sows`. Today's test has no contract, so it needs no change.
+
+## Files
+
+- `supabase/migrations/20261225020000_02_sales_columns.sql`, `20261225020100_06_triggers_sales.sql`; `supabase/seed.sql`
+- `supabase/tests/triggers/sales.test.sql`; other tasks' `rls/30` and `rls/31` (one count each)
+- `spec/spec.py`, and generated from it: `spec/schema.json`, `spec/schema.sql`, `docs/05`, `docs/06`, `supabase/tests/schema/00_spec_columns.test.sql`
+- `docs/02` F3 to F5, `docs/03` §6, `docs/04` note 6, `BUILD_PLAN.md`
+- **`web/src/types/database.ts` must be regenerated** (`sow_items.archived_at`). No function signature changed.
+
+## Known limits (round 3)
+
+These replace the round 2 limits about contract fees and about approvers not being notified.
+
+- **Only fees are compared, not the contract's term.** The approver sees the term, but a later change of it alone (12 months to 1) tells nobody and keeps the approval. The request spoke of fees; say so if the term should count too.
+- A contract taken off the deal, or cancelled, leaves nothing to compare, so the gate opens. The Business Head and the Founder are told if the fee had differed.
+- A renewal contract that names the same deal adds to the old one until the old one is ended.
+- If neither the proposal nor the contract has a term, the part of the total above one month counts as one-time. Filling in the term settles it.
+- A service line that ends by date changes the total without a save, so nobody is told then. The gate does see it.
+- Three refusal texts in merged migrations (`20261223120000`, `20261224200000`, `20261224300200`) still name `approve_contract` and `approve_proposal`. They are outside point 5; changing them needs a new migration.

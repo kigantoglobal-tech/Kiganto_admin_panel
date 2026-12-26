@@ -84,8 +84,8 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 | negotiation | Changes logged as a new proposal version | AM | Optional |
 | pro_forma | Pro forma invoice issued (`invoices.kind = pro_forma`) | AM, Finance | — |
 | payment | Final invoice paid, sales deed signed (`contracts.signed_on`) | Finance, Head of Sales | `won_at` set |
-| sow | SOW written with Team Leads, approved by the Business Head or Founder, then signed by the client (F5) | AM | **Cannot move to onboarding until the latest SOW version is approved and signed**, also when the deal comes back from nurture or lost. `sow_approval_waiting` and `sow_not_signed` after 3 days |
-| onboarding | Checklist done (F5) | AM | — |
+| sow | SOW written with Team Leads, approved by the Business Head or Founder, then signed by the client (F5) | AM | **Cannot move to onboarding until the latest SOW version is approved and signed, and the fee on the deal's contract is the approved price**, also when the deal comes back from nurture or lost. `sow_approval_waiting` and `sow_not_signed` after 3 days |
+| onboarding | Checklist done (F5) | AM | The SOW and contract fee are checked again before active |
 | active | Brand live, SOW lines become monthly deliverables (F6) | system | — |
 
 - Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
@@ -98,6 +98,8 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in the panel.**
 
 - The Business Head and the Founder get a notification (`deal_amount`) when a deal first has an amount and each time the amount changes: once per real change, none for saving the same amount again. The deal's amount is the price of its latest proposal version. The link opens the deal with its remarks, where they can write one. Only those two are told, because others who see the deal may not see its price ([04 §6](04-roles-permissions.md)).
+- They are also told when a price is taken out, and when a change of services alone puts the price below the minimum.
+- **Contract:** a fee on the deal's contract that is not the approved price is told in the same way, and so is each later change of it. Monthly and one-time fees are compared separately, and an empty one counts as zero. Without a fee on the contract, its service lines count; several contracts of a deal add up. Saving a contract is never blocked because of its amount. What happens to the SOW is in F5.
 - **Minimums:** ₹35,000 a month per service category and ₹1,00,000 per deed (`settings.billing_rules`). A proposal or contract below either is flagged (`below_billing_rule`), never blocked. The flag is as hidden as the price.
 - What is approved is the SOW (F5).
 - **Pricing models:**
@@ -110,9 +112,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F5. Client onboarding
 
 - **Trigger:** the SOW is approved, then signed (user decision, 2026-12-25, Q-15).
-  - The AM writes the SOW (file, start and end dates, one line per deliverable) and sends it for approval. The Business Head or the Founder approves it, their own included; nobody else can.
-  - The approval covers the values the approver saw: the price of the latest proposal, the file, the services and lines, and the dates. If any of them changes before signing, the approval is cleared and the SOW must be approved again.
+  - The AM writes the SOW (file, start and end dates, one line per deliverable) and sends it for approval. The Business Head and the Founder are asked at once. Either of them approves it, their own included; nobody else can.
+  - The approval covers the values the approver saw: the price of the latest proposal, the fee on the deal's contract, the file, the services and lines, and the dates. If any of them changes before signing, the approval is cleared and the SOW must be approved again. A contract added later at the approved price changes nothing.
   - After signing nothing in it changes. A change of scope or price is a new SOW version, approved and signed again; it then replaces the old one.
+  - If the contract fee changes after signing, the SOW stays signed, but the deal does not go to onboarding, or from there to active, until the fee is the approved price again or a new SOW version is approved and signed.
+  - A line added by mistake is taken off before signing (`sow_items.archived_at`). That clears the approval, and the line counts nowhere.
 - **Steps:**
   1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW.
   2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review.

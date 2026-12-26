@@ -373,7 +373,7 @@ insert into qa (k, label, q, want) values
  (89, 'W10 brand_contacts insert on demo-internal-lab (its AM is the DMH)', 'insert into public.brand_contacts (brand_id, name) values (''b0000000-0000-4000-8000-000000000006'', ''QA new'')', '1'),
  (90, 'W11 brand_members insert on demo-foods (TL reads only)', 'insert into public.brand_members (brand_id, person_id, role_on_brand) values (''b0000000-0000-4000-8000-000000000001'', ''a0000000-0000-4000-8000-000000000012'', ''observer'')', '1'),
  (91, 'W12 invoices: AM moves I1 to placeholder-fitness', 'update public.invoices set brand_id = ''b0000000-0000-4000-8000-000000000005'' where number = ''QA-I1''', '0'),
- (92, 'W13 invoices insert for demo-internal-lab', 'insert into public.invoices (brand_id, kind, amount) values (''b0000000-0000-4000-8000-000000000006'', ''pro_forma'', 100)', '42501'),
+ (92, 'W13 invoices insert for demo-internal-lab [P2-T06: 42501 by RLS before; the internal brand guard now answers first]', 'insert into public.invoices (brand_id, kind, amount) values (''b0000000-0000-4000-8000-000000000006'', ''pro_forma'', 100)', 'G42501'),
  (93, 'W14 payments: AM moves PY1 to I2 (placeholder-fitness)', 'update public.payments set invoice_id = ''95000000-0000-4000-8000-000000000002'' where id = ''96000000-0000-4000-8000-000000000001''', '0'),
  (94, 'W15 opportunities: hand OPP-0003 to the Head of Sales', 'update public.opportunities set owner_id = ''a0000000-0000-4000-8000-000000000005'' where code = ''OPP-0003''', '1'),
  (95, 'W16 opportunities: edit OPP-0005 (exec does not own it)', 'update public.opportunities set next_action = next_action where code = ''OPP-0005''', '1'),
@@ -628,8 +628,8 @@ select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.thread_messages'))
   '§8.5 Postgres Changes on thread_messages: the rows this role can select');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.message_reactions'))::text, '0',
   '§8.5 Postgres Changes on message_reactions: the rows this role can select');
-select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '4',
-  '§8.5 Postgres Changes on notifications: the rows this role can select [P2-T02: the amounts of the 4 fixture proposals, deal_amount]');
+select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '5',
+  '§8.5 Postgres Changes on notifications: the rows this role can select [P2-T02 deal_amount: the 4 fixture proposals, and contract K7, whose deal OPP-0004 has no proposal price]');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications where recipient_id is distinct from public.current_person_id()'))::text, '0',
   '§8.5 notifications of anyone else: none');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 where public.can_use_realtime_topic(''thread:07070000-0000-4000-8000-000000000001'')'))::text, '1',

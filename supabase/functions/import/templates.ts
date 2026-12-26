@@ -29,7 +29,7 @@ export const TEMPLATES: Readonly<Record<string, Template>> = {
   growth_plans: { order: 22, columns: ["opportunity_code", "prepared_by", "presented_by", "presented_on", "summary", "proposed_actions", "file_url"] },
   proposals: { order: 23, columns: ["opportunity_code", "prepared_by", "value_inr", "monthly_value_inr", "term_months", "file_url", "valid_until", "decision_due_on"] },
   invoices: { order: 24, columns: ["brand_slug", "contract_id", "kind", "number", "period_month", "issued_on", "due_on", "amount_inr", "gst_inr", "total_inr"] },
-  payments: { order: 25, columns: ["invoice_id", "amount_inr", "received_on", "method", "reference"] },
+  payments: { order: 25, columns: ["invoice_id", "amount_inr", "received_on", "method", "reference", "tds_inr"] },
   projects: { order: 26, columns: ["brand_slug", "unit_code", "department_code", "name", "kind", "owner_work_email", "start_on", "target_end_on", "value_inr", "description"] },
   milestones: { order: 27, columns: ["project_code", "name", "due_on", "acceptance_criteria"] },
   tasks: { order: 28, columns: ["title", "description", "acceptance_criteria", "brand_slug", "project_code", "department_code", "assignee_work_email", "reviewer_work_email", "priority", "effort", "due_at", "meet_url"] },

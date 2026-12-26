@@ -177,8 +177,6 @@ function removeDealData() {
      delete from public.thread_participants where thread_id in (select id from e2e203_threads);
      delete from public.threads where id in (select id from e2e203_threads);
      delete from private.deal_amounts where opportunity_id in (select id from e2e203_deals);
-     delete from private.sow_contract_prices where sow_id in
-       (select id from public.sows where opportunity_id in (select id from e2e203_deals));
      delete from public.sow_items where sow_id in
        (select id from public.sows where opportunity_id in (select id from e2e203_deals));
      delete from public.sows where opportunity_id in (select id from e2e203_deals);
@@ -563,16 +561,42 @@ test.describe("F3 sales", () => {
       .getByLabel("Signed SOW file (Drive) (required)")
       .fill("https://example.com/e2e203/sow-v1-signed");
     await signed.getByRole("button", { name: "Save as signed" }).click();
+    // The chip; "Signed" is also a label that is always there.
     await expect(
-      sow.getByText("Signed", { exact: true }).first(),
+      sow.locator('[data-tone="ok"]').getByText("Signed", { exact: true }),
     ).toBeVisible();
     await expect(sow.getByRole("button", { name: "Add a line" })).toHaveCount(
       0,
     );
     await expect(sow.getByRole("button", { name: /^Take off/ })).toHaveCount(0);
 
-    // 12. Signed and approved: the deal goes to onboarding, and the history has every step.
+    // 12. Signed and approved: the deal goes to onboarding and on to active, and the history has every step.
     await moveTo(am, code, "Onboarding", "onboarding");
+    // The onboarding checklist (P2-T05): the records close four items, the Account Manager ticks the other six.
+    localSql(
+      `insert into public.brand_contacts (brand_id, name, is_primary, is_approver, receives_daily_report)
+       select brand_id, 'E2E203 Contact', true, true, true from public.opportunities where code = :'code';
+       insert into public.brand_links (brand_id, kind, url)
+       select brand_id, 'drive_folder', 'https://drive.example/e2e203' from public.opportunities where code = :'code';
+       update public.platform_access set status = 'connected'
+       where brand_id = (select brand_id from public.opportunities where code = :'code');`,
+      { code },
+    );
+    await am.reload();
+    for (const name of [
+      "Commercials",
+      "Goals",
+      "Timeline",
+      "Reporting cadence",
+      "Kickoff",
+      "Final review",
+    ]) {
+      await am.getByRole("button", { name: `Mark as done: ${name}` }).click();
+      await expect(
+        am.getByRole("button", { name: `Mark as done: ${name}` }),
+      ).toHaveCount(0);
+    }
+    await moveTo(am, code, "Active", "active");
     expect(
       localSql(
         `select string_agg(h.to_stage::text, ',' order by h.changed_at)
@@ -581,12 +605,14 @@ test.describe("F3 sales", () => {
         { code },
       ),
     ).toBe(
-      "lead,contacted,c1,c2,growth_plan,proposal,pro_forma,payment,sow,onboarding",
+      "lead,contacted,c1,c2,growth_plan,proposal,pro_forma,payment,sow,onboarding,active",
     );
-    await expectNoAxeViolations(am, "/sales/[code] onboarding");
+    await expectNoAxeViolations(am, "/sales/[code] active");
 
     // 13. The next SOW version starts from the lines still on the SOW: the one taken off does not come back.
     await sow.getByRole("button", { name: "New SOW version" }).click();
+    await expect(sow.getByText(/^Version 1 is signed\./)).toBeVisible();
+    await sow.getByRole("button", { name: "Yes, start a new version" }).click();
     await expect(
       sow.getByRole("heading", { name: "Version 2", exact: true }),
     ).toBeVisible();
@@ -594,6 +620,14 @@ test.describe("F3 sales", () => {
     await am.reload();
     await expect(sow.getByText(`${SERVICE}: E2E203 reels`)).toHaveCount(2);
     await expect(sow.getByText(`${SERVICE}: E2E203 mistake`)).toHaveCount(0);
+
+    // Withdrawn, version 2 is kept, and version 1 counts again.
+    await sow.getByRole("button", { name: "Withdraw this version" }).click();
+    await sow.getByRole("button", { name: "Yes, withdraw version 2" }).click();
+    await expect(sow.getByText("Withdrawn", { exact: true })).toBeVisible();
+    await expect(
+      sow.getByRole("button", { name: "New SOW version" }),
+    ).toBeVisible();
 
     for (const page of [am, head, exec]) await page.context().close();
   });

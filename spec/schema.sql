@@ -359,6 +359,7 @@ create table public.studio_categories (
   id uuid default gen_random_uuid() primary key,
   code text not null unique,
   name text not null,
+  active boolean default true not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -369,6 +370,7 @@ comment on table public.studio_categories is 'The 28 Studio production categorie
 comment on column public.studio_categories.id is 'Primary key [filled by: sys]';
 comment on column public.studio_categories.code is 'e.g. product_photography [filled by: tl]';
 comment on column public.studio_categories.name is 'Display name [filled by: tl]';
+comment on column public.studio_categories.active is 'Offered on new items; false keeps the category on old items only (nothing is deleted) [filled by: tl]';
 comment on column public.studio_categories.created_at is 'Created [filled by: sys]';
 comment on column public.studio_categories.created_by is 'Creator [filled by: sys]';
 comment on column public.studio_categories.updated_at is 'Last change [filled by: sys]';
@@ -1226,6 +1228,12 @@ create table public.projects (
   value bigint,
   approver_id uuid,
   waiting_since timestamptz,
+  approval_owner_ids uuid[],
+  approval_asker_ids uuid[],
+  approved_by uuid,
+  approved_at timestamptz,
+  proposal_version int default 1 not null,
+  needs_approval boolean,
   docs_complete boolean default false,
   description text,
   created_at timestamptz default now() not null,
@@ -1251,7 +1259,13 @@ comment on column public.projects.target_end_on is 'Target end [filled by: tl]';
 comment on column public.projects.next_milestone_id is 'Earliest open milestone [filled by: sys]';
 comment on column public.projects.value is 'Project value (paise) [filled by: sales_head, am, bh, founder, finance]';
 comment on column public.projects.approver_id is 'Internal approver of the proposal (AI and Tech) [filled by: tl]';
-comment on column public.projects.waiting_since is 'Entered awaiting_approval [filled by: sys]';
+comment on column public.projects.waiting_since is 'Entered awaiting_approval; empty once approved or returned [filled by: sys]';
+comment on column public.projects.approval_owner_ids is 'Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approval_asker_ids is 'Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approved_by is 'Who approved the proposal (AI and Tech) [filled by: sys]';
+comment on column public.projects.approved_at is 'Approved; empties when the proposal changes or goes back to drafting (AI and Tech) [filled by: sys]';
+comment on column public.projects.proposal_version is 'Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw [filled by: sys]';
+comment on column public.projects.needs_approval is 'True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';
 comment on column public.projects.description is 'Scope summary [filled by: tl]';
 comment on column public.projects.created_at is 'Created [filled by: sys]';
@@ -1289,6 +1303,7 @@ create table public.milestones (
   acceptance_criteria text,
   accepted_by uuid,
   accepted_at timestamptz,
+  accept_barred_ids uuid[],
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1304,6 +1319,7 @@ comment on column public.milestones.status is 'Lifecycle [filled by: tl, emp]';
 comment on column public.milestones.acceptance_criteria is 'How it is accepted [filled by: tl]';
 comment on column public.milestones.accepted_by is 'Reviewer or client proxy [filled by: tl, am]';
 comment on column public.milestones.accepted_at is 'When accepted [filled by: sys]';
+comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) [filled by: sys]';
 comment on column public.milestones.created_at is 'Created [filled by: sys]';
 comment on column public.milestones.created_by is 'Creator [filled by: sys]';
 comment on column public.milestones.updated_at is 'Last change [filled by: sys]';
@@ -1496,6 +1512,7 @@ create table public.handoffs (
   accepted_at timestamptz,
   notes_complete boolean default false,
   decline_reason text,
+  studio_item_id uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1515,6 +1532,7 @@ comment on column public.handoffs.accepted_by is 'Receiving Team Lead [filled by
 comment on column public.handoffs.accepted_at is 'When accepted [filled by: sys]';
 comment on column public.handoffs.notes_complete is 'Handed over with notes, links and next action [filled by: emp]';
 comment on column public.handoffs.decline_reason is 'Why the receiving side declined; required when declined (docs/02 F9) [filled by: tl]';
+comment on column public.handoffs.studio_item_id is 'Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) [filled by: tl, emp]';
 comment on column public.handoffs.created_at is 'Created [filled by: sys]';
 comment on column public.handoffs.created_by is 'Creator [filled by: sys]';
 comment on column public.handoffs.updated_at is 'Last change [filled by: sys]';
@@ -1531,6 +1549,8 @@ create table public.reviews (
   note text,
   decided_at timestamptz default now() not null,
   submitted_at timestamptz,
+  kind text default 'internal' not null,
+  files_url text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1548,6 +1568,8 @@ comment on column public.reviews.score is 'Optional 1-5 quality score [filled by
 comment on column public.reviews.note is 'Required for changes_requested [filled by: tl, am]';
 comment on column public.reviews.decided_at is 'When [filled by: sys]';
 comment on column public.reviews.submitted_at is 'When it was submitted (turnaround) [filled by: sys]';
+comment on column public.reviews.kind is 'internal, or client (the client''s answer to a studio item, written down for them) [filled by: sys]';
+comment on column public.reviews.files_url is 'The final files link a studio approval was given for; it must be the item''s link at that moment [filled by: sys]';
 comment on column public.reviews.created_at is 'Created [filled by: sys]';
 comment on column public.reviews.created_by is 'Creator [filled by: sys]';
 comment on column public.reviews.updated_at is 'Last change [filled by: sys]';
@@ -2256,7 +2278,7 @@ comment on column public.creators.id is 'Primary key [filled by: sys]';
 comment on column public.creators.name is 'Creator name [filled by: emp, tl]';
 comment on column public.creators.handle is '@handle [filled by: emp, tl]';
 comment on column public.creators.platform is 'Main platform [filled by: emp, tl]';
-comment on column public.creators.profile_url is 'Profile link [filled by: emp, tl]';
+comment on column public.creators.profile_url is 'Profile link (https) [filled by: emp, tl]';
 comment on column public.creators.sector_id is 'One of the 28 sectors [filled by: emp, tl]';
 comment on column public.creators.categories is 'Niche tags [filled by: emp, tl]';
 comment on column public.creators.city is 'City [filled by: emp, tl]';
@@ -2286,6 +2308,7 @@ create table public.creator_outreach (
   responded boolean default false,
   responded_at timestamptz,
   outcome text,
+  follow_up_on date,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2298,11 +2321,12 @@ comment on column public.creator_outreach.creator_id is 'Creator [filled by: emp
 comment on column public.creator_outreach.brand_id is 'Brand [filled by: emp]';
 comment on column public.creator_outreach.campaign_id is 'Campaign [filled by: emp]';
 comment on column public.creator_outreach.by_id is 'Who contacted [filled by: sys]';
-comment on column public.creator_outreach.at is 'When [filled by: sys]';
+comment on column public.creator_outreach.at is 'When it was logged [filled by: sys]';
 comment on column public.creator_outreach.channel is 'How [filled by: emp]';
 comment on column public.creator_outreach.responded is 'Replied [filled by: emp]';
 comment on column public.creator_outreach.responded_at is 'When [filled by: emp]';
-comment on column public.creator_outreach.outcome is 'Result [filled by: emp]';
+comment on column public.creator_outreach.outcome is 'Result; closes the contact [filled by: emp]';
+comment on column public.creator_outreach.follow_up_on is 'When to contact again; empty once there is an outcome [filled by: emp]';
 comment on column public.creator_outreach.created_at is 'Created [filled by: sys]';
 comment on column public.creator_outreach.created_by is 'Creator [filled by: sys]';
 comment on column public.creator_outreach.updated_at is 'Last change [filled by: sys]';
@@ -2333,7 +2357,7 @@ comment on column public.influencer_campaigns.budget is 'Paise [filled by: tl]';
 comment on column public.influencer_campaigns.start_on is 'Start [filled by: tl]';
 comment on column public.influencer_campaigns.end_on is 'End [filled by: tl]';
 comment on column public.influencer_campaigns.owner_id is 'Owner [filled by: tl]';
-comment on column public.influencer_campaigns.status is 'planning, live, done [filled by: tl]';
+comment on column public.influencer_campaigns.status is 'planning, live, done, cancelled [filled by: tl]';
 comment on column public.influencer_campaigns.created_at is 'Created [filled by: sys]';
 comment on column public.influencer_campaigns.created_by is 'Creator [filled by: sys]';
 comment on column public.influencer_campaigns.updated_at is 'Last change [filled by: sys]';
@@ -2360,7 +2384,8 @@ create table public.campaign_creators (
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
-  updated_by uuid default current_person_id()
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (campaign_id, creator_id)
 );
 alter table public.campaign_creators enable row level security;
 comment on table public.campaign_creators is 'Creators in a campaign, from shortlist to paid, with rights.';
@@ -2372,11 +2397,11 @@ comment on column public.campaign_creators.fee is 'Agreed fee (paise) [filled by
 comment on column public.campaign_creators.deliverables is 'What they post [filled by: emp, tl]';
 comment on column public.campaign_creators.due_on is 'Content due [filled by: emp, tl]';
 comment on column public.campaign_creators.received_on is 'Content received [filled by: emp]';
-comment on column public.campaign_creators.live_url is 'Live post [filled by: emp]';
+comment on column public.campaign_creators.live_url is 'Live post (https link) [filled by: emp]';
 comment on column public.campaign_creators.disclosure_ok is 'Ad disclosure present [filled by: tl]';
 comment on column public.campaign_creators.approved is 'Approved against brief [filled by: tl]';
 comment on column public.campaign_creators.usage_rights_until is 'Rights expiry [filled by: emp, tl]';
-comment on column public.campaign_creators.rights_doc_url is 'Signed agreement [filled by: emp, tl]';
+comment on column public.campaign_creators.rights_doc_url is 'Signed agreement (https link) [filled by: emp, tl]';
 comment on column public.campaign_creators.reach is 'Reach [filled by: emp, integ.meta]';
 comment on column public.campaign_creators.engagements is 'Engagements [filled by: emp, integ.meta]';
 comment on column public.campaign_creators.clicks is 'Clicks [filled by: emp]';
@@ -2407,6 +2432,10 @@ create table public.studio_items (
   rework boolean default false,
   rework_reason text,
   updated_by_name text,
+  worker_ids uuid[],
+  handover_files_url text,
+  approved_by_id uuid,
+  client_approved_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2424,16 +2453,20 @@ comment on column public.studio_items.owner_id is 'Owner [filled by: tl]';
 comment on column public.studio_items.sow_item_id is 'SOW line it delivers [filled by: tl]';
 comment on column public.studio_items.brief_ready is 'Brief, shot list, product and resources ready [filled by: emp, tl]';
 comment on column public.studio_items.brief_ready_at is 'When [filled by: sys]';
-comment on column public.studio_items.shot_list_url is 'Shot list [filled by: emp]';
+comment on column public.studio_items.shot_list_url is 'Brief or shot list (https link) [filled by: emp]';
 comment on column public.studio_items.shoot_date is 'Shoot date [filled by: tl]';
 comment on column public.studio_items.location is 'Location [filled by: tl]';
 comment on column public.studio_items.due_on is 'Delivery due [filled by: tl]';
 comment on column public.studio_items.delivered_on is 'Delivered [filled by: emp]';
-comment on column public.studio_items.asset_url is 'Final files (Drive) [filled by: emp]';
+comment on column public.studio_items.asset_url is 'Final files (Drive, https link) [filled by: emp]';
 comment on column public.studio_items.handover_ok is 'Files named, organised and shared [filled by: tl]';
 comment on column public.studio_items.rework is 'Needed rework from internal error [filled by: tl]';
 comment on column public.studio_items.rework_reason is 'Why [filled by: tl]';
 comment on column public.studio_items.updated_by_name is 'Last person who updated (shown on the board) [filled by: sys] [computed]';
+comment on column public.studio_items.worker_ids is 'Everyone who owned it since production first started or put in final files; they do not review it or check its handover [filled by: sys]';
+comment on column public.studio_items.handover_files_url is 'The files link the Team Lead saw when they checked it; it must be the item''s link at that moment [filled by: sys]';
+comment on column public.studio_items.approved_by_id is 'Who approved the current work in internal review; empty again when it goes back or its files change [filled by: sys]';
+comment on column public.studio_items.client_approved_at is 'When the client''s approval of the current work was recorded; empty again when it goes back or its files change [filled by: sys]';
 comment on column public.studio_items.created_at is 'Created [filled by: sys]';
 comment on column public.studio_items.created_by is 'Creator [filled by: sys]';
 comment on column public.studio_items.updated_at is 'Last change [filled by: sys]';
@@ -2463,7 +2496,7 @@ comment on column public.defects.severity is 'Severity [filled by: tl]';
 comment on column public.defects.status is 'open, fixed, closed [filled by: emp, tl]';
 comment on column public.defects.owner_id is 'Fixer [filled by: tl]';
 comment on column public.defects.reported_on is 'Reported [filled by: emp, tl, am]';
-comment on column public.defects.due_on is 'reported_on + SLA by severity [filled by: sys]';
+comment on column public.defects.due_on is 'reported_on + SLA by severity (settings.defect_sla_hours, working hours) [filled by: sys]';
 comment on column public.defects.resolved_on is 'Fixed [filled by: emp]';
 comment on column public.defects.created_at is 'Created [filled by: sys]';
 comment on column public.defects.created_by is 'Creator [filled by: sys]';
@@ -2490,7 +2523,7 @@ comment on column public.releases.project_id is 'Project [filled by: emp, tl]';
 comment on column public.releases.version is 'Version [filled by: emp, tl]';
 comment on column public.releases.released_at is 'When [filled by: emp, tl]';
 comment on column public.releases.rolled_back is 'Rolled back [filled by: tl]';
-comment on column public.releases.caused_incident is 'Caused a production incident [filled by: tl]';
+comment on column public.releases.caused_incident is 'Caused a production incident: true while an incident names this release [filled by: sys]';
 comment on column public.releases.notes is 'What shipped [filled by: emp]';
 comment on column public.releases.created_at is 'Created [filled by: sys]';
 comment on column public.releases.created_by is 'Creator [filled by: sys]';
@@ -2559,6 +2592,8 @@ create table public.competitors (
   meta_page_id text,
   google_advertiser_id text,
   notes text,
+  archived_at timestamptz,
+  archived_by uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2568,11 +2603,13 @@ alter table public.competitors enable row level security;
 comment on table public.competitors is 'A brand''s competitors.';
 comment on column public.competitors.id is 'Primary key [filled by: sys]';
 comment on column public.competitors.brand_id is 'Brand [filled by: am, tl]';
-comment on column public.competitors.name is 'Competitor [filled by: am, tl]';
+comment on column public.competitors.name is 'Competitor. A brand has each one once while it is not archived, compared as brand names are [filled by: am, tl]';
 comment on column public.competitors.website is 'Website [filled by: am, tl]';
 comment on column public.competitors.meta_page_id is 'For Meta Ad Library [filled by: am, tl]';
 comment on column public.competitors.google_advertiser_id is 'For Google Ads Transparency Center [filled by: am, tl]';
 comment on column public.competitors.notes is 'Notes [filled by: am, tl]';
+comment on column public.competitors.archived_at is 'When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots [filled by: sys]';
+comment on column public.competitors.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.competitors.created_at is 'Created [filled by: sys]';
 comment on column public.competitors.created_by is 'Creator [filled by: sys]';
 comment on column public.competitors.updated_at is 'Last change [filled by: sys]';
@@ -2591,15 +2628,16 @@ create table public.competitor_snapshots (
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
-  updated_by uuid default current_person_id()
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (competitor_id, captured_on)
 );
 alter table public.competitor_snapshots enable row level security;
 comment on table public.competitor_snapshots is 'Weekly snapshot of what each competitor runs.';
 comment on column public.competitor_snapshots.id is 'Primary key [filled by: sys]';
 comment on column public.competitor_snapshots.competitor_id is 'Competitor [filled by: integ.adlibrary, emp]';
-comment on column public.competitor_snapshots.captured_on is 'Date [filled by: sys]';
-comment on column public.competitor_snapshots.active_ads_meta is 'Active Meta ads [filled by: integ.adlibrary, emp]';
-comment on column public.competitor_snapshots.active_ads_google is 'Active Google ads [filled by: integ.adlibrary, emp]';
+comment on column public.competitor_snapshots.captured_on is 'Monday of the week counted, one row per competitor and week [filled by: sys]';
+comment on column public.competitor_snapshots.active_ads_meta is 'Active Meta ads; empty means not counted, 0 means none [filled by: integ.adlibrary, emp]';
+comment on column public.competitor_snapshots.active_ads_google is 'Active Google ads; empty means not counted, 0 means none [filled by: integ.adlibrary, emp]';
 comment on column public.competitor_snapshots.main_formats is 'Formats seen [filled by: emp]';
 comment on column public.competitor_snapshots.channels is 'Channels used [filled by: emp]';
 comment on column public.competitor_snapshots.posts_per_week is 'Organic cadence [filled by: emp]';
@@ -2640,6 +2678,7 @@ create table public.budget_plans (
   splits jsonb not null,
   status text default 'draft',
   approved_by uuid,
+  approved_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2652,9 +2691,10 @@ comment on column public.budget_plans.id is 'Primary key [filled by: sys]';
 comment on column public.budget_plans.brand_id is 'Brand [filled by: am, tl]';
 comment on column public.budget_plans.month is 'Month (first day) [filled by: am, tl]';
 comment on column public.budget_plans.total is 'Paise [filled by: am, tl]';
-comment on column public.budget_plans.splits is '[{channel, share_pct, amount_paise, reason}] summing to 100 [filled by: am, tl]';
-comment on column public.budget_plans.status is 'draft, approved [filled by: am, tl, dmh]';
+comment on column public.budget_plans.splits is '[{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise [filled by: am, tl]';
+comment on column public.budget_plans.status is 'draft, approved. A change of the plan makes it a draft again [filled by: am, tl, dmh]';
 comment on column public.budget_plans.approved_by is 'Approver [filled by: dmh, am]';
+comment on column public.budget_plans.approved_at is 'When it was approved [filled by: sys]';
 comment on column public.budget_plans.created_at is 'Created [filled by: sys]';
 comment on column public.budget_plans.created_by is 'Creator [filled by: sys]';
 comment on column public.budget_plans.updated_at is 'Last change [filled by: sys]';
@@ -3827,7 +3867,9 @@ create table public.integration_connections (
   status public.connection_status default 'request_sent',
   scopes text[],
   secret_ref text,
+  token_expires_at timestamptz,
   connected_by uuid,
+  connected_at timestamptz,
   last_ok_at timestamptz,
   last_error text,
   created_at timestamptz default now() not null,
@@ -3841,9 +3883,11 @@ comment on column public.integration_connections.id is 'Primary key [filled by: 
 comment on column public.integration_connections.provider is 'Which system [filled by: admin]';
 comment on column public.integration_connections.account_ref is 'Business Manager id, MCC id, sender address [filled by: admin]';
 comment on column public.integration_connections.status is 'Health [filled by: sys]';
-comment on column public.integration_connections.scopes is 'Granted scopes [filled by: admin]';
-comment on column public.integration_connections.secret_ref is 'Vault secret name (never the secret) [filled by: admin]';
+comment on column public.integration_connections.scopes is 'Granted scopes [filled by: sys]';
+comment on column public.integration_connections.secret_ref is 'Vault secret name, integ_<provider> or integ_<provider>_... (never the secret) [filled by: admin]';
+comment on column public.integration_connections.token_expires_at is 'When the token stops working, if it does [filled by: admin]';
 comment on column public.integration_connections.connected_by is 'Who [filled by: sys]';
+comment on column public.integration_connections.connected_at is 'When this secret name was set; lateness counts from here [filled by: sys]';
 comment on column public.integration_connections.last_ok_at is 'Last success [filled by: sys]';
 comment on column public.integration_connections.last_error is 'Last error [filled by: sys]';
 comment on column public.integration_connections.created_at is 'Created [filled by: sys]';
@@ -3860,7 +3904,17 @@ create table public.sync_runs (
   status public.run_status default 'running' not null,
   rows_in int,
   rows_upserted int,
+  rows_failed int,
+  targets_total int,
+  targets_failed int,
   error text,
+  connection_id uuid,
+  lease_until timestamptz,
+  resume jsonb,
+  has_more boolean,
+  up_to_date boolean,
+  complete_at timestamptz,
+  secret_ref text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -3876,7 +3930,17 @@ comment on column public.sync_runs.finished_at is 'End [filled by: sys]';
 comment on column public.sync_runs.status is 'Result [filled by: sys]';
 comment on column public.sync_runs.rows_in is 'Read [filled by: sys]';
 comment on column public.sync_runs.rows_upserted is 'Written [filled by: sys]';
-comment on column public.sync_runs.error is 'Error [filled by: sys]';
+comment on column public.sync_runs.rows_failed is 'Read but not usable [filled by: sys]';
+comment on column public.sync_runs.targets_total is 'Accounts, pages or sites to read [filled by: sys]';
+comment on column public.sync_runs.targets_failed is 'Of those, how many failed [filled by: sys]';
+comment on column public.sync_runs.error is 'First error, a short code (never a provider''s text) [filled by: sys]';
+comment on column public.sync_runs.connection_id is 'The connection it ran for; one running run each [filled by: sys]';
+comment on column public.sync_runs.lease_until is 'A running run past this has died [filled by: sys]';
+comment on column public.sync_runs.resume is 'Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it [filled by: sys]';
+comment on column public.sync_runs.has_more is 'Something is left for the next run [filled by: sys] [computed]';
+comment on column public.sync_runs.up_to_date is 'False while an account is unread since the last good sync [filled by: sys]';
+comment on column public.sync_runs.complete_at is 'Every account was read up to this time [filled by: sys]';
+comment on column public.sync_runs.secret_ref is 'The Vault name the run started with. Nobody signed in reads it [filled by: sys]';
 comment on column public.sync_runs.created_at is 'Created [filled by: sys]';
 comment on column public.sync_runs.created_by is 'Creator [filled by: sys]';
 comment on column public.sync_runs.updated_at is 'Last change [filled by: sys]';
@@ -4121,6 +4185,7 @@ alter table public.projects add foreign key (department_id) references public.de
 alter table public.projects add foreign key (owner_id) references public.people(id);
 alter table public.projects add foreign key (next_milestone_id) references public.milestones(id);
 alter table public.projects add foreign key (approver_id) references public.people(id);
+alter table public.projects add foreign key (approved_by) references public.people(id);
 alter table public.projects add foreign key (created_by) references public.people(id);
 alter table public.projects add foreign key (updated_by) references public.people(id);
 alter table public.project_members add foreign key (project_id) references public.projects(id);
@@ -4165,6 +4230,7 @@ alter table public.handoffs add foreign key (task_id) references public.tasks(id
 alter table public.handoffs add foreign key (brand_id) references public.brands(id);
 alter table public.handoffs add foreign key (requested_by) references public.people(id);
 alter table public.handoffs add foreign key (accepted_by) references public.people(id);
+alter table public.handoffs add foreign key (studio_item_id) references public.studio_items(id);
 alter table public.handoffs add foreign key (created_by) references public.people(id);
 alter table public.handoffs add foreign key (updated_by) references public.people(id);
 alter table public.reviews add foreign key (reviewer_id) references public.people(id);
@@ -4266,6 +4332,7 @@ alter table public.studio_items add foreign key (brand_id) references public.bra
 alter table public.studio_items add foreign key (category_id) references public.studio_categories(id);
 alter table public.studio_items add foreign key (owner_id) references public.people(id);
 alter table public.studio_items add foreign key (sow_item_id) references public.sow_items(id);
+alter table public.studio_items add foreign key (approved_by_id) references public.people(id);
 alter table public.studio_items add foreign key (created_by) references public.people(id);
 alter table public.studio_items add foreign key (updated_by) references public.people(id);
 alter table public.defects add foreign key (project_id) references public.projects(id);
@@ -4284,6 +4351,7 @@ alter table public.evaluations add foreign key (release_id) references public.re
 alter table public.evaluations add foreign key (created_by) references public.people(id);
 alter table public.evaluations add foreign key (updated_by) references public.people(id);
 alter table public.competitors add foreign key (brand_id) references public.brands(id);
+alter table public.competitors add foreign key (archived_by) references public.people(id);
 alter table public.competitors add foreign key (created_by) references public.people(id);
 alter table public.competitors add foreign key (updated_by) references public.people(id);
 alter table public.competitor_snapshots add foreign key (competitor_id) references public.competitors(id);
@@ -4426,6 +4494,7 @@ alter table public.attachments add foreign key (updated_by) references public.pe
 alter table public.integration_connections add foreign key (connected_by) references public.people(id);
 alter table public.integration_connections add foreign key (created_by) references public.people(id);
 alter table public.integration_connections add foreign key (updated_by) references public.people(id);
+alter table public.sync_runs add foreign key (connection_id) references public.integration_connections(id);
 alter table public.sync_runs add foreign key (created_by) references public.people(id);
 alter table public.sync_runs add foreign key (updated_by) references public.people(id);
 alter table public.imports add foreign key (created_by) references public.people(id);
@@ -4516,6 +4585,7 @@ create index on public.projects (department_id);
 create index on public.projects (owner_id);
 create index on public.projects (next_milestone_id);
 create index on public.projects (approver_id);
+create index on public.projects (approved_by);
 create index on public.project_members (project_id);
 create index on public.project_members (person_id);
 create index on public.milestones (project_id);
@@ -4546,6 +4616,7 @@ create index on public.handoffs (task_id);
 create index on public.handoffs (brand_id);
 create index on public.handoffs (requested_by);
 create index on public.handoffs (accepted_by);
+create index on public.handoffs (studio_item_id);
 create index on public.reviews (reviewer_id);
 create index on public.daily_updates (person_id);
 create index on public.daily_update_items (daily_update_id);
@@ -4601,6 +4672,7 @@ create index on public.studio_items (brand_id);
 create index on public.studio_items (category_id);
 create index on public.studio_items (owner_id);
 create index on public.studio_items (sow_item_id);
+create index on public.studio_items (approved_by_id);
 create index on public.defects (project_id);
 create index on public.defects (owner_id);
 create index on public.releases (project_id);
@@ -4609,6 +4681,7 @@ create index on public.incidents (release_id);
 create index on public.evaluations (project_id);
 create index on public.evaluations (release_id);
 create index on public.competitors (brand_id);
+create index on public.competitors (archived_by);
 create index on public.competitor_snapshots (competitor_id);
 create index on public.recommendations (brand_id);
 create index on public.budget_plans (brand_id);
@@ -4686,5 +4759,6 @@ create index on public.alert_events (actor_id);
 create index on public.access_requests (person_id);
 create index on public.access_requests (decider_id);
 create index on public.integration_connections (connected_by);
+create index on public.sync_runs (connection_id);
 create index on public.saved_views (person_id);
 create index on public.audit_log (actor_id);

@@ -12,16 +12,34 @@ export function ActionButton({
   name,
   action,
   variant = "outline",
+  confirm,
 }: {
   label: string;
   /** The accessible name when the label alone is not clear, starting with the label. */
   name?: string;
   action: () => Promise<Saved>;
   variant?: "default" | "outline";
+  /** Asks first: what will happen, and the button that does it. */
+  confirm?: { text: string; yes: string };
 }) {
   const router = useRouter();
   const [result, setResult] = useState<Saved | null>(null);
+  const [asking, setAsking] = useState(false);
   const [pending, startTransition] = useTransition();
+  const run = () =>
+    startTransition(async () => {
+      setAsking(false);
+      try {
+        const answer = await action();
+        setResult(answer);
+        if (answer.ok) router.refresh();
+      } catch {
+        setResult({
+          ok: false,
+          error: "This could not be saved. Try again in a moment.",
+        });
+      }
+    });
   return (
     <div className="flex flex-col gap-1">
       <Button
@@ -30,23 +48,33 @@ export function ActionButton({
         variant={variant}
         aria-label={name}
         disabled={pending}
-        onClick={() =>
-          startTransition(async () => {
-            try {
-              const answer = await action();
-              setResult(answer);
-              if (answer.ok) router.refresh();
-            } catch {
-              setResult({
-                ok: false,
-                error: "This could not be saved. Try again in a moment.",
-              });
-            }
-          })
-        }
+        aria-expanded={confirm ? asking : undefined}
+        onClick={confirm ? () => setAsking(!asking) : run}
       >
         {label}
       </Button>
+      {confirm && asking ? (
+        <div
+          role="group"
+          aria-label={name ?? label}
+          className="flex max-w-xl flex-col gap-2 rounded-lg border p-3 text-sm"
+        >
+          <p>{confirm.text}</p>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" size="sm" disabled={pending} onClick={run}>
+              {confirm.yes}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setAsking(false)}
+            >
+              Not now
+            </Button>
+          </div>
+        </div>
+      ) : null}
       <Outcome
         refusal={result && !result.ok ? result : null}
         message={result?.ok ? (result.message ?? null) : null}

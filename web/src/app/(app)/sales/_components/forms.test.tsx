@@ -8,6 +8,7 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Saved } from "../_lib/errors";
+import { ActionButton } from "./ActionButton";
 import { DRAFT_EVERY, RecordForm } from "./RecordForm";
 import { SowApproval } from "./SowApproval";
 import { StageMover } from "./StageMover";
@@ -122,6 +123,127 @@ describe("RecordForm", () => {
     expect(screen.getByLabelText("City")).toHaveValue("Kochi");
   });
 
+  describe("when someone else changes the record while the form is open", () => {
+    const at = (
+      base: string,
+      initial: Record<string, string>,
+      action: (values: object, base: string | null) => Promise<Saved>,
+      extra = {},
+    ) => form(action as () => Promise<Saved>, { base, initial, ...extra });
+    const refuse = () =>
+      vi.fn(async (): Promise<Saved> => ({ ok: false, error: "Changed." }));
+    const typeCity = (value: string) =>
+      fireEvent.change(screen.getByLabelText("City"), { target: { value } });
+
+    it("never saves a typed field over their change: it sends the version it was typed over, and shows their value", async () => {
+      const action = refuse();
+      const { rerender } = render(
+        at("b1", { source: "website", city: "Pune" }, action),
+      );
+      typeCity("Kochi");
+      rerender(at("b2", { source: "website", city: "Delhi" }, action));
+      expect(screen.getByLabelText("City")).toHaveValue("Kochi");
+      expect(screen.getByRole("status")).toHaveTextContent("City: Delhi");
+      save();
+      await waitFor(() =>
+        expect(action).toHaveBeenCalledWith(
+          { source: "website", city: "Kochi" },
+          "b1",
+        ),
+      );
+      // Their value replaces the typed one only when asked, and then the save is over the new version.
+      await screen.findByRole("button", { name: "Save" });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Load the new values" }),
+      );
+      expect(screen.getByLabelText("City")).toHaveValue("Delhi");
+      expect(screen.getByText("The new values are loaded.")).toBeVisible();
+      typeCity("Agra");
+      save();
+      await waitFor(() =>
+        expect(action).toHaveBeenLastCalledWith(
+          { source: "website", city: "Agra" },
+          "b2",
+        ),
+      );
+    });
+
+    it("follows their change in a field nobody typed in, and saves over the new version", async () => {
+      const action = refuse();
+      const { rerender } = render(
+        at("b1", { source: "website", city: "Pune" }, action),
+      );
+      typeCity("Kochi");
+      rerender(at("b2", { source: "referral", city: "Pune" }, action));
+      expect(
+        screen.queryByRole("button", { name: "Load the new values" }),
+      ).toBeNull();
+      save();
+      await waitFor(() =>
+        expect(action).toHaveBeenCalledWith(
+          { source: "referral", city: "Kochi" },
+          "b2",
+        ),
+      );
+    });
+
+    it("keeps the warning for text put away with Not now, and sends no draft of it", async () => {
+      vi.useFakeTimers();
+      const draft = vi.fn(async (): Promise<Saved> => ({ ok: true }));
+      const extra = { openLabel: "Open", draft };
+      const { rerender } = render(at("b1", { city: "Pune" }, vi.fn(), extra));
+      const open = () =>
+        fireEvent.click(screen.getByRole("button", { name: "Open" }));
+      open();
+      typeCity("Kochi");
+      fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+      await act(() => vi.advanceTimersByTimeAsync(DRAFT_EVERY * 2));
+      expect(draft).not.toHaveBeenCalled();
+      rerender(at("b2", { city: "Delhi" }, vi.fn(), extra));
+      open();
+      expect(screen.getByLabelText("City")).toHaveValue("Kochi");
+      expect(
+        screen.getByRole("button", { name: "Load the new values" }),
+      ).toBeVisible();
+      // Typing on does not draft over their value either.
+      typeCity("Kochi West");
+      await act(() => vi.advanceTimersByTimeAsync(DRAFT_EVERY + 100));
+      expect(draft).not.toHaveBeenCalled();
+    });
+
+    it("does not take its own draft for someone else's change", async () => {
+      vi.useFakeTimers();
+      const draft = vi.fn(async (): Promise<Saved> => ({
+        ok: true,
+        base: "b2",
+      }));
+      const action = refuse();
+      const { rerender } = render(
+        at("b1", { source: "website", city: "Pune" }, action, { draft }),
+      );
+      typeCity("Kochi");
+      await act(() => vi.advanceTimersByTimeAsync(DRAFT_EVERY + 100));
+      typeCity("Kochi West");
+      const theirs = () =>
+        screen.queryByRole("button", { name: "Load the new values" });
+      expect(theirs()).toBeNull();
+      // The page catches up with the draft, then with someone else's change of another field.
+      rerender(
+        at("b2", { source: "website", city: "Kochi" }, action, { draft }),
+      );
+      expect(theirs()).toBeNull();
+      rerender(at("b3", { source: "event", city: "Kochi" }, action, { draft }));
+      expect(theirs()).toBeNull();
+      await act(async () => save());
+      expect(action).toHaveBeenLastCalledWith(
+        { source: "event", city: "Kochi West" },
+        "b3",
+      );
+      rerender(at("b4", { source: "event", city: "Delhi" }, action, { draft }));
+      expect(theirs()).not.toBeNull();
+    });
+  });
+
   it("saves a draft 5 seconds after a change", async () => {
     vi.useFakeTimers();
     const draft = vi.fn(async (): Promise<Saved> => ({ ok: true, base: "b2" }));
@@ -182,6 +304,7 @@ describe("StageMover", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("Not yet.");
     expect(action).toHaveBeenCalledWith({
       stage: "lost",
+      seen_stage: "lead",
       note: "Spoke today",
       lost_reason: "Chose a rival",
       nurture_until: "",
@@ -191,6 +314,67 @@ describe("StageMover", () => {
     expect(screen.getByLabelText("Why was it lost? (required)")).toHaveValue(
       "Chose a rival",
     );
+  });
+});
+
+describe("StageMover, when the deal moves", () => {
+  const checks = (["contacted", "c1", "c2"] as const).map((stage) => ({
+    stage,
+    blocked: null,
+  }));
+  const moved = async (): Promise<Saved> => ({
+    ok: true,
+    message: "Deal moved.",
+  });
+
+  it("offers the next stage after its own move", async () => {
+    const { rerender } = render(
+      <StageMover stage="lead" checks={checks} action={moved} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Move deal" }));
+    await screen.findByText("Deal moved.");
+    rerender(<StageMover stage="contacted" checks={checks} action={moved} />);
+    expect(screen.getByLabelText("Move to")).toHaveValue("c1");
+    expect(screen.queryByText(/Someone moved this deal/)).toBeNull();
+  });
+
+  it("chooses nothing after someone else's move, keeps the note, and says so", () => {
+    const { rerender } = render(
+      <StageMover stage="lead" checks={checks} action={moved} />,
+    );
+    fireEvent.change(screen.getByLabelText("Note"), {
+      target: { value: "Spoke today" },
+    });
+    rerender(<StageMover stage="contacted" checks={checks} action={moved} />);
+    expect(screen.getByLabelText("Move to")).toHaveValue("");
+    expect(screen.getByLabelText("Note")).toHaveValue("Spoke today");
+    expect(
+      screen.getByText(/Someone moved this deal to Contacted/),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("ActionButton with a question", () => {
+  it("does nothing until the question is answered with yes", async () => {
+    const action = vi.fn(async (): Promise<Saved> => ({ ok: true }));
+    render(
+      <ActionButton
+        label="New SOW version"
+        confirm={{ text: "Version 1 is signed.", yes: "Yes, start" }}
+        action={action}
+      />,
+    );
+    const ask = () =>
+      fireEvent.click(screen.getByRole("button", { name: "New SOW version" }));
+    ask();
+    expect(screen.getByText("Version 1 is signed.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Not now" }));
+    expect(screen.queryByText("Version 1 is signed.")).toBeNull();
+    expect(action).not.toHaveBeenCalled();
+    ask();
+    fireEvent.click(screen.getByRole("button", { name: "Yes, start" }));
+    await waitFor(() => expect(action).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
   });
 });
 

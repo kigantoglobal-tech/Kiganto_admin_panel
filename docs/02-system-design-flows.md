@@ -84,10 +84,11 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 | negotiation | Changes logged as a new proposal version | AM | Optional |
 | pro_forma | Pro forma invoice issued (`invoices.kind = pro_forma`) | AM, Finance | — |
 | payment | Final invoice paid, sales deed signed (`contracts.signed_on`) | Finance, Head of Sales | `won_at` set |
-| sow | SOW written with Team Leads, approved by the Business Head or Founder, then signed by the client (F5) | AM | **Cannot move to onboarding until the latest SOW version is approved and signed, and the fee and the term of the deal's contract are the approved ones**, also when the deal comes back from nurture or lost. `sow_approval_waiting` and `sow_not_signed` after 3 days |
-| onboarding | Checklist done (F5) | AM | **Cannot move to active until every checklist item is done or not applicable.** The SOW and the contract's fee and term are checked again |
+| sow | SOW written with Team Leads, approved by the Business Head or Founder, then signed by the client (F5) | AM | **Cannot move to onboarding until the latest SOW version is approved and signed, and the fee, the pricing and the term of the deal's contract are the approved ones**, also when the deal comes back from nurture or lost. `sow_approval_waiting` and `sow_not_signed` after 3 days |
+| onboarding | Checklist done (F5) | AM | **Cannot move to active until every checklist item is done or not applicable.** The SOW and the contract's fee, pricing and term are checked again |
 | active | Brand live, SOW lines become monthly deliverables (F6) | system | — |
 
+- A move goes from the stage the person saw: if someone else moved the deal meanwhile, nothing moves (`stage_changed`).
 - Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
 - **Lost** needs `lost_reason`, and the stage it was lost at is kept.
 - **Alerts:** `call_unclaimed`, `call_notes_missing`, `deal_stuck`, `growth_plan_missing`, `proposal_followup_due`, `sow_approval_waiting`, `sow_not_signed`.
@@ -99,10 +100,12 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - The Business Head and the Founder get a notification (`deal_amount`) when a deal first has an amount and each time the amount changes: once per real change, none for saving the same amount again. The deal's amount is the price of its latest proposal version. The link opens the deal with its remarks, where they can write one. Only those two are told, because others who see the deal may not see its price ([04 §6](04-roles-permissions.md)).
 - They are also told when a price is taken out, and when a change of services alone puts the price below the minimum.
-- **Contract:** a fee on the deal's contract that is not the approved price is told in the same way, and so is each later change of it. Monthly and one-time fees are compared separately, and an empty one counts as zero. Without a fee on the contract, its service lines count; several contracts of a deal add up. Saving a contract is never blocked because of its amount. What happens to the SOW is in F5.
+- **Contract:** a fee on the deal's contract that is not the approved price is told in the same way, and so is each later change of it. Monthly and one-time fees are compared separately, and an empty one counts as zero. Without a fee on the contract, its service lines count; they also count when they add up to more than the fee. Several contracts of a deal add up. Saving a contract is never blocked because of its amount. What happens to the SOW is in F5.
+- **Contract pricing:** the pricing model and the performance terms count like the fee. A proposal states a fixed price, so a contract that earns on performance is told, and so is each later change of it. If the approver saw a contract, its pricing stays as they saw it.
 - **Contract term:** until the deal is active, a start, end or number of months on the contract that is not the SOW's dates and the proposal's months is told in the same way, and so is each later change of it. An end and a number of months that mean the same are the same. A contract without an end or months has no length yet, so there is nothing to compare. Renewals after the deal is active are not told.
 - **Minimums:** ₹35,000 a month per service category and ₹1,00,000 per deed (`settings.billing_rules`). A proposal or contract below either is flagged (`below_billing_rule`), never blocked. The flag is as hidden as the price.
 - What is approved is the SOW (F5).
+- Sales Ops adds proposal versions, never a price: the database refuses it.
 - **Pricing models:**
   - retainer (`monthly_fee`);
   - project (`one_time_fee`, with milestones);
@@ -114,11 +117,13 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - **Trigger:** the SOW is approved, then signed (user decision, 2026-12-25, Q-15).
   - The AM writes the SOW (file, start and end dates, one line per deliverable) and sends it for approval. The Business Head and the Founder are asked at once. Either of them approves it, their own included; nobody else can.
-  - The approval covers the values the approver saw: the price of the latest proposal, the fee and the term of the deal's contract, the file, the services and lines, and the dates. If any of them changes before signing, the approval is cleared and the SOW must be approved again. A contract added later at the approved price and term changes nothing.
+  - The approval covers the values the approver saw: the price of the latest proposal, the fee, the pricing and the term of the deal's contract, the file, the services and lines, and the dates. If any of them changes before signing, the approval is cleared and the SOW must be approved again. A contract added later at the approved price and term changes nothing.
   - After signing nothing in it changes. A change of scope or price is a new SOW version, approved and signed again; it then replaces the old one.
-  - If the fee or the term of the contract changes after signing, the SOW stays signed, but the deal does not go to onboarding, or from there to active, until both are the approved ones again or a new SOW version is approved and signed.
+  - If the fee, the pricing or the term of the contract changes after signing, the SOW stays signed, but the deal does not go to onboarding, or from there to active, until they are the approved ones again or a new SOW version is approved and signed.
   - Once a contract was on the deal with that approval, taking it off, cancelling it or emptying its fee or length does not open the way: a contract at the approved fee and term is needed again, or a new SOW version. A deal that never had a contract is not held up by this.
   - Once the deal is active, its contract is renewed and re-dated as usual, and the term no longer counts.
+  - Sending the same SOW for approval again asks nobody twice; after a change, or after an approval was taken back, they are asked again.
+  - A new version that is not signed can be withdrawn (`superseded`). It is kept, and the signed version counts again.
   - A line added by mistake is taken off before signing (`sow_items.archived_at`). That clears the approval, and the line counts nowhere.
 - **Steps:**
   1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW. The database does this when the deal moves to onboarding, once, whoever moves it.
@@ -252,6 +257,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - each item is tagged with one of the 28 Studio categories (Q-17);
   - stages run `brief → scheduled → shoot_generate → edit → internal_review → client_review → changes → delivered`;
   - the brief must be ready before the shoot date;
+  - client review and delivery need an internal approval of the current files by someone who neither owned the item nor put in the files (04 §3, note 8);
+  - the client's answer is recorded by the Account Manager; it is optional before delivery, and the page says when it is missing;
   - handover means files named, organised and shared;
   - the board shows who updated an item last.
   - KPIs STU-01 to STU-06.
@@ -349,9 +356,10 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Competitors:**
   - each brand has competitors with their Meta page id and Google advertiser id;
-  - a weekly snapshot (Monday 06:00) records the active ads count from the Meta Ad Library API and Google Ads Transparency Center, plus formats and cadence noted by the team;
+  - every Monday at 06:00 a job opens an empty snapshot for each competitor that is not archived. The team opens the Meta Ad Library and the Google Ads Transparency Center from the page, counts the active ads and notes formats, channels and cadence (docs/08 says why it is not automatic). Until then the week reads "Not counted yet", never 0; a week that was not counted stays that way;
+  - a competitor is archived, never deleted; its snapshots stay;
   - recommendations are tracked to done.
-- **Budget plans:** monthly channel splits that add up to 100%, each share with a reason, and approval.
+- **Budget plans:** one per month and brand. The shares add up to exactly 100%, each with a reason; the database works out the amounts in paise. A plan is a draft until the brand's Account Manager or the Digital Marketing Head approves it. The approval covers only the version that was on their screen, and any change makes the plan a draft again.
 
 ### F24. Handover
 
@@ -372,12 +380,19 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
 - **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
+  - This is the internal check of an AI or Tech project. Sales proposals are not approved.
+  - The approver is the Business Head, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
+  - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head is excepted (user decision). A change of owner or approver starts the wait again.
+  - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
+  - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change after the approval asks for it again.
+  - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
+- **Milestones** are accepted by the Team Lead side or the Account Manager, never by whoever handed the milestone in or has owned the project since then (the Business Head excepted).
 - **Tracking:**
-  - defects by severity with an SLA;
+  - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 9, high 18, medium 45, low 90, a default to confirm); open, fixed, then closed by the Team Lead;
   - releases (rolled back, or caused an incident);
   - incidents with time to restore;
   - AI evaluations against targets;
-  - `docs_complete` at each milestone.
+  - `docs_complete`, which the Team Lead confirms and checks again at each milestone.
 - **KPIs:** AI-01 to AI-06, TEC-01 to TEC-06.
 
 ---
@@ -451,6 +466,6 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `deliverables.open_month()` | 1st, 00:30 | Monthly deliverables |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |
 | `alerts.run('daily')` people rules | 10:00 | `joiner_not_signed_in`, `setup_incomplete`, `joining_documents_due` |
-| `competitors.snapshot` (edge) | Monday 06:00 | Ad Library and Transparency Center counts |
+| `private.open_competitor_snapshots()` | Monday 06:00 | An empty snapshot per competitor, for the team to count (F23) |
 | `threads.auto_resolve()` | hourly | Done-check older than 3 working days |
 | `housekeeping` | 04:00 | Expire grants and delegations, purge push subscriptions, retention |

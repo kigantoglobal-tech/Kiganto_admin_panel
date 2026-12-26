@@ -9,6 +9,7 @@ import { HIDDEN, type SalesAccess } from "../../_lib/access";
 import type { DealPage, SowLine } from "../../_lib/data";
 import type { Values } from "../../_lib/errors";
 import {
+  currentSow,
   SOW_OPEN,
   SOW_WAITING,
   sowStep,
@@ -24,12 +25,21 @@ import {
   sendSow,
   signSow,
   takeOffSowLine,
+  withdrawSow,
 } from "../../actions";
 import { Fact, Facts, FileLink, Muted, Section } from "./parts";
 
 /** The SOW's step as a chip, in the same look as StatusChip. */
-function SowChip({ status }: { status: SowStatus }) {
-  const { label, tone } = sowStep(status);
+function SowChip({
+  status,
+  withdrawn,
+}: {
+  status: SowStatus;
+  withdrawn: boolean;
+}) {
+  const step = sowStep(status);
+  const tone = step.tone;
+  const label = withdrawn ? "Withdrawn" : step.label;
   const colour = {
     ok: "text-status-ok",
     attention: "text-status-attention",
@@ -74,7 +84,7 @@ export function Sow({
   now: Date;
 }) {
   const { sows, sowLines, sowSeen, services, departments, names } = page;
-  const latest = sows[0];
+  const latest = currentSow(sows);
   if (!access.seesSow) {
     return (
       <Section id="sow" title="SOW">
@@ -137,7 +147,7 @@ export function Sow({
       ) : null}
       {sows.map((sow) => {
         const lines = sowLines.filter((line) => line.sow_id === sow.id);
-        const isLatest = sow.id === latest.id;
+        const isLatest = sow.id === latest?.id;
         const editable = access.editsSow && isLatest && open;
         const approved = editable && sow.approved_at !== null;
         return (
@@ -148,7 +158,13 @@ export function Sow({
           >
             <div className="flex flex-wrap items-center gap-2">
               <h3 className="text-sm font-semibold">Version {sow.version}</h3>
-              <SowChip status={sow.status} />
+              <SowChip
+                status={sow.status}
+                // Only a version that was signed keeps its signing date when it is replaced.
+                withdrawn={
+                  sow.status === "superseded" && sow.signed_on === null
+                }
+              />
             </div>
             <Facts>
               <Fact label="Written by">
@@ -400,6 +416,23 @@ export function Sow({
                     submitLabel="Save as signed"
                   />
                 ) : null}
+                <ActionButton
+                  label="Withdraw this version"
+                  confirm={{
+                    text: `Version ${sow.version} stays in the list as withdrawn and cannot be brought back. ${
+                      sows.some((other) => other.status === "signed")
+                        ? "The signed version counts again."
+                        : "The deal then needs a new version before onboarding."
+                    }`,
+                    yes: `Yes, withdraw version ${sow.version}`,
+                  }}
+                  action={withdrawSow.bind(
+                    null,
+                    dealRef,
+                    sow.id,
+                    sow.updated_at,
+                  )}
+                />
               </>
             ) : null}
           </div>
@@ -409,6 +442,14 @@ export function Sow({
         <ActionButton
           label={latest ? "New SOW version" : "Write SOW"}
           variant="default"
+          confirm={
+            latest?.status === "signed"
+              ? {
+                  text: `Version ${latest.version} is signed. Once you start a new version, the deal cannot go to onboarding or active until the new one is approved and signed, or withdrawn.`,
+                  yes: "Yes, start a new version",
+                }
+              : undefined
+          }
           action={createSow.bind(null, dealRef, latest?.id ?? null)}
         />
       ) : null}

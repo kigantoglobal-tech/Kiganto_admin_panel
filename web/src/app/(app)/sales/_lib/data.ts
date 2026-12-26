@@ -5,6 +5,7 @@ import { createClient } from "@/lib/supabase/server";
 import type { Seen } from "./approval-values";
 import { salesAccess } from "./access";
 import {
+  currentSow,
   loadSowSeen,
   SOW_APPROVAL_COLUMNS,
   SOW_WAITING,
@@ -93,6 +94,7 @@ export interface PlannedCall {
 }
 
 const DAY = 86_400_000;
+export const CALLS_LIMIT = 100;
 
 /** The first and last moment of a window of India days (IST has no daylight saving). */
 export function callWindow(
@@ -110,7 +112,7 @@ export function callWindow(
 export async function loadPlannedCalls(
   which: CallWindow,
   now: Date,
-): Promise<{ calls: PlannedCall[]; names: Names } | null> {
+): Promise<{ calls: PlannedCall[]; names: Names; cut: boolean } | null> {
   await requireMe();
   const { from, to } = callWindow(which, now);
   const db = await createClient();
@@ -123,12 +125,19 @@ export async function loadPlannedCalls(
     .in("status", ["scheduled", "rescheduled"])
     .lt("scheduled_at", to);
   if (from) query = query.gte("scheduled_at", from);
+  // The latest first, so many old calls never push out today's; shown in time order.
   const { data, error } = await query
-    .order("scheduled_at", { ascending: true })
-    .limit(100);
+    .order("scheduled_at", { ascending: false })
+    .limit(CALLS_LIMIT + 1);
   if (error || !data) return null;
-  const calls = data as unknown as PlannedCall[];
-  return { calls, names: await namesOf(calls.map((call) => call.owner_id)) };
+  const calls = (data as unknown as PlannedCall[])
+    .slice(0, CALLS_LIMIT)
+    .reverse();
+  return {
+    calls,
+    names: await namesOf(calls.map((call) => call.owner_id)),
+    cut: data.length > CALLS_LIMIT,
+  };
 }
 
 export interface Deal extends PipelineRow {
@@ -254,6 +263,7 @@ export interface Contract {
   term_months: number | null;
   monthly_fee: number | null;
   one_time_fee: number | null;
+  performance_terms: unknown;
   renewal_on: string | null;
   signed_on: string | null;
   signed_deed_url: string | null;
@@ -399,7 +409,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
       ? db
           .from("contracts_public")
           .select(
-            "id, number, pricing_model, status, start_on, end_on, term_months, monthly_fee, one_time_fee, renewal_on, " +
+            "id, number, pricing_model, status, start_on, end_on, term_months, monthly_fee, one_time_fee, performance_terms, renewal_on, " +
               "signed_on, signed_deed_url, below_billing_rule, updated_at",
           )
           .eq("opportunity_id", deal.id)
@@ -448,7 +458,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
   const sowRows = list<Sow>(sows);
   const contractRows = list<Contract>(contracts);
   const kinds = [...new Set(callRows.map((call) => call.kind))];
-  const latestSow = sowRows[0];
+  const latestSow = currentSow(sowRows);
   const [followUps, sowLines, contractLines, fields, sowSeen] =
     await Promise.all([
       proposalRows.length > 0

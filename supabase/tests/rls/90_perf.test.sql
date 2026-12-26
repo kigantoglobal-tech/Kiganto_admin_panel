@@ -861,7 +861,8 @@ select is_empty(
   ('public.can_see_thread_record(text, uuid, text)', '3f5839bca138bbca719ae511eb20fe24'),
   ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
-  ('private.can_read_record_content(text, uuid)', '1759a9a7dea4d4503e31aac5ce16ffde'),
+  -- P3-T01 round 2: the Business Head reads integration_connection; no copy has a set form of that type
+  ('private.can_read_record_content(text, uuid)', '42bf15b5805f61b8c93b3e54653839c0'),
   ('private.delivery_brand(uuid)', 'b4dcbbd9b739e0b576f3dde4fc4afb33'),
   ('private.department_ids(boolean)', 'f8373f2900ee0faa9ab28f6e96f01b27'),
   ('private.in_project(uuid)', '7faa2b986660df007479dfd2a56700e6'),

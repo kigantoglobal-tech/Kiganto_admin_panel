@@ -93,7 +93,7 @@ export function PipelineTable({
     ...(exit === "lost" ? [] : ["Next step"]),
   ];
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    <div className="relative overflow-x-auto rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>
@@ -192,7 +192,7 @@ export function PipelineBoard({
       aria-label={caption}
       // Focusable, so the board scrolls sideways from the keyboard too.
       tabIndex={0}
-      className="flex gap-3 overflow-x-auto pb-2"
+      className="relative flex gap-3 overflow-x-auto pb-2"
     >
       {stages.map((stage) => {
         const cards = rows.filter((row) => row.stage === stage);

@@ -1,4 +1,10 @@
-import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { AppRole } from "@/lib/enums";
@@ -38,6 +44,7 @@ vi.mock("./actions", () => {
       "saveSow",
       "saveSowLine",
       "takeOffSowLine",
+      "withdrawSow",
       "askSowApproval",
       "sendSow",
       "signSow",
@@ -211,6 +218,35 @@ describe("/sales", () => {
       expect(screen.queryByText("Trial Tea Company")).toBeNull();
     },
   );
+  it("keeps hidden text inside the scrolling frames (375 px), and says when calls are left out", async () => {
+    requireMe.mockResolvedValue(meFor("sales_head"));
+    loadPlannedCalls.mockResolvedValue({
+      calls: [
+        {
+          id: "k1",
+          kind: "c1",
+          scheduled_at: "2026-01-05T05:00:00Z",
+          owner_id: null,
+          deal: null,
+        },
+      ],
+      names: {},
+      cut: true,
+    });
+    const { unmount } = render(await SalesPage(search({ layout: "table" })));
+    for (const table of screen.getAllByRole("table"))
+      expect(table.parentElement).toHaveClass("relative", "overflow-x-auto");
+    expect(screen.getAllByRole("table")).toHaveLength(2);
+    expect(
+      screen.getByText(/more calls than this list shows/),
+    ).toBeInTheDocument();
+    unmount();
+    const { container } = render(await SalesPage(search()));
+    expect(container.querySelector("[data-stage]")?.parentElement).toHaveClass(
+      "relative",
+      "overflow-x-auto",
+    );
+  });
   it("shows the deal in its stage with the days in it, and unknown money as unknown", async () => {
     requireMe.mockResolvedValue(meFor("sales_head"));
     const { unmount } = render(await SalesPage(search()));
@@ -374,6 +410,76 @@ describe("/sales/[code]", () => {
       expect(screen.queryByRole("button", { name: /^Take off/ })).toBeNull();
     });
   });
+  describe("SOW versions", () => {
+    const at = (version: number, status: string, extra = {}) => ({
+      ...dealFor("account_manager").sows[0],
+      id: `s${version}`,
+      version,
+      status,
+      ...extra,
+    });
+    const signed = at(1, "signed", { signed_on: "2026-02-01" });
+    it("asks before a new version of a signed SOW", async () => {
+      await showDeal("account_manager", { sows: [signed] });
+      fireEvent.click(screen.getByRole("button", { name: "New SOW version" }));
+      expect(
+        screen.getByText(/the deal cannot go to onboarding or active until/),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Withdraw this version" }),
+      ).toBeNull();
+    });
+    it("offers to withdraw a version that is not signed, to its writer only", async () => {
+      await showDeal("account_manager", { sows: [at(2, "draft"), signed] });
+      fireEvent.click(
+        screen.getByRole("button", { name: "Withdraw this version" }),
+      );
+      expect(
+        screen.getByText(/The signed version counts again\./),
+      ).toBeInTheDocument();
+      cleanup();
+      await showDeal("business_head", { sows: [at(2, "draft"), signed] });
+      expect(
+        screen.queryByRole("button", { name: "Withdraw this version" }),
+      ).toBeNull();
+    });
+    it("goes back to the signed version after that, and names the withdrawn one", async () => {
+      await showDeal("account_manager", {
+        sows: [at(2, "superseded"), signed],
+      });
+      expect(screen.getByText("Withdrawn")).toBeInTheDocument();
+      fireEvent.click(screen.getByRole("button", { name: "New SOW version" }));
+      expect(screen.getByText(/^Version 1 is signed\./)).toBeInTheDocument();
+    });
+    it("says from the database whether the deal can go to onboarding", async () => {
+      const deal = { ...dealFor("account_manager").deal, stage: "sow" };
+      const onboarding = () =>
+        screen.getByRole("region", { name: "Onboarding" });
+      const blocked = "SOW version 2 is not approved yet.";
+      await showDeal("account_manager", {
+        deal,
+        sows: [at(2, "draft"), signed],
+        checks: [{ stage: "onboarding", blocked }],
+      });
+      expect(onboarding()).toHaveTextContent(blocked);
+      expect(onboarding()).not.toHaveTextContent("can go to onboarding");
+      cleanup();
+      await showDeal("account_manager", {
+        deal,
+        sows: [signed],
+        checks: [{ stage: "onboarding", blocked: null }],
+      });
+      expect(onboarding()).toHaveTextContent("can go to onboarding");
+    });
+  });
+  it("does not ask for amounts in a note that others read", async () => {
+    await showDeal("account_manager");
+    const payment = screen.getByRole("region", {
+      name: "Pro forma and payment",
+    });
+    expect(payment).toHaveTextContent("Leave out the amounts");
+    expect(payment).not.toHaveTextContent("payment details");
+  });
   it("tells who writes contracts what another fee or term does, and shows the committed months", async () => {
     const deal = { ...dealFor("sales_head").deal, brand_id: "b1" };
     const contract = {
@@ -386,14 +492,34 @@ describe("/sales/[code]", () => {
       term_months: 12,
       monthly_fee: PRICE,
       one_time_fee: null,
+      performance_terms: { rate: 10 },
       renewal_on: null,
       signed_on: null,
       signed_deed_url: null,
       below_billing_rule: false,
       updated_at: "u1",
     };
-    await showDeal("sales_head", { deal, contracts: [contract] });
+    const once = {
+      id: "cl1",
+      contract_id: "k1",
+      service_id: "sv1",
+      service_name: "Photography",
+      monthly_fee: null,
+      one_time_fee: 7_000_000,
+      start_on: null,
+      end_on: null,
+      updated_at: "u1",
+    };
+    await showDeal("sales_head", {
+      deal,
+      contracts: [contract],
+      contractLines: [once],
+    });
     const section = screen.getByRole("region", { name: "Contract" });
+    expect(section).toHaveTextContent("Photography · ₹70,000 once");
+    expect(
+      within(section).getByText("Performance terms").parentElement,
+    ).toHaveTextContent("rate: 10");
     expect(section).toHaveTextContent("clears the approval of the SOW");
     expect(section).toHaveTextContent(
       "cannot move to onboarding or active until the contract matches again",

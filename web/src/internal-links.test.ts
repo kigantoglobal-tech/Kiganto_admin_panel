@@ -55,6 +55,11 @@ function exists(path: string, plain = false): boolean {
   const want = segments(path);
   return routes.some((route) => {
     const have = route.split("/").filter(Boolean);
+    // [[...rest]] answers with nothing after it, and with any number of parts.
+    if (have.at(-1)?.startsWith("[[...")) {
+      have.pop();
+      while (have.length < want.length) have.push("[rest]");
+    }
     return (
       have.length === want.length &&
       have.every(
@@ -91,7 +96,10 @@ function sourceLinks(): Map<string, string> {
   return found;
 }
 
-/** The paths the database gives: 'x/' || id is "/x/*", also in SQL kept in a string, where each quote is doubled. */
+/**
+ * The paths the database gives: 'x/' || id is "/x/*", also in SQL kept in a string, where each quote is doubled. A part
+ * after || is the middle of a path, not one of its own.
+ */
 function databaseLinks(): Map<string, string> {
   const found = new Map<string, string>();
   const seed = linesOf(join(ROOT, "supabase/seed/reference.sql"));
@@ -101,7 +109,7 @@ function databaseLinks(): Map<string, string> {
   for (const file of readdirSync(dir)) {
     const text = linesOf(join(dir, file)).replace(/--.*$/gm, "");
     for (const [, path, more] of text.matchAll(
-      /'([/][a-z][a-z/_-]*(?:[?][^']*)?)''?(\s*[|]{2})?/g,
+      /(?<![|]{2}\s*'?)'([/][a-z][a-z/_-]*(?:[?][^']*)?)''?(\s*[|]{2})?/g,
     )) {
       const whole = more ? (path.endsWith("/") ? `${path}*` : path) : path;
       if (!found.has(whole)) found.set(whole, file);

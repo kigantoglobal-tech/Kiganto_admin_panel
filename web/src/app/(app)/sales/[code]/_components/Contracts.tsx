@@ -179,6 +179,9 @@ export function Contracts({
                     missing: "no end date",
                   })}
                 </Fact>
+                <Fact label="Committed months">
+                  {row.term_months ?? "Not set yet"}
+                </Fact>
                 <Fact label="Renewal">
                   {formatDate(row.renewal_on, {
                     now,
@@ -298,14 +301,29 @@ export function Contracts({
         })
       )}
       {access.editsContracts && deal.brand_id !== null ? (
-        <RecordForm
-          title="New contract"
-          openLabel="Add a contract"
-          fields={CONTRACT_FIELDS}
-          initial={{ pricing_model: "retainer" }}
-          action={saveContract.bind(null, dealRef, null)}
-          submitLabel="Add contract"
-        />
+        <>
+          <Muted>
+            Until the deal is active, a fee, a date or a number of months other
+            than the approved one clears the approval of the SOW. Once the SOW
+            is signed, the deal cannot move to onboarding or active until the
+            contract matches again, or a new SOW version is approved and signed.
+            Taking the contract off or cancelling it does not change that. The
+            Business Head and the Founder are told.
+          </Muted>
+          <Muted>
+            Enter the fee on the contract first, then add its services. Without
+            a fee on the contract its services add up, so each one you save is a
+            new total that they are told about.
+          </Muted>
+          <RecordForm
+            title="New contract"
+            openLabel="Add a contract"
+            fields={CONTRACT_FIELDS}
+            initial={{ pricing_model: "retainer" }}
+            action={saveContract.bind(null, dealRef, null)}
+            submitLabel="Add contract"
+          />
+        </>
       ) : null}
     </Section>
   );

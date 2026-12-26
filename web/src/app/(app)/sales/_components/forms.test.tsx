@@ -229,6 +229,27 @@ describe("SowApproval", () => {
     expect(action).toHaveBeenLastCalledWith(now);
   });
 
+  it("makes a contract that is not at the approved price or term stand out", () => {
+    render(
+      <SowApproval
+        seen={{
+          ...seen,
+          contract_fee_differs: true,
+          contract_term_differs: false,
+        }}
+        names={{}}
+        action={vi.fn()}
+      />,
+    );
+    expect(screen.getByText(/^Different: the contract fee/)).toHaveClass(
+      "text-status-critical",
+      "font-semibold",
+    );
+    expect(screen.getByText("No difference")).not.toHaveClass(
+      "text-status-critical",
+    );
+  });
+
   it("does not swap the values when the page refreshes behind it", async () => {
     const action = vi.fn(async () => ({ ok: true as const }));
     const { rerender } = render(

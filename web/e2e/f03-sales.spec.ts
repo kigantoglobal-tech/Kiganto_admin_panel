@@ -170,6 +170,8 @@ function removeDealData() {
      delete from public.thread_participants where thread_id in (select id from e2e203_threads);
      delete from public.threads where id in (select id from e2e203_threads);
      delete from private.deal_amounts where opportunity_id in (select id from e2e203_deals);
+     delete from private.sow_contract_prices where sow_id in
+       (select id from public.sows where opportunity_id in (select id from e2e203_deals));
      delete from public.sow_items where sow_id in
        (select id from public.sows where opportunity_id in (select id from e2e203_deals));
      delete from public.sows where opportunity_id in (select id from e2e203_deals);
@@ -454,6 +456,27 @@ test.describe("F3 sales", () => {
     await line.getByRole("button", { name: "Save line" }).click();
     await expect(sow.getByText(`${SERVICE}: E2E203 reels`)).toBeVisible();
 
+    // A second line, added by mistake, is taken off. It is kept in the database, off the SOW.
+    await sow.getByRole("button", { name: "Add a line" }).click();
+    await line
+      .getByLabel("Service (required)")
+      .selectOption({ label: SERVICE });
+    await line.getByLabel("Deliverable (required)").fill("E2E203 mistake");
+    await line.getByRole("button", { name: "Save line" }).click();
+    await expect(sow.getByText(`${SERVICE}: E2E203 mistake`)).toBeVisible();
+    await sow.getByRole("button", { name: "Take off E2E203 mistake" }).click();
+    await expect(sow.getByText(`${SERVICE}: E2E203 mistake`)).toHaveCount(0);
+    await expect(sow.getByText(`${SERVICE}: E2E203 reels`)).toBeVisible();
+    const linesOf = (version: number) =>
+      localSql(
+        `select string_agg(i.deliverable || case when i.archived_at is null then '' else ' (off)' end, ', ' order by i.deliverable)
+         from public.sow_items i join public.sows s on s.id = i.sow_id
+         join public.opportunities o on o.id = s.opportunity_id
+         where o.code = :'code' and s.version = :'version'::int;`,
+        { code, version: String(version) },
+      );
+    expect(linesOf(1)).toBe("E2E203 mistake (off), E2E203 reels");
+
     // Too early: the database names what is missing.
     await sow.getByRole("button", { name: "Send for approval" }).click();
     await expect(sow.getByRole("alert")).toContainText("the SOW file");
@@ -485,6 +508,8 @@ test.describe("F3 sales", () => {
     const approval = head.getByRole("region", { name: "Approve this SOW" });
     await expect(approval).toContainText(PRICE.shown);
     await expect(approval).toContainText("E2E203 reels");
+    await expect(approval).not.toContainText("E2E203 mistake");
+    await expect(approval).toContainText("No contract yet");
     await expect(approval).toContainText("2027");
     await expectNoAxeViolations(head, "/sales/[code] SOW approval");
     localSql(
@@ -535,6 +560,7 @@ test.describe("F3 sales", () => {
     await expect(sow.getByRole("button", { name: "Add a line" })).toHaveCount(
       0,
     );
+    await expect(sow.getByRole("button", { name: /^Take off/ })).toHaveCount(0);
 
     // 12. Signed and approved: the deal goes to onboarding, and the history has every step.
     await moveTo(am, code, "Onboarding", "onboarding");
@@ -549,6 +575,16 @@ test.describe("F3 sales", () => {
       "lead,contacted,c1,c2,growth_plan,proposal,pro_forma,payment,sow,onboarding",
     );
     await expectNoAxeViolations(am, "/sales/[code] onboarding");
+
+    // 13. The next SOW version starts from the lines still on the SOW: the one taken off does not come back.
+    await sow.getByRole("button", { name: "New SOW version" }).click();
+    await expect(
+      sow.getByRole("heading", { name: "Version 2", exact: true }),
+    ).toBeVisible();
+    await expect.poll(() => linesOf(2)).toBe("E2E203 reels");
+    await am.reload();
+    await expect(sow.getByText(`${SERVICE}: E2E203 reels`)).toHaveCount(2);
+    await expect(sow.getByText(`${SERVICE}: E2E203 mistake`)).toHaveCount(0);
 
     for (const page of [am, head, exec]) await page.context().close();
   });

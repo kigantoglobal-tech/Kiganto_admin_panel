@@ -90,3 +90,118 @@ in the test, not the form. It now waits for the button, and that file then passe
 
 1. Should any Account Manager be able to see and take unclaimed calls? Default: no, as docs/04 says.
 2. Should Sales Ops be able to add proposal versions, given they cannot enter a price? Default: yes, as docs/04 says.
+
+# Round 2
+
+On top of `1e62d11` (P2-T02 round 3, billing and calendar merged in, types regenerated). Nothing is committed. The sales migration
+`20261225020100` is changed in place; no new migration, and no table or column that the pages read is new.
+
+## Pages (P2-T02 "What P2-T03 must change")
+
+| Point | What | Test |
+|---|---|---|
+| 1 | The deal page reads SOW lines without the ones taken off | `_lib/data.test.ts` (new) |
+| 2 | "New SOW version" does not copy lines taken off | `actions.test.ts` |
+| 3 | "Take off" on each line until the SOW is signed, for those who edit it. The page says it clears the approval. | `actions.test.ts`, `page.test.tsx` |
+| 4 | Wording for the contract's values; "No contract fee yet"; a difference is bold and red. The approved value and the contract's stand next to each other. | `_lib/sales.test.ts`, `forms.test.tsx` |
+| 5 | The contract section says what another fee or term does, and to enter the fee first | `page.test.tsx` |
+| 7 | The spec's cleanup also empties `private.sow_contract_prices`. That is now always needed: each approval writes a row there. | the spec's SQL was run on kdb |
+
+Also added: "Committed months" on the contract (it now matters and was not shown), and a refusal about the contract links to the contract, not to the SOW.
+
+**`web/e2e/f03-sales.spec.ts`**: a second line is added and taken off, the approver does not see it, nothing can be taken off after signing, and SOW version 2 starts
+without it. The spec is typechecked and linted. **It has not been run**, so F3 in a browser is still unproven.
+
+## Database: the contract's term counts like its fee
+
+- **What is compared:** each contract of the deal with the SOW's dates and the proposal's months, or with the term the approver saw on the contract. Start, end and
+  months, each where both sides have it. An end and a number of months are compared with each other too: 1 February plus 12 months is 31 January or 1 February.
+- **No length yet:** a contract with neither an end nor months differs from nothing. Filled in later, it is compared then.
+- **Before signing:** a difference clears the approval. **After signing:** the SOW stays; the move to onboarding, and from there to active, is refused. Saving the contract always works.
+- **`sow_approval_values`:** `contract_terms` (one entry for each contract: `start_on`, `end_on`, `term_months`) and `contract_term_differs`. They replace `contract_term_months`, which
+  showed only the longest.
+- **Told:** `deal_amount`, titled "Contract term is not the agreed one" or "Contract term changed", once for each real change, not to whoever made it.
+- **After active:** nothing of this applies. Renewals and new dates are not told, do not clear the approval of the next SOW version, and do not block the way back from nurture.
+  The fee keeps its rules from round 3.
+
+> The dates or the length of the contract are not what was approved with SOW version 1. Set them back, or write a new SOW version, get it approved and have the client sign it.
+
+## "Nothing left to compare"
+
+It was a real gap: someone could take the contract off, finish onboarding, and attach it again with any fee or term. **Closed.** Each approval remembers whether the deal had a contract, a
+fee and a length, at the approval or since. If one of them is gone at the gate, the move is refused until a contract at the approved fee and term is there, or a new SOW version is approved and
+signed. Taking off, cancelling, and emptying the fee or the length are all covered. A deal that never had a contract is not held up.
+
+## The billing test (CI on `1e62d11`)
+
+`triggers/billing.test.sql` #2 and #3 typed `renewal_on`, which `guard_contracts` refuses. The test now shows: a renewal by the end date works and `renewal_on` follows; a typed one is refused,
+alone or with a new end date; a renewal by months alone works; a contract with no end and no months has no renewal date, also after another change. `renewal_on_derive` does fire after the guard, so no
+ordinary renewal is refused. No migration was changed for this.
+
+## Tests
+
+All database results come from kdb. Fresh `kdb.sh up`, then `kdb.sh all`, on the final tree:
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=115 tests=12106 failed_files=1
+```
+
+`auth/session_check` #10 is the known kdb gap.
+
+**This was the second full run.** The first, on the same tree, had 12,106 tests and also failed `triggers/joiner_setup` #15, #22 and #103 ("no audit row holds a private value": 10 rows instead of 0). That file passed
+alone on a fresh database (187 of 187) and in the second full run. The likely cause is chance: its check looks for bare digits such as `99901` anywhere in the audit log, and the seed makes random ids. I counted
+264 of them, eight in exactly 10 rows, which gives about 1.5% for each new database. I did not prove it for that run, because its database was already gone. The file is P1-T21's and I
+did not change it; CI can fail on it once in a while.
+
+`triggers/sales.test.sql` has 144 tests (was 125), `triggers/billing.test.sql` 78 (was 75). `python spec/spec.py` gives no further diff.
+
+| Web | Result |
+|---|---|
+| `pnpm typecheck`, `lint`, `format:check` | exit 0 each |
+| `pnpm test` | exit 0, 1,670 tests passed (85 in the sales folder) |
+| `pnpm build` | exit 0 |
+
+**Two real sessions**, the first holding its transaction open for 4 seconds (a manual probe, not in the suite; the second waited each time):
+
+| First | Second | Result |
+|---|---|---|
+| Head of Sales changes the months | BH approves the old values | refused as stale |
+| BH approves | the months change | the approval is cleared, back to `draft` |
+| the months change | AM signs | refused, not approved |
+| SOW signed; the months change | the move to onboarding | refused |
+| SOW signed; the move to onboarding | the months change | both succeed; the gate to active is then shut |
+| SOW signed; the contract is taken off | the move to onboarding | refused |
+
+The first runs of this probe were void (wrong shell, then broken output settings). The table is the last run.
+
+**Mutants** (4; the control and restored runs were clean):
+
+| Mutant | Result |
+|---|---|
+| The gate ignores the term | killed (3) |
+| A contract taken off opens the gate | killed (2) |
+| The term still counts after the deal is active | killed (2) |
+| The next SOW version copies lines taken off | killed (1) |
+
+One mistake the new tests caught while I worked: an unknown length was read as 1,200 months, so a contract with a length differed from an approval without one.
+
+## Files outside this task's own
+
+- P2-T02's: `20261225020100_06_triggers_sales.sql`, `triggers/sales.test.sql`. P2-T06's: `triggers/billing.test.sql`.
+- `docs/02` F3 to F5, `docs/03` §6, `docs/04` note 7. `spec/spec.py` is unchanged.
+- **`web/src/types/database.ts` does not need to be regenerated.**
+
+## Limits to know
+
+- **A deal can still become active without ever having had a contract**, and one added afterwards can have any fee or term. The Business Head and the Founder are told of the fee, not of the term. See the decision below.
+- If neither the SOW nor the proposal has an end or months, and the approver saw no contract, any length later passes: there is nothing to compare it with. The start is compared.
+- A contract attached to the wrong deal after the approval, and taken off again, also shuts the gate until the right one is there.
+- With two or more contracts on one deal, two that swap their terms are not noticed as long as the fees add up the same.
+- A line taken off cannot be put back from the page (the database allows it); add it again.
+- `renewal_on`, the service lines' own dates and the notice terms are not part of the comparison.
+
+## Decision needed
+
+Must a deal have a contract at the approved fee and term before it becomes active? Default: no, as now. A yes closes the first limit; it belongs with the onboarding checklist (P2-T05).

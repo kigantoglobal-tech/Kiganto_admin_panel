@@ -474,6 +474,7 @@ export async function loadDeal(code: string): Promise<DealLoad> {
               "sow_id",
               sowRows.map((row) => row.id),
             )
+            .is("archived_at", null)
             .order("created_at", { ascending: true })
         : null,
       contractRows.length > 0

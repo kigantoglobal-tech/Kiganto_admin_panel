@@ -470,6 +470,7 @@ export async function createSow(
         "service_id, deliverable, quantity_per_month, unit, owner_department_id, owner_person_id, timeline, exclusions, acceptance_criteria, goal_metric",
       )
       .eq("sow_id", fromSowId)
+      .is("archived_at", null) // a line taken off does not come back
       .order("created_at", { ascending: true });
     const copied =
       lines.error || !lines.data
@@ -530,6 +531,25 @@ export async function saveSowLine(
     { sow_id: sowId },
     base,
     "SOW line saved.",
+  );
+}
+
+/** Takes a line off a SOW that is not signed. Nothing is deleted (G-02); an approval is cleared by the database. */
+export async function takeOffSowLine(
+  ref: DealRef,
+  lineId: string,
+  base: string | null,
+): Promise<Saved> {
+  await requireMe();
+  return save(
+    await createClient(),
+    ref,
+    "sow_items",
+    lineId,
+    { archived_at: new Date().toISOString() },
+    {},
+    base,
+    "Line taken off.",
   );
 }
 

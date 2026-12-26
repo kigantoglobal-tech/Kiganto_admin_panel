@@ -33,6 +33,7 @@ vi.mock("./actions", () => {
       "createSow",
       "saveSow",
       "saveSowLine",
+      "takeOffSowLine",
       "askSowApproval",
       "sendSow",
       "signSow",
@@ -328,6 +329,83 @@ describe("/sales/[code]", () => {
       screen.getByText(/values to approve could not be loaded/),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Approve SOW" })).toBeNull();
+  });
+  describe("a SOW line", () => {
+    const line = {
+      id: "l1",
+      sow_id: "s1",
+      service_id: "sv1",
+      deliverable: "Reels",
+      quantity_per_month: 12,
+      unit: null,
+      owner_department_id: null,
+      timeline: null,
+      exclusions: null,
+      acceptance_criteria: null,
+      goal_metric: null,
+      updated_at: "u1",
+    };
+    const sowAt = (status: string) => ({
+      sows: [{ ...dealFor("account_manager").sows[0], status }],
+      sowLines: [line],
+    });
+    it.each(["draft", "in_review", "approved", "sent"])(
+      "can be taken off by its writer while the SOW is %s, and says what that does",
+      async (status) => {
+        await showDeal("account_manager", sowAt(status));
+        expect(
+          screen.getByRole("button", { name: "Take off Reels" }),
+        ).toHaveTextContent("Take off");
+        expect(
+          screen.getByText(/taking a line off clears the approval/),
+        ).toBeInTheDocument();
+      },
+    );
+    it("stays once the SOW is signed, and for those who do not write it", async () => {
+      await showDeal("account_manager", sowAt("signed"));
+      expect(screen.getByText(/: Reels$/)).toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /^Take off/ })).toBeNull();
+      cleanup();
+      await showDeal("business_head", sowAt("draft"));
+      expect(screen.queryByRole("button", { name: /^Take off/ })).toBeNull();
+    });
+  });
+  it("tells who writes contracts what another fee or term does, and shows the committed months", async () => {
+    const deal = { ...dealFor("sales_head").deal, brand_id: "b1" };
+    const contract = {
+      id: "k1",
+      number: "C-1",
+      pricing_model: "retainer",
+      status: "draft",
+      start_on: "2027-02-01",
+      end_on: null,
+      term_months: 12,
+      monthly_fee: PRICE,
+      one_time_fee: null,
+      renewal_on: null,
+      signed_on: null,
+      signed_deed_url: null,
+      below_billing_rule: false,
+      updated_at: "u1",
+    };
+    await showDeal("sales_head", { deal, contracts: [contract] });
+    const section = screen.getByRole("region", { name: "Contract" });
+    expect(section).toHaveTextContent("clears the approval of the SOW");
+    expect(section).toHaveTextContent(
+      "cannot move to onboarding or active until the contract matches again",
+    );
+    expect(section).toHaveTextContent(
+      "The Business Head and the Founder are told.",
+    );
+    expect(section).toHaveTextContent("Enter the fee on the contract first");
+    expect(
+      within(section).getByText("Committed months").parentElement,
+    ).toHaveTextContent("12");
+    cleanup();
+    await showDeal("account_manager", { deal, contracts: [contract] });
+    expect(
+      screen.queryByText(/Enter the fee on the contract first/),
+    ).toBeNull();
   });
   it("opens the remarks from the notification's link, and only then", async () => {
     await showDeal("founder", {}, { tab: "remarks" });

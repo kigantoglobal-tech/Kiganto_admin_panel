@@ -98,6 +98,18 @@ describe("what to do next after a refusal", () => {
       "There is a newer proposal than the one in the signed SOW. Write a new SOW version for it.",
       "#sow",
     ],
+    [
+      "The fee on the contract is not the price approved with SOW version 1. Set the fee back to the approved price, or write a new SOW version.",
+      "#contracts",
+    ],
+    [
+      "The dates or the length of the contract are not what was approved with SOW version 1. Set them back, or write a new SOW version.",
+      "#contracts",
+    ],
+    [
+      "The contract of this deal was taken off or cancelled, or its fee or length was taken out, after SOW version 1 was approved.",
+      "#contracts",
+    ],
   ])("%s", (message, href) => {
     expect(nextStepFor(message)?.href).toBe(href);
   });
@@ -262,6 +274,76 @@ describe("what the approver of a SOW sees", () => {
     expect(row("items")?.lines[0]).toContain("Deliverable: Reels");
     expect(row("start_on")?.lines[0]).toContain("2026");
     expect(row("below_billing_rule")?.lines).toEqual(["Below the minimum"]);
+  });
+  describe("the contract next to the price and the dates", () => {
+    const lines = (contract: object, key: string) =>
+      approvalRows({ ...seen, ...contract }, names).find(
+        (item) => item.key === key,
+      );
+    it("says there is no contract yet, not that there is no price", () => {
+      const none = {
+        contract_monthly_fee: null,
+        contract_one_time_fee: null,
+        contract_fee_differs: null,
+        contract_terms: [],
+        contract_term_differs: null,
+      };
+      expect(
+        Object.keys(none).map((key) => lines(none, key)?.lines.join()),
+      ).toEqual([
+        "No contract fee yet",
+        "No contract fee yet",
+        "No contract fee yet",
+        "No contract yet",
+        "No contract yet",
+      ]);
+      expect(lines(none, "contract_fee_differs")?.warn).toBe(false);
+    });
+    it("shows its fees and its terms, and warns when they differ", () => {
+      const contract = {
+        contract_monthly_fee: 9_000_000,
+        contract_one_time_fee: 0,
+        contract_fee_differs: true,
+        contract_terms: [
+          { start_on: "2027-02-01", end_on: "2027-07-31", term_months: 6 },
+          { start_on: "2027-02-01", end_on: null, term_months: null },
+        ],
+        contract_term_differs: true,
+      };
+      expect(lines(contract, "contract_monthly_fee")?.lines[0]).toContain(
+        "90,000",
+      );
+      const terms = lines(contract, "contract_terms")?.lines ?? [];
+      expect(terms).toHaveLength(2);
+      expect(terms[0]).toMatch(/2027 to .*2027, 6 months$/);
+      expect(terms[1]).toMatch(/2027 to no end date, months not set$/);
+      for (const key of ["contract_fee_differs", "contract_term_differs"]) {
+        expect(lines(contract, key)?.warn).toBe(true);
+        expect(lines(contract, key)?.lines[0]).toMatch(/^Different: /);
+      }
+    });
+    it("puts the contract's fee and term right after the approved ones", () => {
+      const keys = approvalRows({
+        contract_term_differs: false,
+        contract_terms: [],
+        contract_fee_differs: false,
+        contract_monthly_fee: 1,
+        term_months: 6,
+        start_on: "2027-02-01",
+        end_on: null,
+        monthly_value: 1,
+      }).map((item) => item.key);
+      expect(keys).toEqual([
+        "monthly_value",
+        "contract_monthly_fee",
+        "contract_fee_differs",
+        "start_on",
+        "end_on",
+        "term_months",
+        "contract_terms",
+        "contract_term_differs",
+      ]);
+    });
   });
   it("marks only what changed", () => {
     expect(

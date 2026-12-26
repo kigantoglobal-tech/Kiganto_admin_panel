@@ -15,6 +15,8 @@ export interface ApprovalRow {
   lines: string[];
   /** Set for http(s) links only. */
   href?: string;
+  /** The contract is not at the price or the term on this screen. */
+  warn?: boolean;
 }
 
 const LABELS: Readonly<Record<string, string>> = {
@@ -24,15 +26,20 @@ const LABELS: Readonly<Record<string, string>> = {
   monthly_value: "Monthly value",
   monthly_fee: "Monthly fee",
   one_time_fee: "One-time fee",
+  contract_monthly_fee: "Monthly fee on the contract",
+  contract_one_time_fee: "One-time fee on the contract",
+  contract_fee_differs: "Contract fee against the price",
+  start_on: "Start date",
+  end_on: "End date",
   term_months: "Term",
+  contract_terms: "Term on the contract",
+  contract_term_differs: "Contract term against the SOW",
   services: "Services",
   service: "Service",
   items: "Deliverables",
   contract_services: "Services in the contract",
   file_url: "File",
   reporting_cadence: "Reporting",
-  start_on: "Start date",
-  end_on: "End date",
   sent_on: "Sent on",
   quantity_per_month: "A month",
   below_billing_rule: "Billing minimum",
@@ -40,14 +47,55 @@ const LABELS: Readonly<Record<string, string>> = {
 
 const MONEY = /(^|_)(value|fee|amount|total|price|paise)$/;
 const DATE = /_on$/;
+/** The contract's keys: what an empty one means, and what a difference means. */
+const CONTRACT: Readonly<Record<string, { none: string; differs?: string }>> = {
+  contract_monthly_fee: { none: "No contract fee yet" },
+  contract_one_time_fee: { none: "No contract fee yet" },
+  contract_terms: { none: "No contract yet" },
+  contract_fee_differs: {
+    none: "No contract fee yet",
+    differs: "Different: the contract fee is not the price of the proposal",
+  },
+  contract_term_differs: {
+    none: "No contract yet",
+    differs:
+      "Different: the contract does not have the dates and months of the SOW and the proposal",
+  },
+};
 
 function labelOf(key: string): string {
   return LABELS[key] ?? humanizeEnumValue(key.replace(/_(id|url)$/, ""));
 }
 
+/** One contract's term, such as "1 Feb 2027 to 31 Jan 2028, 12 months". */
+function termText(term: Seen): string {
+  const day = (value: unknown, missing: string) =>
+    typeof value === "string" ? formatDate(value, { year: "always" }) : missing;
+  const months = term.term_months;
+  return [
+    `${day(term.start_on, "no start date")} to ${day(term.end_on, "no end date")}`,
+    typeof months === "number"
+      ? text("term_months", months, {})
+      : "months not set",
+  ].join(", ");
+}
+
 export type Names = Readonly<Record<string, string>>;
 
 function text(key: string, value: unknown, names: Names): string {
+  const contract = CONTRACT[key];
+  if (contract) {
+    if (
+      value === null ||
+      value === undefined ||
+      (Array.isArray(value) && value.length === 0)
+    )
+      return contract.none;
+    if (contract.differs && typeof value === "boolean")
+      return value ? contract.differs : "No difference";
+    if (key === "contract_terms" && typeof value === "object")
+      return termText(value as Seen);
+  }
   if (key === "below_billing_rule") {
     if (value === true) return "Below the minimum";
     if (value === false) return "At or above the minimum";
@@ -105,6 +153,7 @@ export function approvalRows(seen: Seen, names: Names = {}): ApprovalRow[] {
           typeof value === "string" && /^https?:\/\//i.test(value)
             ? value
             : undefined,
+        warn: value === true && CONTRACT[key]?.differs !== undefined,
       };
     });
 }

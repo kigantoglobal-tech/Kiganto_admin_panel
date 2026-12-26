@@ -2,7 +2,7 @@
 -- and public.invoices_to_send per role. Policies are P1-T03's (rls/14_billing); the column limits are
 -- P1-T04b's (rls/27, rls/29). Fictional rows only, in a rolled-back transaction.
 begin;
-select plan(75);
+select plan(78);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -70,9 +70,23 @@ insert into public.invoices (id, brand_id, contract_id, kind, period_month, issu
 -- ---------------------------------------------------------------- A. renewal_on
 select is((select array_agg(coalesce(c.renewal_on::text, 'none') order by c.id) from public.contracts c where c.id in (pg_temp.i(901), pg_temp.i(902), pg_temp.i(903))),
   '{none,2027-02-28,2026-12-31}'::text[], 'renewal_on: none when rolling, start_on + term_months (month end), end_on first');
-select is(pg_temp.act(pg_temp.p(5), format('update public.contracts set end_on = ''2027-03-31'', renewal_on = ''2030-01-01'' where id = %L', pg_temp.i(902))), 'ok 1',
-  'the Head of Sales renews a contract');
-select is((select renewal_on::text from public.contracts where id = pg_temp.i(902)), '2027-03-31', 'renewal_on is worked out, never typed');
+-- guard_contracts refuses a typed date; renewal_on_derive fires after it and changes the column in the same write.
+select is(pg_temp.act(pg_temp.p(5), format('update public.contracts set end_on = ''2027-03-31'' where id = %L', pg_temp.i(902))), 'ok 1',
+  'the Head of Sales renews a contract by its end date');
+select is((select renewal_on::text from public.contracts where id = pg_temp.i(902)), '2027-03-31', 'renewal_on follows the new end date');
+select is(pg_temp.act(pg_temp.p(5), format('update public.contracts set end_on = ''2028-03-31'', renewal_on = ''2030-01-01'' where id = %L', pg_temp.i(902)))
+  || ' / ' || pg_temp.act(pg_temp.p(5), format('update public.contracts set renewal_on = ''2030-01-01'' where id = %L', pg_temp.i(902))),
+  '42501 The billing check and the renewal date of a contract are filled in by the system. / 42501 The billing check and the renewal date of a contract are filled in by the system.',
+  'renewal_on is worked out, never typed');
+select is(pg_temp.act(pg_temp.p(5), format('update public.contracts set end_on = null, term_months = 24 where id = %L', pg_temp.i(902)))
+  || ' ' || pg_temp.val(pg_temp.p(5), format('select renewal_on from public.contracts_public where id = %L', pg_temp.i(902))), 'ok 1 2028-01-31', 'a renewal by its months alone moves it too');
+select is(pg_temp.act(pg_temp.p(5), format('update public.contracts set term_months = null where id = %L', pg_temp.i(902)))
+  || ' ' || pg_temp.val(pg_temp.p(5), format('select coalesce(renewal_on::text, ''none'') from public.contracts_public where id = %L', pg_temp.i(902)))
+  || ', ' || pg_temp.act(pg_temp.p(5), format('update public.contracts set monthly_fee = 15500000 where id in (%L, %L)', pg_temp.i(901), pg_temp.i(902)))
+  || ' ' || pg_temp.val(pg_temp.p(5), format('select count(*) from public.contracts_public where renewal_on is null and id in (%L, %L)', pg_temp.i(901), pg_temp.i(902))),
+  'ok 1 none, ok 2 2', 'a contract with no end and no months has no renewal date, also after another change');
+update public.contracts set end_on = '2027-03-31', term_months = 13, monthly_fee = 15000000 where id = pg_temp.i(902);
+update public.contracts set monthly_fee = 15000000 where id = pg_temp.i(901);
 select is(pg_temp.act(pg_temp.p(13), format('update public.contracts set number = ''KG-C-1'' where id = %L', pg_temp.i(902))), 'ok 1',
   'Finance still edits the contract number');
 

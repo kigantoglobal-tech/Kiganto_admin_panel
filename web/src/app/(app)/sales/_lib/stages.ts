@@ -139,6 +139,9 @@ export function nextStepFor(message: string): NextStep | undefined {
     return { label: "Go to calls", href: "#calls" };
   if (/growth plan/i.test(message))
     return { label: "Go to growth plan", href: "#growth-plan" };
+  // The contract is not what was approved (private.contract_blocker); these name the SOW too.
+  if (/^The [a-z ]+ (on|of) the contract\b|^The contract of/.test(message))
+    return { label: "Go to contract", href: "#contracts" };
   if (/\bSOW\b/.test(message)) return { label: "Go to SOW", href: "#sow" };
   if (/proposal/i.test(message))
     return { label: "Go to proposals", href: "#proposals" };

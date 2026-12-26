@@ -23,6 +23,7 @@ import {
   saveSowLine,
   sendSow,
   signSow,
+  takeOffSowLine,
 } from "../../actions";
 import { Fact, Facts, FileLink, Muted, Section } from "./parts";
 
@@ -248,10 +249,31 @@ export function Sow({
                         submitLabel="Save line"
                       />
                     ) : null}
+                    {editable ? (
+                      <div>
+                        <ActionButton
+                          label="Take off"
+                          name={`Take off ${line.deliverable}`}
+                          action={takeOffSowLine.bind(
+                            null,
+                            dealRef,
+                            line.id,
+                            line.updated_at,
+                          )}
+                        />
+                      </div>
+                    ) : null}
                   </li>
                 ))}
               </ul>
             )}
+            {editable && lines.length > 0 ? (
+              <Muted>
+                Take off a line that was added by mistake. It no longer counts
+                in this SOW, and it is not copied to the next version. If the
+                SOW is approved, taking a line off clears the approval.
+              </Muted>
+            ) : null}
             {/* P2-T04 (monthly deliverables): planned against delivered for each signed line goes here. */}
 
             {isLatest &&

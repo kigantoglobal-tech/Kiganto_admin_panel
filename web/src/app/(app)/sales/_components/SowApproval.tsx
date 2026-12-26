@@ -75,7 +75,14 @@ export function SowApproval({
               ) : null}
             </dt>
             {row.lines.map((line, index) => (
-              <dd key={index} className="text-sm break-words">
+              <dd
+                key={index}
+                className={
+                  row.warn
+                    ? "text-status-critical text-sm font-semibold break-words"
+                    : "text-sm break-words"
+                }
+              >
                 {row.href ? (
                   <a
                     href={row.href}

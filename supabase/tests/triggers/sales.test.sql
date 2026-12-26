@@ -7,9 +7,10 @@
 --   5  the SOW: approved for what the approver saw, then signed, then frozen; onboarding
 --   6  the Business Head and the Founder are told a deal's amount
 --   6b the contract of a deal follows the approved price; 6c asked at once, and a line taken off
+--   6d the contract follows the approved term; 6e and it is not taken off the deal to open the gate
 --   7  who may do what
 begin;
-select plan(125);
+select plan(144);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -475,7 +476,7 @@ create function pg_temp.con(p_set text, w text default 'hos') returns text langu
   select pg_temp.act(w, format('update public.contracts set %s where id = %L', p_set, '27020000-0000-4000-8000-0000000000a2')) || ' ' || pg_temp.state() || ' ' || pg_temp.news();
 $$;
 select is(pg_temp.state() || ', ' || pg_temp.act('hos', $q$ insert into public.contracts (id, brand_id, opportunity_id, pricing_model, start_on, term_months)
-    values ('27020000-0000-4000-8000-0000000000a2', 'b0000000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000002', 'retainer', '2027-02-01', 12) $q$)
+    values ('27020000-0000-4000-8000-0000000000a2', 'b0000000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000002', 'retainer', '2027-02-02', 12) $q$)
   || ' ' || pg_temp.state() || ' ' || pg_temp.news() || ', ' || pg_temp.con('monthly_fee = 5000000') || ', ' || pg_temp.con('one_time_fee = 0'),
   'approved approved, ok 1 approved approved +0, ok 1 approved approved +0, ok 1 approved approved +0', 'M-1: a contract with no fee yet, or at the approved price, changes nothing');
 select is(pg_temp.con('monthly_fee = 100') || ', ' || pg_temp.now_is($r$ select max(body) from public.notifications where title = 'Contract fee is not the proposal''s price: ' || (select code from public.opportunities where id = 'c2020000-0000-4000-8000-000000000002') $r$),
@@ -483,8 +484,8 @@ select is(pg_temp.con('monthly_fee = 100') || ', ' || pg_temp.now_is($r$ select 
 select is(pg_temp.con('monthly_fee = 50') || ', ' || pg_temp.con('monthly_fee = 50') || ', ' || pg_temp.con('number = ''C-A2''') || ', ' || pg_temp.con('one_time_fee = 1000') || ', ' || pg_temp.con('monthly_fee = 5000000, one_time_fee = null') || ', ' || pg_temp.con('monthly_fee = 4000000'),
   'ok 1 draft unapproved +4, ok 1 draft unapproved +4, ok 1 draft unapproved +4, ok 1 draft unapproved +6, ok 1 draft unapproved +8, ok 1 draft unapproved +10', 'every later change of it is told, once; a save that changes no fee is not');
 select is((select string_agg(distinct p.role::text, ' ' order by p.role::text) from public.notifications n join public.people p on p.id = n.recipient_id where n.title like 'Contract fee%'), 'business_head founder', 'to nobody else');
-select is(pg_temp.act('am', pg_temp.sow3('status = ''in_review''')) || ' ' || (select concat_ws(' ', v ->> 'monthly_value', v ->> 'contract_monthly_fee', v ->> 'contract_one_time_fee', v ->> 'contract_term_months', v ->> 'contract_fee_differs')
-    from (select pg_temp.val('bh', $q$ select public.sow_approval_values('74020000-0000-4000-8000-000000000003') $q$)::jsonb as v) x), 'ok 1 5000000 4000000 0 12 true', 'the approver sees the contract''s fee next to the proposal''s, and that they differ');
+select is(pg_temp.act('am', pg_temp.sow3('status = ''in_review''')) || ' ' || (select concat_ws(' ', v ->> 'monthly_value', v ->> 'contract_monthly_fee', v ->> 'contract_one_time_fee', v ->> 'contract_fee_differs', v ->> 'contract_term_differs')
+    from (select pg_temp.val('bh', $q$ select public.sow_approval_values('74020000-0000-4000-8000-000000000003') $q$)::jsonb as v) x), 'ok 1 5000000 4000000 0 true false', 'the approver sees the contract''s fee next to the proposal''s, and that they differ');
 create temp table seen2 on commit drop as select pg_temp.val('bh', $q$ select public.sow_approval_values('74020000-0000-4000-8000-000000000003') $q$)::jsonb as v;
 grant select on seen2 to authenticated;
 update public.contracts set monthly_fee = 3900000 where id = '27020000-0000-4000-8000-0000000000a2';
@@ -508,7 +509,7 @@ select is(pg_temp.con('monthly_fee = 1') || ', ' || pg_temp.gate(), 'ok 1 approv
 -- Which contract a SOW's names add: the latest version's; a version withdrawn unsigned gives it back to the one before.
 update public.contracts set status = 'draft', monthly_fee = 5000000 where id = '27020000-0000-4000-8000-0000000000a2';
 insert into public.contracts (id, brand_id, pricing_model, start_on, term_months, monthly_fee)
-values ('27020000-0000-4000-8000-0000000000a3', 'b0000000-0000-4000-8000-000000000001', 'retainer', '2027-02-01', 12, 4500000);
+values ('27020000-0000-4000-8000-0000000000a3', 'b0000000-0000-4000-8000-000000000001', 'retainer', '2027-02-02', 12, 4500000);
 update public.sows set status = 'signed', approved_at = clock_timestamp(), approved_by = pg_temp.id('bh'), signed_on = private.sales_today() where id = '74020000-0000-4000-8000-000000000003';
 create function pg_temp.fee() returns text language sql volatile as $$
   select coalesce(monthly::text, 'none') from private.deal_contract_price('c2020000-0000-4000-8000-000000000002');
@@ -587,6 +588,138 @@ select is(pg_temp.off(2, w => 'tl') || ' ' || pg_temp.d4() || ', ' || pg_temp.va
 select is(pg_temp.off(2, 'null') || ', ' || pg_temp.sow('status = ''in_review''', '74020000-0000-4000-8000-000000000041') || ', ' || pg_temp.approve('founder', '74020000-0000-4000-8000-000000000041')
   || ', ' || pg_temp.sow('status = ''signed'', signed_on = private.sales_today(), client_signatory = ''A'', signed_file_url = ''https://drive.example/s.pdf''', '74020000-0000-4000-8000-000000000041')
   || ', ' || pg_temp.off(2) || ', ' || pg_temp.off(1, 'null'), 'ok 1, ok 1, ok 1, ok 1, P0001 sow_signed, P0001 sow_signed', 'it can be put back; after signing no line goes off or comes back');
+
+-- =====================================================================================================
+-- 6d. The contract follows the approved term (user decision 2026-12-25: a change of dates needs a new approval)
+-- =====================================================================================================
+-- start, end, months of a contract against those approved: y the same (or not known yet), n another term.
+create function pg_temp.tm(s date, e date, m int, s2 date, e2 date, m2 int) returns text language sql as $$
+  select case when private.terms_match(jsonb_build_array(jsonb_build_object('start_on', s, 'end_on', e, 'term_months', m)),
+                                       jsonb_build_array(jsonb_build_object('start_on', s2, 'end_on', e2, 'term_months', m2))) then 'y' else 'n' end;
+$$;
+select is(concat(pg_temp.tm('2027-02-01', null, null, '2027-02-01', '2028-01-31', 12), pg_temp.tm('2027-02-01', null, 12, '2027-02-01', '2028-01-31', 12), pg_temp.tm('2027-02-01', '2028-01-31', 12, '2027-02-01', null, 12),
+                 pg_temp.tm('2027-02-01', '2028-02-01', null, '2027-02-01', null, 12), pg_temp.tm('2027-02-01', null, 12, '2027-02-01', '2028-01-31', null), pg_temp.tm('2027-02-01', '2027-03-31', 2, '2027-02-01', null, null),
+                 pg_temp.tm('2027-02-01', '2027-03-31', 2, null, null, null), pg_temp.tm('2027-01-31', '2027-02-28', null, '2027-01-31', null, 1)), 'yyyyyyyy',
+  'the same term: no length yet, the months, the end as last day or the day after, a side that names no length, a month end');
+select is(concat(pg_temp.tm('2027-02-02', null, null, '2027-02-01', null, 12), pg_temp.tm('2027-02-01', null, 1, '2027-02-01', '2028-01-31', 12), pg_temp.tm('2027-02-01', '2027-07-31', 12, '2027-02-01', null, 12),
+                 pg_temp.tm('2027-02-01', '2027-07-31', 12, '2027-02-01', '2028-01-31', 12), pg_temp.tm('2027-02-01', null, 6, '2027-02-01', '2028-01-31', null), pg_temp.tm('2027-02-01', '2028-02-15', null, '2027-02-01', null, 12),
+                 pg_temp.tm('2027-02-01', null, 2147483647, '2027-02-01', '2028-01-31', null)), 'nnnnnnn',
+  'another term: the start, the months, an end that says less than the months, an end that is not the start and the months');
+
+-- A deal at stage SOW with everything before it done: 50,000 a month for 12 months from 1 February 2027.
+insert into public.opportunities (id, code, company_name, source, account_manager_id, stage) values
+  ('c2020000-0000-4000-8000-000000000005', 'OPP-T02E', 'Fictional Five', 'website', 'a0000000-0000-4000-8000-000000000008', 'sow');
+insert into public.calls (opportunity_id, kind, scheduled_at, held_at, status, owner_id, notes)
+select 'c2020000-0000-4000-8000-000000000005', k::public.call_kind, now(), now(), 'completed', pg_temp.id('am'), pg_temp.form(k) from unnest(array['c1', 'c2']) k;
+insert into public.growth_plans (opportunity_id, version, status, presented_on) values ('c2020000-0000-4000-8000-000000000005', 1, 'presented', current_date - 1);
+insert into public.proposals (opportunity_id, version, status, sent_at, value, monthly_value, term_months) values ('c2020000-0000-4000-8000-000000000005', 1, 'sent', now(), 60000000, 5000000, 12);
+insert into public.sows (id, opportunity_id, version, status, written_by, proposal_id, file_url, start_on) values
+  ('74020000-0000-4000-8000-000000000061', 'c2020000-0000-4000-8000-000000000005', 1, 'draft', pg_temp.id('am'), private.latest_proposal('c2020000-0000-4000-8000-000000000005'), 'https://drive.example/five.pdf', '2027-02-01');
+insert into public.sow_items (sow_id, service_id, deliverable) select '74020000-0000-4000-8000-000000000061', id, 'Reels' from public.services where code = 'social_media';
+insert into n0 values ('5', pg_temp.told2('5'));
+create function pg_temp.five() returns text language sql volatile as $$
+  select s.status || case when s.approved_at is null then ' unapproved ' else ' approved ' end || pg_temp.news('5') from public.sows s
+  where s.opportunity_id = 'c2020000-0000-4000-8000-000000000005' order by s.version desc limit 1;
+$$;
+create function pg_temp.con5(p_set text, n int default 5) returns text language sql as $$
+  select pg_temp.act('hos', format('update public.contracts set %s where id = %L', p_set, '27020000-0000-4000-8000-0000000000a' || n)) || ' ' || pg_temp.five();
+$$;
+create function pg_temp.approved5() returns text language sql as $$
+  select pg_temp.sow('status = ''in_review''', '74020000-0000-4000-8000-000000000061') || ' ' || pg_temp.approve('founder', '74020000-0000-4000-8000-000000000061');
+$$;
+create function pg_temp.to5(p_to text) returns text language sql as $$ select pg_temp.stage(p_to, 'c2020000-0000-4000-8000-000000000005', p_msg => true) $$;
+create function pg_temp.last5() returns text language sql volatile as $$
+  select title || ' | ' || body from public.notifications where kind = 'deal_amount' and record_id = 'c2020000-0000-4000-8000-000000000005' and recipient_id = pg_temp.id('bh') and title like 'Contract term is not%' order by id limit 1;
+$$;
+select is(pg_temp.approved5() || ', ' || pg_temp.act('hos', $q$ insert into public.contracts (id, brand_id, opportunity_id, pricing_model, start_on, monthly_fee)
+    values ('27020000-0000-4000-8000-0000000000a5', 'b0000000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000005', 'retainer', '2027-02-01', 5000000) $q$) || ' ' || pg_temp.five()
+  || ', ' || pg_temp.con5('term_months = 12') || ', ' || pg_temp.con5('end_on = ''2028-01-31''') || ', ' || pg_temp.con5('end_on = null, term_months = null') || ', ' || pg_temp.con5('end_on = ''2028-01-31'''),
+  'ok 1 ok 1, ok 1 approved approved +0, ok 1 approved approved +0, ok 1 approved approved +0, ok 1 approved approved +0, ok 1 approved approved +0',
+  'a contract filled in after the approval: with no length yet, and then with the approved one, it changes nothing');
+select is(pg_temp.con5('end_on = ''2027-07-31''') || ', ' || pg_temp.last5(),
+  'ok 1 draft unapproved +2, Contract term is not the agreed one: OPP-T02E | Contract term: from 1 Feb 2027 to 31 Jul 2027. Before: from 1 Feb 2027 to 31 Jan 2028. SOW: from 1 Feb 2027, 12 months. Proposal: ₹50,000 a month, ₹6,00,000 in total, 12 months.',
+  'another end is saved, clears the approval and is told to the Business Head and the Founder');
+select is(pg_temp.con5('end_on = ''2027-07-31''') || ', ' || pg_temp.con5('number = ''C-A5''') || ', ' || pg_temp.con5('end_on = ''2027-06-30''') || ', ' || pg_temp.con5('end_on = null, term_months = 12') || ', ' || pg_temp.con5('end_on = ''2028-01-31'''),
+  'ok 1 draft unapproved +2, ok 1 draft unapproved +2, ok 1 draft unapproved +4, ok 1 draft unapproved +6, ok 1 draft unapproved +6', 'the same term saved again is not told again; the next change is, and the one back');
+select is((select string_agg(pg_temp.approved5() || ' ' || pg_temp.con5(x.other) || ' / ' || pg_temp.con5('start_on = ''2027-02-01'', term_months = 12, end_on = null'), ', ' order by x.o)
+           from unnest(array['term_months = 1', 'start_on = ''2027-03-01''']) with ordinality x(other, o)),
+  'ok 1 ok 1 ok 1 draft unapproved +8 / ok 1 draft unapproved +10, ok 1 ok 1 ok 1 draft unapproved +12 / ok 1 draft unapproved +14', 'so do other months and another start');
+-- What the approver sees, and approves.
+do $$ begin perform pg_temp.con5('term_months = 6'); end $$;
+select is(pg_temp.sow('status = ''in_review''', '74020000-0000-4000-8000-000000000061') || ' ' || (select concat_ws(' ', v ->> 'start_on', v ->> 'term_months', v ->> 'contract_terms', v ->> 'contract_term_differs', v ->> 'contract_fee_differs')
+    from (select pg_temp.val('bh', $q$ select public.sow_approval_values('74020000-0000-4000-8000-000000000061') $q$)::jsonb as v) x),
+  'ok 1 2027-02-01 12 [{"end_on": null, "start_on": "2027-02-01", "term_months": 6}] true false', 'the approver sees the contract''s term next to the SOW''s dates and the proposal''s months, and that they differ');
+create temp table seen5 on commit drop as select pg_temp.val('bh', $q$ select public.sow_approval_values('74020000-0000-4000-8000-000000000061') $q$)::jsonb as v;
+grant select on seen5 to authenticated;
+do $$ begin perform pg_temp.con5('term_months = 5'); end $$;
+select is(pg_temp.act('bh', $q$ select public.approve_sow('74020000-0000-4000-8000-000000000061', (select v from seen5)) $q$), 'P0001 stale_approval', 'a term changed since is not approved unseen');
+do $$ begin perform pg_temp.con5('term_months = 6'); end $$;
+select is(split_part(pg_temp.approve('bh', '74020000-0000-4000-8000-000000000061') || ' ' || pg_temp.con5('end_on = ''2027-07-31'''), ' +', 1) || ', ' || split_part(pg_temp.con5('end_on = null, term_months = 12'), ' +', 1),
+  'ok 1 ok 1 approved approved, ok 1 draft unapproved', 'approved with a term the approver saw, that one is the approved term; the proposal''s clears it');
+-- Another contract with a short term next to it.
+select is(pg_temp.approved5() || ', ' || pg_temp.act('hos', $q$ insert into public.contracts (id, brand_id, opportunity_id, pricing_model, start_on, term_months)
+    values ('27020000-0000-4000-8000-0000000000a6', 'b0000000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000005', 'retainer', '2027-02-01', 1) $q$) || ' ' || split_part(pg_temp.five(), ' +', 1), 'ok 1 ok 1, ok 1 draft unapproved',
+  'each contract of the deal needs the approved term, not only the longest');
+do $$ begin perform pg_temp.con5('opportunity_id = null', 6); end $$;
+
+-- After signing: the SOW stays, the gate refuses.
+create function pg_temp.sign5(p_id uuid default '74020000-0000-4000-8000-000000000061') returns text language sql as $$
+  select pg_temp.sow('status = ''signed'', signed_on = private.sales_today(), client_signatory = ''A'', signed_file_url = ''https://drive.example/s5.pdf''', p_id);
+$$;
+select is(pg_temp.approved5() || ' ' || pg_temp.sign5() || ', ' || split_part(pg_temp.con5('term_months = 1'), ' +', 1) || ', ' || pg_temp.to5('onboarding'),
+  'ok 1 ok 1 ok 1, ok 1 signed approved, The dates or the length of the contract are not what was approved with SOW version 1. Set them back, or write a new SOW version, get it approved and have the client sign it.',
+  'after signing another term is saved and the SOW stays signed, but the deal does not go to onboarding');
+
+-- =====================================================================================================
+-- 6e. A contract is not taken off the deal to open the gate
+-- =====================================================================================================
+create function pg_temp.off5(p_off text, p_back text) returns text language plpgsql as $$
+declare
+  r text := split_part(pg_temp.con5(p_off), ' +', 1);
+begin
+  r := r || ' ' || left(pg_temp.to5('onboarding'), 39);
+  perform pg_temp.con5(p_back);
+  return r;
+end $$;
+select is((select string_agg(pg_temp.off5(x.off, x.back), ', ' order by x.o) from (values
+    (1, 'opportunity_id = null', 'opportunity_id = ''c2020000-0000-4000-8000-000000000005'''), (2, 'status = ''cancelled''', 'status = ''draft'''),
+    (3, 'monthly_fee = null, term_months = 12', 'monthly_fee = 5000000'), (4, 'term_months = null', 'term_months = 1')) x(o, off, back)),
+  'ok 1 signed approved The contract of this deal was taken off, ok 1 signed approved The contract of this deal was taken off, ok 1 signed approved The contract of this deal was taken off, ok 1 signed approved The contract of this deal was taken off',
+  'taken off the deal, cancelled, or emptied of its fee or its length: the gate stays shut');
+-- A new SOW version, approved as the contract is now (or with none) and signed; undone afterwards.
+create function pg_temp.again5(p_first text) returns text language plpgsql as $$
+declare
+  r text;
+begin
+  begin
+    perform pg_temp.con5(p_first);
+    r := pg_temp.act('am', $q$ insert into public.sows (id, opportunity_id, file_url, start_on) values ('74020000-0000-4000-8000-000000000063', 'c2020000-0000-4000-8000-000000000005', 'https://drive.example/five3.pdf', '2027-02-01') $q$);
+    perform pg_temp.act('am', $q$ insert into public.sow_items (sow_id, service_id, deliverable) select '74020000-0000-4000-8000-000000000063', id, 'Reels' from public.services where code = 'social_media' $q$);
+    r := r || ' ' || pg_temp.sow('status = ''in_review''', '74020000-0000-4000-8000-000000000063') || ' ' || pg_temp.approve('bh', '74020000-0000-4000-8000-000000000063')
+      || ' ' || pg_temp.sign5('74020000-0000-4000-8000-000000000063') || ' ' || pg_temp.to5('onboarding');
+    raise exception using errcode = 'XT003';
+  exception when sqlstate 'XT003' then return r;
+  end;
+end $$;
+select is(pg_temp.again5('term_months = 1') || ', ' || pg_temp.again5('opportunity_id = null'), 'ok 1 ok 1 ok 1 ok 1 ok 1, ok 1 ok 1 ok 1 ok 1 ok 1',
+  'a new SOW version, approved with the other term or without a contract and signed, opens it');
+select is(pg_temp.con5('opportunity_id = null') is not null and pg_temp.act('hos', $q$ insert into public.contracts (id, brand_id, opportunity_id, pricing_model, start_on, term_months, monthly_fee)
+    values ('27020000-0000-4000-8000-0000000000a7', 'b0000000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000005', 'retainer', '2027-02-01', 12, 5000000) $q$) = 'ok 1', true, '(another contract takes its place)');
+select is(pg_temp.to5('onboarding') || ', ' || split_part(pg_temp.con5('end_on = ''2027-02-28''', 7), ' +', 1) || ', ' || left(pg_temp.to5('active'), 36) || ', ' || split_part(pg_temp.con5('status = ''cancelled''', 7), ' +', 1) || ', ' || left(pg_temp.to5('active'), 39),
+  'ok 1, ok 1 signed approved, The dates or the length of the contr, ok 1 signed approved, The contract of this deal was taken off', 'one at the approved fee and term opens it; in onboarding both rules hold again before active');
+select is(split_part(pg_temp.con5('status = ''draft'', end_on = null', 7), ' +', 1) || ', ' || pg_temp.to5('active'), 'ok 1 signed approved, ok 1', 'with the approved contract back the deal is active');
+-- Active: contracts are renewed as usual.
+update n0 set n = pg_temp.told2('5') where d = '5';
+select is(pg_temp.con5('end_on = ''2029-01-31'', term_months = 24', 7) || ', ' || pg_temp.act('hos', $q$ insert into public.contracts (id, brand_id, opportunity_id, pricing_model, start_on, term_months)
+    values ('27020000-0000-4000-8000-0000000000a8', 'b0000000-0000-4000-8000-000000000001', 'c2020000-0000-4000-8000-000000000005', 'retainer', '2029-02-01', 6) $q$) || ' ' || pg_temp.five()
+  || ', ' || pg_temp.to5('review') || ' ' || pg_temp.to5('nurture') || ' ' || pg_temp.to5('active'),
+  'ok 1 signed approved +0, ok 1 signed approved +0, ok 1 ok 1 ok 1', 'an active client''s contract is extended and renewed: nobody is told of a term, and a trip through nurture still opens');
+select is(pg_temp.act('am', $q$ insert into public.sows (id, opportunity_id, file_url, start_on) values ('74020000-0000-4000-8000-000000000062', 'c2020000-0000-4000-8000-000000000005', 'https://drive.example/five2.pdf', '2027-08-01') $q$)
+  || ', ' || pg_temp.act('am', $q$ insert into public.sow_items (sow_id, service_id, deliverable) select '74020000-0000-4000-8000-000000000062', id, 'Reels' from public.services where code = 'social_media' $q$)
+  || ', ' || pg_temp.sow('status = ''in_review''', '74020000-0000-4000-8000-000000000062') || ', ' || pg_temp.approve('bh', '74020000-0000-4000-8000-000000000062') || ', ' || pg_temp.con5('term_months = 36, end_on = ''2030-01-31''', 7),
+  'ok 1, ok 1, ok 1, ok 1, ok 1 approved approved +0', 'nor does it clear the approval of the next SOW version, not signed yet');
+select is(has_function_privilege('authenticated', 'private.deal_contract_terms(uuid)', 'execute') or has_function_privilege('authenticated', 'private.sow_terms_held(public.sows)', 'execute')
+  or has_function_privilege('authenticated', 'private.deal_contract_parts(uuid)', 'execute'), false, 'nobody signed in reads a contract through the new helpers');
 
 -- =====================================================================================================
 -- 7. Who

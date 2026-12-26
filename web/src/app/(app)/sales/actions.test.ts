@@ -5,10 +5,12 @@ import {
   approveSow,
   askSowApproval,
   claimCall,
+  createSow,
   moveDeal,
   saveCall,
   saveDeal,
   saveProposal,
+  takeOffSowLine,
 } from "./actions";
 
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -169,6 +171,46 @@ describe("proposal prices", () => {
     await saveProposal(REF, "p1", values, "u1");
     expect(step(1, "update")?.[0]).not.toHaveProperty("value");
     expect(step(1, "update")?.[0]).not.toHaveProperty("monthly_value");
+  });
+});
+
+describe("SOW lines that were taken off", () => {
+  it("does not copy them into the next version", async () => {
+    const kept = { service_id: "sv1", deliverable: "Reels" };
+    answers = [
+      { data: { start_on: "2027-02-01" } },
+      { data: { id: "sow2" } },
+      { data: [kept] },
+    ];
+    expect(await createSow(REF, "sow1")).toMatchObject({ ok: true });
+    // The lines of the old version are read without the archived ones, and exactly those are copied.
+    expect(calls[2].on).toBe("sow_items");
+    expect(step(2, "eq")).toEqual(["sow_id", "sow1"]);
+    expect(step(2, "is")).toEqual(["archived_at", null]);
+    expect(step(3, "insert")?.[0]).toEqual([{ ...kept, sow_id: "sow2" }]);
+  });
+  it("takes one off by its archive date, only as it was shown", async () => {
+    answers = [SAVED];
+    expect(await takeOffSowLine(REF, "line", "u1")).toMatchObject({ ok: true });
+    expect(calls[0].on).toBe("sow_items");
+    expect(step(0, "update")?.[0]).toEqual({
+      archived_at: expect.stringMatching(/^\d{4}-\d{2}-\d{2}T.*Z$/),
+    });
+    expect(calls[0].steps).toContainEqual(["eq", ["updated_at", "u1"]]);
+    answers = [{ data: [] }, { data: { updated_at: "u9" } }];
+    expect(await takeOffSowLine(REF, "line", "u1")).toMatchObject({
+      ok: false,
+      error: expect.stringContaining("Someone changed this"),
+    });
+  });
+  it("shows the database's refusal once the SOW is signed", async () => {
+    const message =
+      "This SOW is signed, so its lines can no longer change. Write a new version for a change of scope.";
+    answers = [{ error: { code: "P0001", message, details: "sow_signed" } }];
+    expect(await takeOffSowLine(REF, "line", "u1")).toMatchObject({
+      ok: false,
+      error: message,
+    });
   });
 });
 

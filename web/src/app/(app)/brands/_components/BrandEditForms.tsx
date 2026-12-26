@@ -21,6 +21,7 @@ import type { BrandRecord } from "../_lib/brand-data";
 import {
   type Filled,
   FilledNotice,
+  SaveFilled,
   useAnnouncedAction,
   useFilled,
   useFilledAction,
@@ -220,7 +221,7 @@ function EditBrandFields({
       </p>
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <Submit pending={pending} label="Save brand" />
+      <SaveFilled filled={filled} pending={pending} label="Save brand" />
     </form>
   );
 }

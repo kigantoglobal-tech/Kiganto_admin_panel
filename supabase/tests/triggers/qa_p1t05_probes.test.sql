@@ -115,6 +115,7 @@ delete from public.hr_requests where id = 'e3000000-0000-4000-8000-000000000004'
 delete from public.integration_connections where id = 'e3000000-0000-4000-8000-000000000005';
 delete from public.leave_requests where id = 'e3000000-0000-4000-8000-000000000006';
 delete from public.meeting_participants where id = 'e3000000-0000-4000-8000-000000000007';
+delete from public.opportunity_stage_history where opportunity_id = 'e3000000-0000-4000-8000-000000000008';  -- P2-T02: its first history row
 delete from public.opportunities where id = 'e3000000-0000-4000-8000-000000000008';
 delete from public.people_costs where id = 'e3000000-0000-4000-8000-000000000009';
 delete from public.people_private where person_id = 'a0000000-0000-4000-8000-000000000012';

@@ -1,5 +1,6 @@
 import type { Me } from "@/lib/auth/me";
 import type { EnumValue } from "@/lib/enums";
+import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
 import { istToday } from "../../updates/_lib/dates";
 import {
@@ -149,9 +150,10 @@ export interface BrandRecord {
   updated_at: string;
 }
 
+/** By slug, or by id: alert and notification links carry the id, as a slug would tell the client's name. */
 export async function loadBrand(
   _me: Me,
-  slug: string,
+  ref: string,
 ): Promise<BrandRecord | "error" | null> {
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -161,7 +163,7 @@ export async function loadBrand(
         "client_since, next_review_on, drive_folder_url, notes, account_manager_id, updated_at, " +
         "manager:people!brands_account_manager_id_fkey(full_name, display_name)",
     )
-    .eq("slug", slug)
+    .eq(isUuid(ref) ? "id" : "slug", ref)
     .maybeSingle();
   if (error) return "error";
   if (!data) return null;

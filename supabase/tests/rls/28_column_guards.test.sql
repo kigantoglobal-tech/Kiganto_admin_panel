@@ -228,16 +228,16 @@ select is(pg_temp.matrix($q$ insert into public.decisions (title, owner_id, deci
 -- 6. budget_plans.approved_by (spec @dmh/am)
 -- =====================================================================================================
 insert into public.budget_plans (id, brand_id, month, total, splits) values
-  ('28e60000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', '2027-01-01', 20000000, '{"meta": 0.7, "google": 0.3}');
-select is(pg_temp.matrix($q$ update public.budget_plans set status = 'proposed' where id = '28e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 1 1 0 0 0 0 0'), 'control: BP1''s writers (BH, AM, TL) move its status');
+  ('28e60000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000002', '2027-01-01', 20000000, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]');
+select is(pg_temp.matrix($q$ update public.budget_plans set total = total + 1 where id = '28e60000-0000-4000-8000-000000000001' $q$),
+  pg_temp.want('0 1 0 0 0 0 0 1 1 0 0 0 0 0'), 'control: BP1''s writers (BH, AM, TL) change it');
 select is(pg_temp.matrix($q$ update public.budget_plans set approved_by = public.current_person_id() where id = '28e60000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 0 0 0 1 42501 0 0 0 0 0'), 'budget_plans: the AM approves (the DMH writes no b2 plan); the BH and the TL do not');
+  pg_temp.want('0 42501 0 0 0 0 0 42501 42501 0 0 0 0 0'), 'budget_plans: nobody writes approved_by, the AM neither (P3-T10: approve_budget_plan(), triggers/competitors_budget)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ insert into public.budget_plans (brand_id, month, total, splits, approved_by)
-        values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '{}', public.current_person_id()) $q$)
+        values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]', public.current_person_id()) $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
-    $q$ insert into public.budget_plans (brand_id, month, total, splits) values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '{}') $q$),
+    $q$ insert into public.budget_plans (brand_id, month, total, splits) values ('b0000000-0000-4000-8000-000000000002', '2027-02-01', 1, '[{"channel": "Meta", "share_pct": 70, "reason": "Fixture"}, {"channel": "Google", "share_pct": 30, "reason": "Fixture"}]') $q$),
   '42501 1', 'budget_plans: the TL files a plan, never an approved one');
 
 -- =====================================================================================================

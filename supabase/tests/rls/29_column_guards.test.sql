@@ -3,9 +3,8 @@
 -- as the 14 seeded users where the row is theirs to write (pg_temp.matrix).
 --   1  tasks: every insert draft or assigned (QA O-4, security L-3, P1-T14 H-1/M-1); the work-step times
 --      are the database's (QA D-2); key, source, source_ref (P1-T14 M-3, QA O-1)
---   2  proposals: status approved only through approve_proposal; sent needs approval; re-pricing clears it
---      (QA D-1, security M-1, QA O-5)
---   3  contracts: re-pricing clears approved_by; active needs it; gst_rate and payment terms Finance's
+--   2  proposals: no approval (P2-T02, Q-15); a change of price after sending makes one revised
+--   3  contracts: no approval (P2-T02, Q-15); a new one is a draft; gst_rate and payment terms Finance's
 --      (security L-1, QA O-3)
 --   4  decisions: filed open; decider is the top; decided_at stamped (security L-2, QA O-1, O-2)
 --   5  daily updates: work_date fixed once submitted, never submitted ahead (security L-4)
@@ -18,7 +17,7 @@
 --   9  05d (security I-1, I-2)
 -- Fixtures are fictional, inserted as postgres in this rolled-back transaction.
 begin;
-select plan(59);
+select plan(52);
 
 -- ---- sign-in (the harness of 27_column_guards) ----------------------------------------------------------
 update public.people set auth_user_id = id
@@ -176,49 +175,33 @@ insert into public.proposals (id, opportunity_id, version, status, prepared_by, 
   ('29e20000-0000-4000-8000-000000000001', 'c0000000-0000-4000-8000-000000000006', 1, 'in_review',
    'a0000000-0000-4000-8000-000000000009', 18000000, 1500000, 12);
 select is(pg_temp.matrix($q$ update public.proposals set status = 'approved' where id = '29e20000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
-  'D-1, M-1: no writer sets status approved by hand (only approve_proposal)');
+  pg_temp.want('0 P0001 0 0 P0001 P0001 P0001 P0001 0 0 0 0 0 0'),
+  'D-1 (P2-T02, Q-15): a proposal is not approved, by anyone');
 select is(pg_temp.matrix($q$ update public.proposals set status = 'sent', sent_at = now() where id = '29e20000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 42501 42501 42501 42501 0 0 0 0 0 0'),
-  'M-1: nor sends a proposal that is not approved (docs/02: internal approval before sending)');
+  pg_temp.want('0 1 0 0 1 1 1 1 0 0 0 0 0 0'),
+  'its writers send it without one');
 select is((select string_agg(s || '=' || pg_temp.run_as('a0000000-0000-4000-8000-000000000008',
              format($q$ insert into public.proposals (opportunity_id, version, status) values ('c0000000-0000-4000-8000-000000000006', 7, %L) $q$, s)), ' ' order by o)
            from unnest(enum_range(null::public.proposal_status)::text[]) with ordinality x(s, o)),
-  'drafting=1 in_review=1 approved=42501 sent=42501 revised=1 accepted=42501 rejected=1 expired=1',
-  'D-1: the AM files a proposal before approval only (never approved, sent or accepted)');
-insert into kept select 'AP', pg_temp.keep_as('a0000000-0000-4000-8000-000000000005', $q$ select public.approve_proposal('29e20000-0000-4000-8000-000000000001') $q$);
-select is((select v from kept where k = 'AP') || ' ' ||
-          (select concat_ws(' ', status, (approved_at = now())::text, approver_id) from public.proposals where id = '29e20000-0000-4000-8000-000000000001'),
-  '1 approved true a0000000-0000-4000-8000-000000000005', 'O-5: approve_proposal records the approver (the Head of Sales)');
-select is(pg_temp.matrix($q$ update public.proposals set status = 'sent', sent_at = now() where id = '29e20000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 1 1 1 1 0 0 0 0 0 0'), 'M-1 control: once approved, the proposal''s writers send it');
+  'drafting=1 in_review=P0001 approved=P0001 sent=1 revised=1 accepted=P0001 rejected=1 expired=1',
+  'the AM files a proposal as a draft or sent, never as approved or accepted');
+update public.proposals set status = 'sent' where id = '29e20000-0000-4000-8000-000000000001';
 insert into kept select 'RP', pg_temp.keep_as('a0000000-0000-4000-8000-000000000008',
   $q$ update public.proposals set monthly_value = 1200000 where id = '29e20000-0000-4000-8000-000000000001' $q$);
 select is((select v from kept where k = 'RP') || ' ' ||
-          (select concat_ws(' ', status, coalesce(approved_at::text, 'null'), coalesce(approver_id::text, 'null'), monthly_value) from public.proposals where id = '29e20000-0000-4000-8000-000000000001'),
-  '1 revised null null 1200000', 'M-1: the AM re-prices the approved proposal: the approval is cleared and the proposal is revised');
-select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000008', $q$ update public.proposals set status = 'sent' where id = '29e20000-0000-4000-8000-000000000001' $q$),
-  '42501', 'M-1: so the re-priced proposal is not sent until approved again');
-update public.proposals set status = 'approved', approved_at = now() - interval '1 day', approver_id = 'a0000000-0000-4000-8000-000000000005'
-where id = '29e20000-0000-4000-8000-000000000001';
-insert into kept select 'BK', pg_temp.keep_as('a0000000-0000-4000-8000-000000000006',
-  $q$ update public.proposals set status = 'drafting' where id = '29e20000-0000-4000-8000-000000000001' $q$);
-select is((select v from kept where k = 'BK') || ' ' ||
-          (select concat_ws(' ', status, coalesce(approved_at::text, 'null'), coalesce(approver_id::text, 'null')) from public.proposals where id = '29e20000-0000-4000-8000-000000000001'),
-  '1 drafting null null', 'D-1: moving an approved proposal back to drafting clears its approval');
+          (select concat_ws(' ', status, monthly_value) from public.proposals where id = '29e20000-0000-4000-8000-000000000001'),
+  '1 revised 1200000', 'M-1: re-priced after sending, the proposal is revised until it is sent again');
 
 -- =====================================================================================================
 -- 3. Contracts
 -- =====================================================================================================
--- C1 on b1, draft; written as postgres (approved below as postgres too, standing in for approve_contract).
+-- C1 on b1, draft; written as postgres.
 insert into public.contracts (id, brand_id, pricing_model, status, start_on, monthly_fee) values
   ('29e30000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', 'retainer', 'draft', current_date, 5000000);
 select is(
   (select column_default from information_schema.columns where table_schema = 'public' and table_name = 'contracts' and column_name = 'gst_rate')
   || ' ' || (select column_default from information_schema.columns where table_schema = 'public' and table_name = 'contracts' and column_name = 'payment_terms_days'),
   '18 7', 'O-3: the defaults guard_contracts holds other roles to (spec def:18, def:7)');
-select is(pg_temp.matrix($q$ update public.contracts set status = 'active' where id = '29e30000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 42501 0 0 42501 0 0 0 0 0 0 0 42501 0'), 'L-1: an unapproved contract does not go active (Finance: not its column either)');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000005', $q$ insert into public.contracts (brand_id, pricing_model, start_on, status) values ('b0000000-0000-4000-8000-000000000001', 'retainer', current_date, 'active') $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000005', $q$ insert into public.contracts (brand_id, pricing_model, start_on, gst_rate) values ('b0000000-0000-4000-8000-000000000001', 'retainer', current_date, 5) $q$)
@@ -227,19 +210,8 @@ select is(
   '42501 42501 42501 1', 'L-1, O-3: the Head of Sales files a draft at the default GST rate and terms; never active, never other terms');
 select is(pg_temp.matrix($q$ update public.contracts set payment_terms_days = 30 where id = '29e30000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 42501 0 0 42501 0 0 0 0 0 0 0 1 0'), 'O-3: payment terms are Finance''s (spec @finance)');
-update public.contracts set approved_by = 'a0000000-0000-4000-8000-000000000001' where id = '29e30000-0000-4000-8000-000000000001';
 select is(pg_temp.matrix($q$ update public.contracts set status = 'active' where id = '29e30000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 1 0 0 1 0 0 0 0 0 0 0 42501 0'), 'L-1 control: the approved contract goes active (the status is not Finance''s)');
-insert into kept select 'CP', pg_temp.keep_as('a0000000-0000-4000-8000-000000000005',
-  $q$ update public.contracts set monthly_fee = 4000000 where id = '29e30000-0000-4000-8000-000000000001' $q$);
-select is((select v from kept where k = 'CP') || ' ' ||
-          (select concat_ws(' ', status, coalesce(approved_by::text, 'null'), monthly_fee) from public.contracts where id = '29e30000-0000-4000-8000-000000000001'),
-  '1 draft null 4000000', 'L-1: the draft contract re-priced: approved_by is cleared');
-update public.contracts set approved_by = 'a0000000-0000-4000-8000-000000000001', status = 'active' where id = '29e30000-0000-4000-8000-000000000001';
-select is(
-  pg_temp.run_as('a0000000-0000-4000-8000-000000000005', $q$ update public.contracts set one_time_fee = 100000 where id = '29e30000-0000-4000-8000-000000000001' $q$)
-  || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000005', $q$ update public.contracts set signed_deed_url = 'https://example.test/deed' where id = '29e30000-0000-4000-8000-000000000001' $q$),
-  '42501 1', 'L-1: an active contract is not re-priced without a new approval; its other fields change');
+  pg_temp.want('0 1 0 0 1 0 0 0 0 0 0 0 42501 0'), 'P2-T02 (Q-15): a contract goes active with no approval (the status is not Finance''s)');
 
 -- =====================================================================================================
 -- 4. Decisions

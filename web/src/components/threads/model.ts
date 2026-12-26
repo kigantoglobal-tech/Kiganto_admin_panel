@@ -298,10 +298,18 @@ export function goToHref(
   extra: { slug?: string | null } = {},
 ): string {
   switch (key.recordType) {
-    case "brand":
+    case "brand": {
+      // P3-T10: rows of a brand that are on a tab of their own.
+      const row = /^(competitor|recommendation|budget_plan):/.exec(
+        key.anchor ?? "",
+      );
+      const tab = row
+        ? `?tab=${row[1] === "budget_plan" ? "budget" : "competitors"}`
+        : "";
       return extra.slug
-        ? `/brands/${encodeURIComponent(extra.slug)}`
+        ? `/brands/${encodeURIComponent(extra.slug)}${tab}`
         : "/brands";
+    }
     case "task": {
       const taskKey = label.split(" · ")[0];
       return /^[A-Z]+-\d+$/.test(taskKey) ? `/tasks/${taskKey}` : "/tasks";
@@ -322,8 +330,15 @@ export function goToHref(
       return "/agency/content";
     case "studio_item":
       return key.recordId ? `/studio/${key.recordId}` : "/studio";
-    case "project":
-      return "/projects";
+    case "project": {
+      // P4-T08: a remark on a project's defect, release, incident or
+      // evaluation is anchored to that row, which has its own page.
+      const row =
+        /^(defect|release|incident|evaluation):([0-9a-f-]{36})$/i.exec(
+          key.anchor ?? "",
+        );
+      return row ? `/tech/${row[1]}s/${row[2]}` : "/projects";
+    }
     case "meeting":
       return "/calendar";
     // P1-T15: an update's own remark leads to that update on /updates.

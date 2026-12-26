@@ -170,6 +170,16 @@ export default async function ProjectPage({ params }: { params: Params }) {
                 : "Not yet"}
           </Fact>
         </dl>
+        {project.tech ? (
+          <p className="mt-4 text-sm">
+            <Link
+              href={`/tech/projects/${encodeURIComponent(project.code)}`}
+              className="text-link underline-offset-4 hover:underline"
+            >
+              Approval, milestones, defects and releases in AI and Tech
+            </Link>
+          </p>
+        ) : null}
         {project.description ? (
           <p className="mt-4 text-sm whitespace-pre-line">
             {project.description}

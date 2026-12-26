@@ -3559,6 +3559,20 @@
      "pii": false
     },
     {
+     "name": "whatsapp_opted_out_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When they last replied STOP on WhatsApp. Nothing goes there until newer consent is recorded",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "archived_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -19123,7 +19137,7 @@
      "by": [
       "sys"
      ],
-     "desc": "email, whatsapp",
+     "desc": "email, whatsapp: how it reached the client",
      "imp": false,
      "pii": false
     },
@@ -19137,7 +19151,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Report file",
+     "desc": "Report file. Not used: the whole report is in the email",
      "imp": false,
      "pii": false
     },
@@ -19152,7 +19166,111 @@
       "am",
       "tl"
      ],
-     "desc": "Interpretation and actions (monthly)",
+     "desc": "Interpretation and actions (monthly). Written while the report is a draft",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'draft'",
+     "by": [
+      "sys",
+      "am",
+      "dmh"
+     ],
+     "desc": "Daily: waiting (for the numbers), sending, sent or not_sent. Monthly: draft, approved (numbers and text fixed), sending, sent or not_sent. Only functions change it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status_note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it waits or was not sent, a short code (meta_late, build_failed, no_contact, sending_off, failed)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "data",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The numbers as the client reads them. Fixed when the report is approved (monthly) or goes out (daily)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "data_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the numbers were put together",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who approved the monthly report",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was approved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "revision",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "Goes up when a sent report is corrected",
      "imp": false,
      "pii": false
     },
@@ -19225,6 +19343,320 @@
       "kind",
       "service_code",
       "period_start"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "client_report_deliveries",
+   "module": "Insight",
+   "purpose": "Each contact a client report goes to, per channel, and what became of it. No address, number, message or message id is kept here.",
+   "nk": null,
+   "when": "With each client report",
+   "rls": "Brand visibility. Written only by the sending functions.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "report_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "client_reports",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Report",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "brand_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "brands",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Brand",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "contact_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "brand_contacts",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Contact",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "channel",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "email or whatsapp",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "revision",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "The report's revision it carries",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "state",
+     "type": "enum:delivery_state",
+     "sql": "delivery_state",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'waiting'",
+     "by": [
+      "sys"
+     ],
+     "desc": "waiting, sending, sent, skipped, failed or provider_off (sending was switched off; the row says what would have been sent)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "attempts",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Tries so far",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "next_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Earliest next look, or until when the run that is sending holds it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "detail",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it was skipped or failed; a short code, never personal data",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "provider",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The service that took it: gmail, resend or whatsapp_cloud",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "message_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "sent_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Handed to the service",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "delivered_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "WhatsApp says it arrived",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "read_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "WhatsApp says it was read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "report_id",
+      "revision",
+      "contact_id",
+      "channel"
+     ]
+    },
+    {
+     "kind": "where message_key is not null",
+     "columns": [
+      "message_key"
      ]
     }
    ]

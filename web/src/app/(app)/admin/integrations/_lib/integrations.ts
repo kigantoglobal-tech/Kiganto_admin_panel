@@ -78,6 +78,14 @@ export const SOURCES: readonly Source[] = [
     vault: true,
   },
   {
+    // P3-T09, TODO(Q-27): the one source that sends (template messages) and reads nothing.
+    provider: "whatsapp",
+    reads: "Nothing: it sends the daily client report to contacts who agreed",
+    accountLabel: "Phone number ID",
+    account: "number",
+    vault: true,
+  },
+  {
     provider: "google_calendar",
     reads: "Meetings, answers and busy times",
     accountLabel: "Service account address",

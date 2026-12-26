@@ -23,7 +23,7 @@
 | Search Console API | service account added as user to each property | clicks, impressions, position, queries | — | daily (lags about 2 days) | `seo_metrics_daily`, `seo_keywords` | 3 |
 | YouTube Data and Analytics API | OAuth of the channel owner or manager | views, subscribers | — | daily | `social_metrics_daily` | 3 |
 | LinkedIn Community Management API | OAuth, app approval needed | page followers, post stats | — | daily | `social_metrics_daily` | 3 (if approved) |
-| WhatsApp Cloud API | System user token, WhatsApp Business Account, approved templates | delivery status webhooks | template messages | on event | `notifications`, `client_reports` | 3 |
+| WhatsApp Cloud API | System user token, WhatsApp Business Account, approved templates | delivery status and STOP, by webhook | template messages | on event | `client_report_deliveries`, `brand_contacts` (later `notifications`) | 3 |
 | Email (Resend or Gmail API) | API key, or a Workspace service account sending as the sender | bounces (webhook) | emails | on event | `notifications` | 1 |
 | Web Push | VAPID keys | — | push messages | on event | `push_subscriptions` | 1 |
 | Google Drive | links only (phase 1); optional Picker later | — | — | — | `brand_links`, `*_url` columns | 1 |
@@ -115,9 +115,23 @@
   - `critical_alert` (staff);
   - `daily_report` (clients);
   - `remark_escalation` (staff).
-- **Who receives messages:** only numbers with recorded opt-in (`brand_contacts.whatsapp_opt_in`, and staff opt-in in settings).
-- **Webhook** for delivery status updates `notifications.whatsapp_sent_at` and failures.
+- **Who receives messages:** only numbers with recorded opt-in (`brand_contacts.whatsapp_opt_in` with its date, and staff opt-in in settings).
 - **Pricing** is per message by category and country. Check Meta's current rate card for India.
+- **Built (P3-T09, TODO(Q-27)):** the client's daily report (`daily-client-report`) and the webhook (`whatsapp-webhook`). **Not built:** WhatsApp alerts to staff. `dispatch` has no WhatsApp sender, so those stay "provider off".
+- **Webhook:** checks Meta's signature over the raw body, then takes two things: *delivered*, *read* and *failed* of our own messages (`client_report_deliveries`; we keep a hash of the message id, because the id holds the number), and STOP (`brand_contacts.whatsapp_opted_out_at`). Numbers we do not know are ignored. The text of a reply is never stored, logged or shown: the message tells the client to write to the Account Manager.
+- **Setting it up** (production; the Founder or IT, Q-27). Until all of it is done, clients get the report by email only:
+  1. **Number.** Choose a phone number that is not used in the WhatsApp app today. In [business.facebook.com](https://business.facebook.com), **WhatsApp accounts**, add a WhatsApp Business Account and register that number. Meta checks the business and the name people will see; this can take days.
+  2. **App.** In the Meta app of the ads sync, add the product **WhatsApp**. Give the system user "Kiganto OS" the WhatsApp Business Account and the app, then **Generate new token** with `whatsapp_business_messaging` only.
+  3. **Token.** Supabase, **Integrations**, **Vault**, **Add new secret**: name `integ_whatsapp`, secret: the token. Never into a chat, a file or the panel.
+  4. **Panel,** **Integrations**, WhatsApp, **Set up**: the **Phone number ID** (WhatsApp, **API setup**; it is not the phone number) and the name `integ_whatsapp`.
+  5. **Template.** WhatsApp Manager, **Message templates**, **Create template**: category **Utility**, name `daily_report`, language **English**, and this body, word for word. Wait until it says **Active**.
+
+     > Hello {{1}}, here is the ads report of {{2}} for {{3}}. {{4}} Questions? Write to your Account Manager, {{5}}. Reply STOP to stop these messages.
+
+     The five blanks are the contact's name, the brand, the day, the results and the Account Manager's name. Samples for Meta's check: `Asha`, `Demo Foods`, `Tuesday, 9 March 2027`, `Meta Ads: Spend ₹12,500, Leads 14, Cost per lead ₹893.`, `Ravi`.
+  6. **Webhook.** Supabase, **Edge Functions**, **Secrets**: `WHATSAPP_APP_SECRET` (the Meta app, **App settings**, **Basic**, **App secret**) and `WHATSAPP_VERIFY_TOKEN` (make up a random text of 32 characters or more). In the Meta app, WhatsApp, **Configuration**, **Webhook**: callback URL `https://<project reference>.supabase.co/functions/v1/whatsapp-webhook`, the same verify token, then subscribe to the field **messages**. Without the webhook a STOP does not reach us, so do this before the first message.
+  7. `LIVE_CALLS` = `1`. It is one switch for email, push, WhatsApp and every sync (see Email below).
+- **To check on the first real connection** (the tests use hand-written answers): one report to a phone of our own; that it shows as arrived and read; STOP from that phone; that a template that is not active gives an error and no message.
 
 ### Email
 
@@ -128,6 +142,7 @@
   - a Workspace service account with domain-wide delegation sends as a group address;
   - the Workspace sending limits apply.
 - **Content:** every email has the title, record, a short preview and a button to the deep link. No sensitive figures (fees, personal data) in email bodies; they say "Open in Kiganto OS".
+- **Client reports (P3-T09)** go out through the same provider and the same address (`EMAIL_FROM`), but read differently: the whole report is in the email, with no link and no word about the panel. Before the first one: the address has to be one a client may see (for example `Kiganto <reports@…>`, Q-03; TODO(user question, 2026-12-26): one address for both, or its own for clients), and its domain needs SPF, DKIM and DMARC, or clients' mail servers put it in spam. Replies are not read; the email names the Account Manager and their address.
 
 ### Competitor ads
 

@@ -240,6 +240,29 @@ describe("contacts", () => {
     expect(screen.queryByText("Archive Test Contact")).not.toBeInTheDocument();
   });
 
+  it("says that a contact replied STOP on WhatsApp, until they agree again (P3-T09)", () => {
+    const stopped = { ...contact, whatsapp_opted_out_at: "2026-12-20T06:00Z" };
+    render(
+      <Contacts
+        brandId="b1"
+        contacts={[
+          stopped,
+          {
+            ...stopped,
+            id: "c2",
+            name: "Second",
+            whatsapp_opt_in: true,
+            whatsapp_opt_in_at: "2026-12-22T06:00Z",
+          },
+        ]}
+        seesDetails
+        mayEdit={false}
+      />,
+    );
+    expect(screen.getAllByText(/Replied STOP on WhatsApp/)).toHaveLength(1);
+    expect(screen.getByText(/WhatsApp agreed/)).toBeInTheDocument();
+  });
+
   const other = { ...contact, id: "c2", name: "Second", is_primary: false };
   const show = (contacts: (typeof contact)[]) => {
     cleanup();

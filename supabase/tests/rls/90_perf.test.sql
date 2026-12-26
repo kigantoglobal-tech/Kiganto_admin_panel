@@ -396,8 +396,8 @@ select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.visible_'
      and qual !~ '(can_see_brand|can_see_task|can_see_project|can_see_opportunity)\('),
-  '{brand_contacts,brand_links,brand_members,budget_plans,calls,client_issues,client_reports,competitors,defects,evaluations,growth_plans,incidents,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,project_members,proposals,recommendations,releases,task_events}'::text[],
-  'the 21 child tables of brands, tasks, projects and opportunities read the parent''s visible ids and call no per-row lookup');
+  '{brand_contacts,brand_links,brand_members,budget_plans,calls,client_issues,client_report_deliveries,client_reports,competitors,defects,evaluations,growth_plans,incidents,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,project_members,proposals,recommendations,releases,task_events}'::text[],
+  'the 22 child tables of brands, tasks, projects and opportunities read the parent''s visible ids and call no per-row lookup');
 -- Child rows (fictional) under every fixture parent and 5 of the hidden brands and tasks.
 create temp table t90_brands on commit drop as
 select id from public.brands where slug not like 'zzh-%' or slug in ('zzh-1', 'zzh-2', 'zzh-3', 'zzh-4', 'zzh-5');
@@ -738,8 +738,9 @@ select ok(
           and not has_function_privilege('anon', p.oid, 'EXECUTE') and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
    from pg_proc p where p.oid = 'audit.ignored_columns()'::regprocedure)
   and (select array_agg(z.c order by z.c) from (select table_name || '.' || column_name c from audit.ignored_columns()) z)
-      = array['alerts.last_seen_at', 'thread_participants.last_read_at']::text[],
-  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at and thread_participants.last_read_at');
+      = array['alerts.last_seen_at', 'client_reports.data', 'client_reports.data_at', 'client_reports.summary', 'client_reports.updated_at',
+              'client_reports.updated_by', 'thread_participants.last_read_at']::text[],
+  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at, thread_participants.last_read_at and a draft client report (P3-T09)');
 create temp table t90_tp on commit drop as
 select th.id thread_id from public.threads th where th.record_type = 'task' order by th.id limit 1;
 insert into public.thread_participants (thread_id, person_id, role)

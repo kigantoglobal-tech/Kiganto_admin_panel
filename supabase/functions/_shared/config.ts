@@ -15,7 +15,7 @@
 //   VAPID_PUBLIC_KEY    Web Push key pair, base64url (one pair per environment, docs/07 §5)
 //   VAPID_PRIVATE_KEY
 //   VAPID_SUBJECT       mailto: contact for the push services, e.g. mailto:it@kigantoglobal.com
-// WhatsApp is always off until P3 (TODO(Q-27)).
+// WhatsApp for staff is off (TODO(Q-27)). Client reports have their own sender, with its token in Vault: whatsapp.ts.
 
 import { createResendProvider, type EmailProvider } from "./email.ts";
 import { createGmailProvider } from "./gmail.ts";

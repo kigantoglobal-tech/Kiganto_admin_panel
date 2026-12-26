@@ -270,14 +270,25 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - **Daily report at 7:30** (AM or PM, Q-10), for brands whose contacts have `receives_daily_report`:
   - yesterday's spend, results, CPL or ROAS by platform, and top creatives;
-  - sent by email, or by WhatsApp template to opted-in contacts.
+  - sent by email, and by WhatsApp template to opted-in contacts.
   - A missing send after 15 minutes raises `client_report_not_sent`.
 - **Monthly report:**
   - the system drafts it (metrics, against goals in the SOW, against last month);
   - the AM writes the interpretation and actions in `summary`;
   - it is sent by the 5th.
-- Every report is a `client_reports` row with `sent_at`.
+- Every report is a `client_reports` row with `sent_at`, and one `client_report_deliveries` row per contact and channel.
 - **KPIs:** DMH-04, SOC-05, SEO-06.
+
+As built (P3-T09):
+
+- **The daily report is on** for a client brand (onboarding, active or notice; never internal, paused or left) when at least one contact is marked "Gets the daily report" and an ad account of the brand was read before. The time is `settings.client_daily_report_time`, India time. It always holds the day before (TODO(Q-10)).
+- **Late or missing numbers.** The main source is the platform with the most spend in the last 28 days. While it was not read to the end of the day, the report waits and the Account Manager gets the alert, which says what it waits for. Another platform that is late is in the report as "Not available yet". A missing number is never 0. An ad account that is not in rupees has counts but no amounts. A report that still waits at 21:00 (the start of the quiet hours) is not sent any more.
+- **What the client reads** is written once, by the database, into `client_reports.data`. The email, the WhatsApp message and the page in the panel show exactly that. No link into the panel, no file: the email holds the whole report. The only employee named is the Account Manager.
+- **Once only:** one report per brand and day, one message per address. When it is not known whether a message went out (no answer from the service), it is not repeated by itself; the page says so and a person decides.
+- **Sending switched off** (`LIVE_CALLS` not set): nothing leaves. The report is "Not sent: sending is switched off", and its page shows what would have been sent and to whom.
+- **Monthly:** a draft per client brand opens on the 1st to the 5th at 06:11, due on the 5th at the end of the working day. The numbers are read again every morning until the 10th. The Account Manager, a Team Lead of the brand, the Digital Marketing Head, the Business Head and the Founder write the summary. It saves by itself within 5 seconds; an old page never writes over newer text. All of these except the Team Lead **approve** (numbers and text are fixed then), **send** and **correct**. A corrected report goes out marked as corrected; the first time it was sent stays, for the KPIs.
+- **Who gets the monthly report** (TODO(user question, 2026-12-26)): by email, the day-to-day contact, whoever signs off scope and spend, and the contacts of the daily report.
+- **WhatsApp** only to a contact whose agreement is recorded with its date. A reply of STOP switches it off for that number on every brand, and is shown on the contact; only newer agreement switches it on again.
 
 ### F16. Meetings and calendar
 
@@ -452,7 +463,8 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
-| `daily-client-report` (edge) | 07:30 | Client daily reports |
+| `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
+| `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
 | `deliverables.open_month()` | 1st, 00:30 | Monthly deliverables |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |

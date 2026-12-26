@@ -115,7 +115,7 @@ E("report_kind", "daily weekly monthly quarterly")
 E("decision_status", "open decided deferred cancelled")
 E("kpi_unit", "pct count inr days hours ratio score")
 E("period_type", "day week month quarter cycle")
-E("perf_review_status", "draft submitted acknowledged")
+E("perf_review_status", "draft submitted acknowledged cancelled")
 E("requisition_status", "draft approved open on_hold filled cancelled")
 E("candidate_stage", "sourced screened shortlisted submitted interview offer accepted joined rejected withdrawn")
 E("leave_status", "pending approved declined cancelled")
@@ -1282,18 +1282,24 @@ breakdown: jsonb @sys -- The number split up: [{"by", "key", "num", "den", "unit
 computed_at: timestamptz req def:now() @sys -- When
 """, when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().")
 
-T("performance_reviews", "Management", "Review cycles built on the KPI snapshot.", """
+T("performance_reviews", "Management", "One review of a person for a period, with the KPI numbers as they were when it was shared. A correction is a new row, never an overwrite.", """
 person_id: uuid req fk:people @hr -- Employee
-cycle: text req @hr -- e.g. 2027-Q1
+cycle: text req @hr -- The period: a quarter such as 2027-Q1 (a half year, 2027-H1, is read too)
+version: int req def:1 @sys -- 1, and one more for each correction
+replaces_id: uuid fk:performance_reviews @sys -- The shared version this one corrects
+correction_reason: text @tl -- Why a shared review is corrected; the person reads it
 reviewer_id: uuid req fk:people @hr -- Manager
 due_on: date req @hr -- Due
-kpi_snapshot: jsonb @sys -- KPI values at the time
-score: numeric(3,1) @tl -- Overall
-strengths: text @tl -- Strengths
-improvements: text @tl -- Improvements
-status: enum:perf_review_status def:'draft' @tl/emp -- draft, submitted, acknowledged
+kpi_snapshot: jsonb @sys -- Values, targets, weights and completeness, taken when the review is shared and never changed; read through performance_review_kpis()
+score: numeric(3,1) @tl -- Overall, 1 to 5 in halves
+strengths: text @tl -- What went well
+improvements: text @tl -- What to improve
+goals: jsonb @tl -- Goals for the next period: [{"goal", "due_on"}]
+status: enum:perf_review_status def:'draft' @tl/emp/hr -- draft, submitted (shared with the person), acknowledged, cancelled (a draft that is not needed)
 completed_at: timestamptz @sys -- When submitted
-""", when="Per cycle", rls="Employee (after submit), reviewer, managers up the line, HR, Founder, Business Head.")
+person_comment: text @emp -- The person's own words, given when they acknowledge
+acknowledged_at: timestamptz @sys -- When the person acknowledged it
+""", when="Per cycle", rls="Employee (after submit), reviewer, managers up the line, HR, Founder, Business Head. kpi_snapshot is read only through performance_review_kpis(): HR sees no KPI made of money.")
 
 # ---------------- People processes (light; HRMS later) ----------------
 T("requisitions", "Hiring", "Hiring requests, including those raised from capacity gaps.", """
@@ -1829,6 +1835,7 @@ UNIQUES = {
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],
     "people_costs": [("unique", "person_id effective_from")],
+    "performance_reviews": [("where status <> 'cancelled'", "person_id cycle version")],
     "seo_sites": [("unique", "brand_id domain"),
                   ("where gsc_property is not null or ga4_property_id is not null", "domain"), ("where gsc_property is not null", "gsc_property"),
                   ("where ga4_property_id is not null", "ga4_property_id")],

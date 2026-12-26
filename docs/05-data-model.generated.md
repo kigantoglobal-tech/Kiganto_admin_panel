@@ -63,7 +63,7 @@
 | `decision_status` | open, decided, deferred, cancelled |  |
 | `kpi_unit` | pct, count, inr, days, hours, ratio, score |  |
 | `period_type` | day, week, month, quarter, cycle |  |
-| `perf_review_status` | draft, submitted, acknowledged |  |
+| `perf_review_status` | draft, submitted, acknowledged, cancelled |  |
 | `requisition_status` | draft, approved, open, on_hold, filled, cancelled |  |
 | `candidate_stage` | sourced, screened, shortlisted, submitted, interview, offer, accepted, joined, rejected, withdrawn |  |
 | `leave_status` | pending, approved, declined, cancelled |  |
@@ -1895,23 +1895,30 @@ Computed KPI values with the source record ids, so every number can be traced.
 
 ### performance_reviews
 
-Review cycles built on the KPI snapshot.
+One review of a person for a period, with the KPI numbers as they were when it was shared. A correction is a new row, never an overwrite.
 
 - **Updated:** Per cycle
-- **Who can see it (RLS):** Employee (after submit), reviewer, managers up the line, HR, Founder, Business Head.
+- **Who can see it (RLS):** Employee (after submit), reviewer, managers up the line, HR, Founder, Business Head. kpi_snapshot is read only through performance_review_kpis(): HR sees no KPI made of money.
+- **Unique where status <> 'cancelled':** (person_id, cycle, version)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `person_id` | uuid | required, → `people` | HR | Employee |
-| `cycle` | text | required | HR | e.g. 2027-Q1 |
+| `cycle` | text | required | HR | The period: a quarter such as 2027-Q1 (a half year, 2027-H1, is read too) |
+| `version` | int | required, default `1` | System (computed or set automatically) | 1, and one more for each correction |
+| `replaces_id` | uuid | → `performance_reviews` | System (computed or set automatically) | The shared version this one corrects |
+| `correction_reason` | text |  | Team Lead (department head) | Why a shared review is corrected; the person reads it |
 | `reviewer_id` | uuid | required, → `people` | HR | Manager |
 | `due_on` | date | required | HR | Due |
-| `kpi_snapshot` | jsonb |  | System (computed or set automatically) | KPI values at the time |
-| `score` | numeric(3,1) |  | Team Lead (department head) | Overall |
-| `strengths` | text |  | Team Lead (department head) | Strengths |
-| `improvements` | text |  | Team Lead (department head) | Improvements |
-| `status` | enum perf_review_status | default `'draft'` | Team Lead (department head), Employee | draft, submitted, acknowledged |
+| `kpi_snapshot` | jsonb |  | System (computed or set automatically) | Values, targets, weights and completeness, taken when the review is shared and never changed; read through performance_review_kpis() |
+| `score` | numeric(3,1) |  | Team Lead (department head) | Overall, 1 to 5 in halves |
+| `strengths` | text |  | Team Lead (department head) | What went well |
+| `improvements` | text |  | Team Lead (department head) | What to improve |
+| `goals` | jsonb |  | Team Lead (department head) | Goals for the next period: [{"goal", "due_on"}] |
+| `status` | enum perf_review_status | default `'draft'` | Team Lead (department head), Employee, HR | draft, submitted (shared with the person), acknowledged, cancelled (a draft that is not needed) |
 | `completed_at` | timestamptz |  | System (computed or set automatically) | When submitted |
+| `person_comment` | text |  | Employee | The person's own words, given when they acknowledge |
+| `acknowledged_at` | timestamptz |  | System (computed or set automatically) | When the person acknowledged it |
 
 ## Hiring
 

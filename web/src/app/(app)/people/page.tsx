@@ -25,6 +25,7 @@ import {
   PoliciesTab,
 } from "./_components/PeopleTabs";
 import { SetupRequestWindow } from "./_components/SetupRequestCard";
+import { ReviewsTab } from "./[id]/_components/ReviewTabs";
 import { seesLeavers } from "./_lib/model";
 import { PEOPLE_TABS } from "./_lib/tabs";
 
@@ -92,6 +93,8 @@ export default async function PeoplePage({
         <JoinersTab joiner={joinerParam} />
       ) : tab === "leave" ? (
         <LeaveTab />
+      ) : tab === "reviews" ? (
+        <ReviewsTab />
       ) : tab === "hr-requests" ? (
         <HrRequestsTab />
       ) : tab === "policies" ? (

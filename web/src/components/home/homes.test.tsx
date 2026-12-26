@@ -21,12 +21,13 @@ function stub(name: string) {
     scope?: string;
     who?: string;
     statusOnly?: boolean;
+    id?: string;
   }) {
     return (
       <div
         data-stub={[
           name,
-          props.scope ?? props.who ?? "",
+          props.scope ?? props.who ?? props.id ?? "",
           props.statusOnly ? "status" : "",
         ]
           .filter(Boolean)
@@ -47,10 +48,9 @@ vi.mock("./sections", () => ({
   TeamWorkSection: stub("team-work"),
   HomeKpis: stub("kpis"),
 }));
-vi.mock("./UnitGrid", () => ({
-  UnitGrid: stub("units"),
-  UnitScorecardsPlaceholder: stub("unit-scorecards"),
-}));
+vi.mock("./UnitGrid", () => ({ UnitGrid: stub("units") }));
+vi.mock("./Departments", () => ({ Departments: stub("departments") }));
+vi.mock("./TileSection", () => ({ TileSection: stub("tiles") }));
 
 const loadIntegrations = vi.fn();
 const loadRunsSummary = vi.fn();
@@ -127,18 +127,39 @@ describe("role homes", () => {
     expect(await sections("personal", "hr")).toContain("team-updates:status");
   });
 
-  it.each(["team_lead", "operations_head", "digital_marketing_head"] as const)(
-    "manager home for %s: team work, blockers and handoffs",
-    async (role) => {
+  it("manager home of a Team Lead: decisions and reviews first, then team work, blockers and handoffs", async () => {
+    const shown = await sections("manager", "team_lead");
+    expect(shown.slice(0, 3)).toEqual([
+      "tiles:approvals",
+      "tiles:quality",
+      "tiles:capacity",
+    ]);
+    expect(shown).toContain("team-work");
+    expect(shown).toContain("blockers:all");
+    expect(shown).toContain("handoffs");
+    expect(shown).not.toContain("departments");
+  });
+
+  it.each([
+    ["operations_head", "tiles:blockers-age", "tiles:ad-spend"],
+    ["digital_marketing_head", "tiles:ad-spend", "tiles:quality"],
+  ] as const)(
+    "manager home of %s: the departments side by side come first, blockers once",
+    async (role, own, others) => {
       const shown = await sections("manager", role);
-      expect(shown[0]).toBe("team-work");
-      expect(shown).toContain("blockers:all");
-      expect(shown).toContain("handoffs");
+      expect(shown[0]).toBe("departments");
+      expect(shown).toContain(own);
+      expect(shown).not.toContain(others);
+      expect(shown).toContain("team-work");
+      expect(shown.filter((s) => s?.includes("blockers"))).toEqual([
+        "tiles:blockers-age",
+      ]);
     },
   );
 
-  it("manager home for the Head of Sales: no team work (M-1, D9 'own')", async () => {
+  it("manager home for the Head of Sales: the pipeline first, no team work (M-1, D9 'own')", async () => {
     const shown = await sections("manager", "sales_head");
+    expect(shown[0]).toBe("tiles:pipeline");
     expect(shown).not.toContain("team-work");
     expect(shown).toContain("team-updates");
     expect(shown).toContain("blockers:all");
@@ -147,16 +168,32 @@ describe("role homes", () => {
   });
 
   it.each(["founder", "business_head"] as const)(
-    "leadership home for %s keeps team work, blockers and handoffs",
+    "leadership home for %s: units, what waits for a decision, changes, the company",
     async (role) => {
       const shown = await sections("leadership", role);
-      expect(shown[0]).toBe("units");
-      expect(shown).toContain("team-work");
-      expect(shown).toContain("blockers:all");
-      expect(shown).toContain("handoffs");
-      expect(shown).toContain("decisions:decider");
+      expect(shown.slice(0, 5)).toEqual([
+        "units",
+        "tiles:approvals",
+        "tiles:changes",
+        "tiles:company",
+        "tiles:decisions-late",
+      ]);
+      expect(shown).toContain("team-updates");
+      expect(shown).toContain("kpis");
     },
   );
+
+  it.each([
+    ["account_manager", "tiles:deliverables"],
+    ["sales_exec", "tiles:leads"],
+    ["sales_ops", "tiles:routing"],
+    ["hr", "tiles:people"],
+    ["talent", "tiles:hiring"],
+    ["finance", "tiles:billing"],
+    ["employee", "tiles:mine"],
+  ] as const)("personal home of %s has %s", async (role, own) => {
+    expect(await sections("personal", role)).toContain(own);
+  });
 
   it("a role pointed at another layout still gets only what it can open", async () => {
     // A Portal Admin may set any home_page (I-4): HR on the manager layout.
@@ -168,7 +205,7 @@ describe("role homes", () => {
 
   it("admin home: my tasks and my alerts (I-3), no team or blocker sections", async () => {
     const shown = await sections("admin", "portal_admin");
-    expect(shown).toEqual(["my-tasks", "my-alerts"]);
+    expect(shown).toEqual(["my-tasks", "my-alerts", "tiles:people-setup"]);
   });
 
   it("admin home: integration health and sync runs link to their pages (P3-T01)", async () => {

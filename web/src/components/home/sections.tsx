@@ -42,14 +42,13 @@ import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   LIST_ROWS,
-  loadBoardRows,
   loadMyAlerts,
   loadMyTasks,
   loadMyUpdateToday,
+  loadSection,
   loadTeamTasks,
 } from "./data";
 import {
-  countBoard,
   countBySeverity,
   countTasks,
   nextTasks,
@@ -65,6 +64,7 @@ import {
   TaskRows,
   TileRow,
 } from "./parts";
+import { tileHref } from "./tiles";
 
 /**
  * The home sections (P1-T19), each a Server Component that reads its own
@@ -109,7 +109,7 @@ export async function MyTasksSection({ ctx }: { ctx: HomeContext }) {
         <CountTile
           label="Overdue"
           value={counts.overdue}
-          href="/tasks?view=mine"
+          href={tileHref("my-overdue")}
           countKey="my-overdue"
           tone="critical"
           more={loaded.truncated}
@@ -117,22 +117,29 @@ export async function MyTasksSection({ ctx }: { ctx: HomeContext }) {
         <CountTile
           label="Due later today"
           value={counts.dueToday}
-          href="/tasks?view=mine"
+          href={tileHref("my-due-today")}
           countKey="my-due-today"
           tone="attention"
           more={loaded.truncated}
         />
         <CountTile
+          label="Due later this week"
+          value={counts.dueWeek}
+          href={tileHref("my-due-week")}
+          countKey="my-due-week"
+          more={loaded.truncated}
+        />
+        <CountTile
           label="Waiting for approval"
           value={counts.waitingApproval}
-          href="/tasks?view=mine"
+          href={tileHref("my-waiting-approval")}
           countKey="my-waiting-approval"
           more={loaded.truncated}
         />
         <CountTile
           label="Open in all"
           value={counts.open}
-          href="/tasks?view=mine"
+          href={tileHref("my-open")}
           countKey="my-open"
           more={loaded.truncated}
         />
@@ -262,6 +269,7 @@ export async function MyAlertsSection({ ctx }: { ctx: HomeContext }) {
         <CountTile
           label="Critical"
           value={counts.critical}
+          href={tileHref("my-alerts", "critical")}
           countKey="my-alerts-critical"
           tone="critical"
           more={loaded.truncated}
@@ -269,6 +277,7 @@ export async function MyAlertsSection({ ctx }: { ctx: HomeContext }) {
         <CountTile
           label="High"
           value={counts.high}
+          href={tileHref("my-alerts", "high")}
           countKey="my-alerts-high"
           tone="critical"
           more={loaded.truncated}
@@ -276,6 +285,7 @@ export async function MyAlertsSection({ ctx }: { ctx: HomeContext }) {
         <CountTile
           label="Medium"
           value={counts.medium}
+          href={tileHref("my-alerts", "medium")}
           countKey="my-alerts-medium"
           tone="attention"
           more={loaded.truncated}
@@ -283,6 +293,7 @@ export async function MyAlertsSection({ ctx }: { ctx: HomeContext }) {
         <CountTile
           label="Low"
           value={counts.low}
+          href={tileHref("my-alerts", "low")}
           countKey="my-alerts-low"
           more={loaded.truncated}
         />
@@ -435,7 +446,7 @@ export async function HandoffsSection({ ctx }: { ctx: HomeContext }) {
         <CountTile
           label="Past the agreed date"
           value={overdue}
-          href="/handoffs"
+          href={tileHref("handoffs-overdue")}
           countKey="handoffs-overdue"
           tone="critical"
           more={rows.length >= 200}
@@ -522,7 +533,7 @@ export async function DecisionsSection({
         <CountTile
           label="Past the needed-by date"
           value={overdue}
-          href={href}
+          href={tileHref(`decisions-${who}-overdue`)}
           countKey={`decisions-${who}-overdue`}
           tone="critical"
           more={rows.length >= 200}
@@ -580,33 +591,38 @@ export async function TeamUpdatesSection({
   statusOnly?: boolean;
 }) {
   await requireMe();
-  const from = addDays(ctx.today, -6);
-  const rows = await loadBoardRows(from, ctx.today);
+  // Counted in the database: read as rows, the API would cut the board at a thousand without a word.
+  const answer = await loadSection(["board", "board-missing-7d"]);
   const title = statusOnly ? "Updates today, everyone" : "Team updates today";
   const href = statusOnly ? "/updates?view=status" : "/updates?view=team";
-  if (!rows) {
+  if (!answer) {
     return (
       <HomeSection id="team-updates" title={title}>
         <NotLoaded what="The update board" />
       </HomeSection>
     );
   }
-  const counts = countBoard(rows, ctx.today, ctx.me.person.id);
+  const today = answer.tiles.board;
+  const week = answer.tiles["board-missing-7d"];
+  // Not a number of this role: somebody pointed it at another home.
+  if (!today || !week) return null;
+  const of = (key: string) => today.keys[key]?.n ?? 0;
+  const from = addDays(ctx.today, -6);
   return (
     <HomeSection
       id="team-updates"
       title={title}
       seeAll={{
-        href,
+        href: `${href}&from=${from}`,
         label: statusOnly ? "Submitted or missing" : "Team view",
       }}
       description={
-        counts.people === 0
+        today.n === 0
           ? undefined
-          : `${plural(counts.people, "person", "people")} must submit today. Holidays, weekly offs and approved leave are not counted.`
+          : `${plural(today.n, "person", "people")} must submit today. Holidays, weekly offs and approved leave are not counted.`
       }
     >
-      {counts.people === 0 && counts.missingInRange === 0 ? (
+      {today.n === 0 && week.n === 0 ? (
         <p className="text-muted-foreground text-sm">
           Nobody in your line must submit a daily update today. People who must
           submit show here.
@@ -615,34 +631,34 @@ export async function TeamUpdatesSection({
         <TileRow label={`${title} counts`}>
           <CountTile
             label="Submitted"
-            value={counts.submitted}
-            href={href}
+            value={of("submitted")}
+            href={tileHref("board", "submitted")}
             countKey="board-submitted"
           />
           <CountTile
             label="Submitted late"
-            value={counts.late}
-            href={href}
+            value={of("late")}
+            href={tileHref("board", "late")}
             countKey="board-late"
             tone="attention"
           />
           <CountTile
             label="Due today, not yet in"
-            value={counts.dueToday}
-            href={href}
+            value={of("due")}
+            href={tileHref("board", "due")}
             countKey="board-due"
           />
           <CountTile
             label={STATUS_WORDS.missing}
-            value={counts.missing}
-            href={href}
+            value={of("missing")}
+            href={tileHref("board", "missing")}
             countKey="board-missing"
             tone="critical"
           />
           <CountTile
             label={`${STATUS_WORDS.missing}, last 7 days`}
-            value={counts.missingInRange}
-            href={`${href}&from=${from}`}
+            value={week.n}
+            href={tileHref("board-missing-7d")}
             countKey="board-missing-7d"
             tone="critical"
           />
@@ -681,19 +697,19 @@ export async function TeamWorkSection({
         <CountTile
           label="Overdue"
           value={loaded.overdue.count}
-          href="/tasks?view=team"
+          href={tileHref("team-overdue")}
           countKey="team-overdue"
           tone="critical"
         />
         <CountTile
           label="Reviews waiting"
           value={loaded.review.count}
-          href="/tasks?view=review"
+          href={tileHref("team-review")}
           countKey="team-review"
           tone="attention"
         />
       </TileRow>
-      <div className="grid gap-3 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
         <div className="flex flex-col gap-2">
           <h3 className="text-sm font-medium">Overdue, oldest first</h3>
           {loaded.overdue.rows.length === 0 ? (

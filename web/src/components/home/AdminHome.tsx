@@ -11,6 +11,9 @@ import { requireMe } from "@/lib/auth/require-me";
 import { cn } from "@/lib/utils";
 import { HomeSection, TileRow } from "./parts";
 import { type HomeContext, MyAlertsSection, MyTasksSection } from "./sections";
+import { Slot } from "./Slot";
+import { ROLE_SECTIONS } from "./tiles";
+import { TileSection } from "./TileSection";
 
 const TONES: Readonly<Record<Tone, string>> = {
   ok: "text-status-ok",
@@ -52,7 +55,8 @@ const NOT_LOADED = { text: "Not loaded", tone: "neutral" } as const;
 
 /**
  * The Portal Admin home (docs/04 §2): integration health, sync runs,
- * imports and users without a role. The Portal Admin sees no business
+ * imports, and people who are not set up. ("Users without a role" cannot
+ * exist: people.role is required and nobody signs in without a person.) The Portal Admin sees no business
  * records (docs/04 §1), so there are no updates or team work here. Under D9
  * they may still be assigned a task ("own": My tasks only), so v1 shows
  * their own tasks, the alerts the engine raised for them (access requests
@@ -71,9 +75,13 @@ export async function AdminHome({ ctx }: { ctx: HomeContext }) {
     : NOT_LOADED;
   return (
     <div className="flex flex-col gap-4" data-home="admin">
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <MyTasksSection ctx={ctx} />
-        <MyAlertsSection ctx={ctx} />
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <Slot>
+          <MyTasksSection ctx={ctx} />
+        </Slot>
+        <Slot>
+          <MyAlertsSection ctx={ctx} />
+        </Slot>
       </div>
       <HomeSection id="admin-tools" title="Portal tools">
         {integrations !== undefined || runs !== undefined ? (
@@ -122,6 +130,13 @@ export async function AdminHome({ ctx }: { ctx: HomeContext }) {
           to bring in brands, people and work from a sheet.
         </p>
       </HomeSection>
+      {ROLE_SECTIONS[me.role]
+        .filter((id) => id === "people-setup")
+        .map((id) => (
+          <Slot key={id}>
+            <TileSection ctx={ctx} id={id} />
+          </Slot>
+        ))}
     </div>
   );
 }

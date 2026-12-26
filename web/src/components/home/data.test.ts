@@ -32,6 +32,10 @@ function builder(): unknown {
 
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
+    rpc: (name: string) => {
+      calls.push(["rpc", name]);
+      return builder();
+    },
     from: (table: string) => {
       calls.push(["from", table]);
       return builder();
@@ -39,7 +43,7 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { loadMyAlerts, loadMyTasks } = await import("./data");
+const { loadMyAlerts, loadMyTasks, loadMyUpdateToday } = await import("./data");
 
 const me = meFor("employee");
 
@@ -82,5 +86,20 @@ describe("loadMyTasks", () => {
     await loadMyTasks();
     expect(calls).toContainEqual(["from", "tasks"]);
     expect(calls).toContainEqual(["eq", "assignee_id", me.person.id]);
+  });
+});
+
+describe("loadMyUpdateToday", () => {
+  it("asks the board for my own day only, so a big board cannot cut it off (Q-11)", async () => {
+    await loadMyUpdateToday("2026-12-24");
+    const board = calls.findIndex(
+      ([m, a]) => m === "rpc" && a === "daily_update_board",
+    );
+    expect(board).toBeGreaterThan(-1);
+    expect(calls.slice(board)).toContainEqual([
+      "eq",
+      "person_id",
+      me.person.id,
+    ]);
   });
 });

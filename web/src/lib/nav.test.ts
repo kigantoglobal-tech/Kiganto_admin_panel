@@ -364,6 +364,7 @@ describe("navForRole", () => {
     expect(pages("account_manager", "seo")).toEqual([
       "/agency/content",
       "/agency/ads",
+      "/agency/influencers",
       "/studio",
     ]);
   });

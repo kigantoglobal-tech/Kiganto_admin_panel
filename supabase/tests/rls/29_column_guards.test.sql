@@ -325,8 +325,9 @@ insert into public.candidates (id, requisition_id, name, email) values
   ('29e70000-0000-4000-8000-000000000002', '29e70000-0000-4000-8000-000000000001', 'Candidate R3', 'cand.r3@kigantoglobal.test');
 select is(pg_temp.matrix($q$ update public.candidates set stage_at = '2020-01-01' where id = '29e70000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0'), 'O-1: nobody types candidates.stage_at');
+update public.requisitions set status = 'open' where id = '29e70000-0000-4000-8000-000000000001';
 insert into kept select 'ST', pg_temp.keep_as('a0000000-0000-4000-8000-000000000012',
-  $q$ update public.candidates set stage = 'screened' where id = '29e70000-0000-4000-8000-000000000002' $q$);
+  $q$ select public.move_candidate('29e70000-0000-4000-8000-000000000002', 'sourced', 'screened') $q$);
 select is((select v from kept where k = 'ST') || ' ' || (select (stage_at = now())::text from public.candidates where id = '29e70000-0000-4000-8000-000000000002'),
   '1 true', 'O-1: Talent''s stage move stamps stage_at');
 insert into public.social_accounts (id, brand_id, platform, handle) values

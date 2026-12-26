@@ -350,11 +350,12 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Leave:** request, then the manager decides (or HR); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
 - **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
 - **Policies** are assigned by HR and acknowledged by the person only.
-- **Hiring:**
-  1. a Team Lead raises a requisition; `capacity_overload` for 2 weeks pre-fills one;
-  2. the Founder or Business Head approves;
-  3. Talent runs the candidate pipeline and interviews (F16);
-  4. the offer, then joining.
+- **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
+  1. a Team Lead raises a requisition (Talent and the Business Head may too); `capacity_overload` for 2 weeks pre-fills one with the department, the usual role and how many people are overloaded, never who;
+  2. the Founder or Business Head approves, their own too (user decision, 2026-12-26), and nobody else. The history keeps who raised it, who changed the department, role or reason, and who approved it; the Founder is told when the Business Head approves what they raised or changed. What was approved stays; a change is a new requisition;
+  3. Talent opens it and runs the candidate pipeline and interviews (F16). A candidate moves one step forward or back, out with a reason, and back in to where they were; every step is kept with who and why. Before the hiring manager gets them as submitted, the day they agreed that we keep their details is recorded (Q-30). An interview is a meeting named for the role, never for the candidate; the candidate is told by whoever books it. Each interviewer sends feedback once, and reads the others' only after that. Whoever may book calls an interview off, also someone else's; it then waits to be booked again. A requisition is marked filled once someone accepted and every offer has its answer; the others' interviews are called off;
+  4. the offer, without the salary, then joining: HR starts the joiner sheet by hand (F27) and marks the candidate joined on the day;
+  5. the details of candidates who were not hired are cleared 12 months after closing (Q-30 default); the stages stay for the KPIs. Nobody who accepted or joined is cleared, nor an offer that can still be answered.
 - **KPIs:** HR-01 to HR-06, TAL-01 to TAL-06.
 
 ### F22. Decisions register

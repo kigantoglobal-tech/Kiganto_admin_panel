@@ -5,6 +5,7 @@ import { ArrowLeft, Bell, BellOff, Check, LockKeyhole, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
+import { AlertView } from "@/components/alerts/AlertView";
 import { Conversation } from "@/components/threads/Conversation";
 import { loadThread } from "@/components/threads/data";
 import {
@@ -37,6 +38,7 @@ type View =
       messageId: string | null;
     }
   | { kind: "update"; row: NotificationRow }
+  | { kind: "alert"; id: string }
   | { kind: "no-access" };
 
 function messageOf(row: NotificationRow): string | null {
@@ -118,10 +120,11 @@ export function NotificationBell() {
     // A failed write puts the line back and says so (the provider's error toast).
     if (ids.length > 0) void patch(ids, { seen_at: now, read_at: now });
     if (!row.thread_id) {
-      // TODO(P1-T13): an alert line (record_type alert, link_query alert=<id>) opens P1-T13's alert
-      // window (AlertPopover, G-15) here once its web side exists; until then the update view, whose
-      // Go to opens the page with ?alert=.
-      setView({ kind: "update", row });
+      setView(
+        row.alert_id
+          ? { kind: "alert", id: row.alert_id }
+          : { kind: "update", row },
+      );
       return;
     }
     setView({ kind: "loading", row });
@@ -198,7 +201,7 @@ export function NotificationBell() {
                 }
               : true
           }
-          className={`bg-card text-card-foreground fixed inset-x-0 bottom-0 z-50 flex h-[90vh] flex-col overflow-hidden rounded-t-2xl border shadow-2xl transition-[opacity,translate] outline-none data-ending-style:opacity-0 data-starting-style:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(700px,calc(100vh-2rem))] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl ${view.kind === "chat" ? "sm:w-[540px]" : "sm:w-[440px]"}`}
+          className={`bg-card text-card-foreground fixed inset-x-0 bottom-0 z-50 flex h-[90vh] flex-col overflow-hidden rounded-t-2xl border shadow-2xl transition-[opacity,translate] outline-none data-ending-style:opacity-0 data-starting-style:opacity-0 sm:inset-x-auto sm:top-1/2 sm:bottom-auto sm:left-1/2 sm:h-[min(700px,calc(100vh-2rem))] sm:max-w-[calc(100vw-2rem)] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-2xl ${view.kind === "chat" || view.kind === "alert" ? "sm:w-[540px]" : "sm:w-[440px]"}`}
         >
           {view.kind === "chat" ? (
             <Conversation
@@ -212,6 +215,15 @@ export function NotificationBell() {
               onGoTo={close}
               TitleAs={Dialog.Title}
               composerRef={composerRef}
+            />
+          ) : view.kind === "alert" ? (
+            <AlertView
+              key={view.id}
+              alertId={view.id}
+              onBack={() => setView({ kind: "list" })}
+              onClose={close}
+              onOpenOther={(id) => setView({ kind: "alert", id })}
+              TitleAs={Dialog.Title}
             />
           ) : view.kind === "update" ? (
             <UpdateView

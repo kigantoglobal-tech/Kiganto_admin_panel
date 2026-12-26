@@ -5,6 +5,8 @@ export interface AlertBadgeCount {
   recordId: string;
   open: number;
   severity: string;
+  /** The newest of them, which the badge opens. */
+  alertId?: string;
 }
 
 /**
@@ -45,6 +47,7 @@ export async function loadAlertBadges(
       recordId: row.record_id,
       open: row.open_count,
       severity: row.top_severity,
+      alertId: row.newest_alert_id,
     });
   }
   return map;

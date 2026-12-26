@@ -563,7 +563,6 @@ test.describe("remarks review (P1-T10 QA)", () => {
     for (const bad of [
       "?thread=javascript:alert(1)",
       `?thread=${ids.motors}&thread=${ids.motors}`,
-      `?thread=${ids.motors}&alert=${ids.motors}`,
       "?thread=%2F%2Fevil.example",
       "?thread=../../etc",
     ]) {
@@ -581,11 +580,24 @@ test.describe("remarks review (P1-T10 QA)", () => {
     ).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // ?alert= is P1-T13's AlertPopover: today it opens nothing.
-    await page.goto(`/brands?alert=${ids.motors}`);
-    await badgesLoaded(page);
-    await page.waitForTimeout(600);
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    // ?alert= opens the alert window (P4-T12), also beside ?thread=. The id of
+    // a remark is no alert: the plain message, and closing it cleans the address.
+    for (const query of [
+      `?alert=${ids.motors}`,
+      `?thread=${ids.motors}&alert=${ids.motors}`,
+    ]) {
+      await page.goto(`/brands${query}`);
+      const refused = page.getByRole("dialog", {
+        name: "No access to this alert",
+      });
+      await expect(refused).toContainText("You can't open this alert");
+      await expect(page.getByRole("dialog")).toHaveCount(1);
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog")).toHaveCount(0);
+      await expect(page).toHaveURL(
+        (u) => u.pathname === "/brands" && u.search === "",
+      );
+    }
     await context.close();
   });
 

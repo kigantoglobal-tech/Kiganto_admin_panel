@@ -110,6 +110,7 @@ export function Conversation({
   focusThreadId = null,
   messageId = null,
   onBack,
+  backLabel = "Back to remarks",
   onClose,
   onGoTo,
   TitleAs = "h2",
@@ -122,6 +123,8 @@ export function Conversation({
   focusThreadId?: string | null;
   messageId?: string | null;
   onBack?: () => void;
+  /** What the back arrow says. */
+  backLabel?: string;
   onClose?: () => void;
   /**
    * Called after every Go to (the header button, a system item's link, a
@@ -393,7 +396,7 @@ export function Conversation({
               className="hover:bg-accent flex size-9 shrink-0 items-center justify-center rounded-lg"
             >
               <ArrowLeft aria-hidden="true" className="size-4" />
-              <span className="sr-only">Back to remarks</span>
+              <span className="sr-only">{backLabel}</span>
             </button>
           ) : null}
           <span className="bg-selected text-link flex size-8 shrink-0 items-center justify-center rounded-lg">

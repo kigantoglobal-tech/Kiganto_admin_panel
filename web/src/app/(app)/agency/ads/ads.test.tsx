@@ -437,7 +437,7 @@ describe("/agency/ads/[id]", () => {
     expect(screen.queryByRole("link", { name: /in Ads Manager/ })).toBeNull();
   });
 
-  it("an alert is said here, with its remarks; it is no link to the page we are on", async () => {
+  it("an alert is said here, with its remarks, and leads to its window", async () => {
     const loaded = await load.loadAccount();
     load.loadAccount.mockResolvedValue({
       ...loaded,
@@ -457,7 +457,9 @@ describe("/agency/ads/[id]", () => {
       screen.getByRole("region", { name: "Alerts on this account" }),
     );
     expect(list.getByText("Daily cap reached: Meta")).toBeInTheDocument();
-    expect(list.queryByRole("link")).toBeNull();
+    expect(list.getByRole("link").getAttribute("href")).toMatch(
+      /^[/]agency[/]ads[/][0-9a-f-]+[?]alert=e1$/,
+    );
     expect(
       list.getByRole("button", {
         name: "Remarks on Alert: Daily cap reached: Meta",

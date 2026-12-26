@@ -5616,6 +5616,16 @@ isOneToOne: false
               "newest_alert_id": string,"open_count": number,"record_id": string,"record_type": string,"top_severity": Database["public"]['Enums']["severity"]
             }[]
                            },
+"alert_handover_people":
+{ Args: { "p_alert_id": string }; Returns: {
+              "person_id": string,"person_name": string,"role": Database["public"]['Enums']["app_role"]
+            }[]
+                           },
+"alert_make_task":
+{ Args: { "p_alert_id": string,"p_assignee_id"?: string,"p_description"?: string,"p_due_at"?: string,"p_priority"?: Database["public"]['Enums']["priority"],"p_title": string }; Returns: {
+              "created": boolean,"task_id": string
+            }[]
+                           },
 "alert_rules_overview":
 { Args: Record<PropertyKey, never>; Returns: {
               "can_edit": boolean,"code": string,"editable_columns": (string)[],"enabled": boolean,"escalation": Json,"escalation_in_force": Json,"manual_resolve": boolean,"name": string,"param_defaults": Json,"params": Json,"run_bucket": string,"runs": boolean,"schedule": string,"severity": Database["public"]['Enums']["severity"]
@@ -5625,6 +5635,12 @@ isOneToOne: false
 { Args: Record<PropertyKey, never>; Returns: {
               "changed_at": string,"changed_by": string,"code": string,"first_also": (string)[],"limits": Json,"open_count": number,"standard_ladder": Json
             }[]
+                           },
+"alert_window":
+{ Args: { "p_alert_id": string }; Returns: Json
+                           },
+"alert_window_act":
+{ Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_seen": string,"p_until"?: string }; Returns: Json
                            },
 "approve_budget_plan":
 { Args: { "p_plan_id": string,"p_seen": string }; Returns: undefined
@@ -6371,6 +6387,11 @@ isOneToOne: false
                            },
 "move_requisition":
 { Args: { "p_id": string,"p_note"?: string,"p_seen": Database["public"]['Enums']["requisition_status"],"p_to": Database["public"]['Enums']["requisition_status"] }; Returns: undefined
+                           },
+"my_alerts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "detail": string,"first_seen_at": string,"id": string,"owner_id": string,"owner_name": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until": string,"state": Database["public"]['Enums']["alert_state"],"title": string,"why": string
+            }[]
                            },
 "my_department_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]

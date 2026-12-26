@@ -2816,6 +2816,22 @@
      "pii": false
     },
     {
+     "name": "active",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "true",
+     "by": [
+      "tl"
+     ],
+     "desc": "Offered on new items; false keeps the category on old items only (nothing is deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -2918,7 +2934,7 @@
       "am",
       "sales_head"
      ],
-     "desc": "URL key, e.g. urban-threads",
+     "desc": "URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work",
      "imp": true,
      "pii": false
     },
@@ -3541,6 +3557,34 @@
      "pii": false
     },
     {
+     "name": "archived_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who archived it",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -3900,6 +3944,34 @@
      ],
      "desc": "https address only",
      "imp": true,
+     "pii": false
+    },
+    {
+     "name": "archived_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the link was archived (kept, never deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who archived it",
+     "imp": false,
      "pii": false
     },
     {
@@ -10535,6 +10607,21 @@
      "pii": false
     },
     {
+     "name": "studio_item_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "studio_items",
+     "default": null,
+     "by": [
+      "tl",
+      "emp"
+     ],
+     "desc": "Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -10760,6 +10847,36 @@
       "sys"
      ],
      "desc": "When it was submitted (turnaround)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'internal'",
+     "by": [
+      "sys"
+     ],
+     "desc": "internal, or client (the client's answer to a studio item, written down for them)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "files_url",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The final files link a studio approval was given for; it must be the item's link at that moment",
      "imp": false,
      "pii": false
     },
@@ -16754,7 +16871,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Shot list",
+     "desc": "Brief or shot list (https link)",
      "imp": false,
      "pii": false
     },
@@ -16829,7 +16946,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Final files (Drive)",
+     "desc": "Final files (Drive, https link)",
      "imp": false,
      "pii": false
     },
@@ -16888,6 +17005,62 @@
       "sys"
      ],
      "desc": "Last person who updated (shown on the board)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "worker_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Everyone who owned it since production first started or put in final files; they do not review it or check its handover",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "handover_files_url",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The files link the Team Lead saw when they checked it; it must be the item's link at that moment",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_by_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who approved the current work in internal review; empty again when it goes back or its files change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "client_approved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the client's approval of the current work was recorded; empty again when it goes back or its files change",
      "imp": false,
      "pii": false
     },

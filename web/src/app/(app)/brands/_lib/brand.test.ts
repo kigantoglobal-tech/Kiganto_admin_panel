@@ -18,6 +18,8 @@ describe("the brand's tabs", () => {
       "overview",
       "work",
       "content",
+      "ads",
+      "seo",
       "competitors",
       "budget",
       "billing",

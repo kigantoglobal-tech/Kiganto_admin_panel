@@ -499,7 +499,7 @@
   "name": "Creative fatigued",
   "condition": "Frequency above 3.5 in 7 days and CTR down more than 30% week on week.",
   "first_to": "Ads owner",
-  "escalation": "Studio Team Lead (replacement brief).",
+  "escalation": "Performance Ads Team Lead. Studio gets the replacement brief as a handoff.",
   "severity": "low",
   "schedule": "Daily 08:00",
   "clears_when": "Ad paused or replaced.",
@@ -508,6 +508,25 @@
    "ad_creatives.status"
   ],
   "params": {}
+ },
+ {
+  "code": "tracking_check_due",
+  "module": "Performance ads",
+  "name": "Tracking check due",
+  "condition": "An account with a priority campaign that is running has had no tracking check for 7 days.",
+  "first_to": "Ads owner",
+  "escalation": "Performance Ads Team Lead",
+  "severity": "medium",
+  "schedule": "Daily 08:00",
+  "clears_when": "A tracking check is recorded, or no priority campaign is running.",
+  "inputs": [
+   "tracking_checks.checked_on",
+   "ad_campaigns.priority",
+   "ad_campaigns.status"
+  ],
+  "params": {
+   "days": 7
+  }
  },
  {
   "code": "integration_stale",

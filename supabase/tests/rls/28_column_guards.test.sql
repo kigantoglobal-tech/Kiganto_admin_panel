@@ -4,7 +4,7 @@
 -- change to another column by that role fails, as each of the 14 seeded users (pg_temp.matrix). The
 -- guard list itself is pinned in 27_column_guards, section 0.
 --   1 daily_updates (submitted_at, is_late: P1-T04 security round 1)
---   2 candidates (a hiring Team Lead moves only the stage: P1-T04 security L-6)
+--   2 candidates (a hiring Team Lead changes no details: P1-T04 security L-6; stages: P4-T07, triggers/hiring)
 --   3 saved_views.shared (Team Lead)       4 meetings.organizer_id (frozen; kind by the organiser)
 --   5 decisions (owner frozen; decided by the Founder or the BH)   6 budget_plans.approved_by (DMH, AM)
 --   7 content_items (TL, AM and synced columns)                    8 campaign_creators (TL columns)
@@ -158,17 +158,17 @@ select is((select v from kept where k = 'DU4') || ' ' ||
 -- =====================================================================================================
 -- 2. candidates (L-6)
 -- =====================================================================================================
--- CA1 for the social media requisition (its TL hires): Talent, HR, top read it; the TL writes the stage.
+-- CA1 for the social media requisition (its TL hires): Talent, HR, top read it. Since P4-T07 every stage goes through move_candidate.
 insert into public.requisitions (id, department_id, role_title, requested_by) values
   ('28e20000-0000-4000-8000-000000000001', pg_temp.dept('social_media'), 'Content writer', 'a0000000-0000-4000-8000-000000000009');
 insert into public.candidates (id, requisition_id, name, email) values
   ('28e20000-0000-4000-8000-000000000002', '28e20000-0000-4000-8000-000000000001', 'Candidate One', 'cand.one@kigantoglobal.test');
 select is(pg_temp.matrix($q$ update public.candidates set stage = 'screened' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 1 0 1 1 0 0'), 'control: the candidate''s writers (BH, the hiring TL, HR, Talent) move the stage');
+  pg_temp.want('0 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0'), 'P4-T07: nobody writes the stage directly');
 select is(pg_temp.matrix($q$ update public.candidates set email = 'other@kigantoglobal.test' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 42501 0 1 1 0 0'), 'L-6: the hiring TL never overwrites the email it cannot read');
-select is(pg_temp.matrix($q$ update public.candidates set name = 'Renamed', stage = 'screened' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 42501 0 1 1 0 0'), 'the hiring TL changes nothing but the stage');
+  pg_temp.want('0 1 0 0 0 0 0 0 42501 0 42501 1 0 0'), 'L-6: the hiring TL never overwrites the email it cannot read; HR reads (P4-T07)');
+select is(pg_temp.matrix($q$ update public.candidates set name = 'Renamed' where id = '28e20000-0000-4000-8000-000000000002' $q$),
+  pg_temp.want('0 1 0 0 0 0 0 0 42501 0 42501 1 0 0'), 'the hiring TL changes no details');
 
 -- =====================================================================================================
 -- 3. saved_views.shared (spec @tl)

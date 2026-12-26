@@ -132,6 +132,7 @@ select is(
         'calls.guard_calls -> guard_calls',
         'campaign_creators.guard_columns -> guard_columns',
         'campaign_creators.guard_creator_stage -> guard_creator_stage',
+        'candidates.guard_candidates -> guard_candidates',
         'candidates.guard_columns -> guard_columns',
         'candidates.guard_stamp_stage -> guard_stamp_stage',
         'competitor_snapshots.guard_columns -> guard_columns',
@@ -162,7 +163,9 @@ select is(
         'leave_requests.guard_leave_requests -> guard_leave_requests',
     'leave_requests.guard_request_decisions -> guard_request_decisions',
         'meeting_participants.guard_columns -> guard_columns',
+        'meeting_participants.guard_interview_guests -> guard_interview_guests',
         'meetings.guard_columns -> guard_columns',
+        'meetings.guard_interview_meetings -> guard_interview_meetings',
         'monthly_deliverables.guard_columns -> guard_columns',
         'onboarding_items.guard_onboarding_items -> guard_deal_onboarding_items',
         'opportunities.guard_account_manager -> guard_account_manager',
@@ -180,6 +183,7 @@ select is(
         'proposals.guard_columns -> guard_columns',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer',
         'proposals.guard_proposals -> guard_proposals',
+        'requisitions.guard_requisitions -> guard_requisitions',
         'reviews.guard_studio_reviews -> guard_studio_reviews',
         'role_profiles.guard_columns -> guard_columns',
         'saved_views.guard_columns -> guard_columns',
@@ -198,7 +202,7 @@ select is(
         'sows.guard_sows -> guard_sows',
         'studio_items.guard_studio_items -> guard_studio_items',
         'tasks.guard_tasks -> guard_tasks'],
-  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); the P2-T02 sales guards (triggers/sales); P2-T06 invoices and payments (checked in triggers/billing); P4-T06 leave, HR requests, policies, joiner items and private details (checked in triggers/people)');
+  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); P2-T06 invoices and payments (checked in triggers/billing); P4-T06 leave, HR requests, policies, joiner items and private details (checked in triggers/people); P4-T07 requisitions, candidates and interview meetings (checked in triggers/hiring); the P2-T02 sales guards (triggers/sales)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_top_only_columns', 'guard_people')

@@ -138,6 +138,11 @@ jobs:
         run: |
           deno check index.ts meta.ts fixtures.ts meta.test.ts
           deno test --allow-read=../../tests/integrations,../../migrations meta.test.ts
+      - name: Type-check and test sync-google-ads (a fake Google Ads API, no network calls from the tests; reads its database test)
+        working-directory: supabase/functions/sync-google-ads
+        run: |
+          deno check index.ts google.ts errors.ts fixtures.ts google.test.ts
+          deno test --allow-read=../../tests/integrations google.test.ts
       - name: Type-check and test import (mocked, no network calls from the tests; reads the templates and migrations)
         working-directory: supabase/functions/import
         run: |
@@ -161,7 +166,11 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Start local Supabase
-        run: supabase start -x studio,imgproxy
+        # The runner sometimes hands one of these ports to another connection just before Docker wants it: keep them
+        # free, and if a container still cannot start, clean up and try once more. A second failure is a real one.
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          supabase start -x studio,imgproxy || { supabase stop --no-backup; sleep 10; supabase start -x studio,imgproxy; }
       - name: Pass the local URL and publishable key to the web app
         # Local defaults built into the CLI, not project secrets; the secret key is never exported.
         run: |

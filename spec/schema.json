@@ -13496,7 +13496,7 @@
    "module": "Performance ads",
    "purpose": "Daily metrics per account and campaign. Ratios are always sum over sum.",
    "nk": null,
-   "when": "Hourly for today, daily backfill of 7 days",
+   "when": "Hourly for today; every night the last 7 days again (Meta) or 31 (Google)",
    "rls": "Same as the ad account.",
    "bare": true,
    "columns": [
@@ -13695,6 +13695,20 @@
       "integ.meta"
      ],
      "desc": "Meta frequency",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "search_impression_share",
+     "type": "numeric(5,4)",
+     "sql": "numeric(5,4)",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.google_ads"
+     ],
+     "desc": "Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged",
      "imp": false,
      "pii": false
     },
@@ -21046,7 +21060,7 @@
       "talent",
       "bh"
      ],
-     "desc": "Lifecycle",
+     "desc": "Lifecycle; draft waits for approval",
      "imp": false,
      "pii": false
     },
@@ -21061,6 +21075,214 @@
       "sys"
      ],
      "desc": "Time to shortlist",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "decision_note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "talent"
+     ],
+     "desc": "Why it was declined, put on hold or cancelled",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "closed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
+   "name": "requisition_events",
+   "module": "Hiring",
+   "purpose": "What happened to a requisition: who raised it, changed it, approved it and moved it.",
+   "nk": null,
+   "when": "Automatic",
+   "rls": "As the requisition. Written by a trigger only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "requisition_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "requisitions",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Requisition",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "raised, changed (role, department or reason), adjusted (skills or urgency), moved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "When",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who; empty for the system",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "to_status",
+     "type": "enum:requisition_status",
+     "sql": "requisition_status",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The status it moved to",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "details",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What it said before and after, or the reason given",
      "imp": false,
      "pii": false
     },
@@ -21317,6 +21539,35 @@
      "pii": false
     },
     {
+     "name": "consent_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "talent",
+      "tl"
+     ],
+     "desc": "When the candidate agreed that we keep their details (Q-30)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cleared_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the personal details were cleared (Q-30)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -21378,6 +21629,538 @@
     }
    ],
    "keys": []
+  },
+  {
+   "name": "candidate_stages",
+   "module": "Hiring",
+   "purpose": "Every stage a candidate moved to, forward and back.",
+   "nk": null,
+   "when": "Automatic, as candidates move",
+   "rls": "As the candidate. Written by the panel's functions only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "candidate_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "candidates",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Candidate",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "from_stage",
+     "type": "enum:candidate_stage",
+     "sql": "candidate_stage",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Before; empty when they were added",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "to_stage",
+     "type": "enum:candidate_stage",
+     "sql": "candidate_stage",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "After",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "moved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "When",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "moved_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "pii"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "talent",
+      "tl",
+      "hr"
+     ],
+     "desc": "Why (needed to reject, for a withdrawal and to move back)",
+     "imp": false,
+     "pii": true
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
+   "name": "interviews",
+   "module": "Hiring",
+   "purpose": "An interview asked for, then booked as a meeting that never names the candidate.",
+   "nk": null,
+   "when": "When a candidate is accepted for interview",
+   "rls": "As the candidate. Written by the panel's functions only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "candidate_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "candidates",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Candidate",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "wanted_by",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "talent",
+      "tl"
+     ],
+     "desc": "The agreed date to hold it by",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "meeting_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "meetings",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The meeting; empty while it waits to be booked",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cancelled_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "No longer needed before it was booked",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "where meeting_id is not null",
+     "columns": [
+      "meeting_id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "interview_feedback",
+   "module": "Hiring",
+   "purpose": "The interviewers of an interview and what each of them said.",
+   "nk": null,
+   "when": "After the interview",
+   "rls": "As the candidate; an interviewer reads the others' only after sending their own. Written by the panel's functions only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "interview_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "interviews",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Interview",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Interviewer",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "recommendation",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "pii"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "hr",
+      "talent",
+      "tl"
+     ],
+     "desc": "strong_yes, yes, no, strong_no; empty until sent",
+     "imp": false,
+     "pii": true
+    },
+    {
+     "name": "notes",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "pii"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "hr",
+      "talent",
+      "tl"
+     ],
+     "desc": "What they saw",
+     "imp": false,
+     "pii": true
+    },
+    {
+     "name": "sent_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was sent; it does not change afterwards",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When they were taken off as an interviewer (kept, never deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "interview_id",
+      "person_id"
+     ]
+    }
+   ]
   },
   {
    "name": "leave_requests",
@@ -27826,6 +28609,20 @@
       "sys"
      ],
      "desc": "Of those, how many failed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "operations",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Requests that count against the provider's daily limit (Google Ads)",
      "imp": false,
      "pii": false
     },

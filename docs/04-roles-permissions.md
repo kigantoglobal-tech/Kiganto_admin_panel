@@ -62,7 +62,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | — |
 | Performance reviews | R | R | S | — | S | O | O | O | S W | O | RW | O | O | — |
 | Leave, HR requests | R | R | — | — | — | O | O | O | S decide | O | RW | O | O | — |
-| Hiring | R | RW | — | — | — | — | — | — | S W | — | R | RW | — | — |
+| Hiring¹⁴ | R, approve | RW, approve | — | — | — | — | — | — | S W | — | R, offer answer and joining | RW | — | — |
 | Decisions | RW | RW | raise | raise | raise | — | — | raise | raise | — | — | — | — | — |
 | Remarks | on what they can see, plus threads they are in | | | | | | | | | | | | | |
 | Alerts | R all | R all | S | S | S | O | O | O | S | O | S | S | S | integration only |
@@ -90,6 +90,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 ⁹ 2026-12-26, coordinator's choice, told to the user (P4-T01 review M-5): HR reads every scorecard except the KPIs made of money, because HR reads no deals, contracts or ad accounts. Money is a KPI in rupees (`kpi_definitions.unit = 'inr'`: FND-04, SAL-06, ADS-03, ADS-04) or a ratio of two amounts (ADS-02, ADS-05). The rule covers the number, its breakdown, its records and its target (`can_see_kpi`). Rates and counts stay: HR needs them for appraisals.
 ¹⁰ SEO (P3-T06), no reach changed. Within the W of this row, the columns the spec gives to the Team Lead (`@tl`) are not the Employee's, and the database refuses them: adding or changing a website and its Google properties, a keyword's target, priority and tracking, an issue's severity, priority, month, owner and due date. The Employee adds keywords and issues, sets the page a keyword should lead to, and an issue's text, status and days. The numbers and how a source was read are the sync's only. The Portal Admin sets up the two connections and sees no website (§1).
+¹⁴ Defaults of P4-T07, 2026-12-26, to be confirmed by the user. (a) **Requisitions:** Team Leads raise them for their department, Talent and the Business Head for any. The Founder or the Business Head approves, their own too, and nobody else (user decision, 2026-12-26); the page and the history show who raised it and who last changed the department, role or reason, and the Founder is told when the Business Head approves their own. After approval Talent and the Business Head open, hold, fill or cancel. (b) **Candidates:** Talent and the Business Head change the details and move a candidate through every step (only HR or the Business Head says someone joined); the hiring Team Lead adds one and moves them up to the interviews or out; HR records the answer to the offer and the joining. (c) **Interviewers** are only people this row already lets see the candidate: Founder, Business Head, HR, Talent, the department's Team Lead. An employee does not interview in the panel, because they would then see personal data nobody gave them. (d) **Feedback** is each interviewer's own, sent once. Everyone who sees the candidate reads it, except an interviewer who has not sent theirs yet. (e) **The meeting** of an interview carries the role and no name, agenda, outcome or guest, because the managers of everyone on it can read a meeting; its place does not name the candidate either. Whoever may book for a candidate calls it off, whoever booked it. An interviewer on approved leave is shown as busy, never as on leave. Talent sees every interview on the Hiring page; the Calendar shows a person only the meetings they may read. (f) No candidate is named in a notification, an alert, the search or the audit log.
 
 ## 4. How RLS is written
 
@@ -164,6 +165,8 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`). The brand's AM gets only the lines logged to their brands (task, hours), never the text or the times (function `brand_work_lines`, §3 note 5) |
 | Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
 | `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
+| Candidate email | Founder, BH, HR, Talent; not the hiring Team Lead |
+| Candidate name, stage and reasons, interviews and feedback | Founder, BH, HR, Talent, the department's Team Lead (§3 note 9). Cleared 12 months after closing when they were not hired (Q-30) |
 | Who is away | The person's team (the same department, the others under the same manager, their direct manager, everyone below them) and HR, Founder, BH: the name and the days of approved leave, about a month back at most, never the kind or the reason (function `team_away`, P4-T06) |
 | On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active (coordinator's decision, 2026-12-26, P4-T06 review S-4) |
 | `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway |

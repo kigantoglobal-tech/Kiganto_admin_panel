@@ -162,6 +162,16 @@ export function meetingErrorMessage(
   if (/lasts at most/.test(text)) return "A meeting lasts at most 7 days.";
   if (/done only after/.test(text))
     return "A meeting can be marked done once it has started.";
+  if (/interview keeps its name/.test(text))
+    return "An interview keeps its name and has no agenda or outcome here: feedback goes on the candidate's page.";
+  if (/do not name the candidate/.test(text))
+    return "Do not name the candidate in the place or the reason: people who may not see them read it.";
+  if (/salary does not go/.test(text))
+    return "Salary does not go in the panel. Leave it out.";
+  if (/PAN or Aadhaar number/.test(text))
+    return "This looks like a card, account, PAN or Aadhaar number. Leave it out.";
+  if (/interview has no guests/.test(text))
+    return "An interview has no guests here. Tell the candidate yourself.";
   if (/not on this meeting/.test(text))
     return "You are not on this meeting, or it is no longer scheduled.";
   if (error?.code === "42501")

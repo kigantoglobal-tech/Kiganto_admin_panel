@@ -8,7 +8,8 @@ import {
   type SearchParams,
   UUID,
 } from "@/app/(app)/decisions/_lib/registers";
-import { INPUT, type Option } from "@/app/(app)/tasks/_components/BlockerForms";
+import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
+import { INPUT } from "@/app/(app)/tasks/_components/fieldStyle";
 import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";

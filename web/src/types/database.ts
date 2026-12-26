@@ -5726,7 +5726,7 @@ isOneToOne: false
 { Args: { "p_meeting_id": string,"p_response": Database["public"]['Enums']["rsvp"] }; Returns: undefined
                            },
 "move_opportunity":
-{ Args: { "p_lost_reason"?: string,"p_note"?: string,"p_nurture_until"?: string,"p_opportunity_id": string,"p_stage": Database["public"]['Enums']["opp_stage"] }; Returns: undefined
+{ Args: { "p_lost_reason"?: string,"p_note"?: string,"p_nurture_until"?: string,"p_opportunity_id": string,"p_seen_stage"?: Database["public"]['Enums']["opp_stage"],"p_stage": Database["public"]['Enums']["opp_stage"] }; Returns: undefined
                            },
 "my_department_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]

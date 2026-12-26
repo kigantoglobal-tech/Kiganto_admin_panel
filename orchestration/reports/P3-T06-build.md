@@ -152,3 +152,69 @@ Open `TODO(Q-xx)`: none.
 ?? web/src/app/(app)/agency/_lib/
 ?? web/src/app/(app)/agency/seo/
 ```
+
+---
+
+# Round 2: the combined review and the first CI run
+
+Started from 120568a. Not committed, nothing remote, no call to Google, no `.env*` read. Migrations changed in place (unmerged). Where round 1 says something else (choices 6 and 4, cron times, "filed once"), this section replaces it.
+
+## R2.1 Each point
+
+| Point | What was done | Test that fails without it |
+|---|---|---|
+| **M-1** numbers stay when a property is taken off | `forget_seo_property`: taken off or changed, that source's numbers are emptied, all of them, not only 480 days. Search Console's keyword positions go too. The page asks first; the answer holds only for what was asked, and another change asks again. `seo_overview` gives no numbers for a source without a property, and the pages say "Not set up" | `triggers/seo` (taken off, other property, no property); `saves.test.ts`, `seo.test.tsx` (the question) |
+| **M-2** lost keyword still "At target" | After a complete read, `seo_sync_done` empties a position last found more than a week before the last search day; `last_checked_on` keeps that day. So the count, the chip, the filters and any later SEO-04 are right without a rule of their own. The page says "Not found since 1 May". Also when the whole website is not found any more. A failed read changes nothing | `integrations/06` (10 and 11 days, whole website, failed read) |
+| **M-3** false alerts while waiting for access | `awaited` from `seo_sync_targets` to the runner: the run closes as `no_accounts`, up to date | `seo.test.ts` (both sources) |
+| **L-1** shared endings | A list of 59 endings (co.in, myshopify.com, ...) is refused as a website. Google Analytics is asked for visits to the website only (`hostName`), so another client's number gives no data; the website's page then says to check the ID. The website's address counts too: changing it empties and reads again | `triggers/seo`, `seo.test.ts` |
+| **L-2** property changed while writing | The check holds the website's row (`for share`) until the writing is done, and compares the address too | `integrations/06` (lock) |
+| **L-3** nights too short | Search Console at :09, :19 ... :59, Google Analytics at :03, :23, :43, 20 to 22 UTC. No SEO job shares a minute with another registered sync job | `seo.test.ts`: 60 websites, 50 keywords, 1.2 s a request: everyone is read within the first hour; `integrations/06` |
+| **L-4** leftover positions | Positions are emptied when Search Console is added, changed or taken off | `triggers/seo` |
+| **L-5** same position again | The box starts empty and says what the last one was. A typed position is dated today, also when it is the same number (`guard_seo_position`) | `triggers/seo`, `saves.test.ts` |
+| **L-6** over 1,000 keywords | "Priority" and "No position" are filtered in the query; the note is always there and says what helps. "Below target" compares two columns, which the API cannot, so it looks at the first 1,000 | `seo.test.tsx` |
+| **L-7** earlier days missing | Compared only when at least three quarters as many earlier days have data. After more than 90 days without a read, 480 days are read again | `triggers/seo`, `integrations/06` |
+| **L-8** Google's own marks | A sentence on the page (last 2 days corrected, small numbers left out or estimated), and `metadata` in docs/08's list to check | - |
+| **L-9** setup steps | `LIVE_CALLS` turns on everything else too; what to ask when Google forbids making keys (checked in Google's documentation: the default for organisations made since 3 May 2024) | - |
+| **L-10** client comes back as a new brand | The website is unique only among those with a property, and once per brand. Take the properties off the old brand's website, then add it to the new brand. docs/02 says so | `triggers/seo` |
+| **L-11** four untested rules | One assertion each: another GA4 property, history too short, keyword taken off, closed issues | `triggers/seo` |
+| **CI:** two "2,800" at `f13-seo.spec.ts:453` | Next keeps the page one came from in the document, hidden, and `getByText` finds it there. The check now goes through the section by role, which leaves hidden ones out. The rest of the file was read for the same: everything after it already goes through a form, row, table or link by role, or follows a full page load | the spec itself, in CI |
+
+Also: "Visits from ChatGPT, Gemini and the like" is unchanged; the TODO stays. The casts for missing types are gone where the generated types have the names now.
+
+**New choices**
+
+- Taking off or changing a property empties **all** numbers of that source, also those older than 16 months, which Google cannot give again. Otherwise another client's old numbers could stay. The question on the page says so.
+- When a client leaves and their properties are taken off, their SEO numbers go with them. To keep them, leave the properties in; the sync then only shows that access was removed.
+- A key event on another address (a shop or booking page elsewhere) is not counted any more, because of the `hostName` filter.
+
+## R2.2 Gates
+
+Database (fresh private `kdb-t306`, 107 migrations; removed at the end): `triggers/seo`, and all of `integrations/`, `alerts/`, `rls/`, `schema/`, `imports/`, `access/`. Not `all`, as asked.
+
+```
+ok alerts/10_integration_stale.test.sql plan=38 ok=38 not_ok=0 errors=0
+ok integrations/06_seo_sync.test.sql plan=38 ok=38 not_ok=0 errors=0
+ok triggers/seo.test.sql plan=77 ok=77 not_ok=0 errors=0
+kdb summary: files=77 tests=10116 failed_files=0
+```
+
+Functions (Node shim): sync-seo 17, gcal 16, runner 35 passed, 0 failed; strict `tsc` 0. Deno only in CI.
+
+Web: typecheck, lint (0 warnings), format:check: exit 0. Tests of agency, brands, sign-in, navigation and client-values: 33 files, 532 passed. `linkscan.py` 0. The full web suite and the build were not run in this round.
+
+`spec/spec.py` run again changes nothing.
+
+**Mutants** (2, both caught): the old condition of M-1 (only when another GA4 property comes): `triggers/seo`, 1 failure; positions never emptied (M-2): `integrations/06`, 2 failures.
+
+## R2.3 For the merge
+
+- **Types must be regenerated:** `seo_sync_targets`, `seo_sync_write`, `seo_sync_done` have other arguments or columns. The web does not call them.
+- Pins: `rls/02` and `rls/27`, one more guard (`seo_keywords.guard_seo_position`).
+- Shared files in this round: `spec/spec.py` and generated files, docs/02, docs/08, `agency/_lib/form-state.ts` (one optional field, `ask`).
+
+## R2.4 Not done
+
+- The e2e spec was not run; from line 453 on, and the new step that takes a property off, nothing has run yet.
+- Google's marks are not read or stored (a note only, as agreed).
+- That the `hostName` filter works together with sessions and key events as expected can only be seen on a real property (in docs/08's list).
+- The list of shared endings is not complete, and cannot be.

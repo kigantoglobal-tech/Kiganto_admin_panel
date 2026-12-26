@@ -23,7 +23,7 @@ import {
   TargetChip,
 } from "../../_components/parts";
 import { loadKeyword, loadSiteRights } from "../../_lib/data";
-import { BASE, positionText, seoAccess } from "../../_lib/model";
+import { BASE, noPosition, positionText, seoAccess } from "../../_lib/model";
 import { keywordStart } from "../../_lib/start";
 
 export const metadata: Metadata = { title: "Keyword · Kiganto OS" };
@@ -87,7 +87,7 @@ export default async function KeywordPage({
             [
               "Position",
               keyword.current_position === null
-                ? "No data yet"
+                ? noPosition(keyword.last_checked_on)
                 : `${positionText(keyword.current_position)}, ${site.gsc_property ? "the average of the 7 days to" : "typed on"} ${formatDate(keyword.last_checked_on)}`,
             ],
             ["Target", `${keyword.target_position} or better`],
@@ -97,8 +97,9 @@ export default async function KeywordPage({
         />
         {site.gsc_property && keyword.current_position === null ? (
           <p className="text-muted-foreground max-w-prose text-sm">
-            Search Console has not shown this website for this search in the
-            last days that were read, or has not been read yet.
+            {keyword.last_checked_on
+              ? "Google has not shown this website for this search since then, so it has no position now."
+              : "Google has not shown this website for this search in the days that were read, or Search Console has not been read yet."}
           </p>
         ) : null}
       </div>
@@ -109,6 +110,11 @@ export default async function KeywordPage({
             start={keywordStart(keyword)}
             lead={rights.lead}
             typed={site.gsc_property === null}
+            last={
+              keyword.current_position === null
+                ? "None was typed yet."
+                : `The last one was ${keyword.current_position}, on ${formatDate(keyword.last_checked_on)}.`
+            }
           />
         </Section>
       ) : null}

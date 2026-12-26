@@ -22,9 +22,14 @@ const KNOWN: readonly [RegExp, string][] = [
   [/today or earlier/, "The found and fixed days are today or earlier."],
   [/fixed_after_found/, "It cannot be fixed before it was found."],
   [/gsc_property_own/, "This property belongs to another website."],
+  [/seo_sites_brand_id_domain_key/, "This brand has this website already."],
   [
-    /seo_sites_domain_key/,
-    "This website is in the panel already. If it is not in your list, ask the Digital Marketing Head.",
+    /seo_sites_domain_idx/,
+    "This website has its Google properties on another brand. They are taken off there first. If you do not see that brand, ask the Digital Marketing Head.",
+  ],
+  [
+    /seo_sites_domain_not_shared/,
+    "Many websites share this ending. Enter the client's own website.",
   ],
   [
     /seo_sites_(gsc_property|ga4_property_id)_idx/,

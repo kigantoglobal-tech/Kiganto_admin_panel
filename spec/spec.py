@@ -946,7 +946,7 @@ active: boolean def:true @tl -- In use
 # ---------------- Agency: SEO ----------------
 T("seo_sites", "SEO", "Client websites tracked by SEO.", """
 brand_id: uuid req fk:brands imp @tl -- Brand
-domain: text req imp @tl -- example.com; one website is filed once
+domain: text req imp @tl -- example.com; its Google properties are on one site only
 gsc_property: text imp @tl/admin -- Search Console property of this website: sc-domain:example.com or https://www.example.com/
 ga4_property_id: text imp @tl/admin -- GA4 property id, the number
 owner_id: uuid fk:people imp @tl -- SEO executive
@@ -971,11 +971,11 @@ T("seo_keywords", "SEO", "Target keywords and positions.", """
 site_id: uuid req fk:seo_sites imp @emp/tl -- Site
 keyword: text req imp @emp/tl -- Keyword
 target_position: int req def:10 imp @tl -- Visible when at or above this
-current_position: numeric(6,2) @integ.gsc/emp -- Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it
+current_position: numeric(6,2) @integ.gsc/emp -- Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it
 url: text imp @emp -- Target page
 priority: boolean def:false imp @tl -- Priority keyword
 active: boolean req def:true @tl -- Tracked; a keyword is taken off the list, never deleted
-last_checked_on: date @sys -- The last day the position is for
+last_checked_on: date @sys -- The last day the position is for, or was for when it is empty now
 """, when="Monthly list; positions daily", rls="Same as the site.")
 
 T("seo_issues", "SEO", "Technical issues agreed and fixed.", """
@@ -1729,7 +1729,8 @@ UNIQUES = {
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],
     "people_costs": [("unique", "person_id effective_from")],
-    "seo_sites": [("unique", "domain"), ("where gsc_property is not null", "gsc_property"),
+    "seo_sites": [("unique", "brand_id domain"),
+                  ("where gsc_property is not null or ga4_property_id is not null", "domain"), ("where gsc_property is not null", "gsc_property"),
                   ("where ga4_property_id is not null", "ga4_property_id")],
     "seo_keywords": [("unique", "site_id keyword")],
     "creators": [("unique", "platform handle")],

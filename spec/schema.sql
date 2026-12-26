@@ -2155,13 +2155,13 @@ create table public.seo_sites (
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
   updated_by uuid default current_person_id(),
-  unique nulls not distinct (domain)
+  unique nulls not distinct (brand_id, domain)
 );
 alter table public.seo_sites enable row level security;
 comment on table public.seo_sites is 'Client websites tracked by SEO.';
 comment on column public.seo_sites.id is 'Primary key [filled by: sys]';
 comment on column public.seo_sites.brand_id is 'Brand [filled by: tl]';
-comment on column public.seo_sites.domain is 'example.com; one website is filed once [filled by: tl]';
+comment on column public.seo_sites.domain is 'example.com; its Google properties are on one site only [filled by: tl]';
 comment on column public.seo_sites.gsc_property is 'Search Console property of this website: sc-domain:example.com or https://www.example.com/ [filled by: tl, admin]';
 comment on column public.seo_sites.ga4_property_id is 'GA4 property id, the number [filled by: tl, admin]';
 comment on column public.seo_sites.owner_id is 'SEO executive [filled by: tl]';
@@ -2174,6 +2174,7 @@ comment on column public.seo_sites.created_at is 'Created [filled by: sys]';
 comment on column public.seo_sites.created_by is 'Creator [filled by: sys]';
 comment on column public.seo_sites.updated_at is 'Last change [filled by: sys]';
 comment on column public.seo_sites.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.seo_sites (domain) where gsc_property is not null or ga4_property_id is not null;
 create unique index on public.seo_sites (gsc_property) where gsc_property is not null;
 create unique index on public.seo_sites (ga4_property_id) where ga4_property_id is not null;
 
@@ -2219,11 +2220,11 @@ comment on column public.seo_keywords.id is 'Primary key [filled by: sys]';
 comment on column public.seo_keywords.site_id is 'Site [filled by: emp, tl]';
 comment on column public.seo_keywords.keyword is 'Keyword [filled by: emp, tl]';
 comment on column public.seo_keywords.target_position is 'Visible when at or above this [filled by: tl]';
-comment on column public.seo_keywords.current_position is 'Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it [filled by: integ.gsc, emp]';
+comment on column public.seo_keywords.current_position is 'Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it [filled by: integ.gsc, emp]';
 comment on column public.seo_keywords.url is 'Target page [filled by: emp]';
 comment on column public.seo_keywords.priority is 'Priority keyword [filled by: tl]';
 comment on column public.seo_keywords.active is 'Tracked; a keyword is taken off the list, never deleted [filled by: tl]';
-comment on column public.seo_keywords.last_checked_on is 'The last day the position is for [filled by: sys]';
+comment on column public.seo_keywords.last_checked_on is 'The last day the position is for, or was for when it is empty now [filled by: sys]';
 comment on column public.seo_keywords.created_at is 'Created [filled by: sys]';
 comment on column public.seo_keywords.created_by is 'Creator [filled by: sys]';
 comment on column public.seo_keywords.updated_at is 'Last change [filled by: sys]';

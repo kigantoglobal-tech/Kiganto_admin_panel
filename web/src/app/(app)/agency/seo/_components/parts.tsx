@@ -18,6 +18,7 @@ import {
   change,
   DAYS,
   type KeywordState,
+  noPosition,
   SOURCE_TEXT,
   type SourceState,
   WEB_LINK,
@@ -101,8 +102,9 @@ export function NumbersNote() {
   return (
     <p className="text-muted-foreground max-w-prose text-sm">
       Each number is for the {DAYS} days up to its date, compared with the{" "}
-      {DAYS} days before. Search Console is 2 to 3 days behind. For the
-      position, 1 is the top.
+      {DAYS} days before. Search Console is 2 to 3 days behind, and Google
+      Analytics still corrects its last 2 days. Google may leave out or estimate
+      small numbers. For the position, 1 is the top.
     </p>
   );
 }
@@ -111,10 +113,14 @@ export function NumbersNote() {
 export function DataUntil({
   day,
   days,
+  property,
 }: {
   day: string | null | undefined;
   days: number | undefined;
+  /** Without one the source is not set up: there will be no data. */
+  property: string | null;
 }) {
+  if (!property) return <>Not set up</>;
   if (!day) return <>No data yet</>;
   return (
     <>
@@ -145,10 +151,16 @@ export function SourceChip({ state }: { state: SourceState }) {
   );
 }
 
-export function TargetChip({ keyword }: { keyword: KeywordState }) {
+export function TargetChip({
+  keyword,
+}: {
+  keyword: KeywordState & { last_checked_on: string | null };
+}) {
   const at = atTarget(keyword);
   return at === null ? (
-    <TextChip tone="neutral">No position yet</TextChip>
+    <TextChip tone={keyword.last_checked_on ? "attention" : "neutral"}>
+      {noPosition(keyword.last_checked_on)}
+    </TextChip>
   ) : at ? (
     <TextChip tone="ok">At target</TextChip>
   ) : (

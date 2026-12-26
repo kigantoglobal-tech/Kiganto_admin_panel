@@ -10,6 +10,7 @@ import { createClient } from "@/lib/supabase/server";
 import {
   type IssueFilter,
   type IssueStatus,
+  type KeywordFilter,
   type Numbers,
   OPEN_STATUSES,
   type SiteRights,
@@ -21,7 +22,7 @@ import {
  */
 
 export const LIST_LIMIT = 300;
-/** Keywords are filtered and sorted here, so all of them are read; the API gives 1,000 at most. */
+/** The API gives 1,000 rows at most; the first ones from A to Z. */
 export const KEYWORD_LIMIT = 1000;
 
 export interface BrandRef {
@@ -69,14 +70,15 @@ export async function loadSites(scope: Scope): Promise<SiteRow[] | null> {
   if (site) query = query.eq("id", site);
   const [sites, numbers] = await Promise.all([
     query.order("domain").limit(LIST_LIMIT),
-    // Not in the generated types until they are made again.
-    supabase.rpc(
-      "seo_overview" as never,
-      { p_brand_id: brand, p_site_id: site } as never,
-    ) as unknown as PromiseLike<{ data: Numbers[] | null; error: unknown }>,
+    supabase.rpc("seo_overview", {
+      p_brand_id: brand ?? undefined,
+      p_site_id: site ?? undefined,
+    }),
   ]);
   if (sites.error || !sites.data || numbers.error || !numbers.data) return null;
-  const bySite = new Map(numbers.data.map((n) => [n.site_id, n]));
+  const bySite = new Map(
+    (numbers.data as Numbers[]).map((n) => [n.site_id, n]),
+  );
   return (sites.data as unknown as Raw<Site>[]).map((row) => ({
     ...withOwner<Site>(row),
     numbers: bySite.get(row.id) ?? null,
@@ -147,14 +149,17 @@ const KEYWORD = `id, keyword, target_position, current_position, last_checked_on
 
 export async function loadKeywords(
   scope: Scope,
-  tracked: boolean,
+  /** "below" compares two columns, which the API cannot: keywordMatches does it. */
+  filter: KeywordFilter,
 ): Promise<Keyword[] | null> {
   await requireMe();
   const supabase = await createClient();
   let query = supabase
     .from("seo_keywords")
     .select(KEYWORD)
-    .eq("active" as never, tracked as never);
+    .eq("active", filter !== "off");
+  if (filter === "priority") query = query.eq("priority", true);
+  if (filter === "none") query = query.is("current_position", null);
   if (scope && "brand" in scope) query = query.eq("site.brand_id", scope.brand);
   if (scope && "site" in scope) query = query.eq("site_id", scope.site);
   const { data, error } = await query.order("keyword").limit(KEYWORD_LIMIT);
@@ -214,7 +219,7 @@ export async function loadIssues(
       "status",
       filter === "closed" ? ["fixed", "wont_fix"] : [...OPEN_STATUSES],
     );
-  if (filter === "overdue") query = query.lt("due_on" as never, today as never);
+  if (filter === "overdue") query = query.lt("due_on", today);
   if (filter === "mine") query = query.eq("owner_id", me.person.id);
   const { data, error } = await (
     filter === "closed"

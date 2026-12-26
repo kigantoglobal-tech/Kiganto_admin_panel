@@ -38,11 +38,15 @@ vi.mock("./_lib/data", () => ({
 }));
 const choices = vi.hoisted(() => ({ loadCampaignOptions: vi.fn() }));
 vi.mock("../influencers/_lib/data", () => choices);
-const server = vi.hoisted(() => ({ sent: [] as Record<string, string>[] }));
+const server = vi.hoisted(() => ({
+  sent: [] as Record<string, string>[],
+  ask: undefined as undefined | { question: string; value: string },
+}));
 vi.mock("./actions", () => {
   const refuse = async (_previous: object, form: FormData) => {
     const values = Object.fromEntries(form) as Record<string, string>;
     server.sent.push(values);
+    if (server.ask && !values.confirm) return { ask: server.ask, values };
     return { error: "Refused", values };
   };
   return Object.fromEntries(
@@ -156,6 +160,7 @@ beforeEach(() => {
   requireMe.mockResolvedValue(meFor("team_lead", "seo"));
   for (const load of Object.values(data)) load.mockReset();
   server.sent.length = 0;
+  server.ask = undefined;
   data.loadSites.mockResolvedValue([SITE]);
   data.loadSiteRights.mockResolvedValue(LEAD);
   data.canAddSites.mockResolvedValue(true);
@@ -259,6 +264,12 @@ describe("/agency/seo", () => {
     expect(row[0]).not.toBe("");
   });
 
+  it("a source without a property is not set up, whatever numbers there are", async () => {
+    data.loadSites.mockResolvedValue([{ ...SITE, gsc_property: null }]);
+    await list();
+    expect(cells("Websites, the last 28 days with data")[5]).toBe("Not set up");
+  });
+
   it("filters and orders keywords from the URL; what is typed there and is not known is ignored", async () => {
     const better = {
       ...KEYWORD,
@@ -298,7 +309,40 @@ describe("/agency/seo", () => {
     ]);
     cleanup();
     await list({ tab: "keywords", state: "off" });
-    expect(data.loadKeywords).toHaveBeenLastCalledWith(null, false);
+    expect(data.loadKeywords).toHaveBeenLastCalledWith(null, "off");
+  });
+
+  it("a keyword that is not found any more is neither at target nor without a history", async () => {
+    data.loadKeywords.mockResolvedValue([
+      {
+        ...KEYWORD,
+        current_position: null,
+        last_checked_on: "2020-05-01",
+      },
+    ]);
+    await list({ tab: "keywords" });
+    expect(cells("Keywords").slice(1, 5)).toEqual([
+      "None",
+      "5",
+      "Not found since Fri 1 May 2020",
+      "Fri 1 May 2020",
+    ]);
+    expect(screen.queryByText("At target")).toBeNull();
+  });
+
+  it("says that a list is cut, also when nothing in it matches", async () => {
+    const many = Array.from({ length: 1000 }, (_, i) => ({
+      ...KEYWORD,
+      id: id(1000 + i),
+      current_position: 1,
+    }));
+    data.loadKeywords.mockResolvedValue(many);
+    await list({ tab: "keywords", state: "below" });
+    expect(screen.getByText("No keywords match this filter")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /first 1000, from A to Z/,
+    );
+    expect(data.loadKeywords).toHaveBeenLastCalledWith(null, "below");
   });
 
   it("lists issues with their owner, status and due date", async () => {
@@ -407,7 +451,7 @@ describe("a website's page", () => {
     cleanup();
     data.loadKeywords.mockResolvedValue([{ ...KEYWORD, active: false }]);
     await open({ show: "off" });
-    expect(data.loadKeywords).toHaveBeenLastCalledWith({ site: id(1) }, false);
+    expect(data.loadKeywords).toHaveBeenLastCalledWith({ site: id(1) }, "off");
     expect(screen.getByRole("table", { name: "Keywords" })).toBeVisible();
   });
 
@@ -431,6 +475,45 @@ describe("a website's page", () => {
     });
     expect(within(form).getByLabelText("Keyword")).toHaveValue("new word");
     expect(within(form).getByLabelText("Target position")).toHaveValue("3");
+  });
+
+  it("asks before a property loses its numbers, and sends the answer with the same values", async () => {
+    server.ask = { question: "Empty them?", value: "demo-foods.test  " };
+    await open();
+    const form = screen.getByRole("form", { name: "Change the website" });
+    const box = within(form).getByLabelText(
+      "Google Analytics property ID (optional)",
+    );
+    fireEvent.change(box, { target: { value: "" } });
+    fireEvent.submit(form);
+    expect(await within(form).findByRole("alert")).toHaveTextContent(
+      "Empty them?",
+    );
+    fireEvent.click(
+      within(form).getByRole("button", { name: "Yes, empty them and save" }),
+    );
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(server.sent[0].confirm).toBeUndefined();
+    expect(server.sent[1]).toMatchObject({
+      confirm: "demo-foods.test  ",
+      ga4_property_id: "",
+      "was:ga4_property_id": "123456789",
+    });
+  });
+
+  it("says when Google Analytics answers but shows no visits to this website", async () => {
+    const read = { ...SITE, ga4_synced_at: "2026-12-24", ga4_error: null };
+    data.loadSites.mockResolvedValue([read]);
+    await open();
+    expect(
+      screen.getByText(/shows no search visits to demo-foods\.test/),
+    ).toBeVisible();
+    cleanup();
+    data.loadSites.mockResolvedValue([
+      { ...read, numbers: { ...NUMBERS, visits_to: "2026-12-24" } },
+    ]);
+    await open();
+    expect(screen.queryByText(/shows no search visits/)).toBeNull();
   });
 
   it("is the same panel for a website that is missing or not shared", async () => {
@@ -468,6 +551,10 @@ describe("a keyword's and an issue's page", () => {
       "url",
       "current_position",
     ]);
+    // Empty, so that the same number can be typed again and is today's.
+    const box = screen.getByLabelText("Position today (optional)");
+    expect(box).toHaveValue("");
+    expect(box).toHaveAccessibleDescription(/The last one was 8, on .*22 Dec/);
   });
 
   it("an issue: the Employee changes the status and the days, the Team Lead the rest", async () => {
@@ -509,7 +596,13 @@ describe("a keyword's and an issue's page", () => {
 
 describe("an open form when the keyword changes underneath", () => {
   const form = (row: Keyword) => (
-    <KeywordForm id={row.id} start={keywordStart(row)} lead typed={false} />
+    <KeywordForm
+      id={row.id}
+      start={keywordStart(row)}
+      lead
+      typed={false}
+      last=""
+    />
   );
   it("keeps what was typed and the values it was opened with, until the new ones are loaded", async () => {
     const view = render(form(KEYWORD));
@@ -548,7 +641,7 @@ describe("the brand's SEO tab", () => {
   it("shows this brand's websites, keywords and open issues", async () => {
     await tab();
     expect(data.loadSites).toHaveBeenCalledWith({ brand: BRAND.id });
-    expect(data.loadKeywords).toHaveBeenCalledWith({ brand: BRAND.id }, true);
+    expect(data.loadKeywords).toHaveBeenCalledWith({ brand: BRAND.id }, "all");
     for (const name of ["Keywords", "Issues"])
       expect(screen.getByRole("table", { name })).toBeVisible();
     expect(screen.queryByRole("columnheader", { name: "Brand" })).toBeNull();

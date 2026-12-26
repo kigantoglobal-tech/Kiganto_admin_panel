@@ -186,6 +186,7 @@ select is(
         'seo_issues.guard_seo_issues -> guard_seo_issues',
         'seo_keywords.guard_columns -> guard_columns',
         'seo_keywords.guard_seo_keywords -> guard_seo_keywords',
+        'seo_keywords.guard_seo_position -> guard_seo_position',
         'seo_sites.guard_seo_sites -> guard_seo_sites',
         'services.guard_service_reach -> guard_top_only_columns',
         'settings.guard_settings -> guard_settings',

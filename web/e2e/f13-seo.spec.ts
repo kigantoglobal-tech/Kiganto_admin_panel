@@ -450,9 +450,33 @@ test.describe("F13 SEO", () => {
     ).toBeVisible();
     await am.getByRole("link", { name: SITE, exact: true }).click();
     await expect(am).toHaveURL(sitePath);
-    await expect(am.getByText("2,800", { exact: true })).toBeVisible();
+    // By role: the brand's page stays in the document, hidden, with the same number.
+    await expect(
+      am
+        .getByRole("region", { name: "Last 28 days", exact: true })
+        .getByText("2,800", { exact: true }),
+    ).toBeVisible();
     await expect(form(am, "Add a keyword")).toHaveCount(0);
     await expect(form(am, "Change the website")).toHaveCount(0);
+
+    // A property that is taken off takes its numbers along; the page asks first.
+    await lead.goto(sitePath);
+    const change = form(lead, "Change the website");
+    await change
+      .getByLabel("Google Analytics property ID (optional)", { exact: true })
+      .fill("");
+    await change
+      .getByRole("button", { name: "Save website", exact: true })
+      .click();
+    await expect(change.getByRole("alert")).toContainText(
+      "Empty Google Analytics' numbers for this website?",
+    );
+    await change
+      .getByRole("button", { name: "Yes, empty them and save", exact: true })
+      .click();
+    await expect(
+      change.getByRole("status").filter({ hasText: "Saved." }),
+    ).toBeVisible();
 
     // 8. axe on every page, and no sideways scroll at 375 px.
     for (const viewport of [

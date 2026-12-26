@@ -7,14 +7,14 @@ import type { FetchLike } from "../_shared/http.ts";
 import type { SeoTarget } from "./seo.ts";
 
 export const SITE = {
-  tea: { id: "5e000000-0000-4000-8000-000000000001", property: "sc-domain:example-tea.test", isNew: false, keywords: ["assam tea", "tea (loose) 1kg"] },
-  shoes: { id: "5e000000-0000-4000-8000-000000000002", property: "https://www.example-shoes.test/", isNew: false, keywords: [] },
-  closed: { id: "5e000000-0000-4000-8000-000000000003", property: "sc-domain:example-closed.test", isNew: false, keywords: ["never read"] },
+  tea: { id: "5e000000-0000-4000-8000-000000000001", property: "sc-domain:example-tea.test", domain: "example-tea.test", isNew: false, keywords: ["assam tea", "tea (loose) 1kg"] },
+  shoes: { id: "5e000000-0000-4000-8000-000000000002", property: "https://www.example-shoes.test/", domain: "example-shoes.test", isNew: false, keywords: [] },
+  closed: { id: "5e000000-0000-4000-8000-000000000003", property: "sc-domain:example-closed.test", domain: "example-closed.test", isNew: false, keywords: ["never read"] },
 } satisfies Record<string, SeoTarget>;
 export const VISITS = {
-  tea: { id: SITE.tea.id, property: "300000001", isNew: false, keywords: [] },
-  shoes: { id: SITE.shoes.id, property: "300000002", isNew: false, keywords: [] },
-  closed: { id: SITE.closed.id, property: "300000003", isNew: false, keywords: [] },
+  tea: { id: SITE.tea.id, property: "300000001", domain: "example-tea.test", isNew: false, keywords: [] },
+  shoes: { id: SITE.shoes.id, property: "300000002", domain: "example-shoes.test", isNew: false, keywords: [] },
+  closed: { id: SITE.closed.id, property: "300000003", domain: "example-closed.test", isNew: false, keywords: [] },
 } satisfies Record<string, SeoTarget>;
 
 /** Per property: day -> clicks, impressions, position. 20 December has no row; nothing after the 22nd is final. */
@@ -32,6 +32,8 @@ const SEARCH: Record<string, Record<string, [number, number, number]>> = {
 const QUERIES: Record<string, Record<string, number>> = {
   "sc-domain:example-tea.test": { "assam tea": 2.96, "assam tea price": 9, "tea (loose) 1kg": 11.4 },
 };
+/** The host that every visit of a GA4 property went to. */
+const HOSTS: Record<string, string> = { "300000001": "www.example-tea.test", "300000002": "example-shoes.test" };
 /** Per property: day -> sessions, key events, as Google sends them. The 24th is still running. */
 const SESSIONS: Record<string, Record<string, [string, string]>> = {
   "300000001": { "20261221": ["61", "2"], "20261222": ["58", "1.5"], "20261223": ["70", "0"], "20261224": ["12", "0"] },
@@ -128,8 +130,10 @@ function analytics({ about, body }: Asked): Exclude<Answer, Error> {
   const days = SESSIONS[about];
   if (!days) return { status: 403, body: NO_ACCESS };
   const plain = (day: string) => day.replaceAll("-", "");
+  const host = body.dimensionFilter.andGroup.expressions[1].filter;
+  const visited = host.fieldName === "hostName" && new RegExp(host.stringFilter.value, "i").test(HOSTS[about]);
   const rows = Object.entries(days)
-    .filter(([day]) => day >= plain(body.dateRanges[0].startDate) && day <= plain(body.dateRanges[0].endDate))
+    .filter(([day]) => visited && day >= plain(body.dateRanges[0].startDate) && day <= plain(body.dateRanges[0].endDate))
     .map(([day, [sessions, keyEvents]]) => ({ dimensionValues: [{ value: day }], metricValues: [{ value: sessions }, { value: keyEvents }] }));
   return {
     status: 200,

@@ -93,7 +93,11 @@ export function SiteTable({
               />
             </td>
             <td className={`${TD} whitespace-nowrap`}>
-              <DataUntil day={n?.search_to} days={n?.search_days} />
+              <DataUntil
+                day={n?.search_to}
+                days={n?.search_days}
+                property={row.gsc_property}
+              />
             </td>
             <td className={`${TD} ${NUM}`}>
               <Figure
@@ -110,7 +114,11 @@ export function SiteTable({
               />
             </td>
             <td className={`${TD} whitespace-nowrap`}>
-              <DataUntil day={n?.visits_to} days={n?.visits_days} />
+              <DataUntil
+                day={n?.visits_to}
+                days={n?.visits_days}
+                property={row.ga4_property_id}
+              />
             </td>
             <td className={`${TD} whitespace-nowrap`}>
               <TargetCount numbers={n} />
@@ -174,7 +182,7 @@ export function KeywordTable({
         "#Position",
         "#Target",
         "Against the target",
-        "Position is for the days to",
+        "Last found in the days to",
         "Priority",
         "[Remarks]",
       ]}
@@ -197,7 +205,7 @@ export function KeywordTable({
           </td>
           <td className={`${TD} ${NUM}`}>
             {row.current_position === null
-              ? "No data yet"
+              ? "None"
               : positionText(row.current_position)}
           </td>
           <td className={`${TD} ${NUM}`}>{row.target_position}</td>
@@ -205,7 +213,7 @@ export function KeywordTable({
             <TargetChip keyword={row} />
           </td>
           <td className={`${TD} whitespace-nowrap`}>
-            {formatDate(row.last_checked_on, { missing: "No data yet" })}
+            {formatDate(row.last_checked_on, { missing: "Never" })}
           </td>
           <td className={TD}>{row.priority ? "Yes" : "No"}</td>
           <td className={TD}>

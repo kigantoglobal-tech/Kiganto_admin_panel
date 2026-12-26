@@ -1368,7 +1368,8 @@ Client websites tracked by SEO.
 
 - **Updated:** At onboarding
 - **Who can see it (RLS):** Brand visibility; SEO department.
-- **Unique:** (domain)
+- **Unique:** (brand_id, domain)
+- **Unique where gsc_property is not null or ga4_property_id is not null:** (domain)
 - **Unique where gsc_property is not null:** (gsc_property)
 - **Unique where ga4_property_id is not null:** (ga4_property_id)
 - **Import template:** `templates/import/seo_sites.csv`
@@ -1376,7 +1377,7 @@ Client websites tracked by SEO.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head) | Brand |
-| `domain` | text | required, imp | Team Lead (department head) | example.com; one website is filed once |
+| `domain` | text | required, imp | Team Lead (department head) | example.com; its Google properties are on one site only |
 | `gsc_property` | text | imp | Team Lead (department head), Portal Admin (IT) | Search Console property of this website: sc-domain:example.com or https://www.example.com/ |
 | `ga4_property_id` | text | imp | Team Lead (department head), Portal Admin (IT) | GA4 property id, the number |
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | SEO executive |
@@ -1418,11 +1419,11 @@ Target keywords and positions.
 | `site_id` | uuid | required, imp, → `seo_sites` | Employee, Team Lead (department head) | Site |
 | `keyword` | text | required, imp | Employee, Team Lead (department head) | Keyword |
 | `target_position` | int | required, imp, default `10` | Team Lead (department head) | Visible when at or above this |
-| `current_position` | numeric(6,2) |  | Google Search Console API sync, Employee | Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it |
+| `current_position` | numeric(6,2) |  | Google Search Console API sync, Employee | Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it |
 | `url` | text | imp | Employee | Target page |
 | `priority` | boolean | imp, default `false` | Team Lead (department head) | Priority keyword |
 | `active` | boolean | required, default `true` | Team Lead (department head) | Tracked; a keyword is taken off the list, never deleted |
-| `last_checked_on` | date |  | System (computed or set automatically) | The last day the position is for |
+| `last_checked_on` | date |  | System (computed or set automatically) | The last day the position is for, or was for when it is empty now |
 
 ### seo_issues
 

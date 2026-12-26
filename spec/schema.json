@@ -15394,7 +15394,7 @@
      "by": [
       "tl"
      ],
-     "desc": "example.com; one website is filed once",
+     "desc": "example.com; its Google properties are on one site only",
      "imp": true,
      "pii": false
     },
@@ -15582,6 +15582,13 @@
    "keys": [
     {
      "kind": "unique",
+     "columns": [
+      "brand_id",
+      "domain"
+     ]
+    },
+    {
+     "kind": "where gsc_property is not null or ga4_property_id is not null",
      "columns": [
       "domain"
      ]
@@ -15813,7 +15820,7 @@
       "integ.gsc",
       "emp"
      ],
-     "desc": "Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it",
+     "desc": "Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it",
      "imp": false,
      "pii": false
     },
@@ -15875,7 +15882,7 @@
      "by": [
       "sys"
      ],
-     "desc": "The last day the position is for",
+     "desc": "The last day the position is for, or was for when it is empty now",
      "imp": false,
      "pii": false
     },

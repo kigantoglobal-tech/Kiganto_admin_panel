@@ -1,6 +1,7 @@
 "use client";
 
 import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
+import { Button } from "@/components/ui/button";
 import { enumLabel, ENUM_VALUES } from "@/lib/enums";
 import { type Fields, Shell, useFields } from "../../_components/saved-form";
 import type { Start } from "../../_lib/form-state";
@@ -40,7 +41,7 @@ function SiteFields({
   stored?: boolean;
 }) {
   const again = stored
-    ? " Another property empties the numbers of the last 16 months; the sync reads them again."
+    ? " Its numbers are emptied when it is changed or taken off."
     : "";
   return (
     <>
@@ -97,6 +98,27 @@ export function SiteForm({
       hidden={{ id }}
     >
       <SiteFields form={form} owners={owners} stored />
+      {form.state.ask ? (
+        <div
+          role="alert"
+          className="border-status-attention/40 flex flex-col items-start gap-2 rounded-lg border p-3 text-sm"
+        >
+          <p>{form.state.ask.question}</p>
+          <Button
+            type="submit"
+            variant="outline"
+            size="sm"
+            name="confirm"
+            value={form.state.ask.value}
+            disabled={form.pending}
+          >
+            Yes, empty them and save
+          </Button>
+          <p className="text-muted-foreground text-xs">
+            Nothing is saved yet. To keep them, put the old value back.
+          </p>
+        </div>
+      ) : null}
     </Shell>
   );
 }
@@ -156,12 +178,15 @@ export function KeywordForm({
   start,
   lead,
   typed,
+  last,
 }: {
   id: string;
   start: Start;
   lead: boolean;
   /** The website has no Search Console, so its positions are typed. */
   typed: boolean;
+  /** The last typed position and its day, in words. */
+  last: string;
 }) {
   const form = useFields(saveKeyword, "keyword", start);
   return (
@@ -175,7 +200,7 @@ export function KeywordForm({
       {typed
         ? form.input("current_position", "Position today (optional)", {
             numeric: true,
-            hint: "Typed by hand, as this website has no Search Console property. 1 is the top.",
+            hint: `Typed by hand, as this website has no Search Console property. 1 is the top. ${last} Empty leaves it as it is.`,
           })
         : null}
       {lead

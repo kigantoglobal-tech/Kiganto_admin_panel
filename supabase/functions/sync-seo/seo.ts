@@ -15,9 +15,11 @@
 //   no row     Neither source sends a row for a day with nothing in it, and Search Console sends none for the days it
 //              has not finished. None is stored: a missing day is missing, never 0 (G-10).
 //   today      Google Analytics also sends the running day. It is left out, by the property's own time zone.
+//   website    A GA4 number says nothing about its website, so only visits to the website it was entered for (and to parts
+//              of it) are asked for: a wrong number gives no data instead of another client's.
 //   days       Search Console's days are Pacific time, Google Analytics' the property's. They are stored as such.
 //   keyword    One number over 7 days, averaged by Google over the searches, as one day alone jumps too much. A
-//              keyword that was not seen in them keeps its last position and the day that was for.
+//              keyword that was not seen in them keeps its last position for a week more (seo_sync_done).
 //
 // Sign-in: one service account per connection. Its key file (JSON) is the Vault secret; the run signs a JWT with it
 // and gets an access token for an hour, kept in memory for this run only. Read-only scopes.
@@ -60,7 +62,9 @@ export type SeoProvider = "search_console" | "ga4";
 export interface SeoTarget extends Target {
   /** sc-domain:example.com, https://www.example.com/, or the GA4 property's number. */
   property: string;
-  /** This property was never read to its end. */
+  /** The website, example.com. */
+  domain: string;
+  /** This property was never read to its end, or not for 90 days: read all the history there is. */
   isNew: boolean;
   /** Tracked keywords, in the spelling the database keeps them in. Search Console only. */
   keywords: string[];
@@ -89,16 +93,20 @@ export function createSeoStore(db: RpcClient, provider: SeoProvider): SeoStore {
       return (Array.isArray(data) ? data : []).map((s) => ({
         id: String(s.site_id),
         property: String(s.property),
+        domain: String(s.domain),
         isNew: s.is_new === true,
+        // Never read: while the client has not given access yet, the sync is not late (Target.awaited).
+        awaited: s.awaited === true,
         keywords: Array.isArray(s.keywords) ? s.keywords.map(String) : [],
       }));
     },
     write: async (site, rows) =>
-      Number(await call("seo_sync_write", { p_site_id: site.id, p_property: site.property, p_rows: rows })),
+      Number(await call("seo_sync_write", { p_site_id: site.id, p_property: site.property, p_domain: site.domain, p_rows: rows })),
     done: async (site, outcome) => {
       await call("seo_sync_done", {
         p_site_id: site.id,
         p_property: site.property,
+        p_domain: site.domain,
         p_read_to: outcome.ok ? outcome.readTo : null,
         p_error: outcome.ok ? null : outcome.code,
       });
@@ -273,6 +281,9 @@ export interface Ga4Raw {
   window: Window;
 }
 
+/** The website and its parts: example.com and www.example.com, not notexample.com. */
+export const hostPattern = (domain: string): string => `^(.+\\.)?${domain.replace(/\./g, "\\.")}$`;
+
 /** The day at this moment in a time zone; India's when the zone is not known. */
 export function todayIn(ms: number, zone: unknown): string {
   const read = (timeZone: string) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(ms);
@@ -302,7 +313,12 @@ export function createAnalytics(store: SeoStore, now: () => number = () => Date.
           dimensions: [{ name: "date" }],
           metrics: [{ name: "sessions" }, { name: "keyEvents" }],
           dimensionFilter: {
-            filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { matchType: "EXACT", value: CHANNEL } },
+            andGroup: {
+              expressions: [
+                { filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { matchType: "EXACT", value: CHANNEL } } },
+                { filter: { fieldName: "hostName", stringFilter: { matchType: "FULL_REGEXP", value: hostPattern(target.domain) } } },
+              ],
+            },
           },
           keepEmptyRows: false,
           limit: "1000",

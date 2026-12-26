@@ -4,7 +4,7 @@
 -- Row reach per role is 16_agency; here every role meets the new rules, with an SEO Team Lead and an Employee added,
 -- because the seed has nobody in that department. Names, websites and figures are made up; everything is rolled back.
 begin;
-select plan(56);
+select plan(77);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -110,12 +110,44 @@ select is(pg_temp.act(pg_temp.p(71), pg_temp.new_site(' HTTPS://www.Demo-Shop.te
     format(', '' https://WWW.Demo-Shop.test/En/ '', ''properties/300000001'', %L, ''connected''', pg_temp.p(72)))), 'done 1', 'a site however it was pasted');
 select is((select concat_ws(' ', domain, gsc_property, ga4_property_id, connection_status) from public.seo_sites where domain like 'demo-shop%'),
   'demo-shop.test https://www.demo-shop.test/En/ 300000001 request_sent', 'one spelling; the status is not theirs');
-select is(left(pg_temp.act(pg_temp.p(71), pg_temp.new_site('demo-shop.test', '', '', 5)), 5), '23505', 'a website is filed once');
+select is(left(pg_temp.act(pg_temp.p(71), pg_temp.new_site('demo-shop.test', ', ga4_property_id', ', ''300000005''', 5)), 5), '23505', 'a website has its properties on one site only');
+select is(left(pg_temp.act(pg_temp.p(71), pg_temp.new_site('demo-shop.test')), 5), '23505', 'and is on a brand once');
+select is(pg_temp.act(pg_temp.p(71), pg_temp.new_site('demo-shop.test', '', '', 5), false), '1', 'without properties it can be filed for another brand: a client who comes back');
+select is(left(pg_temp.act(pg_temp.p(71), pg_temp.new_site(v.d)), 5), '23514', 'an ending that many websites share is no website: ' || v.d)
+from (values ('co.in'), ('https://www.myshopify.com/')) v(d);
+select is(pg_temp.act(pg_temp.p(71), pg_temp.new_site('demo-shop.co.in', ', gsc_property', ', ''sc-domain:demo-shop.co.in'''), false), '1', 'control: a website under it is');
 select is(left(pg_temp.act(pg_temp.p(9), format('update public.seo_sites set gsc_property = ''sc-domain:demo-five.test'' where id = %L', pg_temp.id(1, 1))), 5), '23514',
   'another website''s property is refused: nobody reads another client''s numbers on their own brand');
 select is(left(pg_temp.act(pg_temp.p(9), pg_temp.new_site('five.test', ', gsc_property', ', ''sc-domain:demo-five.test''')), 5), '23514', 'nor with a website whose name only ends the same');
 select is(left(pg_temp.act(pg_temp.p(9), format('update public.seo_sites set ga4_property_id = ''300000001'' where id = %L', pg_temp.id(1, 1))), 5), '23505', 'a GA4 property is on one site only');
 select is(pg_temp.act(pg_temp.p(71), format('update public.seo_sites set owner_id = %L where id = %L', pg_temp.p(73), pg_temp.id(1, 1))), '22023: seo_sites.owner_id: the owner is a person who works here', 'the owner works here');
+
+-- The numbers go with their property (M-1): taken off or changed, that source's and no other's.
+insert into public.seo_metrics_daily (site_id, date, clicks, impressions, avg_position, organic_sessions, organic_conversions)
+select pg_temp.id(1, 1), current_date - n, 10, 100, 5, 7, 1 from unnest(array[3, 600]) n;
+-- volatile: it must see what the same statement just did.
+create function pg_temp.numbers() returns text language sql volatile as $$
+  select concat_ws(' ', count(clicks), count(impressions), count(avg_position), count(organic_sessions), count(organic_conversions))
+  from public.seo_metrics_daily where site_id = pg_temp.id(1, 1);
+$$;
+create function pg_temp.site(sets text) returns text language sql as $$
+  select format('update public.seo_sites set %s where id = %L', sets, pg_temp.id(1, 1));
+$$;
+update public.seo_sites set gsc_property = 'sc-domain:demo-one.test', ga4_property_id = '300000011' where id = pg_temp.id(1, 1);
+update public.seo_metrics_daily set clicks = 10, impressions = 100, avg_position = 5, organic_sessions = 7, organic_conversions = 1 where site_id = pg_temp.id(1, 1);
+select is(pg_temp.numbers(), '2 2 2 2 2', 'control: both sources have numbers');
+select is(pg_temp.act(pg_temp.p(9), pg_temp.site(format('owner_id = %L', pg_temp.p(72)))) || ' ' || pg_temp.numbers(), 'done 1 2 2 2 2 2', 'another change leaves them');
+select is(pg_temp.act(pg_temp.p(9), pg_temp.site('ga4_property_id = null')) || ' ' || pg_temp.numbers(), 'done 1 2 2 2 0 0', 'Google Analytics taken off: its numbers go, however old');
+update public.seo_sites set ga4_property_id = '300000012' where id = pg_temp.id(1, 1);
+update public.seo_metrics_daily set organic_sessions = 7, organic_conversions = 1 where site_id = pg_temp.id(1, 1);
+select is(pg_temp.act(pg_temp.p(9), pg_temp.site('ga4_property_id = ''300000013''')) || ' ' || pg_temp.numbers(), 'done 1 2 2 2 0 0', 'another property: the first one''s sessions go');
+update public.seo_metrics_daily set organic_sessions = 7, organic_conversions = 1 where site_id = pg_temp.id(1, 1);
+update public.seo_sites set ga4_synced_at = now() where id = pg_temp.id(1, 1);
+select is(pg_temp.act(pg_temp.p(9), pg_temp.site('domain = ''demo-one.example.test'', gsc_property = null')) || ' ' || pg_temp.numbers(), 'done 1 0 0 0 0 0',
+  'another address: Google Analytics was asked for the old one''s visits; and Search Console taken off');
+select is((select concat_ws(' ', ga4_property_id, ga4_synced_at is null) from public.seo_sites where id = pg_temp.id(1, 1)), '300000013 t', 'it is read from the start');
+update public.seo_sites set domain = 'demo-one.test', ga4_property_id = null where id = pg_temp.id(1, 1);
+delete from public.seo_metrics_daily where site_id = pg_temp.id(1, 1);
 
 -- =====================================================================================================
 -- 2. Keywords
@@ -141,10 +173,31 @@ select is(pg_temp.act(pg_temp.p(71), pg_temp.keyword(format('site_id = %L', pg_t
 
 select is(pg_temp.act(pg_temp.p(72), pg_temp.keyword('current_position = 4.5')), 'done 1', 'no Search Console: a position is typed');
 select is((select last_checked_on from public.seo_keywords where id = pg_temp.id(2, 1)), pg_temp.today(), 'and dated by the database');
+create function pg_temp.day(n int) returns date language sql volatile as $$
+  select last_checked_on from public.seo_keywords where id = pg_temp.id(2, n);
+$$;
+update public.seo_keywords set last_checked_on = current_date - 30 where id = pg_temp.id(2, 1);
+select is(pg_temp.act(pg_temp.p(72), pg_temp.keyword('url = ''https://demo-one.test/a''')) || ' ' || (pg_temp.day(1) = current_date - 30),
+  'done 1 true', 'another field does not date it');
+select is(pg_temp.act(pg_temp.p(72), pg_temp.keyword('current_position = 4.5')) || ' ' || (pg_temp.day(1) = pg_temp.today()),
+  'done 1 true', 'the same number typed again is today''s');
 select is(pg_temp.act(pg_temp.p(72), pg_temp.keyword('keyword = ''other snacks''')), 'done 1', 'another keyword');
 select is((select concat_ws(' ', coalesce(current_position::text, '-'), coalesce(last_checked_on::text, '-')) from public.seo_keywords where id = pg_temp.id(2, 1)), '- -', 'does not take over the old one''s position');
 select is(pg_temp.act(pg_temp.p(71), format('update public.seo_keywords set current_position = 1 where id = %L', pg_temp.id(2, 2))),
   '42501: seo_keywords.current_position: Search Console fills it for this site', 'with Search Console it is not typed');
+update public.seo_keywords set last_checked_on = '2026-05-01' where id = pg_temp.id(2, 2);
+select is(pg_temp.act(pg_temp.p(71), format('update public.seo_keywords set target_position = 4 where id = %L', pg_temp.id(2, 2))) || ' ' || pg_temp.day(2),
+  'done 1 2026-05-01', 'a keyword that is not found any more keeps the day it was');
+-- Positions go with Search Console, and typed ones when it is added.
+create function pg_temp.position_after(p_site text) returns text language plpgsql as $$
+begin
+  update public.seo_keywords set current_position = 2, last_checked_on = '2026-05-01' where id = pg_temp.id(2, 1);
+  execute pg_temp.site(p_site);
+  return (select concat_ws(' ', coalesce(current_position::text, '-'), coalesce(last_checked_on::text, '-')) from public.seo_keywords where id = pg_temp.id(2, 1));
+end $$;
+select is(pg_temp.position_after('ga4_property_id = ''300000014'''), '2.00 2026-05-01', 'control: Google Analytics has nothing to do with them');
+select is(pg_temp.position_after('gsc_property = ''sc-domain:demo-one.test'''), '- -', 'Search Console added: a typed position is not its');
+select is(pg_temp.position_after('gsc_property = null'), '- -', 'taken off: its positions go');
 
 -- =====================================================================================================
 -- 3. Issues
@@ -198,6 +251,11 @@ group by v.t order by v.t;
 insert into public.seo_metrics_daily (site_id, date, clicks, impressions, avg_position)
 select pg_temp.id(1, 1), d::date, case when d > '2026-11-24' then 10 else 5 end, case when d = '2026-12-22' then 900 else 100 end, case when d = '2026-12-22' then 3 else 8 end
 from generate_series('2026-10-24'::date, '2026-12-22', '1 day') d where d <> '2026-12-01';
+update public.seo_sites set gsc_property = 'sc-domain:demo-one.test' where id = pg_temp.id(1, 1);
+update public.seo_metrics_daily set clicks = case when date > '2026-11-24' then 10 else 5 end, impressions = case when date = '2026-12-22' then 900 else 100 end,
+  avg_position = case when date = '2026-12-22' then 3 else 8 end where site_id = pg_temp.id(1, 1);
+insert into public.seo_keywords (site_id, keyword, current_position, active) values (pg_temp.id(1, 1), 'taken off', 1, false);
+insert into public.seo_issues (site_id, title, status, fixed_on, due_on) values (pg_temp.id(1, 1), 'Done', 'fixed', '2026-02-01', '2026-01-01'), (pg_temp.id(1, 1), 'No', 'wont_fix', null, '2026-01-01');
 insert into public.seo_metrics_daily as m (site_id, date, organic_sessions, organic_conversions)
 values (pg_temp.id(1, 1), '2026-12-21', 20, 1.5), (pg_temp.id(1, 1), '2026-12-22', 30, 0), (pg_temp.id(1, 1), '2026-12-23', 0, 0)
 on conflict (site_id, date) do update set organic_sessions = excluded.organic_sessions, organic_conversions = excluded.organic_conversions;
@@ -212,7 +270,25 @@ update public.seo_issues set due_on = pg_temp.today() - 1 where id = pg_temp.id(
 select set_config('request.jwt.claims', json_build_object('sub', pg_temp.p(1), 'role', 'authenticated')::text, true);
 select is(pg_temp.overview(1),
   '2026-12-22 27 270 3500 6.7 | 140 2800 8.0 | 2026-12-23 3 50 1.5 | no earlier | 2 1 1 2 1',
-  'Search Console to its last day with 27 of 28 days, the position by impressions (900 x 3 + 2600 x 8 over 3500), and the 28 days before; Google Analytics to its own last day, with no history to compare; 1 of 2 keywords at the target');
+  'Search Console to its last day with 27 of 28 days, the position by impressions (900 x 3 + 2600 x 8 over 3500), and the 28 days before; Google Analytics to its own last day, with no history to compare; 1 of 2 keywords at the target, without the one that was taken off; 2 open issues, not the closed ones');
+create function pg_temp.before(p_change text) returns text language plpgsql as $$
+declare
+  v text;
+begin
+  execute p_change;
+  v := split_part(pg_temp.overview(1), ' | ', 2);
+  raise exception using errcode = 'XT004', message = v;
+exception when sqlstate 'XT004' then
+  return sqlerrm;
+end $$;
+select is(pg_temp.before('delete from public.seo_metrics_daily where date < ''2026-10-29'''), '', 'the history does not reach back 56 days: nothing to compare with');
+select is(pg_temp.before('delete from public.seo_metrics_daily where date between ''2026-11-01'' and ''2026-11-24'''), '', 'most of the earlier days are missing: no comparison');
+select is(pg_temp.before('delete from public.seo_metrics_daily where date between ''2026-11-01'' and ''2026-11-04'''), '120 2400 8.0', 'a few are missing: compared');
+insert into public.seo_metrics_daily (site_id, date, clicks, organic_sessions) values (pg_temp.id(1, 2), '2026-12-22', 5, 6);
+update public.seo_sites set gsc_property = null where id = pg_temp.id(1, 2);
+update public.seo_metrics_daily set clicks = 5 where site_id = pg_temp.id(1, 2);
+select is((select concat_ws(' ', coalesce(clicks::text, '-'), coalesce(sessions::text, '-')) from public.seo_overview(null, pg_temp.id(1, 2))), '- -', 'a source without a property has no numbers, whatever is stored');
+delete from public.seo_metrics_daily where site_id = pg_temp.id(1, 2);
 select is(pg_temp.overview(2), '0 |  | 0 | no earlier | 1 0 1 1 0', 'a site never read: 0 days with numbers, and no 0 for clicks or sessions');
 select is((select count(*)::int from public.seo_overview('b0000000-0000-4000-8000-000000000005')), 1, 'one brand');
 select set_config('request.jwt.claims', '', true);

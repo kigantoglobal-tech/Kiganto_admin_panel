@@ -163,7 +163,7 @@ async function Keywords({
   state: (typeof KEYWORD_FILTERS)[number]["id"];
   sort: (typeof KEYWORD_SORTS)[number]["id"];
 }) {
-  const rows = await loadKeywords(null, state !== "off");
+  const rows = await loadKeywords(null, state);
   const href = (s: string, o: string) =>
     `${BASE}?tab=keywords&state=${s}&sort=${o}`;
   return (

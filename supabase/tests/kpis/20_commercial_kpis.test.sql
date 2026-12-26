@@ -6,7 +6,7 @@
 -- of March is followed to 30 April. Office hours 09:30 to 18:30, Monday to Saturday, no holidays. Fixtures are fictional
 -- and rolled back; triggers are off while they are written, so the times below are the times stored.
 begin;
-select plan(159);
+select plan(193);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t02:' || p)::uuid $$;
@@ -34,10 +34,10 @@ begin
     into v using lower(d), upper(d) - 1, p_subject;
   return v;
 end $$;
-create function pg_temp.split(p_code text) returns text language plpgsql as $$
+create function pg_temp.split(p_code text, p_days daterange default null) returns text language plpgsql as $$
 declare
   v text;
-  d daterange := pg_temp.days(p_code);
+  d daterange := coalesce(p_days, pg_temp.days(p_code));
 begin
   execute format($q$ select string_agg((e.x ->> 'by') || ':' || (e.x ->> 'key') || '=' || (e.x ->> 'num'), ', ' order by e.n) filter (where e.x ->> 'num' <> '0')
     from kpi.%I($1, $2) r cross join lateral jsonb_array_elements(r.breakdown) with ordinality e(x, n) where r.subject_type = 'company' $q$, kpi.function_of(p_code))
@@ -57,6 +57,7 @@ begin
   return 'done';
 end $$;
 -- A KPI after a change, which is then undone. As fixtures: as if the data had always been like that.
+-- p_subject 'why': the breakdown instead.
 create function pg_temp.after(p_change text, p_code text, p_subject text default 'company') returns text language plpgsql as $$
 declare
   v text;
@@ -65,7 +66,7 @@ begin
     execute 'set local session_replication_role = replica';
     execute p_change;
     execute 'set local session_replication_role = origin';
-    v := pg_temp.got(p_code, p_subject);
+    v := case when p_subject = 'why' then coalesce(pg_temp.split(p_code), 'nothing') else pg_temp.got(p_code, p_subject) end;
     raise exception using errcode = 'XT001', message = v;
   exception when sqlstate 'XT001' then v := sqlerrm;
   end;
@@ -451,11 +452,12 @@ begin
 end $$;
 select is(pg_temp.then_(array[$$select pg_temp.edit('opportunities', 'first_contacted_at = ''2025-03-04 11:00+05:30''', 't.id = pg_temp.i(''D3'')')$$], 'SAL-02'), '3/4 75 [4] complete',
   'SAL-02: a first contact of that day, recorded today');
--- Fee 30,000 x 12 entered on 2 April for a contract signed on 28 March; doubled on 20 April.
+-- Fee 30,000 x 12 entered on 2 April for a contract signed on 28 March; put right to 60,000 on 20 April, and again in May.
 select is(pg_temp.then_(array[$$set local session_replication_role = replica; insert into public.contracts (id, brand_id, pricing_model, status, start_on, term_months, monthly_fee, signed_on, created_at)
     values (pg_temp.i('S7'), pg_temp.i('B1'), 'retainer', 'active', '2025-04-01', 12, 3000000, '2025-03-28', pg_temp.at('04-02 10:00'))$$,
-    $$select pg_temp.edit('contracts', 'monthly_fee = 6000000', 't.id = pg_temp.i(''S7'')', pg_temp.at('04-20 10:00'))$$], 'SAL-06'), '141000000/- 141000000 [4] complete',
-  'SAL-06: signed in March, entered in April: at the fee it was entered with, not a later one');
+    $$select pg_temp.edit('contracts', 'monthly_fee = 6000000', 't.id = pg_temp.i(''S7'')', pg_temp.at('04-20 10:00'))$$,
+    $$select pg_temp.edit('contracts', 'monthly_fee = 9000000', 't.id = pg_temp.i(''S7'')', pg_temp.at('05-02 10:00'))$$], 'SAL-06'), '177000000/- 177000000 [4] complete',
+  'SAL-06: signed in March, entered in April: at the fee it had when March closed, at the end of April');
 select is(pg_temp.then_(array[$$select pg_temp.edit('calls', 'status = ''completed'', held_at = ''2025-03-06 11:00+05:30'', notes_complete = true, notes_submitted_at = ''2025-03-12 10:00+05:30''', 't.id = pg_temp.i(''Q1n'')', pg_temp.at('03-12 10:00'))$$,
     $$select pg_temp.edit('calls', 'owner_id = pg_temp.i(''am2'')', 't.id = pg_temp.i(''Q1n'')')$$], 'AM-01', 'am1'), '3/5 60 [5] complete',
   'AM-01: a call of the week entered the week after: held, not written up that day, by who it was then');
@@ -509,5 +511,139 @@ select is(pg_temp.then_(array[$$select pg_temp.edit('opportunities', 'stage = ''
 select is(pg_temp.then_(array[$$insert into public.holidays (day, name) values ('2025-03-04', 'Kpi holiday')$$], 'AM-04'), '1/2 50 [2] complete', 'AM-04: with a holiday on the 4th, K6 is due on the 6th');
 select is(pg_temp.then_(array[$$insert into public.holidays (day, name) values ('2025-03-08', 'Kpi holiday'), ('2025-03-07', 'Kpi holiday 2')$$], 'AM-04'), '0/1 0 [1] complete', 'AM-04: and with one on the 7th and 8th, K5 is due after the week');
 
+-- =====================================================================================================
+-- Review R-1: one record, one month (or week), whichever is asked for
+-- =====================================================================================================
+create function pg_temp.both(p_changes text[], p_code text, p_a daterange, p_b daterange) returns text[] language sql as $$
+  select array[pg_temp.then_(p_changes, p_code, 'company', p_a), pg_temp.then_(p_changes, p_code, 'company', p_b)] $$;
+create function pg_temp.months(p_changes text[], p_code text) returns text[] language sql as $$ select pg_temp.both(p_changes, p_code, '[2025-03-01,2025-03-31]', '[2025-04-01,2025-04-30]') $$;
+create function pg_temp.weeks(p_changes text[], p_code text) returns text[] language sql as $$ select pg_temp.both(p_changes, p_code, '[2025-03-03,2025-03-09]', '[2025-03-10,2025-03-16]') $$;
+-- March 10,50,000 rupees (S1, S2, S3); April S4 alone, 90,000 x 12 = 10,80,000.
+select is(pg_temp.months(array['select 1'], 'SAL-06'), '{105000000/- 105000000 [3] complete,108000000/- 108000000 [1] complete}'::text[], 'SAL-06: March and April as entered');
+select is(pg_temp.months(array[$$select pg_temp.edit('contracts', 'signed_on = ''2025-04-02''', 't.id = pg_temp.i(''S2'')', pg_temp.at('04-03 10:00'))$$], 'SAL-06'),
+  '{85000000/- 85000000 [2] complete,128000000/- 128000000 [2] complete}'::text[], 'R-1: signed 31 March, put right to 2 April on 3 April: April has it, March not');
+select is(pg_temp.months(array[$$set local session_replication_role = replica; insert into public.contracts (id, brand_id, pricing_model, status, start_on, one_time_fee, signed_on, created_at)
+    values (pg_temp.i('S8'), pg_temp.i('B1'), 'project', 'active', '2025-04-01', 10000000, '2025-04-01', pg_temp.at('04-03 10:00'))$$,
+    $$select pg_temp.edit('contracts', 'signed_on = ''2025-03-31''', 't.id = pg_temp.i(''S8'')', pg_temp.at('04-04 10:00'))$$], 'SAL-06'),
+  '{115000000/- 115000000 [4] complete,108000000/- 108000000 [1] complete}'::text[], 'R-1: entered on 3 April with 1 April, put right to 31 March the next day: March has it');
+select is(pg_temp.months(array[$$select pg_temp.edit('contracts', 'status = ''cancelled''', 't.id = pg_temp.i(''S1'')', pg_temp.at('04-10 10:00'))$$,
+    $$set local session_replication_role = replica; insert into public.contracts (id, brand_id, pricing_model, status, start_on, term_months, monthly_fee, one_time_fee, signed_on, created_at)
+    values (pg_temp.i('S9'), pg_temp.i('B1'), 'retainer', 'draft', '2025-04-01', 12, 5000000, 1000000, '2025-03-10', pg_temp.at('04-10 11:00'))$$], 'SAL-06'),
+  '{105000000/- 105000000 [3] complete,108000000/- 108000000 [1] complete}'::text[], 'R-1: cancelled and written again in April: booked once');
+select is(pg_temp.months(array[$$select pg_temp.edit('contracts', 'signed_on = ''2025-04-02''', 't.id = pg_temp.i(''S2'')', pg_temp.at('05-02 10:00'))$$], 'SAL-06'),
+  '{105000000/- 105000000 [3] complete,108000000/- 108000000 [1] complete}'::text[], 'R-1: put right to April after March had closed: it stays in March, and is not in April too');
+select is(pg_temp.months(array[$$select pg_temp.edit('contracts', 'signed_on = ''2025-03-31''', 't.id = pg_temp.i(''S4'')', pg_temp.at('05-02 10:00'))$$], 'SAL-06'),
+  '{105000000/- 105000000 [3] complete,108000000/- 108000000 [1] complete}'::text[], 'R-1: and one moved back into the closed March stays in April, instead of nowhere');
+-- K1's C1 (4 March) and C2 (20 March) get another day on 5 April.
+select is(pg_temp.months(array[$$select pg_temp.edit('calls', 'held_at = ''2025-04-02 11:00+05:30''', 't.id = pg_temp.i(''K1a'')', pg_temp.at('04-05 10:00'))$$], 'SAL-03'),
+  '{1/3 33.33 [3] complete,1/1 100 [1] complete}'::text[], 'R-1, SAL-03: a C1 moved to April: its deal is in April only');
+select is(pg_temp.months(array[$$select pg_temp.edit('calls', 'held_at = ''2025-04-02 11:00+05:30''', 't.id = pg_temp.i(''K1a'')', pg_temp.at('04-05 10:00'))$$], 'AM-03'),
+  '{2/3 66.67 [3] complete,1/1 100 [1] complete}'::text[], 'R-1, AM-03: the same');
+select is(pg_temp.months(array[$$select pg_temp.edit('calls', 'held_at = ''2025-04-02 11:00+05:30''', 't.id = pg_temp.i(''K1b'')', pg_temp.at('04-05 10:00'))$$], 'SAL-04'),
+  '{1/3 33.33 [3] complete,2/2 100 [2] complete}'::text[], 'R-1, SAL-04: a C2 moved to April, where K2''s is');
+-- The weekly ones that use the time of a call have the same fault. K4a (Friday the 7th, never written up) is put right to
+-- Monday the 10th, where K5c and R1 are; K6b (Monday the 3rd) to the 10th, so its brief is due on the 12th.
+select is(pg_temp.weeks(array[$$select pg_temp.edit('calls', 'held_at = ''2025-03-10 11:00+05:30''', 't.id = pg_temp.i(''K4a'')', pg_temp.at('03-10 12:00'))$$], 'AM-01'),
+  '{4/5 80 [5] complete,2/3 66.67 [3] complete}'::text[], 'R-1, AM-01: a call is in one week');
+select is(pg_temp.weeks(array[$$select pg_temp.edit('calls', 'held_at = ''2025-03-10 11:00+05:30''', 't.id = pg_temp.i(''K4a'')', pg_temp.at('03-10 12:00'))$$], 'AM-02'),
+  '{2/2 100 [2] complete,1/2 50 [2] complete}'::text[], 'R-1, AM-02: the same');
+select is(pg_temp.weeks(array[$$select pg_temp.edit('calls', 'held_at = ''2025-03-10 11:00+05:30''', 't.id = pg_temp.i(''K6b'')', pg_temp.at('03-11 10:00'))$$], 'AM-04'),
+  '{1/1 100 [1] complete,1/2 50 [2] complete}'::text[], 'R-1, AM-04: a brief is due in one week');
+
+-- ---- R-2: the checklist of a second deal of an active client ---------------------------------------------------
+create function pg_temp.second_deal(p_stage text, p_at text, p_days daterange default null) returns text language sql as $$
+  select pg_temp.then_(array[$q$set local session_replication_role = replica; insert into public.opportunities (id, code, company_name, source, stage, account_manager_id, brand_id, created_at)
+      values (pg_temp.i('Y1'), 'K02-Y1', 'Kpi Y1', 'website', 'onboarding', pg_temp.i('am1'), pg_temp.i('B1'), pg_temp.at('02-01 10:00'));
+      insert into public.onboarding_items (id, brand_id, opportunity_id, item_code, label, status, created_at)
+      select pg_temp.i('Y' || c), pg_temp.i('B1'), pg_temp.i('Y1'), c, 'Kpi', 'pending', pg_temp.at('03-01 10:00') from unnest('{y1,y2}'::text[]) c$q$,
+    format($q$select pg_temp.edit('opportunities', 'stage = ''%s''', 't.id = pg_temp.i(''Y1'')', pg_temp.at(%L))$q$, p_stage, p_at)], 'AM-06', 'am1', p_days) $$;
+select is(pg_temp.second_deal('onboarding', '03-20 10:00'), '4/9 44.44 [9] complete', 'AM-06: a second deal of an active client has its own open items');
+select is(array[pg_temp.second_deal('lost', '03-20 10:00'), pg_temp.second_deal('nurture', '03-20 10:00')], '{4/7 57.14 [7] complete,4/7 57.14 [7] complete}'::text[],
+  'R-2: lost or parked in the quarter: nobody can close them, so they are left out');
+select is(pg_temp.second_deal('lost', '04-05 10:00'), '4/9 44.44 [9] complete', 'R-2: lost after the quarter: they were open work then');
+-- April to June: Of, Oj and Ok are open, whatever became of the second deal.
+select is(array[pg_temp.second_deal('onboarding', '03-20 10:00', '[2025-04-01,2025-06-30]'), pg_temp.second_deal('lost', '03-20 10:00', '[2025-04-01,2025-06-30]')],
+  '{0/5 0 [5] complete,0/3 0 [3] complete}'::text[], 'R-2: and the next quarter does not hold them against the Account Manager for good');
+
+-- ---- R-3: a time that was on record cannot be typed again ------------------------------------------------------
+-- D2 was contacted at 14:01, a minute late. After the week somebody types 13:00, or empties it.
+select is(pg_temp.then_(array[$$select pg_temp.edit('opportunities', 'first_contacted_at = ''2025-03-03 13:00+05:30''', 't.id = pg_temp.i(''D2'')', pg_temp.at('03-12 10:00'))$$], 'SAL-02'), '2/4 50 [4] complete',
+  'R-3, SAL-02: a late contact typed again after the week is still late');
+select is(pg_temp.then_(array[$$select pg_temp.edit('opportunities', 'first_contacted_at = null', 't.id = pg_temp.i(''D2'')', pg_temp.at('03-12 10:00'))$$], 'SAL-02'), '2/4 50 [4] complete',
+  'R-3, SAL-02: nor does emptying it take the miss away');
+select is(pg_temp.then_(array[$$select pg_temp.edit('opportunities', 'first_contacted_at = ''2025-03-03 13:00+05:30''', 't.id = pg_temp.i(''D2'')', pg_temp.at('03-06 10:00'))$$], 'SAL-02'), '3/4 75 [4] complete',
+  'SAL-02: put right within the week: the week counts what was on record at its end');
+select is(pg_temp.then_(array[$$select pg_temp.edit('opportunities', 'first_contacted_at = ''2025-03-04 16:00+05:30''', 't.id = pg_temp.i(''D3'')', pg_temp.at('03-12 10:00'))$$,
+    $$select pg_temp.edit('opportunities', 'first_contacted_at = ''2025-03-04 11:00+05:30''', 't.id = pg_temp.i(''D3'')', pg_temp.at('03-13 10:00'))$$], 'SAL-02'), '2/4 50 [4] complete',
+  'R-3, SAL-02: one entered after the week counts as it was first entered');
+-- K5's brief went out on the 8th, a day late; on the 12th somebody types the 7th.
+select is(pg_temp.then_(array[$$set local session_replication_role = replica; update public.proposals set brief_sent_at = pg_temp.at('03-08 10:00') where id = pg_temp.i('PK5')$$,
+    $$select pg_temp.edit('proposals', 'brief_sent_at = ''2025-03-07 10:00+05:30''', 't.id = pg_temp.i(''PK5'')', pg_temp.at('03-12 10:00'))$$], 'AM-04'), '0/2 0 [2] complete',
+  'R-3, AM-04: a late brief typed again after the week is still late');
+select is(pg_temp.then_(array[$$set local session_replication_role = replica; update public.proposals set brief_sent_at = null where id = pg_temp.i('PK5')$$,
+    $$select pg_temp.edit('proposals', 'brief_sent_at = ''2025-03-07 10:00+05:30''', 't.id = pg_temp.i(''PK5'')', pg_temp.at('03-12 10:00'))$$], 'AM-04'), '1/2 50 [2] complete',
+  'AM-04: and one recorded for the first time after it counts');
+
+-- ---- R-4: a row that can still grow says so ----------------------------------------------------------------------
+select is(array(select (kpi.commercial_tidy(row('company', null, n, d, null, '{}', true, b::jsonb)::kpi.result, u)).breakdown
+                from (values (1, 1, 2, null, work.local_date(now())), (2, 1, 2, null, work.local_date(now()) - 1), (3, null, null, null, work.local_date(now())),
+                             (4, 1, 2, '[{"by": "not_counted", "key": "x", "num": 0}, {"by": "not_counted", "key": "y", "num": 2}]', work.local_date(now()))) v(i, n, d, b, u) order by i),
+  array['[{"by": "status", "key": "still_open", "num": 1}]', null, null, '[{"by": "not_counted", "key": "y", "num": 2}, {"by": "status", "key": "still_open", "num": 1}]']::jsonb[],
+  'R-4: still_open up to and with the last day, not on the night after it; a reason that counts nothing is not shown');
+create function pg_temp.open_ones(p_from date, p_to date, p_cadence text) returns text language plpgsql as $$
+declare
+  c text;
+  o boolean;
+  v text;
+begin
+  for c in select d.code from public.kpi_definitions d join kpi.registry_commercial_people() r on r.code = d.code
+           where d.cadence::text = p_cadence and d.code ~ '^(SAL|SOP|AM)-' order by 1 loop
+    execute format('select bool_or(r.breakdown @> ''[{"by": "status", "key": "still_open"}]'') from kpi.%I($1, $2) r', kpi.function_of(c)) into o using p_from, p_to;
+    v := concat_ws(' ', nullif(v, ''), case when o then c end);
+  end loop;
+  return coalesce(nullif(v, ''), 'none');
+end $$;
+create temp table m on commit drop as select date_trunc('month', work.local_date(now())::timestamp)::date as d, work.local_date(now()) - (extract(isodow from work.local_date(now()))::int - 1) as w;
+select is(array(select pg_temp.open_ones((m.d - n * interval '1 month')::date, (m.d - (n - 1) * interval '1 month')::date - 1, 'month') from m, generate_series(0, 2) n order by n),
+  '{AM-03 SAL-03 SAL-04 SAL-05 SAL-06 SOP-03,AM-03 SAL-03 SAL-04 SAL-05 SAL-06 SOP-03,none}'::text[], 'R-4: this month and the one before are open for the KPIs that follow their records, the one before that is final');
+select is(array(select pg_temp.open_ones(m.w - 7 * n, m.w - 7 * n + 6, 'week') from m, generate_series(0, 2) n order by n), '{SOP-01,SOP-01,none}'::text[],
+  'R-4: SOP-01 waits a week for a lead that changes hands');
+
+-- ---- the Low ones --------------------------------------------------------------------------------------------------
+select is(pg_temp.moved($$update public.settings set value = '{"start": "11:00", "end": "14:00"}' where key = 'working_hours'$$), 'none', 'L-1: other office hours today do not judge the leads of March');
+select is(array[pg_temp.after($$update public.opportunities set first_contacted_at = null where id = pg_temp.i('D7')$$, 'SAL-02', 'why'), pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'SAL-03', 'why'),
+                pg_temp.after($$update public.proposals set sent_at = null where id = pg_temp.i('PK5')$$, 'SAL-04', 'why'), pg_temp.after($$update public.proposals set sent_at = null where id = pg_temp.i('PK5')$$, 'SAL-05', 'why'),
+                pg_temp.after($$update public.contracts set pricing_model = 'performance', monthly_fee = null, one_time_fee = null where id = pg_temp.i('S1')$$, 'SAL-06', 'why'),
+                pg_temp.after($$update public.department_summaries set is_late = null$$, 'SOP-05', 'why'), pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'AM-01', 'why'),
+                pg_temp.after($$update public.calls set notes_complete = null where id = pg_temp.i('K1a')$$, 'AM-02', 'why'), pg_temp.after($$update public.calls set held_at = null where id = pg_temp.i('K1a')$$, 'AM-03', 'why'),
+                pg_temp.after($$update public.proposals set brief_sent_at = null$$, 'AM-04', 'why'), pg_temp.after($$update public.proposals set sent_at = null where id = pg_temp.i('PQ1')$$, 'AM-05', 'why'),
+                pg_temp.after($$update public.client_issues set due_at = null where id = pg_temp.i('I1')$$, 'AM-07', 'why'), pg_temp.after($$update public.brands set next_review_on = null$$, 'AM-08', 'why'),
+                pg_temp.after($$update public.invoices set sent_on = null where id = pg_temp.i('N1')$$, 'AM-09', 'why'), pg_temp.after($$update public.sows set signed_on = null where id = pg_temp.i('Z1')$$, 'AM-10', 'why')],
+  array['not_counted:no_contact_time=1', 'not_counted:no_call_time=1', 'not_counted:no_sent_time=1', 'not_counted:no_sent_time=1', 'not_counted:no_contract_value=1', 'not_counted:no_late_mark=1', 'not_counted:no_call_time=1',
+        'not_counted:form_not_checked=1', 'not_counted:no_call_time=1', 'not_counted:no_brief_recorded=2', 'not_counted:no_sent_time=1', 'not_counted:no_due_time=1', 'not_counted:no_review_date=4', 'not_counted:no_sent_day=1',
+        'not_counted:no_signing_day=1'], 'L-2: every incomplete row says what is missing');
+create function pg_temp.spam(p_code text, p_at text) returns text language sql as $$
+  select pg_temp.then_(array[format($q$select pg_temp.edit('opportunities', 'qualification = ''disqualified'', stage = ''lost''', 't.id = pg_temp.i(''D3'')', pg_temp.at(%L))$q$, p_at)], p_code) $$;
+select is(array[pg_temp.spam('SAL-02', '03-04 11:30'), pg_temp.spam('SOP-01', '03-04 11:30'), pg_temp.spam('SAL-02', '03-04 13:00'), pg_temp.spam('SOP-01', '03-04 13:00'), pg_temp.spam('SAL-02', '03-04 15:00')],
+  '{3/4 75 [4] complete,3/4 75 [4] complete,3/4 75 [4] complete,2/4 50 [4] complete,2/4 50 [4] complete}'::text[], 'L-3: spam disqualified within the limit (4 hours, 2 hours) was dealt with in time');
+create function pg_temp.new_manager(p_at text) returns text[] language sql as $$
+  select array[pg_temp.then_(x.c, 'AM-04'), pg_temp.then_(x.c, 'AM-04', 'am2')] from (select array[
+    $q$set local session_replication_role = replica; update public.opportunities set account_manager_id = null where id = pg_temp.i('K6')$q$,
+    format($q$select pg_temp.edit('opportunities', 'account_manager_id = pg_temp.i(''am2'')', 't.id = pg_temp.i(''K6'')', pg_temp.at(%L))$q$, p_at)] as c) x $$;
+select is(pg_temp.new_manager('03-10 10:00') || pg_temp.new_manager('03-04 10:00'), '{1/2 50 [2] complete,0/0 - [0] complete,1/2 50 [2] complete,0/1 0 [1] complete}'::text[],
+  'L-5: an Account Manager who got the deal after the brief was due does not get the miss; one who got it before does');
+select is(pg_temp.then_(array[$$set local session_replication_role = replica; insert into public.proposals (id, opportunity_id, version, status, created_at) values (pg_temp.i('PQ2b'), pg_temp.i('Q2'), 2, 'drafting', pg_temp.at('03-08 10:00'))$$], 'AM-05'),
+  '1/3 33.33 [3] complete', 'L-6: a new draft does not hide the proposal the client has');
+select is(array[pg_temp.after(x.q, 'AM-01'), pg_temp.after(x.q, 'AM-02')], '{4/6 66.67 [6] complete,2/3 66.67 [3] complete}'::text[], 'L-7: calls about our own brands are left out, by the brand and by the deal')
+from (values ($$insert into public.calls (id, opportunity_id, brand_id, kind, scheduled_at, held_at, owner_id, status, notes_complete, created_at) values
+  (pg_temp.i('X1'), null, pg_temp.i('BI'), 'account_review', pg_temp.at('03-04 10:00'), pg_temp.at('03-04 10:00'), pg_temp.i('am1'), 'completed', false, pg_temp.at('03-04 09:00')),
+  (pg_temp.i('X2'), pg_temp.i('DI'), null, 'c1', pg_temp.at('03-04 10:00'), pg_temp.at('03-04 10:00'), pg_temp.i('am1'), 'completed', false, pg_temp.at('03-04 09:00'))$$)) x(q);
+select is(array[pg_temp.edits('calls', 'opportunity_id = pg_temp.i(''D7'')', 't.opportunity_id is not null'), pg_temp.edits('calls', 'kind = ''sales_call''')], '{none,none}'::text[], 'L-8: a held call moved to another deal, or of another kind, by a repair of today');
+select is(pg_temp.then_(array[$$set local session_replication_role = replica; update public.calls set held_at = null where id = pg_temp.i('K1a')$$, $$select pg_temp.edit('calls', 'owner_id = pg_temp.i(''am2'')', 't.id = pg_temp.i(''K1a'')')$$], 'AM-01', 'am1'),
+  '2/3 66.67 [3] incomplete', 'L-8: a call without a time stays with who held it');
+select is(pg_temp.then_(array[$$select pg_temp.edit('invoices', 'status = ''void'', sent_on = null', 't.id = pg_temp.i(''N1'')', pg_temp.at('03-20 10:00'))$$], 'AM-09'), '2/4 50 [4] complete',
+  'L-9: an invoice sent on the 5th and voided later in the month was sent in time');
+
 select * from finish();
+
 rollback;

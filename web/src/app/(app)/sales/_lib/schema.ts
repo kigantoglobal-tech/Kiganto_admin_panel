@@ -261,6 +261,10 @@ export const growthPlanSchema = z
   });
 
 export const proposalSchema = z.object({
+  brief_sent_at: optionalTime.refine(
+    (value) => value === null || Date.parse(value) <= Date.now(),
+    "This time is in the future. Add when the brief was sent.",
+  ),
   value: optionalMoney,
   monthly_value: optionalMoney,
   term_months: months,

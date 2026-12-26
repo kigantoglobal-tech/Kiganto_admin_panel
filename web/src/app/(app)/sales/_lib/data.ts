@@ -214,6 +214,7 @@ export interface Proposal {
   services: string[] | null;
   below_billing_rule: boolean | null;
   file_url: string | null;
+  brief_sent_at: string | null;
   sent_at: string | null;
   valid_until: string | null;
   decision_due_on: string | null;
@@ -393,8 +394,8 @@ export async function loadDeal(code: string): Promise<DealLoad> {
     db
       .from("proposals_public")
       .select(
-        "id, version, status, value, monthly_value, term_months, services, below_billing_rule, file_url, sent_at, " +
-          "valid_until, decision_due_on, follow_up_due_on, created_by, updated_at",
+        "id, version, status, value, monthly_value, term_months, services, below_billing_rule, file_url, brief_sent_at, " +
+          "sent_at, valid_until, decision_due_on, follow_up_due_on, created_by, updated_at",
       )
       .eq("opportunity_id", deal.id)
       .order("version", { ascending: false }),

@@ -179,6 +179,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - a stale health call (over 8 days) shows a grey "not reviewed" tag.
 - **Account reviews:**
   - one every `review_cadence_months` (default 3), held as a call with `kind = account_review`;
+  - the next one is due (`brands.next_review_on`, set by the system) that many months after the last one held; before the first, after "client since";
   - `renewal_due` fires 30 days before renewal if no review was held in the last 60 days.
 - **Creating and editing** (P2-T10):
   - the Founder, the Business Head and the Head of Sales add a brand and set its Account Manager, who must be an Account Manager who still works here; they and the brand's AM edit its name, notes and "client since";
@@ -349,6 +350,7 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   3. documents are due within 48 hours (`joining_documents_due`).
 - **Leave:** request, then the manager decides (or HR); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
 - **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
+- **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
 - **Policies** are assigned by HR and acknowledged by the person only.
 - **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
   1. a Team Lead raises a requisition (Talent and the Business Head may too); `capacity_overload` for 2 weeks pre-fills one with the department, the usual role and how many people are overloaded, never who;

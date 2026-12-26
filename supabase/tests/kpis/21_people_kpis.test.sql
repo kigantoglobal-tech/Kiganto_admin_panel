@@ -5,7 +5,7 @@
 -- Everything happens in 2025: the week Mon 3 to Sun 9 March, the month March, the quarter January to March, IST. A cohort
 -- of March is followed to 30 April. Office hours 09:30 to 18:30, Monday to Saturday. Fixtures are fictional and rolled back.
 begin;
-select plan(78);
+select plan(91);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t02p:' || p)::uuid $$;
@@ -33,10 +33,10 @@ begin
     into v using lower(d), upper(d) - 1, p_subject;
   return v;
 end $$;
-create function pg_temp.split(p_code text) returns text language plpgsql as $$
+create function pg_temp.split(p_code text, p_days daterange default null) returns text language plpgsql as $$
 declare
   v text;
-  d daterange := pg_temp.days(p_code);
+  d daterange := coalesce(p_days, pg_temp.days(p_code));
 begin
   execute format($q$ select string_agg((e.x ->> 'by') || ':' || (e.x ->> 'key') || '=' || (e.x ->> 'num'), ', ' order by e.n) filter (where e.x ->> 'num' <> '0')
     from kpi.%I($1, $2) r cross join lateral jsonb_array_elements(r.breakdown) with ordinality e(x, n) where r.subject_type = 'company' $q$, kpi.function_of(p_code))
@@ -56,6 +56,7 @@ begin
   return 'done';
 end $$;
 -- A KPI after a change, which is then undone. As fixtures: as if the data had always been like that.
+-- p_subject 'why': the breakdown instead.
 create function pg_temp.after(p_change text, p_code text, p_subject text default 'company') returns text language plpgsql as $$
 declare
   v text;
@@ -64,7 +65,7 @@ begin
     execute 'set local session_replication_role = replica';
     execute p_change;
     execute 'set local session_replication_role = origin';
-    v := pg_temp.got(p_code, p_subject);
+    v := case when p_subject = 'why' then coalesce(pg_temp.split(p_code), 'nothing') else pg_temp.got(p_code, p_subject) end;
     raise exception using errcode = 'XT001', message = v;
   exception when sqlstate 'XT001' then v := sqlerrm;
   end;
@@ -147,7 +148,16 @@ from (values ('C1', 'submitted', '03-05 10:00', null, null::boolean, null, null:
              ('J1', 'joined', '02-15 10:00', '2025-02-10', true, '2025-03-10', true), ('J2', 'withdrawn', '02-15 10:00', '2025-02-10', true, '2025-03-12', false)) v(c, s, sa, oi, oa, jo, jd);
 insert into public.meetings (id, kind, title, starts_at, ends_at, status, created_at) values
   (pg_temp.i('M1'), 'interview', 'Fictional', pg_temp.at('03-05 10:00'), pg_temp.at('03-05 11:00'), 'done', pg_temp.at('03-04 10:00')),
-  (pg_temp.i('M2'), 'interview', 'Fictional', pg_temp.at('03-10 10:00'), pg_temp.at('03-10 11:00'), 'scheduled', pg_temp.at('03-04 10:00'));
+  (pg_temp.i('M2'), 'interview', 'Fictional', pg_temp.at('03-10 10:00'), pg_temp.at('03-10 11:00'), 'scheduled', pg_temp.at('03-04 10:00')),
+  (pg_temp.i('M3'), 'interview', 'Fictional', pg_temp.at('03-07 10:00'), pg_temp.at('03-07 11:00'), 'cancelled', pg_temp.at('03-04 10:00')),
+  (pg_temp.i('M4'), 'interview', 'Fictional', pg_temp.at('03-07 16:00'), pg_temp.at('03-07 17:00'), 'done', pg_temp.at('03-06 10:00')),
+  (pg_temp.i('M5'), 'interview', 'Fictional', pg_temp.at('03-07 16:00'), pg_temp.at('03-07 17:00'), 'done', pg_temp.at('03-06 10:00')),
+  (pg_temp.i('M6'), 'other', 'Fictional', pg_temp.at('03-07 09:00'), pg_temp.at('03-07 10:00'), 'done', pg_temp.at('03-06 10:00'));
+insert into public.interviews (id, candidate_id, wanted_by, meeting_id, cancelled_at, created_at)
+select pg_temp.i(c), pg_temp.i(k), w::date, pg_temp.i(m), pg_temp.at(x), pg_temp.at('03-04 10:00')
+from (values ('V1i', 'C2', '2025-03-05', 'M1', null), ('V2i', 'C1', '2025-03-06', 'M2', null), ('V3i', 'C3', '2025-03-07', null, null), ('V4a', 'C4', '2025-03-07', 'M3', null),
+             ('V4b', 'C4', '2025-03-07', 'M4', null), ('V5i', 'C5', '2025-03-07', null, '03-05 10:00'), ('V6i', 'J2', '2025-03-07', null, null), ('V7i', 'O1', null, 'M5', null),
+             ('V8i', 'C5', '2025-03-10', null, null)) v(c, k, w, m, x);
 set local session_replication_role = origin;
 -- C3 was submitted on 20 March and accepted for an interview on 20 April; C4 on 25 March and 2 May.
 do $$ begin
@@ -165,10 +175,10 @@ select is(pg_temp.got('HR-01'), '4/6 66.67 [6] complete', 'HR-01: 4 of 6 records
 select is(pg_temp.got('HR-01', 'role:hr'), '4/6 66.67 [6] complete', 'HR-01: on the scorecard of HR');
 -- E1 late on its due day, E2 a day late, E3 never. E4: h2 had left. E5 is due in April, E6 has no due day.
 select is(pg_temp.got('HR-02'), '1/3 33.33 [4] complete', 'HR-02: 1 of 3 checklist items in time (the records: 3 items and their person)');
-select is(pg_temp.got('HR-03'), '-/- - [0] incomplete', 'HR-03: no document says how fast leave is decided: no number');
-select is(pg_temp.split('HR-03'), 'not_counted:no_response_time=4', 'HR-03: and it says why, for the 4 requests of March that were not cancelled');
 -- With 18 working hours (2 days): L1 due Wed 5 10:00, decided at that minute; L2 due Thu 6, decided Friday; L3 never; L5 due 2 April.
-select is(pg_temp.after($$insert into public.settings (key, value) values ('leave_request_sla_working_hours', '18')$$, 'HR-03'), '1/3 33.33 [3] complete', 'HR-03: once the setting is there: 1 of 3 in time');
+select is((select s.value from public.settings s where s.key = 'leave_request_sla_working_hours'), '18'::jsonb, 'HR-03: the setting is 18 working hours (Q-09)');
+select is(pg_temp.got('HR-03'), '1/3 33.33 [3] complete', 'HR-03: 1 of 3 requests decided in time');
+select is(pg_temp.after($$update public.settings set value = '9' where key = 'leave_request_sla_working_hours'$$, 'HR-03'), '0/3 0 [3] complete', 'HR-03: and in one working day: none');
 -- V1 on its due day, V2 never, V3 two days late. V4 is due in April.
 select is(pg_temp.got('HR-04'), '1/3 33.33 [3] complete', 'HR-04: 1 of 3 reviews in time, in the quarter');
 -- H1 at the very minute, H2 a minute late, H4 still open; H3 was cancelled.
@@ -183,8 +193,11 @@ select is(pg_temp.got('TAL-02'), '-/3 10 [3] complete', 'TAL-02: a median of 10 
 select is(pg_temp.split('TAL-02'), 'requisitions:shortlisted=3, requisitions:waiting=1', 'TAL-02: and one approved and still waiting');
 -- Submitted in March: C1, C2 (straight to interview), C3, C4. Accepted by 30 April: C2, C3. C5 was submitted in February.
 select is(pg_temp.got('TAL-03'), '2/4 50 [4] complete', 'TAL-03: 2 of 4 submitted candidates got an interview');
-select is(pg_temp.got('TAL-04'), '-/- - [0] incomplete', 'TAL-04: nothing holds the agreed date: no number');
-select is(pg_temp.split('TAL-04'), 'not_counted:no_agreed_date=1', 'TAL-04: and it says why, for the one interview of the week');
+-- C2 held on its day; C1 planned for the 10th, wanted by the 6th; C3 never booked; C4 called off and booked again for the
+-- same day, which counts once. Not C5 (request dropped), J2 (had withdrawn), O1 (booked without a day), nor the 10th.
+select is(pg_temp.got('TAL-04'), '2/4 50 [6] complete', 'TAL-04: 2 of 4 interviews by the agreed day (the records: 4 candidates and the 2 meetings)');
+select is(pg_temp.after($$update public.interviews set wanted_by = null where id = pg_temp.i('V3i')$$, 'TAL-04'), '2/3 66.67 [5] incomplete', 'TAL-04: asked for without a day');
+select is(pg_temp.after($$update public.interviews set wanted_by = null where id = pg_temp.i('V3i')$$, 'TAL-04', 'why'), 'not_counted:no_agreed_date=1', 'TAL-04: and it says why');
 select is(pg_temp.got('TAL-05'), '1/3 33.33 [3] complete', 'TAL-05: 1 of 3 offers of March accepted (O1; O2 waits, O3 said no)');
 select is(pg_temp.got('TAL-06'), '1/2 50 [2] complete', 'TAL-06: 1 of 2 who accepted and were to join in March did');
 select is_empty($$ select v.code from unnest('{TAL-01,TAL-02,TAL-03,TAL-04,TAL-05,TAL-06}'::text[]) v(code) where pg_temp.got(v.code) <> pg_temp.got(v.code, 'tal')
@@ -195,7 +208,7 @@ select is_empty($$ select d.code || ' ' || pg_temp.got(d.code, 'company', '[2023
                    where d.code ~ '^(HR|TAL)-' and pg_temp.got(d.code, 'company', '[2023-01-01,2023-01-31]') <> '-/- - [0] incomplete' $$,
   'before anything was recorded: no number, and not complete');
 select is_empty($$ select v.code || ' ' || pg_temp.got(v.code, 'company', '[2025-08-01,2025-08-31]')
-                   from unnest('{HR-02,HR-03,HR-04,HR-05,HR-06,TAL-02,TAL-03,TAL-05,TAL-06}'::text[]) v(code)
+                   from unnest('{HR-02,HR-03,HR-04,HR-05,HR-06,TAL-02,TAL-03,TAL-04,TAL-05,TAL-06}'::text[]) v(code)
                    where pg_temp.got(v.code, 'company', '[2025-08-01,2025-08-31]') <> '0/0 - [0] complete' $$, 'nothing due: 0 of 0, no value, complete');
 
 -- =====================================================================================================
@@ -203,9 +216,9 @@ select is_empty($$ select v.code || ' ' || pg_temp.got(v.code, 'company', '[2025
 -- =====================================================================================================
 select is(pg_temp.after($$update public.people set created_at = '2026-01-01'$$, 'HR-01'), '-/- - [0] incomplete', 'HR-01: nobody was in the panel yet');
 select is(pg_temp.after($$delete from public.employee_onboarding_items$$, 'HR-02'), '-/- - [0] incomplete', 'HR-02: no checklist at all');
-select is(pg_temp.after($$insert into public.settings (key, value) values ('leave_request_sla_working_hours', '18'); update public.leave_requests set decided_at = null where id = pg_temp.i('L1')$$, 'HR-03'),
+select is(pg_temp.after($$update public.leave_requests set decided_at = null where id = pg_temp.i('L1')$$, 'HR-03'),
   '0/2 0 [2] incomplete', 'HR-03: decided at an unknown time');
-select is(pg_temp.after($$insert into public.settings (key, value) values ('leave_request_sla_working_hours', '"two days"')$$, 'HR-03'), '-/- - [0] incomplete', 'HR-03: a setting that is not a number is no setting');
+select is(pg_temp.after($$update public.settings set value = '"two days"' where key = 'leave_request_sla_working_hours'$$, 'HR-03'), '1/3 33.33 [3] complete', 'HR-03: a setting that is not a number: the default, 18');
 select is(pg_temp.after($$update public.performance_reviews set completed_at = null where id = pg_temp.i('V1')$$, 'HR-04'), '0/2 0 [2] incomplete', 'HR-04: submitted at an unknown time');
 select is(pg_temp.after($$update public.hr_requests set due_at = null where id = pg_temp.i('H4')$$, 'HR-05'), '1/2 50 [2] incomplete', 'HR-05: a request with no due time');
 select is(pg_temp.after($$update public.hr_requests set resolved_at = null where id = pg_temp.i('H1')$$, 'HR-05'), '0/2 0 [2] incomplete', 'HR-05: resolved at an unknown time');
@@ -220,8 +233,6 @@ select is(pg_temp.after($$update public.candidates set joining_on = null, stage_
 -- =====================================================================================================
 -- Edits made today change no finished period. Each edit, all 12 KPIs, every row.
 -- =====================================================================================================
--- So that HR-03 has a number to keep:
-insert into public.settings (key, value) values ('leave_request_sla_working_hours', '18');
 create temp table base on commit drop as select * from pg_temp.all_rows();
 select is((select count(*)::int from base where t like '%person%'), 12, 'all 12 KPIs have rows to compare');
 select is(pg_temp.moved($$select 1$$), 'none', 'and nothing moves by itself');
@@ -252,6 +263,11 @@ select is(pg_temp.edits('requisitions', 'status = ''cancelled'', skills = null, 
 select is(pg_temp.edits('requisitions', 'status = ''open'', skills = ''x'', approved_by = pg_temp.i(''f''), approved_at = now()'), 'none', 'requisitions: approved today');
 select is(pg_temp.edits('requisitions', 'first_shortlist_on = current_date'), 'none', 'requisitions: shortlisted today');
 select is(pg_temp.edits('requisitions', 'first_shortlist_on = null'), 'none', 'requisitions: no shortlist');
+select is(pg_temp.edits('interviews', 'wanted_by = ''2027-01-31'''), 'none', 'interviews: another day');
+select is(pg_temp.edits('interviews', 'wanted_by = null, meeting_id = null, cancelled_at = now()'), 'none', 'interviews: dropped');
+select is(pg_temp.edits('interviews', 'meeting_id = pg_temp.i(''M6'')', 't.id = pg_temp.i(''V3i'')'), 'none', 'interviews: booked today');
+select is(pg_temp.edits('meetings', 'starts_at = now(), ends_at = now() + interval ''1 hour'''), 'none', 'meetings: moved to today');
+select is(pg_temp.edits('meetings', 'status = ''cancelled'''), 'none', 'meetings: cancelled');
 select is(pg_temp.edits('candidates', 'stage = ''rejected'', stage_at = now()'), 'none', 'candidates: rejected today');
 select is(pg_temp.edits('candidates', 'offer_issued_on = current_date, offer_accepted = not coalesce(offer_accepted, false)'), 'none', 'candidates: another offer');
 select is(pg_temp.edits('candidates', 'offer_issued_on = null, offer_accepted = null'), 'none', 'candidates: no offer');
@@ -290,5 +306,36 @@ select is(pg_temp.then_(array[$$select pg_temp.edit('candidates', 'joined = true
 select is(pg_temp.then_(array[$$select pg_temp.edit('candidates', 'joining_on = ''2025-05-14''', 't.id = pg_temp.i(''J2'')', pg_temp.at('03-10 10:00'))$$], 'TAL-06'), '1/1 100 [1] complete', 'TAL-06: a joining day moved before it came');
 select is(pg_temp.then_(array[$$select pg_temp.edit('candidates', 'stage = ''interview''', 't.id = pg_temp.i(''C1'')', pg_temp.at('04-30 23:00'))$$], 'TAL-03'), '3/4 75 [4] complete', 'TAL-03: accepted for an interview on the last day of April');
 
+-- ---- Review R-1: one record, one month -----------------------------------------------------------------------------
+create function pg_temp.months(p_changes text[], p_code text, p_a daterange default '[2025-03-01,2025-03-31]', p_b daterange default '[2025-04-01,2025-04-30]') returns text[] language sql as $$
+  select array[pg_temp.then_(p_changes, p_code, 'company', p_a), pg_temp.then_(p_changes, p_code, 'company', p_b)] $$;
+-- April has O4 as well.
+select is(pg_temp.months(array[$$select pg_temp.edit('candidates', 'offer_issued_on = ''2025-04-01''', 't.id = pg_temp.i(''O2'')', pg_temp.at('04-03 10:00'))$$], 'TAL-05'),
+  '{1/2 50 [2] complete,0/2 0 [2] complete}'::text[], 'R-1, TAL-05: an offer put right from 31 March to 1 April is in April only');
+select is(pg_temp.months(array[$$select pg_temp.edit('policy_acknowledgements', 'assigned_on = ''2025-04-02''', 't.id = pg_temp.i(''A4'')', pg_temp.at('04-05 10:00'))$$], 'HR-06'),
+  '{2/3 66.67 [4] complete,1/2 50 [3] complete}'::text[], 'R-1, HR-06: a policy put right to April is in April only');
+-- R4: 1 March to 2 April is 32 days; R7: 15 January to 2 April is 77.
+select is(pg_temp.months(array[$$select pg_temp.edit('requisitions', 'first_shortlist_on = ''2025-04-02''', 't.id = pg_temp.i(''R4'')', pg_temp.at('04-05 10:00'))$$], 'TAL-02', '[2025-01-01,2025-03-31]', '[2025-04-01,2025-06-30]'),
+  '{-/2 7 [2] complete,-/2 54.5 [2] complete}'::text[], 'R-1, TAL-02: a first shortlist put right to April is in the second quarter only');
+
+-- ---- R-4 ---------------------------------------------------------------------------------------------------------------
+create temp table m on commit drop as select date_trunc('month', work.local_date(now())::timestamp)::date as d;
+select is(array(select (select string_agg(c, ' ' order by c) from unnest('{HR-01,HR-02,HR-03,HR-05,HR-06,TAL-03,TAL-05,TAL-06}'::text[]) c
+                        where pg_temp.split(c, daterange((m.d - n * interval '1 month')::date, (m.d - (n - 1) * interval '1 month')::date)) like '%status:still_open=1%') from m, generate_series(0, 2) n order by n),
+  array['HR-06 TAL-03 TAL-05 TAL-06', 'HR-06 TAL-03 TAL-05 TAL-06', null], 'R-4: this month and the one before are open for the four that follow their records, the one before that is final');
+
+-- ---- the Low ones --------------------------------------------------------------------------------------------------------
+select is(array[pg_temp.after($$update public.leave_requests set decided_at = null where id = pg_temp.i('L1')$$, 'HR-03', 'why'), pg_temp.after($$update public.performance_reviews set completed_at = null where id = pg_temp.i('V1')$$, 'HR-04', 'why'),
+                pg_temp.after($$update public.hr_requests set due_at = null where id = pg_temp.i('H4')$$, 'HR-05', 'why'), pg_temp.after($$update public.requisitions set approved_at = null where id = pg_temp.i('R2')$$, 'TAL-02', 'why'),
+                pg_temp.after($$update public.candidates set offer_issued_on = null, stage_at = pg_temp.at('03-04 10:00') where id = pg_temp.i('O1')$$, 'TAL-05', 'why'),
+                pg_temp.after($$update public.candidates set joining_on = null, stage_at = pg_temp.at('03-04 10:00') where id = pg_temp.i('O1')$$, 'TAL-06', 'why')],
+  array['not_counted:no_decision_time=1', 'not_counted:no_completion_time=1', 'not_counted:no_due_time=1', 'requisitions:shortlisted=2, requisitions:waiting=1, not_counted:no_approval_day=1', 'not_counted:no_offer_day=1',
+        'not_counted:no_joining_day=1'], 'L-2: every incomplete row says what is missing');
+select is(pg_temp.after($$insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, status, created_at) values (pg_temp.i('V9'), pg_temp.i('h2'), '2025-Q1', pg_temp.i('f'), '2025-03-20', 'draft', pg_temp.at('01-05 10:00'))$$, 'HR-04'),
+  '1/3 33.33 [3] complete', 'L-4: the review of someone who had left before it was due is left out');
+select is(pg_temp.then_(array[$$select pg_temp.edit('employee_onboarding_items', 'done_at = ''2025-03-06 10:00+05:30''', 't.id = pg_temp.i(''E2'')', pg_temp.at('04-02 10:00'))$$], 'HR-02'), '1/3 33.33 [4] complete',
+  'R-3, HR-02: a late tick typed again after the month is still late');
+
 select * from finish();
+
 rollback;

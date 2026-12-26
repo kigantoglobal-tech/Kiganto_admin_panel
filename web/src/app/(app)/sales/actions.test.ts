@@ -220,6 +220,33 @@ describe("proposal prices", () => {
   });
 });
 
+describe("the brief to the Team Leads", () => {
+  const values = { brief_sent_at: "2026-01-05T15:30" };
+  it("is recorded by the Account Manager, in UTC, and by nobody else", async () => {
+    answers = [SAVED, SAVED];
+    expect(await saveProposal(REF, "p1", values, "u1")).toMatchObject({
+      ok: true,
+    });
+    expect(step(0, "update")?.[0]).toMatchObject({
+      brief_sent_at: "2026-01-05T10:00:00.000Z",
+    });
+    as("sales_head");
+    await saveProposal(REF, "p1", values, "u1");
+    expect(step(1, "update")?.[0]).not.toHaveProperty("brief_sent_at");
+  });
+  it("is not in the future", async () => {
+    expect(
+      await saveProposal(
+        REF,
+        "p1",
+        { brief_sent_at: "2099-01-05T15:30" },
+        "u1",
+      ),
+    ).toMatchObject({ ok: false });
+    expect(calls).toHaveLength(0);
+  });
+});
+
 describe("SOW lines that were taken off", () => {
   it("does not copy them into the next version", async () => {
     const kept = { service_id: "sv1", deliverable: "Reels" };

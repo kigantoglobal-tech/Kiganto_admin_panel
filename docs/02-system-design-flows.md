@@ -298,9 +298,9 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   1. HR adds `people` and `people_private`; everything else is set up automatically (F27);
   2. the `employee_onboarding_items` checklist is created from the role profile: Google account, laptop, documents, intro, first tasks, role items;
   3. documents are due within 48 hours (`joining_documents_due`).
-- **Leave:** request, then the manager decides; the request leaves "who is away" on the team calendar. The panel stores no balances: those stay in HRMS (Q-09).
-- **HR requests** are queries with an SLA.
-- **Policies** are assigned and acknowledged.
+- **Leave:** request, then the manager decides (or HR); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
+- **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
+- **Policies** are assigned by HR and acknowledged by the person only.
 - **Hiring:**
   1. a Team Lead raises a requisition; `capacity_overload` for 2 weeks pre-fills one;
   2. the Founder or Business Head approves;

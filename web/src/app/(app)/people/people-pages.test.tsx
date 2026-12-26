@@ -1,0 +1,485 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import {
+  type ComponentProps,
+  isValidElement,
+  type ReactElement,
+  type ReactNode,
+} from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
+import { APP_ROLES, type AppRole } from "@/lib/enums";
+import type { LeaveRow } from "./_lib/model";
+import PersonPage from "./[id]/page";
+import PeoplePage from "./page";
+
+const requireMe = vi.fn();
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
+const db = vi.hoisted(() => ({
+  from: vi.fn(),
+  rpc: vi.fn(),
+}));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => db }));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ refresh: vi.fn(), replace: vi.fn(), push: vi.fn() }),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("@/components/threads/ThreadBadge", () => ({
+  ThreadBadge: ({ label }: { label: string }) => (
+    <span data-badge="">{label}</span>
+  ),
+}));
+vi.mock("./_components/JoinerSetupPanel", () => ({
+  JoinerSetupPanel: ({ closeHref }: { closeHref: string }) => (
+    <aside data-panel={closeHref} />
+  ),
+}));
+vi.mock("./_components/JoinerSetupPanel.actions", () => ({}));
+vi.mock("./_components/JoinerApprovalCard", () => ({
+  JoinerApprovalWindow: () => <div data-approval="" />,
+}));
+vi.mock("./_components/SetupRequestCard", () => ({
+  SetupRequestWindow: () => <div data-setup-request="" />,
+}));
+
+const JAI = "a0000000-0000-4000-8000-000000000010";
+const ISHA = "a0000000-0000-4000-8000-000000000009";
+const UNIT = "b0000000-0000-4000-8000-000000000001";
+const DEPT = "c0000000-0000-4000-8000-000000000001";
+const PHONE = "+91 00000 40699";
+
+const person = (id: string, name: string, over: object = {}) => ({
+  id,
+  full_name: `${name} Test`,
+  display_name: `${name} T.`,
+  work_email: `${name.toLowerCase()}.test@kigantoglobal.test`,
+  role: "employee",
+  designation: null,
+  unit_id: UNIT,
+  department_id: DEPT,
+  manager_id: null,
+  employment_status: "active",
+  employment_type: "full_time",
+  employee_code: "KG-0010",
+  joined_on: "2027-01-04",
+  exit_on: null,
+  probation_ends_on: null,
+  work_phone: null,
+  location: null,
+  daily_update_required: true,
+  capacity_points_per_week: null,
+  working_days: [1, 2, 3, 4, 5, 6],
+  ...over,
+});
+let tables: Record<string, unknown[]>;
+let sees: boolean;
+let manages: boolean;
+let isHrCaller: boolean;
+
+/** Answers per table; .eq("id"), .eq("status") and .neq/.eq("person_id") filter, as the pages rely on them. */
+function chainFor(table: string) {
+  let rows = tables[table] ?? [];
+  const chain: Record<string, unknown> = {
+    then: (done: (r: unknown) => unknown) => done({ data: rows, error: null }),
+    maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
+  };
+  const keep = (test: (row: Record<string, unknown>) => boolean) => {
+    rows = rows.filter((r) => test(r as Record<string, unknown>));
+    return chain;
+  };
+  for (const name of ["select", "order", "limit", "not", "is", "range"])
+    chain[name] = () => chain;
+  chain.eq = (c: string, v: unknown) => keep((r) => !(c in r) || r[c] === v);
+  chain.neq = (c: string, v: unknown) => keep((r) => !(c in r) || r[c] !== v);
+  chain.in = (c: string, v: unknown[]) =>
+    keep((r) => !(c in r) || v.includes(r[c]));
+  return chain;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  sees = false;
+  manages = false;
+  isHrCaller = false;
+  tables = {
+    people: [
+      person(ISHA, "Isha", { role: "team_lead", designation: "Lead" }),
+      person(JAI, "Jai", { manager_id: ISHA }),
+      person("a0000000-0000-4000-8000-000000000099", "Gone", {
+        employment_status: "exited",
+      }),
+    ],
+    business_units: [{ id: UNIT, name: "Agency" }],
+    departments: [{ id: DEPT, name: "Social media" }],
+  };
+  db.from.mockImplementation(chainFor);
+  db.rpc.mockImplementation(async (name: string) => {
+    if (name === "can_see_person") return { data: sees, error: null };
+    if (name === "can_manage_person") return { data: manages, error: null };
+    if (name === "person_private")
+      return isHrCaller
+        ? {
+            data: [
+              {
+                personal_email: null,
+                personal_phone: PHONE,
+                date_of_birth: null,
+                emergency_contact: null,
+                documents_complete: false,
+                documents_due_on: "2027-01-06",
+                version: "v1",
+              },
+            ],
+            error: null,
+          }
+        : { data: null, error: { code: "42501", message: "refused" } };
+    return { data: [], error: null };
+  });
+});
+afterEach(cleanup);
+
+/** Server components in the tree are async: resolve them, then render. */
+async function resolve(node: ReactNode): Promise<ReactNode> {
+  if (Array.isArray(node)) return Promise.all(node.map(resolve));
+  if (!isValidElement(node)) return node;
+  const element = node as ReactElement<{ children?: ReactNode }>;
+  if (
+    typeof element.type === "function" &&
+    element.type.constructor.name === "AsyncFunction"
+  )
+    return resolve(
+      await (element.type as (p: unknown) => Promise<ReactNode>)(element.props),
+    );
+  const children = element.props.children;
+  if (children === undefined) return node;
+  const { cloneElement } = await import("react");
+  const done = await resolve(children);
+  return cloneElement(
+    element,
+    undefined,
+    ...(Array.isArray(done) ? done : [done]),
+  );
+}
+async function open(page: Promise<ReactNode>) {
+  return render(<>{await resolve(await page)}</>);
+}
+const people = (params: Record<string, string> = {}) =>
+  open(PeoplePage({ searchParams: Promise.resolve(params) }));
+const profile = (id: string, tab?: string) =>
+  open(
+    PersonPage({
+      params: Promise.resolve({ id }),
+      searchParams: Promise.resolve(tab ? { tab } : {}),
+    } as ComponentProps<typeof PersonPage>),
+  );
+function as(role: AppRole, id?: string) {
+  const me = meFor(role, "social_media");
+  if (id) me.person.id = id;
+  isHrCaller = role === "hr";
+  requireMe.mockResolvedValue(me);
+}
+
+describe("/people", () => {
+  it.each(APP_ROLES)("%s reads the directory", async (role) => {
+    as(role);
+    const { container } = await people();
+    const table = screen.getByRole("table", { name: "People directory" });
+    expect(within(table).getByRole("link", { name: "Jai T." })).toHaveAttribute(
+      "href",
+      `/people/${JAI}`,
+    );
+    expect(screen.queryByText("Gone T.")).toBeNull();
+    // Remarks on a person are HR's; the joiners are for HR and the top two.
+    expect(container.querySelectorAll("[data-badge]").length > 0).toBe(
+      role === "hr",
+    );
+    expect(screen.queryByRole("link", { name: "Joiners" }) !== null).toBe(
+      ["hr", "founder", "business_head"].includes(role),
+    );
+    expect(screen.queryByRole("link", { name: "New joiner" }) !== null).toBe(
+      role === "hr",
+    );
+    expect(db.rpc).not.toHaveBeenCalledWith(
+      "person_private",
+      expect.anything(),
+    );
+  });
+
+  it("filters from the address, and only HR and the top list who left", async () => {
+    as("employee");
+    await people({ q: "isha", status: "exited" });
+    expect(screen.getByText("1 person")).toBeVisible();
+    expect(screen.getByRole("link", { name: "Isha T." })).toBeVisible();
+    cleanup();
+    as("hr");
+    await people({ status: "exited" });
+    expect(screen.getByRole("link", { name: "Gone T." })).toBeVisible();
+  });
+
+  it("?joiner opens the panel over the Joiners tab, as before", async () => {
+    as("hr");
+    const { container } = await people({ joiner: "new" });
+    expect(container.querySelector("[data-panel]")).toHaveAttribute(
+      "data-panel",
+      "/people?tab=joiners",
+    );
+    cleanup();
+    as("employee");
+    const other = await people({ joiner: "new" });
+    expect(other.container.querySelector("[data-panel]")).toBeNull();
+  });
+
+  it.each([
+    ["setup_request", "[data-setup-request]"],
+    ["joiner_approval", "[data-approval]"],
+  ])("?%s opens its window for an approver", async (param, selector) => {
+    as("account_manager");
+    const { container } = await people({ [param]: JAI });
+    expect(container.querySelector(selector)).not.toBeNull();
+  });
+
+  it("the headings of a table cannot widen the page (375 px)", async () => {
+    as("hr");
+    const { container } = await people();
+    expect(container.querySelector("table")?.parentElement).toHaveClass(
+      "relative",
+      "overflow-x-auto",
+    );
+  });
+});
+
+describe("leave, HR requests and policies", () => {
+  const LEAVE: Partial<Record<keyof LeaveRow, unknown>> & {
+    person_id: string;
+    decided_by: null;
+  } = {
+    id: "l1",
+    person_id: JAI,
+    from_date: "2027-01-04",
+    to_date: "2027-01-05",
+    kind: "sick",
+    reason: "Fever",
+    status: "pending",
+    decided_by: null,
+    decided_at: null,
+    created_at: "2027-01-02T05:00:00Z",
+    updated_at: "2027-01-02T05:00:00Z",
+  };
+
+  it("a manager decides what the database says they may", async () => {
+    as("team_lead", ISHA);
+    tables.leave_requests_public = [LEAVE];
+    db.rpc.mockResolvedValue({
+      data: [{ id: "l1", working_days: 2, can_decide: true }],
+      error: null,
+    });
+    await people({ tab: "leave" });
+    expect(screen.getByText(/2 working days/)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: /^Approve, Jai T\./ }),
+    ).toBeVisible();
+  });
+
+  it("nobody gets Approve on their own request, only Withdraw", async () => {
+    as("team_lead", JAI);
+    tables.leave_requests_public = [LEAVE];
+    db.rpc.mockResolvedValue({
+      data: [{ id: "l1", working_days: 2, can_decide: true }],
+      error: null,
+    });
+    await people({ tab: "leave" });
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Withdraw/ })).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Waiting for a decision" }),
+    ).toBeNull();
+  });
+
+  it("when HRMS has taken over, the forms are gone and the lists stay (Q-09)", async () => {
+    as("employee", JAI);
+    tables.settings = [{ value: { leave: false, hr_requests: false } }];
+    await people({ tab: "leave" });
+    expect(screen.queryByRole("form", { name: "Ask for leave" })).toBeNull();
+    expect(screen.getByText(/handled in HRMS now/)).toBeVisible();
+    expect(screen.getByRole("heading", { name: "My leave" })).toBeVisible();
+    cleanup();
+    await people({ tab: "hr-requests" });
+    expect(screen.queryByRole("form", { name: "Ask HR" })).toBeNull();
+  });
+
+  const REQUEST = {
+    id: "h1",
+    person_id: JAI,
+    summary: "A salary letter",
+    status: "open",
+    due_at: "2020-01-02T05:00:00Z",
+    resolved_at: null,
+    created_at: "2020-01-01T05:00:00Z",
+    updated_at: "2020-01-01T05:00:00Z",
+  };
+  it("HR answers a request and sees it is overdue; the Founder reads no text and answers nothing", async () => {
+    as("hr");
+    tables.hr_requests_public = [REQUEST];
+    await people({ tab: "hr-requests" });
+    expect(screen.getByText("Overdue")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Mark answered, request of Jai T." }),
+    ).toBeVisible();
+    cleanup();
+    as("founder");
+    tables.hr_requests_public = [{ ...REQUEST, summary: null }];
+    await people({ tab: "hr-requests" });
+    expect(
+      screen.getByText("Only the person and HR read the text."),
+    ).toBeVisible();
+    expect(screen.queryByRole("button", { name: /Mark answered/ })).toBeNull();
+    cleanup();
+    as("team_lead", ISHA);
+    await people({ tab: "hr-requests" });
+    expect(
+      screen.queryByRole("heading", { name: "Requests to HR" }),
+    ).toBeNull();
+  });
+
+  it("policies: a person acknowledges their own; HR sees who has not yet", async () => {
+    const policy = {
+      id: "k1",
+      person_id: JAI,
+      policy: "Leave policy",
+      assigned_on: "2027-01-01",
+      acknowledged_at: null,
+    };
+    tables.policy_acknowledgements = [policy];
+    as("employee", JAI);
+    await people({ tab: "policies" });
+    expect(
+      screen.getByRole("button", { name: "I have read it: Leave policy" }),
+    ).toBeVisible();
+    expect(
+      screen.queryByRole("heading", { name: "Assign a policy" }),
+    ).toBeNull();
+    cleanup();
+    as("hr");
+    await people({ tab: "policies" });
+    expect(screen.getByText("0 of 1 acknowledged")).toBeVisible();
+    expect(screen.getByText(/^1 not yet/)).toBeVisible();
+    expect(
+      screen.getByRole("form", { name: "Assign a policy" }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("/people/[id]", () => {
+  it.each(APP_ROLES)("%s: private details for HR only", async (role) => {
+    as(role);
+    sees = ["hr", "founder", "business_head", "team_lead"].includes(role);
+    const { container } = await profile(JAI, "private");
+    const hr = role === "hr";
+    expect(
+      screen.queryByRole("link", { name: "Private details" }) !== null,
+    ).toBe(hr);
+    expect(
+      screen.queryByRole("form", { name: "Private details" }) !== null,
+    ).toBe(hr);
+    expect(container.innerHTML.includes(PHONE)).toBe(hr);
+    if (!hr) {
+      expect(
+        db.rpc.mock.calls.some(([name]) => name === "person_private"),
+      ).toBe(false);
+      expect(
+        db.from.mock.calls.some(([name]) => /people_private/.test(name)),
+      ).toBe(false);
+    }
+  });
+
+  it("a colleague reads About and Work, not Joining, Leave or the record", async () => {
+    as("employee");
+    await profile(JAI);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(
+      "Jai T.",
+    );
+    const tabs = screen.getByRole("navigation", { name: "Profile tabs" });
+    expect(
+      within(tabs)
+        .getAllByRole("link")
+        .map((l) => l.textContent),
+    ).toEqual(["About", "Work"]);
+    expect(screen.queryByText("Employee code")).toBeNull();
+    expect(screen.queryByRole("form", { name: "Edit the record" })).toBeNull();
+    // A missing phone and location are said, not left empty (G-10).
+    expect(screen.getAllByText("Not recorded")).toHaveLength(2);
+  });
+
+  it("HR edits an employee, not the Founder and not someone who left", async () => {
+    as("hr");
+    sees = true;
+    await profile(JAI);
+    expect(
+      screen.getByRole("form", { name: "Edit the record" }),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText("Manager")).toHaveValue(ISHA);
+    cleanup();
+    tables.people = [person(JAI, "Jai", { role: "founder" })];
+    await profile(JAI);
+    expect(screen.queryByRole("form", { name: "Edit the record" })).toBeNull();
+    cleanup();
+    tables.people = [person(JAI, "Jai", { employment_status: "exited" })];
+    await profile(JAI);
+    expect(screen.queryByRole("form", { name: "Edit the record" })).toBeNull();
+    expect(screen.getByText(/has left/)).toBeVisible();
+  });
+
+  it("a missing capacity is said, and only the person's Team Lead plans it", async () => {
+    as("team_lead", ISHA);
+    sees = true;
+    manages = true;
+    await profile(JAI, "work");
+    expect(
+      screen.getByRole("form", { name: "Set the capacity" }),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Not recorded")).toBeVisible();
+    expect(screen.getByText("No open task that you can see.")).toBeVisible();
+    cleanup();
+    manages = false;
+    await profile(JAI, "work");
+    expect(screen.queryByRole("form", { name: "Set the capacity" })).toBeNull();
+  });
+
+  it("the joining tab: the owner of an item ticks it, others read it; HR sees the documents", async () => {
+    tables.employee_onboarding_items = [
+      {
+        id: "i1",
+        item: "Laptop ready",
+        category: "it",
+        owner_id: ISHA,
+        person_id: JAI,
+        due_on: "2027-01-04",
+        done_at: null,
+      },
+    ];
+    as("team_lead", ISHA);
+    sees = true;
+    await profile(JAI, "joining");
+    expect(
+      screen.getByRole("checkbox", { name: "Laptop ready: not done" }),
+    ).toBeEnabled();
+    expect(screen.queryByText(/Joining documents/)).toBeNull();
+    cleanup();
+    as("founder");
+    await profile(JAI, "joining");
+    expect(screen.queryByRole("checkbox")).toBeNull();
+    cleanup();
+    as("hr");
+    await profile(JAI, "joining");
+    expect(
+      screen.getByText(/not all received yet, due Wed 6 Jan/),
+    ).toBeVisible();
+  });
+
+  it("someone who does not exist, or a broken address, says so", async () => {
+    as("hr");
+    await profile("not-an-id");
+    expect(
+      screen.getByRole("heading", { level: 2, name: "No such person" }),
+    ).toBeVisible();
+  });
+});

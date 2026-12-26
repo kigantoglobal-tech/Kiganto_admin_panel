@@ -2316,6 +2316,8 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
         {"code": "figma", "label": "Figma seat", "owner": "team_lead"},
         {"code": "github", "label": "GitHub organisation", "owner": "team_lead"}],
         "Tools offered in the New joiner panel; each becomes a joiner checklist item for its owner (Q-41)"),
+    "people_requests_in_panel": ({"leave": True, "hr_requests": True}, "Whether leave and HR requests are asked for in the panel; set one to false when HRMS takes it over (Q-09)"),
+    "hr_request_sla_working_hours": (18, "HR request response time in working hours, 18 = 2 working days (placeholder, Q-09)"),
     "sheet_sync_minutes": (15, "How often each person's Google Sheet is read (F28)"),
     "people_sheets_folder": ("Shared drive / People sheets", "Where new Google Sheets are made; set by Portal Admin (Q-42)"),
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",

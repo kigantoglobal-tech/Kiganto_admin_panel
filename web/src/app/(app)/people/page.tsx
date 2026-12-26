@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
-import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
@@ -18,7 +17,15 @@ import {
 } from "./_components/JoinerSetupPanel.data";
 import { JoinersTable } from "./_components/JoinersTable";
 import { loadJoiners } from "./_components/JoinersTable.data";
+import { TabLinks } from "./_components/PeopleParts";
+import {
+  DirectoryTab,
+  HrRequestsTab,
+  LeaveTab,
+  PoliciesTab,
+} from "./_components/PeopleTabs";
 import { SetupRequestWindow } from "./_components/SetupRequestCard";
+import { seesLeavers } from "./_lib/model";
 
 export const metadata: Metadata = { title: "People · Kiganto OS" };
 
@@ -30,15 +37,21 @@ function one(value: string | string[] | undefined): string | null {
   return (Array.isArray(value) ? value[0] : value) ?? null;
 }
 
+const TABS = [
+  { id: "directory", label: "Directory", href: "/people" },
+  { id: "joiners", label: "Joiners", href: "/people?tab=joiners" },
+  { id: "leave", label: "Leave", href: "/people?tab=leave" },
+  { id: "hr-requests", label: "HR requests", href: "/people?tab=hr-requests" },
+  { id: "policies", label: "Policies", href: "/people?tab=policies" },
+] as const;
+
 /**
- * /people (P1-T21): the Joiners tab and the New joiner side panel (docs/09
- * §8). The people directory and profiles are P4-T06's; this page holds the
- * Joiners tab until then. HR fills joiner sheets; the Founder and the
- * Business Head read them (joiner_setups RLS). ?joiner=<id> (or new) opens
- * the panel; ?setup_request=<id> opens a setup request in the centred window
- * for its approver, from the bell, an email or an alert; ?joiner_approval=<id>
- * opens a joiner sheet sent for approval the same way (P1-T21 round 2: a role
- * HR does not add alone is approved by the Business Head or the Founder).
+ * /people (P4-T06, docs/02 F21): the directory, leave, HR requests and
+ * policies, beside P1-T21's Joiners tab and New joiner side panel (docs/09
+ * §8). HR fills joiner sheets; the Founder and the Business Head read them
+ * (joiner_setups RLS). ?joiner=<id> (or new) opens the panel over the Joiners
+ * tab; ?setup_request=<id> and ?joiner_approval=<id> open their centred window
+ * over any tab, from the bell, an email or an alert.
  *
  * requireMe() first. Every read is as the person; the database decides
  * every write (G-04).
@@ -58,51 +71,13 @@ export default async function PeoplePage({
   const approvalId =
     approvalParam && UUID.test(approvalParam) ? approvalParam : null;
   const isHr = me.role === "hr";
-  const seesJoiners = ["hr", "founder", "business_head"].includes(me.role);
-
-  const requestWindow = requestId ? (
-    <SetupRequestWindow requestId={requestId} closeHref="/people" />
-  ) : approvalId ? (
-    <JoinerApprovalWindow setupId={approvalId} closeHref="/people" />
-  ) : null;
-
-  if (!seesJoiners) {
-    return (
-      <div className="flex flex-col gap-6">
-        <h1 className="text-2xl font-semibold">People</h1>
-        <EmptyState title="The people directory is not open yet">
-          New joiner approvals that HR sends you open here and in your
-          notifications.
-        </EmptyState>
-        {requestWindow}
-      </div>
-    );
-  }
-
-  const supabase = await createClient();
-  const [rows, options] = await Promise.all([
-    loadJoiners(supabase),
-    loadPanelOptions(supabase),
-  ]);
-
-  let sheet: JoinerSheet | null = null;
-  let progress: JoinerProgress | null = null;
-  let panelState: "closed" | "open" | "missing" | "error" = "closed";
-  if (joinerParam === "new" && isHr) {
-    panelState = "open";
-  } else if (joinerParam && UUID.test(joinerParam)) {
-    const loaded = await loadJoinerSheet(supabase, joinerParam);
-    if (loaded === "error") panelState = "error";
-    else if (!loaded) panelState = "missing";
-    else {
-      sheet = loaded;
-      panelState = "open";
-      if (loaded.status === "created" && loaded.personId) {
-        const p = await loadJoinerProgress(supabase, loaded.personId);
-        progress = p === "error" ? null : p;
-      }
-    }
-  }
+  // The same three roles read the joiner sheets and may list who has left.
+  const seesJoiners = seesLeavers(me.role);
+  const tabs = TABS.filter((t) => t.id !== "joiners" || seesJoiners);
+  const tab =
+    joinerParam && seesJoiners
+      ? "joiners"
+      : (tabs.find((t) => t.id === one(params.tab))?.id ?? "directory");
 
   return (
     <div className="flex flex-col gap-5">
@@ -119,14 +94,65 @@ export default async function PeoplePage({
           </Link>
         ) : null}
       </div>
-      <nav aria-label="People tabs" className="flex gap-1.5">
-        <span
-          aria-current="page"
-          className="bg-primary text-primary-foreground border-primary rounded-full border px-3 py-1 text-sm"
-        >
-          Joiners
-        </span>
-      </nav>
+      <TabLinks label="People tabs" tabs={tabs} current={tab} />
+      {tab === "joiners" ? (
+        <JoinersTab joiner={joinerParam} />
+      ) : tab === "leave" ? (
+        <LeaveTab />
+      ) : tab === "hr-requests" ? (
+        <HrRequestsTab />
+      ) : tab === "policies" ? (
+        <PoliciesTab />
+      ) : (
+        <DirectoryTab
+          asked={{
+            q: one(params.q) ?? "",
+            department: one(params.department) ?? "",
+            role: one(params.role) ?? "",
+            status: one(params.status) ?? "",
+          }}
+        />
+      )}
+      {requestId ? (
+        <SetupRequestWindow requestId={requestId} closeHref="/people" />
+      ) : approvalId ? (
+        <JoinerApprovalWindow setupId={approvalId} closeHref="/people" />
+      ) : null}
+    </div>
+  );
+}
+
+/** P1-T21's tab and side panel, as they were. */
+async function JoinersTab({ joiner }: { joiner: string | null }) {
+  const me = await requireMe();
+  const isHr = me.role === "hr";
+  const supabase = await createClient();
+  const [rows, options] = await Promise.all([
+    loadJoiners(supabase),
+    loadPanelOptions(supabase),
+  ]);
+
+  let sheet: JoinerSheet | null = null;
+  let progress: JoinerProgress | null = null;
+  let panelState: "closed" | "open" | "missing" | "error" = "closed";
+  if (joiner === "new" && isHr) {
+    panelState = "open";
+  } else if (joiner && UUID.test(joiner)) {
+    const loaded = await loadJoinerSheet(supabase, joiner);
+    if (loaded === "error") panelState = "error";
+    else if (!loaded) panelState = "missing";
+    else {
+      sheet = loaded;
+      panelState = "open";
+      if (loaded.status === "created" && loaded.personId) {
+        const p = await loadJoinerProgress(supabase, loaded.personId);
+        progress = p === "error" ? null : p;
+      }
+    }
+  }
+
+  return (
+    <>
       {rows === null ? (
         <ErrorState description="The joiners could not be loaded. Nothing was changed. Try again in a moment." />
       ) : (
@@ -144,7 +170,7 @@ export default async function PeoplePage({
           sheet={sheet}
           progress={progress}
           canEdit={isHr}
-          closeHref="/people"
+          closeHref="/people?tab=joiners"
         />
       ) : panelState === "open" ? (
         <ErrorState description="The joiner panel could not be loaded. Try again in a moment." />
@@ -155,7 +181,6 @@ export default async function PeoplePage({
       ) : panelState === "error" ? (
         <ErrorState description="The joiner sheet could not be loaded. Try again in a moment." />
       ) : null}
-      {requestWindow}
-    </div>
+    </>
   );
 }

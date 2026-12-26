@@ -153,6 +153,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`). The brand's AM gets only the lines logged to their brands (task, hours), never the text or the times (function `brand_work_lines`, §3 note 5) |
 | Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
 | `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
+| Who is away | The person's team (same department, same manager, their manager, the line above and below) and HR, Founder, BH: the name and the days of approved leave, never the kind or the reason (function `team_away`, P4-T06) |
 
 These are implemented as **views with `security_invoker = true`**, plus column grants. The base table is not selectable by roles that may only see the view.
 

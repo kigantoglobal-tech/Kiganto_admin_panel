@@ -18,6 +18,7 @@ import { GoogleNotice, WeekAgenda } from "./_components/WeekAgenda";
 import {
   type CalendarView,
   loadCalendarStatus,
+  loadTeamAway,
   loadWeek,
   MEETING_LIMIT,
   VIEW_LABEL,
@@ -48,9 +49,10 @@ export default async function CalendarPage({
   const thisWeek = mondayOf(today);
   const asked = one(params.week);
   const week = isIsoDay(asked) ? mondayOf(asked) : thisWeek;
-  const [rows, status] = await Promise.all([
+  const [rows, status, away] = await Promise.all([
     loadWeek(view, week),
     loadCalendarStatus(),
+    loadTeamAway(week),
   ]);
   const alerts = await loadAlertBadges(
     "meeting",
@@ -118,12 +120,18 @@ export default async function CalendarPage({
               {MEETING_LIMIT} are shown.
             </p>
           ) : null}
+          {away === null ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              Who is away this week could not be loaded.
+            </p>
+          ) : null}
           <WeekAgenda
             week={week}
             today={today}
             rows={rows}
             alerts={alerts}
             status={status}
+            away={away ?? []}
           />
         </>
       )}

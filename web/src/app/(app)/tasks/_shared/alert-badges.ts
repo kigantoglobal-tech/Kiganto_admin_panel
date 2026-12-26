@@ -21,7 +21,8 @@ export async function loadAlertBadges(
     | "meeting"
     | "opportunity"
     | "person"
-    | "studio_item",
+    | "studio_item"
+    | "monthly_deliverable",
   ids: readonly string[],
 ): Promise<Map<string, AlertBadgeCount>> {
   await requireMe();

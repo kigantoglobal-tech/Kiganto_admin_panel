@@ -1,0 +1,121 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const calls: { op: string; row: unknown; where: unknown[][] }[] = [];
+let result: { data: unknown; error: unknown };
+vi.mock("@/lib/auth/require-me", () => ({
+  requireMe: async () => ({ person: { id: "p1" } }),
+}));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({ redirect: vi.fn() }));
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => ({
+    from: (table: string) => {
+      const call = {
+        op: "select",
+        row: null as unknown,
+        where: [] as unknown[][],
+      };
+      const query = {
+        select: () => query,
+        insert: (row: unknown) => {
+          Object.assign(call, { op: `insert ${table}`, row });
+          calls.push(call);
+          return query;
+        },
+        update: (row: unknown) => {
+          Object.assign(call, { op: `update ${table}`, row });
+          calls.push(call);
+          return query;
+        },
+        eq: (...where: unknown[]) => {
+          call.where.push(["eq", ...where]);
+          return query;
+        },
+        is: (...where: unknown[]) => {
+          call.where.push(["is", ...where]);
+          return query;
+        },
+        maybeSingle: async () => ({ data: { unit_id: "u1" }, error: null }),
+        single: async () => ({ data: { key: "KG-1" }, error: null }),
+        then: (resolve: (value: unknown) => unknown) =>
+          Promise.resolve(result).then(resolve),
+      };
+      return query;
+    },
+  }),
+}));
+
+import { createTask, linkTaskToSowLine } from "./actions";
+
+const T = "d0000000-0000-4000-8000-000000000001";
+const L1 = "75040000-0000-4000-8000-000000000001";
+const L2 = "75040000-0000-4000-8000-000000000002";
+const form = (values: Record<string, string>) => {
+  const data = new FormData();
+  for (const [name, value] of Object.entries(values)) data.set(name, value);
+  return data;
+};
+beforeEach(() => {
+  calls.length = 0;
+  result = { data: [{ id: T, sow_item_id: L2 }], error: null };
+});
+
+describe("linkTaskToSowLine", () => {
+  it("saves over the line that was seen", async () => {
+    expect(
+      await linkTaskToSowLine(
+        {},
+        form({ task_id: T, seen: L1, sow_item_id: L2 }),
+      ),
+    ).toEqual({ saved: true, stored: { sow_item_id: L2 } });
+    expect(calls[0]).toEqual({
+      op: "update tasks",
+      row: { sow_item_id: L2 },
+      where: [
+        ["eq", "id", T],
+        ["eq", "sow_item_id", L1],
+      ],
+    });
+  });
+  it("compares with no line, takes the line off, and says when nothing matched", async () => {
+    result = { data: [], error: null };
+    const state = await linkTaskToSowLine(
+      {},
+      form({ task_id: T, seen: "", sow_item_id: "" }),
+    );
+    expect(state.stale).toBe(true);
+    expect(calls[0].row).toEqual({ sow_item_id: null });
+    expect(calls[0].where[1]).toEqual(["is", "sow_item_id", null]);
+  });
+  it("puts the database's refusal in plain words", async () => {
+    result = {
+      data: null,
+      error: {
+        code: "42501",
+        message: "This SOW line cannot be used for this work. Choose a line",
+      },
+    };
+    const state = await linkTaskToSowLine(
+      {},
+      form({ task_id: T, seen: "", sow_item_id: L1 }),
+    );
+    expect(state.error).toMatch(/^Choose a line of this brand's SOW/);
+  });
+});
+
+it("a new task without a brand names no SOW line", async () => {
+  const values = {
+    title: "Write the post",
+    department_id: T,
+    assignee_id: T,
+    priority: "normal",
+    effort: "s",
+    due: "2027-01-04T18:30",
+    sow_item_id: L1,
+  };
+  await createTask({}, form({ ...values, brand_id: "" }));
+  await createTask({}, form({ ...values, brand_id: T }));
+  expect(
+    calls.map((call) => (call.row as { sow_item_id: unknown }).sow_item_id),
+  ).toEqual([null, L1]);
+});

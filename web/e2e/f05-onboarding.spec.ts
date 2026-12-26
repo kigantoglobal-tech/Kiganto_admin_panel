@@ -143,6 +143,7 @@ function removeData() {
      delete from public.brand_contacts where brand_id in (select id from e2e35_brands);
      delete from public.brand_links where brand_id in (select id from e2e35_brands);
      delete from private.deal_amounts where opportunity_id in (select id from e2e35_deals);
+     delete from public.monthly_deliverables where sow_item_id in (select i.id from public.sow_items i join public.sows s on s.id = i.sow_id where s.opportunity_id in (select id from e2e35_deals));
      delete from public.sow_items where sow_id in (select id from public.sows where opportunity_id in (select id from e2e35_deals));
      delete from public.sows where opportunity_id in (select id from e2e35_deals);
      delete from public.proposals where opportunity_id in (select id from e2e35_deals);

@@ -5,6 +5,7 @@ import {
   BrandBilling,
   showsBrandBilling,
 } from "@/app/(app)/billing/_components/BrandBilling";
+import { adsAccess, periodOf } from "@/app/(app)/agency/ads/_lib/model";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
@@ -15,6 +16,7 @@ import { BrandTabs } from "../_components/BrandParts";
 import { BrandWork } from "../_components/BrandWork";
 import { brandTabs, pickTab } from "../_lib/brand";
 import { loadBrand, loadBrandHeader, mayEditBrand } from "../_lib/brand-data";
+import { AdsTab } from "./_components/Ads";
 import { BudgetTab } from "./_components/Budget";
 import { CompetitorsTab } from "./_components/Competitors";
 
@@ -77,10 +79,13 @@ export default async function BrandPage({
   ]);
   // Also hidden from a member who may not read this brand's contracts and
   // invoices (a former Account Manager): the tab would say there are none.
-  const hidden =
-    showsBrandBilling(me.role, brand.kind) && header.contracts !== "hidden"
+  // Ads is hidden from the roles docs/04 §3 gives no ads: it would look empty.
+  const hidden = [
+    ...(showsBrandBilling(me.role, brand.kind) && header.contracts !== "hidden"
       ? []
-      : ["billing"];
+      : ["billing"]),
+    ...(adsAccess(me.role) ? [] : ["ads"]),
+  ];
   const tab = pickTab(
     brand.kind,
     first(query.tab),
@@ -113,6 +118,9 @@ export default async function BrandPage({
       {/* P1-T26: the brand's AM, the Founder and the Business Head; others get the tasks they can read. */}
       {tab === "work" ? (
         <BrandWork brand={brand} fromParam={from} toParam={to} />
+      ) : null}
+      {tab === "ads" ? (
+        <AdsTab brand={brand} period={periodOf(first(query.period))} />
       ) : null}
       {tab === "competitors" ? <CompetitorsTab brand={brand} /> : null}
       {tab === "budget" ? <BudgetTab brand={brand} /> : null}

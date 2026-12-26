@@ -13,10 +13,14 @@ export function HandoffRequestForm({
   departments,
   brands,
   defaultFrom,
+  defaultTo = "",
+  defaultBrand = "",
 }: {
   departments: Option[];
   brands: Option[];
   defaultFrom: string | null;
+  defaultTo?: string;
+  defaultBrand?: string;
 }) {
   const [state, action, pending] = useActionState<RegisterFormState, FormData>(
     requestHandoff,
@@ -59,7 +63,7 @@ export function HandoffRequestForm({
           id="handoff-to"
           name="to_department_id"
           required
-          defaultValue={v.to_department_id ?? ""}
+          defaultValue={v.to_department_id ?? defaultTo}
           className={INPUT}
         >
           <option value="">Choose a department</option>
@@ -74,7 +78,7 @@ export function HandoffRequestForm({
         <FormSelect
           id="handoff-brand"
           name="brand_id"
-          defaultValue={v.brand_id ?? ""}
+          defaultValue={v.brand_id ?? defaultBrand}
           className={INPUT}
         >
           <option value="">Internal work</option>

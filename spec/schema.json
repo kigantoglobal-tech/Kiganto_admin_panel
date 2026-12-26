@@ -12942,7 +12942,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "Brand",
      "imp": true,
@@ -12960,7 +12961,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "meta or google",
      "imp": true,
@@ -12978,7 +12980,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "The account number, digits only: no act_, no dashes",
      "imp": true,
@@ -13007,10 +13010,31 @@
      "fk": null,
      "default": "'INR'",
      "by": [
+      "tl",
+      "dmh",
+      "emp",
       "integ.meta",
       "integ.google_ads"
      ],
-     "desc": "Account currency",
+     "desc": "Account currency: entered with the account, then as the platform says",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "time_zone",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": "'Asia/Kolkata'",
+     "by": [
+      "tl",
+      "dmh",
+      "emp",
+      "integ.meta",
+      "integ.google_ads"
+     ],
+     "desc": "The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says",
      "imp": false,
      "pii": false
     },
@@ -13040,7 +13064,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Main objective",
      "imp": true,
@@ -13076,7 +13101,7 @@
       "tl",
       "dmh"
      ],
-     "desc": "Approved monthly budget (paise)",
+     "desc": "Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there",
      "imp": true,
      "pii": false
     },
@@ -13090,7 +13115,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Alert when ROAS is under it (default 2.0)",
      "imp": true,
@@ -13106,7 +13132,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Target cost per lead (paise)",
      "imp": true,
@@ -13122,7 +13149,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Target cost per acquisition (paise)",
      "imp": true,
@@ -13138,7 +13166,8 @@
      "fk": "people",
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Ads executive on it",
      "imp": true,
@@ -13183,6 +13212,34 @@
       "sys"
      ],
      "desc": "When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who archived it",
      "imp": false,
      "pii": false
     },
@@ -14200,6 +14257,21 @@
       "tl"
      ],
      "desc": "Why",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "expected_effect",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp",
+      "tl"
+     ],
+     "desc": "What it should do, and by when",
      "imp": false,
      "pii": false
     },

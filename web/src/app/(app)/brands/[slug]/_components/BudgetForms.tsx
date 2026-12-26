@@ -273,6 +273,11 @@ function PlanFields({
           {sum === WHOLE ? "" : " They must make 100%."}
         </p>
       </div>
+      <p className="text-muted-foreground text-sm">
+        The Ads pages read the channels named Meta or Google (or Meta ads,
+        Google ads) as the budget of the ad accounts there. Under any other name
+        a share is only in this plan.
+      </p>
       {f.shares ? (
         <p role="alert" className="text-status-critical text-sm">
           {f.shares}

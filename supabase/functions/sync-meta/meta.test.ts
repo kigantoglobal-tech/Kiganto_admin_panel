@@ -172,7 +172,7 @@ Deno.test("hourly: health, today's spend, and today for the account and each cam
   assertEquals(graph.asked.map((x) => x.what), [`${a}/`, `${a}/insights account`, `${a}/insights campaign`, `${a}/insights campaign`]);
   assertEquals(range(graph.asked[1]), { since: "2026-12-24", until: "2026-12-24" });
   assertEquals(graph.asked.map((x) => query(x).after), [undefined, undefined, undefined, "1"]);
-  assertEquals(w.row(rupee, "account"), { kind: "account", name: "Example Tea Store", currency: "INR", status: "connected" });
+  assertEquals(w.row(rupee, "account"), { kind: "account", name: "Example Tea Store", currency: "INR", time_zone: "Asia/Kolkata", status: "connected" });
   assertEquals(w.row(rupee, "spend", "2026-12-24T09:00:00.000Z")?.spend, "234560");
   assertEquals(w.row(rupee, "day", "2026-12-24"), {
     kind: "day",
@@ -319,7 +319,7 @@ Deno.test("an account in dollars: marked, not converted; its day edge is its own
   const graph = fakeGraph();
   await w.run("hourly", graph);
   assertEquals(range(graph.asked[1]).until, "2026-12-23");
-  assertEquals(w.row(dollar, "account"), { kind: "account", name: "Example Export Co", currency: "USD", status: "payment_issue" });
+  assertEquals(w.row(dollar, "account"), { kind: "account", name: "Example Export Co", currency: "USD", time_zone: "America/Los_Angeles", status: "payment_issue" });
   const day = w.row(dollar, "day", "2026-12-23")!;
   assertEquals([day.spend, day.revenue, day.impressions, day.leads], [null, null, 1000, 0]);
   assert(![...w.rows.keys()].some((k) => k.includes("/spend/")), "no snapshot for the cap alert");

@@ -291,8 +291,8 @@ select is(pg_temp.matrix($q$ update public.ad_change_log set result = 'ROAS held
 
 select is(pg_temp.matrix('select 1 from public.tracking_checks'),
   pg_temp.want('1 1 1 0 1 0 0 1 0 0 0 0 0 0'), 'tracking_checks: as AA2 (b3)');
-select is(pg_temp.matrix($q$ insert into public.tracking_checks (ad_account_id, checked_on, checked_by)
-    values ('16100000-0000-4000-8000-000000000002', '2026-12-22', public.current_person_id()) returning id $q$),
+select is(pg_temp.matrix($q$ insert into public.tracking_checks (ad_account_id, checked_on, checked_by, pixel_ok)
+    values ('16100000-0000-4000-8000-000000000002', '2026-12-22', public.current_person_id(), true) returning id $q$),
   pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
   'tracking_checks insert (AA2): the DMH');
 select is(pg_temp.matrix($q$ update public.tracking_checks set notes = 'CAPI ok' where id = '16140000-0000-4000-8000-000000000001' $q$),

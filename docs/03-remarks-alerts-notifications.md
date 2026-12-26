@@ -350,7 +350,7 @@ stateDiagram-v2
 | Inbox, Alerts tab | Everything I own or that was escalated to me |
 | Founder and Business Head home | Counts by unit and severity, oldest first |
 
-The full rule list (42 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
+The full rule list (46 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
 
 ### How the engine runs
 
@@ -365,7 +365,13 @@ The full rule list (42 rules) with owner, escalation, schedule and auto-clear co
   3. auto-resolves the ones gone;
   4. applies escalation;
   5. calls `notify()` for each new or escalated alert.
-- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the source is stale, the rule is skipped and `integration_stale` fires instead.
+- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the source is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
+- **The ads rules** (P3-T04) look at accounts that were read at least once, are not archived, and whose brand has not left; the rules about money only at accounts in rupees.
+  - They go by the last read of the account itself, not by the whole source: one account that cannot be read says nothing about the others, and must not silence their alerts. Only `creative_fatigue` also waits for the source.
+  - `ad_spend_cap` opens at 85%, for each account and day of the account. At 100% another alert takes its place, so there is one alert at a time; its owner and the Digital Marketing Head are told at once. While an account is not read, 100% still takes the place of an open 85%, because a day's spend does not go down again.
+  - `roas_below_floor` opens after one bad day. After two in a row another alert takes its place, and the Digital Marketing Head is told. A day that was not read does not count.
+  - `ad_account_disconnected` reads the account's status, not its figures, so a stale source does not silence it: a refused token is what makes the source stale. The Portal Admin gets one alert for each connection, with a count and no brand.
+  - `creative_fatigue` goes to the ads owner, then to their Team Lead. Studio gets the replacement brief as a handoff (F9), with the brand and a page its people can open.
 
 ---
 

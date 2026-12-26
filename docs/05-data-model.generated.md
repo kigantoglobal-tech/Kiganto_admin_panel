@@ -1144,22 +1144,25 @@ Each brand's Meta ad account and Google Ads customer, connected through partner 
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
-| `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Portal Admin (IT) | Brand |
-| `platform` | enum ad_platform | required, imp | Team Lead (department head), Portal Admin (IT) | meta or google |
-| `external_id` | text | required, imp | Team Lead (department head), Portal Admin (IT) | The account number, digits only: no act_, no dashes |
+| `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Digital Marketing Head (Agency), Employee | Brand |
+| `platform` | enum ad_platform | required, imp | Team Lead (department head), Digital Marketing Head (Agency), Employee | meta or google |
+| `external_id` | text | required, imp | Team Lead (department head), Digital Marketing Head (Agency), Employee | The account number, digits only: no act_, no dashes |
 | `name` | text |  | Meta Marketing API / Graph API sync, Google Ads API sync | Account name |
-| `currency` | text | default `'INR'` | Meta Marketing API / Graph API sync, Google Ads API sync | Account currency |
+| `currency` | text | default `'INR'` | Team Lead (department head), Digital Marketing Head (Agency), Employee, Meta Marketing API / Graph API sync, Google Ads API sync | Account currency: entered with the account, then as the platform says |
+| `time_zone` | text | default `'Asia/Kolkata'` | Team Lead (department head), Digital Marketing Head (Agency), Employee, Meta Marketing API / Graph API sync, Google Ads API sync | The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically), Meta Marketing API / Graph API sync, Google Ads API sync | Health of the link |
-| `objective` | enum ad_objective | imp | Team Lead (department head) | Main objective |
+| `objective` | enum ad_objective | imp | Team Lead (department head), Digital Marketing Head (Agency) | Main objective |
 | `daily_cap` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Daily spend cap (paise); alerts at 85% and 100% |
-| `monthly_budget` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Approved monthly budget (paise) |
-| `roas_floor` | numeric(6,2) | imp | Team Lead (department head) | Alert when ROAS is under it (default 2.0) |
-| `cpl_target` | money (paise) | imp | Team Lead (department head) | Target cost per lead (paise) |
-| `cpa_target` | money (paise) | imp | Team Lead (department head) | Target cost per acquisition (paise) |
-| `owner_id` | uuid | imp, → `people` | Team Lead (department head) | Ads executive on it |
+| `monthly_budget` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there |
+| `roas_floor` | numeric(6,2) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Alert when ROAS is under it (default 2.0) |
+| `cpl_target` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Target cost per lead (paise) |
+| `cpa_target` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Target cost per acquisition (paise) |
+| `owner_id` | uuid | imp, → `people` | Team Lead (department head), Digital Marketing Head (Agency) | Ads executive on it |
 | `last_synced_at` | timestamptz |  | System (computed or set automatically) | Freshness |
 | `last_error` | text |  | System (computed or set automatically) | Last sync error |
 | `history_read_at` | timestamptz |  | System (computed or set automatically) | When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### ad_campaigns
 
@@ -1259,6 +1262,7 @@ Optimisation evidence: what was changed, why, and what happened.
 | `changed_by` | uuid | → `people` | System (computed or set automatically) | Who |
 | `change` | text | required | Employee, Team Lead (department head) | What changed |
 | `reason` | text | required | Employee, Team Lead (department head) | Why |
+| `expected_effect` | text |  | Employee, Team Lead (department head) | What it should do, and by when |
 | `result` | text |  | Employee, Team Lead (department head) | Result after 3-7 days |
 | `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 

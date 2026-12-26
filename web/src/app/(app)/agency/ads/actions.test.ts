@@ -1,0 +1,440 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const requireMe = vi.fn(async () => ({
+  role: "team_lead",
+  person: { id: "me" },
+}));
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
+vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+vi.mock("next/navigation", () => ({
+  redirect: (to: string) => {
+    throw new Error(`REDIRECT ${to}`);
+  },
+}));
+
+let result: { data: unknown; error: unknown };
+const rpc = vi.fn();
+const filters: unknown[][] = [];
+const writes: [string, string, Record<string, unknown>][] = [];
+vi.mock("@/lib/supabase/server", () => ({
+  createClient: async () => {
+    const chain = () => {
+      const query: Record<string, unknown> = {};
+      for (const step of [
+        "select",
+        "eq",
+        "is",
+        "or",
+        "in",
+        "gte",
+        "lte",
+        "neq",
+        "order",
+        "limit",
+        "maybeSingle",
+      ])
+        query[step] = (...args: unknown[]) => {
+          filters.push([step, ...args]);
+          return query;
+        };
+      for (const kind of ["insert", "update"])
+        query[kind] = (row: Record<string, unknown>) => {
+          writes.push([table, kind, row]);
+          return query;
+        };
+      let table = "";
+      query.then = (resolve: (v: unknown) => unknown) =>
+        Promise.resolve(result).then(resolve);
+      return { query, on: (name: string) => ((table = name), query) };
+    };
+    return {
+      rpc: (name: string, args: unknown) => {
+        rpc(name, args);
+        return chain().query;
+      },
+      from: (name: string) => chain().on(name),
+    };
+  },
+}));
+
+const actions = await import("./actions");
+const data = await import("./_lib/data");
+
+const ID = "54000000-0000-4000-8000-000000000001";
+const BRAND = "b0000000-0000-4000-8000-000000000001";
+const form = (values: Record<string, string>) => {
+  const f = new FormData();
+  for (const [k, v] of Object.entries(values)) f.set(k, v);
+  return f;
+};
+const NEW = {
+  brand_id: BRAND,
+  platform: "meta",
+  external_id: "123456789",
+  currency: "inr",
+  time_zone: "Asia/Kolkata",
+};
+
+beforeEach(() => {
+  result = { data: [{ id: ID }], error: null };
+  requireMe.mockClear();
+  rpc.mockClear();
+  filters.length = 0;
+  writes.length = 0;
+});
+
+describe("every action and loader", () => {
+  it("asks who is signed in before anything else", async () => {
+    requireMe.mockRejectedValue(new Error("signed out"));
+    const calls = [
+      ...Object.values(actions).map((action) => () => action({}, form({}))),
+      () => data.loadAccounts("month"),
+      () => data.loadAccount(ID),
+      () => data.loadDays(ID, "2026-12-01", "2026-12-02"),
+      () => data.loadCampaigns(ID, "month"),
+      () => data.loadAds(ID),
+      () => data.loadChanges(ID),
+      () => data.loadChecks(ID),
+      () => data.loadOwners(BRAND),
+      () => data.loadStudioId(),
+      () => data.loadBrands(),
+      () => data.loadBrandRights(BRAND),
+    ];
+    expect(Object.keys(actions)).toHaveLength(8);
+    for (const call of calls)
+      await expect(call()).rejects.toThrow("signed out");
+    expect(filters).toEqual([]);
+    requireMe.mockResolvedValue({ role: "team_lead", person: { id: "me" } });
+  });
+});
+
+describe("entering an account", () => {
+  it("saves it and goes to it; it does not say that it is connected", async () => {
+    await expect(
+      actions.addAccount(
+        {},
+        form({ ...NEW, daily_cap: "10,000", roas_floor: "2.5", owner_id: "" }),
+      ),
+    ).rejects.toThrow(`REDIRECT /agency/ads/${ID}`);
+    expect(writes).toEqual([
+      [
+        "ad_accounts",
+        "insert",
+        { ...NEW, currency: "INR", daily_cap: 1000000, roas_floor: 2.5 },
+      ],
+    ]);
+  });
+
+  it("says what to leave out of the number, and keeps what was typed", async () => {
+    const state = await actions.addAccount(
+      {},
+      form({ ...NEW, external_id: "act_123456789" }),
+    );
+    expect(state.fields?.external_id).toBe(
+      'Leave out "act_" and enter only the digits: 123456789.',
+    );
+    expect(state.values?.external_id).toBe("act_123456789");
+    const google = await actions.addAccount(
+      {},
+      form({ ...NEW, platform: "google", external_id: "123-456-7890" }),
+    );
+    expect(google.fields?.external_id).toContain("without dashes");
+    expect(writes).toEqual([]);
+  });
+
+  it("refuses amounts that are none, and never sends 0", async () => {
+    const state = await actions.addAccount(
+      {},
+      form({
+        ...NEW,
+        daily_cap: "0",
+        monthly_budget: "-5",
+        cpa_target: "1,2",
+        roas_floor: "NaN",
+        currency: "rupee",
+      }),
+    );
+    expect(Object.keys(state.fields ?? {}).sort()).toEqual([
+      "cpa_target",
+      "currency",
+      "daily_cap",
+      "monthly_budget",
+      "roas_floor",
+    ]);
+    expect(writes).toEqual([]);
+  });
+
+  it("puts the database's refusals in plain words, never its own text", async () => {
+    result = {
+      data: null,
+      error: {
+        code: "23505",
+        message:
+          'duplicate key value violates unique constraint "ad_accounts_platform_external_id_key"',
+      },
+    };
+    expect((await actions.addAccount({}, form(NEW))).error).toContain(
+      "already entered",
+    );
+    result = {
+      data: null,
+      error: {
+        code: "42501",
+        message: "new row violates row-level security policy",
+      },
+    };
+    expect((await actions.addAccount({}, form(NEW))).error).toBe(
+      "You cannot make this change on this brand.",
+    );
+    result = {
+      data: null,
+      error: {
+        code: "22023",
+        message:
+          "This account has been read, so its time zone is the platform's",
+      },
+    };
+    expect(
+      (
+        await actions.saveDetails(
+          {},
+          form({ id: ID, seen: "[1,2,3,4]", ...NEW }),
+        )
+      ).error,
+    ).toBe(
+      "This account has been read, so its time zone is the one set at the platform.",
+    );
+    result = { data: null, error: { code: "XX000", message: "secret inside" } };
+    expect((await actions.addAccount({}, form(NEW))).error).not.toContain(
+      "secret",
+    );
+  });
+});
+
+describe("a save over a stored row", () => {
+  const seen = JSON.stringify(["sales", null, 1000000, null, 2.5, null, null]);
+  it("applies only while every field is the one shown", async () => {
+    result = {
+      data: [
+        {
+          objective: "sales",
+          owner_id: null,
+          daily_cap: 2000000,
+          monthly_budget: null,
+          roas_floor: 2.5,
+          cpl_target: null,
+          cpa_target: null,
+        },
+      ],
+      error: null,
+    };
+    const state = await actions.saveLimits(
+      {},
+      form({
+        id: ID,
+        seen,
+        objective: "sales",
+        daily_cap: "20000",
+        roas_floor: "2.5",
+      }),
+    );
+    expect(filters.slice(0, 8)).toEqual([
+      ["eq", "id", ID],
+      ["eq", "objective", "sales"],
+      ["is", "owner_id", null],
+      ["eq", "daily_cap", 1000000],
+      ["is", "monthly_budget", null],
+      ["eq", "roas_floor", 2.5],
+      ["is", "cpl_target", null],
+      ["is", "cpa_target", null],
+    ]);
+    expect(state.stored?.version).toBe(
+      '["sales",null,2000000,null,2.5,null,null]',
+    );
+  });
+
+  it("changes nothing and says so when somebody else was first", async () => {
+    result = { data: [], error: null };
+    const state = await actions.saveLimits(
+      {},
+      form({ id: ID, seen, daily_cap: "20000" }),
+    );
+    expect(state.stale).toBe(true);
+    expect(state.error).toContain("Nothing was changed");
+  });
+
+  it("refuses a form that is not ours", async () => {
+    for (const bad of ["", "{}", "[1]", "null"])
+      expect(
+        (await actions.saveLimits({}, form({ id: ID, seen: bad }))).error,
+      ).toBeTruthy();
+    expect(writes).toEqual([]);
+  });
+
+  it("details: number, brand and time zone", async () => {
+    await actions.saveDetails(
+      {},
+      form({
+        id: ID,
+        seen: JSON.stringify([BRAND, "meta", "1234", "Asia/Kolkata"]),
+        ...NEW,
+      }),
+    );
+    const patch = Object.fromEntries(
+      Object.entries(NEW).filter(([name]) => name !== "currency"),
+    );
+    expect(writes).toEqual([["ad_accounts", "update", patch]]);
+  });
+
+  it("campaign: the priority only from a form that has it", async () => {
+    const version = JSON.stringify([null, false]);
+    await actions.saveCampaign(
+      {},
+      form({ id: ID, seen: version, planned_launch_on: "2027-01-05" }),
+    );
+    await actions.saveCampaign(
+      {},
+      form({
+        id: ID,
+        seen: version,
+        planned_launch_on: "",
+        sets_priority: "1",
+        priority: "on",
+      }),
+    );
+    await actions.saveCampaign(
+      {},
+      form({
+        id: ID,
+        seen: version,
+        planned_launch_on: "",
+        sets_priority: "1",
+      }),
+    );
+    expect(writes.map((w) => w[2])).toEqual([
+      { planned_launch_on: "2027-01-05" },
+      { planned_launch_on: null, priority: true },
+      { planned_launch_on: null, priority: false },
+    ]);
+    expect(
+      (
+        await actions.saveCampaign(
+          {},
+          form({ id: ID, seen: version, planned_launch_on: "2027-02-31" }),
+        )
+      ).fields,
+    ).toHaveProperty("planned_launch_on");
+  });
+});
+
+describe("change log and tracking checks", () => {
+  it("records a change in the person's own name", async () => {
+    await actions.addChange(
+      {},
+      form({
+        ad_account_id: ID,
+        campaign_id: "",
+        change: " Budget +10% ",
+        reason: "ROAS held",
+        expected_effect: "",
+      }),
+    );
+    expect(writes).toEqual([
+      [
+        "ad_change_log",
+        "insert",
+        {
+          ad_account_id: ID,
+          campaign_id: null,
+          change: "Budget +10%",
+          reason: "ROAS held",
+          expected_effect: null,
+          changed_by: "me",
+        },
+      ],
+    ]);
+    const state = await actions.addChange(
+      {},
+      form({ ad_account_id: ID, change: " ", reason: "" }),
+    );
+    expect(state.fields).toEqual({
+      change: "Say what was changed.",
+      reason: "Say why.",
+    });
+  });
+
+  it("somebody else's entry: only the result, over the version shown", async () => {
+    await actions.saveChange(
+      {},
+      form({
+        id: ID,
+        seen: "v1",
+        change: "Mine now",
+        reason: "x",
+        result: "Held",
+      }),
+    );
+    expect(writes[0][2]).toEqual({ result: "Held" });
+    expect(filters).toContainEqual(["eq", "updated_at", "v1"]);
+    await actions.saveChange(
+      {},
+      form({
+        id: ID,
+        seen: "v1",
+        mine: "1",
+        change: "Budget",
+        reason: "x",
+        result: "",
+      }),
+    );
+    expect(writes[1][2]).toEqual({
+      campaign_id: null,
+      change: "Budget",
+      reason: "x",
+      expected_effect: null,
+      result: null,
+    });
+    result = { data: [], error: null };
+    expect(
+      (
+        await actions.saveChange(
+          {},
+          form({ id: ID, seen: "v0", result: "Held" }),
+        )
+      ).stale,
+    ).toBe(true);
+  });
+
+  it("a part not looked at stays empty, never broken", async () => {
+    await actions.addCheck(
+      {},
+      form({
+        ad_account_id: ID,
+        checked_on: "2026-12-26",
+        pixel_ok: "works",
+        capi_ok: "broken",
+        events_ok: "",
+      }),
+    );
+    expect(writes[0][2]).toMatchObject({
+      pixel_ok: true,
+      capi_ok: false,
+      events_ok: null,
+      checked_by: "me",
+    });
+    const state = await actions.addCheck(
+      {},
+      form({ ad_account_id: ID, checked_on: "2026-12-26", pixel_ok: "" }),
+    );
+    expect(state.fields?.pixel_ok).toContain("at least one");
+  });
+
+  it("archives through the database's function", async () => {
+    await actions.setAccountArchived({}, form({ id: ID, archived: "yes" }));
+    await actions.setAccountArchived({}, form({ id: ID, archived: "no" }));
+    expect(rpc.mock.calls).toEqual([
+      ["set_ad_account_archived", { p_ad_account_id: ID, p_archived: true }],
+      ["set_ad_account_archived", { p_ad_account_id: ID, p_archived: false }],
+    ]);
+  });
+});

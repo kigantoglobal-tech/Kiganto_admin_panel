@@ -256,6 +256,7 @@ export function mapRecord(raw: Raw): Row {
         kind: "account",
         name: text(raw.data.descriptiveName),
         currency: text(raw.data.currencyCode),
+        time_zone: text(raw.data.timeZone),
         status: accountStatus(raw.data.status),
       };
     case "spend":

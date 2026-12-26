@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { one, type SearchParams } from "@/app/(app)/decisions/_lib/registers";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { requireMe } from "@/lib/auth/require-me";
@@ -9,8 +10,16 @@ import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 
 export const metadata: Metadata = { title: "Request handoff · Kiganto OS" };
 
-/** /handoffs/new: one department asks another (docs/02 F9 step 1). */
-export default async function NewHandoffPage() {
+/**
+ * /handoffs/new: one department asks another (docs/02 F9 step 1). A link can
+ * choose the receiving department and the brand (?to=, ?brand=), as the Ads
+ * page does for a tired ad; only choices the person has are taken.
+ */
+export default async function NewHandoffPage({
+  searchParams,
+}: {
+  searchParams?: SearchParams;
+}) {
   const me = await requireMe();
   if (!handoffsAccess(me.role)) {
     return (
@@ -20,7 +29,12 @@ export default async function NewHandoffPage() {
       </div>
     );
   }
-  const options = await loadFormOptions();
+  const [options, params] = await Promise.all([
+    loadFormOptions(),
+    searchParams ?? Promise.resolve<Awaited<SearchParams>>({}),
+  ]);
+  const asked = (list: { id: string }[], name: string) =>
+    list.find((o) => o.id === one(params[name]))?.id;
   return (
     <div className="flex flex-col gap-5">
       <div>
@@ -39,6 +53,8 @@ export default async function NewHandoffPage() {
           departments={options.departments}
           brands={options.brands}
           defaultFrom={me.department?.id ?? null}
+          defaultTo={asked(options.departments, "to")}
+          defaultBrand={asked(options.brands, "brand")}
         />
       )}
     </div>

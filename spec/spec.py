@@ -806,22 +806,25 @@ cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, ne
 
 # ---------------- Agency: performance ads ----------------
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
-brand_id: uuid req fk:brands imp @tl/admin -- Brand
-platform: enum:ad_platform req imp @tl/admin -- meta or google
-external_id: text req imp @tl/admin -- The account number, digits only: no act_, no dashes
+brand_id: uuid req fk:brands imp @tl/dmh/emp -- Brand
+platform: enum:ad_platform req imp @tl/dmh/emp -- meta or google
+external_id: text req imp @tl/dmh/emp -- The account number, digits only: no act_, no dashes
 name: text @integ.meta/integ.google_ads -- Account name
-currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
+currency: text def:'INR' @tl/dmh/emp/integ.meta/integ.google_ads -- Account currency: entered with the account, then as the platform says
+time_zone: text def:'Asia/Kolkata' @tl/dmh/emp/integ.meta/integ.google_ads -- The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says
 connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
-objective: enum:ad_objective imp @tl -- Main objective
+objective: enum:ad_objective imp @tl/dmh -- Main objective
 daily_cap: money imp @tl/dmh -- Daily spend cap (paise); alerts at 85% and 100%
-monthly_budget: money imp @tl/dmh -- Approved monthly budget (paise)
-roas_floor: numeric(6,2) imp @tl -- Alert when ROAS is under it (default 2.0)
-cpl_target: money imp @tl -- Target cost per lead (paise)
-cpa_target: money imp @tl -- Target cost per acquisition (paise)
-owner_id: uuid fk:people imp @tl -- Ads executive on it
+monthly_budget: money imp @tl/dmh -- Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there
+roas_floor: numeric(6,2) imp @tl/dmh -- Alert when ROAS is under it (default 2.0)
+cpl_target: money imp @tl/dmh -- Target cost per lead (paise)
+cpa_target: money imp @tl/dmh -- Target cost per acquisition (paise)
+owner_id: uuid fk:people imp @tl/dmh -- Ads executive on it
 last_synced_at: timestamptz @sys -- Freshness
 last_error: text @sys -- Last sync error
 history_read_at: timestamptz @sys -- When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far
+archived_at: timestamptz @sys -- When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
 
 T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """
@@ -882,6 +885,7 @@ campaign_id: uuid fk:ad_campaigns @emp/tl -- Campaign
 changed_by: uuid fk:people @sys -- Who
 change: text req @emp/tl -- What changed
 reason: text req @emp/tl -- Why
+expected_effect: text @emp/tl -- What it should do, and by when
 result: text @emp/tl -- Result after 3-7 days
 at: timestamptz req def:now() @sys -- When
 """, when="Every optimisation", rls="Same as the ad account.")
@@ -1973,7 +1977,8 @@ A("ad_spend_cap","Performance ads","Ad spend near or over cap","Today's spend at
 A("roas_below_floor","Performance ads","ROAS below floor","Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees.","Ads owner","Digital Marketing Head after 2 days in a row.","medium","Daily 08:00","ROAS back above the floor.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.roas_floor ad_accounts.objective",{"min_spend_rupees":2000})
 A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend outside 80-110% of pace after day 5.","Ads owner","Digital Marketing Head","medium","Daily 08:00","Back inside the band.","ad_metrics_daily.spend ad_accounts.monthly_budget",{"low_pct":80,"high_pct":110})
 A("ad_account_disconnected","Performance ads","Ad account disconnected","connection_status is token_expired, access_removed, payment_issue or disconnected.","Ads owner and Portal Admin","Digital Marketing Head","high","On sync","Status back to connected.","ad_accounts.connection_status")
-A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Studio Team Lead (replacement brief).","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
+A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Performance Ads Team Lead. Studio gets the replacement brief as a handoff.","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
+A("tracking_check_due","Performance ads","Tracking check due","An account with a priority campaign that is running has had no tracking check for 7 days.","Ads owner","Performance Ads Team Lead","medium","Daily 08:00","A tracking check is recorded, or no priority campaign is running.","tracking_checks.checked_on ad_campaigns.priority ad_campaigns.status",{"days":7})
 A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
 A("posts_behind_plan","Social media","Posts behind plan","Published to date below planned to date for the month by 2 or more.","Social owner","Social Team Lead, then Digital Marketing Head.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at social_accounts.posts_per_month_target",{"gap":2})
 A("qc_skipped","Social media","Published without QC","A content item reached scheduled or published without qc_passed_at.","Social Team Lead","Digital Marketing Head","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status")

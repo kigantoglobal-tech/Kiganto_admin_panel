@@ -155,7 +155,7 @@ select is((select count(*)::int from pg_proc p where p.proname like 'social\_syn
              and p.prosecdef and p.proconfig = array['search_path=public, pg_temp'] and has_function_privilege('service_role', p.oid, 'EXECUTE')
              and not has_function_privilege('anon', p.oid, 'EXECUTE') and not has_function_privilege('authenticated', p.oid, 'EXECUTE')), 4, 'the four functions: the service role only');
 select is((select string_agg(job || ' ' || cron, ', ' order by job) from private.sync_jobs() where function_name = 'sync-social'),
-  'linkedin.social.daily 53 20-22 * * *, meta.social.daily 17,37,57 20-23,0-3 * * *, youtube.social.daily 23 20-22 * * *', 'the three jobs are registered');
+  'linkedin.social.daily 53 20-22 * * *, meta.social.daily 17,37,57 20-23,0-3 * * *, youtube.social.daily 33 20-22 * * *', 'the three jobs are registered');
 select is((select count(*)::int from (select minute from private.sync_jobs() j, unnest(string_to_array(split_part(j.cron, ' ', 1), ',')) minute
                                       where j.provider = 'meta' group by minute having count(*) > 1) x), 0, 'no two jobs of the Meta connection in one minute');
 select * from finish();

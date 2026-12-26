@@ -5,7 +5,8 @@ import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { moveHandoff, requestHandoff } from "@/app/(app)/handoffs/actions";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
-import { Field, FormMessage, INPUT, type Option } from "./BlockerForms";
+import { Field, FormMessage, type Option } from "./BlockerForms";
+import { INPUT } from "./fieldStyle";
 
 /** Request a handoff (docs/02 F9 step 1: brand, agreed date; the brief goes in its remark). */
 export function HandoffRequestForm({

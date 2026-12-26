@@ -1,0 +1,169 @@
+name: Backup
+
+# P5-T03 (Q-29, docs/07 §9). Every night: a full copy of the production database, checked, encrypted, stored
+# outside Supabase, read back and compared; copies older than eight weeks go. It is a second copy beside
+# Supabase's own daily backups (kept 7 days, inside the same Supabase account).
+#
+# Off until docs/12-production-setup.md part 7 (Backups) is done: the nightly run starts only once the
+# repository variable BACKUPS is `on`. From then on anything missing fails the run, so it cannot stop silently.
+# By hand: Actions, Backup, Run workflow, and pick production or staging.
+#
+# What protects the copy:
+#   - it is encrypted (age) for a public key, BACKUP_AGE_RECIPIENT. The private key is with the Founder and the
+#     Business Head and never in GitHub: nobody who gets into GitHub or the storage place can read a copy;
+#   - to prove that the stored file really opens, it is also encrypted for a second key that is made in this run
+#     and gone with it. The stored file is downloaded, opened with that key and compared;
+#   - the unencrypted files stay on this runner and are deleted at the end;
+#   - secrets are in the `backup` environment (main only), set on the steps that need them, never printed.
+# The log and the summary hold numbers of tables and rows, never a value.
+# Not in the copy: files people uploaded, accounts, Vault secrets (docs/runbook.md, What the nightly copy holds).
+
+on:
+  schedule:
+    # 21:17 UTC, 02:47 in India: after the nightly KPI run, and not at a full hour, when GitHub is busiest.
+    - cron: "17 21 * * *"
+  workflow_dispatch:
+    inputs:
+      target:
+        description: "Which database"
+        type: choice
+        options: [staging, production]
+        default: staging
+
+concurrency:
+  group: backup-${{ inputs.target || 'production' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+  SUPABASE_CLI_VERSION: "3.7.0"
+
+jobs:
+  backup:
+    name: Copy, check, encrypt, store, read back
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'schedule' || vars.BACKUPS == 'on')
+    environment: backup
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      # Not secrets.
+      BACKUP_TARGET: ${{ inputs.target || 'production' }}
+      BACKUP_COMMIT: ${{ github.sha }}
+      BACKUP_AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+      BACKUP_KEEP_DAYS: ${{ vars.BACKUP_KEEP_DAYS || '56' }}
+      BACKUP_BUCKET: ${{ vars.BACKUP_BUCKET }}
+      BACKUP_ENDPOINT: ${{ vars.BACKUP_ENDPOINT }}
+      DB_HOST: ${{ (inputs.target || 'production') == 'production' && vars.PROD_DB_POOLER_HOST || vars.STAGING_DB_POOLER_HOST }}
+      DB_REF: ${{ (inputs.target || 'production') == 'production' && vars.PROD_PROJECT_REF || vars.STAGING_BACKUP_REF }}
+      AWS_DEFAULT_REGION: ${{ vars.BACKUP_REGION || 'auto' }}
+      # Storage places other than AWS do not know the newest checksum headers.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+      AWS_PAGER: ""
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Everything this run needs is present (names only)
+        env:
+          DB_PASSWORD: ${{ (inputs.target || 'production') == 'production' && secrets.PROD_BACKUP_DB_PASSWORD || secrets.STAGING_BACKUP_DB_PASSWORD }}
+          BACKUP_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          BACKUP_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          missing=()
+          for name in DB_PASSWORD DB_HOST DB_REF BACKUP_ACCESS_KEY_ID BACKUP_SECRET_ACCESS_KEY BACKUP_AGE_RECIPIENT BACKUP_BUCKET BACKUP_ENDPOINT; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Not set for $BACKUP_TARGET: ${missing[*]} (docs/12-production-setup.md part 7, Backups)"
+            exit 1
+          fi
+          fail() { echo "::error::$1 (docs/12-production-setup.md part 7, Backups)"; exit 1; }
+          [[ "$BACKUP_AGE_RECIPIENT" =~ ^age1[0-9a-z]{58}$ ]] || fail "BACKUP_AGE_RECIPIENT must be the public key: it starts with age1. Never put the private key (AGE-SECRET-KEY-) in GitHub"
+          [[ "$BACKUP_ENDPOINT" =~ ^https://[A-Za-z0-9.-]+$ ]] || fail "BACKUP_ENDPOINT must be https:// and a host, nothing after it"
+          [[ "$DB_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]] || fail "The database host must be aws-...pooler.supabase.com"
+          [[ "$DB_REF" =~ ^[a-z0-9]{20}$ ]] || fail "The project reference must be 20 lower-case letters and digits"
+      - name: Install age
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq age
+      - name: Copy the database
+        env:
+          PGPASSWORD: ${{ (inputs.target || 'production') == 'production' && secrets.PROD_BACKUP_DB_PASSWORD || secrets.STAGING_BACKUP_DB_PASSWORD }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: "20"
+        run: |
+          umask 077
+          dir="$RUNNER_TEMP/dump"
+          mkdir -p "$dir"
+          ask() { psql --no-psqlrc -XAtq --set=ON_ERROR_STOP=1 --host="$DB_HOST" --port=5432 --username="postgres.$DB_REF" --dbname=postgres -c "$1"; }
+          said=$(ask "select coalesce(current_setting('app.environment', true), '')")
+          if [ "$said" != "$BACKUP_TARGET" ]; then
+            echo "::error::This database says app.environment = '$said', not '$BACKUP_TARGET'. Nothing was copied."
+            exit 1
+          fi
+          last=$(ask "select max(version) from supabase_migrations.schema_migrations")
+          echo "BACKUP_LAST_MIGRATION=$last" >> "$GITHUB_ENV"
+          # The CLI takes the whole address; the password inside it is masked in its encoded form too.
+          encoded=$(node -p 'encodeURIComponent(process.env.PGPASSWORD)')
+          echo "::add-mask::$encoded"
+          url="postgresql://postgres.${DB_REF}:${encoded}@${DB_HOST}:5432/postgres?sslmode=require"
+          supabase db dump --remote="$url" --role-only --file "$dir/roles.sql"
+          supabase db dump --remote="$url" --file "$dir/schema.sql"
+          supabase db dump --remote="$url" --data-only --use-copy --schema "$(node scripts/backup-check.mjs schemas)" --file "$dir/data.sql"
+      - name: Read the copy from start to end and count it
+        run: node scripts/backup-check.mjs check "$RUNNER_TEMP/dump"
+      - name: Encrypt
+        run: |
+          umask 077
+          cd "$RUNNER_TEMP"
+          name="kiganto-os/$BACKUP_TARGET/$(date -u +%Y-%m-%dT%H%MZ)-${GITHUB_SHA::7}.tar.gz.age"
+          echo "BACKUP_NAME=$name" >> "$GITHUB_ENV"
+          tar -czf plain.tar.gz -C dump manifest.json roles.sql schema.sql data.sql
+          age-keygen -o proof.key 2> /dev/null
+          age -r "$BACKUP_AGE_RECIPIENT" -r "$(age-keygen -y proof.key)" -o copy.age plain.tar.gz
+      - name: Store
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: aws s3 cp "$RUNNER_TEMP/copy.age" "s3://$BACKUP_BUCKET/$BACKUP_NAME" --endpoint-url "$BACKUP_ENDPOINT" --only-show-errors
+      - name: Download it again, open it and compare
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          umask 077
+          cd "$RUNNER_TEMP"
+          aws s3 cp "s3://$BACKUP_BUCKET/$BACKUP_NAME" back.age --endpoint-url "$BACKUP_ENDPOINT" --only-show-errors
+          age -d -i proof.key -o back.tar.gz back.age
+          cmp plain.tar.gz back.tar.gz
+          tar -tzf back.tar.gz > /dev/null
+          echo "ok   the stored copy opens and is the same as the one that was checked"
+      - name: Delete copies past their time
+        # Only after the new copy is proven. The newest 7 always stay (scripts/backup-prune.mjs).
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_SECRET_ACCESS_KEY }}
+        run: |
+          aws s3api list-objects-v2 --bucket "$BACKUP_BUCKET" --prefix "kiganto-os/$BACKUP_TARGET/" --endpoint-url "$BACKUP_ENDPOINT" --output json > "$RUNNER_TEMP/list.json"
+          node scripts/backup-prune.mjs "$RUNNER_TEMP/list.json" "$BACKUP_TARGET" "$BACKUP_KEEP_DAYS" > "$RUNNER_TEMP/old.txt"
+          while IFS= read -r key; do
+            aws s3api delete-object --bucket "$BACKUP_BUCKET" --key "$key" --endpoint-url "$BACKUP_ENDPOINT" > /dev/null
+            echo "deleted $key"
+          done < "$RUNNER_TEMP/old.txt"
+      - name: Summary
+        run: |
+          {
+            echo "Backup of **$BACKUP_TARGET** stored as \`$BACKUP_NAME\`, $(stat -c %s "$RUNNER_TEMP/copy.age") bytes."
+            node -e 'const m = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8")); console.log(`${Object.keys(m.tables).length} tables, ${m.total_rows} rows, newest migration ${m.last_migration}. Opened and compared after storing.`)' "$RUNNER_TEMP/dump/manifest.json"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Remove the unencrypted files
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/dump" "$RUNNER_TEMP/plain.tar.gz" "$RUNNER_TEMP/back.tar.gz" "$RUNNER_TEMP/proof.key"

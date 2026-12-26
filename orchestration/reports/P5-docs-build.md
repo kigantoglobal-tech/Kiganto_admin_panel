@@ -1,0 +1,85 @@
+# P5 docs build report: P5-T03, P5-T06, P5-T04 (code and text parts)
+
+Branch p5-docs, from ff75df6. Files only. Nothing was committed, created, connected, deployed or bought. No database, no hosted service, no `.env*`, no build. **Neither workflow has ever run, and no SQL in these pages has been run**: they are checked by tests that read them as text, by a shell syntax check, and against the migrations.
+
+## For the coordinator first
+
+- **`ci.yml` no longer runs on a push to `main` by itself.** `deploy-prod.yml` calls it, as `deploy-staging.yml` does for `staging`. Names of the four required checks on pull requests are unchanged.
+- **P1-T13 is ticked, but its web half is on no branch:** there is no `web/src/components/alerts`, no `/admin/alert-rules`, and nothing in `web/` calls `alert_act`. So nobody can acknowledge or snooze an alert, and an alert that needs a manual resolve cannot be resolved.
+- **Reference data would have undone the panel's role profiles.** `reference.sql` writes `role_profiles` over at each run. In production `scripts/prod/reference-before.sql` and `-after.sql` keep what people changed. **On staging it still happens.**
+- `docs/07` said GitHub Team keeps the approval on a private repository. It does not (GitHub's page, 26 Dec 2026). Corrected; the deploy checks for it and stops.
+
+## What was written
+
+| Task | Files |
+|---|---|
+| P5-T03 | `docs/runbook.md`, `.github/workflows/backup.yml`, `scripts/backup-check.mjs`, `scripts/backup-prune.mjs`, `scripts/prod/restore-empty.sql` |
+| P5-T06 | `.github/workflows/deploy-prod.yml`, `docs/12-production-setup.md` (with the go-live list of P5-T05), `scripts/prod-settings.mjs`, `scripts/approval-check.mjs`, `scripts/prod/reference-before.sql`, `scripts/prod/reference-after.sql` |
+| P5-T04 | `docs/training/`: `everyone.md`, one page for each of the 14 roles, `README.md` with the staging sign-off table |
+| Tests | `scripts/workflows.test.mjs`, `backup.test.mjs`, `prod-settings.test.mjs`, `approval-check.test.mjs` |
+| Outside the three rows' write paths | `.github/workflows/ci.yml`, `scripts/smoke-app.mjs` (`SMOKE_TARGET=production` changes only which guide a message names), `scripts/README.md`, `docs/07` §5, §9, §11, §12, `FILE_STRUCTURE.md` |
+
+**The deploy.** Off until the variable `PROD_DEPLOY` is `on`. CI, then a gate without secrets (approval exists, only `main`, values well formed), then one approval, then in one job: `app.environment = 'production'`, migrations, reference data, functions, settings, full settings check, app; then smoke checks without secrets.
+
+**The backup.** Off until `BACKUPS` is `on`; then a missing key fails the run. Schemas `public`, `private`, `kpi`, `deliverables`; a new schema with tables fails the run and a test. Encrypted with age for a key GitHub never has; opened again after storing with a second key that lives only in that run.
+
+## The P5-T03 row, point by point
+
+| Point | Runbook section |
+|---|---|
+| Audit log against 7 years; candidates; who may, how logged | Personal data: requests and retention |
+| Re-hire: exit and ban both lifted | Re-hiring someone |
+| Workspace rename | A Google address was changed |
+| Dashboard ban, end sessions before lifting a ban, refresh-token reuse, `jwt_expiry` | Bans and sessions |
+| Soft delete of a linked account | Someone leaves today |
+| Rate limits and the timing oracle | Limits against misuse |
+| Drill recorded in LOG.md | Restore drill. **Not done**: a person has to do it |
+
+## Commands and output
+
+```
+node --test scripts/            tests 71, pass 71, fail 0
+bash -n on every run block      deploy-prod 20, backup 10: all parse
+labels in docs/training         every bold screen word found in web/src of p5-docs, or of the branch named in the page
+links in the new pages          none broken
+```
+
+Four mutants, each caught by one test in `workflows.test.mjs`: `--include-seed` in the production push; the approval check taken out; the database password echoed in the backup; the stored copy no longer compared.
+
+`supabase db dump --dry-run` (CLI 3.7.0, a made-up local address, no connection) showed what the CLI leaves out: `auth` triggers, `cron` and `storage` are not in the shape it dumps. So a restore builds the database from the migrations and loads only rows.
+
+## Defaults chosen
+
+| Question | Default |
+|---|---|
+| Q-29 | Supabase's daily backups plus a nightly encrypted copy, 56 days; no point-in-time recovery |
+| Storage | Cloudflare R2, any S3 storage works |
+| Host | Vercel Pro (Mumbai); Netlify by one variable |
+| Q-05, Q-06, Q-30 | `os.kiganto.com`; Founder, backup Business Head; Founder, the proposed periods |
+| Repository | stays public |
+| `jwt_expiry` | stays at 3,600 s |
+| Timing oracle | accepted; Supabase's own limiter does not work for reads |
+| Erasing from the audit log | by hand after two approvals, not as a migration, because the repository is public |
+
+## For the user to decide or do
+
+1. Everything in docs/12, in its order. Paid: about US$45 a month with the defaults (Q-31).
+2. Contracts of clients who never were a deal: no page and no import takes them. Build a one-time load?
+3. Copy uploaded files too? No backup holds them.
+4. Add Sentry? The app sends nothing to it today.
+5. Finance and contracts: docs/04 says Finance writes them, the deal page gives the buttons only to the Head of Sales and the Business Head.
+6. The Portal Admin's role asks for a daily update, but the page refuses it for that role.
+7. Do the restore drill before real data comes in.
+
+## Other gaps found (not changed here)
+
+- Get-started steps point to pages that do not exist: `/settings/profile`, `/settings/calendar`, `/settings/access`, `/people/me`; `/admin/alert-rules` too.
+- The menu lists `/admin/settings`, `/admin/alert-rules` and `/admin/audit`; none has a page on any branch.
+- Holidays: `holidays.csv` is refused and there is no page.
+- Retention jobs for notifications (12 months) and `ad_spend_intraday` (90 days) are not built (Q-30).
+
+## TODO(after merge)
+
+- Runbook: People and roles, They work here again, Handover (P4-T09); `private.clear_candidate` (P4-T07); alert buttons and Alert rules.
+- docs/12: the Business Head loads `people.csv` (P2-T11); Ads, Content calendar, SEO, KPI targets, WhatsApp, Google Ads.
+- Training: each page ends with "To check before handing out". Words of Ads, Content calendar, SEO, Client reports, KPI pages, Hiring, Handover and People and roles come from those branches' unfinished code.

@@ -1,0 +1,434 @@
+# Production setup and go-live
+
+This page takes you from "staging works" to "the company uses the panel". It lists what to create, where to click, what to type into which box, what it costs, and in which order. The code side is ready: `.github/workflows/deploy-prod.yml` publishes to production, and `.github/workflows/backup.yml` copies the database every night. Both stay **off** until you switch them on here.
+
+> **Never paste a secret into chat, LOG.md, a report, an issue or a commit.** A secret is a password, a token or a private key. Secrets go in exactly two places: the password manager, and the screen this page names. When you report back, say "done" and give names only. The project reference, the panel's address and the publishable key are not secrets.
+
+Words used here:
+
+- **Deploy:** put a new version of the panel live.
+- **Repository:** the project's code on GitHub.
+- **Migration:** a file that changes the shape of the database, for example a new table.
+- **Edge function:** a small program that runs at Supabase, for example the one that sends emails.
+- **Background job:** something the database starts by itself at set times, for example the alert check every 15 minutes.
+
+## The order
+
+| Part | What | Who |
+|---|---|---|
+| 1 | Decide first | Founder |
+| 2 | The production database | Founder or IT |
+| 3 | The web host and the panel's address | Founder or IT; then wait for the DNS record |
+| 4 | Google sign-in for production | Workspace admin |
+| 5 | Keys for the server part | IT |
+| 6 | GitHub | IT |
+| 7 | Backups | Founder and IT |
+| 8 | The first deploy | Founder approves |
+| 9 | The first people and the first sign-in | Founder, HR, IT |
+| 10 | Your data | Business Head, HR, Finance, Account Managers |
+| 11 | Email, phone notifications and connections | IT, Ads lead |
+| 12 | Go-live day | Founder |
+| 13 | Day one and week one | IT, everyone |
+
+Do the parts in this order. One exception: ask for the Google Ads and Meta approvals of part 11 now (Q-23, Q-24). Other companies decide how long they take, and it can be weeks.
+
+## What it costs
+
+Prices were read on 26 December 2026 on the pages linked here. They are in US dollars, without tax, and they change: look again before you pay. **Paying is the Founder's decision (Q-31), never an agent's.**
+
+| What | Plan | A month | Source |
+|---|---|---|---|
+| Supabase, production | Pro | $25. Includes one small server ($10 of credit), 8 GB of database, 100 GB of files, daily backups kept 7 days | [Supabase pricing](https://supabase.com/pricing) |
+| Web host | Vercel Pro (default here) | $20 for a developer seat, with $20 of usage included | [Vercel pricing](https://vercel.com/pricing) |
+| | or Netlify Pro | $20, with 3,000 credits | [Netlify pricing](https://www.netlify.com/pricing/) |
+| Second backup | Cloudflare R2 (default here) | $0 up to 10 GB; above that about 2 cents a GB | [R2 pricing](https://developers.cloudflare.com/r2/pricing/) |
+| GitHub | Free while the repository is public | $0 | [GitHub pricing](https://github.com/pricing) |
+| | Team, only if it becomes private | $4 a person | same page. Read part 1, decision 2 first |
+| Restore to any minute (optional, Q-29) | Supabase add-on | about $100 for 7 days of history | [Supabase backups](https://supabase.com/docs/guides/platform/backups) |
+| Error monitoring (optional) | Sentry | $0 for one user, $29 for a team | [Sentry pricing](https://sentry.io/pricing/) |
+| WhatsApp (later, Q-27) | for each message | see Meta's rate card for India | docs/08 |
+| Email from your own Google mailbox, Google and Meta connections, the address | existing | $0 | docs/07 §11 |
+
+With the defaults that is **about $45 a month**: Supabase and one Vercel seat.
+
+## Part 1. Decide first
+
+| # | Question | Default used on this page |
+|---|---|---|
+| 1 | **Which web host?** The panel runs on both. | **Vercel Pro.** It can run the pages in Mumbai, next to the database (`web/vercel.json` says so already). Netlify also works; its differences are at the end of part 3. |
+| 2 | **Does the repository stay public?** Your approval before each deploy (Q-06) is a GitHub feature that needs a **public** repository, or GitHub's Enterprise plan. On the Team plan a private repository has no approval button ([GitHub's page](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)). | **Stays public** for now. The repository holds no secrets, no client data and no real names of staff. If you make it private on Team, deploys to production **stop**: the deploy checks that the approval exists before it does anything. |
+| 3 | **Which address?** (Q-05) | `os.kiganto.com` |
+| 4 | **Who approves a deploy?** (Q-06, answered) | The Founder; the Business Head is the backup |
+| 5 | **Where do the nightly copies go?** (Q-29) | Cloudflare R2, kept 8 weeks. Any storage that speaks "S3" works, for example Amazon S3 in Mumbai |
+| 6 | **Restore to any minute?** (Q-29) | Not at the start. With daily backups, at worst one day of work is lost. If that is too much, buy the add-on before go-live |
+| 7 | **Who answers questions about personal data?** (Q-30) | The Founder. Confirm the retention periods with your legal adviser |
+
+Write the answers in `QUESTIONS.md`, or tell the coordinator.
+
+**Not solved yet: read this before you plan the date.** These need a small piece of work, not a click:
+
+- **Contracts of clients you already have.** A contract is added on a deal, and no file loads one. A client that never was a deal in the panel has no place to get one. Without a contract, "invoice not sent" and "renewal due" stay silent for that client. TODO(user question): should a one-time load be built?
+- **Company holidays** have no page yet. The coordinator enters them with the lines in part 10.
+- **Alert buttons.** Alerts are raised and shown, but there is no button to say "I'm on it" or to snooze one, and no page to change a limit (docs/runbook.md, Alerts are silent, or there are too many).
+
+## Part 2. The production database
+
+1. **A separate organisation.** In [supabase.com/dashboard](https://supabase.com/dashboard), with your own account: the organisation menu at the top left, **New organization**. Name `Kiganto Global Production`, type **Company**, plan **Pro**. Add the company card.
+   - Why separate: the staging deploy key works for a whole organisation. If production were in the same one, a leak on staging would open production.
+   - Never invite the staging CI user (docs/11 step 3) to it.
+2. **The project.** **New project**: name `kiganto-os-prod`, region **South Asia (Mumbai)**.
+   - For the database password click **Generate a password**. If it holds anything but letters and digits, generate again: signs like `@` and `/` cause trouble later. Save it in the password manager as `PROD_DB_PASSWORD`.
+3. **Mark it as production.** Do this now, before anything else touches the database: every deploy and every backup looks at this mark first, and refuses without it. **SQL Editor**, **New query**, run:
+
+   ```sql
+   alter database postgres set app.environment = 'production';
+   ```
+
+   Open a **new** query tab and check. Expected: `production` and `0`.
+
+   ```sql
+   select current_setting('app.environment', true) as environment, (select count(*) from auth.users) as accounts;
+   ```
+
+   If the first line says "permission denied", stop and tell the coordinator.
+4. **Close the other way in.** **Authentication**, **Sign In / Providers**: turn **Email** off and save. A new project accepts sign-ups by email until you do this. Google stays off too until part 9.
+5. **Note four values.** They are not secrets, but each has its place:
+
+   | Call it | Where to find it |
+   |---|---|
+   | `PROD_PROJECT_REF` | the 20 letters and digits after `/project/` in the address bar |
+   | `PROD_DB_POOLER_HOST` | **Connect** (top of the page), **Session pooler**: the part between `@` and `:5432`. It looks like `aws-1-ap-south-1.pooler.supabase.com` |
+   | `PROD_SUPABASE_PUBLISHABLE_KEY` | **Project Settings**, **API Keys**: the **publishable** key, it starts with `sb_publishable_`. **Never** the secret key, `sb_secret_` |
+   | the project's address | `https://<project reference>.supabase.co` |
+
+6. **A user for the deploy.** As on staging (docs/11 step 3), but with its own mailbox: in a private browser window make a second Supabase account, for example with a group address for CI, with two-factor sign-in. Invite it to `Kiganto Global Production` **only**, role **Administrator**. Signed in as that user: avatar, **Account preferences**, **Access Tokens**, **Generate new token**, name `kiganto-os production deploy`. Save it as `PROD_SUPABASE_ACCESS_TOKEN`.
+7. **Backups.** **Database**, **Backups**: the page says daily backups are on. The first one appears after the first night.
+
+## Part 3. The web host and the panel's address
+
+These steps are for Vercel. Its screens change; if a setting is not where this page says, use the search box in **Settings**.
+
+1. Sign up at [vercel.com](https://vercel.com) with the shared IT admin account and make a **new team** on **Pro**, for production only. Two-factor sign-in on.
+2. **Add New**, **Project**, **Import** next to the Kiganto OS repository. If it is not listed, **Adjust GitHub App Permissions** and allow this one repository only.
+   - **Root Directory:** `web`. **Framework Preset:** Next.js.
+   - Add no variables yet. Click **Deploy**. This first build may fail; that is fine, and nobody can sign in to it.
+3. In the project, **Settings**:
+   1. **Git**, **Ignored Build Step**: **Don't build anything**, **Save**. Only the GitHub workflow may publish. Otherwise Vercel would publish by itself, without the approval and before the database is ready.
+   2. **Functions**, **Function Region**: Mumbai, `bom1`.
+   3. **Environment Variables**, for **Production** only:
+
+      | Name | Value |
+      |---|---|
+      | `NEXT_PUBLIC_SUPABASE_URL` | the project's address from part 2 |
+      | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key from part 2 |
+      | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | the **public** phone key from part 5 |
+
+      Never add `KIGANTO_TEST_SIGN_IN`. The app refuses it here, and every deploy checks that.
+   4. **General**: copy the **Project ID** into the password manager as `VERCEL_PROJECT_ID`. Team **Settings**, **General**: the **Team ID** is `VERCEL_ORG_ID`.
+4. Avatar, **Account Settings**, **Tokens**, **Create Token**: name `kiganto-os production deploy`, only this team, expiry 90 days. Save it as `VERCEL_TOKEN`, and put a reminder in your calendar a week before it ends.
+5. **The address.** Project **Settings**, **Domains**, **Add Existing**: type `os.kiganto.com`. Vercel shows one DNS record of the type **CNAME**. Whoever manages the domain (Q-05) enters it exactly as shown, where the domain's DNS records are kept. Change nothing else there: email runs on the other records.
+   - Wait until Vercel shows the domain as valid. It can take a few hours.
+   - Write down the panel's address: `https://os.kiganto.com`, with nothing after it. This is `PROD_APP_ORIGIN`.
+
+**If you choose Netlify instead:** use a **separate Netlify account**, not the staging one, on the Pro plan. Make the project as in docs/11 step 2, with production's values and the project set to **Public**. Choose a functions region near Mumbai if your plan offers it. The secrets are then `PROD_NETLIFY_AUTH_TOKEN` and `PROD_NETLIFY_SITE_ID`, and `PROD_WEB_HOST` in part 6 is `netlify`.
+
+## Part 4. Google sign-in for production
+
+1. [console.cloud.google.com](https://console.cloud.google.com), project `kiganto-os`, **Google Auth Platform**, **Audience**: it says **Internal**. Then only your Workspace accounts can even try.
+2. **Clients**, **Create client**, **Web application**, name `Kiganto OS production`.
+   - Authorised redirect URI: `https://<project reference>.supabase.co/auth/v1/callback`, with **production's** reference.
+3. Save the client ID and secret in the password manager. Do **not** enter them in Supabase yet: that is part 9, after the first deploy. The check that decides who may sign in comes with that deploy.
+
+## Part 5. Keys for the server part
+
+1. Make a random value in PowerShell on your own computer, and copy it straight into the password manager as `CRON_SECRET`. Make a new one for production; never use staging's.
+
+   ```powershell
+   $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join ''
+   ```
+
+2. Make the pair of keys for phone notifications, also in PowerShell. Save both lines in the password manager. The **public** one also goes to the web host (part 3):
+
+   ```powershell
+   node -e "const {publicKey,privateKey}=require('crypto').generateKeyPairSync('ec',{namedCurve:'P-256'});const p=publicKey.export({format:'jwk'}),d=privateKey.export({format:'jwk'});console.log('VAPID_PUBLIC_KEY ',Buffer.concat([Buffer.from([4]),Buffer.from(p.x,'base64url'),Buffer.from(p.y,'base64url')]).toString('base64url'));console.log('VAPID_PRIVATE_KEY',d.d)"
+   ```
+
+3. Supabase, project `kiganto-os-prod`, **Edge Functions**, **Secrets**, add:
+
+   | Name | Value |
+   |---|---|
+   | `APP_URL` | the panel's address, exactly as in part 3 |
+   | `CRON_SECRET` | from 1 |
+
+   Nothing else yet. **Do not set `LIVE_CALLS` before go-live day**: it is the main switch for every email, phone notification and connection.
+4. **Integrations**, **Vault**, **Secrets**, **Add new secret**, twice. Vault is Supabase's locked drawer; the background jobs read from it.
+
+   | Name | Secret |
+   |---|---|
+   | `kiganto_functions_url` | `https://<project reference>.supabase.co/functions/v1` |
+   | `kiganto_cron_secret` | the same value as `CRON_SECRET` |
+
+   The deploy compares the two and stops if they differ. Change them only together.
+
+## Part 6. GitHub
+
+1. **The approval.** The repository, **Settings**, **Environments**, **New environment**, name exactly `production`, **Configure environment**:
+   - tick **Required reviewers**, add the Founder and the Business Head (their GitHub accounts, with read access to the repository), and **Save protection rules**. One of the two is enough for each deploy;
+   - leave **Prevent self-review** off if the Founder also starts deploys. If it is on, somebody else has to approve;
+   - **Deployment branches and tags**: **Selected branches and tags**, add `main`, and nothing else.
+2. In the same environment, **Add environment secret** for each row. Type the name exactly.
+
+   | Name | From |
+   |---|---|
+   | `PROD_SUPABASE_ACCESS_TOKEN` | part 2, line 6 |
+   | `PROD_DB_PASSWORD` | part 2, line 2 |
+   | `VERCEL_TOKEN` | part 3, line 4 |
+   | `VERCEL_ORG_ID` | part 3, line 3 |
+   | `VERCEL_PROJECT_ID` | part 3, line 3 |
+
+   They must not also be **Repository secrets**: a workflow on any branch could read them there.
+3. **Settings**, **Secrets and variables**, **Actions**, **Variables**, **New repository variable**, for each row:
+
+   | Name | Value |
+   |---|---|
+   | `PROD_APP_ORIGIN` | the panel's address, no `/` at the end |
+   | `PROD_PROJECT_REF` | part 2, line 5 |
+   | `PROD_SUPABASE_PUBLISHABLE_KEY` | part 2, line 5 |
+   | `PROD_DB_POOLER_HOST` | part 2, line 5 |
+   | `PROD_WEB_HOST` | `vercel` (or `netlify`) |
+
+   Leave `PROD_DEPLOY` out until part 8. That one switches production deploys on.
+4. **The main branch is protected.** docs/11 step 4.5 did this. Check: **Settings**, **Rules**, **Rulesets**, `main` is **Active**, with **Require a pull request before merging** and the four checks. From now on `main` changes only through a pull request.
+   - The checks of a pull request keep their names. New: after a merge, the checks of `main` run inside **Deploy production**, no longer as a run of their own.
+
+## Part 7. Backups
+
+Supabase copies the database every day and keeps 7 days. That copy lives in the same Supabase account: if the account is lost or somebody deletes the project, it is gone too. So a second, encrypted copy goes somewhere else every night and stays 8 weeks (56 days).
+
+1. **The lock and its key.** The copies are locked with a public key and open only with the matching private key. In PowerShell:
+
+   ```powershell
+   winget install FiloSottile.age
+   ```
+
+   Close and reopen PowerShell, then:
+
+   ```powershell
+   age-keygen
+   ```
+
+   It prints a line `Public key: age1...` and a line `AGE-SECRET-KEY-1...`. Save both in the password manager, in an entry that the **Founder and the Business Head** can both open, and keep the private key on paper in the safe as well.
+   - **Without the private key every copy is worthless.** Nobody can make it again, not GitHub and not the coordinator.
+   - The private key never goes into GitHub, Supabase or a chat.
+2. **The storage place** (Cloudflare R2). Make an account at [dash.cloudflare.com](https://dash.cloudflare.com) with the company mailbox, two-factor sign-in on. **R2 object storage**, **Create bucket**, name `kiganto-os-backups`, location Asia-Pacific if offered, not public.
+   - **Settings** of the bucket, **Bucket lock rules**, **Add rule**: prefix `kiganto-os/production/`, 50 days. Then nobody can delete or change a copy in that time, not even with the key from the next line.
+   - **R2** overview, **API Tokens**, **Manage**, create a token: permission **Object Read & Write**, only this bucket. Save **Access Key ID** as `BACKUP_ACCESS_KEY_ID` and **Secret Access Key** as `BACKUP_SECRET_ACCESS_KEY`. The storage address is `https://<account id>.r2.cloudflarestorage.com`.
+3. **GitHub**, **Settings**, **Environments**, **New environment**, name exactly `backup`. No reviewers, because it runs at night. **Deployment branches and tags**: `main` only. Secrets of this environment:
+
+   | Name | Value |
+   |---|---|
+   | `PROD_BACKUP_DB_PASSWORD` | the same as `PROD_DB_PASSWORD` |
+   | `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY` | from 2 |
+   | `STAGING_BACKUP_DB_PASSWORD` | the staging database password, for the test in 5 |
+
+4. Repository variables:
+
+   | Name | Value |
+   |---|---|
+   | `BACKUP_AGE_RECIPIENT` | the **public** key, `age1...` |
+   | `BACKUP_BUCKET` | `kiganto-os-backups` |
+   | `BACKUP_ENDPOINT` | the storage address from 2 |
+   | `STAGING_BACKUP_REF` and `STAGING_DB_POOLER_HOST` | staging's project reference and session pooler host |
+   | `BACKUP_KEEP_DAYS` | only if you want another number than 56 |
+   | `BACKUP_REGION` | only for Amazon S3, for example `ap-south-1` |
+
+5. **Try it with staging first:** **Actions**, **Backup**, **Run workflow**, `staging`. Green means: copied, read from start to end, encrypted, stored, downloaded again, opened and compared.
+6. **Do the first restore drill** with that copy (docs/runbook.md, Restore drill). Do this before real data comes in: a backup that nobody ever restored may not work.
+7. After the first production deploy (part 8), run it once for `production`. Then add the repository variable `BACKUPS` with the value `on`. From then on it runs every night at 02:47 India time, and a missing key makes the run fail instead of staying silent.
+
+**What the copies do not hold:** files that people uploaded into the panel, such as attachments on remarks. Supabase's own daily backup does not hold them either ([Supabase says so](https://supabase.com/docs/guides/platform/backups)). Keep important documents in Google Drive and link them. TODO(user question): should uploaded files be copied as well?
+
+## Part 8. The first deploy
+
+1. Everything that should go live is on staging and works there, and gate G-4 is signed (Q-06).
+2. Add the repository variable `PROD_DEPLOY` with the value `on`.
+3. Make a pull request from `staging` into `main`, wait for the green checks, and merge it. This starts **Deploy production** under **Actions**.
+   - While `PROD_DEPLOY` was not on, a merge into `main` ran only the checks. You can also start a deploy by hand: **Run workflow**, branch `main`.
+4. After the checks (about 30 minutes) comes **A person must approve, and nothing is missing**. If it is red, its lines name what is missing and the part of this page.
+5. GitHub then waits: **Review deployments**. The Founder or the Business Head opens the run, ticks `production`, and clicks **Approve and deploy**. Before you approve, read the list of changes in the pull request, and think of the day: not on a Friday evening, and not while monthly reports go out.
+   - If two runs wait, reject the older one.
+6. What happens next, in this order: the database mark is checked; migrations; the reference lists (units, departments, services, settings, KPI and alert definitions, never any made-up data); the edge functions; the sign-in settings; a check of all settings; the app; smoke checks from outside.
+7. Expected: all green. `WARN` lines are normal at this point for: Google is off, nobody has signed in, `LIVE_CALLS` is not set, email and push are off, no daily backup yet.
+8. If a step is red: docs/runbook.md, A deploy went wrong. The short version: fix the cause and use **Re-run failed jobs**. Never undo the database.
+9. **Prove that the fence works.** Ask the coordinator to try a direct push to `main` and to show you GitHub's refusal. The next morning, check **Database**, **Backups** in Supabase.
+
+**What a later deploy changes, and what not.** Names of units, departments, services, KPIs and alert rules come from the code, so a name changed by hand goes back at the next deploy. What people set in the panel stays: settings, alert limits, KPI targets and weights, and role profiles.
+
+## Part 9. The first people and the first sign-in
+
+Only people who are in the panel can sign in, and at first nobody is. So the first four are entered in the **SQL Editor** of `kiganto-os-prod`. Replace everything in `<...>`. Do not save the query, and never put it in the repository.
+
+```sql
+insert into public.people (work_email, full_name, display_name, role, unit_id, department_id, employment_status)
+select v.email, v.full_name, v.short_name, v.role::public.app_role, u.id, d.id, 'active'
+from (values
+  ('<founder>@kigantoglobal.com',       '<full name>', '<short name>', 'founder',       'management', 'management'),
+  ('<business head>@kigantoglobal.com', '<full name>', '<short name>', 'business_head', 'management', 'management'),
+  ('<hr>@kigantoglobal.com',            '<full name>', '<short name>', 'hr',            'shared',     'hr'),
+  ('<it>@kigantoglobal.com',            '<full name>', '<short name>', 'portal_admin',  'shared',     null)
+) as v(email, full_name, short_name, role, unit, department)
+join public.business_units u on u.code = v.unit
+left join public.departments d on d.code = v.department;
+
+update public.people p set manager_id = m.id from public.people m
+where (p.role = 'business_head' and m.role = 'founder') or (p.role in ('hr', 'portal_admin') and m.role = 'business_head');
+
+select work_email, role, manager_id is not null as has_manager from public.people order by role;
+```
+
+Expected: four rows, and only the Founder without a manager.
+
+Then switch Google on:
+
+1. Supabase, **Authentication**, **Hooks**: **Before User Created** is on with `auth_hooks.before_user_created`. If it is off, stop: without it any company account could get in. **Send Email** is off: that one is for staging only.
+2. **Authentication**, **Sign In / Providers**, **Google**: on; paste the client ID and secret of `Kiganto OS production`; leave **Skip nonce check** and **Allow users without an email** off; **Save**.
+3. The Founder opens the panel's address and clicks **Sign in with Google**. You land on **Home**. Then the Business Head, HR and IT do the same.
+4. Check the refusals: in a private window, sign in with a company account that is **not** in the panel. The page says "This account cannot sign in to Kiganto OS." Try a private Gmail account too: Google itself refuses it.
+5. Check the sign-in record. It shows the four, each with that person's own internet address:
+
+   ```sql
+   select at, actor_role, ip from public.audit_log where action = 'sign_in' order by at desc limit 5;
+   ```
+
+## Part 10. Your data
+
+**First switch the background jobs off**, so that nobody gets alerts about half-entered data. SQL Editor:
+
+```sql
+select cron.alter_job(jobid, active := false) from cron.job where jobname like 'kiganto-%';
+```
+
+Do not deploy in this time. If you must, run the line again afterwards.
+
+Use the files in `templates/import/` (its README explains the columns). In the panel: **Admin**, **Imports**, choose the **Sheet**, choose the **CSV file**, **Check file**, read the problems, correct the file, then **Apply**. Nothing is written until every row is right. Keep the filled files in the company's Drive, never in the repository.
+
+| Order | What | Who | How |
+|---|---|---|---|
+| 1 | Holidays of the year | coordinator | the SQL below. Due dates and response times skip these days |
+| 2 | Everyone who works here | Business Head | `people.csv`, at most 150 rows a file, managers above the people who report to them. Write `active` for people who already work here: they get no welcome email. TODO(after merge): this needs the full rights of P2-T11; without them HR loads only employees, sales executives and talent |
+| 3 | Private details | HR only | `people_private.csv`. Never salary, bank, PAN or Aadhaar numbers |
+| 4 | Who leads which department and unit | coordinator | the SQL below. Many alerts go to these people |
+| 5 | Brands | Business Head | `brands.csv`. Check the file for doubles first: the panel does not compare names |
+| 6 | Who works on which brand | Business Head | `brand_members.csv` |
+| 7 | Client contacts, links, Drive folders | Account Managers | on each brand: **Add a contact**, **Add a link** |
+| 8 | Open deals | Sales Operations | **Sales**, **New lead**, then move it to its stage |
+| 9 | Contracts of existing clients | open | see part 1, "Not solved yet" |
+| 10 | Unpaid invoices and their payments | Finance | `invoices.csv`, then `payments.csv`; or **Billing**, **Add invoice** |
+| 11 | People costs, if wanted | Finance or HR | `people_costs.csv` |
+| 12 | Ad accounts, social accounts, websites, creators | Team Leads | on their pages. TODO(after merge): Ads, Content calendar and SEO come with P3-T04, P3-T05 and P3-T06 |
+| 13 | Running tasks and projects | Team Leads | **Tasks**, **New task**; for AI and Tech **New project**. Only what is really open |
+| 14 | KPI weights and targets | Founder, Business Head | **KPIs**, **Targets and weights** (Q-22). Without a target a KPI shows "Tracking only". TODO(after merge): P4-T04 |
+
+Holidays:
+
+```sql
+insert into public.holidays (day, name) values ('2027-01-26', 'Republic Day'), ('<yyyy-mm-dd>', '<name>')
+on conflict (day) do update set name = excluded.name;
+```
+
+Leads of departments and heads of units, one line each. `select code, name from public.departments;` and the same for `public.business_units` show the codes:
+
+```sql
+update public.departments d set lead_person_id = p.id from public.people p where d.code = '<department code>' and p.work_email = '<address>';
+update public.business_units u set head_person_id = p.id from public.people p where u.code = '<unit code>' and p.work_email = '<address>';
+```
+
+Then check. Every number should be 0, or you know why it is not:
+
+```sql
+select 'department without a lead' as what, count(*) from public.departments where lead_person_id is null
+union all select 'person without a manager', count(*) from public.people where manager_id is null and employment_status = 'active' and role <> 'founder'
+union all select 'client brand without an Account Manager', count(*) from public.brands where account_manager_id is null and kind = 'client'
+union all select 'import that failed or waits', count(*) from public.imports where status::text not in ('applied', 'cancelled');
+```
+
+Run **Backup** for `production` now, and every evening while data is being entered.
+
+## Part 11. Email, phone notifications and connections
+
+Prepare all of this before go-live day. Nothing goes out while `LIVE_CALLS` is not set. **`LIVE_CALLS` is one switch for everything:** once it is on, every connection whose keys are in place is live.
+
+1. **Email** (Q-03: Gmail, from `admin@kigantoglobal.com`):
+   1. Google Cloud, project `kiganto-os`: enable the **Gmail API**. **Clients**, **Create client**, **Web application**, name `Kiganto OS mail`, redirect URI `https://developers.google.com/oauthplayground`.
+   2. Open the [OAuth Playground](https://developers.google.com/oauthplayground), click the gear, **Use your own OAuth credentials**, and enter that client. Scope: only `https://www.googleapis.com/auth/gmail.send`. Sign in **as the sending mailbox**, exchange the code, and copy the **refresh token**.
+   3. Supabase, **Edge Functions**, **Secrets**: `EMAIL_PROVIDER` = `gmail`, `EMAIL_FROM` = `Kiganto OS <admin@kigantoglobal.com>`, `GMAIL_CLIENT_ID`, `GMAIL_CLIENT_SECRET`, `GMAIL_REFRESH_TOKEN`.
+   - If somebody changes the password of that mailbox, Google ends this key and emails stop ([Google says so](https://developers.google.com/identity/protocols/oauth2)). Then make a new refresh token (docs/runbook.md, Emails or phone notifications do not arrive).
+2. **Phone notifications:** function secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (part 5) and `VAPID_SUBJECT` = `mailto:admin@kigantoglobal.com`. The public key is also on the web host (part 3); if you added it after the last deploy, deploy once more.
+3. **Connections.** The steps for each are in [docs/08](08-integrations.md). Each key goes into **Vault** under a name that starts with `integ_`. In the panel, **Admin**, **Integrations**, **Set up** holds only the account number and that name.
+
+   | Connection | Who | Wait for |
+   |---|---|---|
+   | Google Calendar and Meet (Q-20) | Workspace admin | the decision whether one key may reach every calendar |
+   | Meta ads, Instagram and Facebook (Q-24) | Ads lead and IT | Meta's app review |
+   | Google Ads (Q-23) | Ads lead | Google's Basic access. TODO(after merge): P3-T03 |
+   | Search Console and Google Analytics | IT and SEO lead | each client adds the service account. TODO(after merge): P3-T06 |
+   | YouTube, LinkedIn | Social lead and IT | LinkedIn's approval. TODO(after merge): P3-T05 |
+   | Website form and Meta lead ads | website developer | docs/11, "Lead intake" |
+   | WhatsApp (Q-27) | Founder | the number and the approved message templates. TODO(after merge): P3-T09 |
+
+   None of these has to be ready on go-live day. What is not connected says so in the panel.
+4. **Sentry** (error monitoring) is in the plan, but the app does not send anything to it yet. Skip it; errors are in the logs of Supabase and the web host. TODO(user question): add it?
+
+## Part 12. Go-live day
+
+The Founder goes through this list with IT, in the morning of a working day. In `LOG.md` write the date, "go-live", and what was **not** all right. No names of people or clients there.
+
+**Before**
+
+- [ ] The restore drill was done and is recorded in LOG.md (part 7).
+- [ ] The last **Deploy production** is green, and so is a **Backup** of `production` from today.
+- [ ] Supabase, **Database**, **Backups** shows daily backups. The repository variable `BACKUPS` is `on`.
+- [ ] The check at the end of part 10 shows no surprise.
+- [ ] Two people sign in and look: an Account Manager sees only their own brands; an employee sees no prices and no **Sales** in the menu.
+- [ ] The training notes (`docs/training/`) went to everyone, and everyone knows the address and the day.
+
+**Switch on, in this order**
+
+1. The background jobs:
+
+   ```sql
+   select cron.alter_job(jobid, active := true) from cron.job where jobname like 'kiganto-%';
+   select jobname, schedule, active from cron.job order by jobname;
+   ```
+
+   Expected: every row says `true`. If a job you expect is missing, see docs/runbook.md, Background jobs.
+2. **Wait one hour.** The first alerts appear in the panel. While `LIVE_CALLS` is not set, a message that falls due is marked "not sent" and is never sent later. So the pile of alerts about old data stays out of everyone's mail.
+3. Look at **Home** of the Founder and of one Team Lead. Many alerts about old due dates are normal. Correct the dates now, not the rules.
+4. Supabase, **Edge Functions**, **Secrets**: `LIVE_CALLS` = `1`.
+5. Test on yourself. In **Settings**, click **Turn on push on this device**. Ask somebody to write you a remark: the bell shows it at once, and your phone within a minute or two. Leave it unread: the email arrives after about 30 minutes.
+6. **Actions**, **Deploy production**, **Run workflow**, and approve it. This publishes nothing new, but it checks every setting. Expected: no `WARN` about jobs, `LIVE_CALLS`, email or push.
+7. Tell everyone to sign in.
+
+**If it goes wrong today:** delete the secret `LIVE_CALLS` and switch the jobs off with the line in part 10. Nobody loses work, and the panel stays usable. Then take the time to find the cause.
+
+## Part 13. Day one and week one
+
+| When | Look at | All right means | If not |
+|---|---|---|---|
+| Day one, noon | who has signed in (the line below) | more than half | HR asks the others. A missing Google account is the usual cause |
+| Day one, 19:30 | **Updates**, **Team** | "Submitted" for most | Team Leads remind people |
+| Day two, 09:15 | your mailbox | one morning digest | docs/runbook.md, Emails or phone notifications do not arrive |
+| Every morning, week one | GitHub, **Actions**, **Backup** | green, from last night | docs/runbook.md, Backups |
+| Every morning, week one | **Admin**, **Sync runs** and **Integrations** | "None failed in the last 24 hours" | docs/runbook.md, Data is out of date |
+| Day two and three | **KPIs** | numbers are there; many say "Tracking only" or "Data incomplete" | that is right in the first weeks |
+| Monday, 11:00 | **Weekly summaries** | every department has one | Team Leads |
+| The 1st and the 5th | **This month** on a brand; **Billing**, **To send** | lines are there; invoices are sent | Account Managers, Finance |
+| End of week one | usage and bill of Supabase and the web host | far below the included amounts | tell the coordinator before anything is upgraded |
+| End of week one | ask three people what took too long | | give it to the coordinator |
+
+```sql
+select count(*) filter (where first_sign_in_at is not null) as signed_in, count(*) as everyone
+from public.people where employment_status = 'active';
+```
+
+After week one: look at **Backup** and **Sync runs** once a week, do the restore drill once a quarter, and renew the 90-day keys in time (docs/runbook.md, The calendar).

@@ -5,17 +5,15 @@ name: CI
 
 on:
   pull_request:
-  push:
-    # staging is not listed: deploy-staging.yml calls this workflow first on every push to staging
-    # (workflow_call), so CI runs once there and the deploy waits for it (P1-T23).
-    branches: [main]
+  # No push trigger: deploy-staging.yml and deploy-prod.yml call this workflow first on every push to
+  # staging and main (workflow_call), so CI runs once there and the deploy waits for it (P1-T23, P5-T06).
   workflow_dispatch:
   workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
   # Newer pushes cancel older runs on pull requests only; runs on main and staging (called from
-  # deploy-staging.yml) always finish.
+  # the deploy workflows) always finish.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:

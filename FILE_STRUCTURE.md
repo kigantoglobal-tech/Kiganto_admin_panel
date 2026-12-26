@@ -22,7 +22,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── ci.yml                        lint, typecheck, unit, spec check, supabase test db, e2e
 │   ├── deploy-staging.yml            on push to staging: db push + Netlify deploy
 │   ├── deploy-prod.yml               on push to main, with a manual approval environment
-│   └── backup.yml                    weekly pg_dump to a private bucket
+│   └── backup.yml                    every night: encrypted copy of the production database to a private bucket
 ├── docs/                             design (read-only for builders; architect edits)
 │   ├── 00-company-profile.md
 │   ├── 01-review-and-benchmark.md
@@ -36,7 +36,9 @@ admin_panel/                          ← repository root (git init in P0-T02)
 │   ├── 08-integrations.md
 │   ├── 09-ui-ux-spec.md
 │   ├── 10-phase-0-setup.md           what to install and create before P0, step by step
-│   ├── runbook.md                    (P5) incidents, restores, rotating keys
+│   ├── 12-production-setup.md        production: accounts, keys, first deploy, data, go-live checklist
+│   ├── runbook.md                    incidents, restores, data requests, replacing keys
+│   ├── training/                     one short page per role, and one for everyone (P5-T04)
 │   └── sources/                      blueprint, master script extracts (read-only)
 ├── spec/                             THE source of truth for data, KPIs, alerts
 │   ├── spec.py                       edit here; run `python spec/spec.py`

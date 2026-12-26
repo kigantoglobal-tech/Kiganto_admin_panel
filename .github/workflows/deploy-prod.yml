@@ -1,0 +1,265 @@
+name: Deploy production
+
+# P5-T06. A push (merge) to `main` runs the whole CI. While the repository variable PROD_DEPLOY is not `on`,
+# that is all it does: production is off until docs/12-production-setup.md is done. Once it is on:
+#   1. gate: stops unless a person really has to approve (scripts/approval-check.mjs) and every value that is
+#      not secret is there and well formed;
+#   2. deploy: waits for the approval (Q-06: the Founder, or the Business Head as backup), then in this order
+#        a. refuses unless the target database says app.environment = 'production';
+#        b. migrations: supabase db push, never with seed data;
+#        c. reference data only: psql with supabase/seed/reference.sql;
+#        d. edge functions, then the pinned Auth and Realtime settings, then the full settings check;
+#        e. the app, only when all of that is green;
+#   3. verify: smoke checks from outside, with no secret.
+# One job holds all secrets, so there is one approval for each deploy. If it stops half way, what is done stays
+# done: fix the cause and use "Re-run failed jobs"; never undo the database (docs/runbook.md, A deploy went wrong).
+#
+# Never add seed data, a database reset or `config push` here: scripts/workflows.test.mjs fails CI if one
+# appears. supabase/seed.sql also refuses by itself where app.environment is 'production'.
+#
+# Secrets are in the `production` environment, which only `main` may use and which asks for the approval. They
+# are referred to by name, given only to the steps that need them, and never printed. The database steps run
+# before anything of web/ is installed. Actions are pinned by tag, as in the other workflows.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      include_all:
+        description: "Pass --include-all to db push (a migration sorts before the last one applied)"
+        type: boolean
+        default: false
+
+concurrency:
+  group: deploy-prod
+  # Never cancel a deploy half way; a newer one waits.
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "26"
+  SUPABASE_CLI_VERSION: "3.7.0"
+  VERCEL_CLI_VERSION: "69.10.0"
+  NETLIFY_CLI_VERSION: "27.33.0"
+
+jobs:
+  ci:
+    name: CI
+    if: github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/ci.yml
+    permissions:
+      contents: read
+
+  gate:
+    name: A person must approve, and nothing is missing
+    needs: ci
+    if: vars.PROD_DEPLOY == 'on'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Reads the environment's protection rules; nothing else.
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: The production environment asks a person, and only for main
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/approval-check.mjs production
+      - name: Every value that is not secret is present and well formed
+        env:
+          PROD_APP_ORIGIN: ${{ vars.PROD_APP_ORIGIN }}
+          PROD_PROJECT_REF: ${{ vars.PROD_PROJECT_REF }}
+          PROD_SUPABASE_PUBLISHABLE_KEY: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY }}
+          PROD_DB_POOLER_HOST: ${{ vars.PROD_DB_POOLER_HOST }}
+          PROD_WEB_HOST: ${{ vars.PROD_WEB_HOST }}
+        run: |
+          bad=()
+          [[ "$PROD_APP_ORIGIN" =~ ^https://[a-z0-9.-]+$ ]] || bad+=("PROD_APP_ORIGIN (https:// and the address, nothing after it)")
+          [[ "$PROD_PROJECT_REF" =~ ^[a-z0-9]{20}$ ]] || bad+=("PROD_PROJECT_REF (20 lower-case letters and digits)")
+          [[ "$PROD_SUPABASE_PUBLISHABLE_KEY" =~ ^sb_publishable_ ]] || bad+=("PROD_SUPABASE_PUBLISHABLE_KEY (starts with sb_publishable_)")
+          [[ "$PROD_DB_POOLER_HOST" =~ ^aws-[0-9]+-[a-z0-9-]+\.pooler\.supabase\.com$ ]] || bad+=("PROD_DB_POOLER_HOST (aws-...pooler.supabase.com)")
+          [[ "$PROD_WEB_HOST" == vercel || "$PROD_WEB_HOST" == netlify ]] || bad+=("PROD_WEB_HOST (vercel or netlify)")
+          for b in "${bad[@]}"; do echo "::error::Missing or wrong: $b (docs/12-production-setup.md part 6, GitHub)"; done
+          [ ${#bad[@]} -eq 0 ]
+
+  deploy:
+    name: Database, functions, settings, then the app
+    needs: gate
+    # Asks for the approval, and is the only place that can read the production secrets.
+    environment:
+      name: production
+      url: ${{ vars.PROD_APP_ORIGIN }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      # Not secrets. Every secret is set on the step that needs it.
+      PROD_APP_ORIGIN: ${{ vars.PROD_APP_ORIGIN }}
+      PROD_PROJECT_REF: ${{ vars.PROD_PROJECT_REF }}
+      PROD_DB_POOLER_HOST: ${{ vars.PROD_DB_POOLER_HOST }}
+      PROD_WEB_HOST: ${{ vars.PROD_WEB_HOST }}
+      INCLUDE_ALL: ${{ inputs.include_all && 'yes' || 'no' }}
+      VERCEL_TELEMETRY_DISABLED: "1"
+      NETLIFY_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: supabase/setup-cli@v1
+        with:
+          version: ${{ env.SUPABASE_CLI_VERSION }}
+      - name: Every secret this job needs is present (names only)
+        env:
+          PROD_SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+          NETLIFY_AUTH_TOKEN: ${{ secrets.PROD_NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.PROD_NETLIFY_SITE_ID }}
+        run: |
+          names=(PROD_SUPABASE_ACCESS_TOKEN PROD_DB_PASSWORD)
+          if [ "$PROD_WEB_HOST" = vercel ]; then names+=(VERCEL_TOKEN VERCEL_ORG_ID VERCEL_PROJECT_ID); fi
+          if [ "$PROD_WEB_HOST" = netlify ]; then names+=(NETLIFY_AUTH_TOKEN NETLIFY_SITE_ID); fi
+          missing=()
+          for name in "${names[@]}"; do [ -n "${!name}" ] || missing+=("$name"); done
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Not set: ${missing[*]} (docs/12-production-setup.md part 6, GitHub)"
+            exit 1
+          fi
+
+      # a. The right database, before any change. Fails closed: staging, not set or no answer stops here.
+      - name: The target database must say app.environment = production
+        env:
+          PROD_SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/prod-settings.mjs preflight
+
+      # b. Migrations. The password goes in through the environment, never the command line.
+      - name: Link the production project
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: supabase link --project-ref "$PROD_PROJECT_REF"
+      - name: Migrations, dry run (lists what will be applied)
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          flags=(--remote="$PROD_PROJECT_REF" --skip-vault)
+          [ "$INCLUDE_ALL" = yes ] && flags+=(--include-all)
+          supabase db push --dry-run "${flags[@]}"
+      - name: Apply the migrations
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+          SUPABASE_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+        run: |
+          flags=(--remote="$PROD_PROJECT_REF" --skip-vault --yes)
+          [ "$INCLUDE_ALL" = yes ] && flags+=(--include-all)
+          supabase db push "${flags[@]}"
+
+      # c. Units, departments, services, settings, KPI and alert definitions. All in one transaction: the first
+      # file refuses any database but production and sets aside the role profiles people changed in the panel,
+      # the last one puts them back. Session mode of the pooler (port 5432), because runners have no IPv6.
+      - name: Load the reference data
+        env:
+          PGPASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          PGSSLMODE: require
+          PGCONNECT_TIMEOUT: "20"
+        run: |
+          psql --no-psqlrc --quiet --single-transaction --set=ON_ERROR_STOP=1 \
+            --host="$PROD_DB_POOLER_HOST" --port=5432 --username="postgres.$PROD_PROJECT_REF" --dbname=postgres \
+            -f scripts/prod/reference-before.sql \
+            -f supabase/seed/reference.sql \
+            -f scripts/prod/reference-after.sql
+
+      # d. The server functions, then the settings. verify_jwt for each function comes from supabase/config.jsonc.
+      - name: Deploy the edge functions
+        env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+        run: supabase functions deploy --remote="$PROD_PROJECT_REF" --use-api --yes
+      - name: Pin the sign-in and Realtime settings
+        env:
+          PROD_SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/prod-settings.mjs apply
+      - name: Check every setting before the app goes out
+        env:
+          PROD_SUPABASE_ACCESS_TOKEN: ${{ secrets.PROD_SUPABASE_ACCESS_TOKEN }}
+        run: node scripts/prod-settings.mjs check
+
+      # e. The app. Nothing of web/ was installed or run before this line.
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+      - name: Install the web host's tool (pinned)
+        run: |
+          if [ "$PROD_WEB_HOST" = vercel ]; then npm install --global "vercel@${VERCEL_CLI_VERSION}"; fi
+          if [ "$PROD_WEB_HOST" = netlify ]; then npm install --global "netlify-cli@${NETLIFY_CLI_VERSION}"; fi
+
+      - name: Vercel, read the project's production settings
+        if: vars.PROD_WEB_HOST == 'vercel'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: vercel pull --yes --environment=production --token "$VERCEL_TOKEN"
+      - name: Vercel, build (without the token)
+        if: vars.PROD_WEB_HOST == 'vercel'
+        run: vercel build --prod
+      - name: Vercel, publish
+        if: vars.PROD_WEB_HOST == 'vercel'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_ORG_ID: ${{ secrets.VERCEL_ORG_ID }}
+          VERCEL_PROJECT_ID: ${{ secrets.VERCEL_PROJECT_ID }}
+        run: vercel deploy --prebuilt --prod --token "$VERCEL_TOKEN"
+
+      - name: Netlify, install web/'s dependencies
+        if: vars.PROD_WEB_HOST == 'netlify'
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+      - name: Netlify, build and publish
+        # As on staging: web/netlify.toml takes the token away before `next build` runs.
+        if: vars.PROD_WEB_HOST == 'netlify'
+        working-directory: web
+        env:
+          NETLIFY_AUTH_TOKEN: ${{ secrets.PROD_NETLIFY_AUTH_TOKEN }}
+          NETLIFY_SITE_ID: ${{ secrets.PROD_NETLIFY_SITE_ID }}
+        run: netlify deploy --prod --context production --message "production ${GITHUB_SHA::7}"
+
+  verify:
+    name: Smoke checks from outside
+    needs: deploy
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      # The publishable key is public by design: every visitor's browser loads it. No secret in this job.
+      SMOKE_APP_ORIGIN: ${{ vars.PROD_APP_ORIGIN }}
+      SMOKE_TARGET: production
+      SMOKE_SUPABASE_URL: https://${{ vars.PROD_PROJECT_REF }}.supabase.co
+      SMOKE_SUPABASE_ANON_KEY: ${{ vars.PROD_SUPABASE_PUBLISHABLE_KEY }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: The app is up, the test sign-in is off, security headers are set, no open redirect
+        run: node scripts/smoke-app.mjs
+      - name: The Data API exposes only public and graphql_public
+        if: ${{ !cancelled() }}
+        run: node scripts/smoke-exposed-schemas.mjs
+      - name: Realtime refuses an anonymous public channel
+        if: ${{ !cancelled() }}
+        run: node scripts/smoke-realtime.mjs

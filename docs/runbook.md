@@ -1,0 +1,629 @@
+# Runbook
+
+What to do when something is wrong with Kiganto OS: who does it, the exact steps, and how to check before and after. Written for production. On staging the same steps work with the staging project.
+
+## Rules for every page of this book
+
+1. **Look first, change second.** Every section starts with something that only reads.
+2. **Three kinds of steps:**
+   - **Look:** changes nothing. IT may do it at any time.
+   - **Repair:** changes something that can be done again or put back. IT does it and tells the Founder.
+   - **Cannot be undone:** needs a written yes from the **Founder** (backup: the **Business Head**) first, and a fresh backup (**Actions**, **Backup**, `production`).
+3. SQL runs in Supabase, project `kiganto-os-prod`, **SQL Editor**, and nowhere else. Check the project's name at the top before you press **Run**. Do not save queries that hold a person's name or address.
+4. What you do in the SQL Editor is written to the panel's audit log **without your name**, because the editor is not a person in the panel. So write it down yourself: one line in `LOG.md` with the date, what and why. `LOG.md` is in a public repository: **never a name, an address or a client**. Those go into the private register (below).
+5. Never paste a key, a password or a token anywhere but the password manager and the screen that asks for it.
+
+**Who is who**
+
+| Role here | Who | May |
+|---|---|---|
+| Founder | Q-06 | say yes to anything that cannot be undone, approve deploys, answer data requests (Q-30) |
+| Business Head | Q-06 | the same, when the Founder is away |
+| IT | the Portal Admin, with access to the Supabase organisation `Kiganto Global Production`, the web host and GitHub | look and repair |
+| HR | HR | people, exits, private details |
+| Coordinator | whoever looks after the code | changes to the code, migrations, deploys |
+
+**The private register** is one document in the Founder's Drive, open to the Founder, the Business Head and HR. It lists data requests, exits done by hand and incidents: number, date, who asked, what was done, by whom, who said yes. `LOG.md` gets the number only.
+
+**Find the right page**
+
+| What you see | Go to |
+|---|---|
+| Nobody, or one person, can sign in | Sign-in does not work |
+| Someone leaves today | Someone leaves today |
+| A phone or laptop is lost, or an account looks taken over | A lost laptop or a stolen account |
+| A key was pasted, sent or published | A leaked key |
+| Ads, SEO or calendar numbers are old | Data is out of date |
+| No emails, or no phone notifications | Emails or phone notifications do not arrive |
+| No alerts, or far too many | Alerts are silent, or there are too many |
+| A file was loaded with wrong rows | A wrong import |
+| A deploy is red | A deploy went wrong |
+| Data is gone, or the database is broken | Restore |
+| Somebody asks to see or delete their data | Personal data: requests and retention |
+
+## Sign-in does not work
+
+**Everyone**
+
+1. Look: open the panel's address in a private window.
+   - No page at all: the web host is down, or the address is wrong. Look at the web host's status page and its last deployment.
+   - The page says "Sign-in is not set up on this server yet": the two public Supabase values are missing on the web host (docs/12 part 3). Add them and deploy again.
+   - "Could not reach the sign-in service": look at [status.supabase.com](https://status.supabase.com) and at the project's page in Supabase. If the project is paused or restarting, wait.
+   - "Google sign-in is not switched on here yet": Supabase, **Authentication**, **Sign In / Providers**, **Google**.
+2. Look: who signed in lately?
+
+   ```sql
+   select date_trunc('hour', at) as hour, count(*) from public.audit_log
+   where action = 'sign_in' and at > now() - interval '2 days' group by 1 order by 1 desc;
+   ```
+
+   If it stops at a certain hour: what was deployed or changed then?
+3. Repair: **Actions**, **Deploy production**, **Run workflow**, approve. It puts every sign-in setting back and names what was wrong.
+4. If Google refuses with "redirect_uri_mismatch": Google Cloud, **Clients**, `Kiganto OS production`: the redirect address must be `https://<project reference>.supabase.co/auth/v1/callback`.
+
+**One person**
+
+```sql
+select p.work_email, p.role, p.employment_status, p.exit_on, p.first_sign_in_at,
+       p.auth_user_id is not null as has_account, u.banned_until, lower(u.email) = lower(p.work_email) as same_address
+from public.people p left join auth.users u on u.id = p.auth_user_id
+where p.work_email = '<address>';
+```
+
+| Answer | Means | Do |
+|---|---|---|
+| no row | the person is not in the panel, or the address is spelt differently | HR adds or corrects them |
+| `exited`, or `exit_on` in the past | access has ended | if that is wrong: Re-hiring someone |
+| `banned_until` in the future | somebody closed the account | Bans and sessions |
+| `same_address` is false, or the address in Google is new | the Google address was changed | A Google address was changed |
+| everything looks right | the wrong Google account in the browser | sign out of Google, use a private window |
+
+## Someone leaves today
+
+HR does this, on the last working day or the moment it is decided. When HR is away: the Business Head.
+
+1. **Hand over first.** **Handover** in the menu: choose the person, tick what moves, choose who takes it, **Check**, **Hand over**. If there is no time, do step 2 first: the list stays afterwards.
+2. **End the access.** **Admin**, **People and roles**, the person, **Set the last working day**. If they have already left, tick **They have already left: end their access now**. They are signed out at once and cannot sign in again.
+   - With a last day in the future, access ends by itself at midnight (India) after that day.
+   - TODO(after merge): both pages come with P4-T09. Until then IT does it with the SQL below.
+3. **Google Workspace:** IT suspends the account, moves the mailbox and the Drive files, and removes it from groups. Kiganto OS cannot do this.
+4. **Everything else** the person could open: Meta Business Manager, Google Ads, client accounts, GitHub, Supabase, the password manager. Change shared passwords they knew.
+5. Check:
+
+   ```sql
+   select p.work_email, p.employment_status, p.exit_on, u.banned_until > now() as account_closed,
+          (select count(*) from auth.sessions s where s.user_id = p.auth_user_id) as open_sessions
+   from public.people p left join auth.users u on u.id = p.auth_user_id where p.work_email = '<address>';
+   ```
+
+   Expected: `exited`, `account_closed` true, `open_sessions` 0.
+
+**By SQL** (a repair; HR or the Business Head asks for it). The database signs the person out and closes the account by itself:
+
+```sql
+update public.people set employment_status = 'exited', exit_on = (now() at time zone 'Asia/Kolkata')::date
+where work_email = '<address>';
+```
+
+**Do not use "Delete user" in Supabase, Authentication, for somebody who leaves.** It removes only the sign-in account: the panel still counts them as working here, so with their Google account they would simply get a new one. (A "soft" delete through the Auth API is refused for people of the panel and changes nothing.) Leaving always goes through the steps above.
+
+## Re-hiring someone
+
+An exit closes the account for good. Bringing someone back needs two things: the record, and the account.
+
+1. HR and the Business Head agree on role, department and manager. They may differ from before.
+2. In the panel: **Admin**, **People and roles**, the person, **They work here again**. This does both. TODO(after merge): P4-T09.
+3. By SQL, as long as that page is not there. First end what is left of old sessions, then open the account:
+
+   ```sql
+   begin;
+   update public.people set employment_status = 'active', exit_on = null where work_email = '<address>';
+   delete from auth.sessions where user_id = (select auth_user_id from public.people where work_email = '<address>');
+   update auth.users set banned_until = null where id = (select auth_user_id from public.people where work_email = '<address>');
+   commit;
+   ```
+
+   If only the first line is done, the person still cannot sign in, and the database shows them nothing: a closed account counts everywhere.
+4. Un-suspend the Google Workspace account.
+5. Check with the query for one person (Sign-in does not work): `active`, `exit_on` empty, `banned_until` empty. Then the person signs in.
+6. Their old brands and projects do **not** come back by themselves: a Team Lead adds them again.
+
+## A Google address was changed
+
+When Workspace gives somebody a new address (a new surname, for example), sign-in stops for that person. That is on purpose: the panel knows people by their address, and a changed address could be somebody else. Nothing is lost.
+
+**Before** a change: tell IT, and do it at the end of a day.
+
+1. IT changes the address in the Google Admin console.
+2. Look: `select id, work_email, auth_user_id from public.people where work_email = '<old address>';` Exactly one row. Note the `auth_user_id`.
+3. Repair. The person gets the new address, and the link to the old account goes:
+
+   ```sql
+   update public.people set work_email = '<new address>', auth_user_id = null where work_email = '<old address>';
+   ```
+
+4. Supabase, **Authentication**, **Users**: search the old address, check that its id is the one from step 2, and **Delete user**. This removes only the sign-in account. The person's record, work and history stay.
+5. The person signs in with the new address. A new account is made and linked by itself. Check with the query for one person: `has_account` true, `same_address` true.
+6. They turn on phone notifications again in **Settings** if they do not arrive.
+
+## Bans and sessions
+
+A **session** is one signed-in device. A **ban** closes an account for a time. Both are in Supabase, **Authentication**, **Users**.
+
+- **A ban works at once.** The database asks for it at every request, so a banned person sees nothing from that moment, even with the panel still open.
+- **Lifting a ban gives the old devices their access back**, for as long as their pass still runs (up to an hour). So for an account you do not trust: **first end the sessions, then lift the ban.**
+
+  ```sql
+  delete from auth.sessions where user_id = (select auth_user_id from public.people where work_email = '<address>');
+  ```
+
+- **For somebody who leaves, do not use a ban.** Use Someone leaves today: it ends the sessions, closes the account and shows in the record. A ban alone leaves them as "active" in every list, and work still goes to them.
+- **Signing everyone out** (a repair, but everyone has to sign in again; the Founder says yes): `delete from auth.sessions;`
+- **A signed-in device that uses an old pass again** is refused, but its session goes on. That is how Supabase works, and it is not a sign of an attack by itself. If you do suspect one, end the sessions as above.
+- To end the sessions of everyone who has left, once more: `select * from public.revoke_exited_sessions();` It runs every hour by itself and never touches people who work here.
+
+**How long a pass lasts (decision).** After sign-in the browser holds a pass that is renewed every hour (`jwt_exp`, 3,600 seconds). Data, remarks and files are cut off at once at sign-out, exit or ban, because the database checks the session itself. One small thing goes on until the pass ends, at most an hour: a remark window that was already open still sees **that** somebody is typing or present, never what is written. A shorter pass would close that gap and make every device renew more often. **Decision: stay at one hour**, which Supabase recommends. The deploy puts it back if somebody changes it. Look at this again if typing signs ever matter.
+
+## A lost laptop or a stolen account
+
+Speed matters more than order. IT does this; HR or the Business Head says so.
+
+1. **Google first:** Admin console, the person: reset the password, sign out of all devices, and remove unknown second factors. The panel has no password of its own; Google is the door.
+2. **End the panel's sessions:** the line under Bans and sessions. If somebody may be using the account now, ban it first (**Authentication**, **Users**, the person, **Ban user**, 24 hours).
+3. **Phone notifications:** a device can be switched off only on the device itself, so switch off all of this person's devices here; they turn it on again on the clean one: `update public.push_subscriptions set expired_at = now() where person_id = (select id from public.people where work_email = '<address>') and expired_at is null;`
+4. Look at what the account did since the loss:
+
+   ```sql
+   select at, action, table_name, record_id, ip from public.audit_log
+   where actor_id = (select id from public.people where work_email = '<address>') and at > '<yyyy-mm-dd hh:mm>+05:30'
+   order by at;
+   ```
+
+   The internet address (`ip`) is a hint, not proof. Reading leaves no trace here, only changes and sign-ins do.
+5. If keys were on the laptop (password manager, GitHub, Supabase): A leaked key.
+6. When the person has a clean device: end the sessions once more, lift the ban, sign in.
+7. Write it into the private register. Was personal data within reach? Then the Founder decides with the legal adviser whether people or the Data Protection Board must be told, and by when.
+
+## A leaked key
+
+**Replace the key at its source, first of all.** Deleting the message or the commit does not help: assume it was read. IT does this; tell the Founder at once.
+
+| Key | Replace it here | Then put the new one here |
+|---|---|---|
+| `PROD_SUPABASE_ACCESS_TOKEN` | Supabase, as the production CI user, **Access Tokens**: revoke, make a new one | GitHub environment `production` |
+| `PROD_DB_PASSWORD` | Supabase, **Project Settings**, **Database**, **Reset database password** | GitHub environments `production` and `backup` (`PROD_BACKUP_DB_PASSWORD`) |
+| Supabase **secret** key (`sb_secret_`) | **Project Settings**, **API Keys**: make a new one, then delete the old one | nowhere: only Supabase's own functions use it. Deploy once, so that they take the new one |
+| `CRON_SECRET` | make a new value (docs/12 part 5) | function secret `CRON_SECRET` **and** Vault `kiganto_cron_secret`, right after each other |
+| Google sign-in client secret | Google Cloud, **Clients**, `Kiganto OS production`, **Add secret**, later delete the old one | Supabase, **Google** provider |
+| Gmail refresh token | the mailbox's Google account, **Security**, third-party access: remove `Kiganto OS mail` | make a new one (docs/12 part 11) |
+| `GMAIL_CLIENT_SECRET` | Google Cloud, **Clients**, `Kiganto OS mail` | function secret, and make a new refresh token |
+| `GOOGLE_CALENDAR_SA_KEY` or another Google service account key | Google Cloud, **IAM and admin**, **Service accounts**, **Keys**: delete, make a new one | function secret, or Vault `integ_...` |
+| Meta, YouTube, LinkedIn, WhatsApp token | in that provider's console | Vault, the same `integ_...` name |
+| `VAPID_PRIVATE_KEY` | make a new pair (docs/12 part 5) | function secrets and the web host; then deploy. **Everyone** must turn on phone notifications again |
+| `WEBSITE_LEAD_SECRET`, `META_APP_SECRET` | make new, or Meta app settings | function secret, and the website's server |
+| `VERCEL_TOKEN` or `PROD_NETLIFY_AUTH_TOKEN` | the web host, **Tokens** | GitHub environment `production` |
+| `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY` | Cloudflare, R2, **API Tokens** | GitHub environment `backup`. The copies are encrypted, so nobody could read them |
+| The **private** backup key (`AGE-SECRET-KEY-`) | make a new pair (docs/12 part 7) | `BACKUP_AGE_RECIPIENT`. The old key still opens the old copies: change the storage key too, and keep the old private key for 8 weeks |
+
+Not secret, no need to change: the publishable key (`sb_publishable_`), the project reference, the panel's address, the public phone key, `age1...`.
+
+After every change: **Actions**, **Deploy production**, **Run workflow**. Its settings check says whether the parts fit together. Then look at what the key could do since the leak: Supabase, **Logs**; GitHub, your account's **Settings**, **Security log**; and the audit log query above.
+
+If a key landed in the repository, tell the coordinator: the history stays public, so only replacing it helps.
+
+## Background jobs
+
+The database starts these by itself: alerts, reminders, emails, syncs, the nightly KPI run. Look:
+
+```sql
+select j.jobname, j.schedule, j.active,
+       (select max(d.start_time) from cron.job_run_details d where d.jobid = j.jobid) as last_run,
+       (select d.status from cron.job_run_details d where d.jobid = j.jobid order by d.start_time desc limit 1) as last_status
+from cron.job j where j.jobname like 'kiganto-%' order by j.jobname;
+```
+
+Times are in UTC: add 5:30 for India. What failed today, with the reason:
+
+```sql
+select j.jobname, d.start_time, d.return_message from cron.job_run_details d join cron.job j using (jobid)
+where d.status = 'failed' and d.start_time > now() - interval '1 day' order by d.start_time desc limit 20;
+```
+
+**Repair.** A job is off: `select cron.alter_job(jobid, active := true) from cron.job where jobname = '<name>';` A job is missing: this puts every job of the code back, and is safe to repeat:
+
+```sql
+do $$ declare f record; begin
+  for f in select p.proname from pg_proc p where p.pronamespace = 'private'::regnamespace and p.proname ~ '^schedule_.+_jobs?$'
+  loop execute format('select private.%I()', f.proname); end loop;
+end $$;
+```
+
+If it says the jobs run only on staging or production, the mark `app.environment` is missing (docs/12 part 2).
+
+The list of runs grows by some thousand rows a day. When the database gets large, IT may delete runs older than 30 days: `delete from cron.job_run_details where start_time < now() - interval '30 days';` That is a log, not company data.
+
+## Data is out of date
+
+You see it in **Admin**, **Integrations** ("Data out of date", "Last sync failed"), in **Sync runs**, and as the alert "Data out of date". Numbers in the panel then are old, not wrong, and say from when they are. No new ads alert is raised from old numbers.
+
+1. Look: **Admin**, **Sync runs**, filter by source and "Failed". The words there name the usual causes:
+
+   | It says | Do |
+   |---|---|
+   | The token was refused | make a new token at the provider and replace it in Vault under the same name (docs/08) |
+   | No access to an account | the client took the access away: the Account Manager asks for it again |
+   | The provider asked us to slow down, or did not answer | wait an hour; it tries again by itself |
+   | Token missing | the Vault name in **Integrations** and the name in Vault differ |
+   | A fault in our sync | the coordinator |
+
+2. Or by SQL:
+
+   ```sql
+   select provider, job, status, started_at, finished_at, rows_in, rows_upserted, error
+   from public.sync_runs order by started_at desc limit 30;
+   ```
+
+3. No runs at all: Background jobs. Runs in the job list but none here: the database cannot reach the function. Look at its last answers:
+
+   ```sql
+   select created, status_code, timed_out, error_msg from net._http_response order by created desc limit 20;
+   ```
+
+   `401` means `CRON_SECRET` and Vault `kiganto_cron_secret` differ. No rows means that a Vault value is missing (docs/12 part 5). `LIVE_CALLS` not set means that nothing is called at all.
+4. Repair: one sync by hand: `select private.call_sync_job('<job as in the list>');` After an outage the next run fetches the missed days by itself.
+
+## Emails or phone notifications do not arrive
+
+The bell in the panel always works; only the messages outside are missing.
+
+1. Look, for one person or for all:
+
+   ```sql
+   select coalesce(email_state::text, 'not due yet') as email, coalesce(push_state::text, 'not due yet') as phone, count(*),
+          max(created_at) as newest, max(email_detail) as an_email_reason, max(push_detail) as a_phone_reason
+   from public.notifications where created_at > now() - interval '1 day' group by 1, 2 order by 3 desc;
+   ```
+
+   | State | Means |
+   |---|---|
+   | `sent` | it left the panel. Look in the spam folder; the person's own settings may also hold it back |
+   | `skipped` | on purpose: quiet hours, already read, switched off by the person, or the hourly limit |
+   | `provider_off` | `LIVE_CALLS` or a key is missing. These messages are never sent later |
+   | `failed` | the reason stands beside it |
+   | everything "not due yet" and old | the job `kiganto-dispatch` does not run: Background jobs |
+
+2. `token_invalid_grant`: somebody changed the password of the sending mailbox, or took the access away. Make a new refresh token (docs/12 part 11, 1) and replace `GMAIL_REFRESH_TOKEN`.
+3. Google says the daily limit is reached: wait until tomorrow, and tell the coordinator.
+4. One phone only: **Settings**, **Devices**: turn push off and on again on that device. On an iPhone the panel must first be put on the home screen (share button, **Add to Home Screen**).
+5. After a repair, ask somebody for a test remark. Tell people that messages of the outage are in the panel, in the bell and the **Inbox**, but were not sent.
+
+## Alerts are silent, or there are too many
+
+1. Look: when did the alert check run, and what did it raise?
+
+   ```sql
+   select rule_code, state, severity, count(*), max(first_seen_at) as newest, max(last_seen_at) as last_checked
+   from public.alerts where last_seen_at > now() - interval '2 days' group by 1, 2, 3 order by newest desc;
+   select code, enabled, severity, params from public.alert_rules order by code;
+   ```
+
+2. **Silent:** `last_checked` is older than an hour: the jobs `kiganto-alerts-15m`, `-hourly` or `-daily` do not run: Background jobs. By hand, safe to repeat: `select alerts.run('15m');` (also `'hourly'`, `'daily'`).
+3. **One rule silent:** is `enabled` false? Is its source out of date? Rules on ads data wait for fresh numbers. Does the person who should get it lead the department? Alerts go to the lead set in the panel, and to the next one up when there is none.
+4. **Too many:** the Founder or the Business Head decides. Most of the time the dates are wrong, not the rule. One limit or one rule by SQL (a repair; it takes effect at the next check):
+
+   ```sql
+   select params from public.alert_rules where code = '<code>';
+   update public.alert_rules set params = jsonb_set(params, '{<name of the limit>}', '<number>') where code = '<code>';
+   update public.alert_rules set enabled = false where code = '<code>';
+   ```
+
+   Write down the old value first.
+
+TODO(after merge): the page **Alert rules** and the buttons to acknowledge or snooze an alert are not built on any branch seen on 26 December 2026. The database side is ready. Until then this section is the only way.
+
+## A wrong import
+
+An import writes all its rows or none. There is no "undo" button, because people may already have worked on the rows.
+
+1. Look: which one was it?
+
+   ```sql
+   select i.id, i.sheet, i.file_name, i.status, i.rows_ok, i.applied_at, p.display_name as loaded_by
+   from public.imports i left join public.people p on p.id = i.created_by order by i.created_at desc limit 20;
+   ```
+
+   Status `failed`, `ready` or `cancelled`: nothing was written, so there is nothing to repair. Correct the file and load it again.
+2. Look: what did it write? Put in the id:
+
+   ```sql
+   select a.table_name, a.action, a.record_id, a.after from public.audit_log a join public.imports i on i.id = '<import id>'
+   where a.actor_id = i.created_by and a.at between i.applied_at - interval '1 minute' and i.applied_at order by a.id;
+   ```
+
+3. **A few rows:** correct them in the panel. Nothing is deleted there; use the way each page offers: invoice **Void**, payment **Cancel payment**, brand member **Last day**, contact or link **Archive**, deal **Lost**, a person who never existed: Someone leaves today.
+4. **Many rows, noticed at once, before anyone worked on them:** talk to the coordinator, who writes the correction as a reviewed script. **Cannot be undone:** the Founder says yes; make a backup first.
+5. **Everything is wrong and nothing else happened since:** Restore, to the last backup before the import. All work since that backup is lost for everyone, so this is only for the days before go-live.
+
+## A deploy went wrong
+
+The jobs of **Deploy production** run in order and stop at the first red one. What was done stays done.
+
+| Red | What is live now | Do |
+|---|---|---|
+| **CI** | the old version | the coordinator fixes the code. Nothing was touched |
+| **A person must approve, and nothing is missing** | the old version | read its lines: they name the missing value and the part of docs/12. "Nobody has to approve": the repository became private, or somebody removed the reviewers |
+| **Database, functions, settings, then the app**, a step before the app | the old app; the database may already be new | fix the cause, then **Re-run failed jobs** and approve again. Migrations that are in stay in and are skipped. The old app works with the new database for a short time |
+| the same job, a step of the web host | the old app, the new database | the same. Often the 90-day token of the web host has ended |
+| **Smoke checks from outside** | the **new** version, for everyone | read the line. If the test sign-in answers, or sign-in is broken: go back at once |
+
+**Going back to the version before** (a repair; the Founder or the Business Head says so): on the web host, **Deployments**, the last good one, **Instant Rollback** (Netlify: **Deploys**, **Publish deploy**). This changes only the app. **The database never goes back:** every change of it only adds, and undoing it by hand loses data. If the old app does not work with the new database, the coordinator writes a correction and deploys that.
+
+Afterwards Vercel keeps showing the version you went back to, until you undo the rollback there or the next deploy is promoted. Tell the coordinator, so that the next deploy really goes live.
+
+## Backups
+
+There are two, on purpose:
+
+| | Supabase's own | The nightly copy |
+|---|---|---|
+| When | every day | every night, 02:47 India time |
+| Kept | 7 days | 56 days (8 weeks), and always the newest 7 |
+| Where | in the same Supabase account | encrypted, in another company's storage |
+| Good for | "yesterday was still right" | the account is lost, or a mistake noticed after weeks |
+| Restore | one click, but the panel is down meanwhile | by hand, see below |
+
+Point-in-time recovery (restore to any minute) is not bought (Q-29 default). If it is bought one day, Supabase stops its daily backups, because the add-on replaces them; the nightly copy goes on.
+
+**Look, once a week:** GitHub, **Actions**, **Backup**: the last run is green and not older than a day. Supabase, **Database**, **Backups**: the newest is from last night.
+
+**When the nightly run is red**, open it. The red step tells you what to do:
+
+| Step | Do |
+|---|---|
+| Everything this run needs is present | add what the line names (docs/12 part 7) |
+| Copy the database | the password was changed, or the database is not reachable. "This database says ...": the reference points to another project |
+| Read the copy from start to end and count it | "outside the dumped schemas": the coordinator adds the new schema in `scripts/backup-check.mjs`. Anything else: run it again; twice red: the coordinator |
+| Store, or Download it again | the storage key has ended, or the storage place is full or gone |
+| Delete copies past their time | the lock of the bucket is longer than 56 days. The new copy is safe |
+
+**When there is no run at all:** GitHub switches night runs off by itself after 60 days without any change in a public repository. **Actions**, **Backup**, **Enable workflow**. Also look whether the variable `BACKUPS` is still `on`. GitHub writes about a red run only to the person who last changed the schedule, so do look yourself.
+
+### What the nightly copy holds
+
+- **In it:** every table of the panel with every row, the audit log included; the shape of the database; and a list with the number of rows of each table.
+- **Not in it:**
+  - **uploaded files** (attachments). Supabase's own backup does not hold them either;
+  - **sign-in accounts.** They are not needed: everybody signs in with Google again, and the panel links them by address by itself. People who have left stay locked out;
+  - **keys** in Vault and in the function secrets. They come from the password manager;
+  - the list of background jobs: the code puts them back.
+- It is full of personal data. Whoever opens a copy treats it like the database itself: on a company computer with an encrypted disk, and deleted the same day.
+
+## Restore
+
+**Cannot be undone. The Founder says yes.** First decide what you need:
+
+| Case | Way |
+|---|---|
+| One record was changed wrongly | no restore. The audit log holds the old values: `select at, action, before, after from public.audit_log where record_id = '<id>' order by at;` Correct it in the panel |
+| Some rows are gone or wrong, noticed after days | way B into a **new** project, then the coordinator copies back only those rows |
+| The whole database is broken, noticed today | way A |
+| The Supabase account or project is gone | way B |
+
+### Way A: Supabase's own backup
+
+1. Tell everyone: the panel is closed until you say so. Everything entered since the backup will be lost.
+2. Run **Backup** for `production` once more, if it still works. Even a damaged state may help later.
+3. Switch the background jobs off (docs/12 part 10).
+4. Supabase, **Database**, **Backups**, choose the newest one **before** the damage, **Restore**. The project does not answer until it is done.
+5. Check: After a restore, below.
+
+### Way B: the nightly copy, into a new project
+
+You need: a computer with the private backup key, Ubuntu (on Windows: WSL), the Supabase CLI, and the repository. Install the two tools once: `sudo apt install age postgresql-client`.
+
+1. Make a new project in the organisation `Kiganto Global Production`, Mumbai, as in docs/12 part 2, with its own password. Note its project reference and its session pooler host.
+2. **For a real restore** mark it: `alter database postgres set app.environment = 'production';` **For a drill leave this out**: then no background job starts.
+3. Download the copy: Cloudflare, **R2**, the bucket, `kiganto-os/production/`, the newest file before the damage. Open it:
+
+   ```bash
+   mkdir -m 700 ~/restore && cd ~/restore
+   age -d -i <file with the private key> <downloaded file> | tar -xz
+   cat manifest.json | head -20
+   ```
+
+   The manifest names `last_migration` and `commit`. The newest file in `supabase/migrations/` of that commit must start with that number. If it does not (a copy of staging can be ahead of `main`), find the right commit with `git log --all -- "supabase/migrations/<last_migration>*"`.
+4. Build the empty database from the code of that day. In the repository:
+
+   ```bash
+   git checkout <commit from the manifest>
+   supabase link --project-ref <new reference>
+   supabase db push --remote=<new reference> --skip-vault
+   ```
+
+   Type the new password when it asks. **Without any seed option.** The last migration it applies must be the one in the manifest.
+5. Load the rows. All in one go: if one line fails, nothing is kept.
+
+   ```bash
+   export PGPASSWORD='<new password>'
+   psql --single-transaction --set=ON_ERROR_STOP=1 \
+     --host=<new pooler host> --port=5432 --username=postgres.<new reference> --dbname=postgres \
+     -c "set session_replication_role = replica" \
+     -f scripts/prod/restore-empty.sql \
+     -f ~/restore/data.sql
+   unset PGPASSWORD
+   ```
+
+   `restore-empty.sql` takes out the few rows the migrations brought, because the copy brings them again. It refuses as soon as the database holds one person, so it cannot empty a database in use.
+6. Compare the numbers. This prints every table whose number of rows is not the one in the manifest; nothing printed is right:
+
+   ```bash
+   node -e 'const m=require(process.env.HOME+"/restore/manifest.json").tables;console.log(Object.keys(m).map(t=>`select ${"'"+t+"'"} as name, count(*) as now, ${m[t]} as in_copy from ${t} having count(*) <> ${m[t]}`).join(" union all ")+";")' > ~/restore/compare.sql
+   psql --host=<new pooler host> --port=5432 --username=postgres.<new reference> --dbname=postgres -f ~/restore/compare.sql
+   ```
+
+7. **Drill:** stop here, write down the times, delete the project and the folder (`rm -rf ~/restore`).
+   **Real restore:** go on with docs/12 parts 2 to 6 for the new project: settings, Google redirect address, function secrets, Vault, GitHub variables and secrets, the two Supabase values on the web host. Then **Deploy production**. Background jobs: the block in Background jobs. Uploaded files are lost if the old project is gone.
+8. `git checkout` the branch you were on.
+
+### After a restore
+
+- [ ] The numbers fit (step 6, or for way A: people, brands and tasks as you remember them).
+- [ ] One person of each kind signs in: Founder, Account Manager, employee.
+- [ ] **Deploy production**, **Run workflow** is green.
+- [ ] Background jobs are on, and **Backup** for `production` runs through.
+- [ ] People who left since the backup: set them as left **again**. The backup does not know it.
+- [ ] Data requests since the backup (candidates cleared, contacts removed): do them **again**, from the private register.
+- [ ] Everyone knows from when the data is and what to enter again.
+
+## Restore drill
+
+Once a quarter, and once before go-live. IT does it, somebody else watches. The aim: does it work, and how long does it take?
+
+- **Before go-live:** with a copy of **staging** (docs/12 part 7), into a new free project `kiganto-os-drill` in the staging organisation. Everything on staging is made up, so nothing can leak. A free organisation has room for two projects.
+- **After go-live, every quarter:** with a copy of **production**, into a new project in `Kiganto Global Production`. Never into the staging project, and never into a free one: real data does not belong there. The project costs a few cents for the hours it exists.
+
+Steps: Way B, 1 to 7. Leave `app.environment` out, set no key, turn on no provider: then the drill project sends nothing and lets nobody in. Delete it the same day, check that it is gone, and check that the downloaded copy is gone too.
+
+Write one line in `LOG.md`, with this table under it (numbers only, never a name):
+
+| Restore drill | |
+|---|---|
+| Date, done by (role) | |
+| Copy of (staging or production), from | |
+| Newest migration in the copy | |
+| Download and open: minutes | |
+| Build the empty database: minutes | |
+| Load: minutes | |
+| Tables, rows in the copy | |
+| Tables whose numbers differ | must be 0 |
+| Longest gap: work that would have been lost | |
+| What did not work as this page says | |
+| Project and files deleted | yes or no |
+| Result | passed or failed |
+
+A drill that failed is an incident: repair it and do it again within a week. **Not done yet** (26 December 2026): the steps were written from Supabase's own guide and the code, and have not been run.
+
+## Personal data: requests and retention
+
+India's DPDP Act gives people rights over their data. The Founder answers requests (Q-30 default). Confirm the time limits with a legal adviser; this page is not legal advice.
+
+**Every request, the same six steps**
+
+1. Give it a number in the private register: date, who asks, what they want.
+2. Make sure that it is really them: answer only to the address or number the panel already has.
+3. Look what there is (below). Must something be kept, for example invoices? Then say so.
+4. The Founder says yes, in writing, with the number.
+5. IT does it, with the Founder or HR watching. Check, and note who did it and when.
+6. One line in `LOG.md`: "data request 3 done". Never a name.
+
+The database writes each change to its audit log, but without the name of whoever used the SQL Editor. That is why the register names them.
+
+### Someone who applied for a job
+
+What there is: name, email, source, the steps with their reasons, interview notes. Candidates who were not hired are cleared by themselves 12 months after closing, every night (docs/07 §8, Q-30). On request it goes earlier:
+
+```sql
+-- Look: find the person. Do not save this query.
+select c.id, c.name, c.stage, c.stage_at, r.role_title from public.candidates c
+join public.requisitions r on r.id = c.requisition_id where c.email = '<address>' or c.name ilike '%<name>%';
+```
+
+```sql
+-- Cannot be undone. One line for each id.
+select private.clear_candidate('<id>');
+```
+
+- **Who may:** only the owner of the database can run it, so IT in the SQL Editor, after the Founder's yes. Talent and HR cannot do it in the panel, on purpose.
+- **What it does:** name, email, source, reasons, interview notes and places are emptied. The stages and their dates stay, for the numbers; who it was does not.
+- **Check:** the first query finds nothing; `select name, email, cleared_at from public.candidates where id = '<id>';` says "Details cleared".
+- **By hand as well:** Google Calendar entries, emails, CVs in Drive, and remarks that name the person. Talent looks for those.
+- TODO(after merge): Hiring and `private.clear_candidate` come with P4-T07.
+
+### Someone at a client, a lead or a creator
+
+In the panel first: the Account Manager archives the contact (**Archive contact**). Then, after the Founder's yes, IT empties it. **Cannot be undone:**
+
+```sql
+update public.brand_contacts set name = 'Removed on request', email = null, phone = null, designation = null,
+  receives_daily_report = false, whatsapp_opt_in = false where id = '<id>';
+```
+
+For a lead: `public.opportunities`, columns `contact_name`, `contact_email`, `contact_phone`. For a creator: `public.creators`, `name`, `manager_name`, `contact_email`, `contact_phone`. If a person only wants no more messages: untick **WhatsApp** and the daily report on the contact, nothing else.
+
+Then the audit log: The audit log, below.
+
+### Someone who works or worked here
+
+- **See their data:** HR puts it together: the profile, **Private details**, leave, requests, reviews. There is no export button. IT helps with a query for one person id.
+- **Delete it:** HR empties **Private details** (personal email, phone, birthday, emergency contact). Name and work stay as the record of who did what. When the law or a contract asks for more, the coordinator writes a script and the Founder says yes.
+
+### The audit log
+
+Every change is kept, with the values before and after. Nobody can change or delete a line, not even IT by accident: the database refuses. Birthdays, private phone numbers and the like are masked from the start, but **names and emails of clients' contacts, leads and creators are in there**, and stay after you empty the record itself.
+
+- **How long:** 7 years (docs/07 §8, Q-30). Nothing deletes it by itself, and the first lines reach that age in 2034. Until then its size is what matters: `select pg_size_pretty(pg_total_relation_size('public.audit_log'));` The Pro plan includes 8 GB for the whole database.
+- **To remove a person from it**, the lock must be opened for a moment. **Cannot be undone.** Approval: the Founder **and** the architect of the code, each in writing, before; and a line in `LOG.md` (rule G-17). It is done by hand and not as a migration, because a migration would sit in the public repository.
+
+  First look, and note the number of lines:
+
+  ```sql
+  select count(*) from public.audit_log where table_name = '<table>' and record_id = '<id>';
+  ```
+
+  Then all in one go. Between the two `alter` lines the log is open, so never run a part of it:
+
+  ```sql
+  begin;
+  alter table public.audit_log disable trigger audit_log_append_only;
+  update public.audit_log a set
+    before = (select jsonb_object_agg(k, case when k = any (c.cols) and v <> 'null' then '"[removed on request]"'::jsonb else v end) from jsonb_each(a.before) x(k, v)),
+    after  = (select jsonb_object_agg(k, case when k = any (c.cols) and v <> 'null' then '"[removed on request]"'::jsonb else v end) from jsonb_each(a.after) x(k, v))
+  from (select array['name', 'email', 'phone', 'designation', 'contact_name', 'contact_email', 'contact_phone', 'manager_name'] as cols) c
+  where a.table_name = '<table>' and a.record_id = '<id>';
+  alter table public.audit_log enable trigger audit_log_append_only;
+  commit;
+  ```
+
+  Check three things: the same number of lines as before; no line shows the name; and the lock is closed again. This must be refused with "audit_log is append-only":
+
+  ```sql
+  update public.audit_log set ip = ip where false;
+  ```
+
+- **After 7 years**, once a year, the same way with `delete from public.audit_log where at < now() - interval '7 years';` between the two `alter` lines. The same two approvals.
+- **Copies:** a removed person is still in the backups until those are gone: 7 days at Supabase, 56 days in the nightly copies. Say so in the answer. After a restore, do the request again.
+
+### How long things are kept
+
+| What | Meant to be kept (Q-30) | Does something delete it today? |
+|---|---|---|
+| Candidates not hired | 12 months after closing | yes, every night. TODO(after merge): P4-T07 |
+| Audit log | 7 years | no, by hand as above |
+| Notifications | 12 months | **no: no job is built.** TODO(Q-30) for the coordinator |
+| Today's ad spend by the hour | 90 days | **no: no job is built.** TODO(Q-30) for the coordinator |
+| People who left | their work stays; private details on request | by hand |
+| Nightly copies | 56 days | yes |
+
+## Limits against misuse
+
+- **Signing in:** Supabase limits tries by itself. **Authentication**, **Rate Limits** shows the numbers; leave them.
+- **Importing, sending, asking for access and website forms** have their own limits in the panel.
+- **Asking the database many questions in a row** has no limit for each person. What could a signed-in person learn with that? One small thing: a record they may not see answers a little slower than one that does not exist. By guessing task keys or brand addresses and measuring the time, they could learn **that** something exists, never what it says.
+  - Supabase's own way to limit requests works for writing only, not for reading ([Supabase's page](https://supabase.com/docs/guides/api/securing-your-api)), so it would not close this.
+  - **Decision: accepted for now.** Only people with a company account can try, and thousands of questions show in Supabase, **Logs**, **API**. If it ever matters, the coordinator can make every request cost the same time (P1-T04p review, L-1).
+- **Too much traffic from outside:** the web host's firewall. On Vercel: **Firewall**, the attack mode. A person then waits a few seconds; nobody is locked out.
+
+## The calendar
+
+| When | What | Who |
+|---|---|---|
+| Every week | **Backup** green, **Sync runs** without failures, Supabase **Advisors** without red | IT |
+| Every month | the bills; database size; who holds the roles Founder, HR, Finance and Portal Admin | IT, Founder |
+| Every 80 days | new `VERCEL_TOKEN`, before the 90 days end; the same for staging's `NETLIFY_AUTH_TOKEN` | IT |
+| Every quarter | restore drill; people who left but still have an account somewhere (Someone leaves today, 4) | IT, HR |
+| Every year | new keys for Google service accounts; holidays of the next year (docs/12 part 10); the retention periods with the legal adviser | IT, HR, Founder |
+| Before a provider's date in docs/08 | for example a new Google Ads or Meta version | coordinator |
+
+## After every incident
+
+Within two days, a quarter of an hour with everyone involved: what happened, when did we notice, what helped, what do we change so that it does not come back. No blame. In the private register: everything. In `LOG.md`: one line without names. If this page was wrong or missed something, correct it the same day.

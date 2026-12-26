@@ -842,7 +842,7 @@ select is(pg_temp.sow('reporting_cadence = ''weekly''', '74020000-0000-4000-8000
   'ok 1, 42501, ok 1, 42501', 'L-9: the Account Manager still writes the SOW and takes the contract out; naming another one, or that one again, stays refused');
 
 -- L-4: active once, then a new SOW version: the old "active" does not excuse the contract's term.
-select is(pg_temp.fresh6('opportunity_id = ''c2020000-0000-4000-8000-000000000006'', term_months = 12') || ' ' || pg_temp.sign5('74020000-0000-4000-8000-000000000071') || ', ' || pg_temp.to6('onboarding') || ' ' || pg_temp.to6('active') || ' ' || pg_temp.to6('sow')
+select is(pg_temp.fresh6('opportunity_id = ''c2020000-0000-4000-8000-000000000006'', term_months = 12') || ' ' || pg_temp.sign5('74020000-0000-4000-8000-000000000071') || ', ' || pg_temp.to6('onboarding') || ' ' || pg_temp.finish('c2020000-0000-4000-8000-000000000006') || pg_temp.to6('active') || ' ' || pg_temp.to6('sow')
   || ', ' || pg_temp.act('am', $q$ insert into public.sows (id, opportunity_id, file_url, start_on) values ('74020000-0000-4000-8000-000000000072', 'c2020000-0000-4000-8000-000000000006', 'https://drive.example/six2.pdf', '2027-02-01') $q$)
   || ' ' || pg_temp.act('am', $q$ insert into public.sow_items (sow_id, service_id, deliverable) select '74020000-0000-4000-8000-000000000072', id, 'Reels' from public.services where code = 'social_media' $q$)
   || ' ' || pg_temp.sow('status = ''in_review''', '74020000-0000-4000-8000-000000000072'), 'ok 1 ok 1 ok 1, ok 1 ok 1 ok 1, ok 1 ok 1 ok 1', '(active once, back at SOW, version 2 sent for approval)');

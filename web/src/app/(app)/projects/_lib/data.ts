@@ -2,6 +2,8 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
 import type { Me } from "@/lib/auth/me";
+import { loadRights } from "../../tech/_lib/data";
+import type { Rights } from "../../tech/_lib/model";
 import {
   projectValueAccess,
   projectValueColumn,
@@ -38,6 +40,8 @@ export interface ProjectRow {
   brand: string | null;
   owner: string | null;
   unit: string | null;
+  /** AI Studio and Tech projects also have a page under /tech (P4-T08). */
+  tech: boolean;
   department: string | null;
 }
 
@@ -55,6 +59,8 @@ export interface MilestoneRow {
   status: EnumValue<"milestone_status">;
   acceptance_criteria: string | null;
   accepted_at: string | null;
+  /** They handed it in, or owned the project then or since: they do not accept it. */
+  accept_barred_ids: string[] | null;
 }
 
 export interface MemberRow {
@@ -83,7 +89,7 @@ const nameOf = (value: Named | null | undefined) =>
 const COLUMNS =
   "id, code, name, kind, status, health, health_reason, start_on, target_end_on, brand_id, " +
   "brand:brands(name), owner:people!projects_owner_id_fkey(full_name, display_name), " +
-  "unit:business_units(name), department:departments(name)";
+  "unit:business_units(code, name), department:departments(name)";
 
 interface RowRaw {
   id: string;
@@ -98,7 +104,7 @@ interface RowRaw {
   brand_id: string | null;
   brand: { name: string } | null;
   owner: Named | null;
-  unit: { name: string } | null;
+  unit: { code: string; name: string } | null;
   department: { name: string } | null;
 }
 
@@ -119,6 +125,7 @@ function toRow(raw: RowRaw, values: ValueMap): ProjectRow {
     brand: raw.brand?.name ?? null,
     owner: nameOf(raw.owner),
     unit: raw.unit?.name ?? null,
+    tech: raw.unit?.code === "ai_studio" || raw.unit?.code === "tech",
     department: raw.department?.name ?? null,
   };
 }
@@ -191,6 +198,8 @@ export type ProjectLoad =
       milestones: MilestoneRow[];
       members: MemberRow[];
       tasks: ProjectTaskRow[];
+      /** What the viewer may do here (tech_project_rights, for every project). Null: it could not be asked. */
+      rights: Rights | null;
     }
   | { state: "missing" }
   | { state: "error" };
@@ -213,11 +222,13 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
     waiting_since: string | null;
     approver: Named | null;
   };
-  const [values, milestones, members, tasks] = await Promise.all([
+  const [values, milestones, members, tasks, rights] = await Promise.all([
     loadValues(supabase, me, [raw]),
     supabase
       .from("milestones")
-      .select("id, name, due_on, status, acceptance_criteria, accepted_at")
+      .select(
+        "id, name, due_on, status, acceptance_criteria, accepted_at, accept_barred_ids",
+      )
       .eq("project_id", raw.id)
       .order("due_on", { ascending: true }),
     supabase
@@ -234,11 +245,13 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
       .eq("project_id", raw.id)
       .order("due_at", { ascending: true })
       .limit(200),
+    loadRights(raw.id),
   ]);
   if (!values || milestones.error || members.error || tasks.error)
     return { state: "error" };
   return {
     state: "found",
+    rights,
     project: {
       ...toRow(raw, values),
       description: raw.description,

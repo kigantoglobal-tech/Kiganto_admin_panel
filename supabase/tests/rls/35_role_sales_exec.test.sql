@@ -164,7 +164,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'sales_exec', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'alert_rules=all business_units=all departments=all kpi_definitions=all opportunities=6 people=14 role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=4 opportunities_public=6',
+select is((pg_temp.seen(pg_temp.me()))::text, 'alert_rules=all business_units=all departments=all kpi_definitions=all opportunities=6 opportunity_stage_history=6 people=14 role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=4 opportunities_public=6',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, '',
   '§8.1 brands, by slug');
@@ -364,7 +364,7 @@ insert into qa (k, label, q, want) values
  (82, 'W03 contract_services update (Founder read only)', 'update public.contract_services set start_on = start_on where id::text like ''92%''', '0'),
  (83, 'W04 proposals update P1 (Founder read only; preparing TL cannot edit)', 'update public.proposals set status = status where id = ''94000000-0000-4000-8000-000000000001''', '1'),
  (84, 'W05 proposals insert on OPP-0006', 'insert into public.proposals (opportunity_id, version) values (''c0000000-0000-4000-8000-000000000006'', 9)', '1'),
- (85, 'W06 proposals: owner moves P1 to OPP-0005 (not theirs)', 'update public.proposals set opportunity_id = ''c0000000-0000-4000-8000-000000000005'' where id = ''94000000-0000-4000-8000-000000000001''', '42501'),
+ (85, 'W06 proposals: owner moves P1 to OPP-0005 (not theirs) [P2-T02: a proposal keeps its deal]', 'update public.proposals set opportunity_id = ''c0000000-0000-4000-8000-000000000005'' where id = ''94000000-0000-4000-8000-000000000001''', 'P0001'),
  (86, 'W07 brands update city on demo-foods', 'update public.brands set city = city where slug = ''demo-foods''', '0'),
  (87, 'W08 brands: hand demo-foods to the Head of Sales (AM refused)', 'update public.brands set account_manager_id = ''a0000000-0000-4000-8000-000000000005'' where slug = ''demo-foods''', '0'),
  (88, 'W09 brand_contacts: move BC1 to placeholder-fitness (AM refused)', 'update public.brand_contacts set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''93000000-0000-4000-8000-000000000001''', '0'),
@@ -373,7 +373,7 @@ insert into qa (k, label, q, want) values
  (91, 'W12 invoices: AM moves I1 to placeholder-fitness', 'update public.invoices set brand_id = ''b0000000-0000-4000-8000-000000000005'' where number = ''QA-I1''', '0'),
  (92, 'W13 invoices insert for demo-internal-lab', 'insert into public.invoices (brand_id, kind, amount) values (''b0000000-0000-4000-8000-000000000006'', ''pro_forma'', 100)', '42501'),
  (93, 'W14 payments: AM moves PY1 to I2 (placeholder-fitness)', 'update public.payments set invoice_id = ''95000000-0000-4000-8000-000000000002'' where id = ''96000000-0000-4000-8000-000000000001''', '0'),
- (94, 'W15 opportunities: hand OPP-0003 to the Head of Sales', 'update public.opportunities set owner_id = ''a0000000-0000-4000-8000-000000000005'' where code = ''OPP-0003''', '42501'),
+ (94, 'W15 opportunities: hand OPP-0003 to the Head of Sales [P2-T09: 42501 by RLS before; now the lead guard]', 'update public.opportunities set owner_id = ''a0000000-0000-4000-8000-000000000005'' where code = ''OPP-0003''', 'G42501'),
  (95, 'W16 opportunities: edit OPP-0005 (exec does not own it)', 'update public.opportunities set next_action = next_action where code = ''OPP-0005''', '0'),
  (96, 'W17 calls insert on OPP-0005', 'insert into public.calls (opportunity_id, kind, scheduled_at) values (''c0000000-0000-4000-8000-000000000005'', ''c1'', now())', '42501'),
  (97, 'W18 sows: AM moves S1 to placeholder-fitness', 'update public.sows set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''97000000-0000-4000-8000-000000000001''', '0'),

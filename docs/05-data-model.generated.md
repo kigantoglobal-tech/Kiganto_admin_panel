@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-114 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+115 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -22,7 +22,7 @@
 | `link_kind` | meta_ads_manager, google_ads, meta_business_suite, instagram, facebook, youtube_studio, linkedin, google_analytics, search_console, drive_folder, website, crm, brand_guidelines, other |  |
 | `pricing_model` | retainer, project, performance, hybrid | From the company profile: monthly retainer, one-time project, performance-based. |
 | `contract_status` | draft, active, paused, ended, cancelled |  |
-| `sow_status` | draft, sent, signed, superseded |  |
+| `sow_status` | draft, in_review, approved, sent, signed, superseded |  |
 | `opp_stage` | lead, contacted, c1, c2, growth_plan, proposal, negotiation, pro_forma, payment, sow, onboarding, active, review, lost, nurture | negotiation is optional (blueprint stage 8). sow sits between payment and onboarding. |
 | `lead_source` | website, referral, meta_ads, google_ads, outbound, event, partner, crm, import, other |  |
 | `qualification` | unqualified, qualified, disqualified |  |
@@ -92,7 +92,7 @@
 - **Organisation:** [`business_units`](#business-units), [`departments`](#departments), [`people`](#people), [`people_private`](#people-private), [`people_costs`](#people-costs), [`access_grants`](#access-grants), [`delegations`](#delegations), [`allowed_email_domains`](#allowed-email-domains), [`holidays`](#holidays), [`sectors`](#sectors), [`studio_categories`](#studio-categories)
 - **Clients:** [`brands`](#brands), [`brand_contacts`](#brand-contacts), [`brand_members`](#brand-members), [`brand_links`](#brand-links), [`client_issues`](#client-issues)
 - **Catalogue:** [`services`](#services), [`contracts`](#contracts), [`contract_services`](#contract-services), [`sows`](#sows), [`sow_items`](#sow-items), [`monthly_deliverables`](#monthly-deliverables)
-- **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items)
+- **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items), [`platform_access`](#platform-access)
 - **Billing:** [`invoices`](#invoices), [`payments`](#payments)
 - **Work:** [`projects`](#projects), [`project_members`](#project-members), [`milestones`](#milestones), [`tasks`](#tasks), [`task_events`](#task-events), [`task_templates`](#task-templates), [`blockers`](#blockers), [`handoffs`](#handoffs), [`reviews`](#reviews), [`daily_updates`](#daily-updates), [`daily_update_items`](#daily-update-items), [`department_summaries`](#department-summaries), [`meetings`](#meetings), [`meeting_participants`](#meeting-participants), [`calendar_busy`](#calendar-busy)
 - **Performance ads:** [`ad_accounts`](#ad-accounts), [`ad_campaigns`](#ad-campaigns), [`ad_metrics_daily`](#ad-metrics-daily), [`ad_spend_intraday`](#ad-spend-intraday), [`ad_creatives`](#ad-creatives), [`ad_change_log`](#ad-change-log), [`tracking_checks`](#tracking-checks)
@@ -410,10 +410,12 @@ Client queries and complaints, for response and resolution SLAs.
 | `severity` | enum severity | imp, default `'medium'` | Account Manager | Drives the SLA |
 | `owner_id` | uuid | imp, → `people` | Account Manager | Who answers |
 | `department_id` | uuid | imp, → `departments` | Account Manager | Department responsible |
-| `due_at` | timestamptz |  | System (computed or set automatically) | raised_on + SLA for the severity (settings) |
-| `responded_at` | timestamptz |  | Account Manager, Team Lead (department head) | First answer to the client |
+| `due_at` | timestamptz |  | System (computed or set automatically) | raised_on (or reopened_at) + SLA for the severity (settings) |
+| `responded_at` | timestamptz |  | Account Manager, Team Lead (department head) | First answer to the client since it was raised or last reopened |
 | `resolved_at` | timestamptz |  | Account Manager, Team Lead (department head) | Closed |
 | `status` | enum issue_status | default `'open'` | Account Manager, Team Lead (department head) | open, responded, resolved |
+| `reopened_at` | timestamptz |  | System (computed or set automatically) | When it was last reopened; the response time starts again from here |
+| `earlier_rounds` | jsonb |  | System (computed or set automatically) | One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it |
 
 ## Catalogue
 
@@ -462,7 +464,7 @@ The commercial agreement: retainer, project, performance or hybrid.
 | `renewal_on` | date |  | System (computed or set automatically) | end_on, or start_on + term_months |
 | `signed_on` | date | imp | Head of Sales | Deed signed |
 | `signed_deed_url` | text | imp | Head of Sales | Link to the signed deed |
-| `approved_by` | uuid | → `people` | Founder, Business Head | Commercial approver |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
 | `below_billing_rule` | boolean | computed | System (computed or set automatically) | True when under the per-category or per-deed minimum |
 
 ### contract_services
@@ -485,7 +487,7 @@ Services inside a contract, with fee per service.
 
 ### sows
 
-Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.
+Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.
 
 - **Updated:** Within 3 days of payment
 - **Who can see it (RLS):** Same as the brand; Team Leads of the services in it.
@@ -498,8 +500,15 @@ Scope of work. Written after the final invoice is paid; the client signs it; it 
 | `opportunity_id` | uuid | imp, → `opportunities` | Account Manager | Deal |
 | `contract_id` | uuid | imp, → `contracts` | Account Manager | Contract it details |
 | `version` | int | required, default `1` | System (computed or set automatically) | New version supersedes the old |
-| `status` | enum sow_status | required, imp, default `'draft'` | Account Manager | draft, sent, signed, superseded |
+| `status` | enum sow_status | required, imp, default `'draft'` | Account Manager | draft, in_review, approved, sent, signed, superseded |
 | `written_by` | uuid | → `people` | System (computed or set automatically) | Account Manager |
+| `proposal_id` | uuid | → `proposals` | System (computed or set automatically) | The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices) |
+| `start_on` | date | imp | Account Manager | Work starts |
+| `end_on` | date | imp | Account Manager | Work ends (empty = ongoing) |
+| `file_url` | text | imp | Account Manager | The SOW file sent for approval, before signing |
+| `review_requested_at` | timestamptz |  | System (computed or set automatically) | When it was last sent for approval |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Business Head or Founder who approved it |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the price, file, services or dates change |
 | `sent_on` | date | imp | Account Manager | Sent to client |
 | `signed_on` | date | imp | Account Manager | Client signed |
 | `signed_file_url` | text | imp | Account Manager | Signed SOW file |
@@ -527,6 +536,7 @@ One line of deliverables per service per month.
 | `exclusions` | text | imp | Account Manager, Team Lead (department head) | What is not included |
 | `acceptance_criteria` | text | imp | Account Manager, Team Lead (department head) | How the client accepts it |
 | `goal_metric` | text | imp | Account Manager, Team Lead (department head) | Service goal, e.g. ROAS 2.5x or 40 qualified leads a month |
+| `archived_at` | timestamptz |  | Account Manager, Team Lead (department head) | Taken off the SOW before signing; the line counts nowhere |
 
 ### monthly_deliverables
 
@@ -652,7 +662,7 @@ The plan presented after C2: who prepared it, who presented it, what it proposes
 
 ### proposals
 
-Proposal versions with approval and follow-up.
+Proposal versions with their price and follow-up.
 
 - **Updated:** From growth plan to acceptance
 - **Who can see it (RLS):** Same as the opportunity.
@@ -666,11 +676,13 @@ Proposal versions with approval and follow-up.
 | `status` | enum proposal_status | required, default `'drafting'` | Account Manager, Sales executive, Business Head | Lifecycle |
 | `brief_sent_at` | timestamptz |  | Account Manager | Internal proposal brief sent to Team Leads (SLA) |
 | `prepared_by` | uuid | imp, → `people` | Account Manager, Sales executive | Commercial owner |
-| `approver_id` | uuid | → `people` | System (computed or set automatically) | Who must approve pricing and scope |
-| `approved_at` | timestamptz |  | Founder, Business Head, Head of Sales | Approval |
+| `approver_id` | uuid | → `people` | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
 | `value` | money (paise) | imp | Account Manager, Sales executive | Total value (paise) |
 | `monthly_value` | money (paise) | imp | Account Manager, Sales executive | Monthly part (paise) |
 | `term_months` | int | imp | Account Manager, Sales executive | Term |
+| `services` | text[] |  | Account Manager, Sales executive | Service codes this version prices (from the deal unless named) |
+| `below_billing_rule` | boolean | computed | System (computed or set automatically) | True when under the per-category or per-deed minimum; empty while there is no price |
 | `file_url` | text | imp | Account Manager, Sales executive | Proposal file |
 | `sent_at` | timestamptz |  | Account Manager, Sales executive | Sent to the client |
 | `valid_until` | date | imp | Account Manager, Sales executive | Validity |
@@ -699,19 +711,39 @@ Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.
 
 - **Updated:** During onboarding
 - **Who can see it (RLS):** Same as the brand.
-- **Unique:** (brand_id, item_code)
+- **Unique:** (brand_id, opportunity_id, item_code)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, → `brands` | System (computed or set automatically) | Brand |
+| `opportunity_id` | uuid | → `opportunities` | System (computed or set automatically) | The deal this onboarding belongs to; a second deal of the brand has its own checklist |
 | `item_code` | text | required | System (computed or set automatically) | signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review |
 | `label` | text | required | System (computed or set automatically) | Checklist text |
 | `owner_id` | uuid | → `people` | Account Manager | Who does it |
 | `due_on` | date |  | Account Manager | Due |
 | `status` | enum checklist_status | required, default `'pending'` | Account Manager, Team Lead (department head) | pending, done, not_applicable |
 | `na_reason` | text |  | Account Manager | Required for not_applicable |
-| `done_by` | uuid | → `people` | System (computed or set automatically) | Who ticked it |
+| `done_by` | uuid | → `people` | System (computed or set automatically) | Who closed it (done or not applicable); empty when the panel read it from the records |
 | `done_at` | timestamptz |  | System (computed or set automatically) | When |
+
+### platform_access
+
+Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).
+
+- **Updated:** During onboarding; when access is lost
+- **Who can see it (RLS):** Same as the brand.
+- **Unique:** (brand_id, platform)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `brand_id` | uuid | required, → `brands` | System (computed or set automatically), Account Manager | Brand |
+| `platform` | text | required | System (computed or set automatically), Account Manager | meta_business, google_ads, google_analytics, search_console, youtube, linkedin |
+| `status` | text | required, default `'not_requested'` | Account Manager | not_requested, request_sent, connected, not_needed |
+| `not_needed_reason` | text |  | Account Manager | Required for not_needed |
+| `requested_at` | timestamptz |  | System (computed or set automatically) | When the request was sent |
+| `requested_by` | uuid | → `people` | System (computed or set automatically) | Who sent it |
+| `connected_at` | timestamptz |  | System (computed or set automatically) | When the access was confirmed |
+| `connected_by` | uuid | → `people` | System (computed or set automatically) | Who confirmed it |
 
 ## Billing
 
@@ -791,7 +823,13 @@ Any piece of delivery larger than a task: a retainer, campaign, website, AI agen
 | `next_milestone_id` | uuid | → `milestones` | System (computed or set automatically) | Earliest open milestone |
 | `value` | money (paise) | imp | Head of Sales, Account Manager, Business Head, Founder, Finance / accounts | Project value (paise) |
 | `approver_id` | uuid | → `people` | Team Lead (department head) | Internal approver of the proposal (AI and Tech) |
-| `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval |
+| `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval; empty once approved or returned |
+| `approval_owner_ids` | uuid[] |  | System (computed or set automatically) | Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech) |
+| `approval_asker_ids` | uuid[] |  | System (computed or set automatically) | Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech) |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Who approved the proposal (AI and Tech) |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the proposal changes or goes back to drafting (AI and Tech) |
+| `proposal_version` | int | required, default `1` | System (computed or set automatically) | Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw |
+| `needs_approval` | boolean |  | System (computed or set automatically) | True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) |
 | `docs_complete` | boolean | default `false` | Team Lead (department head) | Architecture, runbook, configuration, handover notes done (AI and Tech) |
 | `description` | text | imp | Team Lead (department head) | Scope summary |
 
@@ -825,6 +863,7 @@ Dated, accepted checkpoints of a project.
 | `acceptance_criteria` | text | imp | Team Lead (department head) | How it is accepted |
 | `accepted_by` | uuid | → `people` | Team Lead (department head), Account Manager | Reviewer or client proxy |
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
+| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it |
 
 ### tasks
 
@@ -1102,7 +1141,7 @@ Each brand's Meta ad account and Google Ads customer, connected through partner 
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Portal Admin (IT) | Brand |
 | `platform` | enum ad_platform | required, imp | Team Lead (department head), Portal Admin (IT) | meta or google |
-| `external_id` | text | required, imp | Team Lead (department head), Portal Admin (IT) | act_... or customer id without dashes |
+| `external_id` | text | required, imp | Team Lead (department head), Portal Admin (IT) | The account number, digits only: no act_, no dashes |
 | `name` | text |  | Meta Marketing API / Graph API sync, Google Ads API sync | Account name |
 | `currency` | text | default `'INR'` | Meta Marketing API / Graph API sync, Google Ads API sync | Account currency |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically), Meta Marketing API / Graph API sync, Google Ads API sync | Health of the link |
@@ -1115,6 +1154,7 @@ Each brand's Meta ad account and Google Ads customer, connected through partner 
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | Ads executive on it |
 | `last_synced_at` | timestamptz |  | System (computed or set automatically) | Freshness |
 | `last_error` | text |  | System (computed or set automatically) | Last sync error |
+| `history_read_at` | timestamptz |  | System (computed or set automatically) | When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far |
 
 ### ad_campaigns
 
@@ -1553,7 +1593,7 @@ Bugs and defects with severity and age.
 | `status` | text | default `'open'` | Employee, Team Lead (department head) | open, fixed, closed |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Fixer |
 | `reported_on` | date | required | Employee, Team Lead (department head), Account Manager | Reported |
-| `due_on` | date |  | System (computed or set automatically) | reported_on + SLA by severity |
+| `due_on` | date |  | System (computed or set automatically) | reported_on + SLA by severity (settings.defect_sla_hours, working hours) |
 | `resolved_on` | date |  | Employee | Fixed |
 
 ### releases
@@ -1569,7 +1609,7 @@ Deployments, for release success and change failure rate.
 | `version` | text | required | Employee, Team Lead (department head) | Version |
 | `released_at` | timestamptz | required | Employee, Team Lead (department head) | When |
 | `rolled_back` | boolean | default `false` | Team Lead (department head) | Rolled back |
-| `caused_incident` | boolean | default `false` | Team Lead (department head) | Caused a production incident |
+| `caused_incident` | boolean | default `false` | System (computed or set automatically) | Caused a production incident: true while an incident names this release |
 | `notes` | text |  | Employee | What shipped |
 
 ### incidents
@@ -1617,11 +1657,13 @@ A brand's competitors.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Account Manager, Team Lead (department head) | Brand |
-| `name` | text | required, imp | Account Manager, Team Lead (department head) | Competitor |
+| `name` | text | required, imp | Account Manager, Team Lead (department head) | Competitor. A brand has each one once while it is not archived, compared as brand names are |
 | `website` | text | imp | Account Manager, Team Lead (department head) | Website |
 | `meta_page_id` | text | imp | Account Manager, Team Lead (department head) | For Meta Ad Library |
 | `google_advertiser_id` | text | imp | Account Manager, Team Lead (department head) | For Google Ads Transparency Center |
 | `notes` | text | imp | Account Manager, Team Lead (department head) | Notes |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### competitor_snapshots
 
@@ -1629,13 +1671,14 @@ Weekly snapshot of what each competitor runs.
 
 - **Updated:** Weekly (Monday 06:00) or on demand
 - **Who can see it (RLS):** Brand visibility.
+- **Unique:** (competitor_id, captured_on)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `competitor_id` | uuid | required, → `competitors` | Meta Ad Library and Google Ads Transparency Center, Employee | Competitor |
-| `captured_on` | date | required | System (computed or set automatically) | Date |
-| `active_ads_meta` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Meta ads |
-| `active_ads_google` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Google ads |
+| `captured_on` | date | required | System (computed or set automatically) | Monday of the week counted, one row per competitor and week |
+| `active_ads_meta` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Meta ads; empty means not counted, 0 means none |
+| `active_ads_google` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Google ads; empty means not counted, 0 means none |
 | `main_formats` | text[] |  | Employee | Formats seen |
 | `channels` | text[] |  | Employee | Channels used |
 | `posts_per_week` | numeric |  | Employee | Organic cadence |
@@ -1668,9 +1711,10 @@ Channel split of a client's ad budget, each share with a reason.
 | `brand_id` | uuid | required, → `brands` | Account Manager, Team Lead (department head) | Brand |
 | `month` | date | required | Account Manager, Team Lead (department head) | Month (first day) |
 | `total` | money (paise) | required | Account Manager, Team Lead (department head) | Paise |
-| `splits` | jsonb | required | Account Manager, Team Lead (department head) | [{channel, share_pct, amount_paise, reason}] summing to 100 |
-| `status` | text | default `'draft'` | Account Manager, Team Lead (department head), Digital Marketing Head (Agency) | draft, approved |
+| `splits` | jsonb | required | Account Manager, Team Lead (department head) | [{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise |
+| `status` | text | default `'draft'` | Account Manager, Team Lead (department head), Digital Marketing Head (Agency) | draft, approved. A change of the plan makes it a draft again |
 | `approved_by` | uuid | → `people` | Digital Marketing Head (Agency), Account Manager | Approver |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | When it was approved |
 
 ### client_reports
 
@@ -1742,7 +1786,7 @@ KPI catalogue (generated from spec/kpis.json; changes are audited).
 Targets per person, department, unit, role or company.
 
 - **Updated:** Quarterly
-- **Who can see it (RLS):** Person reads own; managers read their teams; Founder, Business Head, HR read all.
+- **Who can see it (RLS):** Person reads own; managers read their teams; Founder, Business Head, HR read all, HR none made of money (unit inr, ADS-02, ADS-05).
 - **Unique:** (kpi_code, scope_type, scope_id, period_type, effective_from)
 - **Import template:** `templates/import/kpi_targets.csv`
 
@@ -1761,7 +1805,7 @@ Targets per person, department, unit, role or company.
 Computed KPI values with the source record ids, so every number can be traced.
 
 - **Updated:** Nightly 01:00 IST; weekly and monthly roll-ups
-- **Who can see it (RLS):** Same as kpi_targets.
+- **Who can see it (RLS):** Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().
 - **Unique:** (kpi_code, subject_type, subject_id, period_start, period_end)
 
 | Column | Type | Rules | Who fills it | Meaning |
@@ -1777,6 +1821,7 @@ Computed KPI values with the source record ids, so every number can be traced.
 | `target_value` | numeric |  | System (computed or set automatically) | Target in force |
 | `source_record_ids` | uuid[] |  | System (computed or set automatically) | Records counted |
 | `data_complete` | boolean |  | System (computed or set automatically) | False when inputs were missing or stale |
+| `breakdown` | jsonb |  | System (computed or set automatically) | The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed |
 | `computed_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 
 ### performance_reviews

@@ -164,7 +164,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'sales_ops', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'alert_rules=all brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 people=14 role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=3 opportunities_public=8',
+select is((pg_temp.seen(pg_temp.me()))::text, 'alert_rules=all brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 opportunity_stage_history=8 people=14 role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=3 opportunities_public=8',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, 'demo-foods demo-internal-lab mock-motors placeholder-fitness sample-skincare test-threads',
   '§8.1 brands, by slug');
@@ -364,7 +364,7 @@ insert into qa (k, label, q, want) values
  (82, 'W03 contract_services update (Founder read only)', 'update public.contract_services set start_on = start_on where id::text like ''92%''', '0'),
  (83, 'W04 proposals update P1 (Founder read only; preparing TL cannot edit)', 'update public.proposals set status = status where id = ''94000000-0000-4000-8000-000000000001''', '1'),
  (84, 'W05 proposals insert on OPP-0006', 'insert into public.proposals (opportunity_id, version) values (''c0000000-0000-4000-8000-000000000006'', 9)', '1'),
- (85, 'W06 proposals: owner moves P1 to OPP-0005 (not theirs)', 'update public.proposals set opportunity_id = ''c0000000-0000-4000-8000-000000000005'' where id = ''94000000-0000-4000-8000-000000000001''', '1'),
+ (85, 'W06 proposals: owner moves P1 to OPP-0005 (not theirs) [P2-T02: a proposal keeps its deal]', 'update public.proposals set opportunity_id = ''c0000000-0000-4000-8000-000000000005'' where id = ''94000000-0000-4000-8000-000000000001''', 'P0001'),
  (86, 'W07 brands update city on demo-foods', 'update public.brands set city = city where slug = ''demo-foods''', '0'),
  (87, 'W08 brands: hand demo-foods to the Head of Sales (AM refused)', 'update public.brands set account_manager_id = ''a0000000-0000-4000-8000-000000000005'' where slug = ''demo-foods''', '0'),
  (88, 'W09 brand_contacts: move BC1 to placeholder-fitness (AM refused)', 'update public.brand_contacts set brand_id = ''b0000000-0000-4000-8000-000000000005'' where id = ''93000000-0000-4000-8000-000000000001''', '0'),
@@ -588,7 +588,7 @@ create temp table qam (k int primary key, label text not null, steps text[] not 
 insert into qam (k, label, steps, want) values
  (0, 'H01 ops names itself AM of OPP-0006, reads P1 value [QA P1-T03 wanted 1 0; P1-T04b column guards (docs/04 §3, §7)]', array['a0000000-0000-4000-8000-000000000007|update public.opportunities set account_manager_id = ''a0000000-0000-4000-8000-000000000007'' where code = ''OPP-0006''', 'a0000000-0000-4000-8000-000000000007|select 1 from public.proposals_public where id = ''94000000-0000-4000-8000-000000000001'' and value is not null'], 'G42501 0'),
  (1, 'H03 ops names itself preparer of P2, reads its value [QA P1-T03 wanted 1 0; P1-T04b column guards (docs/04 §3, §7)]', array['a0000000-0000-4000-8000-000000000007|update public.proposals set prepared_by = ''a0000000-0000-4000-8000-000000000007'' where id = ''94000000-0000-4000-8000-000000000002''', 'a0000000-0000-4000-8000-000000000007|select 1 from public.proposals_public where id = ''94000000-0000-4000-8000-000000000002'' and value is not null'], 'G42501 0'),
- (2, 'H06 ops makes the Portal Admin owner of OPP-0003; admin reads opportunities', array['a0000000-0000-4000-8000-000000000007|update public.opportunities set owner_id = ''a0000000-0000-4000-8000-000000000014'' where code = ''OPP-0003''', 'a0000000-0000-4000-8000-000000000014|select 1 from public.opportunities'], '1 0'),
+ (2, 'H06 ops makes the Portal Admin owner of OPP-0003; admin reads opportunities [P2-T09: Sales Ops is refused (rls/13), so the database owner writes it here]', array['postgres|update public.opportunities set owner_id = ''a0000000-0000-4000-8000-000000000014'' where code = ''OPP-0003''', 'a0000000-0000-4000-8000-000000000014|select 1 from public.opportunities'], '1 0'),
  (3, 'H07 ops names the TL preparer of P3 (OPP-0002); TL reads P3 value [QA P1-T03 wanted 1 1; P1-T04b column guards (docs/04 §3, §7)]', array['a0000000-0000-4000-8000-000000000007|update public.proposals set prepared_by = ''a0000000-0000-4000-8000-000000000009'' where id = ''94000000-0000-4000-8000-000000000003''', 'a0000000-0000-4000-8000-000000000009|select 1 from public.proposals_public where id = ''94000000-0000-4000-8000-000000000003'' and value is not null'], 'G42501 0');
 select is(pg_temp.steps(steps), want, 'QA ' || label) from (select * from qam order by k) s;
 

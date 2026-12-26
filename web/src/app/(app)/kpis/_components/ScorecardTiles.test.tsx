@@ -53,6 +53,17 @@ describe("KPI tile (P4-T01 review M-4)", () => {
     expect(screen.getAllByText("could not be calculated")).toHaveLength(2);
   });
 
+  it("shows the days the value is for", () => {
+    show({ period: { start: "2026-12-14", end: "2026-12-20" } });
+    expect(screen.getByText(/14 Dec.* to .*20 Dec/)).toBeInTheDocument();
+  });
+
+  it("says that a KPI is not shown to the viewer, not that data are missing", () => {
+    show({ actual: null, complete: false, hidden: true });
+    expect(screen.getByText("not shown to you")).toBeInTheDocument();
+    expect(screen.queryByText("data incomplete")).not.toBeInTheDocument();
+  });
+
   it("tells nothing due from missing data", () => {
     show({ unit: "pct", actual: null, complete: true });
     expect(screen.getByText("nothing due")).toBeInTheDocument();

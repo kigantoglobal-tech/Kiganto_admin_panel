@@ -73,7 +73,8 @@ create trigger work_milestones_accept before insert or update on public.mileston
   for each row execute function private.work_milestones_accept();
 
 -- ---- C ----------------------------------------------------------------------------------------------
--- The last move to accepted in the audit log. A milestone whose move is not in the log keeps no time, and its KPI
+-- The last move to accepted in the audit log. One added as already accepted was accepted some time before that:
+-- its day is not known. A milestone whose move is not in the log keeps no time, and its KPI
 -- says that data are incomplete.
 create function private.fill_milestone_acceptance() returns int
   language plpgsql volatile set search_path = public, pg_temp as $$
@@ -83,7 +84,7 @@ begin
   with moved as (
     select distinct on (a.record_id) a.record_id, a.at, a.actor_id
     from public.audit_log a
-    where a.table_name = 'milestones' and a.after ->> 'status' = 'accepted' and a.before ->> 'status' is distinct from 'accepted'
+    where a.table_name = 'milestones' and a.action = 'update' and a.after ->> 'status' = 'accepted' and a.before ->> 'status' is distinct from 'accepted'
     order by a.record_id, a.at desc, a.id desc
   )
   update public.milestones m set accepted_at = moved.at, accepted_by = coalesce(m.accepted_by, moved.actor_id)

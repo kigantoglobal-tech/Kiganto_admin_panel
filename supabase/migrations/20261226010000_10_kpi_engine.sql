@@ -21,6 +21,10 @@
 --     * a helper of yours starts with its area: kpi.commercial_..., kpi.delivery_...;
 --     * "create function", never "create or replace": two helpers with one name then fail instead of one
 --       silently replacing the other.
+--   A code belongs to one area: if two registries list it the engine does not refuse, only 01_engine.test.sql does.
+--   For a due time (not a day) pass over_at + interval '1 microsecond' to kpi.kept, or "exactly on time" is late.
+--   What you reach through a join is today's value too: the unit of a project, the department of a task or a person,
+--   somebody's working days. Take it with kpi.was(...) at the moment you judge (OPS-03, BH-04 do).
 --   Most KPIs are: select the facts, then return kpi.rollup(facts, how, tracked, subjects, split keys).
 --   Put day bounds in brackets, (select kpi.day_end(p_to)), so they are worked out once and not per row.
 --
@@ -97,6 +101,79 @@ create function kpi.day_end(p_day date) returns timestamptz
   select (p_day + 1)::timestamp at time zone work.time_zone();
 $$;
 
+-- work.add_working_hours for weekdays that are given, not looked up: a person's working days of an earlier time
+-- (BH-04). The loop is P1-T02's, moved here; the function by person now calls it, so there is one of it.
+create function work.add_working_hours_on(p_from timestamptz, p_hours numeric, p_days int[]) returns timestamptz
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_tz text;
+  v_start time;
+  v_end time;
+  v_local timestamp;
+  v_day date;
+  v_t time;
+  v_open time;
+  v_left interval;
+  v_avail interval;
+  i int := 0;
+begin
+  if p_from is null or p_hours is null then
+    return null;
+  end if;
+  if p_hours < 0 then
+    raise exception 'work.add_working_hours: hours must be zero or more, got %', p_hours;
+  end if;
+  if p_hours = 0 then
+    return p_from;
+  end if;
+  if not coalesce(p_days && '{1,2,3,4,5,6,7}'::int[], false) then
+    raise exception 'work.add_working_hours_on: no working days given (%)', p_days;
+  end if;
+  v_tz := work.time_zone();
+  select w.starts, w.ends into v_start, v_end from work.day_window() w;
+  v_left := make_interval(secs => (p_hours * 3600)::double precision);
+  v_local := p_from at time zone v_tz;
+  v_day := v_local::date;
+  v_t := v_local::time;
+  loop
+    if extract(isodow from v_day)::int = any (p_days)
+       and not exists (select 1 from public.holidays h where h.day = v_day) then
+      v_open := greatest(v_t, v_start);
+      if v_open < v_end then
+        v_avail := v_end - v_open;
+        if v_left <= v_avail then
+          return (v_day + v_open + v_left) at time zone v_tz;
+        end if;
+        v_left := v_left - v_avail;
+      end if;
+    end if;
+    v_day := v_day + 1;
+    v_t := time '00:00';
+    i := i + 1;
+    if i > 3660 then
+      raise exception 'work.add_working_hours: no working time found within 10 years';
+    end if;
+  end loop;
+end $$;
+comment on function work.add_working_hours_on(timestamptz, numeric, int[]) is
+  'P4-T01: ts plus N working hours on the given ISO weekdays; nights, other days and holidays are skipped. work.add_working_hours looks the weekdays up and calls it.';
+revoke all on function work.add_working_hours_on(timestamptz, numeric, int[]) from public, anon;
+grant execute on function work.add_working_hours_on(timestamptz, numeric, int[]) to authenticated, service_role;
+
+create or replace function work.add_working_hours(p_from timestamptz, p_hours numeric, p_person uuid default null)
+  returns timestamptz
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if p_from is null or p_hours is null then
+    return null;
+  end if;
+  if p_hours = 0 then
+    return p_from;
+  end if;
+  return work.add_working_hours_on(p_from, p_hours,
+                                   case when p_hours < 0 then null else work.person_working_days(p_person) end);
+end $$;
+
 -- The period of a cadence that holds a day: the day; Monday to Sunday; the calendar month; the calendar
 -- quarter. A review cycle is a quarter (performance_reviews.cycle, "e.g. 2027-Q1").
 create function kpi.period_of(p_cadence public.period_type, p_day date, out period_start date, out period_end date)
@@ -128,6 +205,18 @@ $$;
 create function kpi.was(p_table text, p_id uuid, p_column text, p_at timestamptz, p_now text) returns text
   language sql stable set search_path = public, pg_temp as $$
   select kpi.row_at(p_table, p_id, p_at, jsonb_build_object(p_column, p_now)) ->> p_column;
+$$;
+
+-- The unit a department belonged to at a moment, and the departments a unit had at the end of a day (today without
+-- one): a department that moves to another unit leaves its past where it was.
+create function kpi.unit_at(p_department uuid, p_at timestamptz) returns uuid
+  language sql stable set search_path = public, pg_temp as $$
+  select kpi.was('departments', d.id, 'unit_id', p_at, d.unit_id::text)::uuid from public.departments d where d.id = p_department;
+$$;
+create function kpi.departments_in(p_unit uuid, p_to date default null) returns uuid[]
+  language sql stable set search_path = public, pg_temp as $$
+  select coalesce(array_agg(d.id), '{}') from public.departments d
+  where p_unit = case when p_to is null then d.unit_id else kpi.unit_at(d.id, (select kpi.day_end(p_to))) end;
 $$;
 
 -- A due value as text ("2025-03-04", or a time): the moment it has passed, and its day in India.
@@ -230,8 +319,7 @@ create function kpi.holders(p_role public.app_role, p_from date, p_to date, p_un
   language sql stable set search_path = public, pg_temp as $$
   select coalesce(array_agg(row('person', p, p_unit_code is null,
            (select array_agg(u.id) from public.business_units u where u.code = p_unit_code),
-           (select array_agg(d.id) from public.departments d join public.business_units u on u.id = d.unit_id
-            where u.code = p_unit_code), null)::kpi.subject), '{}')
+           (select kpi.departments_in(u.id, p_to) from public.business_units u where u.code = p_unit_code), null)::kpi.subject), '{}')
   from kpi.people_of(p_role, p_from, p_to) p;
 $$;
 
@@ -270,25 +358,27 @@ create function kpi.overseers(p_from date, p_to date) returns kpi.subject[]
   select coalesce(array_agg(row('person', p.id, false,
            array(select g.id from g where g.person = p.id and g.kind = 'unit'),
            array(select g.id from g where g.person = p.id and g.kind = 'department'
-                 union select d.id from g join public.departments d on d.unit_id = g.id
+                 union select unnest(kpi.departments_in(g.id, p_to)) from g
                  where g.person = p.id and g.kind = 'unit'), null)::kpi.subject), '{}')
   from kpi.people_of('operations_head', p_from, p_to) p(id);
 $$;
 
--- A row per active unit (or one), over facts of the unit and of its departments.
-create function kpi.units(p_code text default null) returns kpi.subject[]
+-- A row per active unit (or one), over facts of the unit and of the departments it had at the end of p_to. Give p_to.
+create function kpi.units(p_code text default null, p_to date default null) returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$
   select coalesce(array_agg(row('unit', u.id, false, array[u.id],
-           array(select d.id from public.departments d where d.unit_id = u.id), null)::kpi.subject), '{}')
+           kpi.departments_in(u.id, p_to), null)::kpi.subject), '{}')
   from public.business_units u where coalesce(u.active, true) and (p_code is null or u.code = p_code);
 $$;
 
--- A row per active department (of one unit); one department by its code.
-create function kpi.departments(p_unit_code text default null) returns kpi.subject[]
+-- A row per active department (of one unit, as it was at the end of p_to); one department by its code.
+create function kpi.departments(p_unit_code text default null, p_to date default null) returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$
   select coalesce(array_agg(row('department', d.id, false, null, array[d.id], null)::kpi.subject), '{}')
-  from public.departments d join public.business_units u on u.id = d.unit_id
-  where coalesce(d.active, true) and (p_unit_code is null or u.code = p_unit_code);
+  from public.departments d
+  where coalesce(d.active, true)
+    and (p_unit_code is null
+         or d.id = any ((select kpi.departments_in(u.id, p_to) from public.business_units u where u.code = p_unit_code)::uuid[]));
 $$;
 create function kpi.department(p_code text) returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$

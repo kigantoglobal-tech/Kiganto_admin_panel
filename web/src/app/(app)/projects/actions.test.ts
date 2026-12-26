@@ -23,10 +23,6 @@ vi.mock("@/lib/supabase/server", () => ({
           calls.push(["eq", column, value]);
           return chain;
         },
-        not: (...args: unknown[]) => {
-          calls.push(["not", ...args]);
-          return chain;
-        },
         select: () => chain,
         maybeSingle: async () => result,
       };
@@ -36,9 +32,10 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const ID = "40130000-0000-4000-8000-000000000011";
-const form = (id: string) => {
+const form = (id: string, status = "submitted") => {
   const data = new FormData();
   data.set("id", id);
+  data.set("status", status);
   return data;
 };
 
@@ -55,7 +52,7 @@ describe("acceptMilestone (P4-T01 review M-3)", () => {
       ["from", "milestones"],
       ["update", { status: "accepted" }],
       ["eq", "id", ID],
-      ["not", "status", "in", "(accepted,cancelled)"],
+      ["eq", "status", "submitted"],
     ]);
     expect(revalidatePath).toHaveBeenCalledWith("/projects/[code]", "page");
   });
@@ -72,6 +69,16 @@ describe("acceptMilestone (P4-T01 review M-3)", () => {
     expect((await acceptMilestone({}, form(ID))).error).toMatch(
       /Team Lead or the Account Manager/,
     );
+  });
+
+  it("accepts only from the status the person saw, and only an open one", async () => {
+    for (const status of ["accepted", "cancelled", "", "anything"])
+      expect((await acceptMilestone({}, form(ID, status))).error).toMatch(
+        /no longer be accepted/,
+      );
+    expect(calls).toEqual([]);
+    await acceptMilestone({}, form(ID, "planned"));
+    expect(calls).toContainEqual(["eq", "status", "planned"]);
   });
 
   it("does not claim success when no row changed", async () => {

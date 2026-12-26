@@ -1,7 +1,7 @@
 -- P4-T01 round 2 (review M-3): who accepts a milestone, and that accepted_at and accepted_by are the database's.
 -- Seeded people: BH 02, TL of Social media 09, employee 10 (Social media), AM 08. Fixtures are fictional, rolled back.
 begin;
-select plan(24);
+select plan(25);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-0000000000' || lpad(n::text, 2, '0'))::uuid $$;
@@ -77,9 +77,15 @@ insert into public.audit_log (action, table_name, record_id, actor_id, at, befor
   ('update', 'milestones', pg_temp.i(14), pg_temp.p(9), '2026-01-11 10:00+05:30', '{"status": "accepted"}', '{"status": "changes_requested"}'),
   ('update', 'milestones', pg_temp.i(14), pg_temp.p(2), '2026-01-12 10:00+05:30', '{"status": "changes_requested"}', '{"status": "accepted"}'),
   ('update', 'milestones', pg_temp.i(14), pg_temp.p(9), '2026-01-13 10:00+05:30', '{"status": "accepted", "name": "Four"}', '{"status": "accepted", "name": "4"}');
+-- 13 was added as already accepted: when it was accepted is not known.
+update public.milestones set accepted_at = null, accepted_by = null where id = pg_temp.i(13);
+insert into public.audit_log (action, table_name, record_id, actor_id, at, after) values
+  ('insert', 'milestones', pg_temp.i(13), pg_temp.p(9), '2026-01-10 10:00+05:30', '{"status": "accepted"}');
+delete from public.audit_log where table_name = 'milestones' and record_id = pg_temp.i(13) and action = 'update';
 set local session_replication_role = origin;
 select ok(private.fill_milestone_acceptance() >= 1, 'accepted milestones without a time are filled from the audit log');
 select is((select accepted_at = '2026-01-12 10:00+05:30' and accepted_by = pg_temp.p(2) from public.milestones where id = pg_temp.i(14)), true, 'with the last move to accepted');
+select is((select accepted_at from public.milestones where id = pg_temp.i(13)), null, 'one added as already accepted keeps "Time not recorded"');
 select ok(not has_function_privilege('authenticated', 'private.fill_milestone_acceptance()', 'EXECUTE') and not has_function_privilege('service_role', 'private.fill_milestone_acceptance()', 'EXECUTE'), 'owner only');
 
 select * from finish();

@@ -283,7 +283,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 2. The Founder or Business Head sets a weight, target and baseline (`kpi_targets`), then activates the KPI. **No target, no score.** The KPI shows as "tracking only".
 3. **Nightly compute (01:00 IST):**
    - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
-   - `data_complete` is false when an input was missing or stale.
+   - `data_complete` is false when an input was missing or stale;
+   - a past period keeps the due dates, statuses and people it had then. So a wrong due date noticed after its day, or a duplicate cancelled after its day, still counts as missed: the panel has no way to correct it yet (P4-T01).
 4. **Click any KPI value** to open the KPI detail panel showing the formula, the records counted (links), who fills each input, and the trend.
 5. **Performance reviews** take a `kpi_snapshot` at cycle start. The manager adds a score and comments. The employee sees it after it is submitted and acknowledges it.
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).

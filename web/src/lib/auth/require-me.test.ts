@@ -284,7 +284,6 @@ describe("pages and Server Functions under (app)", () => {
     "app/(app)/admin/imports/_lib/import-api.ts applyImport",
     "app/(app)/admin/imports/_lib/import-api.ts loadTemplates",
     "app/(app)/admin/imports/_lib/import-api.ts validateImport",
-    "app/(app)/kpis/_components/scorecard-data.ts loadScorecard",
     "app/(app)/people/_components/JoinerSetupPanel.data.ts loadJoinerProgress",
     "app/(app)/people/_components/JoinerSetupPanel.data.ts loadJoinerSheet",
     "app/(app)/people/_components/JoinerSetupPanel.data.ts loadPanelOptions",

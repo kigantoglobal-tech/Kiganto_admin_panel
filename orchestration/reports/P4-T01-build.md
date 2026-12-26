@@ -44,7 +44,7 @@ The person rows are what the present `/kpis` page reads, and what a KPI remark h
 
 ## How to add a KPI (P4-T02, P4-T03)
 
-(Updated in round 2.) Everything goes in your own migration. Do not touch the engine or `registry_management`.
+(Updated in round 3.) Everything goes in your own migration: P4-T02 uses 20261226150000 to 159999, P4-T03 uses 20261226140000 to 149999. Do not touch the engine or `registry_management`.
 
 1. Write `kpi.<code>(p_from date, p_to date) returns setof kpi.result`; the name is the code in lower case with `_` for `-` (AM-07 is `kpi.am_07`). Use `stable` and `set search_path = public, pg_temp`. Both dates are included and `p_to` is never later than yesterday.
 2. Add `kpi.registry_<area>()`, for example `registry_commercial` or `registry_delivery`, with one row per KPI: `code, snapshot, records, measures`. `kpi.registry()` finds it by name, so there is no shared list to edit.
@@ -57,6 +57,8 @@ The person rows are what the present `/kpis` page reads, and what a KPI remark h
 - A helper starts with its area: `kpi.commercial_...`, `kpi.delivery_...`.
 - Use `create function`, never `create or replace`. Two helpers with one name then fail, instead of one silently replacing the other.
 
+**A code belongs to one area.** If two registries list the same code, the engine does not refuse it; only `01_engine` does, after both are merged.
+
 **Judge a past period by how things stood then**, never by today's rows:
 
 | For | Use |
@@ -65,6 +67,11 @@ The person rows are what the present `/kpis` page reads, and what a KPI remark h
 | Done in time | `kpi.kept(was, now, states, time column, by)`: true, false, or null when the time is missing |
 | A count at the end of a period | `kpi.row_at(table, id, moment, today's row)` |
 | Who led, which department, which role | `kpi.was(table, id, column, moment, today's value)` |
+
+- **What you reach through a join is today's value too**: the unit of a project, the department of a task or of a person, somebody's working days. This task got it wrong twice (OPS-03, BH-04). Take each with `kpi.was(...)` at the moment you judge.
+- **For a due time** (not a due day) pass `over_at + interval '1 microsecond'` to `kpi.kept`. Otherwise "exactly on time" counts as late.
+- **For a unit**, use `kpi.unit_at(department, moment)` or `kpi.departments_in(unit, to)`, and give `to` to `kpi.units(code, to)` and `kpi.departments(unit code, to)`: departments can move.
+- **For working hours of an earlier time**, use `work.add_working_hours_on(from, hours, weekdays)`.
 
 Most functions are one query that builds an array of `kpi.fact` and calls `kpi.rollup(facts, how, tracked, subjects, keys)`:
 
@@ -347,3 +354,81 @@ ok: 114 tables, 1608 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notificatio
 - L-8, see above.
 - Nothing ran on the real stack, in CI or on staging.
 - BUILD_PLAN.md and LOG.md are not touched. The review asks for a line on `kpi.runs` in LOG.md.
+
+---
+
+# Round 3 (2026-12-26)
+
+After the re-check (FAIL on R-1 and R-2 only). The three migrations were changed in place.
+
+| Point | What was done | Test that fails without it |
+|---|---|---|
+| **R-1** DMH-04 | Reads reports through `kpi.due_records`; compares `sent_at` with the due time that counts | `04_later_changes` 53, 55 |
+| **R-2** OPS-03 | Department of the task, unit and department of the project, department of the person who raised it: all of that day | 56, 57, 58 |
+| **R-2** BH-04 | The working days the person had when the escalation was raised | 59, 60 |
+| **L-1** moved department | Units keep the departments they had at the end of the period; FND-05 on the day of the review | 61, 62, 63 |
+| **L-2** emptied due time | An issue counts once, as the miss it was | 64 |
+| **L-3** repairs by hand | The `updated_at` shortcut is gone from OPS-03 and OPS-04, so no sentence in docs/07 was needed | 2, 3, 4, 41 |
+| **L-4** grant after the week | The code was right; the test is new | mutant 1 |
+| **S-3** back-fill | A milestone added as already accepted keeps "Time not recorded" | `milestone_acceptance` 24 |
+| **L-5** `/kpis` tile | Shows the days of the period; HR sees "not shown to you" on a money KPI | `ScorecardTiles.test.tsx`, `scorecard-data.test.ts` |
+| **L-6** Accept on an old page | The form sends the status the person saw; the update asks for exactly that one | `projects/actions.test.ts` |
+| FND-05 and Studio | Counts `reviews.kind = 'internal'` only, now that Studio is merged | 42, 61 |
+| Corrections | One sentence in docs/02 F19 | none |
+| "How to add a KPI" | The three additions, the ranges, and the new helpers | none |
+
+To show that the tests bite, I ran them against the round 2 migrations: every test number above failed there. S-1 (remarks on the FND-04 tile) stays for P4-T04, and the join with P4-T08 is left as it is.
+
+## Worth knowing
+
+- **`work.add_working_hours` was changed**, a shared helper of P1-T02. Its loop moved to `work.add_working_hours_on`, which takes the weekdays; the old function looks them up and calls it, so there is one copy of the maths. Its own tests pass unchanged (85).
+- **Accept works from the status that was shown**, not only from "submitted". No page can hand a milestone in yet, so asking for "submitted" would leave the button useless outside AI and Tech. Whether a planned milestone may be accepted at once is one of the open points of the join.
+- `/kpis` asks `can_see_kpi` only for HR, and only for KPIs without a value, so the money rule is in one place, the database.
+- `loadScorecard` now starts with `requireMe()`, so it was taken off the list of exceptions in `lib/auth/require-me.test.ts`.
+
+**Types must be regenerated: no.** The new functions are in schemas `kpi` and `work`, which are not in the API.
+
+**Shared files touched:** `docs/02`, `web/src/lib/auth/require-me.test.ts`, and the function `work.add_working_hours`.
+
+## Commands run and real output
+
+Private kdb `t401` only.
+
+**Full suite**, once at the end, on a fresh `up` (121 files):
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=121 tests=12754 failed_files=1
+```
+
+That one is the known gap of the kdb stand-ins. Before it, on another fresh `up`, `kpis/*`, `rls/*`, `schema/*`, `helpers/*` and `triggers/milestone_acceptance`:
+
+```
+kdb summary: files=56 tests=9028 failed_files=0
+```
+
+KPI and milestone files: `01_engine` 66, `02_management_kpis` 141, `03_access` 37, `04_later_changes` 69, `milestone_acceptance` 25: 338 tests. The 127 values of round 1 are unchanged.
+
+**Mutants** (2, both caught by `04_later_changes`): a grant given after the week counts for it (test 65); a report sent exactly at its due time and recorded late does not count (test 54).
+
+**Running time of `compute_all`** with 30,000 tasks, 30,000 reviews, 5,000 handoffs, 3,000 escalations and 120,000 date changes: 11.0 s and 19.2 s in two runs on a busy PC (6.5 s in round 2). OPS-03 and OPS-04 now look at the history of every open record. The limit is 10 minutes.
+
+**Web**: typecheck, lint and format:check clean; tests in `kpis`, `projects`, `tasks`, `components/home` and `lib/auth`:
+
+```
+ Test Files  15 passed (15)
+      Tests  216 passed (216)
+```
+
+**Spec check**: `python spec/spec.py`, no diff:
+
+```
+ok: 114 tables, 1620 columns, 74 enums, 117 KPIs, 45 alert rules, 28 notification kinds, 41 import templates, 2551 schema tests
+```
+
+## Not done
+
+- No browser or e2e run; nothing ran on the real stack or on staging.
+- "Of" KPIs still show "4", not "4 of 6" (P4-T04).
+- BUILD_PLAN.md and LOG.md are not touched.

@@ -2,7 +2,7 @@
 -- that fails, the nightly job and its running time. The value of each KPI is in 02_management_kpis.
 -- Fixtures are fictional and rolled back.
 begin;
-select plan(64);
+select plan(66);
 
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01e:' || p)::uuid $$;
 create function pg_temp.dept(c text) returns uuid language sql stable as $$ select id from public.departments where code = c $$;
@@ -24,6 +24,11 @@ select is(array(select (kpi.period_of(c::public.period_type, d::date))::text
   'periods: a week is Monday to Sunday, also across a year; a month and a quarter are calendar ones; a cycle is a quarter');
 select is(array[kpi.day_start('2025-03-03'), kpi.day_end('2025-03-03')], array['2025-03-02 18:30+00', '2025-03-03 18:30+00']::timestamptz[],
   'a day runs from midnight to midnight in India (G-09)');
+
+-- Working hours on given weekdays (BH-04), against P1-T02's by person, which now calls it.
+select is(array[work.add_working_hours_on(pg_temp.at('03-07 16:30'), 4, '{1,2,3,4,5,6}'), work.add_working_hours_on(pg_temp.at('03-07 16:30'), 4, '{1,2,3,4,5}'), work.add_working_hours(pg_temp.at('03-07 16:30'), 4)],
+  array[pg_temp.at('03-08 11:30'), pg_temp.at('03-10 11:30'), pg_temp.at('03-08 11:30')], 'Friday 16:30 plus 4 working hours: Saturday, or Monday without Saturdays');
+select throws_ok($$ select work.add_working_hours_on(now(), 4, '{}') $$, 'P0001', null, 'no weekday at all is an error, not an endless loop');
 
 -- ---- registry ------------------------------------------------------------------------------------------
 select is_empty($$ select r.code from kpi.registry() r group by r.code having count(*) > 1 $$, 'registry: every code once');

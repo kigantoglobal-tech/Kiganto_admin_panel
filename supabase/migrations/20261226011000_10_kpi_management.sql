@@ -72,7 +72,7 @@ create function kpi.milestones_tracked(p_to date) returns boolean
   select exists (select 1 from public.milestones m where m.created_at < (select kpi.day_end(p_to)));
 $$;
 
--- Handoffs due. p_within: both departments must be in this unit (code).
+-- Handoffs due. p_within: both departments were in this unit (code).
 create function kpi.handoff_facts(p_from date, p_to date, p_within text default null) returns kpi.fact[]
   language sql stable set search_path = public, pg_temp as $$
   select array_agg(row(k.kept::int, 1, k.kept is null, null, h.departments, null, array[d.id], null)::kpi.fact)
@@ -80,8 +80,7 @@ create function kpi.handoff_facts(p_from date, p_to date, p_within text default 
   cross join lateral (select array[(d.was ->> 'from_department_id')::uuid, (d.was ->> 'to_department_id')::uuid] as departments) h
   cross join lateral (select kpi.kept(d.was, d.now, '{accepted,done}', 'accepted_at', d.over_at) as kept) k
   where p_within is null
-     or not exists (select 1 from public.departments x join public.business_units u on u.id = x.unit_id
-                    where x.id = any (h.departments) and u.code <> p_within);
+     or h.departments <@ (select kpi.departments_in(u.id, p_to) from public.business_units u where u.code = p_within);
 $$;
 create function kpi.handoffs_tracked(p_to date) returns boolean
   language sql stable set search_path = public, pg_temp as $$
@@ -265,16 +264,16 @@ create function kpi.fnd_04(p_from date, p_to date) returns setof kpi.result
 $$;
 
 -- FND-05. The unit of the reviewed work on the day of the review: a task's department, a milestone's project, the
--- owner of a content or Studio item; creator posts and ad creatives are the Agency's.
+-- owner of a content or Studio item; creator posts and ad creatives are the Agency's. Our own reviews only: a
+-- client's answer (reviews.kind, P3-T08) is not one.
 create function kpi.fnd_05(p_from date, p_to date) returns setof kpi.result
   language sql stable set search_path = public, pg_temp as $$
   select r.* from kpi.rollup(
     (select array_agg(row(case when v.decision = 'approved' then 1 else 0 end, 1, false,
               case v.record_type
                 when 'task' then array(
-                  select d.unit_id from public.tasks t join public.departments d
-                    on d.id = kpi.was('tasks', t.id, 'department_id', v.decided_at, t.department_id::text)::uuid
-                  where t.id = v.record_id)
+                  select kpi.unit_at(kpi.was('tasks', t.id, 'department_id', v.decided_at, t.department_id::text)::uuid, v.decided_at)
+                  from public.tasks t where t.id = v.record_id)
                 when 'milestone' then array(
                   select kpi.was('projects', pr.id, 'unit_id', v.decided_at, pr.unit_id::text)::uuid
                   from public.milestones m join public.projects pr on pr.id = m.project_id where m.id = v.record_id)
@@ -289,9 +288,10 @@ create function kpi.fnd_05(p_from date, p_to date) returns setof kpi.result
                 else kpi.agency_unit() end,
               null, null, array[v.record_id], null)::kpi.fact)
      from public.reviews v
-     where v.round = 1 and v.decided_at >= (select kpi.day_start(p_from)) and v.decided_at < (select kpi.day_end(p_to))),
+     where v.round = 1 and v.kind = 'internal'
+       and v.decided_at >= (select kpi.day_start(p_from)) and v.decided_at < (select kpi.day_end(p_to))),
     'pct', exists (select 1 from public.reviews x where x.created_at < (select kpi.day_end(p_to))),
-    kpi.founder_rows(p_from, p_to) || kpi.units()) r;
+    kpi.founder_rows(p_from, p_to) || kpi.units(null, p_to)) r;
 $$;
 
 create function kpi.fnd_06(p_from date, p_to date) returns setof kpi.result
@@ -322,7 +322,7 @@ $$;
 create function kpi.bh_01(p_from date, p_to date) returns setof kpi.result
   language sql stable set search_path = public, pg_temp as $$
   select r.* from kpi.rollup(kpi.milestone_facts(p_from, p_to), 'pct', kpi.milestones_tracked(p_to),
-                             kpi.business_rows(p_from, p_to) || kpi.units()) r;
+                             kpi.business_rows(p_from, p_to) || kpi.units(null, p_to)) r;
 $$;
 
 -- BH-02. Complete: submitted (the form does not submit without its required parts).
@@ -345,7 +345,8 @@ create function kpi.escalation_hours() returns numeric
                    from public.settings s where s.key = 'remark_default_reply_by' and jsonb_typeof(s.value) = 'object'), 4);
 $$;
 
--- BH-04. Due: created_at plus those hours, on the calendar of the person first asked (as threads.default_due).
+-- BH-04. Due: created_at plus those hours, on the working days the person first asked had then (as
+-- threads.default_due).
 -- Someone with no working days set has no calendar: that escalation is missing input, placed by the company's
 -- calendar. An escalation cancelled after it was due was due.
 create function kpi.bh_04(p_from date, p_to date) returns setof kpi.result
@@ -354,10 +355,11 @@ create function kpi.bh_04(p_from date, p_to date) returns setof kpi.result
     (select array_agg(row(k.kept::int, 1, k.kept is null or a.no_days, null, null, null, array[t.id], null)::kpi.fact)
      from public.threads t
      cross join lateral (select kpi.was('threads', t.id, 'assignee_id', t.created_at, t.assignee_id::text)::uuid as id) f
-     cross join lateral (select exists (select 1 from public.people p where p.id = f.id and p.working_days is not null
-                                        and not (p.working_days && '{1,2,3,4,5,6,7}'::int[])) as no_days) a
-     cross join lateral (select work.add_working_hours(t.created_at, (select kpi.escalation_hours()),
-                                                       case when not a.no_days then f.id end) as due) x
+     cross join lateral (select coalesce((select translate(kpi.was('people', p.id, 'working_days', t.created_at, to_jsonb(p.working_days)::text), '[] ', '{}')::int[]
+                                          from public.people p where p.id = f.id), work.default_working_days()) as days) c
+     cross join lateral (select not (c.days && '{1,2,3,4,5,6,7}'::int[]) as no_days) a
+     cross join lateral (select work.add_working_hours_on(t.created_at, (select kpi.escalation_hours()),
+                                                          case when a.no_days then work.default_working_days() else c.days end) as due) x
      cross join lateral (select to_jsonb(t) as now, kpi.row_at('threads', t.id, x.due, to_jsonb(t)) as was) j
      cross join lateral (select kpi.kept(j.was, j.now, '{resolved}', 'resolved_at', x.due + interval '1 microsecond') as kept) k
      where t.type = 'escalation' and j.was ->> 'status' <> 'cancelled'
@@ -384,7 +386,7 @@ $$;
 -- =====================================================================================================
 create function kpi.agency_rows(p_from date, p_to date) returns kpi.subject[]
   language sql stable set search_path = public, pg_temp as $$
-  select kpi.units('agency') || kpi.holders('digital_marketing_head', p_from, p_to, 'agency');
+  select kpi.units('agency', p_to) || kpi.holders('digital_marketing_head', p_from, p_to, 'agency');
 $$;
 
 create function kpi.dmh_01(p_from date, p_to date) returns setof kpi.result
@@ -412,10 +414,11 @@ $$;
 create function kpi.dmh_04(p_from date, p_to date) returns setof kpi.result
   language sql stable set search_path = public, pg_temp as $$
   select r.* from kpi.rollup(
-    (select array_agg(row(case when c.sent_at <= c.due_at then 1 else 0 end, 1, false,
-                          (select kpi.agency_unit()), null, null, array[c.id], null)::kpi.fact)
-     from public.client_reports c join public.brands b on b.id = c.brand_id
-     where b.kind = 'client' and c.due_at >= (select kpi.day_start(p_from)) and c.due_at < (select kpi.day_end(p_to))
+    (select array_agg(row(case when (d.was ->> 'sent_at')::timestamptz <= d.over_at or (d.now ->> 'sent_at')::timestamptz <= d.over_at then 1 else 0 end, 1, false,
+                          (select kpi.agency_unit()), null, null, array[d.id], null)::kpi.fact)
+     from kpi.due_records('client_reports', 'due_at', p_from, p_to) d
+     cross join lateral jsonb_populate_record(null::public.client_reports, d.was) c join public.brands b on b.id = c.brand_id
+     where b.kind = 'client'
        and (c.service_code in ('ads', 'social', 'seo')
             or c.service_code in (select sv.code from public.services sv where sv.unit_id = any ((select kpi.agency_unit())::uuid[]))
             or (coalesce(c.service_code, 'all') = 'all'
@@ -438,11 +441,11 @@ create function kpi.dmh_05(p_from date, p_to date) returns setof kpi.result
      where v.record_type = 'task' and v.round = 1
        and v.decided_at >= (select kpi.day_start(p_from)) and v.decided_at < (select kpi.day_end(p_to))),
     'pct', exists (select 1 from public.reviews x where x.record_type = 'task' and x.created_at < (select kpi.day_end(p_to))),
-    kpi.agency_rows(p_from, p_to) || kpi.departments('agency')) r;
+    kpi.agency_rows(p_from, p_to) || kpi.departments('agency', p_to)) r;
 $$;
 
 -- DMH-06. An issue raised in the period with no due time, or one on an Agency client that names no department,
--- cannot be placed: missing input. An issue solved in time and reopened later was solved in time.
+-- cannot be placed: missing input. One whose due time was emptied after it had passed keeps it. An issue solved in time and reopened later was solved in time.
 -- TODO(Q-14): client brands only.
 create function kpi.dmh_06(p_from date, p_to date) returns setof kpi.result
   language sql stable set search_path = public, pg_temp as $$
@@ -450,7 +453,7 @@ create function kpi.dmh_06(p_from date, p_to date) returns setof kpi.result
     select d.id, d.was, d.now, d.over_at from kpi.due_records('client_issues', 'due_at', p_from, p_to) d
     union all
     select i.id, to_jsonb(i), to_jsonb(i), null from public.client_issues i
-    where i.due_at is null and i.raised_on >= (select kpi.day_start(p_from)) and i.raised_on < (select kpi.day_end(p_to))
+    where kpi.due_that_counts('client_issues', i.id, 'due_at', to_jsonb(i)) is null and i.raised_on >= (select kpi.day_start(p_from)) and i.raised_on < (select kpi.day_end(p_to))
   )
   select r.* from kpi.rollup(
     (select array_agg(row(k.kept::int, 1, i.over_at is null or d.id is null or k.kept is null,
@@ -461,7 +464,7 @@ create function kpi.dmh_06(p_from date, p_to date) returns setof kpi.result
                                      when i.now ->> 'status' = 'resolved' and i.now ->> 'resolved_at' is null then null
                                      else false end as kept) k
      where b.kind = 'client' and i.was ->> 'status' <> 'cancelled'
-       and (d.unit_id = any ((select kpi.agency_unit())::uuid[])
+       and (kpi.unit_at(d.id, (select kpi.day_end(p_to))) = any ((select kpi.agency_unit())::uuid[])
             or (d.id is null and b.id in (select kpi.agency_brands(p_from, p_to, '{active,paused,ended,cancelled}'))))),
     'pct', exists (select 1 from public.client_issues x where x.created_at < (select kpi.day_end(p_to))),
     kpi.agency_rows(p_from, p_to)) r;
@@ -536,13 +539,13 @@ create function kpi.ops_02(p_from date, p_to date) returns setof kpi.result
 $$;
 
 -- OPS-03. Open at the end of the last day counted, as it stood then: resolved, cancelled or reopened later changes
--- nothing. The department: the task's, the project's, else the raiser's. Age: days since the day it was raised.
+-- nothing. The department: the task's, the project's, else the raiser's, each of that day; the project's unit too.
+-- Age: days since the day it was raised.
 create function kpi.ops_03(p_from date, p_to date) returns setof kpi.result
   language sql stable set search_path = public, pg_temp as $$
   with b as (
     select x.id, x.created_at, x.resolved_at, x.raised_by,
-           case when x.updated_at >= (select kpi.day_end(p_to)) then kpi.row_at('blockers', x.id, (select kpi.day_end(p_to)), to_jsonb(x))
-                else to_jsonb(x) end as was
+           kpi.row_at('blockers', x.id, (select kpi.day_end(p_to)), to_jsonb(x)) as was
     from public.blockers x where x.created_at < (select kpi.day_end(p_to))
   ), open as (
     select b.*, b.was ->> 'status' = 'resolved' and b.was ->> 'resolved_at' is null as unknown,
@@ -553,14 +556,18 @@ create function kpi.ops_03(p_from date, p_to date) returns setof kpi.result
       and coalesce(b.resolved_at >= (select kpi.day_end(p_to)), true)
   )
   select r.* from kpi.rollup(
-    (select array_agg(row(1, null, b.unknown, array_remove(array[pr.unit_id], null),
-                          array_remove(array[coalesce(t.department_id, pr.department_id, case when pr.id is null then p.department_id end)], null),
+    (select array_agg(row(1, null, b.unknown, array_remove(array[(pr.was ->> 'unit_id')::uuid], null),
+                          array_remove(array[coalesce(
+                            kpi.was('tasks', t.id, 'department_id', (select kpi.day_end(p_to)), t.department_id::text), pr.was ->> 'department_id',
+                            case when pr.id is null then kpi.was('people', p.id, 'department_id', (select kpi.day_end(p_to)), p.department_id::text) end)::uuid], null),
                           null, array[b.id],
                           case when not b.unknown then jsonb_build_object(
                             'age:' || case when b.age <= 2 then 'days_0_2' when b.age <= 7 then 'days_3_7' else 'days_8_more' end, 1,
                             'severity:' || coalesce(b.was ->> 'severity', 'not_set'), 1) end)::kpi.fact)
      from open b left join public.tasks t on t.id = (b.was ->> 'task_id')::uuid
-     left join public.projects pr on pr.id = (b.was ->> 'project_id')::uuid left join public.people p on p.id = b.raised_by),
+     left join lateral (select y.id, kpi.row_at('projects', y.id, (select kpi.day_end(p_to)), to_jsonb(y)) as was
+                        from public.projects y where y.id = (b.was ->> 'project_id')::uuid) pr on true
+     left join public.people p on p.id = b.raised_by),
     'sum', exists (select 1 from public.blockers x where x.created_at < (select kpi.day_end(p_to))),
     kpi.operations_rows(p_from, p_to),
     '{age:days_0_2,age:days_3_7,age:days_8_more,severity:critical,severity:high,severity:medium,severity:low,severity:not_set}') r;
@@ -575,12 +582,10 @@ create function kpi.ops_04(p_from date, p_to date) returns setof kpi.result
   language sql stable set search_path = public, pg_temp as $$
   with t as (
     select x.id, least(x.approved_at, x.closed_at) as ended,
-           case when x.updated_at >= (select kpi.day_end(p_to)) then kpi.row_at('tasks', x.id, (select kpi.day_end(p_to)), to_jsonb(x))
-                else to_jsonb(x) end as was
+           kpi.row_at('tasks', x.id, (select kpi.day_end(p_to)), to_jsonb(x)) as was
     from public.tasks x
     where x.created_at < (select kpi.day_end(p_to))
       and not (x.status in ('approved', 'closed') and coalesce(least(x.approved_at, x.closed_at) < (select kpi.day_end(p_to)), false))
-      and not (x.status = 'cancelled' and x.updated_at < (select kpi.day_end(p_to)))
   ), late as (
     select t.id, (t.was ->> 'department_id')::uuid as department_id, t.was ->> 'status' as status,
            least((t.was ->> 'approved_at')::timestamptz, (t.was ->> 'closed_at')::timestamptz) as was_ended

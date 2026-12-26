@@ -227,7 +227,11 @@ export default async function ProjectPage({ params }: { params: Params }) {
                     </td>
                     <td className="px-3 py-1.5">
                       {canAcceptMilestones && canStillBeAccepted(row.status) ? (
-                        <AcceptMilestone id={row.id} name={row.name} />
+                        <AcceptMilestone
+                          id={row.id}
+                          name={row.name}
+                          status={row.status}
+                        />
                       ) : (
                         formatDateTime(row.accepted_at, {
                           now,

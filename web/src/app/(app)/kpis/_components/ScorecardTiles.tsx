@@ -6,7 +6,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { KpiRemarkButton } from "@/components/threads/KpiRemarkButton";
 import { keyId } from "@/components/threads/model";
 import { humanizeEnumValue } from "@/lib/enums";
-import { formatRupees, MISSING_LABEL } from "@/lib/format";
+import { formatDate, formatRupees, MISSING_LABEL } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { Scorecard, ScorecardTile } from "./scorecard-data";
 
@@ -103,6 +103,7 @@ function Tile({
         ) : null}
         <span className="text-tertiary text-xs">
           {humanizeEnumValue(tile.cadence)}
+          {tile.period ? ` · ${periodText(tile.period)}` : ""}
           {tile.target !== null
             ? ` · target ${formatValue(tile.target, tile.unit)}`
             : ""}
@@ -129,8 +130,16 @@ const FAILED_LABEL = "could not be calculated";
 
 /** Why there is no value: the run failed, an input is missing, or nothing was due (G-10). */
 function emptyLabel(tile: ScorecardTile): string {
+  if (tile.hidden) return "not shown to you";
   if (tile.failed) return FAILED_LABEL;
   return tile.complete ? "nothing due" : MISSING_LABEL.incomplete;
+}
+
+/** The days a value is for, so that an old one is not taken for this week's. */
+function periodText({ start, end }: { start: string; end: string }): string {
+  return start === end
+    ? formatDate(start)
+    : `${formatDate(start)} to ${formatDate(end)}`;
 }
 
 function formatValue(value: number, unit: string): string {

@@ -4,7 +4,7 @@
 --
 -- The week is Mon 3 to Sun 9 March 2025, times IST. Fixtures are fictional and rolled back.
 begin;
-select plan(55);
+select plan(69);
 
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t01l:' || p)::uuid $$;
 create function pg_temp.dept(c text) returns uuid language sql stable as $$ select id from public.departments where code = c $$;
@@ -71,9 +71,13 @@ insert into public.decisions (id, title, decider_id, required_by, status, create
 values (pg_temp.i('D'), 'Kpi decision', 'a0000000-0000-4000-8000-000000000002', '2025-03-06', 'open', pg_temp.at('02-20 10:00'));
 insert into public.handoffs (id, from_department_id, to_department_id, due_on, status, created_at)
 values (pg_temp.i('H'), pg_temp.dept('social_media'), pg_temp.dept('studio'), '2025-03-06', 'requested', pg_temp.at('02-20 10:00'));
+insert into public.handoffs (id, from_department_id, to_department_id, due_on, status, accepted_at, created_at)
+values (pg_temp.i('H2'), pg_temp.dept('social_media'), pg_temp.dept('performance_ads'), '2025-03-06', 'accepted', pg_temp.at('03-05 10:00'), pg_temp.at('02-20 10:00'));
 insert into public.threads (id, record_type, record_id, page_key, record_label, type, status, assignee_id, created_at, resolved_at) values
   (pg_temp.i('E1'), 'project', pg_temp.i('P'), 'projects', 'Kpi', 'escalation', 'open', pg_temp.i('lsocial'), pg_temp.at('03-04 10:00'), null),
   (pg_temp.i('E2'), 'project', pg_temp.i('P'), 'projects', 'Kpi', 'escalation', 'resolved', pg_temp.i('lsocial'), pg_temp.at('03-05 10:00'), pg_temp.at('03-05 12:00')),
+  -- Friday 16:30, to someone who works on Saturdays: due Saturday 8 March 11:30
+  (pg_temp.i('E4'), 'project', pg_temp.i('P'), 'projects', 'Kpi', 'escalation', 'open', pg_temp.i('lsocial'), pg_temp.at('03-07 16:30'), null),
   -- Friday 16:30, to someone who works Monday to Friday: due Monday 10 March 11:30, not Saturday
   (pg_temp.i('E3'), 'project', pg_temp.i('P'), 'projects', 'Kpi', 'escalation', 'open', pg_temp.i('editor'), pg_temp.at('03-07 16:30'), null);
 insert into public.brands (id, slug, name, kind, status, health, health_updated_at, account_manager_id, created_at)
@@ -84,9 +88,15 @@ insert into public.client_issues (id, brand_id, raised_on, summary, department_i
 insert into public.blockers (id, task_id, status, severity, created_at, resolved_at) values
   (pg_temp.i('B1'), pg_temp.i('T1'), 'open', 'high', pg_temp.at('03-01 10:00'), null),
   (pg_temp.i('B2'), pg_temp.i('T1'), 'resolved', 'high', pg_temp.at('03-01 10:00'), pg_temp.at('03-04 10:00'));
+-- B3 is Tech's through its project, B4 Social media's through the person who raised it.
+insert into public.blockers (id, project_id, raised_by, status, severity, created_at) values
+  (pg_temp.i('B3'), pg_temp.i('P'), pg_temp.i('editor'), 'open', 'low', pg_temp.at('03-01 10:00')),
+  (pg_temp.i('B4'), null, pg_temp.i('editor'), 'open', 'low', pg_temp.at('03-01 10:00'));
 insert into public.reviews (id, record_type, record_id, round, reviewer_id, decision, decided_at, created_at)
 values (pg_temp.i('R1'), 'task', pg_temp.i('T1'), 1, pg_temp.i('lsocial'), 'approved', pg_temp.at('03-05 10:00'), pg_temp.at('03-05 10:00')),
        (pg_temp.i('R2'), 'content_item', pg_temp.i('C1'), 1, pg_temp.i('lsocial'), 'approved', pg_temp.at('03-05 10:00'), pg_temp.at('03-05 10:00'));
+insert into public.reviews (id, record_type, record_id, round, reviewer_id, decision, kind, decided_at, created_at)
+values (pg_temp.i('R3'), 'ad_creative', pg_temp.i('AD'), 1, pg_temp.i('lsocial'), 'rejected', 'client', pg_temp.at('03-05 10:00'), pg_temp.at('03-05 10:00'));
 insert into public.content_items (id, brand_id, format, title, planned_publish_at, owner_id, created_at)
 values (pg_temp.i('C1'), pg_temp.i('B'), 'post', 'Kpi post', pg_temp.at('03-10 10:00'), pg_temp.i('editor'), pg_temp.at('03-01 10:00'));
 insert into public.contracts (id, brand_id, pricing_model, status, start_on, created_at) values
@@ -99,7 +109,11 @@ values (pg_temp.i('W'), pg_temp.i('B'), pg_temp.i('K'), 'signed', '2025-01-05', 
 insert into public.sow_items (id, sow_id, service_id, deliverable, goal_metric, created_at)
 values (pg_temp.i('L'), pg_temp.i('W'), (select id from public.services where code = 'social_media'), 'Fictional', 'Reach', pg_temp.at('01-05 10:00'));
 insert into public.client_reports (id, brand_id, kind, service_code, period_start, period_end, due_at, sent_at, summary, created_at)
-values (pg_temp.i('RP'), pg_temp.i('B'), 'monthly', 'all', '2025-02-01', '2025-02-28', pg_temp.at('03-05 18:30'), pg_temp.at('03-05 12:00'), 'Fine', pg_temp.at('03-01 10:00'));
+values (pg_temp.i('RP'), pg_temp.i('B'), 'monthly', 'all', '2025-02-01', '2025-02-28', pg_temp.at('03-05 18:30'), pg_temp.at('03-05 12:00'), 'Fine', pg_temp.at('03-01 10:00')),
+       (pg_temp.i('RP2'), pg_temp.i('B'), 'weekly', 'ads', '2025-02-24', '2025-03-02', pg_temp.at('03-05 18:30'), null, null, pg_temp.at('03-01 10:00'));
+-- A repair by hand (as the owner) does not move updated_at.
+update public.tasks set updated_at = pg_temp.at('02-20 10:00') where key like 'KPIL-%';
+update public.blockers set updated_at = pg_temp.at('03-04 10:00');
 set local session_replication_role = origin;
 
 -- An audit row of the past: how a row stood before a change made at p_at.
@@ -170,18 +184,19 @@ select is(array[pg_temp.later($$update public.tasks set due_at = '2027-01-31 18:
 select is(pg_temp.later($$update public.decisions set required_by = '2027-01-31' where id = pg_temp.i('D')$$, 'FND-06'), '0/1 complete', 'FND-06: a decision moved after the date it was needed');
 select is(pg_temp.later($$update public.decisions set status = 'cancelled' where id = pg_temp.i('D')$$, 'FND-06'), '0/1 complete', 'FND-06: or cancelled then');
 select is(array[pg_temp.later($$update public.handoffs set due_on = '2027-01-31' where id = pg_temp.i('H')$$, 'BH-03'), pg_temp.later($$update public.handoffs set due_on = '2027-01-31' where id = pg_temp.i('H')$$, 'OPS-02')],
-  '{0/1 complete,0/1 complete}'::text[], 'BH-03 and OPS-02: a handoff nobody had accepted, moved afterwards');
-select is(pg_temp.now_is('BH-04'), '1/2 complete', 'BH-04: 1 of 2; the one for someone who does not work on Saturday is due on Monday the 10th (L-9)');
-select is(pg_temp.later($$update public.threads set status = 'cancelled' where id = pg_temp.i('E1')$$, 'BH-04'), '1/2 complete', 'BH-04: an escalation cancelled after it was due');
-select is(pg_temp.later($$update public.threads set status = 'reopened', resolved_at = null where id = pg_temp.i('E2')$$, 'BH-04'), '1/2 complete', 'BH-04: one resolved in time and reopened later');
-select is(pg_temp.later($$update public.threads set assignee_id = pg_temp.i('editor') where id = pg_temp.i('E1')$$, 'BH-04'), '1/2 complete', 'BH-04: and one handed to somebody with another calendar');
+  '{1/2 complete,1/2 complete}'::text[], 'BH-03 and OPS-02: 1 of 2, also when a handoff nobody had accepted is moved afterwards');
+select is(pg_temp.now_is('BH-04'), '1/3 complete', 'BH-04: 1 of 3; the one for someone who does not work on Saturday is due on Monday the 10th (L-9)');
+select is(pg_temp.later($$update public.threads set status = 'cancelled' where id = pg_temp.i('E1')$$, 'BH-04'), '1/3 complete', 'BH-04: an escalation cancelled after it was due');
+select is(pg_temp.later($$update public.threads set status = 'reopened', resolved_at = null where id = pg_temp.i('E2')$$, 'BH-04'), '1/3 complete', 'BH-04: one resolved in time and reopened later');
+select is(pg_temp.later($$update public.threads set assignee_id = pg_temp.i('editor') where id = pg_temp.i('E1')$$, 'BH-04'), '1/3 complete', 'BH-04: and one handed to somebody with another calendar');
 select is(pg_temp.now_is('DMH-06', 'unit:agency'), '1/2 complete', 'DMH-06: 1 of 2');
 select is(pg_temp.later($$update public.client_issues set due_at = '2027-01-31 12:00+05:30', status = 'open', resolved_at = null where id in (pg_temp.i('I1'), pg_temp.i('I2'))$$, 'DMH-06', 'unit:agency'),
   '1/2 complete', 'DMH-06: both reopened later with a new due time: the first round stands');
 select is(pg_temp.later($$update public.client_issues set department_id = pg_temp.dept('studio') where id = pg_temp.i('I1')$$, 'DMH-06', 'unit:agency'), '1/2 complete', 'DMH-06: an issue given to another unit afterwards');
-select is(pg_temp.now_is('OPS-03'), '1/- complete', 'OPS-03: one open blocker at the end of the 9th');
+select is(array[pg_temp.now_is('OPS-03'), pg_temp.now_is('OPS-03', 'person:a0000000-0000-4000-8000-000000000004')], '{3/- complete,1/- complete}'::text[],
+  'OPS-03: three open blockers at the end of the 9th, one of them in what the Operations Head oversees (Studio and Tech)');
 select is(array[pg_temp.later($$update public.blockers set status = 'cancelled' where id = pg_temp.i('B1')$$, 'OPS-03'), pg_temp.later($$update public.blockers set status = 'open', resolved_at = null where id = pg_temp.i('B2')$$, 'OPS-03')],
-  '{1/- complete,1/- complete}'::text[], 'OPS-03: cancelled or reopened later: the day stays');
+  '{3/- complete,3/- complete}'::text[], 'OPS-03: cancelled or reopened later: the day stays');
 
 -- =====================================================================================================
 -- L-5: reviews belong to the unit of that day
@@ -211,8 +226,36 @@ select is(array[pg_temp.has_row($$update public.people set employment_status = '
 select is(array[pg_temp.has_row($$update public.people set role = 'operations_head', department_id = null where id = pg_temp.i('new')$$, pg_temp.i('new')::text, '2025-03-03', '2025-03-09'),
                 pg_temp.has_row($$update public.people set role = 'employee', department_id = pg_temp.dept('studio') where role = 'operations_head'$$, 'a0000000-0000-4000-8000-000000000004', '2025-03-03', '2025-03-09')],
   '{f,t}'::boolean[], 'L-9: no row for a role taken later, and one for whoever held it then');
-select is(pg_temp.later($$update public.people set working_days = '{}' where id = pg_temp.i('lsocial')$$, 'BH-04'), '-/- incomplete', 'L-3: someone with no working days: those escalations are missing input, and the KPI does not fail');
-select is(pg_temp.later($$update public.people set working_days = '{}' where id = pg_temp.i('editor')$$, 'BH-04'), '1/2 incomplete', 'L-3: and the others are still counted');
+select is(pg_temp.later($$set local session_replication_role = replica; update public.people set working_days = '{}' where id = pg_temp.i('lsocial')$$, 'BH-04'), '-/- incomplete', 'L-3: someone who had no working days: those escalations are missing input, and the KPI does not fail');
+select is(pg_temp.later($$set local session_replication_role = replica; update public.people set working_days = '{}' where id = pg_temp.i('editor')$$, 'BH-04'), '1/3 incomplete', 'L-3: and the others are still counted');
+
+-- =====================================================================================================
+-- Round 3 (re-check R-1, R-2 and the low points)
+-- =====================================================================================================
+create function pg_temp.reports(p_change text) returns text language sql as $$ select pg_temp.later(p_change, 'DMH-04', 'unit:agency', '2025-03-01', '2025-03-31') $$;
+select is(pg_temp.reports(null), '1/2 complete', 'DMH-04: one report sent in time, one never');
+select is(pg_temp.reports($$update public.client_reports set due_at = '2027-01-31 18:30+05:30' where id = pg_temp.i('RP2')$$), '1/2 complete', 'R-1: the missed one gets a new due time: still missed');
+select is(pg_temp.reports($$update public.client_reports set sent_at = pg_temp.at('03-05 18:30') where id = pg_temp.i('RP2')$$), '2/2 complete', 'one sent exactly on time, recorded late, counts');
+select is(pg_temp.reports($$update public.client_reports set sent_at = null where id = pg_temp.i('RP')$$), '1/2 complete', 'one that was sent in time stays so');
+
+create function pg_temp.ops(p_change text, p_code text) returns text language sql as $$ select pg_temp.later(p_change, p_code, 'person:a0000000-0000-4000-8000-000000000004') $$;
+select is(pg_temp.ops($$update public.tasks set department_id = pg_temp.dept('studio') where id = pg_temp.i('T1')$$, 'OPS-03'), '1/- complete', 'R-2: the task with a blocker moves to Studio afterwards: it was Social media''s');
+select is(pg_temp.ops($$update public.projects set unit_id = pg_temp.unit('agency'), department_id = pg_temp.dept('seo') where id = pg_temp.i('P')$$, 'OPS-03'), '1/- complete', 'R-2: the project with a blocker moves to the Agency: it was Tech''s');
+select is(pg_temp.ops($$update public.people set unit_id = pg_temp.unit('studio'), department_id = pg_temp.dept('studio') where id = pg_temp.i('editor')$$, 'OPS-03'), '1/- complete', 'R-2: the person who raised one moves to Studio');
+select is(pg_temp.later($$update public.people set working_days = '{1,2,3,4,5}' where id = pg_temp.i('lsocial')$$, 'BH-04'), '1/3 complete', 'R-2: the person asked stops working on Saturdays today: that Friday''s escalation was due on Saturday');
+select is(pg_temp.later($$update public.people set working_days = '{}' where id = pg_temp.i('lsocial')$$, 'BH-04'), '1/3 complete', 'and one whose days are emptied today had them then');
+
+create function pg_temp.moved(p_code text, p_subject text) returns text[] language sql as $$
+  select array[pg_temp.now_is(p_code, p_subject), pg_temp.later($q$update public.departments set unit_id = pg_temp.unit('studio') where code = 'social_media'$q$, p_code, p_subject)] $$;
+select is(array[pg_temp.moved('DMH-03', 'unit:agency'), pg_temp.moved('DMH-05', 'unit:agency'), pg_temp.moved('FND-05', 'unit:agency')],
+  '{{1/1 complete,1/1 complete},{1/1 complete,1/1 complete},{2/2 complete,2/2 complete}}'::text[], 'a department that moves to another unit leaves its past where it was: DMH-03, DMH-05, FND-05; a client''s own review is not counted');
+select is(array[pg_temp.moved('OPS-02', 'person:a0000000-0000-4000-8000-000000000004'), pg_temp.moved('OPS-04', 'person:a0000000-0000-4000-8000-000000000004')],
+  '{{0/1 complete,0/1 complete},{1/- complete,1/- complete}}'::text[], 'the same for what the Operations Head oversees: OPS-02, OPS-04');
+select is(pg_temp.later($$update public.departments set unit_id = pg_temp.unit('studio') where code = 'seo'$$, 'DMH-06', 'unit:agency'), '1/2 complete', 'and for client issues: DMH-06');
+
+select is(pg_temp.later($$update public.client_issues set due_at = null where id = pg_temp.i('I1')$$, 'DMH-06', 'unit:agency'), '1/2 complete', 'DMH-06: a due time emptied after it had passed: one miss, counted once');
+select is(pg_temp.ops($$insert into public.access_grants (person_id, scope_type, scope_id, reason) values ('a0000000-0000-4000-8000-000000000004', 'unit', pg_temp.unit('agency'), 'Fictional')$$, 'OPS-04'),
+  '1/- complete', 'a unit granted after the week does not count for it');
 
 -- Subjects for P4-T03.
 select is((select s.department_ids from unnest(kpi.each_lead('2025-03-03', '2025-03-09')) s where s.subject_id = pg_temp.i('lads')), array[pg_temp.dept('performance_ads')], 'each_lead: a Team Lead over the departments they led');

@@ -23,8 +23,8 @@ import {
 // KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD, E2E_DATABASE_URL (local only),
 // E2E_PSQL (optional).
 //
-// Fixtures of this file: two people (ids e2e72000-...) and holidays whose name
-// starts with "E2E72"; only those are cleaned up.
+// Fixtures of this file: two people (ids e2e87000-...) and holidays whose name
+// starts with "E2E87"; only those are cleaned up.
 
 const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL ?? "";
 const PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ?? "";
@@ -43,18 +43,18 @@ const ready =
   isLocalDatabase(DATABASE_URL);
 
 const HR = {
-  person: "e2e72000-0000-4000-8000-000000000001",
-  email: "e2e72.hr@kigantoglobal.test",
+  person: "e2e87000-0000-4000-8000-000000000001",
+  email: "e2e87.hr@kigantoglobal.test",
   role: "hr",
   department: "hr",
-  name: "E2E72 HR",
+  name: "E2E87 HR",
 };
 const WORKER = {
-  person: "e2e72000-0000-4000-8000-000000000002",
-  email: "e2e72.worker@kigantoglobal.test",
+  person: "e2e87000-0000-4000-8000-000000000002",
+  email: "e2e87.worker@kigantoglobal.test",
   role: "employee",
   department: "social_media",
-  name: "E2E72 Worker",
+  name: "E2E87 Worker",
 };
 const PEOPLE = [HR, WORKER];
 
@@ -71,10 +71,10 @@ const PAGE = `/people/holidays?year=${YEAR}`;
 
 function removeData() {
   localSql(
-    `delete from public.holidays where name like 'E2E72%';
-     delete from public.notifications where recipient_id::text like 'e2e72000-%';
-     delete from public.person_setup_steps where person_id::text like 'e2e72000-%';
-     delete from public.employee_onboarding_items where person_id::text like 'e2e72000-%';`,
+    `delete from public.holidays where name like 'E2E87%';
+     delete from public.notifications where recipient_id::text like 'e2e87000-%';
+     delete from public.person_setup_steps where person_id::text like 'e2e87000-%';
+     delete from public.employee_onboarding_items where person_id::text like 'e2e87000-%';`,
     {},
   );
 }
@@ -82,7 +82,7 @@ function removeData() {
 function unlink(who: (typeof PEOPLE)[number]) {
   localSql(
     `update public.people set auth_user_id = null, first_sign_in_at = null where id = :'person';
-     delete from auth.identities where provider_id like 'e2e72-%'
+     delete from auth.identities where provider_id like 'e2e87-%'
        and user_id in (select id from auth.users where lower(email) = :'email');
      delete from auth.users where lower(email) = :'email';`,
     { person: who.person, email: who.email },
@@ -137,8 +137,8 @@ async function signIn(
   expect(user).toMatch(UUID);
   localSql(
     `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-     values ('e2e72-' || :'user', :'user'::uuid,
-             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e72-' || :'user',
+     values ('e2e87-' || :'user', :'user'::uuid,
+             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e87-' || :'user',
                                 'email', :'email', 'email_verified', true),
              'google', now(), now(), now());`,
     { user, email: who.email },
@@ -167,7 +167,7 @@ test.describe("F21: holidays", () => {
     addPeople();
     // So that the year is on the page, whoever else has holidays.
     localSql(
-      `insert into public.holidays (day, name) values ((:'year' || '-12-13')::date, 'E2E72 Founding day')
+      `insert into public.holidays (day, name) values ((:'year' || '-12-13')::date, 'E2E87 Founding day')
        on conflict (day) do nothing;`,
       { year: YEAR },
     );
@@ -195,34 +195,34 @@ test.describe("F21: holidays", () => {
 
     const add = page.getByRole("form", { name: "Add a holiday", exact: true });
     await add.getByLabel("Day", { exact: true }).fill(`${YEAR}-12-14`);
-    await add.getByLabel("Name", { exact: true }).fill("E2E72 Picnic");
+    await add.getByLabel("Name", { exact: true }).fill("E2E87 Picnic");
     await add.getByRole("button", { name: "Add holiday" }).click();
-    await expect(add).toContainText("Added E2E72 Picnic.");
-    await expect(holiday(page, "12-14")).toContainText("E2E72 Picnic");
+    await expect(add).toContainText("Added E2E87 Picnic.");
+    await expect(holiday(page, "12-14")).toContainText("E2E87 Picnic");
 
     await holiday(page, "12-14").getByText("Change or remove").click();
     const change = page.getByRole("form", {
-      name: "Change E2E72 Picnic",
+      name: "Change E2E87 Picnic",
       exact: true,
     });
     await change.getByLabel("Day", { exact: true }).fill(`${YEAR}-12-15`);
     await change.getByRole("button", { name: "Save", exact: true }).click();
-    await expect(holiday(page, "12-15")).toContainText("E2E72 Picnic");
+    await expect(holiday(page, "12-15")).toContainText("E2E87 Picnic");
     await expect(holiday(page, "12-14")).toHaveCount(0);
 
     await page.goto(PAGE);
     await holiday(page, "12-15").getByText("Change or remove").click();
     await page
-      .getByRole("button", { name: "Remove from the list: E2E72 Picnic" })
+      .getByRole("button", { name: "Remove from the list: E2E87 Picnic" })
       .click();
     await expect(
-      page.getByText("Removed E2E72 Picnic. It counts as a working day again."),
+      page.getByText("Removed E2E87 Picnic. It counts as a working day again."),
     ).toBeVisible();
     await expect(holiday(page, "12-15")).toHaveCount(0);
     // Marked, not deleted (G-02).
     expect(
       localSql(
-        `select removed_at is not null from public.holidays where name = 'E2E72 Picnic';`,
+        `select removed_at is not null from public.holidays where name = 'E2E87 Picnic';`,
         {},
       ),
     ).toBe("t");
@@ -231,7 +231,7 @@ test.describe("F21: holidays", () => {
   test("an employee reads the list and changes nothing", async () => {
     const { page } = worker;
     await page.goto(PAGE);
-    await expect(holiday(page, "12-13")).toContainText("E2E72 Founding day");
+    await expect(holiday(page, "12-13")).toContainText("E2E87 Founding day");
     await expect(page.getByText("Change or remove")).toHaveCount(0);
     await expect(
       page.getByRole("form", { name: "Add a holiday", exact: true }),

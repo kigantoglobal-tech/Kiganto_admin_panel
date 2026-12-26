@@ -535,6 +535,10 @@
     "sync-calendar": {
       "verify_jwt": false
     },
+    // sync-seo (P3-T06) is called the same way, by private.call_sync_job.
+    "sync-seo": {
+      "verify_jwt": false
+    },
     // lead-intake (P2-T09) is called by the website's server and by Meta, who have no panel sign-in. Each
     // route checks its own signature over the body and refuses everything else.
     "lead-intake": {
@@ -542,6 +546,10 @@
     },
     // sync-meta (P3-T02) is called the same way, by private.call_sync_job.
     "sync-meta": {
+      "verify_jwt": false
+    },
+    // sync-google-ads (P3-T03) is called the same way, by private.call_sync_job.
+    "sync-google-ads": {
       "verify_jwt": false
     },
     // attachment-check (P1-T07, P1-T10 review L-2) is called from the browser with the signed-in

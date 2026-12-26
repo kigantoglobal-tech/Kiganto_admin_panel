@@ -806,22 +806,25 @@ cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, ne
 
 # ---------------- Agency: performance ads ----------------
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
-brand_id: uuid req fk:brands imp @tl/admin -- Brand
-platform: enum:ad_platform req imp @tl/admin -- meta or google
-external_id: text req imp @tl/admin -- The account number, digits only: no act_, no dashes
+brand_id: uuid req fk:brands imp @tl/dmh/emp -- Brand
+platform: enum:ad_platform req imp @tl/dmh/emp -- meta or google
+external_id: text req imp @tl/dmh/emp -- The account number, digits only: no act_, no dashes
 name: text @integ.meta/integ.google_ads -- Account name
-currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
+currency: text def:'INR' @tl/dmh/emp/integ.meta/integ.google_ads -- Account currency: entered with the account, then as the platform says
+time_zone: text def:'Asia/Kolkata' @tl/dmh/emp/integ.meta/integ.google_ads -- The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says
 connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
-objective: enum:ad_objective imp @tl -- Main objective
+objective: enum:ad_objective imp @tl/dmh -- Main objective
 daily_cap: money imp @tl/dmh -- Daily spend cap (paise); alerts at 85% and 100%
-monthly_budget: money imp @tl/dmh -- Approved monthly budget (paise)
-roas_floor: numeric(6,2) imp @tl -- Alert when ROAS is under it (default 2.0)
-cpl_target: money imp @tl -- Target cost per lead (paise)
-cpa_target: money imp @tl -- Target cost per acquisition (paise)
-owner_id: uuid fk:people imp @tl -- Ads executive on it
+monthly_budget: money imp @tl/dmh -- Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there
+roas_floor: numeric(6,2) imp @tl/dmh -- Alert when ROAS is under it (default 2.0)
+cpl_target: money imp @tl/dmh -- Target cost per lead (paise)
+cpa_target: money imp @tl/dmh -- Target cost per acquisition (paise)
+owner_id: uuid fk:people imp @tl/dmh -- Ads executive on it
 last_synced_at: timestamptz @sys -- Freshness
 last_error: text @sys -- Last sync error
 history_read_at: timestamptz @sys -- When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far
+archived_at: timestamptz @sys -- When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
 
 T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """
@@ -850,8 +853,9 @@ qualified_leads: numeric @integ.crm -- Leads marked qualified in the client's CR
 purchases: numeric def:0 @integ.meta/integ.google_ads -- Purchases
 revenue: money def:0 @integ.meta/integ.google_ads -- Attributed revenue (paise)
 frequency: numeric(6,2) @integ.meta -- Meta frequency
+search_impression_share: numeric(5,4) @integ.google_ads -- Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged
 synced_at: timestamptz @sys -- When pulled
-""", bare=True, when="Hourly for today, daily backfill of 7 days", rls="Same as the ad account.")
+""", bare=True, when="Hourly for today; every night the last 7 days again (Meta) or 31 (Google)", rls="Same as the ad account.")
 
 T("ad_spend_intraday", "Performance ads", "Today's spend snapshots for cap alerts.", """
 ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
@@ -881,6 +885,7 @@ campaign_id: uuid fk:ad_campaigns @emp/tl -- Campaign
 changed_by: uuid fk:people @sys -- Who
 change: text req @emp/tl -- What changed
 reason: text req @emp/tl -- Why
+expected_effect: text @emp/tl -- What it should do, and by when
 result: text @emp/tl -- Result after 3-7 days
 at: timestamptz req def:now() @sys -- When
 """, when="Every optimisation", rls="Same as the ad account.")
@@ -952,11 +957,15 @@ active: boolean def:true @tl -- In use
 # ---------------- Agency: SEO ----------------
 T("seo_sites", "SEO", "Client websites tracked by SEO.", """
 brand_id: uuid req fk:brands imp @tl -- Brand
-domain: text req imp @tl -- example.com
-gsc_property: text imp @tl/admin -- Search Console property
-ga4_property_id: text imp @tl/admin -- GA4 property id
+domain: text req imp @tl -- example.com; its Google properties are on one site only
+gsc_property: text imp @tl/admin -- Search Console property of this website: sc-domain:example.com or https://www.example.com/
+ga4_property_id: text imp @tl/admin -- GA4 property id, the number
 owner_id: uuid fk:people imp @tl -- SEO executive
-connection_status: enum:connection_status def:'request_sent' @sys -- Link health
+connection_status: enum:connection_status def:'request_sent' @sys -- Both sources together: connected once each entered one was read, access_removed when one no longer lets us in
+gsc_synced_at: timestamptz @sys -- Search Console was read up to this time; empty until the first read of this property
+gsc_error: text @sys -- Last Search Console error, a short code
+ga4_synced_at: timestamptz @sys -- Google Analytics was read up to this time; empty until the first read of this property
+ga4_error: text @sys -- Last Google Analytics error, a short code
 """, when="At onboarding", rls="Brand visibility; SEO department.")
 
 T("seo_metrics_daily", "SEO", "Organic clicks, impressions, position, sessions and conversions.", """
@@ -973,10 +982,11 @@ T("seo_keywords", "SEO", "Target keywords and positions.", """
 site_id: uuid req fk:seo_sites imp @emp/tl -- Site
 keyword: text req imp @emp/tl -- Keyword
 target_position: int req def:10 imp @tl -- Visible when at or above this
-current_position: numeric(6,2) @integ.gsc/emp -- Latest position
+current_position: numeric(6,2) @integ.gsc/emp -- Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it
 url: text imp @emp -- Target page
 priority: boolean def:false imp @tl -- Priority keyword
-last_checked_on: date @sys -- Freshness
+active: boolean req def:true @tl -- Tracked; a keyword is taken off the list, never deleted
+last_checked_on: date @sys -- The last day the position is for, or was for when it is empty now
 """, when="Monthly list; positions daily", rls="Same as the site.")
 
 T("seo_issues", "SEO", "Technical issues agreed and fixed.", """
@@ -987,8 +997,9 @@ priority: boolean def:false @tl -- Agreed priority for the month
 agreed_for_month: date @tl -- Month it was agreed (first day)
 status: enum:seo_issue_status def:'open' @emp/tl -- Lifecycle
 owner_id: uuid fk:people @tl -- Who fixes it
+due_on: date @tl -- Fix by
 found_on: date @emp -- Found
-fixed_on: date @emp -- Fixed
+fixed_on: date @emp -- Fixed; only while the status is fixed
 """, when="Audit monthly; fixes as done", rls="Same as the site.")
 
 # ---------------- Agency: influencer ----------------
@@ -1252,9 +1263,20 @@ reason: text imp @tl -- e.g. load 140% of capacity for 4 weeks
 requested_by: uuid fk:people @sys -- Requester
 approved_by: uuid fk:people @founder/bh -- Approver
 approved_at: timestamptz @sys -- When approved
-status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle
+status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle; draft waits for approval
 first_shortlist_on: date @sys -- Time to shortlist
+decision_note: text @founder/bh/talent -- Why it was declined, put on hold or cancelled
+closed_at: timestamptz @sys -- When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30)
 """, when="When a role is needed", rls="Talent, HR, the department's Team Lead, Founder, Business Head.")
+
+T("requisition_events", "Hiring", "What happened to a requisition: who raised it, changed it, approved it and moved it.", """
+requisition_id: uuid req fk:requisitions @sys -- Requisition
+kind: text req @sys -- raised, changed (role, department or reason), adjusted (skills or urgency), moved
+at: timestamptz req def:now() @sys -- When
+person_id: uuid fk:people @sys -- Who; empty for the system
+to_status: enum:requisition_status @sys -- The status it moved to
+details: text @sys -- What it said before and after, or the reason given
+""", when="Automatic", rls="As the requisition. Written by a trigger only.")
 
 T("candidates", "Hiring", "Candidate pipeline.", """
 requisition_id: uuid req fk:requisitions @talent -- Requisition
@@ -1268,7 +1290,34 @@ offer_issued_on: date @talent/hr -- Offer issued
 offer_accepted: boolean @talent/hr -- Offer accepted
 joining_on: date @talent/hr -- Joining date
 joined: boolean @hr -- Joined
+consent_on: date @talent/tl -- When the candidate agreed that we keep their details (Q-30)
+cleared_at: timestamptz @sys -- When the personal details were cleared (Q-30)
 """, when="As candidates move", rls="Talent, HR, hiring Team Lead, Founder, Business Head.")
+
+T("candidate_stages", "Hiring", "Every stage a candidate moved to, forward and back.", """
+candidate_id: uuid req fk:candidates @sys -- Candidate
+from_stage: enum:candidate_stage @sys -- Before; empty when they were added
+to_stage: enum:candidate_stage req @sys -- After
+moved_at: timestamptz req def:now() @sys -- When
+moved_by: uuid fk:people @sys -- Who
+note: text pii @talent/tl/hr -- Why (needed to reject, for a withdrawal and to move back)
+""", when="Automatic, as candidates move", rls="As the candidate. Written by the panel's functions only.")
+
+T("interviews", "Hiring", "An interview asked for, then booked as a meeting that never names the candidate.", """
+candidate_id: uuid req fk:candidates @sys -- Candidate
+wanted_by: date @talent/tl -- The agreed date to hold it by
+meeting_id: uuid fk:meetings @sys -- The meeting; empty while it waits to be booked
+cancelled_at: timestamptz @sys -- No longer needed before it was booked
+""", when="When a candidate is accepted for interview", rls="As the candidate. Written by the panel's functions only.")
+
+T("interview_feedback", "Hiring", "The interviewers of an interview and what each of them said.", """
+interview_id: uuid req fk:interviews @sys -- Interview
+person_id: uuid req fk:people @sys -- Interviewer
+recommendation: text pii @founder/bh/hr/talent/tl -- strong_yes, yes, no, strong_no; empty until sent
+notes: text pii @founder/bh/hr/talent/tl -- What they saw
+sent_at: timestamptz @sys -- When it was sent; it does not change afterwards
+removed_at: timestamptz @sys -- When they were taken off as an interviewer (kept, never deleted)
+""", when="After the interview", rls="As the candidate; an interviewer reads the others' only after sending their own. Written by the panel's functions only.")
 
 T("leave_requests", "People", "Leave requests and decisions (until HRMS takes over).", """
 person_id: uuid req fk:people @emp -- Employee
@@ -1659,6 +1708,7 @@ rows_upserted: int @sys -- Written
 rows_failed: int @sys -- Read but not usable
 targets_total: int @sys -- Accounts, pages or sites to read
 targets_failed: int @sys -- Of those, how many failed
+operations: int @sys -- Requests that count against the provider's daily limit (Google Ads)
 error: text @sys -- First error, a short code (never a provider's text)
 connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
 lease_until: timestamptz @sys -- A running run past this has died
@@ -1736,6 +1786,9 @@ UNIQUES = {
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],
     "people_costs": [("unique", "person_id effective_from")],
+    "seo_sites": [("unique", "brand_id domain"),
+                  ("where gsc_property is not null or ga4_property_id is not null", "domain"), ("where gsc_property is not null", "gsc_property"),
+                  ("where ga4_property_id is not null", "ga4_property_id")],
     "seo_keywords": [("unique", "site_id keyword")],
     "creators": [("unique", "platform handle")],
     "campaign_creators": [("unique", "campaign_id creator_id")],
@@ -1747,6 +1800,8 @@ UNIQUES = {
     "contract_services": [("unique", "contract_id service_id")],
     "meeting_participants": [("unique", "meeting_id person_id external_email")],
     "calendar_busy": [("unique", "person_id gcal_event_id")],
+    "interviews": [("where meeting_id is not null", "meeting_id")],
+    "interview_feedback": [("unique", "interview_id person_id")],
     "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],
     "saved_views": [("unique", "person_id page_key name")],
     "person_setup_steps": [("unique", "person_id step_code")],
@@ -1832,8 +1887,8 @@ K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of p
 # Talent (4.7)
 K("TAL-01","talent","Requisition intake completeness","Open requisitions with role, skills, urgency, owner and approval / open x 100.","requisitions.role_title requisitions.skills requisitions.urgency requisitions.approved_by","week")
 K("TAL-02","talent","Time to shortlist","Days from approval to first shortlist (median).","requisitions.approved_at requisitions.first_shortlist_on","cycle","days","down")
-K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage","month")
-K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","meetings.kind meetings.starts_at","week")
+K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage candidate_stages.to_stage","month")
+K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","interviews.wanted_by meetings.kind meetings.starts_at","week")
 K("TAL-05","talent","Offer acceptance","Offers accepted / offers issued x 100.","candidates.offer_issued_on candidates.offer_accepted","month")
 K("TAL-06","talent","Joining completion","Joined / accepted offers x 100.","candidates.offer_accepted candidates.joined","month")
 # Team Lead common (4.8)
@@ -1938,7 +1993,8 @@ A("ad_spend_cap","Performance ads","Ad spend near or over cap","Today's spend at
 A("roas_below_floor","Performance ads","ROAS below floor","Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees.","Ads owner","Digital Marketing Head after 2 days in a row.","medium","Daily 08:00","ROAS back above the floor.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.roas_floor ad_accounts.objective",{"min_spend_rupees":2000})
 A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend outside 80-110% of pace after day 5.","Ads owner","Digital Marketing Head","medium","Daily 08:00","Back inside the band.","ad_metrics_daily.spend ad_accounts.monthly_budget",{"low_pct":80,"high_pct":110})
 A("ad_account_disconnected","Performance ads","Ad account disconnected","connection_status is token_expired, access_removed, payment_issue or disconnected.","Ads owner and Portal Admin","Digital Marketing Head","high","On sync","Status back to connected.","ad_accounts.connection_status")
-A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Studio Team Lead (replacement brief).","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
+A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Performance Ads Team Lead. Studio gets the replacement brief as a handoff.","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
+A("tracking_check_due","Performance ads","Tracking check due","An account with a priority campaign that is running has had no tracking check for 7 days.","Ads owner","Performance Ads Team Lead","medium","Daily 08:00","A tracking check is recorded, or no priority campaign is running.","tracking_checks.checked_on ad_campaigns.priority ad_campaigns.status",{"days":7})
 A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
 A("posts_behind_plan","Social media","Posts behind plan","Published to date below planned to date for the month by 2 or more.","Social owner","Social Team Lead, then Digital Marketing Head.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at social_accounts.posts_per_month_target",{"gap":2})
 A("qc_skipped","Social media","Published without QC","A content item reached scheduled or published without qc_passed_at.","Social Team Lead","Digital Marketing Head","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status")

@@ -144,7 +144,7 @@ Deno.test("hourly: health, today's spend, and today for the account and each cam
   assertEquals([out.state, out.rows_in, out.rows_failed, out.targets_failed, w.used.operations], ["ok", 5, 0, 0, 5], "the sign-in is no operation");
   assertEquals(lists(google), ["token", "customer", "campaignDays", "accountDays", "categories", "actions"]);
   assertEquals(windows(google), ["2026-12-24 2026-12-24"]);
-  assertEquals(w.row(rupee, "account"), { kind: "account", name: "Example Tea Store", currency: "INR", status: "connected" });
+  assertEquals(w.row(rupee, "account"), { kind: "account", name: "Example Tea Store", currency: "INR", time_zone: "Asia/Calcutta", status: "connected" });
   assertEquals(w.row(rupee, "spend", "2026-12-24T09:00:00.000Z")?.spend, "234561");
   assertEquals(w.row(rupee, "day", "2026-12-24"), {
     kind: "day",
@@ -286,7 +286,7 @@ Deno.test("an account in dollars: marked, not converted; its days are its own", 
   const google = fakeGoogle();
   await w.run("hourly", google);
   assertEquals(windows(google), ["2026-12-23 2026-12-23"]);
-  assertEquals(w.row(dollar, "account"), { kind: "account", name: "Example Export Co", currency: "USD", status: "connected" });
+  assertEquals(w.row(dollar, "account"), { kind: "account", name: "Example Export Co", currency: "USD", time_zone: "America/Los_Angeles", status: "connected" });
   const day = w.row(dollar, "day", "2026-12-23")!;
   assertEquals([day.spend, day.revenue, day.impressions, day.purchases], [null, null, 1000, 0]);
   assert(![...w.rows.keys()].some((k) => k.includes("/spend/")), "no snapshot for the cap alert");

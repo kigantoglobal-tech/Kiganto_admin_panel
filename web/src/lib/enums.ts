@@ -105,6 +105,7 @@ const LABEL_OVERRIDES: {
   thread_status: { done_check: "Done, to check" },
   seo_issue_status: { wont_fix: "Won't fix" },
   studio_stage: { shoot_generate: "Shoot or generate" },
+  requisition_status: { draft: "Waiting for approval" },
   project_kind: { ecommerce: "E-commerce" },
   kpi_unit: { pct: "Percent", inr: "Rupees" },
   sheet_column_type: { yes_no: "Yes or no" },

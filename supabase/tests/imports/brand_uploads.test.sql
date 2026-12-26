@@ -628,7 +628,7 @@ select is(
                         'private.brand_members_scope_message()'::regprocedure)
         order by 1)
   || array(select tgname::text || ' ' || tgtype || ' ' || tgfoid::regproc::text from pg_trigger
-           where tgrelid = 'public.brand_members'::regclass and not tgisinternal and tgname not like 'audit%' and tgname <> '_stamp_actor'),
+           where tgrelid = 'public.brand_members'::regclass and not tgisinternal and tgname not like 'audit%' and tgname <> '_stamp_actor' order by 1),
   array['can_edit_brand_members(uuid,uuid,uuid,member_role) definer=true path=search_path=public, pg_temp anon=false authenticated=true',
         'private.brand_member_line_in_scope(uuid) definer=true path=search_path=public, pg_temp anon=false authenticated=true',
         'private.brand_member_scope() definer=true path=search_path=public, pg_temp anon=false authenticated=false',

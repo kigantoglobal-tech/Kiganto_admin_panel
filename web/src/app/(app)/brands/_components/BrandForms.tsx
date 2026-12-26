@@ -40,14 +40,20 @@ function useForm(action: Action) {
 /** A form that opens in place, so the page behind never moves away (docs/09 §6). */
 export function Disclosure({
   label,
+  about,
   children,
 }: {
   label: string;
+  /** For screen readers, when a page has the same label many times: "Launch plan: Winter menu". */
+  about?: string;
   children: ReactNode;
 }) {
   return (
     <details className="text-sm">
-      <summary className="text-link focus-visible:ring-ring/50 w-fit max-w-full cursor-pointer rounded py-0.5 font-medium break-words outline-none focus-visible:ring-3">
+      <summary
+        aria-label={about ? `${label}: ${about}` : undefined}
+        className="text-link focus-visible:ring-ring/50 w-fit max-w-full cursor-pointer rounded py-0.5 font-medium break-words outline-none focus-visible:ring-3"
+      >
         {label}
       </summary>
       <div className="mt-3">{children}</div>

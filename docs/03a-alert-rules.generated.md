@@ -2,7 +2,7 @@
 
 # Alert rules
 
-45 rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.
+46 rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.
 
 | Code | Alert | Raised when | First to | Escalates to | Severity | Runs | Clears when |
 |---|---|---|---|---|---|---|---|
@@ -33,7 +33,8 @@
 | `roas_below_floor` | ROAS below floor | Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees. | Ads owner | Digital Marketing Head after 2 days in a row. | medium | Daily 08:00 | ROAS back above the floor. |
 | `budget_pacing_off` | Budget pacing off | Month-to-date spend outside 80-110% of pace after day 5. | Ads owner | Digital Marketing Head | medium | Daily 08:00 | Back inside the band. |
 | `ad_account_disconnected` | Ad account disconnected | connection_status is token_expired, access_removed, payment_issue or disconnected. | Ads owner and Portal Admin | Digital Marketing Head | high | On sync | Status back to connected. |
-| `creative_fatigue` | Creative fatigued | Frequency above 3.5 in 7 days and CTR down more than 30% week on week. | Ads owner | Studio Team Lead (replacement brief). | low | Daily 08:00 | Ad paused or replaced. |
+| `creative_fatigue` | Creative fatigued | Frequency above 3.5 in 7 days and CTR down more than 30% week on week. | Ads owner | Performance Ads Team Lead. Studio gets the replacement brief as a handoff. | low | Daily 08:00 | Ad paused or replaced. |
+| `tracking_check_due` | Tracking check due | An account with a priority campaign that is running has had no tracking check for 7 days. | Ads owner | Performance Ads Team Lead | medium | Daily 08:00 | A tracking check is recorded, or no priority campaign is running. |
 | `integration_stale` | Data out of date | Hourly sources older than 3 hours, daily sources older than 30 hours. | Portal Admin | Digital Marketing Head for ads data. | high | Every 15 min | A successful sync. |
 | `posts_behind_plan` | Posts behind plan | Published to date below planned to date for the month by 2 or more. | Social owner | Social Team Lead, then Digital Marketing Head. | medium | Daily 10:00 | Back on plan. |
 | `qc_skipped` | Published without QC | A content item reached scheduled or published without qc_passed_at. | Social Team Lead | Digital Marketing Head | high | On change | QC recorded after the fact with a reason. |

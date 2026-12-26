@@ -24,7 +24,12 @@ export function KpiInputs({ code, name }: { code: string; name: string }) {
   return (
     <div className="flex flex-col gap-2">
       <h3 className="text-sm font-semibold">What it reads, and who fills it</h3>
-      <div className="relative overflow-x-auto rounded-xl border">
+      <div
+        role="region"
+        aria-label={`Entries ${name} reads`}
+        tabIndex={0}
+        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+      >
         <table
           className="w-full text-[13px]"
           aria-label={`What ${name} reads, and who fills it`}

@@ -38,7 +38,12 @@ export function KpiTrend({
       ) : (
         <Chart name={name} unit={unit} past={past} numbers={numbers} />
       )}
-      <div className="relative overflow-x-auto rounded-xl border">
+      <div
+        role="region"
+        aria-label={`Periods of ${name}`}
+        tabIndex={0}
+        className="focus-visible:ring-ring/50 relative overflow-x-auto rounded-xl border outline-none focus-visible:ring-3"
+      >
         <table
           className="w-full text-[13px]"
           aria-label={`${name}, period by period, newest first`}

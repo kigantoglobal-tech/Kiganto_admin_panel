@@ -741,14 +741,14 @@ isOneToOne: false
                   ]
                 },"budget_plans": {
                   Row: {
-                    "approved_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"id": string,"month": string,"splits": NonNullable<Json>,"status": string | null,"total": number,"updated_at": string,"updated_by": string | null
+                    "approved_at": string | null,"approved_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"id": string,"month": string,"splits": NonNullable<Json>,"status": string | null,"total": number,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_by"?: string | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"month": string,"splits": NonNullable<Json>,"status"?: string | null,"total": number,"updated_at"?: string,"updated_by"?: string | null
+                    "approved_at"?: string | null,"approved_by"?: string | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"month": string,"splits": NonNullable<Json>,"status"?: string | null,"total": number,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "approved_by"?: string | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"month"?: string,"splits"?: NonNullable<Json>,"status"?: string | null,"total"?: number,"updated_at"?: string,"updated_by"?: string | null
+                    "approved_at"?: string | null,"approved_by"?: string | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"id"?: string,"month"?: string,"splits"?: NonNullable<Json>,"status"?: string | null,"total"?: number,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -1089,17 +1089,23 @@ isOneToOne: false
                   ]
                 },"competitors": {
                   Row: {
-                    "brand_id": string,"created_at": string,"created_by": string | null,"google_advertiser_id": string | null,"id": string,"meta_page_id": string | null,"name": string,"notes": string | null,"updated_at": string,"updated_by": string | null,"website": string | null
+                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"created_at": string,"created_by": string | null,"google_advertiser_id": string | null,"id": string,"meta_page_id": string | null,"name": string,"notes": string | null,"updated_at": string,"updated_by": string | null,"website": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"google_advertiser_id"?: string | null,"id"?: string,"meta_page_id"?: string | null,"name": string,"notes"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"website"?: string | null
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"google_advertiser_id"?: string | null,"id"?: string,"meta_page_id"?: string | null,"name": string,"notes"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"website"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"google_advertiser_id"?: string | null,"id"?: string,"meta_page_id"?: string | null,"name"?: string,"notes"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"website"?: string | null
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"google_advertiser_id"?: string | null,"id"?: string,"meta_page_id"?: string | null,"name"?: string,"notes"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"website"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "competitors_archived_by_fkey"
+      columns: ["archived_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "competitors_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false
@@ -5185,6 +5191,9 @@ isOneToOne: false
               "can_edit": boolean,"code": string,"editable_columns": (string)[],"enabled": boolean,"escalation": Json,"escalation_in_force": Json,"manual_resolve": boolean,"name": string,"param_defaults": Json,"params": Json,"run_bucket": string,"runs": boolean,"schedule": string,"severity": Database["public"]['Enums']["severity"]
             }[]
                            },
+"approve_budget_plan":
+{ Args: { "p_plan_id": string,"p_seen": string }; Returns: undefined
+                           },
 "approve_contract":
 { Args: { "p_contract_id": string }; Returns: undefined
                            },
@@ -5214,6 +5223,9 @@ isOneToOne: false
                            },
 "calendar_work":
 { Args: { "p_live": boolean }; Returns: Json
+                           },
+"can_approve_budget_plan":
+{ Args: { "p_brand_id": string }; Returns: boolean
                            },
 "can_approve_campaign_creator":
 { Args: { "p_campaign_id": string }; Returns: boolean
@@ -5746,6 +5758,9 @@ isOneToOne: false
               "person_id": string,"sessions_ended": number
             }[]
                            },
+"save_competitor_snapshot":
+{ Args: { "p_active_ads_google": number,"p_active_ads_meta": number,"p_channels": (string)[],"p_competitor_id": string,"p_differentiators": string,"p_main_formats": (string)[],"p_posts_per_week": number,"p_seen": string,"p_week": string }; Returns: string
+                           },
 "save_joiner_private":
 { Args: { "p_private": Json,"p_setup_id": string }; Returns: string
                            },
@@ -5765,6 +5780,9 @@ isOneToOne: false
                            },
 "set_brand_link_archived":
 { Args: { "p_archived": boolean,"p_link_id": string }; Returns: undefined
+                           },
+"set_competitor_archived":
+{ Args: { "p_archived": boolean,"p_competitor_id": string }; Returns: undefined
                            },
 "set_person_role":
 { Args: { "p_person_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined

@@ -1608,11 +1608,13 @@ A brand's competitors.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Account Manager, Team Lead (department head) | Brand |
-| `name` | text | required, imp | Account Manager, Team Lead (department head) | Competitor |
+| `name` | text | required, imp | Account Manager, Team Lead (department head) | Competitor. A brand has each one once while it is not archived, compared as brand names are |
 | `website` | text | imp | Account Manager, Team Lead (department head) | Website |
 | `meta_page_id` | text | imp | Account Manager, Team Lead (department head) | For Meta Ad Library |
 | `google_advertiser_id` | text | imp | Account Manager, Team Lead (department head) | For Google Ads Transparency Center |
 | `notes` | text | imp | Account Manager, Team Lead (department head) | Notes |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### competitor_snapshots
 
@@ -1620,13 +1622,14 @@ Weekly snapshot of what each competitor runs.
 
 - **Updated:** Weekly (Monday 06:00) or on demand
 - **Who can see it (RLS):** Brand visibility.
+- **Unique:** (competitor_id, captured_on)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `competitor_id` | uuid | required, → `competitors` | Meta Ad Library and Google Ads Transparency Center, Employee | Competitor |
-| `captured_on` | date | required | System (computed or set automatically) | Date |
-| `active_ads_meta` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Meta ads |
-| `active_ads_google` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Google ads |
+| `captured_on` | date | required | System (computed or set automatically) | Monday of the week counted, one row per competitor and week |
+| `active_ads_meta` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Meta ads; empty means not counted, 0 means none |
+| `active_ads_google` | int |  | Meta Ad Library and Google Ads Transparency Center, Employee | Active Google ads; empty means not counted, 0 means none |
 | `main_formats` | text[] |  | Employee | Formats seen |
 | `channels` | text[] |  | Employee | Channels used |
 | `posts_per_week` | numeric |  | Employee | Organic cadence |
@@ -1659,9 +1662,10 @@ Channel split of a client's ad budget, each share with a reason.
 | `brand_id` | uuid | required, → `brands` | Account Manager, Team Lead (department head) | Brand |
 | `month` | date | required | Account Manager, Team Lead (department head) | Month (first day) |
 | `total` | money (paise) | required | Account Manager, Team Lead (department head) | Paise |
-| `splits` | jsonb | required | Account Manager, Team Lead (department head) | [{channel, share_pct, amount_paise, reason}] summing to 100 |
-| `status` | text | default `'draft'` | Account Manager, Team Lead (department head), Digital Marketing Head (Agency) | draft, approved |
+| `splits` | jsonb | required | Account Manager, Team Lead (department head) | [{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise |
+| `status` | text | default `'draft'` | Account Manager, Team Lead (department head), Digital Marketing Head (Agency) | draft, approved. A change of the plan makes it a draft again |
 | `approved_by` | uuid | → `people` | Digital Marketing Head (Agency), Account Manager | Approver |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | When it was approved |
 
 ### client_reports
 

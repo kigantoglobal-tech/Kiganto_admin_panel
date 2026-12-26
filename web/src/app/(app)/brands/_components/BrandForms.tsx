@@ -23,6 +23,7 @@ import type { BrandContact, BrandLink, BrandRecord } from "../_lib/brand-data";
 import {
   type Filled,
   FilledNotice,
+  SaveFilled,
   useFilled,
   useFilledAction,
 } from "./Filled";
@@ -46,7 +47,7 @@ export function Disclosure({
 }) {
   return (
     <details className="text-sm">
-      <summary className="text-link focus-visible:ring-ring/50 w-fit cursor-pointer rounded py-0.5 font-medium outline-none focus-visible:ring-3">
+      <summary className="text-link focus-visible:ring-ring/50 w-fit max-w-full cursor-pointer rounded py-0.5 font-medium break-words outline-none focus-visible:ring-3">
         {label}
       </summary>
       <div className="mt-3">{children}</div>
@@ -140,7 +141,7 @@ function HealthFields({ filled }: { filled: Filled<Reviewed> }) {
       ) : null}
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <Save pending={pending} label="Save review" />
+      <SaveFilled filled={filled} pending={pending} label="Save review" />
     </form>
   );
 }
@@ -250,7 +251,8 @@ function ContactFields({
       </fieldset>
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <Save
+      <SaveFilled
+        filled={filled}
         pending={pending}
         label={contact ? "Save contact" : "Add contact"}
       />
@@ -411,7 +413,11 @@ function EndMemberFields({
       </Field>
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <Save pending={pending} label={ended ? "Save last day" : "End"} />
+      <SaveFilled
+        filled={filled}
+        pending={pending}
+        label={ended ? "Save last day" : "End"}
+      />
     </form>
   );
 }
@@ -506,7 +512,11 @@ function LinkFields({
       </Field>
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <Save pending={pending} label={link ? "Save link" : "Add link"} />
+      <SaveFilled
+        filled={filled}
+        pending={pending}
+        label={link ? "Save link" : "Add link"}
+      />
     </form>
   );
 }

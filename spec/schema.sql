@@ -2520,6 +2520,8 @@ create table public.competitors (
   meta_page_id text,
   google_advertiser_id text,
   notes text,
+  archived_at timestamptz,
+  archived_by uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2529,11 +2531,13 @@ alter table public.competitors enable row level security;
 comment on table public.competitors is 'A brand''s competitors.';
 comment on column public.competitors.id is 'Primary key [filled by: sys]';
 comment on column public.competitors.brand_id is 'Brand [filled by: am, tl]';
-comment on column public.competitors.name is 'Competitor [filled by: am, tl]';
+comment on column public.competitors.name is 'Competitor. A brand has each one once while it is not archived, compared as brand names are [filled by: am, tl]';
 comment on column public.competitors.website is 'Website [filled by: am, tl]';
 comment on column public.competitors.meta_page_id is 'For Meta Ad Library [filled by: am, tl]';
 comment on column public.competitors.google_advertiser_id is 'For Google Ads Transparency Center [filled by: am, tl]';
 comment on column public.competitors.notes is 'Notes [filled by: am, tl]';
+comment on column public.competitors.archived_at is 'When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots [filled by: sys]';
+comment on column public.competitors.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.competitors.created_at is 'Created [filled by: sys]';
 comment on column public.competitors.created_by is 'Creator [filled by: sys]';
 comment on column public.competitors.updated_at is 'Last change [filled by: sys]';
@@ -2552,15 +2556,16 @@ create table public.competitor_snapshots (
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
-  updated_by uuid default current_person_id()
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (competitor_id, captured_on)
 );
 alter table public.competitor_snapshots enable row level security;
 comment on table public.competitor_snapshots is 'Weekly snapshot of what each competitor runs.';
 comment on column public.competitor_snapshots.id is 'Primary key [filled by: sys]';
 comment on column public.competitor_snapshots.competitor_id is 'Competitor [filled by: integ.adlibrary, emp]';
-comment on column public.competitor_snapshots.captured_on is 'Date [filled by: sys]';
-comment on column public.competitor_snapshots.active_ads_meta is 'Active Meta ads [filled by: integ.adlibrary, emp]';
-comment on column public.competitor_snapshots.active_ads_google is 'Active Google ads [filled by: integ.adlibrary, emp]';
+comment on column public.competitor_snapshots.captured_on is 'Monday of the week counted, one row per competitor and week [filled by: sys]';
+comment on column public.competitor_snapshots.active_ads_meta is 'Active Meta ads; empty means not counted, 0 means none [filled by: integ.adlibrary, emp]';
+comment on column public.competitor_snapshots.active_ads_google is 'Active Google ads; empty means not counted, 0 means none [filled by: integ.adlibrary, emp]';
 comment on column public.competitor_snapshots.main_formats is 'Formats seen [filled by: emp]';
 comment on column public.competitor_snapshots.channels is 'Channels used [filled by: emp]';
 comment on column public.competitor_snapshots.posts_per_week is 'Organic cadence [filled by: emp]';
@@ -2601,6 +2606,7 @@ create table public.budget_plans (
   splits jsonb not null,
   status text default 'draft',
   approved_by uuid,
+  approved_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2613,9 +2619,10 @@ comment on column public.budget_plans.id is 'Primary key [filled by: sys]';
 comment on column public.budget_plans.brand_id is 'Brand [filled by: am, tl]';
 comment on column public.budget_plans.month is 'Month (first day) [filled by: am, tl]';
 comment on column public.budget_plans.total is 'Paise [filled by: am, tl]';
-comment on column public.budget_plans.splits is '[{channel, share_pct, amount_paise, reason}] summing to 100 [filled by: am, tl]';
-comment on column public.budget_plans.status is 'draft, approved [filled by: am, tl, dmh]';
+comment on column public.budget_plans.splits is '[{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise [filled by: am, tl]';
+comment on column public.budget_plans.status is 'draft, approved. A change of the plan makes it a draft again [filled by: am, tl, dmh]';
 comment on column public.budget_plans.approved_by is 'Approver [filled by: dmh, am]';
+comment on column public.budget_plans.approved_at is 'When it was approved [filled by: sys]';
 comment on column public.budget_plans.created_at is 'Created [filled by: sys]';
 comment on column public.budget_plans.created_by is 'Creator [filled by: sys]';
 comment on column public.budget_plans.updated_at is 'Last change [filled by: sys]';
@@ -4263,6 +4270,7 @@ alter table public.evaluations add foreign key (release_id) references public.re
 alter table public.evaluations add foreign key (created_by) references public.people(id);
 alter table public.evaluations add foreign key (updated_by) references public.people(id);
 alter table public.competitors add foreign key (brand_id) references public.brands(id);
+alter table public.competitors add foreign key (archived_by) references public.people(id);
 alter table public.competitors add foreign key (created_by) references public.people(id);
 alter table public.competitors add foreign key (updated_by) references public.people(id);
 alter table public.competitor_snapshots add foreign key (competitor_id) references public.competitors(id);
@@ -4585,6 +4593,7 @@ create index on public.incidents (release_id);
 create index on public.evaluations (project_id);
 create index on public.evaluations (release_id);
 create index on public.competitors (brand_id);
+create index on public.competitors (archived_by);
 create index on public.competitor_snapshots (competitor_id);
 create index on public.recommendations (brand_id);
 create index on public.budget_plans (brand_id);

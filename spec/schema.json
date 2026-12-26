@@ -17962,7 +17962,7 @@
       "am",
       "tl"
      ],
-     "desc": "Competitor",
+     "desc": "Competitor. A brand has each one once while it is not archived, compared as brand names are",
      "imp": true,
      "pii": false
     },
@@ -18032,6 +18032,34 @@
      ],
      "desc": "Notes",
      "imp": true,
+     "pii": false
+    },
+    {
+     "name": "archived_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who archived it",
+     "imp": false,
      "pii": false
     },
     {
@@ -18151,7 +18179,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Date",
+     "desc": "Monday of the week counted, one row per competitor and week",
      "imp": false,
      "pii": false
     },
@@ -18166,7 +18194,7 @@
       "integ.adlibrary",
       "emp"
      ],
-     "desc": "Active Meta ads",
+     "desc": "Active Meta ads; empty means not counted, 0 means none",
      "imp": false,
      "pii": false
     },
@@ -18181,7 +18209,7 @@
       "integ.adlibrary",
       "emp"
      ],
-     "desc": "Active Google ads",
+     "desc": "Active Google ads; empty means not counted, 0 means none",
      "imp": false,
      "pii": false
     },
@@ -18303,7 +18331,15 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "competitor_id",
+      "captured_on"
+     ]
+    }
+   ]
   },
   {
    "name": "recommendations",
@@ -18546,7 +18582,7 @@
       "am",
       "tl"
      ],
-     "desc": "[{channel, share_pct, amount_paise, reason}] summing to 100",
+     "desc": "[{channel, share_pct, amount_paise, reason}] summing to 100; the database works out amount_paise",
      "imp": false,
      "pii": false
     },
@@ -18562,7 +18598,7 @@
       "tl",
       "dmh"
      ],
-     "desc": "draft, approved",
+     "desc": "draft, approved. A change of the plan makes it a draft again",
      "imp": false,
      "pii": false
     },
@@ -18578,6 +18614,20 @@
       "am"
      ],
      "desc": "Approver",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was approved",
      "imp": false,
      "pii": false
     },

@@ -35,6 +35,12 @@ vi.mock("../_components/BrandHeader", () => ({
 vi.mock("../_components/BrandHistory", () => ({ BrandHistory: () => null }));
 vi.mock("../_components/BrandLinks", () => ({ BrandLinks: () => null }));
 vi.mock("../_components/BrandWork", () => ({ BrandWork: () => null }));
+vi.mock("./_components/Competitors", () => ({
+  CompetitorsTab: () => <p>Competitors panel</p>,
+}));
+vi.mock("./_components/Budget", () => ({
+  BudgetTab: () => <p>Budget panel</p>,
+}));
 vi.mock("@/components/access/RequestAccessPanel", () => ({
   RequestAccessPanel: () => null,
 }));

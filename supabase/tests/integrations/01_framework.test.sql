@@ -7,7 +7,7 @@
 --   F  the registry and its cron jobs
 -- Fixture tokens are made up and rolled back. Nothing is called (pg_net's worker reads committed rows only).
 begin;
-select plan(112);
+select plan(118);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
@@ -137,7 +137,7 @@ select is(pg_temp.act(14, $$ do $x$ begin
     if (select count(*) from public.integration_health() h where h.token_stored) <> 1 then raise exception 'no'; end if; end $x$ $$),
   'ok', 'the Portal Admin sees that a token is stored');
 select is((select string_agg(a.n, ',' order by a.n) from pg_proc p cross join unnest(p.proargnames) a(n)
-           where p.oid = 'public.integration_health()'::regprocedure), 'connection_id,last_run_failed,stale_since,token_stored',
+           where p.oid = 'public.integration_health()'::regprocedure), 'all_read,connection_id,last_run_failed,stale_since,token_stored',
   'and integration_health has nothing else to say about it');
 
 -- =====================================================================================================
@@ -167,8 +167,9 @@ from (values (repeat('Ab1', 15), '22023', 'refuses a token'), (repeat('9', 26), 
 select is(pg_temp.run_as(14, format($$ update public.integration_connections set account_ref = %L where provider = 'youtube' $$, x)), y, 'an address: ' || z)
 from (values ('a.very.long.name.for.a.mailbox@kigantoglobal.test', '1', 'taken'), ('svc-1@my-project.iam.gserviceaccount.com', '1', 'a service account''s, taken'),
              ('@GOCSPX-abcdef', '22023', 'a secret with an @ is refused'), ('Summer@2026', '22023', 'and a password with one'), ('1234567890', '22023', 'and a number')) t(x, y, z);
-select is(pg_temp.run_as(14, format($$ insert into public.integration_connections (provider, account_ref) values ('kiganto_crm', %L) $$, x)), y, 'Kiganto CRM, whose accounts we do not know yet: ' || x)
-from (values ('kiganto-main', '1'), ('Summer2026', '22023'), ('abcdefghij0123456789x', '22023')) t(x, y);
+select is(pg_temp.run_as(14, format($$ insert into public.integration_connections (provider, account_ref) values (%L, %L) $$, p, x)), y, p || ' takes no account until we know its shape: ' || coalesce(x, 'none'))
+from (values ('kiganto_crm', 'kiganto-main', '22023'), ('kiganto_crm', 'summer2026', '22023'), ('kiganto_crm', '12345', '22023'),
+             ('kiganto_crm', null, '1'), ('finance_invoice', 'hunter2', '22023'), ('finance_invoice', null, '1')) t(p, x, y);
 select ok(position('Fixture-Token' in pg_temp.act(14, $$ update public.integration_connections set secret_ref = 'Fixture-Token-Not-A-Credential-0001' where provider = 'linkedin' $$)) = 0,
   'the refusal does not repeat what was typed');
 select is(pg_temp.act(14, $$ update public.integration_connections set secret_ref = null where provider = 'linkedin' $$), 'ok', 'disconnect: the name is taken off');
@@ -189,7 +190,7 @@ select is(public.sync_progress(pg_temp.g('r1'), pg_temp.counts(5, 4, 1, 3, 0), '
 select is((pg_temp.run(pg_temp.g('r1'))).rows_upserted, 4, 'with its counts');
 select throws_ok(format($$ select public.sync_progress(%L, '{}', %L) $$, pg_temp.g('r1'), x), '22023', null, 'a saved place is refused with ' || y)
 from (values ('{"cursor": "https://graph.fixture.test/?after=1"}', 'a link in it'), ('{"cursor": "Fixture-Token-Not-A-Credential-0001"}', 'the token in it'),
-             (jsonb_build_object('cursor', repeat('x', 30001))::text, 'more than 30000 characters')) t(x, y);
+             (jsonb_build_object('cursor', repeat('x', 40001))::text, 'more than 40000 characters')) t(x, y);
 select is(public.sync_finish(pg_temp.g('r1'), 'partial', pg_temp.counts(5, 4, 1, 3, 0), 'time_limit', '{"target": "t1", "cursor": "p2"}', p_complete_at => now() - interval '2 days'), true,
   'it finishes, out of time');
 select is((select concat_ws('/', status, rows_in, rows_upserted, rows_failed, targets_total, targets_failed, error, lease_until, has_more, up_to_date) from pg_temp.run(pg_temp.g('r1'))),
@@ -226,9 +227,17 @@ select is((public.sync_start('c3010000-0000-4000-8000-000000000001', 'fixture.vi
   'a run is told up to when every account was read');
 insert into pg_temp.v select 'r5b', id from public.sync_runs where status = 'running' and connection_id = 'c3010000-0000-4000-8000-000000000001';
 update public.integration_connections set last_ok_at = now() - interval '12 days', status = 'connected' where provider = 'youtube';
-select public.sync_finish(pg_temp.g('r5b'), 'partial', '{}', 'catching_up', '{"after": null}', p_up_to_date => false, p_complete_at => now() + interval '1 day');
-select is((select concat_ws('/', status, last_error, last_ok_at = now() - interval '12 days') from pg_temp.conn()), 'connected/catching_up/t', 'older days only: recorded, but the last good sync does not move');
+select public.sync_finish(pg_temp.g('r5b'), 'partial', '{}', 'time_limit', '{"after": null}', p_up_to_date => false, p_complete_at => now() + interval '1 day');
+select is((select concat_ws('/', status, last_error, last_ok_at = now() - interval '12 days') from pg_temp.conn()), 'connected/time_limit/t', 'an account is unread: recorded, but the last good sync does not move');
 select is((select concat_ws('/', up_to_date, complete_at = now()) from pg_temp.run(pg_temp.g('r5b'))), 'f/t', 'the run says so, and nothing is complete later than now');
+
+select pg_temp.start('r5b2');
+select public.sync_finish(pg_temp.g('r5b2'), 'partial', '{}', 'time_limit', null, p_complete_at => now() - interval '5 hours');
+select is((pg_temp.conn()).last_ok_at, now() - interval '5 hours', 'every account was read up to 5 hours ago: that is the last good sync, not now');
+select pg_temp.start('r5b3');
+select public.sync_finish(pg_temp.g('r5b3'), 'partial', '{}', 'time_limit', null, p_complete_at => now() - interval '9 hours');
+select is((pg_temp.conn()).last_ok_at, now() - interval '5 hours', 'and it never goes back');
+select is(private.sync_error_code(pg_temp.g('r5b'), 'catching_up'), 'unspecified_error', 'a code the runner no longer has is not stored');
 
 -- A connection that is changed while its run is on (security L-2, L-3).
 select vault.create_secret('Fixture-Second-Token-0004', 'integ_youtube_second');

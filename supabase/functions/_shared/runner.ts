@@ -2,17 +2,20 @@
 //
 //   start     public.sync_start takes the connection's lock and opens the sync_runs row. Another run on the
 //             same connection: "busy", nothing happens.
-//   read      targets in the order of their ids; each page is mapped, upserted, and then saved as progress
-//             (public.sync_progress: counts, the place to go on from, a longer lease).
+//   read      each run makes a round over all targets, in the order of their ids; each page is mapped, upserted,
+//             and then saved as progress (public.sync_progress: counts, the place to go on from, a longer lease).
 //   trouble   rate limit or server error: wait and try again while there is time; if the wait is too long, the
 //             target is left for the next run. A target that fails is counted and the run goes on. A refused
 //             token stops the run and marks the connection.
-//   fairness  while other targets wait, one takes at most half of the time that is left, then goes to the end
-//             of the line. Pages that repeat, more than MAX_PAGES of them, or an answer that is too large fail
-//             that target alone.
-//   time      nothing new starts once the budget is spent: the run ends with its place saved, and the next run
-//             goes on from there, in the same window. That is how a long backfill finishes. It then reads
-//             today's window as well: after an outage the old days are not mistaken for fresh ones.
+//   fairness  while others wait, a target takes at most half of the time that is left. One that is not finished
+//             stays open, with its own window and page, and goes on after everyone was asked, with the time that
+//             is left: in this run and the next ones. That is how a long backfill finishes. A run that could not
+//             ask everyone is followed by one that first asks the rest. Pages that repeat, more than MAX_PAGES of
+//             them, or an answer that is too large fail that target alone; the next round reads it again, from
+//             where it was last read to.
+//   good      the data is good up to the time to which EVERY target was read (everyoneReadTo). A slow or failing
+//             target holds that time back, however often the others are read: the last good sync and the stale
+//             alert go by it. Only a target without access (a SyncError with a status) does not.
 //   finish    public.sync_finish: ok, partial or failed, the counts, a short error code, the connection's
 //             health, and the alert rules that read the data.
 //
@@ -35,13 +38,14 @@ export const BATCH = 500;
 export const TRIES = 4;
 /** Pages of one target in one window, over all the runs it takes. */
 export const MAX_PAGES = 1000;
-/** Targets begun and not finished at one time, and the length of a cursor: private.check_resume takes 30 000 characters. */
+/** Targets kept open, kept to begin again, and the length of a cursor: private.check_resume takes 40 000 characters. */
 export const MAX_OPEN = 10;
+export const MAX_AGAIN = 40;
 export const MAX_CURSOR = 2000;
 
 export type RunStatus = "ok" | "partial" | "failed";
 
-/** Of one run. A target that is read twice in it (an older window, then today's) counts once. */
+/** Of one run. A target that is read twice in it counts once. */
 export interface Counts {
   rows_in: number;
   rows_upserted: number;
@@ -53,6 +57,11 @@ export interface Counts {
 /** A target that was begun and not finished. */
 export interface Place {
   target: string;
+  /** Read up to here before this place was begun; null: never. */
+  since: string | null;
+  /** When it was begun: read to its end, the target is read up to here. */
+  at: string;
+  window: Window;
   /** Its next page. */
   cursor: string | null;
   /** Pages read so far, in any run. */
@@ -63,14 +72,26 @@ export interface Place {
 
 /** Where the next run goes on. */
 export interface Resume {
-  /** When this window was made: once it is read to its end, every target is read up to here. */
+  /** Every target that is not in open or again was read up to here; null: not yet. */
+  read: string | null;
+  /** When this round over all targets began, or the oldest place that was finished in it. */
   at: string;
-  window: Window;
-  /** The last target begun, in the order of ids. Those after it are still to be read. */
+  /** The last target asked in this round, in the order of ids. Those after it are still to be asked. */
   after: string | null;
   open: Place[];
-  /** The first target's failure in this window, so that it is not forgotten when a later run finishes it. */
+  /**
+   * Not finished, and to be read from its start in the next round: it failed, we have no access to it (lost), or
+   * there was no room to keep it open.
+   */
+  again: { target: string; since: string | null; why: "failed" | "lost" | "room" }[];
+  /** The first target's failure in this round, so that it is not forgotten when a later run finishes it. */
   failed: string | null;
+}
+
+/** The time up to which every target we have access to was read; null while one was never read. */
+export function everyoneReadTo({ read, open, again }: Resume): string | null {
+  const times = [read, ...open.map((p) => p.since), ...again.filter((p) => p.why !== "lost").map((p) => p.since)];
+  return times.some((t) => t === null) ? null : (times as string[]).sort()[0];
 }
 
 export interface Finish {
@@ -79,9 +100,9 @@ export interface Finish {
   error: string | null;
   resume: Resume | null;
   connectionStatus: LostStatus | null;
-  /** False: only older days were read. Recorded, but not a fresh sync. */
+  /** False: not every target was read since the last time. Recorded, but not a good sync. */
   upToDate: boolean;
-  /** Every target was read up to this time (Resume.at of the last window read to its end). */
+  /** Every target was read up to this time (everyoneReadTo), when it is later than before; else null. */
   completeAt: string | null;
   alertRules: string[];
 }
@@ -119,7 +140,7 @@ export interface Outcome extends Partial<Counts> {
 
 /** The codes that may be stored: the same list as private.sync_error_code (runner.test.ts compares them). */
 export const CODES: readonly string[] =
-  ("token_missing,token_changed,lease_expired,time_limit,rate_limited,catching_up,no_accounts,unusable_rows," +
+  ("token_missing,token_changed,lease_expired,time_limit,rate_limited,no_accounts,unusable_rows," +
     "page_repeats,too_many_pages,unsafe_cursor,too_large,bad_json,timeout,network,not_https,host_not_allowed," +
     "connector_error,internal_error").split(",");
 /** And an HTTP status, or a provider's error number: too short for an account's id. */
@@ -134,19 +155,25 @@ const isCursor = (value: unknown): value is string | null => value === null || t
 
 /** A saved place we wrote ourselves, or null when it is anything else. */
 export function parseResume(value: unknown): Resume | null {
+  const time = (t: unknown): t is string => typeof t === "string" && !Number.isNaN(Date.parse(t));
+  const maybe = (t: unknown): t is string | null => t === null || time(t);
+  const day = (d: unknown): d is string => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
   if (typeof value !== "object" || value === null) return null;
   const v = value as Partial<Resume>;
-  const day = /^\d{4}-\d{2}-\d{2}$/;
-  if (typeof v.at !== "string" || Number.isNaN(Date.parse(v.at)) || !isCursor(v.after) || !Array.isArray(v.open)) return null;
-  if (typeof v.window !== "object" || v.window === null) return null;
-  const { from, to } = v.window;
-  if (typeof from !== "string" || typeof to !== "string" || !day.test(from) || !day.test(to)) return null;
+  if (!maybe(v.read) || !time(v.at) || !isCursor(v.after) || !Array.isArray(v.open) || !Array.isArray(v.again)) return null;
   const open: Place[] = [];
   for (const p of v.open as (Partial<Place> | null)[]) {
-    if (typeof p?.target !== "string" || !isCursor(p.cursor) || !Number.isInteger(p.pages)) return null;
-    open.push({ target: p.target, cursor: p.cursor, pages: p.pages!, waited: p.waited === true });
+    if (typeof p?.target !== "string" || !maybe(p.since) || !time(p.at) || !isCursor(p.cursor) || !Number.isInteger(p.pages)) return null;
+    if (!day(p.window?.from) || !day(p.window.to)) return null;
+    const window = { from: p.window.from, to: p.window.to };
+    open.push({ target: p.target, since: p.since, at: p.at, window, cursor: p.cursor, pages: p.pages!, waited: p.waited === true });
   }
-  return { at: v.at, window: { from, to }, after: v.after, open, failed: typeof v.failed === "string" ? safeCode(v.failed) : null };
+  const again: Resume["again"] = [];
+  for (const p of v.again as (Partial<Resume["again"][number]> | null)[]) {
+    if (typeof p?.target !== "string" || !maybe(p.since)) return null;
+    again.push({ target: p.target, since: p.since, why: p.why === "lost" || p.why === "room" ? p.why : "failed" });
+  }
+  return { read: v.read, at: v.at, after: v.after, open, again, failed: typeof v.failed === "string" ? safeCode(v.failed) : null };
 }
 
 /** A next page nobody should ask for or keep: a link, the token, or a text that is no cursor. */
@@ -206,38 +233,43 @@ async function runConnection<T extends Target, Raw, Row>(
   if (started.state !== "started") return { state: started.state };
   const { runId } = started;
 
+  const iso = () => new Date(now()).toISOString();
+  const lastComplete = started.lastComplete?.toISOString() ?? null;
+  const saved = parseResume(started.resume);
+  const state: Resume = saved ?? { read: lastComplete, at: iso(), after: null, open: [], again: [], failed: null };
+  /** Is there something for the next run? Until the targets are known: what was saved. */
+  let more = saved !== null;
+
   const counts: Counts = { rows_in: 0, rows_upserted: 0, rows_failed: 0, targets_total: 0, targets_failed: 0 };
-  let resume = parseResume(started.resume);
   let secret: Secret | null = null;
-  const targets = new Set<string>();
   const failedTargets = new Set<string>();
-  let firstError = resume?.failed ?? null;
+  let firstError: string | null = null;
   let targetsOk = 0;
   let pages = 0;
-  /** Of these, pages of today's window. */
-  let freshPages = 0;
-  let completeAt: string | null = null;
+  /** A round over every target ended in this run with nothing left open. */
+  let clean = false;
 
-  const close = async (status: RunStatus, error: string | null, lost: LostStatus | null = null, upToDate = freshPages > 0) => {
+  const close = async (status: RunStatus, error: string | null, lost: LostStatus | null = null, nothingToRead = false) => {
     const code = status === "ok" ? null : safeCode(error ?? "unspecified_error", secret ?? undefined);
+    // Up to when every target was read, whatever else this run did. Only a later time than before is news.
+    const read = everyoneReadTo(state);
+    const news = read !== null && (lastComplete === null || read > lastComplete);
     const held = await store.finish(runId, {
       status,
       counts,
       error: code,
-      resume,
+      resume: more ? state : null,
       connectionStatus: lost,
-      upToDate,
-      completeAt,
+      upToDate: nothingToRead || news,
+      completeAt: news ? read : null,
       alertRules: connector.alertRules ?? [],
     });
-    return held ? { state: status, error: code, more: resume !== null, ...counts } : { state: "lock_lost" as const };
+    return held ? { state: status, error: code, more, ...counts } : { state: "lock_lost" as const };
   };
   /** Stopped before the end. Nothing read at all is not a sync: the data is as old as before. */
-  const stop = (code: string, lost: LostStatus | null = null) => {
-    const why = code === "time_limit" && pages > 0 && freshPages === 0 ? "catching_up" : code;
-    return close(pages > 0 ? "partial" : "failed", lost === null ? (firstError ?? why) : code, lost);
-  };
-  /** Read to the end. */
+  const stop = (code: string, lost: LostStatus | null = null) =>
+    close(pages > 0 ? "partial" : "failed", lost === null ? (firstError ?? code) : code, lost);
+  /** Every target was asked. */
   const complete = () => {
     if (targetsOk === 0) return close("failed", firstError);
     if (firstError !== null) return close("partial", firstError);
@@ -260,123 +292,58 @@ async function runConnection<T extends Target, Raw, Row>(
     }
   };
 
-  /** Reads one window to its end: all of it, or what a saved place left. today: is it today's? */
-  const readWindow = async (ctx: Context, all: T[], place: Resume, today: boolean) => {
-    const byId = new Map(all.map((t) => [t.id, t]));
-    const fresh = all.filter((t) => place.after === null || t.id > place.after);
-    const state: Resume = { ...place, open: place.open.filter((p) => byId.has(p.target)) };
-    resume = state;
-    for (const { id } of fresh) targets.add(id);
-    for (const p of state.open) targets.add(p.target);
-    counts.targets_total = targets.size;
-    let okHere = 0;
-    /** Left for the next run. */
-    const resting = new Set<Place>();
-    let restCode = "rate_limited";
-    let limitedInARow = 0;
-
-    /** One target's turn: true when it is read to its end, false when its share of the time is used. */
-    const turn = async (target: T, at: Place, until: number): Promise<boolean> => {
-      const seen = new Set([at.cursor]);
-      for (let first = true; ; first = false) {
-        if (now() >= deadline) throw new Cut("time_limit");
-        if (!first && now() >= until) return false;
-        if (at.pages >= MAX_PAGES) throw new SyncError("target", "too_many_pages");
-        let page;
-        try {
-          page = await patiently(() => connector.fetchPage(ctx, target, state.window, at.cursor), until);
-        } catch (error) {
-          // A saved page the provider no longer knows: once more from the target's start. Its pages still count.
-          if (!first || at.cursor === null || !(error instanceof SyncError) || error.kind !== "target") throw error;
-          at.cursor = null;
-          seen.add(null);
-          continue;
-        }
-        const next = page.next === "" ? null : page.next;
-        if (next !== null && unsafeCursor(next, ctx.secret)) throw new SyncError("target", "unsafe_cursor");
-        if (next !== null && seen.has(next)) throw new SyncError("target", "page_repeats");
-        seen.add(next);
-        const rows: Row[] = [];
-        for (const raw of page.records) {
-          try {
-            const row = connector.map(raw, target);
-            if (row !== null) rows.push(row);
-          } catch {
-            counts.rows_failed += 1;
-          }
-        }
-        let written = 0;
-        for (let i = 0; i < rows.length; i += BATCH) {
-          written += await patiently(() => connector.upsert(rows.slice(i, i + BATCH), target), until);
-        }
-        counts.rows_in += page.records.length;
-        counts.rows_upserted += written;
-        pages += 1;
-        if (today) freshPages += 1;
-        Object.assign(at, { cursor: next, pages: at.pages + 1, waited: false });
-        if (next === null) state.open.splice(state.open.indexOf(at), 1);
-        if (!(await store.progress(runId, counts, state))) throw new LockLost();
-        if (next === null) return true;
-        if (page.pauseMs) {
-          if (now() + page.pauseMs >= until) throw new TooLong(true, "rate_limited");
-          await sleep(page.pauseMs);
-        }
-      }
-    };
-
-    for (;;) {
-      const waiting = state.open.filter((p) => !resting.has(p));
-      if (fresh.length === 0 && waiting.length === 0) break;
+  /** One target's turn: true when it is read to its end, false when its share of the time is used. */
+  const turn = async (ctx: Context, target: T, at: Place, until: number): Promise<boolean> => {
+    let seen = new Set([at.cursor]);
+    for (let first = true; ; first = false) {
       if (now() >= deadline) throw new Cut("time_limit");
-      if (limitedInARow >= 2) throw new Cut("rate_limited");
-      // Those not begun yet come first, so that no target waits behind the same one run after run.
-      let at = waiting[0];
-      if (fresh.length > 0 && state.open.length < MAX_OPEN) {
-        state.after = fresh.shift()!.id;
-        at = { target: state.after, cursor: null, pages: 0, waited: false };
-        state.open.push(at);
-      }
-      const target = byId.get(at.target)!;
-      const othersWait = fresh.length > 0 || waiting.some((p) => p !== at);
-      const fail = async (code: string, status: LostStatus | null) => {
-        state.open = state.open.filter((p) => p !== at);
-        failedTargets.add(target.id);
-        counts.targets_failed = failedTargets.size;
-        state.failed ??= code;
-        firstError ??= code;
-        // A connector that cannot even note the failure does not stop the others.
-        await connector.targetDone?.(target, { ok: false, code, status }).catch(() => {});
-      };
-      let limited = false;
+      if (!first && now() >= until) return false;
+      if (at.pages >= MAX_PAGES) throw new SyncError("target", "too_many_pages");
+      let page;
       try {
-        if (await turn(target, at, othersWait ? now() + (deadline - now()) / 2 : deadline)) {
-          if (today) await connector.targetDone?.(target, { ok: true });
-          targetsOk += 1;
-          okHere += 1;
-        } else {
-          state.open = [...state.open.filter((p) => p !== at), at];
-        }
+        page = await patiently(() => connector.fetchPage(ctx, target, at.window, at.cursor), until);
       } catch (error) {
-        if (error instanceof Cut || error instanceof LockLost || (error instanceof SyncError && error.kind === "auth")) throw error;
-        if (error instanceof TooLong) {
-          limited = error.limited;
-          // In an older window nobody waits for it: today's comes next.
-          if (at.waited || !today || state.open.length >= MAX_OPEN) await fail(safeCode(error.message, ctx.secret), null);
-          else {
-            at.waited = true;
-            resting.add(at);
-            restCode = error.message;
-          }
-        } else if (error instanceof SyncError) await fail(safeCode(error.code, ctx.secret), error.status);
-        // A fault in a connector is a failed target too: only its kind is known, its text is not repeated.
-        else await fail("connector_error", null);
+        // A saved page the provider no longer knows: once more from the target's start. Its pages still count,
+        // but the way there is new, and may pass the refused page.
+        if (!first || at.cursor === null || !(error instanceof SyncError) || error.kind !== "target") throw error;
+        at.cursor = null;
+        seen = new Set([null]);
+        continue;
       }
-      limitedInARow = limited ? limitedInARow + 1 : 0;
+      const next = page.next === "" ? null : page.next;
+      if (next !== null && unsafeCursor(next, ctx.secret)) throw new SyncError("target", "unsafe_cursor");
+      if (next !== null && seen.has(next)) throw new SyncError("target", "page_repeats");
+      seen.add(next);
+      const rows: Row[] = [];
+      for (const raw of page.records) {
+        try {
+          const row = connector.map(raw, target);
+          if (row !== null) rows.push(row);
+        } catch {
+          counts.rows_failed += 1;
+        }
+      }
+      let written = 0;
+      for (let i = 0; i < rows.length; i += BATCH) {
+        written += await patiently(() => connector.upsert(rows.slice(i, i + BATCH), target), until);
+      }
+      counts.rows_in += page.records.length;
+      counts.rows_upserted += written;
+      pages += 1;
+      Object.assign(at, { cursor: next, pages: at.pages + 1, waited: false });
+      if (next === null) {
+        state.open = state.open.filter((p) => p !== at);
+        // Begun before this round: the round is only as new as this target is.
+        if (at.at < state.at) state.at = at.at;
+        if (state.read !== null && at.at < state.read) state.read = at.at;
+      }
+      if (!(await store.progress(runId, counts, state))) throw new LockLost();
+      if (next === null) return true;
+      if (page.pauseMs) {
+        if (now() + page.pauseMs >= until) throw new TooLong(true, "rate_limited");
+        await sleep(page.pauseMs);
+      }
     }
-    if (state.open.length > 0) throw new Cut(restCode);
-    resume = null;
-    // Not when every target failed: the next window must still reach back to the last good one.
-    if (okHere > 0) completeAt = state.at;
   };
 
   try {
@@ -386,31 +353,131 @@ async function runConnection<T extends Target, Raw, Row>(
     const all = (await patiently(() => connector.listTargets(ctx), deadline)).sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
     if (all.length === 0) {
       // The connection works and there is nothing to read: said, not shown as a full success (G-10).
-      resume = null;
+      more = false;
       return await close("partial", "no_accounts", null, true);
     }
-    const todays = (last: Date | null): Resume => ({
-      at: new Date(now()).toISOString(),
-      window: connector.window(new Date(now()), last),
-      after: null,
-      open: [],
-      failed: null,
-    });
-    const saved = resume;
-    let last = started.lastComplete;
-    let wasToday = false;
-    if (saved !== null) {
-      wasToday = saved.window.to >= todays(last).window.to;
-      await readWindow(ctx, all, saved, wasToday);
-      if (completeAt !== null) last = new Date(completeAt);
-    }
+    more = true;
+    counts.targets_total = all.length;
+    const byId = new Map(all.map((t) => [t.id, t]));
+    state.open = state.open.filter((p) => byId.has(p.target));
+    state.again = state.again.filter((p) => byId.has(p.target));
+
+    /** Not asked yet in this round. One that is open goes on where it is, and is not begun a second time. */
+    let fresh: T[] = [];
+    const listFresh = () => {
+      const open = new Set(state.open.map((p) => p.target));
+      fresh = all.filter((t) => (state.after === null || t.id > state.after) && !open.has(t.id));
+    };
+    const endRound = () => {
+      const due = state.again.filter((p) => p.why !== "lost");
+      clean = state.open.length === 0 && due.length === 0;
+      // Too many to keep one by one (a bad day at the provider): everyone reaches back as far as the last of them.
+      state.read = due.length > MAX_AGAIN ? everyoneReadTo(state) : state.at;
+      if (due.length > MAX_AGAIN) state.again = [];
+      else if (state.again.length > MAX_AGAIN) state.again = due;
+    };
+    /** Each run begins one round. What an earlier run left of its round comes first. */
+    let mayBegin = saved !== null;
+    const beginRound = () => {
+      mayBegin = false;
+      Object.assign(state, { at: iso(), after: null, failed: null });
+      listFresh();
+    };
+    listFresh();
+    if (saved !== null && fresh.length === 0) {
+      endRound();
+      beginRound();
+    } else firstError = state.failed;
+
+    const resting = new Set<Place>();
+    const hadTurn = new Set<Place>();
+    let restCode = "time_limit";
+    let limitedInARow = 0;
     try {
-      await readWindow(ctx, all, todays(last), true);
+      for (;;) {
+        // While this run's own round has not begun, those left open have one turn each.
+        const waiting = state.open.filter((p) => !resting.has(p) && !(mayBegin && hadTurn.has(p)));
+        if (fresh.length === 0 && waiting.length === 0) {
+          endRound();
+          if (!mayBegin || now() >= deadline) break;
+          beginRound();
+          continue;
+        }
+        if (now() >= deadline) throw new Cut("time_limit");
+        if (limitedInARow >= 2) throw new Cut("rate_limited");
+        // Everyone is asked before those that need more than one turn, so that nobody waits behind them.
+        let at = waiting[0];
+        if (fresh.length > 0) {
+          const { id } = fresh.shift()!;
+          state.after = id;
+          const before = state.again.find((p) => p.target === id);
+          const since = before ? before.since : state.read;
+          // It needs more than one turn, and those that are open are unread for longer: it waits for a place.
+          if (before?.why === "room" && state.open.length >= MAX_OPEN && !state.open.some((p) => (p.since ?? "") > (since ?? ""))) continue;
+          const window = connector.window(new Date(now()), since === null ? null : new Date(since));
+          at = { target: id, since, at: iso(), window, cursor: null, pages: 0, waited: false };
+          state.again = state.again.filter((p) => p !== before);
+          state.open.push(at);
+        }
+        const target = byId.get(at.target)!;
+        const othersWait = mayBegin || fresh.length > 0 || waiting.some((p) => p !== at);
+        /** From its start in the next round, reaching back to when it was last read. */
+        const startAgain = (place: Place, why: Resume["again"][number]["why"]) => {
+          state.open = state.open.filter((p) => p !== place);
+          state.again.push({ target: place.target, since: place.since, why });
+        };
+        /** To the end of the line. No room: the one that was read last gives up its place, never the longest unread. */
+        const keepOpen = () => {
+          state.open = [...state.open.filter((p) => p !== at), at];
+          if (state.open.length <= MAX_OPEN) return;
+          startAgain(state.open.reduce((a, b) => ((b.since ?? "") >= (a.since ?? "") ? b : a)), "room");
+        };
+        const fail = async (code: string, status: LostStatus | null) => {
+          startAgain(at, status !== null ? "lost" : "failed");
+          failedTargets.add(target.id);
+          counts.targets_failed = failedTargets.size;
+          state.failed ??= code;
+          firstError ??= code;
+          // A connector that cannot even note the failure does not stop the others.
+          await connector.targetDone?.(target, { ok: false, code, status }).catch(() => {});
+        };
+        let limited = false;
+        try {
+          if (await turn(ctx, target, at, othersWait ? now() + (deadline - now()) / 2 : deadline)) {
+            await connector.targetDone?.(target, { ok: true, readTo: at.at });
+            targetsOk += 1;
+          } else {
+            hadTurn.add(at);
+            keepOpen();
+          }
+        } catch (error) {
+          if (error instanceof LockLost || (error instanceof SyncError && error.kind === "auth")) throw error;
+          if (error instanceof Cut) {
+            keepOpen();
+            throw error;
+          }
+          if (error instanceof TooLong) {
+            limited = error.limited;
+            if (at.waited) await fail(safeCode(error.message, secret), null);
+            else {
+              restCode = error.message;
+              at.waited = true;
+              resting.add(at);
+              keepOpen();
+            }
+          } else if (error instanceof SyncError) await fail(safeCode(error.code, secret), error.status);
+          // A fault in a connector is a failed target too: only its kind is known, its text is not repeated.
+          else await fail("connector_error", null);
+        }
+        limitedInARow = limited ? limitedInARow + 1 : 0;
+      }
     } catch (error) {
-      // Today's window was read to its end already, with what an earlier run left: this was a second look.
-      if (error instanceof Cut && wasToday && targetsOk > 0) return await complete();
+      // Everyone was read in this run already, with what an earlier run left: this was a second look.
+      if (error instanceof Cut && clean && targetsOk > 0) return await complete();
       throw error;
     }
+    if (state.open.length > 0 || (!clean && firstError === null)) return await stop(restCode);
+    more = state.again.length > 0;
     return await complete();
   } catch (error) {
     if (error instanceof LockLost) return { state: "lock_lost" };

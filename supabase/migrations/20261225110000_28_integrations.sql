@@ -50,10 +50,10 @@ comment on column public.sync_runs.targets_failed is 'Of those, how many failed 
 comment on column public.sync_runs.error is 'First error, a short code (never a provider''s text) [filled by: sys]';
 comment on column public.sync_runs.connection_id is 'The connection it ran for; one running run each [filled by: sys]';
 comment on column public.sync_runs.lease_until is 'A running run past this has died [filled by: sys]';
-comment on column public.sync_runs.resume is 'Where the next run goes on (window, targets, pages); empty when complete. Nobody signed in reads it [filled by: sys]';
+comment on column public.sync_runs.resume is 'Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it [filled by: sys]';
 comment on column public.sync_runs.has_more is 'Something is left for the next run [filled by: sys] [computed]';
-comment on column public.sync_runs.up_to_date is 'False when the run read older days only, which is not a fresh sync [filled by: sys]';
-comment on column public.sync_runs.complete_at is 'Every account was read up to this time; the next run reads from there [filled by: sys]';
+comment on column public.sync_runs.up_to_date is 'False while an account is unread since the last good sync [filled by: sys]';
+comment on column public.sync_runs.complete_at is 'Every account was read up to this time [filled by: sys]';
 comment on column public.sync_runs.secret_ref is 'The Vault name the run started with. Nobody signed in reads it [filled by: sys]';
 
 create index on public.sync_runs (connection_id);
@@ -105,7 +105,8 @@ $$;
 -- the value: it may be a token pasted in the wrong box.
 -- An account must look as its provider writes it, so that a key or a password pasted there is not kept (the
 -- audit log is append-only; security L-1): digits and dashes, or a real address. Kiganto CRM and Finance
--- Invoice: small letters, digits and dashes, 20 at most, until their API is known (Q-07, Q-08).
+-- Invoice take none, and the panel has no box for one: we do not know what theirs look like.
+-- TODO(Q-07), TODO(Q-08): their shape, here and in the panel.
 -- The rule for the name is written out: the guard runs as the signed-in person, who may not call the private
 -- helpers. The panel has the same rules (web/src/app/(app)/admin/integrations/_lib/integrations.ts).
 create or replace function private.guard_integration_connections() returns trigger
@@ -132,10 +133,9 @@ begin
   if new.account_ref is not null and (tg_op = 'INSERT' or new.account_ref is distinct from old.account_ref)
      and not (case
        when new.provider in ('meta', 'google_ads', 'linkedin', 'whatsapp') then new.account_ref ~ '^[0-9][0-9-]{3,24}$'
-       when new.provider not in ('kiganto_crm', 'finance_invoice')
-         then length(new.account_ref) <= 120
-              and new.account_ref ~ '^[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$'
-       else new.account_ref ~ '^[a-z0-9][a-z0-9-]{0,19}$' end) then
+       when new.provider in ('kiganto_crm', 'finance_invoice') then false
+       else length(new.account_ref) <= 120
+              and new.account_ref ~ '^[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@([a-z0-9]([a-z0-9-]*[a-z0-9])?[.])+[a-z]{2,}$' end) then
     raise exception using errcode = '22023',
       message = 'integration_connections: account_ref is the provider''s account number, or an address (never a token or a password)';
   end if;
@@ -257,7 +257,7 @@ create or replace function private.sync_error_code(p_run_id uuid, p_error text) 
   select case
     when p_error is null then null
     when (p_error ~ '^(http_[1-5][0-9]{2}|(graph|google|youtube|linkedin)[.][0-9]{1,6})$'
-          or p_error = any ('{token_missing,token_changed,lease_expired,time_limit,rate_limited,catching_up,no_accounts,unusable_rows,page_repeats,too_many_pages,unsafe_cursor,too_large,bad_json,timeout,network,not_https,host_not_allowed,connector_error,internal_error}'::text[]))
+          or p_error = any ('{token_missing,token_changed,lease_expired,time_limit,rate_limited,no_accounts,unusable_rows,page_repeats,too_many_pages,unsafe_cursor,too_large,bad_json,timeout,network,not_https,host_not_allowed,connector_error,internal_error}'::text[]))
          and not private.shows_token(p_run_id, p_error) then p_error
     else 'unspecified_error' end;
 $$;
@@ -267,7 +267,7 @@ $$;
 create or replace function private.check_resume(p_run_id uuid, p_resume jsonb) returns void
   language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
-  if p_resume is not null and (jsonb_typeof(p_resume) <> 'object' or length(p_resume::text) > 30000
+  if p_resume is not null and (jsonb_typeof(p_resume) <> 'object' or length(p_resume::text) > 40000
        or p_resume::text ~* '://|access_token|refresh_token|client_secret|bearer '
        or private.shows_token(p_run_id, p_resume::text)) then
     raise exception using errcode = '22023', message = 'sync: a saved place is a small object with no link and no token in it';
@@ -356,10 +356,11 @@ end $$;
 --   ok, partial    connected, unless p_connection_status says the token failed on the way;
 --   failed         p_connection_status when the provider refused the token, else the status stays and only
 --                  last_error is written (a provider's bad hour is not a lost connection).
--- p_up_to_date false: the run read older days only. That is recorded, but it is no fresh sync: the
--- connection's last success and integration_stale do not move. p_complete_at: every account was read up to then.
+-- p_up_to_date false: some account is unread since the last time. That is recorded, but it is no good sync: the
+-- connection's last success and integration_stale do not move. p_complete_at: every account was read up to then,
+-- which becomes the last success; not the time of this run, because a long account can have been begun hours ago.
 -- The connection is left alone when it no longer names the secret the run used.
--- last_ok_at moves at most hourly (the table is audited; sync_runs has every run). Then the alert rules that
+-- last_ok_at moves by 50 minutes or more (the table is audited; sync_runs has every run). Then the alert rules that
 -- read this data run (p_alert_rules, and integration_stale), so an alert never waits for the next cron.
 create or replace function public.sync_finish(p_run_id uuid, p_status text, p_counts jsonb, p_error text, p_resume jsonb,
                                               p_connection_status text default null, p_token_expires_at timestamptz default null,
@@ -373,6 +374,7 @@ declare
   v_status public.connection_status := p_connection_status::public.connection_status;
   v_rule text;
   v_fresh boolean := p_status <> 'failed' and coalesce(p_up_to_date, true);
+  v_ok_at timestamptz := coalesce(least(p_complete_at, now()), now());
 begin
   if p_status is null or p_status not in ('ok', 'partial', 'failed') then
     raise exception using errcode = '22023', message = 'sync_finish: status is ok, partial or failed';
@@ -398,12 +400,12 @@ begin
   end if;
   update public.integration_connections c
   set status = coalesce(v_status, c.status), last_error = v_error,
-      last_ok_at = case when v_fresh then now() else c.last_ok_at end,
+      last_ok_at = case when v_fresh then greatest(c.last_ok_at, v_ok_at) else c.last_ok_at end,
       token_expires_at = coalesce(p_token_expires_at, c.token_expires_at), updated_at = now()
   where c.id = r.connection_id and c.secret_ref = r.secret_ref
     and ((c.status, c.last_error, c.token_expires_at)
            is distinct from (coalesce(v_status, c.status), v_error, coalesce(p_token_expires_at, c.token_expires_at))
-         or (v_fresh and coalesce(c.last_ok_at, '-infinity') < now() - interval '1 hour'));
+         or (v_fresh and coalesce(c.last_ok_at, '-infinity') < v_ok_at - interval '50 minutes'));
 
   -- The run is recorded whatever happens to an alert.
   begin

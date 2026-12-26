@@ -37,20 +37,7 @@ Builder: database, edge functions and web. Worktree `admin_panel-p3-t01`, branch
 
 ## 4. How to add a connector
 
-1. **Connector.** Copy the shape of `_shared/fixtures/fixture_connector.ts`: `window`, `listTargets`, `fetchPage`, `map`, `upsert`, and `targetDone` when a target has its own `last_synced_at`.
-   - Use `ctx.call` for every request: https only, 15 seconds, no redirects. Pass a `classify` function for the provider's own error codes (Meta 190 is `new SyncError("auth", "graph.190")`).
-   - Put `ctx.secret.reveal()` in a header, never in the URL. A JSON token (client id and refresh token) can be one Vault secret.
-   - Return the cursor value as `next`, never the provider's "next" link: it often has the token in it, and the database refuses it.
-   - Set `pauseMs` when the provider says the limit is near.
-   - `upsert` is on the natural key: the same page twice must change nothing. After a dead run, a page can be read again.
-   - `map` returns integer paise for money (G-08).
-2. **Tests.** Record answers as fixtures, without tokens or real names (G-12, G-13), and run them through `runConnector` with a fake store, as `runner.test.ts` does.
-3. **Function `sync-<name>`.** `Deno.serve((req) => handleSync(req, "sync-<name>", [connectors], { store: createSyncStore(db), fetch, live: liveFromEnv(env), log, cronSecret }))`. Add it to `supabase/config.jsonc` with `verify_jwt: false`, as `dispatch` has. One function can hold several jobs.
-4. **Migration.** `private.sync_registry_<name>()` returns `(job, function_name, provider, cadence, cron, token)`, for example `('meta.insights.hourly', 'sync-meta', 'meta', 'hourly', '5 * * * *', 'vault')`. Cron is in UTC. Revoke execute from everyone. End with `select private.schedule_sync_jobs(true);`. Do not redefine `private.sync_jobs()`, `call_edge_function` or `schedule_kiganto_jobs`.
-5. **Alert rules on the data.** Start with `where not alerts.source_stale('meta', p_now)`, and name the rule in the connector's `alertRules`.
-6. **CI.** Add a `deno check` and `deno test` step for the function. Regenerate the web types if the migration adds columns or RPCs.
-
-Two jobs on one connection never overlap: the second answers `busy` and runs at its next cron time. Give an hourly and a nightly job different minutes.
+See docs/08, "How to add a connector". The text that stood here was of round 1 and is no longer right (re-check R-4).
 
 ## 5. Merging with P2-T08
 
@@ -332,4 +319,114 @@ Types must be regenerated. **Shared files touched:** `spec/spec.py` and its gene
  M web/src/components/home/homes.test.tsx
 ?? web/src/app/(app)/admin/integrations/_lib/load.ts
 ?? web/src/app/(app)/admin/sync-runs/_lib/load.ts
+```
+
+---
+
+# Round 3: the re-check (R-1 to R-5)
+
+From 149d9c1. Not committed, nothing remote, no provider called, no `.env*` read, no local e2e. Database results are from the private `kdb-t01` (removed), not the real stack. Where round 2 describes the saved place, `up_to_date` or `catching_up`, this section replaces it.
+
+**Shared functions:** none of `alerts.run`, `alerts.targets`, `alerts.targets_known`, `call_edge_function`, `schedule_kiganto_jobs`, `audit.excluded_tables` is touched. `can_read_record_content` is as in round 2.
+
+## R3.1 What was fixed
+
+| Point | Closed by |
+|---|---|
+| **R-1** one slow account keeps the others unread | Every run makes a round over all accounts. One that is not finished stays open with its own window and page, is not begun a second time, and goes on after the others with the time that is left. When one run is too short to ask everyone, the next asks the rest first. At most 10 stay open; the one read last gives up its place, never the longest unread |
+| **R-1** and it looks good | Good is now a time: up to when **every** account was read. A slow or failing account holds it back. `last_ok_at`, `integration_stale` and `source_stale` go by it, not by the end of a run. `source_stale` is also true until everyone was read once. The page has a new state, "Not every account is read yet" (`integration_health().all_read`) |
+| **R-2** `page_repeats` after a refused cursor | The cursors seen are forgotten when an account starts again |
+| **R-3** lost days | Closed by the R-1 change, and checked: each account keeps the time it was last read up to, also after a rate limit, a failure or 20 days without access, and is next read from there. The others keep their short window. Test: a limit of 20 days, no day lost |
+| **R-4** guide | docs/08 has the three additions (two jobs on one connection, more than 40 seconds of work, revoke on the registry function) and what changed here. Section 4 above points to docs/08 |
+| **R-5** account box | Kiganto CRM and Finance Invoice: the database and the action refuse any value, and there is no box. `TODO(Q-07)`, `TODO(Q-08)` in the migration and in `_lib/integrations.ts` |
+
+Also changed: `targetDone` gets `readTo`, which connectors write into `last_synced_at` instead of now; the code `catching_up` is gone; a saved place may have 40,000 characters; the alert says "No sync has read every account since ..." instead of "No sync has worked since ...".
+
+## R3.2 Runner and SQL in one flow
+
+**In the repository, in two halves that are held together:** `runner.test.ts` runs the 20-page case over 9 runs and compares what the runner reports with the list in `integrations/02_slow_account.test.sql`; that file plays the list against the real functions and checks page, `source_stale` and alert in every hour. CI needs `../../tests/integrations` in the `--allow-read` of the `_shared` step; that is in `ci.yml`.
+
+**Really joined** (scratch script: real runner, store and SQL, a fake provider; times moved back between the runs). It ran before the change of the alert's words. "last good" is in hours or days before the run.
+
+```
+hourly, a has 20 pages of 14 s
+run 0: partial time_limit | read abcdef, a 3 pages | connected last_good=none late=false all_read=false source_stale=true alert=none
+run 3: partial time_limit | read abcdef, a 3 pages | connected last_good=none late=true all_read=false source_stale=true alert=open
+run 6: ok - | read abcdef, a 2 pages | connected last_good=6 late=true all_read=true source_stale=true alert=open
+run 8: partial time_limit | read abcdef, a 3 pages | connected last_good=8 late=true all_read=false source_stale=true alert=open
+
+hourly, a has 90 pages of 2 s
+run 0: partial time_limit | read abcdef, a 19 pages | connected last_good=none late=false all_read=false source_stale=true alert=none
+run 4: ok - | read abcdef, a 14 pages | connected last_good=4 late=true all_read=true source_stale=true alert=open
+run 8: partial time_limit | read abcdef, a 19 pages | connected last_good=8 late=true all_read=false source_stale=true alert=open
+
+daily, a never ends (4 s a page)
+run 4: partial time_limit | read abcdef, a 10 pages | connected last_good=none late=true all_read=false source_stale=true alert=open
+
+hourly, a is no longer slow
+run 0: ok - | read abcdef, a 2 pages | connected last_good=0 late=false all_read=true source_stale=false alert=none
+
+rows with the token: 0
+```
+
+Runs left out here are like their neighbours: all of a to f in each, `source_stale=true` in each. The endless daily job is also tested over 30 runs in `runner.test.ts`, past the page limit.
+
+## R3.3 Gates
+
+```
+kdb kdb-t01 ready: 81 migrations
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=116 tests=12101 failed_files=1
+```
+
+The one failure is the known stand-in gap. The suite ran on the final migrations and SQL tests.
+
+```
+function tests (Node shim)   33 passed, 0 failed (33 tests); strict tsc clean
+spec/spec.py                 second run changes nothing
+typecheck, lint, format      exit 0, 0, 0
+web tests (admin, home, lib) Test Files 41 passed (41)   Tests 897 passed (897)
+```
+
+Not run: the full web suite, the build, real Deno and Playwright (CI), live providers.
+
+**Mutants** (2, both caught):
+
+| Mutant | Caught by |
+|---|---|
+| R-1: open accounts go before the others | `runner.test.ts`, 8 failures |
+| Good up to the end of the run instead of up to when everyone was read | `02_slow_account`, 3 failures; `10_integration_stale`, 1 failure |
+
+## R3.4 To know
+
+- **One account can hold the whole connection back.** If one account keeps failing without an access status, the alert opens and every rule that uses `source_stale` waits, for all accounts of that provider. That is what "never good while accounts are unread" means. An account we lost access to (a `SyncError` with a status, HTTP 403) does not hold it back.
+- **A job that needs more than one run for a round** shows "Not every account is read yet" after every run that did not finish one, and can be late by design when it runs too seldom. docs/08 says how often to run it.
+- **Types must be regenerated:** `integration_health()` has the new column `all_read`. The web code passes the typecheck without it.
+- **Shared files touched:** `spec/spec.py` and generated files (descriptions only, no column), `.github/workflows/ci.yml` (one read permission), docs/08.
+
+```
+ M .github/workflows/ci.yml
+ M docs/05-data-model.generated.md
+ M docs/08-integrations.md
+ M orchestration/reports/P3-T01-build.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/functions/_shared/connector.ts
+ M supabase/functions/_shared/fixtures/fixture_connector.ts
+ M supabase/functions/_shared/runner.test.ts
+ M supabase/functions/_shared/runner.ts
+ M supabase/migrations/20261225110000_28_integrations.sql
+ M supabase/migrations/20261225111000_09_alert_rules_platform.sql
+ M supabase/tests/alerts/10_integration_stale.test.sql
+ M supabase/tests/integrations/01_framework.test.sql
+ M web/src/app/(app)/admin/integrations/_components/ConnectionForm.tsx
+ M web/src/app/(app)/admin/integrations/_components/SourceCard.tsx
+ M web/src/app/(app)/admin/integrations/_lib/integrations.ts
+ M web/src/app/(app)/admin/integrations/actions.test.ts
+ M web/src/app/(app)/admin/integrations/page.test.tsx
+ M web/src/app/(app)/admin/sync-runs/_components/RunsTable.tsx
+ M web/src/app/(app)/admin/sync-runs/page.test.tsx
+?? supabase/tests/integrations/02_slow_account.test.sql
 ```

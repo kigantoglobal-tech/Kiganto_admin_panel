@@ -64,8 +64,14 @@ export function SourceCard({
       <p className="text-muted-foreground text-sm">{source.reads}</p>
       {connection ? (
         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-muted-foreground">{source.accountLabel}</dt>
-          <dd className="break-all">{connection.account_ref ?? "Not given"}</dd>
+          {source.account ? (
+            <>
+              <dt className="text-muted-foreground">{source.accountLabel}</dt>
+              <dd className="break-all">
+                {connection.account_ref ?? "Not given"}
+              </dd>
+            </>
+          ) : null}
           <dt className="text-muted-foreground">Token</dt>
           <dd>{tokenText(source, connection, health)}</dd>
           <dt className="text-muted-foreground">Token expires</dt>

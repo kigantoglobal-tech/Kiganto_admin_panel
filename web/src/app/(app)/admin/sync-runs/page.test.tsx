@@ -82,9 +82,9 @@ describe("/admin/sync-runs", () => {
     expect(screen.getAllByText("1 of 4 failed")[0]).toBeInTheDocument();
     expect(screen.getAllByText("1 min 5 s")[0]).toBeInTheDocument();
     expect(screen.getAllByText("http_403")[0]).toBeInTheDocument();
-    expect(screen.getAllByText(/the next run goes on from here/)).toHaveLength(
-      2,
-    );
+    expect(
+      screen.getAllByText(/Not everything was read: the next run goes on/),
+    ).toHaveLength(2);
     // The Business Head reads connections too (user decision 2026-12-25).
     expect(
       screen.getByRole("link", { name: "Open integrations" }),

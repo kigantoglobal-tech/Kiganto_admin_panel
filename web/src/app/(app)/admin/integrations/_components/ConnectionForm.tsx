@@ -180,18 +180,20 @@ export function ConnectionForm({
             run(() => saveConnection(edit), "Saved.");
           }}
         >
-          <div className="flex flex-col gap-1">
-            <label htmlFor={ids.account} className="font-medium">
-              {source.accountLabel}
-            </label>
-            <input
-              id={ids.account}
-              name="accountRef"
-              className={field}
-              autoComplete="off"
-              defaultValue={connection?.account_ref ?? ""}
-            />
-          </div>
+          {source.account ? (
+            <div className="flex flex-col gap-1">
+              <label htmlFor={ids.account} className="font-medium">
+                {source.accountLabel}
+              </label>
+              <input
+                id={ids.account}
+                name="accountRef"
+                className={field}
+                autoComplete="off"
+                defaultValue={connection?.account_ref ?? ""}
+              />
+            </div>
+          ) : null}
           <div className="flex flex-col gap-1">
             <label htmlFor={ids.secret} className="font-medium">
               Name of the token in Vault

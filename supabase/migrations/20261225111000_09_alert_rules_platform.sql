@@ -28,8 +28,9 @@ create or replace function private.stale_sources(p_now timestamptz default now()
                else c.last_ok_at is not null and (c.status = 'connected' or c.last_error is not null) end
   ), seen as (
     select src.*,
-      -- A run that only caught up on older days is not a sync (up_to_date false; null: not the runner's).
-      (select r.finished_at from public.sync_runs r
+      -- Good up to when every account was read (complete_at), not up to when a run ended. A run that left one
+      -- unread is no good sync (up_to_date false; null: not the runner's).
+      (select coalesce(r.complete_at, r.finished_at) from public.sync_runs r
        where r.provider = src.provider and r.job = src.job and r.status in ('ok', 'partial')
          and r.up_to_date is not false and (r.connection_id = src.id or r.connection_id is null)
        order by r.started_at desc limit 1) as ok_at,
@@ -58,13 +59,17 @@ $$;
 comment on function private.stale_sources(timestamptz) is
   'P3-T01: the synced sources that are late (hourly: 3 hours, daily: 30 hours). Read by integration_stale, alerts.source_stale and public.integration_health.';
 
--- For the rules that read synced data (ads, social, SEO): skip the rule while its source is late, so an
--- alert is never raised on old data (docs/03 §5).
+-- For the rules that read synced data (ads, social, SEO): skip the rule while its source is late, or has never
+-- read every account (then some have no data at all), so an alert is never raised on old or missing data
+-- (docs/03 §5).
 create or replace function alerts.source_stale(p_provider text, p_now timestamptz default now()) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
-  select exists (select 1 from private.stale_sources(p_now) s where s.provider = p_provider and s.job is not null);
+  select exists (select 1 from private.stale_sources(p_now) s where s.provider = p_provider and s.job is not null)
+      or exists (select 1 from public.sync_runs r join private.sync_jobs() j on j.job = r.job and j.provider = r.provider::text
+                 where r.provider::text = p_provider and r.status in ('ok', 'partial')
+                 group by r.job having bool_and(r.up_to_date is false));
 $$;
-comment on function alerts.source_stale(text, timestamptz) is 'P3-T01: is this provider''s data out of date? Rules on synced data skip while it is.';
+comment on function alerts.source_stale(text, timestamptz) is 'P3-T01: is this provider''s data out of date, or not every account read yet? Rules on synced data skip while it is.';
 
 create or replace function alerts.provider_name(p_provider text) returns text
   language sql immutable set search_path = public, pg_temp as $$
@@ -105,7 +110,7 @@ create or replace function alerts.rule_integration_stale(p_now timestamptz defau
          case when t.accounts > 0 then t.accounts || case when t.accounts = 1 then ' ad account has' else ' ad accounts have' end
                 || ' not been read for more than 3 hours.'
               when t.synced then 'Last successful sync ' || alerts.at_text(t.since) || '.'
-              else 'No sync has worked since ' || alerts.at_text(t.since) || '.' end
+              else 'No sync has read every account since ' || alerts.at_text(t.since) || '.' end
            || ' Figures from it may be old.',
          t.link, null::text, null::uuid, null::uuid
   from told t
@@ -116,7 +121,7 @@ $$;
 -- whether a token is stored, since when the data is late, and whether the last run of a job failed. The Founder,
 -- the Business Head and the Portal Admin, the readers of integration_connections (docs/04 §3).
 create or replace function public.integration_health()
-  returns table (connection_id uuid, token_stored boolean, stale_since timestamptz, last_run_failed boolean)
+  returns table (connection_id uuid, token_stored boolean, stale_since timestamptz, last_run_failed boolean, all_read boolean)
   language sql stable security definer set search_path = public, pg_temp as $$
   select c.id, private.token_stored(c.provider::text, c.secret_ref),
          (select min(s.since) from private.stale_sources() s where s.connection_id = c.id),
@@ -124,12 +129,16 @@ create or replace function public.integration_health()
          exists (select 1 from (select distinct on (r.job) r.status from public.sync_runs r
                                 where r.provider = c.provider and r.status <> 'running'
                                   and r.started_at >= coalesce(c.connected_at, '-infinity')
-                                order by r.job, r.started_at desc) x where x.status = 'failed')
+                                order by r.job, r.started_at desc) x where x.status = 'failed'),
+         not exists (select 1 from (select distinct on (r.job) r.up_to_date from public.sync_runs r
+                                    where r.provider = c.provider and r.status in ('ok', 'partial')
+                                      and r.started_at >= coalesce(c.connected_at, '-infinity')
+                                    order by r.job, r.started_at desc) x where x.up_to_date is false)
   from public.integration_connections c
   where (select public.my_role()) in ('founder', 'business_head', 'portal_admin');
 $$;
 comment on function public.integration_health() is
-  'P3-T01: per connection, whether a token is stored (never the token), since when its data is late, and whether a job''s last run failed. Founder, Business Head and Portal Admin; nothing for anyone else.';
+  'P3-T01: per connection, whether a token is stored (never the token), since when its data is late, whether a job''s last run failed, and whether every account was read. Founder, Business Head and Portal Admin; nothing for anyone else.';
 
 revoke all on function private.stale_sources(timestamptz), alerts.source_stale(text, timestamptz), alerts.provider_name(text),
   alerts.registry_platform(), alerts.rule_integration_stale(timestamptz)

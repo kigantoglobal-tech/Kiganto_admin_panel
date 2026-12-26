@@ -16,7 +16,7 @@ export function integrationsAccess(role: AppRole): IntegrationsAccess {
 
 export type Provider = EnumValue<"provider">;
 
-export type AccountKind = "number" | "address" | "name";
+export type AccountKind = "number" | "address";
 
 export interface Source {
   provider: Provider;
@@ -24,8 +24,11 @@ export interface Source {
   reads: string;
   /** What account_ref holds. */
   accountLabel: string;
-  /** How the provider writes an account: a number, an address, or (not known yet) a short name. */
-  account: AccountKind;
+  /**
+   * How the provider writes an account. null: not known, so there is no box for
+   * it and the database refuses a value (a password would fit any free text).
+   */
+  account: AccountKind | null;
   /** False: its token is in the server's own settings, not under a Vault name. */
   vault: boolean;
 }
@@ -85,14 +88,16 @@ export const SOURCES: readonly Source[] = [
     provider: "kiganto_crm",
     reads: "Leads",
     accountLabel: "Account",
-    account: "name",
+    // TODO(Q-07): what an account looks like there.
+    account: null,
     vault: true,
   },
   {
     provider: "finance_invoice",
     reads: "Invoices and payments",
     accountLabel: "Account",
-    account: "name",
+    // TODO(Q-08): what an account looks like there.
+    account: null,
     vault: true,
   },
 ];
@@ -126,6 +131,8 @@ export const healthSchema = z.object({
   token_stored: z.boolean(),
   stale_since: z.string().nullable(),
   last_run_failed: z.boolean(),
+  /** False: some account is unread since the last good sync. */
+  all_read: z.boolean(),
 });
 export type Health = z.infer<typeof healthSchema>;
 
@@ -159,6 +166,8 @@ export function connectionState(
     return { label: "Data out of date", tone: "attention" };
   if (health.last_run_failed)
     return { label: "Last sync failed", tone: "attention" };
+  if (!health.all_read)
+    return { label: "Not every account is read yet", tone: "attention" };
   if (status === "request_sent")
     return { label: "Waiting for the first sync", tone: "attention" };
   if (connection.last_error === "no_accounts")
@@ -243,7 +252,6 @@ const ERRORS: Readonly<Record<string, string>> = {
   token_changed: "The connection was changed during the run",
   lease_expired: "The run stopped before it finished",
   time_limit: "Out of time, the next run goes on",
-  catching_up: "Still reading older days, the newest are not in yet",
   rate_limited: "The provider asked us to slow down",
   http_429: "The provider asked us to slow down",
   http_401: "The token was refused",
@@ -280,12 +288,10 @@ const ACCOUNTS: Readonly<Record<AccountKind, RegExp>> = {
   number: /^[0-9][0-9-]{3,24}$/,
   address:
     /^(?=.{1,120}$)[A-Za-z0-9][A-Za-z0-9._%+-]{0,63}@([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/,
-  name: /^[a-z0-9][a-z0-9-]{0,19}$/,
 };
 const ACCOUNT_WORDS: Readonly<Record<AccountKind, string>> = {
   number: "The account is a number: digits and dashes.",
   address: "The account is an email address.",
-  name: "The account is a short name: small letters, digits and dashes.",
 };
 
 /** integ_<provider>, or integ_<provider>_ and more: a token is used for its own provider only. */
@@ -318,8 +324,11 @@ export const connectionEditSchema = z
       .transform((v) => (v === "" ? null : `${v}T23:59:59+05:30`)),
   })
   .superRefine((edit, ctx) => {
-    const kind = sourceOf(edit.provider)?.account ?? "name";
-    if (edit.accountRef !== null && !ACCOUNTS[kind].test(edit.accountRef))
+    const kind = sourceOf(edit.provider)?.account ?? null;
+    if (
+      edit.accountRef !== null &&
+      (kind === null || !ACCOUNTS[kind].test(edit.accountRef))
+    )
       ctx.addIssue({ code: "custom", path: ["accountRef"] });
     if (!secretNameOk(edit.provider, edit.secretRef))
       ctx.addIssue({ code: "custom", path: ["secretRef"] });
@@ -335,7 +344,7 @@ export function editProblem(input: unknown): string | null {
   if (field === "secretRef" && source)
     return `The Vault name is integ_${source.provider}, or integ_${source.provider}_ and then small letters, digits or _. Never paste the token itself here.`;
   if (field === "accountRef" && source)
-    return `${ACCOUNT_WORDS[source.account]} Never paste a token or a password here.`;
+    return `${source.account ? ACCOUNT_WORDS[source.account] : "This source takes no account yet."} Never paste a token or a password here.`;
   if (field === "expiresOn") return "The expiry date is not valid.";
   return "Some values are not valid. Check the form and try again.";
 }

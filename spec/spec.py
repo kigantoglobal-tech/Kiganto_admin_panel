@@ -1600,10 +1600,10 @@ targets_failed: int @sys -- Of those, how many failed
 error: text @sys -- First error, a short code (never a provider's text)
 connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
 lease_until: timestamptz @sys -- A running run past this has died
-resume: jsonb @sys -- Where the next run goes on (window, targets, pages); empty when complete. Nobody signed in reads it
+resume: jsonb @sys -- Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it
 has_more: boolean gen @sys -- Something is left for the next run
-up_to_date: boolean @sys -- False when the run read older days only, which is not a fresh sync
-complete_at: timestamptz @sys -- Every account was read up to this time; the next run reads from there
+up_to_date: boolean @sys -- False while an account is unread since the last good sync
+complete_at: timestamptz @sys -- Every account was read up to this time
 secret_ref: text @sys -- The Vault name the run started with. Nobody signed in reads it
 """, when="Automatic", rls="Portal Admin, Founder, Business Head.")
 

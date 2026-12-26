@@ -2411,10 +2411,10 @@ Every sync job run.
 | `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
 | `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
 | `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |
-| `resume` | jsonb |  | System (computed or set automatically) | Where the next run goes on (window, targets, pages); empty when complete. Nobody signed in reads it |
+| `resume` | jsonb |  | System (computed or set automatically) | Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it |
 | `has_more` | boolean | computed | System (computed or set automatically) | Something is left for the next run |
-| `up_to_date` | boolean |  | System (computed or set automatically) | False when the run read older days only, which is not a fresh sync |
-| `complete_at` | timestamptz |  | System (computed or set automatically) | Every account was read up to this time; the next run reads from there |
+| `up_to_date` | boolean |  | System (computed or set automatically) | False while an account is unread since the last good sync |
+| `complete_at` | timestamptz |  | System (computed or set automatically) | Every account was read up to this time |
 | `secret_ref` | text |  | System (computed or set automatically) | The Vault name the run started with. Nobody signed in reads it |
 
 ### imports

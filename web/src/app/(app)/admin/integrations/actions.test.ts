@@ -98,8 +98,9 @@ describe("saveConnection", () => {
     ["youtube", "yt@kigantoglobal.test", "integ_youtube", true],
     ["youtube", "@GOCSPX-abcdef", "integ_youtube", false],
     ["youtube", "Summer@2026", "integ_youtube", false],
-    ["kiganto_crm", "kiganto-main", "integ_kiganto_crm", true],
-    ["kiganto_crm", "Summer2026", "integ_kiganto_crm", false],
+    ["kiganto_crm", "", "integ_kiganto_crm", true],
+    ["kiganto_crm", "kiganto-main", "integ_kiganto_crm", false],
+    ["finance_invoice", "12345", "integ_finance_invoice", false],
   ])("%s, %s, %s: sent %s", async (provider, accountRef, secretRef, ok) => {
     const answer = await saveConnection({
       ...EDIT,

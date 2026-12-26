@@ -3830,10 +3830,10 @@ comment on column public.sync_runs.targets_failed is 'Of those, how many failed 
 comment on column public.sync_runs.error is 'First error, a short code (never a provider''s text) [filled by: sys]';
 comment on column public.sync_runs.connection_id is 'The connection it ran for; one running run each [filled by: sys]';
 comment on column public.sync_runs.lease_until is 'A running run past this has died [filled by: sys]';
-comment on column public.sync_runs.resume is 'Where the next run goes on (window, targets, pages); empty when complete. Nobody signed in reads it [filled by: sys]';
+comment on column public.sync_runs.resume is 'Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it [filled by: sys]';
 comment on column public.sync_runs.has_more is 'Something is left for the next run [filled by: sys] [computed]';
-comment on column public.sync_runs.up_to_date is 'False when the run read older days only, which is not a fresh sync [filled by: sys]';
-comment on column public.sync_runs.complete_at is 'Every account was read up to this time; the next run reads from there [filled by: sys]';
+comment on column public.sync_runs.up_to_date is 'False while an account is unread since the last good sync [filled by: sys]';
+comment on column public.sync_runs.complete_at is 'Every account was read up to this time [filled by: sys]';
 comment on column public.sync_runs.secret_ref is 'The Vault name the run started with. Nobody signed in reads it [filled by: sys]';
 comment on column public.sync_runs.created_at is 'Created [filled by: sys]';
 comment on column public.sync_runs.created_by is 'Creator [filled by: sys]';

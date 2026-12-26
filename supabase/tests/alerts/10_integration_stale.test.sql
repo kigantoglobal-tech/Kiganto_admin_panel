@@ -2,7 +2,7 @@
 -- after 30, once each, cleared by a sync; the Portal Admin first, the Digital Marketing Head for ads data.
 -- T is Monday 2 Feb 2037 10:00 IST (Vault stamps a stored token itself, so T must lie after it). The registry entries are this test's own.
 begin;
-select plan(35);
+select plan(38);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.t(h numeric) returns timestamptz language sql immutable as $$
@@ -124,9 +124,12 @@ select is((select concat_ws('/', since = pg_temp.t(100), synced) from private.st
 -- A run that only caught up on older days is not a sync (QA Q-1).
 insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at, up_to_date) values
   ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'partial', pg_temp.t(130), pg_temp.t(130), false);
-select is((select since from private.stale_sources(pg_temp.t(131)) where provider = 'youtube'), pg_temp.t(100), 'older days only: still late');
+select is((select since from private.stale_sources(pg_temp.t(131)) where provider = 'youtube'), pg_temp.t(100), 'an account is unread: still late');
 update public.sync_runs set up_to_date = true where provider = 'youtube' and started_at = pg_temp.t(130);
-select is((select count(*)::int from private.stale_sources(pg_temp.t(131)) where provider = 'youtube'), 0, 'today''s too: not late');
+select is((select count(*)::int from private.stale_sources(pg_temp.t(131)) where provider = 'youtube'), 0, 'everyone: not late');
+-- Good up to when every account was read, not up to when the run ended.
+update public.sync_runs set complete_at = pg_temp.t(101) where provider = 'youtube' and started_at = pg_temp.t(130);
+select is((select since from private.stale_sources(pg_temp.t(131.1)) where provider = 'youtube'), pg_temp.t(101), 'a long account was begun 30 hours ago: late, although the run has just ended');
 
 -- What the page is told: late, and whether the last run failed.
 create function pg_temp.health(p text) returns text language plpgsql as $$
@@ -135,7 +138,7 @@ declare
 begin
   perform set_config('request.jwt.claims', json_build_object('sub', 'a0000000-0000-4000-8000-000000000002', 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  select concat_ws('/', h.stale_since is not null, h.last_run_failed) into res
+  select concat_ws('/', h.stale_since is not null, h.last_run_failed, h.all_read) into res
   from public.integration_health() h join public.integration_connections c on c.id = h.connection_id where c.provider::text = p;
   execute 'reset role';
   perform set_config('request.jwt.claims', '', true);
@@ -145,14 +148,21 @@ delete from public.sync_runs where provider = 'youtube';
 update public.integration_connections set last_ok_at = now() - interval '1 hour', connected_at = now() - interval '5 days', created_at = now() - interval '9 days' where provider = 'youtube';
 insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at) values
   ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'ok', now() - interval '2 hours', now() - interval '2 hours');
-select is(pg_temp.health('youtube'), 'f/f', 'the Business Head reads: in time, and the last run worked');
+select is(pg_temp.health('youtube'), 'f/f/t', 'the Business Head reads: in time, and the last run worked');
 insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at, error) values
   ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'failed', now() - interval '1 hour', now() - interval '1 hour', 'http_403');
-select is(pg_temp.health('youtube'), 'f/t', 'the last run failed: said before the data is late');
+select is(pg_temp.health('youtube'), 'f/t/t', 'the last run failed: said before the data is late');
 delete from public.sync_runs where provider = 'google_calendar';
 insert into public.sync_runs (provider, job, status, started_at, finished_at, error) values
   ('google_calendar', 'sync-calendar', 'failed', now(), now(), 'http_403');
-select is(pg_temp.health('google_calendar'), 'f/t', 'and of Google Calendar, whose runs name no connection');
+select is(pg_temp.health('google_calendar'), 'f/t/t', 'and of Google Calendar, whose runs name no connection');
+delete from public.sync_runs where provider = 'youtube';
+insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at, up_to_date) values
+  ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'partial', now() - interval '1 hour', now() - interval '1 hour', false);
+select is(pg_temp.health('youtube') || ' ' || alerts.source_stale('youtube'), 'f/f/f true', 'never every account read: said at once, and the rules wait, before the data is late');
+insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at, up_to_date, complete_at) values
+  ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'ok', now(), now(), true, now());
+select is(pg_temp.health('youtube') || ' ' || alerts.source_stale('youtube'), 'f/f/t false', 'every account read: good');
 delete from public.sync_runs where provider = 'youtube';
 
 -- The runner's own finish clears the alert at once (sync_finish runs the rule).

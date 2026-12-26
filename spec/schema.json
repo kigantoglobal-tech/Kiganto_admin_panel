@@ -26903,7 +26903,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Where the next run goes on (window, targets, pages); empty when complete. Nobody signed in reads it",
+     "desc": "Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it",
      "imp": false,
      "pii": false
     },
@@ -26933,7 +26933,7 @@
      "by": [
       "sys"
      ],
-     "desc": "False when the run read older days only, which is not a fresh sync",
+     "desc": "False while an account is unread since the last good sync",
      "imp": false,
      "pii": false
     },
@@ -26947,7 +26947,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Every account was read up to this time; the next run reads from there",
+     "desc": "Every account was read up to this time",
      "imp": false,
      "pii": false
     },

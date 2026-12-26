@@ -92,6 +92,7 @@ describe("/admin/integrations", () => {
           token_stored: true,
           stale_since: null,
           last_run_failed: false,
+          all_read: true,
         },
       ];
       await renderAs(role);
@@ -131,30 +132,35 @@ describe("/admin/integrations", () => {
         token_stored: true,
         stale_since: "2026-12-24T09:00:00Z",
         last_run_failed: false,
+        all_read: true,
       },
       {
         connection_id: other(2),
         token_stored: true,
         stale_since: null,
         last_run_failed: false,
+        all_read: true,
       },
       {
         connection_id: other(3),
         token_stored: false,
         stale_since: null,
         last_run_failed: false,
+        all_read: true,
       },
       {
         connection_id: other(4),
         token_stored: false,
         stale_since: null,
         last_run_failed: false,
+        all_read: true,
       },
       {
         connection_id: other(5),
         token_stored: true,
         stale_since: null,
         last_run_failed: false,
+        all_read: true,
       },
     ];
     await renderAs("founder");
@@ -212,6 +218,7 @@ describe("/admin/integrations", () => {
                 token_stored: true,
                 stale_since: null,
                 last_run_failed: false,
+                all_read: true,
                 ...h,
               },
             ],
@@ -237,6 +244,13 @@ describe("/admin/integrations", () => {
     expect(
       await state({ last_error: "http_403" }, { last_run_failed: true }),
     ).toBe("Last sync failed");
+    // R-1: an account is unread, long before the data counts as late.
+    expect(await state({ last_error: "time_limit" }, { all_read: false })).toBe(
+      "Not every account is read yet",
+    );
+    expect(await state(waiting, { all_read: false })).toBe(
+      "Not every account is read yet",
+    );
     expect(await state({ last_error: "no_accounts" }, {})).toBe(
       "No accounts to read",
     );
@@ -288,6 +302,25 @@ describe("/admin/integrations", () => {
     );
   });
 
+  it.each([
+    ["kiganto_crm", "Kiganto CRM"],
+    ["finance_invoice", "Finance invoice"],
+  ])("%s: no box for an account until we know its shape", async (id, name) => {
+    rows.data = [
+      { ...META, provider: id, account_ref: null, secret_ref: null },
+    ];
+    await renderAs("portal_admin");
+    expect(card(id).queryByText("Account")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: `Set up ${name}` }));
+    const form = within(
+      screen.getByRole("form", { name: `${name} connection` }),
+    );
+    expect(form.queryByLabelText("Account")).toBeNull();
+    fireEvent.click(form.getByRole("button", { name: "Save" }));
+    expect(await screen.findByText("Saved.")).toBeInTheDocument();
+    expect(saveConnection.mock.calls[0][0]).toMatchObject({ accountRef: "" });
+  });
+
   it("disconnecting asks first", async () => {
     rows.data = [META];
     await renderAs("portal_admin");
@@ -324,6 +357,7 @@ describe("/admin/integrations", () => {
       token_stored: true,
       stale_since: null,
       last_run_failed: false,
+      all_read: true,
     };
     const off: Connection = {
       ...meta,

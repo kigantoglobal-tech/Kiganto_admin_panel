@@ -56,7 +56,10 @@ export type ErrorKind =
   | "rate_limit"
   /** A server error, a timeout, a dropped line. Tried again up to 3 times, while there is time. */
   | "retry"
-  /** This target cannot be read. The run goes on with the next one. */
+  /**
+   * This target cannot be read. The run goes on with the next one. Give a status when we have no access to it
+   * (removed, closed, unpaid): without one the sync keeps saying that not every account is read.
+   */
   | "target";
 
 /**
@@ -99,7 +102,8 @@ export interface Context {
   call: Call;
 }
 
-export type TargetOutcome = { ok: true } | { ok: false; code: string; status: LostStatus | null };
+/** readTo: when its reading began; every change before that is in. */
+export type TargetOutcome = { ok: true; readTo: string } | { ok: false; code: string; status: LostStatus | null };
 
 export interface Connector<T extends Target = Target, Raw = unknown, Row = unknown> {
   provider: Provider;
@@ -113,10 +117,10 @@ export interface Connector<T extends Target = Target, Raw = unknown, Row = unkno
   /** Alert rules that read this data: run as soon as the run ends (alert_rules.code). */
   alertRules?: string[];
   /**
-   * The days to read, for a run that starts now. lastComplete: every account was read up to then (null: never).
-   * Start there or earlier, or an outage leaves days that are never read: lastDays(now, 7, lastComplete).
+   * The days to read of a target that is begun now. lastRead: it was read up to then (null: never). Start there
+   * or earlier, or an outage leaves days that are never read: lastDays(now, 7, lastRead).
    */
-  window(now: Date, lastComplete: Date | null): Window;
+  window(now: Date, lastRead: Date | null): Window;
   listTargets(ctx: Context): Promise<T[]>;
   /** One page. cursor null: the first. */
   fetchPage(ctx: Context, target: T, window: Window, cursor: string | null): Promise<Page<Raw>>;
@@ -125,9 +129,9 @@ export interface Connector<T extends Target = Target, Raw = unknown, Row = unkno
   /** On the natural key, at most 500 rows at a time: the same page twice must change nothing. */
   upsert(rows: Row[], target: T): Promise<number>;
   /**
-   * After each target: its own last_synced_at and connection_status, where it has them. ok is told only when
-   * today's window was read, so last_synced_at = now() is right. Not told when the whole connection's token
-   * is refused.
+   * After each target: its own last_synced_at and connection_status, where it has them. last_synced_at is
+   * outcome.readTo, not now(): a long target may have been begun hours ago. Not told when the whole
+   * connection's token is refused.
    */
   targetDone?(target: T, outcome: TargetOutcome): Promise<void>;
 }
@@ -228,13 +232,13 @@ export function createCall(
 
 /**
  * The last n days up to today, in Asia/Kolkata (G-09). lastDays(now, 1) is today. It starts on the day of
- * lastComplete when that is earlier, so no day is left out after an outage; at most maxDays in all.
+ * lastRead when that is earlier, so no day is left out after an outage; at most maxDays in all.
  */
-export function lastDays(now: Date, n: number, lastComplete: Date | null = null, maxDays = 90): Window {
+export function lastDays(now: Date, n: number, lastRead: Date | null = null, maxDays = 90): Window {
   const DAY = 86_400_000;
   const day = (ms: number) => new Date(ms + 5.5 * 3_600_000).toISOString().slice(0, 10);
   const start = now.getTime() - (n - 1) * DAY;
   const limit = now.getTime() - (Math.max(n, maxDays) - 1) * DAY;
-  const from = Math.max(Math.min(start, lastComplete?.getTime() ?? start), limit);
+  const from = Math.max(Math.min(start, lastRead?.getTime() ?? start), limit);
   return { from: day(from), to: day(now.getTime()) };
 }

@@ -48,6 +48,35 @@ insert into public.services (unit_id, department_id, code, name, deliverable_uni
 insert into public.services (unit_id, department_id, code, name, deliverable_unit, min_monthly_fee) select u.id, d.id, 'workflow_automation', 'Workflow automation', 'milestones', 3500000 from public.business_units u, public.departments d where u.code = 'ai_studio' and d.code = 'ai' on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id, department_id = excluded.department_id, deliverable_unit = excluded.deliverable_unit;
 insert into public.services (unit_id, department_id, code, name, deliverable_unit, min_monthly_fee) select u.id, d.id, 'ai_consulting', 'AI consulting', 'hours', 3500000 from public.business_units u, public.departments d where u.code = 'ai_studio' and d.code = 'ai' on conflict (code) do update set name = excluded.name, unit_id = excluded.unit_id, department_id = excluded.department_id, deliverable_unit = excluded.deliverable_unit;
 
+-- TODO(Q-16): draft list, to be confirmed. Never overwrites a name changed since.
+insert into public.sectors (code, name) values ('beauty', 'Beauty') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('fashion', 'Fashion') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('food', 'Food') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('fitness_sports', 'Fitness and sports') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('wellness', 'Wellness') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('tech_gadgets', 'Tech and gadgets') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('home_decor', 'Home and decor') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('travel', 'Travel') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('parenting', 'Parenting') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('finance', 'Finance') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('education', 'Education') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('health', 'Health') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('automotive', 'Automotive') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('gaming', 'Gaming') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('comedy', 'Comedy') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('music', 'Music') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('lifestyle', 'Lifestyle') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('jewellery', 'Jewellery') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('real_estate', 'Real estate') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('pets', 'Pets') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('books', 'Books') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('art_design', 'Art and design') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('business', 'Business') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('photography', 'Photography') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('sustainability', 'Sustainability') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('regional', 'Regional') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('weddings', 'Weddings') on conflict (code) do nothing;
+insert into public.sectors (code, name) values ('entertainment', 'Entertainment') on conflict (code) do nothing;
 -- TODO(Q-17): draft list, to be confirmed. Never overwrites a name changed in the panel.
 insert into public.studio_categories (code, name) values ('product_photography', 'Product photography') on conflict (code) do nothing;
 insert into public.studio_categories (code, name) values ('model_photography', 'Model photography') on conflict (code) do nothing;

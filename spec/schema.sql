@@ -2244,7 +2244,7 @@ comment on column public.creators.id is 'Primary key [filled by: sys]';
 comment on column public.creators.name is 'Creator name [filled by: emp, tl]';
 comment on column public.creators.handle is '@handle [filled by: emp, tl]';
 comment on column public.creators.platform is 'Main platform [filled by: emp, tl]';
-comment on column public.creators.profile_url is 'Profile link [filled by: emp, tl]';
+comment on column public.creators.profile_url is 'Profile link (https) [filled by: emp, tl]';
 comment on column public.creators.sector_id is 'One of the 28 sectors [filled by: emp, tl]';
 comment on column public.creators.categories is 'Niche tags [filled by: emp, tl]';
 comment on column public.creators.city is 'City [filled by: emp, tl]';
@@ -2274,6 +2274,7 @@ create table public.creator_outreach (
   responded boolean default false,
   responded_at timestamptz,
   outcome text,
+  follow_up_on date,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2286,11 +2287,12 @@ comment on column public.creator_outreach.creator_id is 'Creator [filled by: emp
 comment on column public.creator_outreach.brand_id is 'Brand [filled by: emp]';
 comment on column public.creator_outreach.campaign_id is 'Campaign [filled by: emp]';
 comment on column public.creator_outreach.by_id is 'Who contacted [filled by: sys]';
-comment on column public.creator_outreach.at is 'When [filled by: sys]';
+comment on column public.creator_outreach.at is 'When it was logged [filled by: sys]';
 comment on column public.creator_outreach.channel is 'How [filled by: emp]';
 comment on column public.creator_outreach.responded is 'Replied [filled by: emp]';
 comment on column public.creator_outreach.responded_at is 'When [filled by: emp]';
-comment on column public.creator_outreach.outcome is 'Result [filled by: emp]';
+comment on column public.creator_outreach.outcome is 'Result; closes the contact [filled by: emp]';
+comment on column public.creator_outreach.follow_up_on is 'When to contact again; empty once there is an outcome [filled by: emp]';
 comment on column public.creator_outreach.created_at is 'Created [filled by: sys]';
 comment on column public.creator_outreach.created_by is 'Creator [filled by: sys]';
 comment on column public.creator_outreach.updated_at is 'Last change [filled by: sys]';
@@ -2321,7 +2323,7 @@ comment on column public.influencer_campaigns.budget is 'Paise [filled by: tl]';
 comment on column public.influencer_campaigns.start_on is 'Start [filled by: tl]';
 comment on column public.influencer_campaigns.end_on is 'End [filled by: tl]';
 comment on column public.influencer_campaigns.owner_id is 'Owner [filled by: tl]';
-comment on column public.influencer_campaigns.status is 'planning, live, done [filled by: tl]';
+comment on column public.influencer_campaigns.status is 'planning, live, done, cancelled [filled by: tl]';
 comment on column public.influencer_campaigns.created_at is 'Created [filled by: sys]';
 comment on column public.influencer_campaigns.created_by is 'Creator [filled by: sys]';
 comment on column public.influencer_campaigns.updated_at is 'Last change [filled by: sys]';
@@ -2348,7 +2350,8 @@ create table public.campaign_creators (
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
-  updated_by uuid default current_person_id()
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (campaign_id, creator_id)
 );
 alter table public.campaign_creators enable row level security;
 comment on table public.campaign_creators is 'Creators in a campaign, from shortlist to paid, with rights.';
@@ -2360,11 +2363,11 @@ comment on column public.campaign_creators.fee is 'Agreed fee (paise) [filled by
 comment on column public.campaign_creators.deliverables is 'What they post [filled by: emp, tl]';
 comment on column public.campaign_creators.due_on is 'Content due [filled by: emp, tl]';
 comment on column public.campaign_creators.received_on is 'Content received [filled by: emp]';
-comment on column public.campaign_creators.live_url is 'Live post [filled by: emp]';
+comment on column public.campaign_creators.live_url is 'Live post (https link) [filled by: emp]';
 comment on column public.campaign_creators.disclosure_ok is 'Ad disclosure present [filled by: tl]';
 comment on column public.campaign_creators.approved is 'Approved against brief [filled by: tl]';
 comment on column public.campaign_creators.usage_rights_until is 'Rights expiry [filled by: emp, tl]';
-comment on column public.campaign_creators.rights_doc_url is 'Signed agreement [filled by: emp, tl]';
+comment on column public.campaign_creators.rights_doc_url is 'Signed agreement (https link) [filled by: emp, tl]';
 comment on column public.campaign_creators.reach is 'Reach [filled by: emp, integ.meta]';
 comment on column public.campaign_creators.engagements is 'Engagements [filled by: emp, integ.meta]';
 comment on column public.campaign_creators.clicks is 'Clicks [filled by: emp]';

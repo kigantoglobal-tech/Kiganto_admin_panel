@@ -418,7 +418,7 @@ Everything else is filled by the system or synced from Meta, Google and the othe
 | [`seo_keywords`](05-data-model.generated.md#seo-keywords) | Monthly list; positions daily | **site_id** *(template)*, **keyword** *(template)*, current_position, url *(template)* |
 | [`seo_issues`](05-data-model.generated.md#seo-issues) | Audit monthly; fixes as done | **site_id**, **title**, status, found_on, fixed_on |
 | [`creators`](05-data-model.generated.md#creators) | Continuously | **name** *(template)*, **handle** *(template)*, **platform** *(template)*, profile_url *(template)*, **sector_id** *(template)*, categories *(template)*, city *(template)*, followers *(template)*, avg_views *(template)*, engagement_rate *(template)*, rate_card *(template)*, contact_email *(template)*, contact_phone *(template)*, manager_name *(template)* |
-| [`creator_outreach`](05-data-model.generated.md#creator-outreach) | Every outreach | **creator_id**, brand_id, campaign_id, channel, responded, responded_at, outcome |
+| [`creator_outreach`](05-data-model.generated.md#creator-outreach) | Every outreach | **creator_id**, brand_id, campaign_id, channel, responded, responded_at, outcome, follow_up_on |
 | [`campaign_creators`](05-data-model.generated.md#campaign-creators) | Per campaign | **campaign_id**, **creator_id**, **status**, deliverables, due_on, received_on, live_url, usage_rights_until, rights_doc_url, reach, engagements, clicks, leads |
 | [`studio_items`](05-data-model.generated.md#studio-items) | Daily as production moves | **brand_id** *(template)*, **title** *(template)*, **stage**, brief_ready, shot_list_url, delivered_on, asset_url |
 | [`defects`](05-data-model.generated.md#defects) | As found | **project_id**, **title**, status, **reported_on**, resolved_on |

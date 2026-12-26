@@ -385,7 +385,7 @@ The **dispatch** edge function runs every minute (pg_cron calling `pg_net`). It 
 
 ### Deal amounts and SOWs
 
-- `deal_amount` goes to the Business Head and the Founder only, when a deal first has an amount, when the amount changes or is taken out, when a change of services puts it below the minimum, and when the contract's fee, or until the deal is active its term, is not the approved one ([02 F4](02-system-design-flows.md)). It is a notification, never an alert or a remark, because those are read by everyone who can open the deal. Whoever made the change is not told about it. A remark that quotes the amount is read by everyone who can open the deal.
+- `deal_amount` goes to the Business Head and the Founder only, when a deal first has an amount, when the amount changes or is taken out, when a change of services puts it below the minimum, and when the contract's fee or pricing, or until the deal is active its term, is not the approved one ([02 F4](02-system-design-flows.md)). It is a notification, never an alert or a remark, because those are read by everyone who can open the deal. Whoever made the change is not told about it. A remark that quotes the amount is read by everyone who can open the deal.
 - `decision_needed` goes to the Business Head and the Founder at once when a SOW is sent for approval, but not to the one who sent it. Its text holds no amount.
 - `sow_approval_waiting` (an alert, 3 days after the SOW was sent for approval) goes to the Business Head, then the Founder. Its text holds no amount.
 

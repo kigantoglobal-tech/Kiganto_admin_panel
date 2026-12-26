@@ -46,6 +46,30 @@ export interface RecordFormProps {
 }
 
 const INPUT = "bg-background w-full rounded-lg border px-3 py-2 text-sm";
+
+/** What a typed field showed when the person began to type, and in which version of the record. */
+interface Typed {
+  was: string;
+  base: string | null;
+}
+
+/** Whether two values of a field are the same to a reader: "1,25,000" is "125000". */
+function same(field: FieldSpec, a: string, b: string): boolean {
+  const plain = (value: string) =>
+    field.type === "money" ? value.replace(/[,\s]/g, "") : value.trim();
+  return plain(a) === plain(b);
+}
+
+/** A value as the form shows it. */
+function shown(field: FieldSpec, value: string): string {
+  if (value === "") return "empty";
+  const name = (code: string) =>
+    field.options?.find((option) => option.value === code)?.label ?? code;
+  return field.type === "checks"
+    ? value.split(",").map(name).join(", ")
+    : name(value);
+}
+
 export const DRAFT_EVERY = 5000;
 
 /**
@@ -53,6 +77,13 @@ export const DRAFT_EVERY = 5000;
  * the form is sent with onSubmit: React resets a `<form action>` after each
  * save, which put a select back on its first option (P2-T01 review). Here a
  * refused or finished save leaves everything as it was typed.
+ *
+ * Someone else may change the record while the form is open. A field nobody
+ * typed in follows the new record. When a typed field was changed too, the
+ * form says so and sends the version that was typed over, so the database
+ * refuses the save: neither person's value is lost unseen (AGENT_RULES,
+ * "Stale forms"). Fields are compared one by one, because several forms on
+ * the page edit the same record.
  */
 export function RecordForm({
   title,
@@ -69,6 +100,7 @@ export function RecordForm({
   const [open, setOpen] = useState(!openLabel);
   // Only what was typed: a field nobody touched follows the saved record.
   const [edits, setEdits] = useState<Values>({});
+  const [typed, setTyped] = useState<Record<string, Typed>>({});
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [refusal, setRefusal] = useState<Extract<Saved, { ok: false }> | null>(
     null,
@@ -78,6 +110,9 @@ export function RecordForm({
   const [pending, startTransition] = useTransition();
   /** The updated_at our own last save gave, while the page still holds the older one. */
   const saved = useRef<{ from: string | null; to: string } | null>(null);
+  const [own, setOwn] = useState<{ from: string | null; to: string } | null>(
+    null,
+  );
   const drafting = useRef<Promise<unknown> | null>(null);
   const [dirty, setDirty] = useState(false);
 
@@ -90,8 +125,67 @@ export function RecordForm({
   const currentBase = () =>
     saved.current && saved.current.from === base ? saved.current.to : base;
 
+  // The page now shows what this form saved itself: that is not someone else's change.
+  if (own !== null && own.to === base) {
+    setOwn(null);
+    setTyped((before) =>
+      Object.fromEntries(
+        Object.keys(before).map((name) => [
+          name,
+          { was: initial[name] ?? "", base },
+        ]),
+      ),
+    );
+  }
+  const clashes =
+    base === null || own?.from === base // the page is still from before our own save
+      ? []
+      : fields.filter(({ name }, index) => {
+          const from = typed[name];
+          const now = initial[name] ?? "";
+          return (
+            from !== undefined &&
+            from.base !== base &&
+            !same(fields[index], now, from.was) &&
+            !same(fields[index], now, edits[name] ?? "")
+          );
+        });
+  /** The version to save over; an old one when a typed field was changed meanwhile. */
+  const baseToSend = () =>
+    clashes.length > 0 ? typed[clashes[0].name].base : currentBase();
+  /** Our own save is what the typed fields stand on from now on. */
+  function savedAs(values: Values, to: string) {
+    saved.current = { from: base, to };
+    setOwn(saved.current);
+    setTyped((before) =>
+      Object.fromEntries(
+        Object.keys(before).map((name) => [
+          name,
+          { was: values[name] ?? "", base: to },
+        ]),
+      ),
+    );
+  }
+  function loadNew() {
+    const names = clashes.map(({ name }) => name);
+    const without = <T,>(all: Record<string, T>) =>
+      Object.fromEntries(
+        Object.entries(all).filter(([name]) => !names.includes(name)),
+      );
+    setEdits(without);
+    setTyped(without);
+    setRefusal(null);
+    setMessage("The new values are loaded.");
+    // The button goes, so the focus moves to the first field it filled.
+    document.getElementById(`${id}-${names[0]}`)?.focus();
+  }
+
   function set(name: string, value: string) {
     setEdits((before) => ({ ...before, [name]: value }));
+    if (typed[name] === undefined) {
+      const from = { was: initial[name] ?? "", base: currentBase() };
+      setTyped((before) => ({ [name]: from, ...before }));
+    }
     setDirty(true);
     setMessage(null);
   }
@@ -102,10 +196,17 @@ export function RecordForm({
     saveDraft.current = () => {
       if (!draft || pending) return;
       setDirty(false);
-      const run = draft(all(), currentBase())
+      if (clashes.length > 0) {
+        setDraftNote(
+          "Draft not saved, because someone changed the same field.",
+        );
+        return;
+      }
+      const values = all();
+      const run = draft(values, currentBase())
         .then((result) => {
           if (result.ok) {
-            if (result.base) saved.current = { from: base, to: result.base };
+            if (result.base) savedAs(values, result.base);
             setDraftNote(`Draft saved at ${formatTime(new Date())}.`);
           } else {
             setDraftNote(`Draft not saved. ${result.error}`);
@@ -131,9 +232,10 @@ export function RecordForm({
     startTransition(async () => {
       // A draft on its way first, so the two saves do not meet.
       await drafting.current;
+      const values = all();
       let result: Saved;
       try {
-        result = await action(all(), currentBase());
+        result = await action(values, baseToSend());
       } catch (error) {
         // redirect() after a save travels as an error Next.js handles.
         if (
@@ -152,12 +254,13 @@ export function RecordForm({
         setRefusal(result);
         return;
       }
-      if (result.base) saved.current = { from: base, to: result.base };
+      if (result.base) savedAs(values, result.base);
       setDirty(false);
       setDraftNote(null);
       setMessage(result.message ?? "Saved.");
       if (openLabel) {
         setEdits({});
+        setTyped({});
         setOpen(false);
       }
       router.refresh();
@@ -205,6 +308,33 @@ export function RecordForm({
               onChange={(value) => set(field.name, value)}
             />
           ))}
+          {clashes.length > 0 ? (
+            <div
+              role="status"
+              className="flex flex-col items-start gap-2 text-sm sm:col-span-2"
+            >
+              <p>
+                Someone changed this after you began to type, so it cannot be
+                saved over. Now saved:{" "}
+                {clashes
+                  .map(
+                    (field) =>
+                      `${field.label}: ${shown(field, initial[field.name] ?? "")}`,
+                  )
+                  .join("; ")}
+                . Loading the new values replaces what you typed in{" "}
+                {clashes.length === 1 ? "this field" : "these fields"} only.
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={loadNew}
+              >
+                Load the new values
+              </Button>
+            </div>
+          ) : null}
           <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
             <Button type="submit" disabled={pending}>
               {pending ? "Saving" : submitLabel}
@@ -213,7 +343,10 @@ export function RecordForm({
               <Button
                 type="button"
                 variant="ghost"
-                onClick={() => setOpen(false)}
+                onClick={() => {
+                  setOpen(false);
+                  setDirty(false); // no draft of a form that was put away
+                }}
               >
                 Not now
               </Button>

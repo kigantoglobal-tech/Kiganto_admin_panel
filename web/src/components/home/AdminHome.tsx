@@ -115,7 +115,7 @@ export async function AdminHome({ ctx }: { ctx: HomeContext }) {
         <p className="text-sm">
           <Link
             href="/admin/imports"
-            className="text-link underline-offset-4 hover:underline"
+            className="text-link underline underline-offset-4"
           >
             Open imports
           </Link>{" "}

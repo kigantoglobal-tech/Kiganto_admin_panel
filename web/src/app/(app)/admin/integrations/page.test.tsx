@@ -271,8 +271,8 @@ describe("/admin/integrations", () => {
     expect(saved).toHaveFocus();
     rows.data = [{ ...META, status: "request_sent", last_ok_at: null }];
     rerender(await IntegrationsPage());
+    expect(await card("meta").findByText("1234567890")).toBeInTheDocument();
     expect(card("meta").getByText("Saved.")).toBeInTheDocument();
-    expect(card("meta").getByText("1234567890")).toBeInTheDocument();
   });
 
   it("the keyboard goes to the question and back", async () => {

@@ -6,14 +6,19 @@ import {
   askSowApproval,
   claimCall,
   createSow,
+  draftCall,
   moveDeal,
   saveCall,
   saveDeal,
   saveProposal,
   takeOffSowLine,
+  withdrawSow,
 } from "./actions";
 
-vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
+const revalidatePath = vi.fn();
+vi.mock("next/cache", () => ({
+  revalidatePath: (path: string) => revalidatePath(path),
+}));
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 
@@ -58,6 +63,7 @@ const as = (role: AppRole) => requireMe.mockResolvedValue(meFor(role));
 beforeEach(() => {
   answers = [];
   calls = [];
+  revalidatePath.mockReset();
   as("account_manager");
 });
 
@@ -104,6 +110,19 @@ describe("moving a deal", () => {
       code: "stage_gate",
       next: { label: "Go to SOW", href: "#sow" },
     });
+  });
+  it("sends the stage the page showed, and reloads the page when the deal is at another one", async () => {
+    const message =
+      "This deal is at Lost now. Someone moved it after you opened the page, so nothing was moved. Look at the deal again, then choose the stage.";
+    answers = [{ error: { code: "P0001", message, details: "stage_changed" } }];
+    expect(
+      await moveDeal(REF, { stage: "pro_forma", seen_stage: "negotiation" }),
+    ).toEqual({ ok: false, error: message, code: "stage_changed" });
+    expect(step(0, "args")?.[0]).toMatchObject({
+      p_stage: "pro_forma",
+      p_seen_stage: "negotiation",
+    });
+    expect(revalidatePath).toHaveBeenCalledWith("/sales/OPP-0001");
   });
   it("does not reach the database without a lost reason", async () => {
     expect(await moveDeal(REF, { stage: "lost" })).toMatchObject({
@@ -161,6 +180,33 @@ describe("calls", () => {
   });
 });
 
+describe("a call changed by someone else", () => {
+  it.each([
+    ["a save", saveCall],
+    ["a draft", draftCall],
+  ])(
+    "reloads the page after %s that was refused, so the form gets the new version",
+    async (_, write) => {
+      answers = [
+        { data: { kind: "c1", notes: {} } },
+        { data: [{ key: "goals", label: "Goals" }] },
+        { data: [] },
+        { data: { updated_at: "u9" } },
+      ];
+      const values = {
+        status: "scheduled",
+        scheduled_at: "2026-01-05T10:30",
+        f_goals: "Grow",
+      };
+      expect(await write(REF, "call", values, "u1")).toMatchObject({
+        ok: false,
+        error: expect.stringContaining("Someone changed this"),
+      });
+      expect(revalidatePath).toHaveBeenCalledWith("/sales/OPP-0001");
+    },
+  );
+});
+
 describe("proposal prices", () => {
   const values = { value: "1,25,000", services: "social_media" };
   it("lets a Sales executive price a new version but never overwrite a price they cannot see", async () => {
@@ -211,6 +257,16 @@ describe("SOW lines that were taken off", () => {
       ok: false,
       error: message,
     });
+  });
+});
+
+describe("withdrawing a SOW version", () => {
+  it("keeps the row and marks it as replaced, only as it was shown", async () => {
+    answers = [SAVED];
+    expect(await withdrawSow(REF, "sow2", "u1")).toMatchObject({ ok: true });
+    expect(calls[0].on).toBe("sows");
+    expect(step(0, "update")?.[0]).toEqual({ status: "superseded" });
+    expect(calls[0].steps).toContainEqual(["eq", ["updated_at", "u1"]]);
   });
 });
 

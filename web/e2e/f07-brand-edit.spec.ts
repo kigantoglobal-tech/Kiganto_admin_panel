@@ -270,7 +270,9 @@ test.describe("F7: adding and editing a brand", () => {
     await expect(own.getByRole("alert")).toContainText("Nothing was changed.");
     await first.page.goto(`/brands/${SLUG}`);
     await expect(
-      heading(first.page, "You do not have access to this brand"),
+      first.page.getByRole("heading", {
+        name: "You do not have access to this brand",
+      }),
     ).toBeVisible();
 
     // The old address still opens it, for the new one.

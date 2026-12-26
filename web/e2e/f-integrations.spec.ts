@@ -186,7 +186,10 @@ test.describe("integrations and sync runs", () => {
     await expect(card.getByText("Not connected")).toBeVisible();
     await expect(card.getByRole("button")).toHaveCount(0);
     await page.goto("/admin/sync-runs?provider=youtube");
-    const row = page.locator(`tr[data-run-id="${RUN}"]`);
+    // While the page streams in, a hidden copy of the row can still be there.
+    const row = page
+      .locator(`tr[data-run-id="${RUN}"]`)
+      .filter({ visible: true });
     await expect(row).toContainText("5 read · 4 written · 1 unusable");
     await expect(row).toContainText("1 of 2 failed");
     await expect(row).toContainText("http_403");

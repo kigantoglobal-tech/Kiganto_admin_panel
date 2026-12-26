@@ -5645,6 +5645,11 @@ isOneToOne: false
               "day": string,"hours": number,"line_id": string,"on_brand": boolean,"person_id": string,"person_name": string,"status": string,"task_hidden": boolean,"task_id": string,"task_key": string,"task_title": string
             }[]
                            },
+"brands_delivery":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "behind": number,"brand_id": string,"done": number,"not_counted": number,"open": number
+            }[]
+                           },
 "calendar_finish":
 { Args: { "p_done"?: number,"p_error": string,"p_full": boolean,"p_items"?: number,"p_status": Database["public"]['Enums']["run_status"] }; Returns: undefined
                            },
@@ -6213,6 +6218,17 @@ isOneToOne: false
 { Args: { "p_candidate_id"?: string }; Returns: {
               "asked_at": string,"can_open": boolean,"candidate_id": string,"candidate_name": string,"ends_at": string,"interview_id": string,"location": string,"meeting_id": string,"organizer_id": string,"organizer_name": string,"panel": Json,"requisition_id": string,"role_title": string,"starts_at": string,"status": string,"version": string,"wanted_by": string
             }[]
+                           },
+"home_kpis":
+{ Args: { "p_wanted": Json }; Returns: {
+              "code": string,"kpi": Json,"name": string,"scope": string,"scope_code": string,"scope_id": string
+            }[]
+                           },
+"home_records":
+{ Args: { "p_from"?: number,"p_key"?: string,"p_limit"?: number,"p_tile": string }; Returns: Json
+                           },
+"home_section":
+{ Args: { "p_key"?: string,"p_list"?: string,"p_rows"?: number,"p_tiles": (string)[] }; Returns: Json
                            },
 "import_rows":
 { Args: { "p_apply"?: boolean,"p_headers": (string)[],"p_import_id": string,"p_rows": Json }; Returns: Json

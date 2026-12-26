@@ -5,7 +5,7 @@
 -- 13 finance, 14 portal_admin. Added here: 16 another Account Manager.
 -- Reach (rls/19_insight): brand b6 is written by 2, 3, 8 and 9 and read by 10 too; b1 not by 3.
 begin;
-select plan(193);
+select plan(210);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -78,13 +78,17 @@ select is(pg_temp.try(8, pg_temp.add_competitor('T310 New', '123456789012345', '
 select matches(pg_temp.try(8, pg_temp.add_competitor(E' ​ ')), '^23514: .*competitors_name_given', 'a name nobody can read is no name');
 select matches(pg_temp.try(8, pg_temp.add_competitor('T310 New', 'facebook.com/rival')), '^23514: .*competitors_meta_page_id_form', 'the Meta page id is a number');
 select matches(pg_temp.try(8, pg_temp.add_competitor('T310 New', null, '0123456789')), '^23514: .*competitors_google_advertiser_id_form', 'the Google id starts with AR');
-select matches(pg_temp.try(8, pg_temp.add_competitor('T310 Rival')), '^23505: .*competitors_brand_id_name_idx', 'a brand has each competitor once');
+select matches(pg_temp.try(8, pg_temp.add_competitor('T310 Rival')), '^23505: .*competitors_name_once', 'a brand has each competitor once');
+select matches(pg_temp.try(8, pg_temp.add_competitor(x)), '^23505: .*competitors_name_once', 'also written as ' || to_json(x)::text)
+from unnest(array['t310 RIVAL', ' T310  Rival ', E'T310\u00a0Ri\u200bval']) x;
+select is(pg_temp.try(8, format('insert into public.competitors (brand_id, name) values (%L, ''t310 rival'')', pg_temp.b(1))), 'done 1', 'another brand can have it too');
 
 -- ================================================================ this week's counts
 create function pg_temp.save(c int, meta int, google int, seen timestamptz default null, formats text[] default null,
-                             posts numeric default null, different text default null) returns text language sql as $$
-  select format('select public.save_competitor_snapshot(%L, %L, %L, %L, null, %L, %L, %L)',
-                pg_temp.x(c), meta, google, formats, posts, different, seen);
+                             posts numeric default null, different text default null,
+                             week date default private.this_monday()) returns text language sql as $$
+  select format('select public.save_competitor_snapshot(%L, %L, %L, %L, null, %L, %L, %L, %L)',
+                pg_temp.x(c), meta, google, formats, posts, different, week, seen);
 $$;
 select is(split_part(pg_temp.try(n, pg_temp.save(1, 4, 2)), ':', 1),
           case when n in (2, 3, 8, 9, 10) then 'done 1' else '42501' end, 'count a competitor of b6 as ' || pg_temp.role_of(n))
@@ -93,6 +97,10 @@ select is(split_part(pg_temp.try(3, pg_temp.save(2, 4, 2)), ':', 1), '42501', 't
 select is(pg_temp.try(10, pg_temp.save(1, null, null, null, '{}', null, '  ')), '22023: Fill in at least one count or note', 'nothing filled in is not a count');
 select matches(pg_temp.try(10, pg_temp.save(1, -1, null)), '^23514: .*competitor_snapshots_counts', 'no negative count');
 select matches(pg_temp.try(10, pg_temp.save(1, 1, null, null, null, 'NaN')), '^23514: .*competitor_snapshots_counts', 'nor one that is not a number');
+
+select is(pg_temp.try(10, pg_temp.save(1, 4, 2, week => private.this_monday() + d)),
+  '22023: A new week has started since this page was opened', 'counts for another week (' || coalesce(d || ' days off', 'none named') || ') are not filed under this one')
+from unnest('{-7,7,1,null}'::int[]) d;
 
 -- The Monday job: one empty row each, never a zero (G-10).
 insert into public.competitors (id, brand_id, name, archived_at) values (pg_temp.x(3), pg_temp.b(1), 'T310 Archived', now());
@@ -136,6 +144,19 @@ select is((select min(captured_on) from public.competitor_snapshots where compet
   'every other writer''s date becomes its Monday');
 select throws_ok($$insert into public.competitor_snapshots (competitor_id, captured_on) values (pg_temp.x(2), '2026-01-11')$$, '23505', null,
   'one row per week');
+-- Review L-1: a past week stays with its competitor.
+insert into public.competitors (id, brand_id, name) values (pg_temp.x(5), pg_temp.b(1), 'T310 Second');
+select is(pg_temp.try(n, format('update public.competitor_snapshots set competitor_id = %L where competitor_id = %L and captured_on = ''2026-01-05''', pg_temp.x(5), pg_temp.x(2))),
+  '42501: A snapshot stays with its competitor', 'a past week is not moved to another competitor by ' || pg_temp.role_of(n))
+from unnest('{2,8,9,10}'::int[]) n;
+select is(pg_temp.try(10, format('update public.competitor_snapshots set differentiators = ''Late note'' where competitor_id = %L and captured_on = ''2026-01-05''', pg_temp.x(2))),
+  'done 1', 'a note on it is still possible');
+-- Review L-2: an empty list, an empty item or a blank note is nothing filled in.
+select is(pg_temp.act(10, format('update public.competitor_snapshots set main_formats = ''{}'', channels = array[null]::text[], differentiators = '' '' where competitor_id = %L and captured_on = private.this_monday()', pg_temp.x(2))),
+  'done 1', 'empty lists written by hand');
+select is((select num_nonnulls(main_formats, channels, differentiators) from public.competitor_snapshots
+           where competitor_id = pg_temp.x(2) and captured_on = private.this_monday()), 0, 'are stored as nothing');
+select is(pg_temp.try(10, pg_temp.save(2, 3, 3)), 'done 1', 'and do not block the week''s form');
 
 -- Archive and bring back.
 select is(pg_temp.act(9, format('select public.set_competitor_archived(%L, true)', pg_temp.x(1))), 'done 1', 'the Team Lead archives a competitor');
@@ -144,6 +165,8 @@ select is((select count(*)::int from public.competitor_snapshots where competito
 select is(pg_temp.try(8, pg_temp.save(1, 1, 1, now())), '22023: This is archived. Bring it back before you change it', 'it is not counted any more');
 select is(pg_temp.try(8, format('insert into public.competitor_snapshots (competitor_id, captured_on) values (%L, current_date)', pg_temp.x(1))),
   '22023: This is archived. Bring it back before you change it', 'nor by hand');
+select is(pg_temp.try(10, format('update public.competitor_snapshots set differentiators = ''x'' where competitor_id = %L', pg_temp.x(1))),
+  '22023: This is archived. Bring it back before you change it', 'nor its notes changed');
 select is(pg_temp.try(8, format('update public.competitors set name = ''x'' where id = %L', pg_temp.x(1))),
   '22023: This is archived. Bring it back before you change it', 'nor edited');
 select matches(pg_temp.try(8, format('update public.competitors set archived_at = null, archived_by = null where id = %L', pg_temp.x(1))),
@@ -153,7 +176,7 @@ select matches(pg_temp.try(8, format('update public.competitors set archived_at 
 select is(pg_temp.try(8, format('insert into public.competitors (brand_id, name, archived_at) values (%L, ''T310 Old'', now())', pg_temp.b(6))),
   '42501: A new record cannot be archived already', 'nor added as archived');
 select is(pg_temp.act(8, pg_temp.add_competitor('T310 Rival')), 'done 1', 'its name can be used again');
-select matches(pg_temp.try(8, format('select public.set_competitor_archived(%L, false)', pg_temp.x(1))), '^23505: .*competitors_brand_id_name_idx',
+select matches(pg_temp.try(8, format('select public.set_competitor_archived(%L, false)', pg_temp.x(1))), '^23505: .*competitors_name_once',
   'and then it does not come back beside it');
 select is(pg_temp.act(8, 'update public.competitors set name = ''T310 Rival 2'' where archived_at is null and name = ''T310 Rival'''), 'done 1',
   'until the other has another name');
@@ -172,10 +195,10 @@ select set_config('app.environment', '', true);
 select is(
   array(select f || ' ' || r from unnest(array['private.open_competitor_snapshots()', 'private.schedule_competitor_job(boolean)',
           'public.set_competitor_archived(uuid, boolean)', 'public.approve_budget_plan(uuid, timestamptz)', 'public.can_approve_budget_plan(uuid)',
-          'public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, timestamptz)']) f,
+          'public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, date, timestamptz)']) f,
         unnest(array['anon', 'authenticated']) r where has_function_privilege(r, f, 'EXECUTE') order by 1),
   array['public.approve_budget_plan(uuid, timestamptz) authenticated', 'public.can_approve_budget_plan(uuid) authenticated',
-        'public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, timestamptz) authenticated',
+        'public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, date, timestamptz) authenticated',
         'public.set_competitor_archived(uuid, boolean) authenticated'],
   'the job is the owner''s; signed-in people call the four functions of the page');
 

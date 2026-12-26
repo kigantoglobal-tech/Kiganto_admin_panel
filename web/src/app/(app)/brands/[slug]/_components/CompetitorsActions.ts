@@ -16,6 +16,7 @@ import {
 } from "../../_lib/insight-form";
 import {
   COMPETITOR_WORDS,
+  countsVersion,
   googleAdvertiserId,
   metaPageId,
   RECOMMENDATION_SOURCE,
@@ -134,6 +135,8 @@ const count = z
 
 const countsSchema = z.object({
   id,
+  /** The Monday on the page: numbers of another week are not filed under this one. */
+  week: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** The version of this week's counts that was shown; empty: nothing was filled in. */
   seen: z.string().transform((v) => v || null),
   active_ads_meta: count,
@@ -158,6 +161,9 @@ function ticked(values: Record<string, string>, prefix: string) {
   return names.length > 0 ? names : null;
 }
 
+const NEW_WEEK =
+  "Nothing was saved. A new week has started since this form was opened. Copy what you typed if you still need it, then load the new values.";
+
 /** This week's counts of one competitor (public.save_competitor_snapshot). */
 export async function saveCounts(
   _previous: BrandFormState,
@@ -167,7 +173,7 @@ export async function saveCounts(
   const values = readValues(formData);
   const parsed = countsSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error, values);
-  const { id: competitorId, seen, ...counts } = parsed.data;
+  const { id: competitorId, week, seen, ...counts } = parsed.data;
   const row = {
     ...counts,
     main_formats: ticked(values, "format:"),
@@ -182,12 +188,19 @@ export async function saveCounts(
     p_channels: row.channels,
     p_posts_per_week: row.posts_per_week,
     p_differentiators: row.differentiators,
+    p_week: week,
     p_seen: seen,
   });
+  if (error?.message?.includes("A new week has started"))
+    return { error: NEW_WEEK, stale: true, values };
   if (error?.message?.includes("changed after this page was opened"))
     return { error: STALE, stale: true, values };
   if (error) return { error: errorWords(error, COMPETITOR_WORDS), values };
-  return saved({ ...row, updated_at: data });
+  return saved({
+    ...row,
+    updated_at: data,
+    version: countsVersion(week, data as string),
+  });
 }
 
 const recommendationSchema = z.object({

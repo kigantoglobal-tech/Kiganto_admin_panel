@@ -2528,7 +2528,7 @@ alter table public.competitors enable row level security;
 comment on table public.competitors is 'A brand''s competitors.';
 comment on column public.competitors.id is 'Primary key [filled by: sys]';
 comment on column public.competitors.brand_id is 'Brand [filled by: am, tl]';
-comment on column public.competitors.name is 'Competitor [filled by: am, tl]';
+comment on column public.competitors.name is 'Competitor. A brand has each one once while it is not archived, compared as brand names are [filled by: am, tl]';
 comment on column public.competitors.website is 'Website [filled by: am, tl]';
 comment on column public.competitors.meta_page_id is 'For Meta Ad Library [filled by: am, tl]';
 comment on column public.competitors.google_advertiser_id is 'For Google Ads Transparency Center [filled by: am, tl]';
@@ -2539,7 +2539,6 @@ comment on column public.competitors.created_at is 'Created [filled by: sys]';
 comment on column public.competitors.created_by is 'Creator [filled by: sys]';
 comment on column public.competitors.updated_at is 'Last change [filled by: sys]';
 comment on column public.competitors.updated_by is 'Last changed by [filled by: sys]';
-create unique index on public.competitors (brand_id, name) where archived_at is null;
 
 create table public.competitor_snapshots (
   id uuid default gen_random_uuid() primary key,

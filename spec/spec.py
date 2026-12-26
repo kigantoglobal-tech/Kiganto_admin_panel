@@ -1085,7 +1085,7 @@ run_at: timestamptz req def:now() @emp -- When
 # ---------------- Insight and planning ----------------
 T("competitors", "Insight", "A brand's competitors.", """
 brand_id: uuid req fk:brands imp @am/tl -- Brand
-name: text req imp @am/tl -- Competitor
+name: text req imp @am/tl -- Competitor. A brand has each one once while it is not archived, compared as brand names are
 website: text imp @am/tl -- Website
 meta_page_id: text imp @am/tl -- For Meta Ad Library
 google_advertiser_id: text imp @am/tl -- For Google Ads Transparency Center
@@ -1669,7 +1669,6 @@ UNIQUES = {
     "alerts": [("where state in ('open','acknowledged','snoozed')", "dedupe_key")],
     "onboarding_items": [("unique", "brand_id item_code")],
     "invoices": [("where kind = 'tax_invoice' and status <> 'void'", "brand_id contract_id period_month")],
-    "competitors": [("where archived_at is null", "brand_id name")],
     "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],

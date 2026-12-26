@@ -1,12 +1,12 @@
 -- P3-T10: competitors, the weekly count of their ads, recommendations and budget plans (docs/02 F23).
 --
 --   A. Columns and keys (spec, G-03): competitors.archived_at/by, budget_plans.approved_at; one active
---      competitor per name and brand; one snapshot per competitor and week.
+--      competitor per name and brand, names compared as brand names are; one snapshot per competitor and week.
 --   B. The words of a recommendation, the ad library ids and the counts have a plain form, for every writer.
 --   C. Archive a competitor and bring it back (never delete, G-02), only through set_competitor_archived().
 --   D. Snapshots: captured_on is the Monday of the week. save_competitor_snapshot() writes this week's counts,
---      over what the person was shown only. The column guard keeps refusing any other change of a count, so a
---      past week stays as it was.
+--      over what the person was shown only, and only in the week they were shown. The column guard refuses any
+--      other change of a count, and a signed-in person never moves a snapshot to another competitor.
 --   E. private.open_competitor_snapshots(), Monday 06:00 IST: this week's empty row for each competitor. It
 --      calls nothing outside (G-12, docs/08): people count from the two public ad libraries.
 --   F. Budget plans: a visible reason for every share, shares of exactly 100%, amounts in paise worked out
@@ -19,6 +19,7 @@
 -- ---- A ----------------------------------------------------------------------------------------------
 alter table public.competitors add column archived_at timestamptz, add column archived_by uuid;
 alter table public.budget_plans add column approved_at timestamptz;
+comment on column public.competitors.name is 'Competitor. A brand has each one once while it is not archived, compared as brand names are [filled by: am, tl]';
 comment on column public.competitors.archived_at is 'When the competitor was archived (kept, never deleted, with its snapshots). It gets no new snapshots [filled by: sys]';
 comment on column public.competitors.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.competitor_snapshots.captured_on is 'Monday of the week counted, one row per competitor and week [filled by: sys]';
@@ -29,7 +30,9 @@ comment on column public.budget_plans.status is 'draft, approved. A change of th
 comment on column public.budget_plans.approved_at is 'When it was approved [filled by: sys]';
 alter table public.competitors add foreign key (archived_by) references public.people(id);
 create index on public.competitors (archived_by);
-create unique index on public.competitors (brand_id, name) where archived_at is null;
+-- "Nike", "nike" and "Nike " are one competitor (private.brand_name_key, P2-T10).
+create unique index competitors_name_once on public.competitors (brand_id, private.brand_name_key(name))
+  where archived_at is null;
 alter table public.competitor_snapshots add unique nulls not distinct (competitor_id, captured_on);
 
 -- ---- B ----------------------------------------------------------------------------------------------
@@ -106,18 +109,27 @@ comment on function private.this_monday() is 'P3-T10: the Monday of the current 
 create function private.snapshot_week() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
 begin
-  if current_user = 'authenticated' and tg_op = 'INSERT' then
+  if current_user = 'authenticated' then
+    if tg_op = 'UPDATE' and new.competitor_id is distinct from old.competitor_id then
+      raise exception using errcode = '42501', message = 'A snapshot stays with its competitor';
+    end if;
     if exists (select 1 from public.competitors c where c.id = new.competitor_id and c.archived_at is not null) then
       raise exception using errcode = '22023', message = 'This is archived. Bring it back before you change it';
     end if;
+  end if;
+  if current_user = 'authenticated' and tg_op = 'INSERT' then
     new.captured_on := private.this_monday();  -- spec @sys: nobody dates a count themselves
   else
     new.captured_on := date_trunc('week', new.captured_on)::date;
   end if;
+  -- An empty list or a blank note is nothing filled in, for the page and for save_competitor_snapshot alike.
+  new.main_formats := nullif(array_remove(new.main_formats, null), '{}');
+  new.channels := nullif(array_remove(new.channels, null), '{}');
+  new.differentiators := private.visible_text(new.differentiators);
   return new;
 end $$;
 comment on function private.snapshot_week() is
-  'P3-T10: competitor_snapshots.captured_on is the Monday of its week, for every writer; what a signed-in person adds is always this week''s, and never for an archived competitor.';
+  'P3-T10: for every writer, competitor_snapshots.captured_on is the Monday of its week, and an empty list or a blank note is null. What a signed-in person adds is always this week''s; they never move a snapshot to another competitor, or add or change one of an archived competitor.';
 create trigger snapshot_week before insert or update on public.competitor_snapshots
   for each row execute function private.snapshot_week();
 
@@ -125,7 +137,7 @@ create trigger snapshot_week before insert or update on public.competitor_snapsh
 -- anything in. The empty row of the Monday job is "nothing filled in" too, so it makes no open form old.
 create function public.save_competitor_snapshot(
   p_competitor_id uuid, p_active_ads_meta int, p_active_ads_google int, p_main_formats text[], p_channels text[],
-  p_posts_per_week numeric, p_differentiators text, p_seen timestamptz) returns timestamptz
+  p_posts_per_week numeric, p_differentiators text, p_week date, p_seen timestamptz) returns timestamptz
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   v_competitor public.competitors;
@@ -141,6 +153,10 @@ begin
   end if;
   if v_competitor.archived_at is not null then
     raise exception using errcode = '22023', message = 'This is archived. Bring it back before you change it';
+  end if;
+  if p_week is distinct from private.this_monday() then
+    -- Counted for the week on the page, which is over.
+    raise exception using errcode = '22023', message = 'A new week has started since this page was opened';
   end if;
   if num_nonnulls(p_active_ads_meta, p_active_ads_google, v_formats, v_channels, p_posts_per_week, v_different) = 0 then
     raise exception using errcode = '22023', message = 'Fill in at least one count or note';
@@ -162,8 +178,8 @@ begin
   returning s.updated_at into v_version;
   return v_version;
 end $$;
-comment on function public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, timestamptz) is
-  'P3-T10: this week''s counts and notes for a competitor (can_edit_competitor only). An empty value means not counted, never 0. Refused when they were changed after p_seen (the updated_at shown; null: nothing was filled in). Returns the new updated_at.';
+comment on function public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, date, timestamptz) is
+  'P3-T10: this week''s counts and notes for a competitor (can_edit_competitor only). An empty value means not counted, never 0. p_week is the Monday the person was shown; refused in another week. Refused when the counts were changed after p_seen (the updated_at shown; null: nothing was filled in). Returns the new updated_at.';
 
 -- ---- E ----------------------------------------------------------------------------------------------
 create function private.open_competitor_snapshots() returns int
@@ -343,8 +359,8 @@ revoke all on function private.this_monday(), private.snapshot_week(), private.o
 -- The two triggers run as the writer.
 grant execute on function private.this_monday(), private.budget_splits(bigint, jsonb) to authenticated, service_role;
 revoke all on function public.set_competitor_archived(uuid, boolean), public.can_approve_budget_plan(uuid),
-  public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, timestamptz),
+  public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, date, timestamptz),
   public.approve_budget_plan(uuid, timestamptz) from public, anon;
 grant execute on function public.set_competitor_archived(uuid, boolean), public.can_approve_budget_plan(uuid),
-  public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, timestamptz),
+  public.save_competitor_snapshot(uuid, int, int, text[], text[], numeric, text, date, timestamptz),
   public.approve_budget_plan(uuid, timestamptz) to authenticated;

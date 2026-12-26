@@ -12,8 +12,12 @@ export interface Counts {
 }
 
 export interface WeekCounts extends Counts {
+  /** The Monday of the week that is counted. */
+  week: string;
   /** Null: nobody has filled anything in, as in the empty row of the Monday job. */
   updated_at: string | null;
+  /** The week and updated_at together: a new week is new values too (Filled.tsx). */
+  version: string;
 }
 
 export interface Snapshot extends Counts {
@@ -22,15 +26,31 @@ export interface Snapshot extends Counts {
   by: string | null;
 }
 
-export const NOT_COUNTED: WeekCounts = {
+export const NOT_COUNTED: Counts = {
   active_ads_meta: null,
   active_ads_google: null,
   main_formats: null,
   channels: null,
   posts_per_week: null,
   differentiators: null,
-  updated_at: null,
 };
+
+export function countsVersion(week: string, updatedAt: string | null): string {
+  return `${week} ${updatedAt ?? ""}`;
+}
+
+/** What the form of a week starts from. */
+export function weekCounts(
+  week: string,
+  row: (Counts & { updated_at: string }) | null,
+): WeekCounts {
+  return {
+    ...(row ?? NOT_COUNTED),
+    week,
+    updated_at: row?.updated_at ?? null,
+    version: countsVersion(week, row?.updated_at ?? null),
+  };
+}
 
 export const FORMATS = [
   "Reels",
@@ -139,7 +159,7 @@ export function googleAdvertiserId(text: string): string {
 
 export const COMPETITOR_WORDS: Words = [
   [
-    /competitors_brand_id_name/,
+    /competitors_name_once/,
     "This brand already has a competitor with this name.",
   ],
   [

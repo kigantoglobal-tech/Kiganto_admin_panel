@@ -1,4 +1,5 @@
 import {
+  act as flush,
   cleanup,
   fireEvent,
   render,
@@ -12,9 +13,8 @@ import type { BudgetLoad } from "./BudgetData";
 import type { BudgetPlan } from "./BudgetModel";
 import type { CompetitorsLoad } from "./CompetitorsData";
 
-vi.mock("next/navigation", () => ({
-  useRouter: () => ({ refresh: vi.fn() }),
-}));
+const nav = vi.hoisted(() => ({ refresh: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: vi.fn() }));
 vi.mock("@/components/threads/ThreadBadge", () => ({
   ThreadBadge: ({ label, anchor }: { label: string; anchor: string }) => (
@@ -148,6 +148,7 @@ const refuse =
 
 beforeEach(() => {
   sent.length = 0;
+  nav.refresh.mockReset();
   answer.now = refuse();
 });
 afterEach(cleanup);
@@ -276,6 +277,32 @@ describe("the Competitors tab", () => {
     const fresh = form("Count this week for Rival Snacks");
     expect(fresh.getByLabelText("Active Meta ads")).toHaveValue("9");
     expect((await press(fresh.getByText("Save this week"))).seen).toBe(V2);
+  });
+
+  it("a form of last week loads the new week before it can be saved (L-3)", async () => {
+    const { rerender } = render(await competitorsTab(competitors()));
+    const old = form("Count this week for Rival Snacks");
+    change(old.getByLabelText("Active Meta ads"), "12");
+    // Nothing is counted in either week, so only the Monday differs.
+    rerender(await competitorsTab(competitors({ monday: "2026-12-28" })));
+    expect(old.getByLabelText("Active Meta ads")).toHaveValue("12");
+    expect((await press(old.getByText("Save this week"))).week).toBe(
+      "2026-12-21",
+    );
+    fireEvent.click(old.getByText("Load the new values"));
+    const fresh = form("Count this week for Rival Snacks");
+    fresh.getByText(/^For the week of Mon 28 Dec/);
+    expect((await press(fresh.getByText("Save this week"))).week).toBe(
+      "2026-12-28",
+    );
+  });
+
+  it("breaks a very long word in the line that opens a form (L-4)", async () => {
+    render(await competitorsTab(competitors()));
+    expect(screen.getByText("Edit Rival Snacks")).toHaveClass(
+      "break-words",
+      "max-w-full",
+    );
   });
 
   it("says where a recommendation went when it is done", async () => {
@@ -407,6 +434,32 @@ describe("the Budget plan tab", () => {
     expect(edit.getByLabelText("Budget for the month (₹)")).toHaveValue(
       "100000",
     );
+  });
+
+  it("cannot be saved while the new values load (M-1)", async () => {
+    const { rerender } = render(await budgetTab(budget()));
+    const newer = await budgetTab(
+      budget({ plans: [{ ...PLAN, total: 20000000, updated_at: V2 }] }),
+    );
+    // The new plan comes with the refresh, once `arrive` is called.
+    let arrive = () => {};
+    nav.refresh.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (arrive = resolve));
+      rerender(newer);
+    });
+    const save = () => form("Change the plan").getByText("Save plan");
+    answer.now = refuse({ stale: true });
+    await press(save());
+    fireEvent.click(await screen.findByText("Load the new values"));
+    await waitFor(() => expect(save()).toBeDisabled());
+    fireEvent.click(save());
+    expect(sent).toHaveLength(1);
+    await flush(async () => arrive());
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(
+      form("Change the plan").getByLabelText("Budget for the month (₹)"),
+    ).toHaveValue("200000");
+    expect((await press(save())).seen).toBe(V2);
   });
 
   it("approves only the plan the person has read", async () => {

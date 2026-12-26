@@ -173,7 +173,7 @@ describe("a competitor", () => {
       data: null,
       error: {
         code: "23505",
-        message: 'violates "competitors_brand_id_name_idx" secret',
+        message: 'violates "competitors_name_once" secret',
       },
     };
     const state = await saveCompetitor(
@@ -197,6 +197,7 @@ describe("a competitor", () => {
 describe("this week's counts", () => {
   const values = {
     id: ID,
+    week: "2026-12-21",
     seen: "",
     active_ads_meta: "0",
     active_ads_google: "",
@@ -216,10 +217,12 @@ describe("this week's counts", () => {
       p_channels: null,
       p_posts_per_week: 4.5,
       p_differentiators: null,
+      p_week: "2026-12-21",
       p_seen: null,
     });
     expect(state.stored).toMatchObject({
       updated_at: SEEN,
+      version: `2026-12-21 ${SEEN}`,
       active_ads_google: null,
       main_formats: ["Reels"],
     });
@@ -234,6 +237,19 @@ describe("this week's counts", () => {
       expect(state.fields, bad).toHaveProperty("active_ads_meta");
     }
     expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("does not file last week's numbers under a new week (L-3)", async () => {
+    result = {
+      data: null,
+      error: {
+        code: "22023",
+        message: "A new week has started since this page was opened",
+      },
+    };
+    const state = await saveCounts({}, form(values));
+    expect(state).toMatchObject({ stale: true, values });
+    expect(state.error).toMatch(/^Nothing was saved\. A new week/);
   });
 
   it("does not save over counts that were not shown", async () => {

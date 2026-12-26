@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -227,6 +228,25 @@ describe("a brand that changed after the form was filled", () => {
     await waitFor(() =>
       expect(screen.getByLabelText("Brand name")).toHaveValue("Their name"),
     );
+  });
+
+  it("cannot be saved while the new values load (P3-T10 review M-1)", async () => {
+    let arrive = () => {};
+    const { rerender } = render(page(BRAND));
+    // The new brand comes with the refresh, once `arrive` is called.
+    refresh.mockImplementation(async () => {
+      await new Promise<void>((resolve) => (arrive = resolve));
+      rerender(page(NEWER));
+    });
+    answer = (values) => ({ error: "Refused", stale: true, values });
+    const save = () =>
+      screen.getByRole("button", { name: "Save brand", hidden: true });
+    await submit("Save brand");
+    fireEvent.click(await screen.findByText("Load the new values"));
+    await waitFor(() => expect(save()).toBeDisabled());
+    await act(async () => arrive());
+    await waitFor(() => expect(save()).toBeEnabled());
+    expect(screen.getByLabelText("Brand name")).toHaveValue("Their name");
   });
 
   it("moves on with the person's own save", async () => {

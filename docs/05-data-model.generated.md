@@ -1601,13 +1601,12 @@ A brand's competitors.
 
 - **Updated:** At onboarding; quarterly
 - **Who can see it (RLS):** Brand visibility.
-- **Unique where archived_at is null:** (brand_id, name)
 - **Import template:** `templates/import/competitors.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Account Manager, Team Lead (department head) | Brand |
-| `name` | text | required, imp | Account Manager, Team Lead (department head) | Competitor |
+| `name` | text | required, imp | Account Manager, Team Lead (department head) | Competitor. A brand has each one once while it is not archived, compared as brand names are |
 | `website` | text | imp | Account Manager, Team Lead (department head) | Website |
 | `meta_page_id` | text | imp | Account Manager, Team Lead (department head) | For Meta Ad Library |
 | `google_advertiser_id` | text | imp | Account Manager, Team Lead (department head) | For Google Ads Transparency Center |

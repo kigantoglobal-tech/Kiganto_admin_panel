@@ -117,3 +117,50 @@ None.
 ?? web/src/app/(app)/brands/[slug]/_components/
 ?? web/src/app/(app)/brands/_lib/insight-form.ts
 ```
+
+---
+
+# Round 2 (after the combined review, PASS with M-1, L-1 to L-4 and I-1)
+
+The migration was changed in place; it is not merged. No policy changed.
+
+| Point | Fix | Test |
+|---|---|---|
+| M-1, browser test | After "Load the new values" it waits for the stored total, after the save for "Saved." and the new total | The e2e file itself, not run |
+| M-1, page | "Save" is off while the new values load, in every form that uses `Filled.tsx`: brand, health, contact, link, last day, competitor, counts, recommendation, plan. New shared button `SaveFilled` | `BrandEditForms.test.tsx` and `CompetitorsBudgetPages.test.tsx`: off while loading, on again with the new values |
+| L-1 | `private.snapshot_week`: a signed-in person never moves a snapshot to another competitor, and changes nothing on one of an archived competitor | pgTAP: 4 roles refused on a past week, notes of an archived competitor refused |
+| L-2 | Same trigger, every writer: an empty list, an empty item or a blank note is stored as nothing | pgTAP: written by hand, stored empty, the week's form then saves |
+| L-3 | The form sends the Monday it shows. `save_competitor_snapshot` has a new argument `p_week` and refuses another week. The form then says that a new week has started, keeps what was typed, and loads the new week | pgTAP: week before, week after, another day, none. Unit tests for the action and the open form |
+| L-4 | `Disclosure`: the line breaks inside a long word and is never wider than the page. Same for the text in a competitor's card and the panel's result line | e2e: a 65-letter name at 375 px with its forms open. Class test |
+| I-1 | Unique index `competitors_name_once` on brand and `private.brand_name_key(name)`, for competitors that are not archived | pgTAP: capitals, blanks, a non-breaking blank and an invisible character inside; another brand may have the same name |
+
+**I-1 in the spec:** the generator cannot write a key with a function in it, so the plain name key left `spec.py`, the rule is in the text of `competitors.name`, and the index is in the migration, as the check constraints are.
+
+**L-3 detail:** with nothing counted in either week, the old and the new form had the same (empty) version, so "Load the new values" would have found nothing. The version now includes the week.
+
+## Commands and real output
+```
+kdb.sh up t310     -> kdb kdb-t310 ready: 82 migrations
+kdb.sh all t310    -> FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0   (#10, the known stand-in gap)
+                      ok triggers/competitors_budget.test.sql plan=210 ok=210
+                      ok triggers/brand_edit.test.sql plan=296 ok=296
+                      kdb summary: files=117 tests=12628 failed_files=1
+python spec/spec.py -> ok: 114 tables, 1622 columns, ...; a second run changes nothing
+pnpm typecheck     -> typecheck=0
+pnpm lint          -> lint=0 (no warnings)
+pnpm format:check  -> format:check=0
+pnpm test          -> Test Files 118 passed (118), Tests 1757 passed (1757)
+```
+Mutants, 2 of 2 caught: a snapshot can be moved to another competitor (4 failed), any week accepted (4 failed).
+
+L-4 measured on a static copy of the markup in a browser at 375 px: 681 px wide before, 375 px after.
+
+**On the way:** the new pgTAP file had its plan one too high. The two "off while loading" tests failed several times because of how they imitated the page refresh. The same wait also got stuck in a small case with none of our code, and the shared hook alone behaved correctly. The real path (load, then the new values are there) passed in a browser in P2-T10's CI run 51920292609.
+
+**Not run:** the browser tests, and `pnpm build` (not asked for in this round).
+
+## Needed
+- **Regenerate the database types:** `save_competitor_snapshot` has the new argument `p_week`. Typecheck passes without it.
+
+## Shared files touched in round 2
+`brands/_components/Filled.tsx`, `BrandForms.tsx`, `BrandEditForms.tsx` and its test; `spec/spec.py` and its generated files.

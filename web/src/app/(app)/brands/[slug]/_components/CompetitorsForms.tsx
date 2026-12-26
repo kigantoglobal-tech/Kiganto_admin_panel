@@ -7,10 +7,12 @@ import {
 } from "@/app/(app)/tasks/_components/BlockerForms";
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
+import { formatDate } from "@/lib/format";
 import type { BrandFormState } from "../../actions";
 import {
   type Filled,
   FilledNotice,
+  SaveFilled,
   useAnnounce,
   useAnnouncedAction,
   useFilled,
@@ -141,7 +143,8 @@ function CompetitorFields({
       </Field>
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <Submit
+      <SaveFilled
+        filled={filled}
         pending={pending}
         label={row.id ? "Save competitor" : "Add competitor"}
       />
@@ -214,7 +217,7 @@ export function CountsForm({
   name: string;
   week: WeekCounts;
 }) {
-  const filled = useFilled<WeekCounts>(week, "updated_at");
+  const filled = useFilled<WeekCounts>(week, "version");
   return (
     <CountsFields key={filled.round} id={id} name={name} filled={filled} />
   );
@@ -284,9 +287,11 @@ function CountsFields({
       className={FORM}
     >
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="week" value={week.week} />
       <input type="hidden" name="seen" value={week.updated_at ?? ""} />
       <p className="text-muted-foreground">
-        Leave empty what you did not count. Enter 0 only when there are none.
+        For the week of {formatDate(week.week)}. Leave empty what you did not
+        count. Enter 0 only when there are none.
       </p>
       {number("active_ads_meta", "Active Meta ads")}
       {number("active_ads_google", "Active Google ads")}
@@ -309,7 +314,7 @@ function CountsFields({
       </Field>
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <Submit pending={pending} label="Save this week" />
+      <SaveFilled filled={filled} pending={pending} label="Save this week" />
     </form>
   );
 }
@@ -423,7 +428,8 @@ function RecommendationFields({
       ) : null}
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <Submit
+      <SaveFilled
+        filled={filled}
         pending={pending}
         label={row.id ? "Save recommendation" : "Add recommendation"}
       />

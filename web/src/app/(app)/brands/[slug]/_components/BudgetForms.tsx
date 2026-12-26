@@ -13,6 +13,7 @@ import type { BrandFormState } from "../../actions";
 import {
   type Filled,
   FilledNotice,
+  SaveFilled,
   useAnnouncedAction,
   useFilled,
   useFilledAction,
@@ -285,11 +286,11 @@ function PlanFields({
       ) : null}
       <FormMessage state={state} />
       <FilledNotice filled={filled} state={state} />
-      <div>
-        <Button type="submit" disabled={pending}>
-          {pending ? "Saving" : plan.id ? "Save plan" : "Add plan"}
-        </Button>
-      </div>
+      <SaveFilled
+        filled={filled}
+        pending={pending}
+        label={plan.id ? "Save plan" : "Add plan"}
+      />
     </form>
   );
 }

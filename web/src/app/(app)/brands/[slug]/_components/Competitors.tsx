@@ -30,9 +30,9 @@ import {
   isClosed,
   listText,
   metaLibrary,
-  NOT_COUNTED,
   RECOMMENDATION_SOURCE,
   RECOMMENDATION_STATUS,
+  weekCounts,
 } from "./CompetitorsModel";
 
 interface Brand {
@@ -139,7 +139,7 @@ function CompetitorItem({
     <li
       data-competitor={id}
       data-remark-anchor={anchored(brand, anchor)}
-      className="group/badge bg-card flex flex-col gap-3 rounded-xl border p-4 text-sm"
+      className="group/badge bg-card flex flex-col gap-3 rounded-xl border p-4 text-sm break-words"
     >
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <h3 className="min-w-0 flex-1 basis-40 text-base font-medium break-words">
@@ -205,7 +205,11 @@ function CompetitorItem({
         <>
           {load.mayCount ? (
             <Disclosure label={`Count this week for ${name}`}>
-              <CountsForm id={id} name={name} week={week ?? NOT_COUNTED} />
+              <CountsForm
+                id={id}
+                name={name}
+                week={weekCounts(load.monday, week)}
+              />
             </Disclosure>
           ) : null}
           {load.mayEdit ? (

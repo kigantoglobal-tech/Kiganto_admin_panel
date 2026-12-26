@@ -6,6 +6,7 @@ import {
   hasCounts,
   metaLibrary,
   NOT_COUNTED,
+  weekCounts,
 } from "./CompetitorsModel";
 
 describe("shares and amounts", () => {
@@ -61,6 +62,13 @@ describe("counts and ad libraries", () => {
     expect(countText(125000)).toBe("1,25,000");
     expect(hasCounts(NOT_COUNTED)).toBe(false);
     expect(hasCounts({ ...NOT_COUNTED, active_ads_google: 0 })).toBe(true);
+  });
+
+  it("a new week is a new version of the form, also when nothing is counted", () => {
+    expect(weekCounts("2026-12-28", null).version).not.toBe(
+      weekCounts("2026-12-21", null).version,
+    );
+    expect(weekCounts("2026-12-28", null).updated_at).toBeNull();
   });
 
   it("links to the competitor's own page, or searches for its name", () => {

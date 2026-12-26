@@ -58,6 +58,7 @@ const WORKER = person(3, "worker", "employee", "E2E59 Worker");
 const PEOPLE = [AM, LEAD, WORKER];
 
 const BRAND = "e2e59000-0000-4000-8000-0000000000b1";
+const LONG_NAME = `E2E59${"w".repeat(60)}`;
 const COMPETITORS = "/brands/e2e59-foods?tab=competitors";
 const BUDGET = "/brands/e2e59-foods?tab=budget";
 
@@ -363,8 +364,14 @@ test.describe("F23: competitors and budget plans", () => {
     await edit.getByRole("button", { name: "Save plan" }).click();
     await expect(edit.getByRole("alert")).toContainText("Nothing was changed.");
     await edit.getByRole("button", { name: "Load the new values" }).click();
+    // The load is a page refresh: wait for the stored total.
+    await expect(edit.getByLabel("Budget for the month (₹)")).toHaveValue(
+      "200000",
+    );
     await edit.getByLabel("Budget for the month (₹)").fill("300000");
     await edit.getByRole("button", { name: "Save plan" }).click();
+    await expect(edit.getByRole("status").last()).toHaveText("Saved.");
+    await expect(plan(lead.page)).toContainText("₹3,00,000");
     await expect(plan(lead.page)).toHaveAttribute("data-budget-plan", "draft");
     await expect(plan(lead.page)).toContainText("Not approved");
   });
@@ -382,6 +389,11 @@ test.describe("F23: competitors and budget plans", () => {
 
   test("both tabs pass axe and fit with their forms open, at desktop and 375 px", async () => {
     test.setTimeout(120_000);
+    // One very long word must not widen the page (review L-4).
+    localSql(
+      `insert into public.competitors (brand_id, name) values (:'brand'::uuid, :'name');`,
+      { brand: BRAND, name: LONG_NAME },
+    );
     const { page } = am;
     for (const viewport of [
       { width: 1280, height: 900 },
@@ -395,6 +407,9 @@ test.describe("F23: competitors and budget plans", () => {
           "Count this week for E2E59 Rival",
           "Earlier weeks of E2E59 Rival",
           "Edit E2E59 Rival",
+          `Edit ${LONG_NAME}`,
+          `Archive ${LONG_NAME}`,
+          `Count this week for ${LONG_NAME}`,
           "Add a recommendation",
           "Done and rejected recommendations",
         ],

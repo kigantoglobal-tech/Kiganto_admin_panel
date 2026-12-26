@@ -17940,7 +17940,7 @@
       "am",
       "tl"
      ],
-     "desc": "Competitor",
+     "desc": "Competitor. A brand has each one once while it is not archived, compared as brand names are",
      "imp": true,
      "pii": false
     },
@@ -18101,15 +18101,7 @@
      "pii": false
     }
    ],
-   "keys": [
-    {
-     "kind": "where archived_at is null",
-     "columns": [
-      "brand_id",
-      "name"
-     ]
-    }
-   ]
+   "keys": []
   },
   {
    "name": "competitor_snapshots",

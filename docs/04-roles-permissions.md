@@ -88,7 +88,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 ⁸ User decisions, 2026-12-25 (P3-T08 round 2), Studio only. No read or write right is widened. (a) An item leaves internal review only when someone who has neither owned it since production started nor put in final files has approved its files as they are now: a Team Lead who works on an item needs another reviewer. The same people do not check its handover. The Business Head and the Founder may approve their own. New files, or going back to Changes, void the approval; from client review on only the lead changes the files, and nobody does once they are handed over. (b) The client's answer is recorded at client review by the brand's Account Manager, the Business Head, the Founder, or an active delegate who covers the Account Manager's approvals (F17), as far as the cover rules already allow it: only a reviewer who reads the brand's Studio items and did not work on this one. A cover gives no new read access: someone who covers approvals but does not read the brand cannot record it. It is optional before delivery, and the page says when it is missing. (c) The Account Manager and the Digital Marketing Head have the Studio menu link and see there what they could already read. The Business Head and the Founder get the writing itself with P2-T11: until then `can_edit_brand_work` and `can_review` decide as before.
 
-⁹ 2026-12-26, coordinator's choice, told to the user (P4-T01 review M-5): HR reads every scorecard except the KPIs made of money, because HR reads no deals, contracts or ad accounts. Money is a KPI in rupees (`kpi_definitions.unit = 'inr'`: FND-04, SAL-06, ADS-03, ADS-04) or a ratio of two amounts (ADS-02, ADS-05). The rule covers the number, its breakdown, its records and its target (`can_see_kpi`). Rates and counts stay: HR needs them for appraisals.
+⁹ 2026-12-26, coordinator's choice, told to the user (P4-T01 review M-5): HR reads every scorecard except the KPIs made of money, because HR reads no deals, contracts or ad accounts. Money is a KPI in rupees (`kpi_definitions.unit = 'inr'`: FND-04, SAL-06, ADS-03, ADS-04) or a ratio of two amounts (ADS-02, ADS-05). The rule covers the number, its breakdown, its records and its target (`can_see_kpi`), and since P4-T04 the remarks on it: a remark on a KPI is read by whoever reads that KPI. Rates and counts stay: HR needs them for appraisals.
 
 ## 4. How RLS is written
 
@@ -107,6 +107,7 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `can_see_project(project_id)`, `can_see_task(task_id)`, `can_see_opportunity(id)` | Same pattern |
 | `can_see_record(record_type, record_id)` | Dispatcher used by threads, alerts, notifications, attachments |
 | `can_see_kpi_scope(scope_type, scope_id)`, `can_see_kpi(code, scope_type, scope_id)` | True if I may see that scorecard; and this KPI on it (HR: none made of money, §3 note 9) |
+| `kpi_scorecards()`, `kpi_scorecard(scope_type, scope_id, finished, code)` | What `/kpis` reads: the scorecards I may open and whether I set targets for them; one of them, where a KPI not shown to me comes without any figure |
 | `delegated_to_me(person_id, what)` | Active delegation from that person to me covering `what` |
 
 ### Policy pattern
@@ -165,7 +166,8 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
 | Who is away | The person's team (the same department, the others under the same manager, their direct manager, everyone below them) and HR, Founder, BH: the name and the days of approved leave, about a month back at most, never the kind or the reason (function `team_away`, P4-T06) |
 | On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active (coordinator's decision, 2026-12-26, P4-T06 review S-4) |
-| `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway |
+| `kpi_measurements.source_record_ids` | Nobody directly. `kpi_measurement_records(id)` gives a reader of the measurement the records they may open anyway; `kpi_measurement_record_page(id, from, limit)` also their names and how many others there are |
+| Who set a KPI's target or weight, and when | Whoever reads that KPI on that scorecard (function `kpi_changes`); the audit log itself stays the Founder's |
 | `milestones.accepted_at`, `accepted_by` | Read like the milestone; written only by the database when the project's lead side or the brand's AM accepts it, never by whoever handed it in or has owned the project since (Business Head excepted) |
 
 These are implemented as **views with `security_invoker = true`**, plus column grants. The base table is not selectable by roles that may only see the view.

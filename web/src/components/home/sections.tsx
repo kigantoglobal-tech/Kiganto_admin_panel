@@ -737,7 +737,7 @@ export async function HomeKpis({ ctx }: { ctx: HomeContext }) {
         Your KPIs
       </h2>
       {/* G-10: a scorecard that could not be read says so, never vanishes. */}
-      {!scorecard ? (
+      {!scorecard || scorecard === "error" ? (
         <NotLoaded what="Your KPIs" />
       ) : scorecard.tiles.length === 0 ? (
         <p className="text-muted-foreground text-sm">

@@ -184,7 +184,7 @@ A remark opens as a **chat in the middle of the screen**, over a light backdrop.
   - `record_id` = whose scorecard it is: the person, or the department or unit for those scorecards;
   - `anchor = 'kpi:<code>'`;
   - `page_key` = the page the scorecard sits on.
-- **Owner and visibility.** The owner defaults to the person whose KPI it is, or the department lead for a department scorecard. Visibility follows the scorecard: the person, their managers up the line, HR, Founder and Business Head.
+- **Owner and visibility.** The owner defaults to the person whose KPI it is, or the department lead for a department scorecard. Visibility follows the scorecard: the person, their managers up the line, HR, Founder and Business Head. HR reads no remark on a KPI made of money, as it reads no such KPI (04 §3 note 9).
 - **One conversation everywhere.** The same KPI has the same conversation wherever its tile appears: on the person's own Overview, and on the Performance page when their manager opens their scorecard.
 
 ### Remarks list (top bar)
@@ -226,7 +226,7 @@ Deep links are for arriving from outside the panel: an email, a push notificatio
 Every thread and alert has a URL that opens the page and the item:
 
 ```
-/kpis/person/<id>?thread=8f2c…            → the scorecard, the KPI tile outlined, its chat open
+/kpis/<code>/person/<id>?thread=8f2c…     → that KPI on that scorecard, its chat open (also department, unit)
 /ads?alert=1a9e…                          → Ads page, the account row outlined, alert window open
 /tasks/KG-1091?thread=…&msg=…             → the task, the chat scrolled to that message
 ```

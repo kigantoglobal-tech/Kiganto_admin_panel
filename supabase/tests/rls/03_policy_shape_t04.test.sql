@@ -291,14 +291,30 @@ select results_eq(
              '((person_id = ( SELECT current_person_id() AS current_person_id)) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))'),
             ('threads', 'INSERT',
              '-',
-             '(( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record) AND ( SELECT can_start_remark(threads.type) AS can_start_remark))'),
+             '(( SELECT can_see_thread_record(threads.record_type, threads.record_id,
+        CASE
+            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
+            ELSE threads.page_key
+        END) AS can_see_thread_record) AND ( SELECT can_start_remark(threads.type) AS can_start_remark))'),
             ('threads', 'SELECT',
-             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)',
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
+        CASE
+            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
+            ELSE threads.page_key
+        END) AS can_see_thread_record)',
              '-'),
             ('threads', 'UPDATE',
-             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)',
-             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)') $$,
-  'threads: P1-T09''s select, insert and update policies on the four thread tables (no delete policy)');
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
+        CASE
+            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
+            ELSE threads.page_key
+        END) AS can_see_thread_record)',
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
+        CASE
+            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
+            ELSE threads.page_key
+        END) AS can_see_thread_record)') $$,
+  'threads: P1-T09''s select, insert and update policies on the four thread tables (no delete policy); a remark on a scorecard is asked for with its KPI (P4-T04)');
 
 -- =====================================================================================================
 -- Hidden and personal-data columns (BUILD_PLAN P1-T04 criteria)

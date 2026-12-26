@@ -9,6 +9,7 @@
 #   docs/03a-alert-rules.generated.md
 #   docs/05-data-model.generated.md
 #   docs/06-role-data-sheets-and-kpis.generated.md
+#   web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json
 #   templates/import/*.csv and templates/import/README.md
 #
 # It also checks the spec: every foreign key points at a real table, every KPI and
@@ -2172,6 +2173,18 @@ def write_sheets_and_kpis():
     with open(os.path.join(ROOT, "docs/06-role-data-sheets-and-kpis.generated.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
 
+def write_kpi_inputs():
+    """web/.../kpis/_lib/kpi-inputs.generated.json: for /kpis/<code>, the columns each KPI reads, what each one means
+    and who fills it, as docs/06 says it. The web pin test (kpi-inputs.test.ts) compares it with spec/*.json."""
+    colmap = {f"{t['name']}.{c['name']}": c for t in TABLES for c in t["columns"]}
+    used = sorted({i for k in KPIS for i in k["inputs"]})
+    data = {"generated_by": "spec/spec.py. Do not edit by hand.",
+            "columns": {i: {"meaning": colmap[i]["desc"], "filled_by": [filler_name(b) for b in colmap[i]["by"]]} for i in used},
+            "kpis": {k["code"]: k["inputs"] for k in KPIS}}
+    with open(os.path.join(ROOT, "web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json"), "w", encoding="utf8", newline="\n") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+
 def write_alerts_doc():
     L = [GEN_NOTE, "# Alert rules\n\n",
          f"{len(ALERTS)} rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.\n\n",
@@ -2712,6 +2725,6 @@ if __name__ == "__main__":
             if not c["by"]: problems.append(f"{t['name']}.{c['name']}: nobody fills it")
     if problems:
         print("SPEC CHECK FAILED:"); [print(" -", p) for p in problems]; sys.exit(1)
-    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
+    write_json(); write_data_model(); write_sheets_and_kpis(); write_kpi_inputs(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
     ncols = sum(len(t["columns"]) for t in TABLES)
     print(f"ok: {len(TABLES)} tables, {ncols} columns, {len(ENUMS)} enums, {len(KPIS)} KPIs, {len(ALERTS)} alert rules, {len(NOTIFS)} notification kinds, {n} import templates, {nt} schema tests")

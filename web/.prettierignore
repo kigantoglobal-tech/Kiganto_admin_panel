@@ -5,3 +5,4 @@ playwright-report
 test-results
 src/components/ui
 src/types/database.ts
+src/app/(app)/kpis/_lib/kpi-inputs.generated.json

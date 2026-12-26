@@ -1,0 +1,201 @@
+// @vitest-environment node
+import { describe, expect, it } from "vitest";
+import {
+  askedScope,
+  breakdownGroups,
+  kpiHref,
+  linePath,
+  measuredText,
+  parseWeight,
+  periodOf,
+  readScopeKey,
+  reasonOf,
+  scopeOfPath,
+  scorecardHref,
+  stateOf,
+  targetText,
+  trendText,
+  verdictOf,
+  weightText,
+  weightTotal,
+} from "./model";
+import { kpiRow, UNMEASURED } from "./testing";
+
+const ID = "a0000000-0000-4000-8000-000000000010";
+
+describe("addresses", () => {
+  it("name the scorecard, and are read back the same", () => {
+    const scope = { type: "department", id: ID } as const;
+    expect(kpiHref("OPS-04", scope)).toBe(`/kpis/OPS-04/department/${ID}`);
+    expect(scopeOfPath(["department", ID])).toEqual(scope);
+    expect(kpiHref("OPS-04", { type: "company", id: null })).toBe(
+      "/kpis/OPS-04/company",
+    );
+    expect(scopeOfPath(["company"])).toEqual({ type: "company", id: null });
+    expect(scorecardHref(scope, true)).toBe(
+      `/kpis?department=${ID}&period=finished`,
+    );
+  });
+
+  it("read the picker, the older ?person= links and nothing at all", () => {
+    expect(askedScope({ of: `person:${ID}` })).toEqual({
+      type: "person",
+      id: ID,
+    });
+    expect(askedScope({ person: ID })).toEqual({ type: "person", id: ID });
+    expect(askedScope({ company: "1" })).toEqual({ type: "company", id: null });
+    expect(askedScope({ thread: ID })).toBe("own");
+  });
+
+  it("take nothing that is no scorecard", () => {
+    expect(askedScope({ person: "not-a-uuid" })).toBeNull();
+    expect(askedScope({ of: "" })).toBeNull();
+    expect(readScopeKey(`role:${ID}`)).toBeNull();
+    expect(readScopeKey(`person:${ID}:x`)).toBeNull();
+    expect(scopeOfPath(["person"])).toBeNull();
+    expect(scopeOfPath(["company", ID])).toBeNull();
+    expect(scopeOfPath(["person", ID, "x"])).toBeNull();
+  });
+});
+
+it("knows the running period as kpi.period_of does", () => {
+  expect(periodOf("day", "2026-12-26")).toEqual({
+    start: "2026-12-26",
+    end: "2026-12-26",
+  });
+  expect(periodOf("week", "2025-01-01")).toEqual({
+    start: "2024-12-30",
+    end: "2025-01-05",
+  });
+  expect(periodOf("week", "2025-03-09").start).toBe("2025-03-03");
+  expect(periodOf("month", "2024-02-29")).toEqual({
+    start: "2024-02-01",
+    end: "2024-02-29",
+  });
+  expect(periodOf("month", "2025-12-31").end).toBe("2025-12-31");
+  expect(periodOf("cycle", "2025-12-31")).toEqual({
+    start: "2025-10-01",
+    end: "2025-12-31",
+  });
+  expect(periodOf("quarter", "2025-05-15").end).toBe("2025-06-30");
+});
+
+describe("values", () => {
+  it('shows a count out of a population as "4 of 6", and only that', () => {
+    expect(measuredText(4, "count", 4, 6)).toBe("4 of 6");
+    expect(measuredText(4, "count", 4, null)).toBe("4");
+    expect(measuredText(66.67, "pct", 4, 6)).toBe("66.67%");
+    expect(measuredText(55_000_000, "inr", 55_000_000, null)).toBe("₹5,50,000");
+    expect(measuredText(1, "days", null, null)).toBe("1 day");
+  });
+
+  it("tells the ways apart in which a number can be missing (G-10)", () => {
+    const none = { actual: null, numerator: null, denominator: null };
+    expect(stateOf(kpiRow({ ...UNMEASURED, hidden: true }))).toBe("hidden");
+    expect(stateOf(kpiRow(UNMEASURED))).toBe("not_measured");
+    expect(stateOf(kpiRow({ ...none, data_complete: false }))).toBe(
+      "incomplete",
+    );
+    expect(stateOf(kpiRow({ ...none, data_complete: true }))).toBe(
+      "nothing_due",
+    );
+    expect(
+      stateOf(
+        kpiRow({
+          data_complete: false,
+          breakdown: [{ by: "status", key: "not_calculated", num: 1 }],
+        }),
+      ),
+    ).toBe("failed");
+    expect(stateOf(kpiRow({ actual: 0, numerator: 0 }))).toBe("measured");
+  });
+
+  it("says why, and whether the calculation exists at all", () => {
+    expect(reasonOf(kpiRow({ data_complete: false }))).toMatch(
+      /^Some records were left out/,
+    );
+    expect(reasonOf(kpiRow({ actual: null, data_complete: false }))).toMatch(
+      /^Nothing could be counted/,
+    );
+    expect(reasonOf(kpiRow({ ...UNMEASURED, counted: null }))).toMatch(
+      /not built yet/,
+    );
+    expect(reasonOf(kpiRow(UNMEASURED))).toMatch(/nightly run has not/);
+    expect(reasonOf(kpiRow())).toBeNull();
+  });
+});
+
+describe("target and trend", () => {
+  it("judges only a KPI that counts (Q-18)", () => {
+    expect(verdictOf(kpiRow({ target: 5 }))?.label).toBe("Tracking only");
+    const on = { active: true, target: 5 };
+    expect(verdictOf(kpiRow(on))?.label).toBe("Below target");
+    expect(verdictOf(kpiRow({ ...on, target: 4 }))?.label).toBe("On target");
+    expect(verdictOf(kpiRow({ ...on, running: true }))?.label).toBe(
+      "Below target so far",
+    );
+    expect(verdictOf(kpiRow({ active: true }))?.label).toBe("No target set");
+    expect(verdictOf(kpiRow({ ...on, actual: null }))).toBeNull();
+  });
+
+  it("knows that lower can be better", () => {
+    const down = { active: true, target: 3, direction: "down" };
+    expect(verdictOf(kpiRow(down))?.label).toBe("Above target");
+    expect(verdictOf(kpiRow({ ...down, target: 4 }))?.label).toBe("On target");
+    expect(targetText(kpiRow(down))).toBe("Target at most 3");
+  });
+
+  it("compares with the period before, and never with a missing number", () => {
+    const at = (value: number | null) => ({
+      start: "2026-12-07",
+      end: "2026-12-13",
+      num: value,
+      den: 6,
+      value,
+      target: null,
+      complete: value !== null,
+      failed: false,
+    });
+    expect(trendText(kpiRow({ past: [at(3), at(4)] }))).toBe("Up from 3 of 6");
+    expect(trendText(kpiRow({ past: [at(4), at(4)] }))).toBe(
+      "Same as before: 4 of 6",
+    );
+    expect(trendText(kpiRow({ past: [at(null), at(4)] }))).toBeNull();
+    expect(trendText(kpiRow({ past: [at(4)] }))).toBeNull();
+  });
+});
+
+it("groups the breakdown, with money in rupees and without the failure mark", () => {
+  expect(
+    breakdownGroups([
+      { by: "stage_value", key: "lead", num: 500_000, unit: "inr" },
+      { by: "age", key: "days_0_2", num: 1, den: 3 },
+      { by: "age", key: "days_8_more", num: 2, den: 3 },
+      { by: "status", key: "not_calculated", num: 1 },
+    ]).map((g) => [g.label, g.rows.map((r) => `${r.label} ${r.value}`)]),
+  ).toEqual([
+    ["Value by stage", ["Lead ₹5,000"]],
+    ["Age", ["0 to 2 days 1", "8 days or more 2"]],
+  ]);
+});
+
+it("adds weights exactly", () => {
+  expect(weightTotal(["33.33", "33.33", "33.34", ""])).toEqual({
+    hundredths: 10_000,
+    any: true,
+  });
+  expect(weightTotal(["", null])).toEqual({ hundredths: 0, any: false });
+  expect(weightText(9050)).toBe("90.5");
+  expect(["0", "101", "1.234", "-5", "x"].map(parseWeight)).toEqual(
+    Array(5).fill(null),
+  );
+});
+
+it("draws a missing value as a gap, not as 0", () => {
+  const path = linePath(
+    [1, null, 2, 3],
+    (i) => i,
+    (v) => v,
+  );
+  expect(path).toBe("M0.0 1.0M2.0 2.0L3.0 3.0");
+});

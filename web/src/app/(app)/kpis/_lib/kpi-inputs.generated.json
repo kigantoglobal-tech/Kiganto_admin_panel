@@ -1,0 +1,1940 @@
+{
+ "generated_by": "spec/spec.py. Do not edit by hand.",
+ "columns": {
+  "ad_accounts.monthly_budget": {
+   "meaning": "Approved monthly budget (paise)",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Digital Marketing Head (Agency)"
+   ]
+  },
+  "ad_accounts.objective": {
+   "meaning": "Main objective",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "ad_campaigns.launched_on": {
+   "meaning": "First delivery day",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "Google Ads API sync"
+   ]
+  },
+  "ad_campaigns.planned_launch_on": {
+   "meaning": "From the launch plan (launch adherence)",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Employee"
+   ]
+  },
+  "ad_campaigns.priority": {
+   "meaning": "Priority campaign for tracking checks",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "ad_change_log.at": {
+   "meaning": "When",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "ad_change_log.reason": {
+   "meaning": "Why",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "ad_change_log.result": {
+   "meaning": "Result after 3-7 days",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "ad_metrics_daily.leads": {
+   "meaning": "Platform leads",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "Google Ads API sync"
+   ]
+  },
+  "ad_metrics_daily.purchases": {
+   "meaning": "Purchases",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "Google Ads API sync"
+   ]
+  },
+  "ad_metrics_daily.qualified_leads": {
+   "meaning": "Leads marked qualified in the client's CRM, when available",
+   "filled_by": [
+    "Kiganto CRM / Finance Invoice sync"
+   ]
+  },
+  "ad_metrics_daily.results": {
+   "meaning": "Objective results",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "Google Ads API sync"
+   ]
+  },
+  "ad_metrics_daily.revenue": {
+   "meaning": "Attributed revenue (paise)",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "Google Ads API sync"
+   ]
+  },
+  "ad_metrics_daily.spend": {
+   "meaning": "Paise",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "Google Ads API sync"
+   ]
+  },
+  "blockers.created_at": {
+   "meaning": "Created",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "blockers.impact": {
+   "meaning": "What it stops",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "blockers.next_action": {
+   "meaning": "Next step",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "blockers.owner_id": {
+   "meaning": "Who resolves it",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "blockers.review_on": {
+   "meaning": "Next review",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "blockers.severity": {
+   "meaning": "Severity",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "blockers.status": {
+   "meaning": "open, resolved",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "brands.health": {
+   "meaning": "Account Manager's call, reviewed weekly",
+   "filled_by": [
+    "Account Manager"
+   ]
+  },
+  "brands.kind": {
+   "meaning": "client or internal",
+   "filled_by": [
+    "Head of Sales",
+    "Business Head"
+   ]
+  },
+  "brands.next_review_on": {
+   "meaning": "Computed from the last review meeting",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "brands.status": {
+   "meaning": "Lifecycle state",
+   "filled_by": [
+    "Account Manager",
+    "Head of Sales"
+   ]
+  },
+  "calls.held_at": {
+   "meaning": "Actual start",
+   "filled_by": [
+    "Sales executive",
+    "Account Manager"
+   ]
+  },
+  "calls.kind": {
+   "meaning": "sales_call, c1, c2, growth_plan, negotiation, account_review",
+   "filled_by": [
+    "Sales executive",
+    "Account Manager"
+   ]
+  },
+  "calls.notes_complete": {
+   "meaning": "All required fields of the form filled",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "calls.notes_submitted_at": {
+   "meaning": "For call logging compliance",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "calls.opportunity_id": {
+   "meaning": "Deal (or brand for reviews)",
+   "filled_by": [
+    "Sales executive",
+    "Account Manager"
+   ]
+  },
+  "calls.status": {
+   "meaning": "scheduled, completed, no_show, cancelled, rescheduled",
+   "filled_by": [
+    "Sales executive",
+    "Account Manager"
+   ]
+  },
+  "campaign_creators.approved": {
+   "meaning": "Approved against brief",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "campaign_creators.clicks": {
+   "meaning": "Clicks",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "campaign_creators.disclosure_ok": {
+   "meaning": "Ad disclosure present",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "campaign_creators.due_on": {
+   "meaning": "Content due",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "campaign_creators.engagements": {
+   "meaning": "Engagements",
+   "filled_by": [
+    "Employee",
+    "Meta Marketing API / Graph API sync"
+   ]
+  },
+  "campaign_creators.leads": {
+   "meaning": "Leads or sales",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "campaign_creators.reach": {
+   "meaning": "Reach",
+   "filled_by": [
+    "Employee",
+    "Meta Marketing API / Graph API sync"
+   ]
+  },
+  "campaign_creators.received_on": {
+   "meaning": "Content received",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "campaign_creators.rights_doc_url": {
+   "meaning": "Signed agreement (https link)",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "campaign_creators.status": {
+   "meaning": "Pipeline",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)",
+    "Account Manager"
+   ]
+  },
+  "campaign_creators.usage_rights_until": {
+   "meaning": "Rights expiry",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "candidates.joined": {
+   "meaning": "Joined",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "candidates.offer_accepted": {
+   "meaning": "Offer accepted",
+   "filled_by": [
+    "Talent Management",
+    "HR"
+   ]
+  },
+  "candidates.offer_issued_on": {
+   "meaning": "Offer issued",
+   "filled_by": [
+    "Talent Management",
+    "HR"
+   ]
+  },
+  "candidates.stage": {
+   "meaning": "Stage",
+   "filled_by": [
+    "Talent Management",
+    "Team Lead (department head)"
+   ]
+  },
+  "client_issues.department_id": {
+   "meaning": "Department responsible",
+   "filled_by": [
+    "Account Manager"
+   ]
+  },
+  "client_issues.due_at": {
+   "meaning": "raised_on (or reopened_at) + SLA for the severity (settings)",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "client_issues.resolved_at": {
+   "meaning": "Closed",
+   "filled_by": [
+    "Account Manager",
+    "Team Lead (department head)"
+   ]
+  },
+  "client_issues.responded_at": {
+   "meaning": "First answer to the client since it was raised or last reopened",
+   "filled_by": [
+    "Account Manager",
+    "Team Lead (department head)"
+   ]
+  },
+  "client_reports.due_at": {
+   "meaning": "Due (daily: 07:30 IST, to confirm)",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "client_reports.sent_at": {
+   "meaning": "Sent",
+   "filled_by": [
+    "System (computed or set automatically)",
+    "Account Manager"
+   ]
+  },
+  "client_reports.service_code": {
+   "meaning": "ads, social, seo or all",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "client_reports.summary": {
+   "meaning": "Interpretation and actions (monthly)",
+   "filled_by": [
+    "Account Manager",
+    "Team Lead (department head)"
+   ]
+  },
+  "content_items.planned_publish_at": {
+   "meaning": "Planned date and time",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "content_items.publish_correct": {
+   "meaning": "False if wrong copy, asset, tag or time went out",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "content_items.published_at": {
+   "meaning": "Actually published",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "Employee"
+   ]
+  },
+  "content_items.status": {
+   "meaning": "Lifecycle",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)",
+    "Account Manager"
+   ]
+  },
+  "contract_services.service_id": {
+   "meaning": "Service",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
+  "contracts.monthly_fee": {
+   "meaning": "Retainer per month (paise)",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
+  "contracts.one_time_fee": {
+   "meaning": "Project fee (paise)",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
+  "contracts.signed_on": {
+   "meaning": "Deed signed",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
+  "contracts.term_months": {
+   "meaning": "Committed months",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
+  "creator_outreach.responded": {
+   "meaning": "Replied",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "daily_updates.is_late": {
+   "meaning": "After the cut-off (settings: 19:00)",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "daily_updates.work_date": {
+   "meaning": "The day (IST)",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "decisions.decided_at": {
+   "meaning": "When",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "decisions.required_by": {
+   "meaning": "Needed by",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Business Head",
+    "Operations Head",
+    "Digital Marketing Head (Agency)",
+    "Account Manager"
+   ]
+  },
+  "decisions.status": {
+   "meaning": "Lifecycle",
+   "filled_by": [
+    "Founder",
+    "Business Head"
+   ]
+  },
+  "defects.due_on": {
+   "meaning": "reported_on + SLA by severity (settings.defect_sla_hours, working hours)",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "defects.reported_on": {
+   "meaning": "Reported",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)",
+    "Account Manager"
+   ]
+  },
+  "defects.resolved_on": {
+   "meaning": "Fixed",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "defects.severity": {
+   "meaning": "Severity",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "defects.status": {
+   "meaning": "open, fixed, closed",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "department_summaries.is_late": {
+   "meaning": "After Monday 11:00 (settings)",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "department_summaries.submitted_at": {
+   "meaning": "When",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "department_summaries.submitted_by": {
+   "meaning": "Team Lead",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "department_summaries.week_start": {
+   "meaning": "Monday",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "employee_onboarding_items.done_at": {
+   "meaning": "Done",
+   "filled_by": [
+    "HR",
+    "Portal Admin (IT)"
+   ]
+  },
+  "employee_onboarding_items.due_on": {
+   "meaning": "Due",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "evaluations.metric": {
+   "meaning": "accuracy, groundedness, task_success...",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "evaluations.target": {
+   "meaning": "Target",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "evaluations.value": {
+   "meaning": "Result",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "handoffs.accepted_at": {
+   "meaning": "When accepted",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "handoffs.due_on": {
+   "meaning": "Agreed date",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Employee"
+   ]
+  },
+  "handoffs.from_department_id": {
+   "meaning": "Asking department",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Employee"
+   ]
+  },
+  "handoffs.notes_complete": {
+   "meaning": "Handed over with notes, links and next action",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "handoffs.status": {
+   "meaning": "requested, accepted, declined, done",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "handoffs.to_department_id": {
+   "meaning": "Receiving department",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Employee"
+   ]
+  },
+  "holidays.day": {
+   "meaning": "Holiday date",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "hr_requests.due_at": {
+   "meaning": "SLA",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "hr_requests.resolved_at": {
+   "meaning": "Resolved",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "incidents.restored_at": {
+   "meaning": "Restored",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "incidents.severity": {
+   "meaning": "Severity",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "incidents.started_at": {
+   "meaning": "Started",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "influencer_campaigns.objective": {
+   "meaning": "Reach, sales, leads, event",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "invoices.kind": {
+   "meaning": "pro_forma, tax_invoice, credit_note",
+   "filled_by": [
+    "Finance / accounts",
+    "Account Manager"
+   ]
+  },
+  "invoices.period_month": {
+   "meaning": "Month billed (first day)",
+   "filled_by": [
+    "Finance / accounts",
+    "Account Manager"
+   ]
+  },
+  "invoices.sent_on": {
+   "meaning": "Sent to the client (alert if not by the 5th)",
+   "filled_by": [
+    "Account Manager",
+    "Finance / accounts",
+    "Kiganto CRM / Finance Invoice sync"
+   ]
+  },
+  "leave_requests.created_at": {
+   "meaning": "Created",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "leave_requests.decided_at": {
+   "meaning": "When (SLA)",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "meetings.kind": {
+   "meaning": "client_call, internal, shoot, interview, review",
+   "filled_by": [
+    "System (computed or set automatically)",
+    "Account Manager",
+    "Team Lead (department head)"
+   ]
+  },
+  "meetings.starts_at": {
+   "meaning": "Start",
+   "filled_by": [
+    "Account Manager",
+    "Team Lead (department head)",
+    "Employee"
+   ]
+  },
+  "milestones.accepted_at": {
+   "meaning": "When accepted",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "milestones.due_on": {
+   "meaning": "Due",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "milestones.status": {
+   "meaning": "Lifecycle",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Employee"
+   ]
+  },
+  "onboarding_items.na_reason": {
+   "meaning": "Required for not_applicable",
+   "filled_by": [
+    "Account Manager"
+   ]
+  },
+  "onboarding_items.status": {
+   "meaning": "pending, done, not_applicable",
+   "filled_by": [
+    "Account Manager",
+    "Team Lead (department head)"
+   ]
+  },
+  "opportunities.account_manager_id": {
+   "meaning": "Account Manager (from C1 onwards)",
+   "filled_by": [
+    "Head of Sales"
+   ]
+  },
+  "opportunities.contact_email": {
+   "meaning": "Email",
+   "filled_by": [
+    "Sales executive",
+    "Sales Operations / CRM coordinator"
+   ]
+  },
+  "opportunities.created_at": {
+   "meaning": "Created",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "opportunities.duplicate_of": {
+   "meaning": "Marked as duplicate",
+   "filled_by": [
+    "Sales Operations / CRM coordinator"
+   ]
+  },
+  "opportunities.expected_monthly_value": {
+   "meaning": "Expected monthly fee (paise)",
+   "filled_by": [
+    "Sales executive",
+    "Account Manager"
+   ]
+  },
+  "opportunities.first_contacted_at": {
+   "meaning": "First response (SLA)",
+   "filled_by": [
+    "Sales executive"
+   ]
+  },
+  "opportunities.follow_up_on": {
+   "meaning": "Next follow-up date",
+   "filled_by": [
+    "Sales executive",
+    "Account Manager"
+   ]
+  },
+  "opportunities.lost_at_stage": {
+   "meaning": "Stage when lost",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "opportunities.next_action": {
+   "meaning": "Next step",
+   "filled_by": [
+    "Sales executive",
+    "Account Manager"
+   ]
+  },
+  "opportunities.owner_assigned_at": {
+   "meaning": "For routing SLA",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "opportunities.owner_id": {
+   "meaning": "Lead owner (sales)",
+   "filled_by": [
+    "Sales Operations / CRM coordinator",
+    "Head of Sales"
+   ]
+  },
+  "opportunities.qualification": {
+   "meaning": "Qualified per agreed criteria",
+   "filled_by": [
+    "Sales executive"
+   ]
+  },
+  "opportunities.source": {
+   "meaning": "Where it came from",
+   "filled_by": [
+    "Sales executive",
+    "Sales Operations / CRM coordinator"
+   ]
+  },
+  "opportunities.stage": {
+   "meaning": "Current stage (changes logged)",
+   "filled_by": [
+    "Sales executive",
+    "Account Manager",
+    "Head of Sales"
+   ]
+  },
+  "opportunities.won_at": {
+   "meaning": "Reached payment",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "opportunity_stage_history.changed_at": {
+   "meaning": "When",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "people.daily_update_required": {
+   "meaning": "False for Founder and others exempt from daily updates",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "people.department_id": {
+   "meaning": "Home department",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "people.designation": {
+   "meaning": "Job title",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "people.employment_status": {
+   "meaning": "Exited removes access the same day",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "people.joined_on": {
+   "meaning": "Joining date",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "people.manager_id": {
+   "meaning": "Reporting manager (escalations go here)",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "people.working_days": {
+   "meaning": "ISO weekdays this person works (Mon=1)",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "performance_reviews.completed_at": {
+   "meaning": "When submitted",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "performance_reviews.due_on": {
+   "meaning": "Due",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "policy_acknowledgements.acknowledged_at": {
+   "meaning": "Acknowledged",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "policy_acknowledgements.assigned_on": {
+   "meaning": "Assigned",
+   "filled_by": [
+    "HR"
+   ]
+  },
+  "projects.department_id": {
+   "meaning": "Department",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "projects.docs_complete": {
+   "meaning": "Architecture, runbook, configuration, handover notes done (AI and Tech)",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "projects.health": {
+   "meaning": "Owner's call",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "projects.next_milestone_id": {
+   "meaning": "Earliest open milestone",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "projects.owner_id": {
+   "meaning": "Project owner",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "projects.status": {
+   "meaning": "Lifecycle",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "projects.target_end_on": {
+   "meaning": "Target end",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "projects.unit_id": {
+   "meaning": "Unit",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "proposals.brief_sent_at": {
+   "meaning": "Internal proposal brief sent to Team Leads (SLA)",
+   "filled_by": [
+    "Account Manager"
+   ]
+  },
+  "proposals.follow_up_due_on": {
+   "meaning": "sent_at + 3 days, then moved by each follow-up",
+   "filled_by": [
+    "System (computed or set automatically)",
+    "Account Manager"
+   ]
+  },
+  "proposals.last_follow_up_at": {
+   "meaning": "From proposal_follow_ups",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "proposals.sent_at": {
+   "meaning": "Sent to the client",
+   "filled_by": [
+    "Account Manager",
+    "Sales executive"
+   ]
+  },
+  "proposals.status": {
+   "meaning": "Lifecycle",
+   "filled_by": [
+    "Account Manager",
+    "Sales executive",
+    "Business Head"
+   ]
+  },
+  "releases.caused_incident": {
+   "meaning": "Caused a production incident: true while an incident names this release",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "releases.rolled_back": {
+   "meaning": "Rolled back",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "requisitions.approved_at": {
+   "meaning": "When approved",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "requisitions.approved_by": {
+   "meaning": "Approver",
+   "filled_by": [
+    "Founder",
+    "Business Head"
+   ]
+  },
+  "requisitions.first_shortlist_on": {
+   "meaning": "Time to shortlist",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "requisitions.role_title": {
+   "meaning": "Role",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Talent Management"
+   ]
+  },
+  "requisitions.skills": {
+   "meaning": "Skills",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "requisitions.urgency": {
+   "meaning": "Urgency",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "reviews.decided_at": {
+   "meaning": "When",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "reviews.decision": {
+   "meaning": "approved, changes_requested, rejected",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Account Manager"
+   ]
+  },
+  "reviews.record_type": {
+   "meaning": "task, content_item, studio_item, milestone, campaign_creator, ad_creative",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "reviews.round": {
+   "meaning": "1 = first review",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "reviews.score": {
+   "meaning": "Optional 1-5 quality score",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "reviews.submitted_at": {
+   "meaning": "When it was submitted (turnaround)",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "seo_issues.agreed_for_month": {
+   "meaning": "Month it was agreed (first day)",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "seo_issues.fixed_on": {
+   "meaning": "Fixed",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "seo_issues.priority": {
+   "meaning": "Agreed priority for the month",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "seo_issues.status": {
+   "meaning": "Lifecycle",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "seo_keywords.current_position": {
+   "meaning": "Latest position",
+   "filled_by": [
+    "Google Search Console API sync",
+    "Employee"
+   ]
+  },
+  "seo_keywords.target_position": {
+   "meaning": "Visible when at or above this",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "seo_metrics_daily.clicks": {
+   "meaning": "Organic clicks",
+   "filled_by": [
+    "Google Search Console API sync"
+   ]
+  },
+  "seo_metrics_daily.organic_conversions": {
+   "meaning": "Organic key events",
+   "filled_by": [
+    "Google Analytics 4 Data API sync"
+   ]
+  },
+  "seo_metrics_daily.organic_sessions": {
+   "meaning": "Organic sessions",
+   "filled_by": [
+    "Google Analytics 4 Data API sync"
+   ]
+  },
+  "services.unit_id": {
+   "meaning": "Unit that sells it",
+   "filled_by": [
+    "Portal Admin (IT)",
+    "Business Head"
+   ]
+  },
+  "social_metrics_daily.engagements": {
+   "meaning": "Likes, comments, shares, saves",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "YouTube Data / Analytics API sync",
+    "LinkedIn Community Management API sync"
+   ]
+  },
+  "social_metrics_daily.link_clicks": {
+   "meaning": "Clicks",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "LinkedIn Community Management API sync"
+   ]
+  },
+  "social_metrics_daily.reach": {
+   "meaning": "Accounts reached",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "YouTube Data / Analytics API sync",
+    "LinkedIn Community Management API sync"
+   ]
+  },
+  "social_metrics_daily.saves": {
+   "meaning": "Saves",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync"
+   ]
+  },
+  "social_metrics_daily.shares": {
+   "meaning": "Shares",
+   "filled_by": [
+    "Meta Marketing API / Graph API sync",
+    "LinkedIn Community Management API sync"
+   ]
+  },
+  "sow_items.goal_metric": {
+   "meaning": "Service goal, e.g. ROAS 2.5x or 40 qualified leads a month",
+   "filled_by": [
+    "Account Manager",
+    "Team Lead (department head)"
+   ]
+  },
+  "sows.signed_on": {
+   "meaning": "Client signed",
+   "filled_by": [
+    "Account Manager"
+   ]
+  },
+  "studio_items.asset_url": {
+   "meaning": "Final files (Drive, https link)",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "studio_items.brief_ready_at": {
+   "meaning": "When",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "studio_items.delivered_on": {
+   "meaning": "Delivered",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "studio_items.handover_ok": {
+   "meaning": "Files named, organised and shared",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "studio_items.rework": {
+   "meaning": "Needed rework from internal error",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "studio_items.shoot_date": {
+   "meaning": "Shoot date",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "studio_items.stage": {
+   "meaning": "Production stage",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "studio_items.type": {
+   "meaning": "What it is",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "tasks.approved_at": {
+   "meaning": "Approved",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "tasks.assignee_id": {
+   "meaning": "Owner of completion",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Account Manager",
+    "Founder",
+    "Business Head"
+   ]
+  },
+  "tasks.blocked_reason": {
+   "meaning": "Required when blocked",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "tasks.brand_id": {
+   "meaning": "Brand",
+   "filled_by": [
+    "Team Lead (department head)",
+    "Account Manager"
+   ]
+  },
+  "tasks.closed_at": {
+   "meaning": "Closed",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "tasks.deliverable_url": {
+   "meaning": "Evidence link (http or https address only)",
+   "filled_by": [
+    "Employee"
+   ]
+  },
+  "tasks.department_id": {
+   "meaning": "Where the work belongs",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "tasks.due_at": {
+   "meaning": "Agreed deadline",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "tasks.effort": {
+   "meaning": "Weight for KPIs and load",
+   "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "tasks.first_pass": {
+   "meaning": "Approved without changes requested",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "tasks.source": {
+   "meaning": "Where it came from",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "tasks.status": {
+   "meaning": "Workflow state",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "tasks.submitted_at": {
+   "meaning": "Submitted for review",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "thread_messages.created_at": {
+   "meaning": "Created",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "threads.assignee_id": {
+   "meaning": "Responsible person (default: record owner)",
+   "filled_by": [
+    "Founder",
+    "Business Head",
+    "Digital Marketing Head (Agency)",
+    "Operations Head",
+    "Head of Sales",
+    "Team Lead (department head)",
+    "Account Manager",
+    "HR"
+   ]
+  },
+  "threads.created_at": {
+   "meaning": "Created",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "threads.department_id": {
+   "meaning": "For visibility rules",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "threads.due_at": {
+   "meaning": "Reply by (default: end of next working day)",
+   "filled_by": [
+    "Founder",
+    "Business Head",
+    "Digital Marketing Head (Agency)",
+    "Operations Head",
+    "Head of Sales",
+    "Team Lead (department head)",
+    "Account Manager",
+    "HR"
+   ]
+  },
+  "threads.resolved_at": {
+   "meaning": "When",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "threads.status": {
+   "meaning": "Lifecycle",
+   "filled_by": [
+    "System (computed or set automatically)"
+   ]
+  },
+  "threads.type": {
+   "meaning": "Instruction, question, feedback, decision, escalation, note",
+   "filled_by": [
+    "Founder",
+    "Business Head",
+    "Digital Marketing Head (Agency)",
+    "Operations Head",
+    "Head of Sales",
+    "Team Lead (department head)",
+    "Account Manager",
+    "HR",
+    "Employee"
+   ]
+  },
+  "tracking_checks.capi_ok": {
+   "meaning": "Conversions API / enhanced conversions working",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "tracking_checks.events_ok": {
+   "meaning": "Priority events verified",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  },
+  "tracking_checks.pixel_ok": {
+   "meaning": "Pixel or tag firing",
+   "filled_by": [
+    "Employee",
+    "Team Lead (department head)"
+   ]
+  }
+ },
+ "kpis": {
+  "FND-01": [
+   "projects.health",
+   "projects.status"
+  ],
+  "FND-02": [
+   "milestones.due_on",
+   "milestones.status",
+   "milestones.accepted_at"
+  ],
+  "FND-03": [
+   "brands.health",
+   "brands.kind",
+   "brands.status",
+   "threads.type",
+   "threads.status",
+   "client_issues.due_at",
+   "client_issues.resolved_at"
+  ],
+  "FND-04": [
+   "opportunities.stage",
+   "opportunities.expected_monthly_value",
+   "proposals.status",
+   "opportunities.won_at",
+   "opportunities.lost_at_stage"
+  ],
+  "FND-05": [
+   "reviews.round",
+   "reviews.decision",
+   "reviews.record_type"
+  ],
+  "FND-06": [
+   "decisions.required_by",
+   "decisions.decided_at",
+   "decisions.status"
+  ],
+  "FND-07": [
+   "department_summaries.week_start",
+   "department_summaries.is_late"
+  ],
+  "BH-01": [
+   "milestones.due_on",
+   "milestones.accepted_at",
+   "projects.unit_id"
+  ],
+  "BH-02": [
+   "department_summaries.submitted_at",
+   "department_summaries.is_late"
+  ],
+  "BH-03": [
+   "handoffs.due_on",
+   "handoffs.accepted_at",
+   "handoffs.status"
+  ],
+  "BH-04": [
+   "threads.type",
+   "threads.created_at",
+   "threads.resolved_at"
+  ],
+  "BH-05": [
+   "brands.health",
+   "tasks.due_at",
+   "tasks.status",
+   "tasks.brand_id"
+  ],
+  "BH-06": [
+   "tasks.source",
+   "tasks.due_at",
+   "tasks.closed_at"
+  ],
+  "DMH-01": [
+   "brands.health",
+   "contract_services.service_id",
+   "services.unit_id",
+   "tasks.due_at"
+  ],
+  "DMH-02": [
+   "milestones.due_on",
+   "milestones.accepted_at",
+   "projects.unit_id"
+  ],
+  "DMH-03": [
+   "handoffs.from_department_id",
+   "handoffs.to_department_id",
+   "handoffs.accepted_at",
+   "handoffs.due_on"
+  ],
+  "DMH-04": [
+   "client_reports.due_at",
+   "client_reports.sent_at",
+   "client_reports.service_code"
+  ],
+  "DMH-05": [
+   "reviews.round",
+   "reviews.decision",
+   "tasks.department_id"
+  ],
+  "DMH-06": [
+   "client_issues.due_at",
+   "client_issues.resolved_at",
+   "client_issues.department_id"
+  ],
+  "DMH-07": [
+   "sow_items.goal_metric",
+   "client_reports.summary"
+  ],
+  "OPS-01": [
+   "projects.owner_id",
+   "projects.status",
+   "projects.next_milestone_id",
+   "projects.target_end_on"
+  ],
+  "OPS-02": [
+   "handoffs.accepted_at",
+   "handoffs.due_on"
+  ],
+  "OPS-03": [
+   "blockers.status",
+   "blockers.created_at",
+   "blockers.severity"
+  ],
+  "OPS-04": [
+   "tasks.due_at",
+   "tasks.status",
+   "tasks.department_id",
+   "tasks.blocked_reason"
+  ],
+  "OPS-05": [
+   "department_summaries.is_late",
+   "department_summaries.submitted_by"
+  ],
+  "OPS-06": [
+   "tasks.source",
+   "tasks.closed_at",
+   "tasks.due_at"
+  ],
+  "HR-01": [
+   "people.employment_status",
+   "people.manager_id",
+   "people.department_id",
+   "people.designation",
+   "people.joined_on"
+  ],
+  "HR-02": [
+   "employee_onboarding_items.due_on",
+   "employee_onboarding_items.done_at"
+  ],
+  "HR-03": [
+   "leave_requests.created_at",
+   "leave_requests.decided_at"
+  ],
+  "HR-04": [
+   "performance_reviews.due_on",
+   "performance_reviews.completed_at"
+  ],
+  "HR-05": [
+   "hr_requests.due_at",
+   "hr_requests.resolved_at"
+  ],
+  "HR-06": [
+   "policy_acknowledgements.assigned_on",
+   "policy_acknowledgements.acknowledged_at"
+  ],
+  "SAL-01": [
+   "opportunities.qualification",
+   "opportunities.created_at"
+  ],
+  "SAL-02": [
+   "opportunities.created_at",
+   "opportunities.first_contacted_at"
+  ],
+  "SAL-03": [
+   "calls.kind",
+   "calls.status",
+   "calls.opportunity_id"
+  ],
+  "SAL-04": [
+   "proposals.sent_at",
+   "calls.kind",
+   "calls.status"
+  ],
+  "SAL-05": [
+   "opportunities.won_at",
+   "proposals.sent_at"
+  ],
+  "SAL-06": [
+   "contracts.signed_on",
+   "contracts.monthly_fee",
+   "contracts.term_months",
+   "contracts.one_time_fee"
+  ],
+  "SAL-07": [
+   "opportunities.owner_id",
+   "opportunities.next_action",
+   "opportunities.expected_monthly_value",
+   "opportunities.follow_up_on"
+  ],
+  "SAL-08": [
+   "opportunity_stage_history.changed_at",
+   "opportunities.owner_id"
+  ],
+  "SOP-01": [
+   "opportunities.created_at",
+   "opportunities.owner_assigned_at"
+  ],
+  "SOP-02": [
+   "opportunities.contact_email",
+   "opportunities.source",
+   "opportunities.owner_id",
+   "opportunities.next_action"
+  ],
+  "SOP-03": [
+   "opportunities.duplicate_of",
+   "opportunities.created_at"
+  ],
+  "SOP-04": [
+   "opportunities.follow_up_on",
+   "opportunities.owner_id"
+  ],
+  "SOP-05": [
+   "department_summaries.is_late"
+  ],
+  "AM-01": [
+   "calls.held_at",
+   "calls.notes_submitted_at"
+  ],
+  "AM-02": [
+   "calls.kind",
+   "calls.notes_complete"
+  ],
+  "AM-03": [
+   "calls.kind",
+   "calls.status",
+   "opportunities.account_manager_id"
+  ],
+  "AM-04": [
+   "proposals.brief_sent_at",
+   "calls.held_at"
+  ],
+  "AM-05": [
+   "proposals.follow_up_due_on",
+   "proposals.last_follow_up_at",
+   "proposals.status"
+  ],
+  "AM-06": [
+   "onboarding_items.status",
+   "onboarding_items.na_reason"
+  ],
+  "AM-07": [
+   "client_issues.responded_at",
+   "client_issues.due_at"
+  ],
+  "AM-08": [
+   "brands.next_review_on",
+   "calls.kind",
+   "calls.held_at"
+  ],
+  "AM-09": [
+   "invoices.period_month",
+   "invoices.sent_on",
+   "invoices.kind"
+  ],
+  "AM-10": [
+   "sows.signed_on",
+   "opportunities.won_at"
+  ],
+  "TAL-01": [
+   "requisitions.role_title",
+   "requisitions.skills",
+   "requisitions.urgency",
+   "requisitions.approved_by"
+  ],
+  "TAL-02": [
+   "requisitions.approved_at",
+   "requisitions.first_shortlist_on"
+  ],
+  "TAL-03": [
+   "candidates.stage"
+  ],
+  "TAL-04": [
+   "meetings.kind",
+   "meetings.starts_at"
+  ],
+  "TAL-05": [
+   "candidates.offer_issued_on",
+   "candidates.offer_accepted"
+  ],
+  "TAL-06": [
+   "candidates.offer_accepted",
+   "candidates.joined"
+  ],
+  "TL-01": [
+   "milestones.due_on",
+   "milestones.accepted_at",
+   "projects.department_id"
+  ],
+  "TL-02": [
+   "tasks.department_id",
+   "tasks.due_at",
+   "tasks.approved_at",
+   "tasks.closed_at",
+   "tasks.effort"
+  ],
+  "TL-03": [
+   "reviews.round",
+   "reviews.decision"
+  ],
+  "TL-04": [
+   "daily_updates.work_date",
+   "daily_updates.is_late",
+   "people.daily_update_required",
+   "people.working_days",
+   "holidays.day"
+  ],
+  "TL-05": [
+   "blockers.owner_id",
+   "blockers.impact",
+   "blockers.next_action",
+   "blockers.review_on"
+  ],
+  "TL-06": [
+   "reviews.submitted_at",
+   "reviews.decided_at"
+  ],
+  "TL-07": [
+   "threads.type",
+   "threads.department_id",
+   "client_issues.department_id"
+  ],
+  "SOC-01": [
+   "content_items.planned_publish_at",
+   "content_items.published_at",
+   "content_items.status"
+  ],
+  "SOC-02": [
+   "content_items.status",
+   "content_items.planned_publish_at"
+  ],
+  "SOC-03": [
+   "reviews.record_type",
+   "reviews.round",
+   "reviews.decision"
+  ],
+  "SOC-04": [
+   "social_metrics_daily.reach",
+   "social_metrics_daily.engagements",
+   "social_metrics_daily.saves",
+   "social_metrics_daily.shares",
+   "social_metrics_daily.link_clicks"
+  ],
+  "SOC-05": [
+   "client_reports.sent_at",
+   "client_reports.due_at"
+  ],
+  "SOC-06": [
+   "content_items.publish_correct",
+   "content_items.published_at"
+  ],
+  "ADS-01": [
+   "ad_campaigns.planned_launch_on",
+   "ad_campaigns.launched_on"
+  ],
+  "ADS-02": [
+   "ad_metrics_daily.spend",
+   "ad_accounts.monthly_budget"
+  ],
+  "ADS-03": [
+   "ad_metrics_daily.spend",
+   "ad_metrics_daily.qualified_leads",
+   "ad_metrics_daily.leads"
+  ],
+  "ADS-04": [
+   "ad_metrics_daily.spend",
+   "ad_metrics_daily.purchases",
+   "ad_metrics_daily.results"
+  ],
+  "ADS-05": [
+   "ad_metrics_daily.revenue",
+   "ad_metrics_daily.spend",
+   "ad_accounts.objective"
+  ],
+  "ADS-06": [
+   "tracking_checks.pixel_ok",
+   "tracking_checks.capi_ok",
+   "tracking_checks.events_ok",
+   "ad_campaigns.priority"
+  ],
+  "ADS-07": [
+   "ad_change_log.reason",
+   "ad_change_log.result",
+   "ad_change_log.at"
+  ],
+  "SEO-01": [
+   "seo_issues.priority",
+   "seo_issues.agreed_for_month",
+   "seo_issues.status",
+   "seo_issues.fixed_on"
+  ],
+  "SEO-02": [
+   "seo_metrics_daily.clicks",
+   "seo_metrics_daily.organic_sessions"
+  ],
+  "SEO-03": [
+   "seo_metrics_daily.organic_conversions"
+  ],
+  "SEO-04": [
+   "seo_keywords.current_position",
+   "seo_keywords.target_position"
+  ],
+  "SEO-05": [
+   "tasks.department_id",
+   "tasks.due_at",
+   "tasks.closed_at"
+  ],
+  "SEO-06": [
+   "client_reports.service_code",
+   "client_reports.sent_at",
+   "client_reports.summary"
+  ],
+  "INF-01": [
+   "campaign_creators.status"
+  ],
+  "INF-02": [
+   "creator_outreach.responded"
+  ],
+  "INF-03": [
+   "campaign_creators.due_on",
+   "campaign_creators.received_on"
+  ],
+  "INF-04": [
+   "campaign_creators.disclosure_ok",
+   "campaign_creators.approved"
+  ],
+  "INF-05": [
+   "campaign_creators.reach",
+   "campaign_creators.engagements",
+   "campaign_creators.clicks",
+   "campaign_creators.leads",
+   "influencer_campaigns.objective"
+  ],
+  "INF-06": [
+   "campaign_creators.usage_rights_until",
+   "campaign_creators.rights_doc_url"
+  ],
+  "STU-01": [
+   "studio_items.type",
+   "studio_items.shoot_date",
+   "studio_items.stage"
+  ],
+  "STU-02": [
+   "studio_items.brief_ready_at",
+   "studio_items.shoot_date"
+  ],
+  "STU-03": [
+   "studio_items.shoot_date",
+   "studio_items.delivered_on"
+  ],
+  "STU-04": [
+   "reviews.record_type",
+   "reviews.round",
+   "reviews.decision"
+  ],
+  "STU-05": [
+   "studio_items.rework",
+   "studio_items.delivered_on"
+  ],
+  "STU-06": [
+   "studio_items.handover_ok",
+   "studio_items.asset_url"
+  ],
+  "AI-01": [
+   "milestones.status",
+   "milestones.due_on",
+   "projects.department_id"
+  ],
+  "AI-02": [
+   "tasks.first_pass",
+   "tasks.department_id"
+  ],
+  "AI-03": [
+   "evaluations.metric",
+   "evaluations.value",
+   "evaluations.target"
+  ],
+  "AI-04": [
+   "defects.severity",
+   "defects.status",
+   "defects.reported_on"
+  ],
+  "AI-05": [
+   "releases.rolled_back",
+   "releases.caused_incident"
+  ],
+  "AI-06": [
+   "projects.docs_complete"
+  ],
+  "TEC-01": [
+   "milestones.status",
+   "tasks.status",
+   "tasks.department_id"
+  ],
+  "TEC-02": [
+   "defects.due_on",
+   "defects.resolved_on",
+   "defects.severity"
+  ],
+  "TEC-03": [
+   "releases.rolled_back",
+   "releases.caused_incident"
+  ],
+  "TEC-04": [
+   "incidents.severity",
+   "incidents.started_at",
+   "incidents.restored_at"
+  ],
+  "TEC-05": [
+   "releases.rolled_back",
+   "releases.caused_incident"
+  ],
+  "TEC-06": [
+   "projects.docs_complete"
+  ],
+  "EMP-01": [
+   "tasks.assignee_id",
+   "tasks.due_at",
+   "tasks.closed_at",
+   "tasks.approved_at",
+   "tasks.effort"
+  ],
+  "EMP-02": [
+   "tasks.submitted_at",
+   "tasks.due_at"
+  ],
+  "EMP-03": [
+   "tasks.first_pass",
+   "reviews.score"
+  ],
+  "EMP-04": [
+   "daily_updates.work_date",
+   "daily_updates.is_late",
+   "people.working_days",
+   "holidays.day"
+  ],
+  "EMP-05": [
+   "handoffs.notes_complete",
+   "tasks.deliverable_url"
+  ],
+  "EMP-06": [
+   "threads.assignee_id",
+   "threads.due_at",
+   "threads.status",
+   "thread_messages.created_at"
+  ]
+ }
+}

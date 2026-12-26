@@ -1345,14 +1345,14 @@ isOneToOne: false
                   ]
                 },"contracts": {
                   Row: {
-                    "approved_by": string | null,"below_billing_rule": boolean | null,"brand_id": string,"created_at": string,"created_by": string | null,"end_on": string | null,"gst_rate": number | null,"id": string,"monthly_fee": number | null,"number": string | null,"one_time_fee": number | null,"opportunity_id": string | null,"payment_terms_days": number | null,"performance_terms": Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on": string | null,"signed_deed_url": string | null,"signed_on": string | null,"start_on": string,"status": Database["public"]['Enums']["contract_status"],"term_months": number | null,"updated_at": string,"updated_by": string | null
+                    "approved_by": string | null,"below_billing_rule": boolean | null,"brand_id": string,"created_at": string,"created_by": string | null,"end_on": string | null,"gst_rate": number | null,"id": string,"imported_on": string | null,"monthly_fee": number | null,"number": string | null,"one_time_fee": number | null,"opportunity_id": string | null,"payment_terms_days": number | null,"performance_terms": Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on": string | null,"signed_deed_url": string | null,"signed_on": string | null,"start_on": string,"status": Database["public"]['Enums']["contract_status"],"term_months": number | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"gst_rate"?: number | null,"id"?: string,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on": string,"status"?: Database["public"]['Enums']["contract_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id": string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"gst_rate"?: number | null,"id"?: string,"imported_on"?: string | null,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model": Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on": string,"status"?: Database["public"]['Enums']["contract_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"gst_rate"?: number | null,"id"?: string,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model"?: Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on"?: string,"status"?: Database["public"]['Enums']["contract_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "approved_by"?: string | null,"below_billing_rule"?: boolean | null,"brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"end_on"?: string | null,"gst_rate"?: number | null,"id"?: string,"imported_on"?: string | null,"monthly_fee"?: number | null,"number"?: string | null,"one_time_fee"?: number | null,"opportunity_id"?: string | null,"payment_terms_days"?: number | null,"performance_terms"?: Json | null,"pricing_model"?: Database["public"]['Enums']["pricing_model"],"renewal_on"?: string | null,"signed_deed_url"?: string | null,"signed_on"?: string | null,"start_on"?: string,"status"?: Database["public"]['Enums']["contract_status"],"term_months"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -2011,14 +2011,14 @@ isOneToOne: false
                   ]
                 },"holidays": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"day": string,"id": string,"name": string,"updated_at": string,"updated_by": string | null
+                    "created_at": string,"created_by": string | null,"day": string,"id": string,"name": string,"removed_at": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"day": string,"id"?: string,"name": string,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"day": string,"id"?: string,"name": string,"removed_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"day"?: string,"id"?: string,"name"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"day"?: string,"id"?: string,"name"?: string,"removed_at"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -6432,6 +6432,9 @@ isOneToOne: false
                            },
 "refresh_client_report":
 { Args: { "p_report_id": string }; Returns: undefined
+                           },
+"remove_holiday":
+{ Args: { "p_id": string,"p_seen": string }; Returns: undefined
                            },
 "reopen_client_report":
 { Args: { "p_report_id": string }; Returns: undefined

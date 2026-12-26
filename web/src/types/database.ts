@@ -5861,9 +5861,27 @@ isOneToOne: false
 "joiner_sheet_review":
 { Args: { "p_setup_id": string }; Returns: Json
                            },
+"kpi_changes":
+{ Args: { "p_kpi_code": string,"p_scope_id": string,"p_scope_type": string }; Returns: {
+              "at": string,"baseline": number,"became": number,"target_scope": string,"valid_from": string,"was": number,"what": string,"who": string
+            }[]
+                           },
+"kpi_measurement_record_page":
+{ Args: { "p_from"?: number,"p_limit"?: number,"p_measurement_id": string }; Returns: Json
+                           },
 "kpi_measurement_records":
 { Args: { "p_measurement_id": string }; Returns: {
               "record_id": string,"record_type": string
+            }[]
+                           },
+"kpi_scorecard":
+{ Args: { "p_code"?: string,"p_finished"?: boolean,"p_scope_id": string,"p_scope_type": string }; Returns: {
+              "active": boolean,"actual": number,"baseline": number,"breakdown": Json,"cadence": Database["public"]['Enums']["period_type"],"code": string,"computed_at": string,"counted": string,"data_complete": boolean,"denominator": number,"department_code": string,"direction": string,"formula": string,"hidden": boolean,"measurement_id": string,"name": string,"numerator": number,"past": Json,"period_end": string,"period_start": string,"role": Database["public"]['Enums']["app_role"],"running": boolean,"source": string,"target": number,"target_from": string,"target_scope": string,"unit": Database["public"]['Enums']["kpi_unit"],"weight": number
+            }[]
+                           },
+"kpi_scorecards":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_set": boolean,"detail": string,"name": string,"scope_id": string,"scope_type": string
             }[]
                            },
 "lead_duplicates":
@@ -6002,6 +6020,12 @@ isOneToOne: false
                            },
 "set_competitor_archived":
 { Args: { "p_archived": boolean,"p_competitor_id": string }; Returns: undefined
+                           },
+"set_kpi_target":
+{ Args: { "p_baseline": number,"p_from": string,"p_kpi_code": string,"p_scope_id": string,"p_scope_type": string,"p_seen": string,"p_target": number }; Returns: string
+                           },
+"set_kpi_weights":
+{ Args: { "p_department_code": string,"p_role": Database["public"]['Enums']["app_role"],"p_seen": Json,"p_weights": Json }; Returns: undefined
                            },
 "set_person_role":
 { Args: { "p_person_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined

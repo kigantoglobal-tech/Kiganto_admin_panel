@@ -75,7 +75,7 @@ function FileLink({ url, children }: { url: string | null; children: string }) {
       href={url}
       target="_blank"
       rel="noopener noreferrer"
-      className="text-link underline-offset-4 hover:underline"
+      className="text-link underline underline-offset-4"
     >
       {children}
     </a>

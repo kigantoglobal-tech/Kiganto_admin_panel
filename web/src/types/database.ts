@@ -107,17 +107,23 @@ isOneToOne: false
                   ]
                 },"ad_accounts": {
                   Row: {
-                    "brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"cpa_target": number | null,"cpl_target": number | null,"created_at": string,"created_by": string | null,"currency": string | null,"daily_cap": number | null,"external_id": string,"history_read_at": string | null,"id": string,"last_error": string | null,"last_synced_at": string | null,"monthly_budget": number | null,"name": string | null,"objective": Database["public"]['Enums']["ad_objective"] | null,"owner_id": string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor": number | null,"updated_at": string,"updated_by": string | null
+                    "archived_at": string | null,"archived_by": string | null,"brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"cpa_target": number | null,"cpl_target": number | null,"created_at": string,"created_by": string | null,"currency": string | null,"daily_cap": number | null,"external_id": string,"history_read_at": string | null,"id": string,"last_error": string | null,"last_synced_at": string | null,"monthly_budget": number | null,"name": string | null,"objective": Database["public"]['Enums']["ad_objective"] | null,"owner_id": string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor": number | null,"time_zone": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id": string,"history_read_at"?: string | null,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id": string,"history_read_at"?: string | null,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"time_zone"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id"?: string,"history_read_at"?: string | null,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform"?: Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "archived_at"?: string | null,"archived_by"?: string | null,"brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id"?: string,"history_read_at"?: string | null,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform"?: Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"time_zone"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "ad_accounts_archived_by_fkey"
+      columns: ["archived_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "ad_accounts_brand_id_fkey"
       columns: ["brand_id"]
 isOneToOne: false
@@ -177,14 +183,14 @@ isOneToOne: false
                   ]
                 },"ad_change_log": {
                   Row: {
-                    "ad_account_id": string,"at": string,"campaign_id": string | null,"change": string,"changed_by": string | null,"created_at": string,"created_by": string | null,"id": string,"reason": string,"result": string | null,"updated_at": string,"updated_by": string | null
+                    "ad_account_id": string,"at": string,"campaign_id": string | null,"change": string,"changed_by": string | null,"created_at": string,"created_by": string | null,"expected_effect": string | null,"id": string,"reason": string,"result": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ad_account_id": string,"at"?: string,"campaign_id"?: string | null,"change": string,"changed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"reason": string,"result"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "ad_account_id": string,"at"?: string,"campaign_id"?: string | null,"change": string,"changed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_effect"?: string | null,"id"?: string,"reason": string,"result"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "ad_account_id"?: string,"at"?: string,"campaign_id"?: string | null,"change"?: string,"changed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"reason"?: string,"result"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "ad_account_id"?: string,"at"?: string,"campaign_id"?: string | null,"change"?: string,"changed_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"expected_effect"?: string | null,"id"?: string,"reason"?: string,"result"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5226,6 +5232,11 @@ isOneToOne: false
               "approver_name": string,"grant_ends_at": string,"has_access": boolean,"label": string,"open_requests": number,"pending_request_id": string,"pending_since": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"]
             }[]
                            },
+"ads_accounts":
+{ Args: { "p_brand_id"?: string }; Returns: {
+              "ad_account_id": string,"budget": number,"budget_from": string,"cap_pct": number,"cap_state": string,"fresh": boolean,"last_check_on": string,"last_day": string,"month_spend": number,"needs_check": boolean,"next_check_on": string,"pace_days": number,"pace_pct": number,"pace_state": string,"plan_amount": number,"platform_accounts": number,"spend_at": string,"spend_today": number,"today": string,"up_to_date": boolean
+            }[]
+                           },
 "ads_sync_done":
 { Args: { "p_ad_account_id": string,"p_error"?: string,"p_history_read"?: boolean,"p_read_to": string,"p_status"?: string }; Returns: undefined
                            },
@@ -5239,6 +5250,11 @@ isOneToOne: false
                            },
 "ads_sync_write":
 { Args: { "p_ad_account_id": string,"p_rows": Json }; Returns: number
+                           },
+"ads_totals":
+{ Args: { "p_ad_account_id"?: string,"p_brand_id"?: string,"p_by_campaign"?: boolean }; Returns: {
+              "ad_account_id": string,"campaign_id": string,"clicks": number,"complete": boolean,"first_day": string,"impressions": number,"last_day": string,"leads": number,"period": string,"purchases": number,"results": number,"revenue": number,"spend": number
+            }[]
                            },
 "alert_act":
 { Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_until"?: string }; Returns: {
@@ -5663,6 +5679,9 @@ isOneToOne: false
 "can_see_work_sheet":
 { Args: { "p_work_sheet_id": string }; Returns: boolean
                            },
+"can_set_ad_limits":
+{ Args: { "p_brand_id": string }; Returns: boolean
+                           },
 "can_start_remark":
 { Args: { "p_type": Database["public"]['Enums']["thread_type"] }; Returns: boolean
                            },
@@ -5953,6 +5972,9 @@ isOneToOne: false
 { Args: { "p_limit"?: number,"p_query": string }; Returns: {
               "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
             }[]
+                           },
+"set_ad_account_archived":
+{ Args: { "p_ad_account_id": string,"p_archived": boolean }; Returns: undefined
                            },
 "set_brand_contact_archived":
 { Args: { "p_archived": boolean,"p_contact_id": string,"p_leave_none"?: boolean,"p_next_primary_id"?: string }; Returns: undefined

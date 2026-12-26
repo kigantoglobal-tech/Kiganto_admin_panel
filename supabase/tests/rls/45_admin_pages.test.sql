@@ -193,7 +193,7 @@ select is(pg_temp.val(9, 'select count(*)::text from public.alert_rules_state()'
 select is(pg_temp.val(1, 'select string_agg(table_name || ''.'' || column_name, '','' order by table_name, column_name) from public.audit_coverage() where kind = ''hidden'' and table_name in (''people'', ''people_costs'', ''brand_contacts'')'),
           'brand_contacts.email,brand_contacts.phone,people.auth_user_id,people_costs.monthly_cost', 'coverage: the hidden columns by name');
 select is(pg_temp.val(1, 'select string_agg(table_name || ''.'' || column_name, '','' order by table_name) from public.audit_coverage() where kind = ''ignored'''),
-          'alerts.last_seen_at,thread_participants.last_read_at', 'coverage: the columns that are not recorded');
+          'alerts.last_seen_at,client_reports.data,client_reports.data_at,client_reports.summary,client_reports.updated_at,client_reports.updated_by,thread_participants.last_read_at', 'coverage: the columns that are not recorded');
 select is(pg_temp.val(14, 'select string_agg(table_name, '','' order by table_name) from public.audit_coverage() where kind = ''table'''),
           array_to_string(private.portal_admin_audit_tables(), ','), 'coverage: the Portal Admin, its configuration tables');
 select is(pg_temp.val(9, 'select count(*)::text from public.audit_coverage()'), '0', 'coverage: nothing for a Team Lead');

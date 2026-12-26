@@ -1,4 +1,4 @@
-import { daysBetween } from "@/app/(app)/decisions/_lib/registers";
+import { daysBetween } from "@/app/(app)/decisions/_lib/days";
 import type { AppRole, EnumValue } from "@/lib/enums";
 import { istDateKey } from "@/lib/format";
 

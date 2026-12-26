@@ -258,7 +258,14 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **SEO:**
   - Search Console and GA4 sync daily (Search Console lags about 2 days);
   - a keyword list with target positions;
-  - technical issues agreed for the month and closed.
+  - technical issues agreed for the month and closed, each with an owner, a status and a due date.
+  - **Built (P3-T06):** `/agency/seo` (websites, keywords, issues) and the SEO tab of a brand.
+    - Every number is for the 28 days up to the last day that has data, with that date beside it, and is compared with the 28 days before once the history is long enough and most of those days have data. A day without data is missing, never 0 ("24 of 28 days have data"). The position is weighted by impressions; 1 is the top, so 3 after 8 is shown as better.
+    - A website has its Google properties on one brand only, and its Search Console property must be its own (or that of a part of it, such as `www.`): one service account reads every client, so a wrong property would show another client's numbers. Google Analytics is asked only for visits to that website, so a wrong number shows nothing.
+    - Taking a property off, or changing it, empties that source's numbers (Google Analytics' also when the website's address changes); the page asks first. The sync reads up to 16 months again for the property that is entered. Anything older is gone.
+    - A client who comes back as a new brand: take the properties off the old brand's website, then add the website to the new brand.
+    - A keyword's position is Search Console's average of the last 7 days that have data; it is typed by hand only on a website without Search Console. A keyword that Google has not shown for more than a week has no position ("Not found since 1 May"): it is not at target, and SEO-04 does not count it as visible. A keyword is taken off the list, never deleted.
+    - An issue has its fixed day exactly while its status is fixed.
   - KPIs SEO-01 to SEO-06.
 - **Influencer:**
   - a creator database across the 28 sectors (Q-16), with an outreach log;

@@ -156,6 +156,7 @@ select is(
         'hr_requests.guard_request_decisions -> guard_request_decisions 19',
         'imports.guard_columns -> guard_columns 23',
         'imports.guard_imports -> guard_imports 23',
+        'integration_connections.guard_columns -> guard_integration_connections 23',  -- P3-T01
         'invoices.guard_columns -> guard_columns 23',
         'invoices.guard_invoices -> guard_invoices 23',
         'leave_requests.guard_request_decisions -> guard_request_decisions 19',
@@ -183,7 +184,7 @@ select is(
         'social_accounts.guard_columns -> guard_columns 23',
         'studio_items.guard_studio_items -> guard_studio_items 23',
         'tasks.guard_tasks -> guard_tasks 23'],
-  'the guard triggers (BEFORE ROW; 7 insert, 19 update, 23 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in)');
+  'the guard triggers (BEFORE ROW; 7 insert, 19 update, 24 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in)');
 select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),

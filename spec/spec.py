@@ -1589,12 +1589,14 @@ T("integration_connections", "Platform", "Company-level connections. Secrets liv
 provider: enum:provider req @admin -- Which system
 account_ref: text @admin -- Business Manager id, MCC id, sender address
 status: enum:connection_status def:'request_sent' @sys -- Health
-scopes: text[] @admin -- Granted scopes
-secret_ref: text @admin -- Vault secret name (never the secret)
+scopes: text[] @sys -- Granted scopes
+secret_ref: text @admin -- Vault secret name, integ_<provider> or integ_<provider>_... (never the secret)
+token_expires_at: timestamptz @admin -- When the token stops working, if it does
 connected_by: uuid fk:people @sys -- Who
+connected_at: timestamptz @sys -- When this secret name was set; lateness counts from here
 last_ok_at: timestamptz @sys -- Last success
 last_error: text @sys -- Last error
-""", when="Once per provider", rls="Portal Admin, Founder.")
+""", when="Once per provider", rls="Portal Admin; Founder and Business Head read.")
 
 T("sync_runs", "Platform", "Every sync job run.", """
 provider: enum:provider req @sys -- Source
@@ -1604,7 +1606,17 @@ finished_at: timestamptz @sys -- End
 status: enum:run_status req def:'running' @sys -- Result
 rows_in: int @sys -- Read
 rows_upserted: int @sys -- Written
-error: text @sys -- Error
+rows_failed: int @sys -- Read but not usable
+targets_total: int @sys -- Accounts, pages or sites to read
+targets_failed: int @sys -- Of those, how many failed
+error: text @sys -- First error, a short code (never a provider's text)
+connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
+lease_until: timestamptz @sys -- A running run past this has died
+resume: jsonb @sys -- Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it
+has_more: boolean gen @sys -- Something is left for the next run
+up_to_date: boolean @sys -- False while an account is unread since the last good sync
+complete_at: timestamptz @sys -- Every account was read up to this time
+secret_ref: text @sys -- The Vault name the run started with. Nobody signed in reads it
 """, when="Automatic", rls="Portal Admin, Founder, Business Head.")
 
 T("imports", "Platform", "CSV imports from the templates in templates/import.", """

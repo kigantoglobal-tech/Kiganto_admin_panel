@@ -59,7 +59,9 @@
   3. Give the system user the app as well (**Assign assets**, **Apps**), or no token can be made for it. Then, on the system user, **Generate new token** for that app with `ads_read` (`business_management`, `pages_read_engagement` and `instagram_basic` only when Social needs them), without an expiry if Meta offers it. Some businesses only get 60-day tokens: then enter the expiry date in the panel and replace the token in time. Put it straight into Supabase Vault as `integ_meta`; never into a chat, a file or the panel.
   4. Panel, **Integrations**, Meta, **Set up**: the Business Manager id and the name `integ_meta`.
   5. `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11), and `LIVE_CALLS` = `1`. **`LIVE_CALLS` is one switch for everything:** from then on email, push, WhatsApp and Google Calendar are live too, wherever their own keys are set. Check those keys first.
-  6. Enter each ad account on its brand, digits only. **The page for this comes with P3-T04.** Until then there is no way to enter one in the panel, and nobody can import `ad_accounts.csv` (`templates/import/README.md`). So do steps 1 to 3 early, because Meta's approvals take weeks, and steps 4 to 6 after P3-T04.
+  6. Enter each ad account in the panel: **Ads**, **Add an ad account**, or the brand's **Ads** tab. Choose the brand and the platform, type the number with only its digits (without `act_`), the currency and the time zone as Ads Manager shows them. The Digital Marketing Head, a Team Lead or an Employee who works on the brand can do this; the cap, budget and targets are set by the first two.
+  7. The account shows **Request sent** and "Waiting for access" until the sync has read it: within 20 minutes when step 1 is done. The first night then reads 35 days back; until that is finished the 7-day, 30-day and month figures stay empty.
+  8. On the account's page choose the **ads owner** (somebody on the brand; without one the Performance Ads Team Lead gets the alerts), the objective, the daily cap and, if there is no approved budget plan, the monthly budget. A Team Lead marks the priority campaigns under **Launch plan**.
 - **To check on the first real connection** (the tests use hand-written answers, not recordings): that the token works in the `Authorization` header; that every action has the `7d_click` and `1d_view` numbers; compare one account's spend, leads and purchases of 7 days with Ads Manager (7-day click, 1-day view); the size of a page for the biggest account.
 
 ### Google Ads API
@@ -203,7 +205,7 @@ What the runner does for every connector:
    - **Two jobs on one connection** never run together: the second answers `busy` and does nothing until its next time. Give them different minutes (Meta ads and social share the Meta connection).
    - **More than 40 seconds of work** needs more than one cron time: a daily job that needs 3 runs gets 3 or more times a night, an hourly one runs every 20 minutes. Set `openFirst` as well. Otherwise the data is late by design, and the page and the alert say so.
 4. **CI:** a step for the new function in `.github/workflows/ci.yml`.
-5. **Alert rules on the data:** begin the rule with `where not alerts.source_stale('<provider>', p_now)`, and name it in the connector's `alertRules`, so that it runs when the sync ends.
+5. **Alert rules on the data:** raise nothing new while `alerts.source_stale('<provider>', p_now)`, but go on returning a hit whose alert is open (`alerts.is_open(key)`), or the engine clears it as solved. Name the rule in the connector's `alertRules`, so that it runs when the sync ends.
 
 ### How to connect a provider (Portal Admin)
 

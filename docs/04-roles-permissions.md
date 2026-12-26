@@ -53,7 +53,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | SOW⁷ | R, approve | R, approve | S | S | R | — | — | S W | S W | S | — | — | R | — |
 | Invoices and payments | R | R | — | — | R | — | — | S, mark sent⁶ | — | — | — | — | RW | — |
 | Tasks and projects | R | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
-| Content, ads, SEO, influencer, studio⁸ | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
+| Content, ads⁹, SEO, influencer, studio⁸ | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
 | Daily updates | R | R | S | S | S | O W | O W | O W, brand lines⁵ | S | O W | submitted or missing | O W | O W | — |
 | Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
 | People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
@@ -87,6 +87,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ⁷ User decision, 2026-12-25 (Q-15): the Business Head and the Founder approve any SOW, one they wrote themselves included; nobody else approves one (function `approve_sow`). The amount of a deal is not approved by anyone. The SOW is read by delivery teams, so it holds no price: the approver sees the price and the contract's fee, pricing and term through `sow_approval_values`, which answers only those two. Keep prices out of the SOW file too, because everyone who reads the SOW can open its link.
 
 ⁸ User decisions, 2026-12-25 (P3-T08 round 2), Studio only. No read or write right is widened. (a) An item leaves internal review only when someone who has neither owned it since production started nor put in final files has approved its files as they are now: a Team Lead who works on an item needs another reviewer. The same people do not check its handover. The Business Head and the Founder may approve their own. New files, or going back to Changes, void the approval; from client review on only the lead changes the files, and nobody does once they are handed over. (b) The client's answer is recorded at client review by the brand's Account Manager, the Business Head, the Founder, or an active delegate who covers the Account Manager's approvals (F17), as far as the cover rules already allow it: only a reviewer who reads the brand's Studio items and did not work on this one. A cover gives no new read access: someone who covers approvals but does not read the brand cannot record it. It is optional before delivery, and the page says when it is missing. (c) The Account Manager and the Digital Marketing Head have the Studio menu link and see there what they could already read. The Business Head and the Founder get the writing itself with P2-T11: until then `can_edit_brand_work` and `can_review` decide as before.
+
+⁹ Ads (P3-T04, 2026-12-26, builder's default, to be confirmed by the user). No read or write right is widened. (a) The people of this row's W enter ad accounts, record changes and tracking checks and plan launches. The daily cap, monthly budget, ROAS floor, cost targets, objective and owner of an account, and archiving it, are only the Team Lead's and the Digital Marketing Head's: raising the cap also ends the alert about it. The column guard enforces it. (b) The Portal Admin enters no ad accounts: they are business records (§1). They get one alert for a connection whose accounts are disconnected, with a count and no brand. (c) Who reads an ad account also sees its share of the brand's approved budget plan of the month, as the account's budget.
 
 ## 4. How RLS is written
 

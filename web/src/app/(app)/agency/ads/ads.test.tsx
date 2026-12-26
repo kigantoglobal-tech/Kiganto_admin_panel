@@ -1,0 +1,630 @@
+import {
+  act as flush,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Account, AccountState, Row, Total } from "./_lib/model";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+const requireMe = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/auth/require-me", () => ({ requireMe }));
+vi.mock("@/components/threads/ThreadBadge", () => ({
+  ThreadBadge: ({ label }: { label: string }) => (
+    <button type="button" aria-label={`Remarks on ${label}`} />
+  ),
+}));
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: () => null,
+}));
+const badges = vi.hoisted(() => ({ now: new Map() }));
+vi.mock("@/app/(app)/tasks/_shared/alert-badges", () => ({
+  loadAlertBadges: async () => badges.now,
+}));
+const load = vi.hoisted(() => ({
+  loadAccounts: vi.fn(),
+  loadAccount: vi.fn(),
+  loadDays: vi.fn(),
+  loadCampaigns: vi.fn(),
+  loadAds: vi.fn(),
+  loadChanges: vi.fn(),
+  loadChecks: vi.fn(),
+  loadOwners: vi.fn(),
+  loadBrands: vi.fn(),
+  loadBrandRights: vi.fn(),
+}));
+vi.mock("./_lib/data", () => ({
+  ...load,
+  AD_LIMIT: 100,
+  CAMPAIGN_LIMIT: 200,
+  LOG_LIMIT: 50,
+  CHECK_LIMIT: 13,
+}));
+const { act, sent, answer } = vi.hoisted(() => {
+  const sent: Record<string, string>[] = [];
+  const answer: { now: object } = { now: {} };
+  return {
+    sent,
+    answer,
+    act: async (_previous: unknown, data: FormData) => {
+      sent.push(Object.fromEntries(data) as Record<string, string>);
+      return answer.now;
+    },
+  };
+});
+vi.mock("./actions", () => ({
+  addAccount: act,
+  saveDetails: act,
+  saveLimits: act,
+  setAccountArchived: act,
+  saveCampaign: act,
+  addChange: act,
+  saveChange: act,
+  addCheck: act,
+}));
+vi.mock("@/app/(app)/brands/actions", () => ({}));
+vi.mock("@/app/(app)/blockers/actions", () => ({
+  raiseBlocker: vi.fn(),
+  editBlocker: vi.fn(),
+}));
+
+import { AdsTab } from "@/app/(app)/brands/[slug]/_components/Ads";
+import AdAccountPage from "./[id]/page";
+import { LimitsForm } from "./_components/forms";
+import { LIMITS, versionOf } from "./_lib/model";
+import NewAdAccountPage from "./new/page";
+import AdsPage from "./page";
+
+// Fictional (G-13).
+const ID = "54000000-0000-4000-8000-000000000001";
+const BRAND = "b0000000-0000-4000-8000-000000000001";
+const account = (over: Partial<Account> = {}): Account => ({
+  id: ID,
+  brand_id: BRAND,
+  platform: "meta",
+  external_id: "123456789",
+  name: "Demo Foods India",
+  currency: "INR",
+  time_zone: "Asia/Kolkata",
+  connection_status: "connected",
+  objective: "sales",
+  daily_cap: 1000000,
+  monthly_budget: 31000000,
+  roas_floor: 2,
+  cpl_target: null,
+  cpa_target: 50000,
+  owner_id: null,
+  last_synced_at: "2026-12-26T06:00:00Z",
+  last_error: null,
+  history_read_at: "2026-12-01T00:00:00Z",
+  archived_at: null,
+  brand: { slug: "demo-foods", name: "Demo Foods" },
+  owner: null,
+  ...over,
+});
+const state = (over: Partial<AccountState> = {}): AccountState => ({
+  ad_account_id: ID,
+  today: "2026-12-26",
+  last_day: "2026-12-25",
+  fresh: true,
+  up_to_date: true,
+  spend_today: 850000,
+  spend_at: "2026-12-26T06:00:00Z",
+  cap_pct: 85,
+  cap_state: "near",
+  budget: 31000000,
+  budget_from: "account",
+  plan_amount: null,
+  platform_accounts: 1,
+  month_spend: 19750000,
+  pace_days: 25,
+  pace_pct: 79,
+  pace_state: "slow",
+  needs_check: true,
+  last_check_on: "2026-12-15",
+  next_check_on: "2026-12-22",
+  ...over,
+});
+const total = (over: Partial<Total> = {}): Total => ({
+  ad_account_id: ID,
+  campaign_id: null,
+  period: "last_7",
+  first_day: "2026-12-19",
+  last_day: "2026-12-25",
+  complete: true,
+  spend: 1000000,
+  impressions: 100000,
+  clicks: 1000,
+  results: 14,
+  leads: 3,
+  purchases: 14,
+  revenue: 1400000,
+  ...over,
+});
+const row = (over: Partial<Row> = {}): Row => ({
+  account: account(),
+  state: state(),
+  total: total(),
+  ...over,
+});
+const LONG = `Sale${"w".repeat(90)}`;
+const CHANGE = {
+  id: "c1",
+  campaign_id: null,
+  campaign: null,
+  change: "Budget +10%",
+  reason: "ROAS held",
+  expected_effect: "More orders by Friday",
+  result: null,
+  at: "2026-12-22T05:00:00Z",
+  updated_at: "v1",
+  changed_by: "me",
+  by: "Vik F.",
+};
+const me = (role: string) =>
+  requireMe.mockResolvedValue({ role, person: { id: "me" } });
+const query = (q: Record<string, string> = {}) => ({
+  searchParams: Promise.resolve(q),
+});
+const list = async (q: Record<string, string> = {}) =>
+  render(await AdsPage(query(q)));
+const one = async (q: Record<string, string> = {}, id = ID) =>
+  render(await AdAccountPage({ params: Promise.resolve({ id }), ...query(q) }));
+const text = (selector: string) =>
+  document.querySelector(selector)?.textContent ?? "";
+
+beforeEach(() => {
+  me("team_lead");
+  badges.now = new Map();
+  sent.length = 0;
+  answer.now = {};
+  load.loadAccounts.mockResolvedValue([row()]);
+  load.loadAccount.mockResolvedValue({
+    account: account(),
+    state: state(),
+    totals: [total()],
+    alerts: [],
+    writes: true,
+    limits: true,
+  });
+  load.loadDays.mockResolvedValue([
+    { date: "2026-12-25", spend: 100000 },
+    { date: "2026-12-23", spend: 50000 },
+  ]);
+  load.loadCampaigns.mockResolvedValue({
+    rows: [
+      {
+        id: "k1",
+        external_id: "77",
+        name: "<img src=x onerror=alert(1)>",
+        status: "ACTIVE",
+        planned_launch_on: null,
+        launched_on: null,
+        priority: true,
+        sums: total(),
+      },
+      {
+        id: "k2",
+        external_id: "78",
+        name: LONG,
+        status: "PAUSED",
+        planned_launch_on: "2027-01-05",
+        launched_on: null,
+        priority: false,
+        sums: null,
+      },
+    ],
+    cut: false,
+  });
+  load.loadAds.mockResolvedValue({
+    rows: [
+      {
+        id: "d1",
+        external_ad_id: "9",
+        name: "Soup reel",
+        format: "video",
+        status: "active",
+        spend_28d: 5000,
+        results_28d: 2,
+        ctr_28d: 1.234,
+        frequency_7d: 3.6,
+        ctr_change_pct: -41.4,
+        fatigued: true,
+      },
+    ],
+    cut: false,
+  });
+  load.loadChanges.mockResolvedValue({ rows: [CHANGE], cut: false });
+  load.loadChecks.mockResolvedValue([
+    {
+      id: "t1",
+      checked_on: "2026-12-15",
+      pixel_ok: true,
+      capi_ok: false,
+      events_ok: null,
+      notes: "No value sent",
+      by: "Vik F.",
+    },
+  ]);
+  load.loadOwners.mockResolvedValue([{ id: "p1", label: "Vik F." }]);
+  load.loadBrands.mockResolvedValue([{ id: BRAND, label: "Demo Foods" }]);
+  load.loadBrandRights.mockResolvedValue({ writes: true, limits: true });
+});
+afterEach(cleanup);
+
+describe("/agency/ads", () => {
+  it("shows the cap, the pace and the ratios, each with its number", async () => {
+    await list();
+    expect(text("[data-cap]")).toContain("₹8,500 of ₹10,000");
+    expect(text("[data-cap]")).toContain("85% of the cap");
+    expect(text("[data-pace]")).toContain("₹1,97,500 of ₹3,10,000");
+    expect(text("[data-pace]")).toContain(
+      "79% of its pace to Fri 25 Dec: too slow",
+    );
+    const table = within(screen.getByRole("region", { name: "Ad accounts" }));
+    expect(table.getByText("1.40")).toHaveClass("text-status-critical"); // under the floor of 2.00
+    expect(table.getByText("₹714.29")).toHaveClass("text-status-critical"); // over the target of ₹500
+    expect(table.getByText("1.00%")).toBeInTheDocument();
+    expect(text("[data-last-sync=meta]")).toBe(
+      "Meta: last read Sat 26 Dec, 11:30 am.",
+    );
+  });
+
+  it("says what is missing, and shows no 0 for it", async () => {
+    load.loadAccounts.mockResolvedValue([
+      row({
+        account: account({
+          id: "a-wait",
+          name: null,
+          connection_status: "request_sent",
+          last_synced_at: null,
+          history_read_at: null,
+        }),
+        state: state({
+          spend_today: null,
+          cap_pct: null,
+          cap_state: null,
+          month_spend: null,
+          fresh: false,
+          last_day: null,
+        }),
+        total: total({ complete: false, spend: null, clicks: null }),
+      }),
+      row({
+        account: account({ id: "a-old" }),
+        state: state({
+          fresh: false,
+          up_to_date: false,
+          spend_today: null,
+          cap_pct: null,
+          month_spend: null,
+          last_day: "2026-12-22",
+        }),
+        total: total({ complete: false, spend: null, clicks: null }),
+      }),
+      row({
+        account: account({ id: "a-usd", currency: "USD" }),
+        state: state({
+          spend_today: null,
+          cap_pct: null,
+          month_spend: null,
+          budget: null,
+        }),
+        total: total({ spend: null, revenue: null }),
+      }),
+    ]);
+    await list();
+    const wait = text("[data-ad-account=a-wait]");
+    expect(wait).toContain("Waiting for access. Nothing read yet");
+    expect(wait).toContain("Meta 123456789");
+    const old = text("[data-ad-account=a-old]");
+    expect(old).toContain("Last read Sat 26 Dec, 11:30 am. Figures may be old");
+    expect(old).toContain("Not read yet today");
+    expect(old).toContain("Data incomplete, read to Tue 22 Dec");
+    expect(text("[data-ad-account=a-usd]")).toContain(
+      "Not shown: the account is in USD",
+    );
+    for (const part of [wait, old, text("[data-ad-account=a-usd]")])
+      expect(part).not.toMatch(/₹0(?!\d)|\b0%/);
+    // Two currencies, two lines; the incomplete ones are counted out.
+    expect(text('[data-group="meta:INR"]')).toContain("0 of 2");
+    expect(text('[data-group="meta:USD"]')).toContain("Not shown, in USD");
+  });
+
+  it("filters by platform, brand, alerts, late and archived", async () => {
+    load.loadAccounts.mockResolvedValue([
+      row({ account: account({ id: "a1" }) }),
+      row({
+        account: account({
+          id: "a2",
+          platform: "google",
+          brand_id: "54000000-0000-4000-8000-0000000000b2",
+        }),
+      }),
+      row({ account: account({ id: "a3" }), state: state({ fresh: false }) }),
+      row({
+        account: account({ id: "a4", archived_at: "2026-12-01T00:00:00Z" }),
+      }),
+    ]);
+    badges.now = new Map([
+      ["a1", { recordId: "a1", open: 1, severity: "high" }],
+    ]);
+    const shown = async (q: Record<string, string>) => {
+      await list(q);
+      const ids = [...document.querySelectorAll("[data-ad-account]")].map((e) =>
+        e.getAttribute("data-ad-account"),
+      );
+      cleanup();
+      return ids.join(" ");
+    };
+    expect(await shown({})).toBe("a1 a2 a3");
+    expect(await shown({ platform: "google" })).toBe("a2");
+    expect(await shown({ brand: BRAND })).toBe("a1 a3");
+    expect(await shown({ show: "alerts" })).toBe("a1");
+    expect(await shown({ show: "late" })).toBe("a3");
+    expect(await shown({ show: "archived" })).toBe("a4");
+    expect(await shown({ platform: "google", show: "alerts" })).toBe("");
+    expect(load.loadAccounts).toHaveBeenLastCalledWith("last_7");
+    await shown({ period: "month" });
+    expect(load.loadAccounts).toHaveBeenLastCalledWith("month");
+  });
+
+  it("no access, nothing to show, and an error are three different things", async () => {
+    me("finance");
+    load.loadAccounts.mockClear();
+    await list();
+    expect(load.loadAccounts).not.toHaveBeenCalled();
+    expect(screen.queryByRole("table")).toBeNull();
+    cleanup();
+    me("account_manager");
+    load.loadAccounts.mockResolvedValue([]);
+    await list();
+    expect(screen.getByText("No ad accounts")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Add an ad account" }),
+    ).toBeNull();
+    cleanup();
+    load.loadAccounts.mockResolvedValue(null);
+    await list();
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+  });
+});
+
+describe("/agency/ads/[id]", () => {
+  it("shows names from the platform as text, and lets a long one break", async () => {
+    await one();
+    expect(document.querySelector("img")).toBeNull();
+    const table = within(screen.getByRole("region", { name: /^Campaigns,/ }));
+    expect(table.getByText("<img src=x onerror=alert(1)>")).toBeInTheDocument();
+    expect(table.getByText(LONG).closest("th")).toHaveClass("wrap-anywhere");
+    expect(table.getAllByText("Did not run")).toHaveLength(1);
+    for (const each of document.querySelectorAll("table"))
+      expect(each.parentElement).toHaveClass("relative", "overflow-x-auto");
+  });
+
+  it("fatigue, the day without delivery, the log and the check that is due", async () => {
+    await one();
+    expect(text("[data-fatigued=true]")).toBe(
+      "Fatigued: seen 3.6 times, CTR down 41%",
+    );
+    const days = within(
+      screen.getByRole("region", { name: /^Spend by day/, hidden: true }),
+    );
+    expect(days.getAllByRole("row", { hidden: true })).toHaveLength(31);
+    expect(days.getByText("Thu 24 Dec").closest("tr")).toHaveTextContent(
+      "Did not run",
+    );
+    expect(text("[data-change=c1]")).toContain(
+      "Expected effectMore orders by Friday",
+    );
+    expect(text("[data-change=c1]")).toContain("ResultNot written yet");
+    expect(text("[data-check=t1]")).toContain("EventsNot looked at");
+    expect(text("[data-next-check]")).toContain(
+      "A check is due since Tue 22 Dec",
+    );
+  });
+
+  it("changes nothing at the platform: only links to it, and only our own forms", async () => {
+    await one();
+    const link = screen.getByRole("link", { name: /Open in Ads Manager/ });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=123456789",
+    );
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    expect(screen.queryByRole("button", { name: /pause/i })).toBeNull();
+  });
+
+  it("a reader gets no form; an Employee no caps, and no priority mark", async () => {
+    me("account_manager");
+    const loaded = await load.loadAccount();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      writes: false,
+      limits: false,
+    });
+    await one();
+    expect(document.querySelectorAll("form")).toHaveLength(0);
+    cleanup();
+    me("employee");
+    load.loadAccount.mockResolvedValue({ ...loaded, limits: false });
+    await one();
+    expect(
+      document.querySelector(
+        'form[aria-label="Change the cap, budget and targets"]',
+      ),
+    ).toBeNull();
+    expect(
+      document.querySelector('form[aria-label="Archive the account"]'),
+    ).toBeNull();
+    expect(document.querySelector('[name="sets_priority"]')).toBeNull();
+    expect(
+      document.querySelector('form[aria-label="Record a change"]'),
+    ).not.toBeNull();
+  });
+
+  it("an archived account can only be brought back", async () => {
+    const loaded = await load.loadAccount();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      account: account({ archived_at: "2026-12-20T05:00:00Z" }),
+    });
+    await one();
+    expect(
+      [...document.querySelectorAll("form")].map((f) =>
+        f.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Bring the account back"]);
+    expect(text("[data-last-read]")).toBe("Archived Sun 20 Dec.");
+  });
+
+  it("the plan of the brand beside the account's own budget (P3-T10)", async () => {
+    const loaded = await load.loadAccount();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      state: state({ plan_amount: 20000000 }),
+    });
+    await one();
+    expect(text("[data-now=pace]")).toContain(
+      "approved budget plan gives Meta ₹2,00,000, which is not this account's own budget.",
+    );
+    cleanup();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      state: state({ plan_amount: 31000000, budget_from: "plan" }),
+    });
+    await one();
+    expect(text("[data-now=pace]")).toContain("₹3,10,000 from the budget plan");
+  });
+
+  it("missing, hidden and a bad id look the same", async () => {
+    load.loadAccount.mockResolvedValue(null);
+    await one();
+    const said = document.body.textContent;
+    cleanup();
+    await one({}, "no-id");
+    expect(document.body.textContent).toBe(said);
+    expect(said).toContain("This ad account is not available");
+    cleanup();
+    load.loadAccount.mockResolvedValue("error");
+    await one();
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+  });
+});
+
+describe("the cap and targets form", () => {
+  const filled = (a: Account) => ({
+    ...a,
+    version: versionOf({ ...a }, LIMITS),
+  });
+  const press = async () => {
+    await flush(async () => {
+      fireEvent.click(
+        screen.getByRole("button", { name: "Save cap and targets" }),
+      );
+    });
+  };
+
+  it("an old form never sends the new version: the sync's hourly stamp changes nothing, a colleague's change is said", async () => {
+    const view = render(<LimitsForm account={filled(account())} owners={[]} />);
+    const cap = () =>
+      screen.getByLabelText("Daily cap (₹)") as HTMLInputElement;
+    fireEvent.change(cap(), { target: { value: "12000" } });
+    view.rerender(
+      <LimitsForm
+        account={filled(account({ last_synced_at: "2026-12-26T09:00:00Z" }))}
+        owners={[]}
+      />,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Load the new values" }),
+    ).toBeNull();
+    view.rerender(
+      <LimitsForm
+        account={filled(account({ daily_cap: 5000000 }))}
+        owners={[]}
+      />,
+    );
+    expect(cap().value).toBe("12000");
+    await press();
+    expect(sent[0]).toMatchObject({
+      daily_cap: "12000",
+      seen: '["sales",null,1000000,31000000,2,null,50000]',
+    });
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load the new values" }),
+    );
+    expect(cap().value).toBe("50000");
+    await press();
+    expect(sent[1].seen).toContain("5000000");
+  });
+
+  it("keeps what was typed when it is refused, and has no rupee fields for another currency", async () => {
+    answer.now = {
+      fields: { daily_cap: "Enter an amount" },
+      values: { daily_cap: "abc", objective: "leads" },
+    };
+    const view = render(<LimitsForm account={filled(account())} owners={[]} />);
+    await press();
+    expect(
+      (screen.getByLabelText("Daily cap (₹)") as HTMLInputElement).value,
+    ).toBe("abc");
+    expect(
+      (screen.getByLabelText("Main objective") as HTMLSelectElement).value,
+    ).toBe("leads");
+    expect(screen.getByText("Enter an amount")).toBeInTheDocument();
+    view.unmount();
+    render(
+      <LimitsForm account={filled(account({ currency: "USD" }))} owners={[]} />,
+    );
+    expect(screen.queryByLabelText("Daily cap (₹)")).toBeNull();
+    expect(screen.getByLabelText("ROAS floor")).toBeInTheDocument();
+  });
+});
+
+describe("entering an account, and the brand's Ads tab", () => {
+  it("offers the brand asked for; an Employee sees no caps; others see no form", async () => {
+    render(await NewAdAccountPage(query({ brand: BRAND })));
+    expect((screen.getByLabelText("Brand") as HTMLSelectElement).value).toBe(
+      BRAND,
+    );
+    expect(screen.getByLabelText("Daily cap (₹)")).toBeInTheDocument();
+    cleanup();
+    me("employee");
+    render(await NewAdAccountPage(query({ brand: "elsewhere" })));
+    expect((screen.getByLabelText("Brand") as HTMLSelectElement).value).toBe(
+      "",
+    );
+    expect(screen.queryByLabelText("Daily cap (₹)")).toBeNull();
+    cleanup();
+    me("account_manager");
+    render(await NewAdAccountPage(query()));
+    expect(document.querySelector("form")).toBeNull();
+  });
+
+  it("shows the brand's accounts with the approved plan beside their budgets", async () => {
+    load.loadAccounts.mockResolvedValue([
+      row({ state: state({ plan_amount: 40000000 }) }),
+      row({
+        account: account({ id: "a2", archived_at: "2026-12-01T00:00:00Z" }),
+      }),
+    ]);
+    render(
+      await AdsTab({
+        brand: { id: BRAND, slug: "demo-foods", name: "Demo Foods" },
+        period: "month",
+      }),
+    );
+    expect(load.loadAccounts).toHaveBeenLastCalledWith("month", BRAND);
+    expect(text("[data-budget-plan-lines]")).toContain(
+      "Meta: ₹4,00,000, the budgets of its accounts add up to ₹3,10,000.",
+    );
+    expect(document.querySelectorAll("[data-ad-account]")).toHaveLength(1);
+    expect(
+      screen.getByRole("link", { name: "1 archived account" }),
+    ).toHaveAttribute("href", `/agency/ads?brand=${BRAND}&show=archived`);
+  });
+});

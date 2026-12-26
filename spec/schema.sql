@@ -1752,6 +1752,7 @@ create table public.ad_accounts (
   external_id text not null,
   name text,
   currency text default 'INR',
+  time_zone text default 'Asia/Kolkata',
   connection_status public.connection_status default 'request_sent',
   objective public.ad_objective,
   daily_cap bigint,
@@ -1763,6 +1764,8 @@ create table public.ad_accounts (
   last_synced_at timestamptz,
   last_error text,
   history_read_at timestamptz,
+  archived_at timestamptz,
+  archived_by uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1772,22 +1775,25 @@ create table public.ad_accounts (
 alter table public.ad_accounts enable row level security;
 comment on table public.ad_accounts is 'Each brand''s Meta ad account and Google Ads customer, connected through partner or manager access.';
 comment on column public.ad_accounts.id is 'Primary key [filled by: sys]';
-comment on column public.ad_accounts.brand_id is 'Brand [filled by: tl, admin]';
-comment on column public.ad_accounts.platform is 'meta or google [filled by: tl, admin]';
-comment on column public.ad_accounts.external_id is 'The account number, digits only: no act_, no dashes [filled by: tl, admin]';
+comment on column public.ad_accounts.brand_id is 'Brand [filled by: tl, dmh, emp]';
+comment on column public.ad_accounts.platform is 'meta or google [filled by: tl, dmh, emp]';
+comment on column public.ad_accounts.external_id is 'The account number, digits only: no act_, no dashes [filled by: tl, dmh, emp]';
 comment on column public.ad_accounts.name is 'Account name [filled by: integ.meta, integ.google_ads]';
-comment on column public.ad_accounts.currency is 'Account currency [filled by: integ.meta, integ.google_ads]';
+comment on column public.ad_accounts.currency is 'Account currency: entered with the account, then as the platform says [filled by: tl, dmh, emp, integ.meta, integ.google_ads]';
+comment on column public.ad_accounts.time_zone is 'The account''s time zone at the platform: its days begin and end there [filled by: tl, dmh, emp]';
 comment on column public.ad_accounts.connection_status is 'Health of the link [filled by: sys, integ.meta, integ.google_ads]';
-comment on column public.ad_accounts.objective is 'Main objective [filled by: tl]';
+comment on column public.ad_accounts.objective is 'Main objective [filled by: tl, dmh]';
 comment on column public.ad_accounts.daily_cap is 'Daily spend cap (paise); alerts at 85% and 100% [filled by: tl, dmh]';
-comment on column public.ad_accounts.monthly_budget is 'Approved monthly budget (paise) [filled by: tl, dmh]';
-comment on column public.ad_accounts.roas_floor is 'Alert when ROAS is under it (default 2.0) [filled by: tl]';
-comment on column public.ad_accounts.cpl_target is 'Target cost per lead (paise) [filled by: tl]';
-comment on column public.ad_accounts.cpa_target is 'Target cost per acquisition (paise) [filled by: tl]';
-comment on column public.ad_accounts.owner_id is 'Ads executive on it [filled by: tl]';
+comment on column public.ad_accounts.monthly_budget is 'Approved monthly budget (paise); empty: the platform''s share of the brand''s approved budget plan, when the brand has one account there [filled by: tl, dmh]';
+comment on column public.ad_accounts.roas_floor is 'Alert when ROAS is under it (default 2.0) [filled by: tl, dmh]';
+comment on column public.ad_accounts.cpl_target is 'Target cost per lead (paise) [filled by: tl, dmh]';
+comment on column public.ad_accounts.cpa_target is 'Target cost per acquisition (paise) [filled by: tl, dmh]';
+comment on column public.ad_accounts.owner_id is 'Ads executive on it [filled by: tl, dmh]';
 comment on column public.ad_accounts.last_synced_at is 'Freshness [filled by: sys]';
 comment on column public.ad_accounts.last_error is 'Last sync error [filled by: sys]';
 comment on column public.ad_accounts.history_read_at is 'When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far [filled by: sys]';
+comment on column public.ad_accounts.archived_at is 'When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts [filled by: sys]';
+comment on column public.ad_accounts.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.ad_accounts.created_at is 'Created [filled by: sys]';
 comment on column public.ad_accounts.created_by is 'Creator [filled by: sys]';
 comment on column public.ad_accounts.updated_at is 'Last change [filled by: sys]';
@@ -1922,6 +1928,7 @@ create table public.ad_change_log (
   changed_by uuid,
   change text not null,
   reason text not null,
+  expected_effect text,
   result text,
   at timestamptz default now() not null,
   created_at timestamptz default now() not null,
@@ -1937,6 +1944,7 @@ comment on column public.ad_change_log.campaign_id is 'Campaign [filled by: emp,
 comment on column public.ad_change_log.changed_by is 'Who [filled by: sys]';
 comment on column public.ad_change_log.change is 'What changed [filled by: emp, tl]';
 comment on column public.ad_change_log.reason is 'Why [filled by: emp, tl]';
+comment on column public.ad_change_log.expected_effect is 'What it should do, and by when [filled by: emp, tl]';
 comment on column public.ad_change_log.result is 'Result after 3-7 days [filled by: emp, tl]';
 comment on column public.ad_change_log.at is 'When [filled by: sys]';
 comment on column public.ad_change_log.created_at is 'Created [filled by: sys]';
@@ -4225,6 +4233,7 @@ alter table public.calendar_busy add foreign key (created_by) references public.
 alter table public.calendar_busy add foreign key (updated_by) references public.people(id);
 alter table public.ad_accounts add foreign key (brand_id) references public.brands(id);
 alter table public.ad_accounts add foreign key (owner_id) references public.people(id);
+alter table public.ad_accounts add foreign key (archived_by) references public.people(id);
 alter table public.ad_accounts add foreign key (created_by) references public.people(id);
 alter table public.ad_accounts add foreign key (updated_by) references public.people(id);
 alter table public.ad_campaigns add foreign key (ad_account_id) references public.ad_accounts(id);
@@ -4591,6 +4600,7 @@ create index on public.meeting_participants (person_id);
 create index on public.calendar_busy (person_id);
 create index on public.ad_accounts (brand_id);
 create index on public.ad_accounts (owner_id);
+create index on public.ad_accounts (archived_by);
 create index on public.ad_campaigns (ad_account_id);
 create index on public.ad_metrics_daily (ad_account_id);
 create index on public.ad_metrics_daily (campaign_id);

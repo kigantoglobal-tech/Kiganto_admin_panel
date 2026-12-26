@@ -350,7 +350,7 @@ stateDiagram-v2
 | Inbox, Alerts tab | Everything I own or that was escalated to me |
 | Founder and Business Head home | Counts by unit and severity, oldest first |
 
-The full rule list (42 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
+The full rule list (46 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
 
 ### How the engine runs
 
@@ -365,7 +365,10 @@ The full rule list (42 rules) with owner, escalation, schedule and auto-clear co
   3. auto-resolves the ones gone;
   4. applies escalation;
   5. calls `notify()` for each new or escalated alert.
-- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the source is stale, the rule is skipped and `integration_stale` fires instead.
+- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the source is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
+- **The ads rules** (P3-T04) look at accounts that were read at least once, are not archived, and whose brand has not left; the rules about money only at accounts in rupees.
+  - `ad_spend_cap` opens one alert for 85% and another one for 100%, for each account and day of the account. The one at 100% also opens for the Digital Marketing Head.
+  - `ad_account_disconnected` reads the account's status, not its figures, so a stale source does not silence it: a refused token is what makes the source stale. The Portal Admin gets one alert for each connection, with a count and no brand.
 
 ---
 

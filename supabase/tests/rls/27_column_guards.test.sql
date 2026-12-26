@@ -200,7 +200,9 @@ select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),
   array['ad_accounts frozen - name,currency,connection_status',
+        'ad_accounts roles team_lead,digital_marketing_head objective,daily_cap,monthly_budget,roas_floor,cpl_target,cpa_target,owner_id',
         'ad_accounts system - last_synced_at,last_error,history_read_at',
+        'ad_accounts unset team_lead,digital_marketing_head objective,daily_cap,monthly_budget,roas_floor,cpl_target,cpa_target,owner_id',
         'ad_campaigns only * planned_launch_on,priority',
         'ad_campaigns roles team_lead priority',
         'ad_creatives only * studio_item_id',
@@ -250,7 +252,7 @@ select is(
         'setup_requests system - joiner_setup_id',
         'social_accounts frozen - external_id,connection_status',
         'social_accounts system - last_synced_at'],
-  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh)');
+  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P3-T04: the limits, objective and owner of an ad account the Team Lead''s and the Digital Marketing Head''s)');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
      where col <> '*'

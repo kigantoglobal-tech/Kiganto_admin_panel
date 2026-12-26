@@ -596,14 +596,14 @@ select is(pg_temp.see(pg_temp.p(10), 'select open_count || '' '' || top_severity
 create function pg_temp.ov(p int, q text) returns text language sql as $$
   select pg_temp.see(pg_temp.p(p), 'select ' || q || ' from public.alert_rules_overview()');
 $$;
-select is(pg_temp.ov(1, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where runs)'), '45 45 31',
-          'overview: the Founder sees 45 rules, may edit all, 31 run today');
-select is(pg_temp.ov(2, 'count(*) filter (where editable_columns = ''{enabled,severity,params,escalation,manual_resolve}'')'), '45',
+select is(pg_temp.ov(1, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where runs)'), '46 46 37',
+          'overview: the Founder sees 46 rules, may edit all, 37 run today');
+select is(pg_temp.ov(2, 'count(*) filter (where editable_columns = ''{enabled,severity,params,escalation,manual_resolve}'')'), '46',
           'overview: the Business Head may change every column of every rule');
 select is(pg_temp.ov(14, 'string_agg(code || '' '' || editable_columns::text, '','' order by code) filter (where can_edit)'),
           'ad_account_disconnected {enabled,params},integration_stale {enabled,params},work_sheet_sync_failed {enabled,params}',
           'overview: the Portal Admin, enabled and params of the three integration rules');
-select is(pg_temp.ov(10, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where editable_columns <> ''{}'')'), '45 0 0',
+select is(pg_temp.ov(10, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where editable_columns <> ''{}'')'), '46 0 0',
           'overview: an employee reads the rules and may change none');
 select is(pg_temp.ov(1, 'escalation_in_force::text || '' '' || run_bucket from (select * from public.alert_rules_overview()) o where code = ''task_overdue'' --'),
           '[{"to": ["team_lead"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}] 15m',

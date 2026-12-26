@@ -84,19 +84,20 @@ $$;
 
 -- ---------------------------------------------------------------- registry
 select is((select string_agg(code || ' ' || bucket, ', ' order by code) from alerts.rules()),
-          'access_request_pending hourly, blocker_unowned hourly, brand_health_red 15m, call_notes_missing hourly, '
-          'call_unclaimed hourly, capacity_overload daily, client_issue_sla 15m, daily_update_missing 15m, deal_stuck daily, '
+          'access_request_pending hourly, ad_account_disconnected 15m, ad_spend_cap hourly, blocker_unowned hourly, '
+          'brand_health_red 15m, budget_pacing_off daily, call_notes_missing hourly, call_unclaimed hourly, '
+          'capacity_overload daily, client_issue_sla 15m, creative_fatigue daily, daily_update_missing 15m, deal_stuck daily, '
           'decision_overdue daily, growth_plan_missing daily, handoff_not_accepted hourly, integration_stale 15m, '
           'invoice_not_sent daily, invoice_unpaid daily, joiner_not_signed_in daily, joiner_setup_stale daily, '
           'meeting_conflict 15m, proposal_approval_waiting daily, proposal_followup_due daily, remark_overdue 15m, '
-          'renewal_due daily, setup_incomplete daily, setup_request_pending hourly, sow_approval_waiting daily, '
-          'sow_not_signed daily, studio_item_late daily, task_blocked 15m, task_overdue 15m, task_review_waiting 15m, '
-          'weekly_summary_missing 15m',
+          'renewal_due daily, roas_below_floor daily, setup_incomplete daily, setup_request_pending hourly, '
+          'sow_approval_waiting daily, sow_not_signed daily, studio_item_late daily, task_blocked 15m, task_overdue 15m, '
+          'task_review_waiting 15m, tracking_check_due daily, weekly_summary_missing 15m',
           'the engine runs every built rule (one more per task that adds one), each in its schedule');
 select is((select count(*)::int from alerts.rules() r
            where to_regprocedure('alerts.rule_' || r.code || '(timestamptz)') is not null
              and (select p.prorettype = 'alerts.hit'::regtype and p.proretset
-                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 31,
+                  from pg_proc p where p.oid = to_regprocedure('alerts.rule_' || r.code || '(timestamptz)'))), 37,
           'every registered rule is alerts.rule_<code>(timestamptz) returning setof alerts.hit');
 select is((select count(*)::int from alerts.rules() r where not exists (select 1 from public.alert_rules a where a.code = r.code)), 0,
           'every registered rule is a seeded alert rule');
@@ -108,7 +109,7 @@ select is((select count(*)::int from alerts.rules() r
 
 -- ---------------------------------------------------------------- the spec's parameters (R2-L4)
 select is((select count(*)::int from alerts.param_spec()), (select count(*)::int from public.alert_rules),
-          'alerts.param_spec covers every seeded rule (45)');
+          'alerts.param_spec covers every seeded rule (46)');
 select is((select count(*)::int from public.alert_rules a full join alerts.param_spec() s on s.code = a.code
            where a.code is null or s.code is null
               or array(select k from jsonb_object_keys(a.params) k order by 1) is distinct from array(select k from jsonb_object_keys(s.params) k order by 1)
@@ -119,8 +120,8 @@ select is((select count(*)::int from public.alert_rules a where alerts.params_pr
 
 -- ---------------------------------------------------------------- default ladders
 select is((select count(*)::int from alerts.rules() r where alerts.ladder_problem(alerts.ladder(r.code)) is not null
-             or (jsonb_array_length(alerts.ladder(r.code)) = 0 and r.code not in ('meeting_conflict', 'integration_stale'))), 0,
-          'every rule has a valid default ladder, its parameters filled in (meeting_conflict raises its own alert for the Head of Sales, client calls only: P2-T08; integration_stale its own for the Digital Marketing Head, ads data only: P3-T01)');
+             or (jsonb_array_length(alerts.ladder(r.code)) = 0 and r.code not in ('meeting_conflict', 'integration_stale', 'ad_spend_cap'))), 0,
+          'every rule has a valid default ladder, its parameters filled in (meeting_conflict raises its own alert for the Head of Sales, client calls only: P2-T08; integration_stale its own for the Digital Marketing Head, ads data only: P3-T01; ad_spend_cap its own at 100%: P3-T04)');
 select is(alerts.ladder('task_overdue'),
           '[{"to": ["team_lead"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}]'::jsonb,
           'task_overdue: the Team Lead (round 3, QA note 6) after tl_after_days, the Business Head and the Founder after top_after_days');

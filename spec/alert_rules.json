@@ -510,6 +510,25 @@
   "params": {}
  },
  {
+  "code": "tracking_check_due",
+  "module": "Performance ads",
+  "name": "Tracking check due",
+  "condition": "An account with a priority campaign that is running has had no tracking check for 7 days.",
+  "first_to": "Ads owner",
+  "escalation": "Performance Ads Team Lead",
+  "severity": "medium",
+  "schedule": "Daily 08:00",
+  "clears_when": "A tracking check is recorded, or no priority campaign is running.",
+  "inputs": [
+   "tracking_checks.checked_on",
+   "ad_campaigns.priority",
+   "ad_campaigns.status"
+  ],
+  "params": {
+   "days": 7
+  }
+ },
+ {
   "code": "integration_stale",
   "module": "Platform",
   "name": "Data out of date",

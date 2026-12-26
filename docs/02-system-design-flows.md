@@ -242,7 +242,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **Connect:** partner or manager access only (F5). One `ad_accounts` row per platform account, with daily cap, monthly budget, ROAS floor and CPL or CPA targets.
 - **Sync:**
   - hourly: today's spend and metrics;
-  - nightly: a 7-day backfill, because conversions arrive late.
+  - nightly: the last days again, because conversions arrive late (Meta 7 days, Google 31).
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
 - **Change log:** every optimisation is recorded with what, why and the result after 3 to 7 days.
 - **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns.
@@ -323,11 +323,17 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 1. The KPI catalogue (`spec/kpis.json`, 117 KPIs) is seeded into `kpi_definitions`, all inactive.
 2. The Founder or Business Head sets a weight, target and baseline (`kpi_targets`), then activates the KPI. **No target, no score.** The KPI shows as "tracking only".
+   - **Where:** `/kpis?tab=targets`. A Team Lead sets targets there for their people and their department, not for themself, and no weights.
+   - **A target** holds from a day on: from the running period at the earliest. One that already held in a finished period is not changed; a new one is added. A person's own target goes before the role's.
+   - **Weights** belong to a role's KPIs or to a department's scorecard. The list adds up to 100, or is empty. They are saved together and hold from that day.
+   - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight; stop counting it first.
+   - **A finished period keeps** its target, its weight and whether it counted. The database enforces all of this, and refuses a form that was filled in before somebody else's change.
+   - A weight is shown, not multiplied: unlike KPIs are never added up to one score.
 3. **Nightly compute (01:00 IST):**
    - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
    - `data_complete` is false when an input was missing or stale;
    - a past period keeps the due dates, statuses and people it had then. So a wrong due date noticed after its day, or a duplicate cancelled after its day, still counts as missed: the panel has no way to correct it yet (P4-T01).
-4. **Click any KPI value** to open the KPI detail panel showing the formula, the records counted (links), who fills each input, and the trend.
+4. **Click any KPI value** to see how it is measured, and from there `/kpis/<code>`: the formula, who fills each input, how the number splits, the last 12 periods, the records counted (links to those the reader may open, a count of the others) and who set what. A number from incomplete data says so and why; a period that is not over says "still running"; a KPI nobody could calculate yet says "Not measured yet".
 5. **Performance reviews** take a `kpi_snapshot` at cycle start. The manager adds a score and comments. The employee sees it after it is submitted and acknowledges it.
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
 
@@ -469,7 +475,7 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
 | `digest` (edge) | 09:00 | Morning digest email |
-| `sync-meta`, `sync-google-ads` (edge) | hourly :00; nightly 7-day backfill 03:00 | Ad accounts, campaigns, metrics, intraday spend |
+| `sync-meta`, `sync-google-ads` (edge) | hourly; nightly 01:30 to 05:30, the last days again (docs/08) | Ad accounts, campaigns, metrics, intraday spend |
 | `sync-social`, `sync-seo` (edge) | 02:00 | Instagram, Facebook, YouTube, LinkedIn, GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |

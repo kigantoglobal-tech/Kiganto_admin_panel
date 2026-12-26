@@ -858,7 +858,7 @@ select is_empty(
   ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
   ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),
   ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '541f8c4098a2a4009e1fa4dd0b43363b'),
-  ('public.can_see_thread_record(text, uuid, text)', '3f5839bca138bbca719ae511eb20fe24'),
+  ('public.can_see_thread_record(text, uuid, text)', 'a8dfe9f0931b62a8d0bfd9c2c6d7e223'),
   ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
   -- P3-T01 round 2: the Business Head reads integration_connection; no copy has a set form of that type

@@ -9,6 +9,7 @@
 #   docs/03a-alert-rules.generated.md
 #   docs/05-data-model.generated.md
 #   docs/06-role-data-sheets-and-kpis.generated.md
+#   web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json
 #   templates/import/*.csv and templates/import/README.md
 #
 # It also checks the spec: every foreign key points at a real table, every KPI and
@@ -850,8 +851,9 @@ qualified_leads: numeric @integ.crm -- Leads marked qualified in the client's CR
 purchases: numeric def:0 @integ.meta/integ.google_ads -- Purchases
 revenue: money def:0 @integ.meta/integ.google_ads -- Attributed revenue (paise)
 frequency: numeric(6,2) @integ.meta -- Meta frequency
+search_impression_share: numeric(5,4) @integ.google_ads -- Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged
 synced_at: timestamptz @sys -- When pulled
-""", bare=True, when="Hourly for today, daily backfill of 7 days", rls="Same as the ad account.")
+""", bare=True, when="Hourly for today; every night the last 7 days again (Meta) or 31 (Google)", rls="Same as the ad account.")
 
 T("ad_spend_intraday", "Performance ads", "Today's spend snapshots for cap alerts.", """
 ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
@@ -1652,6 +1654,7 @@ rows_upserted: int @sys -- Written
 rows_failed: int @sys -- Read but not usable
 targets_total: int @sys -- Accounts, pages or sites to read
 targets_failed: int @sys -- Of those, how many failed
+operations: int @sys -- Requests that count against the provider's daily limit (Google Ads)
 error: text @sys -- First error, a short code (never a provider's text)
 connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
 lease_until: timestamptz @sys -- A running run past this has died
@@ -2177,6 +2180,18 @@ def write_sheets_and_kpis():
     L.append(f"Every column has at least one named filler, so no KPI depends on a column nobody fills.\n")
     with open(os.path.join(ROOT, "docs/06-role-data-sheets-and-kpis.generated.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
+
+def write_kpi_inputs():
+    """web/.../kpis/_lib/kpi-inputs.generated.json: for /kpis/<code>, the columns each KPI reads, what each one means
+    and who fills it, as docs/06 says it. The web pin test (kpi-inputs.test.ts) compares it with spec/*.json."""
+    colmap = {f"{t['name']}.{c['name']}": c for t in TABLES for c in t["columns"]}
+    used = sorted({i for k in KPIS for i in k["inputs"]})
+    data = {"generated_by": "spec/spec.py. Do not edit by hand.",
+            "columns": {i: {"meaning": colmap[i]["desc"], "filled_by": [filler_name(b) for b in colmap[i]["by"]]} for i in used},
+            "kpis": {k["code"]: k["inputs"] for k in KPIS}}
+    with open(os.path.join(ROOT, "web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json"), "w", encoding="utf8", newline="\n") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+        f.write("\n")
 
 def write_alerts_doc():
     L = [GEN_NOTE, "# Alert rules\n\n",
@@ -2718,6 +2733,6 @@ if __name__ == "__main__":
             if not c["by"]: problems.append(f"{t['name']}.{c['name']}: nobody fills it")
     if problems:
         print("SPEC CHECK FAILED:"); [print(" -", p) for p in problems]; sys.exit(1)
-    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
+    write_json(); write_data_model(); write_sheets_and_kpis(); write_kpi_inputs(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
     ncols = sum(len(t["columns"]) for t in TABLES)
     print(f"ok: {len(TABLES)} tables, {ncols} columns, {len(ENUMS)} enums, {len(KPIS)} KPIs, {len(ALERTS)} alert rules, {len(NOTIFS)} notification kinds, {n} import templates, {nt} schema tests")

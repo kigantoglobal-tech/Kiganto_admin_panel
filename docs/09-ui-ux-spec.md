@@ -127,8 +127,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
 | `/billing` | Invoices to send, unpaid, payments | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |
-| `/kpis` | Scorecards (me, my team, unit, company) | all, scoped |
-| `/kpis/[code]` | KPI detail: formula, inputs, trend, records counted | scoped |
+| `/kpis` | Scorecards (me, my team, unit, company): `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`) | all, scoped; targets: Founder, BH, TL |
+| `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard: formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |
 | `/people`, `/people/[id]` | Directory; profile; HR tabs; **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
@@ -154,7 +154,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `NotificationBell` | Pop window in the middle of the screen (440 px, light backdrop) with the latest 20; reason chips; clicking a line swaps the window to the remark, alert or approval itself, with a back arrow to the list. The page underneath does not move |
 | `AlertStrip` | Page-filtered alerts, collapsible, severity sorted |
 | `DataTable` | TanStack Table: column visibility, sorting, filters in URL, saved views, a badge column, row height 36 px, keyboard row focus |
-| `KpiTile` | Value, target, trend sparkline, `data incomplete` state, freshness, thread badge (anchor `kpi:<code>`), click → KPI detail panel |
+| `KpiTile` | Value ("4 of 6" for a count out of a population), period, target, weight, trend sparkline with the change in words, one of on target, below or above target, tracking only; or why there is no number: not measured yet, data incomplete, nothing due, could not be calculated, not shown to you. Thread badge (anchor `kpi:<code>`). Click → How it is measured, with the way to the KPI's page |
+| `KpiTrend` | Up to 12 periods as one line from 0, the target dashed, a gap where there is no number, a hollow dot for incomplete data; a table of the same numbers beside it. Plain SVG, no chart library |
 | `StatusChip` | One component for every enum, with colour and label from one map |
 | `EmptyState`, `NoAccess`, `ErrorState` | Shared |
 | `FreshnessTag` | "as of HH:MM" with an amber state |

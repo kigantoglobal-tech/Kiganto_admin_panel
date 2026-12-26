@@ -1,0 +1,266 @@
+import { cleanup, render, screen, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { meFor } from "@/components/layout/testing";
+import type { ScorecardChoice } from "./_lib/model";
+import { kpiRow } from "./_lib/testing";
+
+const requireMe = vi.fn();
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
+const data = {
+  loadScorecard: vi.fn(),
+  loadChoices: vi.fn(),
+  loadRecords: vi.fn(),
+  loadChanges: vi.fn(),
+  scopeOfOwner: vi.fn(),
+};
+vi.mock("./_components/scorecard-data", () => ({
+  RECORDS_PER_PAGE: 25,
+  loadScorecard: (...a: unknown[]) => data.loadScorecard(...a),
+  loadChoices: () => data.loadChoices(),
+  loadRecords: (...a: unknown[]) => data.loadRecords(...a),
+  loadChanges: (...a: unknown[]) => data.loadChanges(...a),
+  scopeOfOwner: (...a: unknown[]) => data.scopeOfOwner(...a),
+}));
+vi.mock("./_components/TargetsTab", () => ({
+  TargetsTab: ({ asked }: { asked: string | null }) => (
+    <p>targets for {asked}</p>
+  ),
+}));
+vi.mock("@/components/threads/PageRemarksBar", () => ({
+  PageRemarksBar: () => null,
+}));
+vi.mock("@/components/threads/KpiRemarkButton", () => ({
+  KpiRemarkButton: ({ label }: { label: string }) => (
+    <button type="button">{`Remarks on ${label}`}</button>
+  ),
+}));
+const { default: KpisPage } = await import("./page");
+const { default: KpiPage } = await import("./[code]/[[...scorecard]]/page");
+
+const me = meFor("business_head");
+const OTHER = "a0000000-0000-4000-8000-00000000000b";
+const choice = (over: Partial<ScorecardChoice>): ScorecardChoice => ({
+  scope_type: "person",
+  scope_id: me.person.id,
+  name: "Me",
+  detail: "business_head",
+  can_set: false,
+  ...over,
+});
+const past = [
+  {
+    start: "2026-12-07",
+    end: "2026-12-13",
+    num: null,
+    den: null,
+    value: null,
+    target: null,
+    complete: false,
+    failed: false,
+  },
+  {
+    start: "2026-12-14",
+    end: "2026-12-20",
+    num: 4,
+    den: 6,
+    value: 4,
+    target: 5,
+    complete: true,
+    failed: false,
+  },
+];
+beforeEach(() => {
+  requireMe.mockResolvedValue(me);
+  data.scopeOfOwner.mockImplementation(async (id: string) => ({
+    type: "department",
+    id,
+  }));
+  data.loadChoices.mockResolvedValue([choice({})]);
+  data.loadScorecard.mockImplementation(async (scope: unknown) => ({
+    scope,
+    name: "Asha T.",
+    tiles: [kpiRow({ past })],
+  }));
+  data.loadRecords.mockResolvedValue({
+    total: 30,
+    from: 0,
+    closed: 23,
+    records: [
+      { type: "project", label: "PRJ-1 · Launch", path: "/projects/PRJ-1" },
+      { type: "ad_creative", label: null, path: null },
+    ],
+  });
+  data.loadChanges.mockResolvedValue([]);
+});
+afterEach(cleanup);
+
+const kpis = async (query: Record<string, string> = {}) =>
+  render(await KpisPage({ searchParams: Promise.resolve(query) }));
+const kpi = async (
+  scorecard: string[] | undefined,
+  query: Record<string, string> = {},
+) =>
+  render(
+    await KpiPage({
+      params: Promise.resolve({ code: "FND-01", scorecard }),
+      searchParams: Promise.resolve(query),
+    }),
+  );
+
+describe("/kpis", () => {
+  it("opens the viewer's own scorecard; one choice needs no picker and no targets tab", async () => {
+    await kpis();
+    expect(
+      screen.getByRole("heading", { level: 1, name: "Your scorecard" }),
+    ).toBeInTheDocument();
+    expect(data.loadScorecard).toHaveBeenLastCalledWith(
+      { type: "person", id: me.person.id },
+      { finished: false },
+    );
+    expect(screen.queryByLabelText("Scorecard of")).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("link", { name: "Targets and weights" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers every scorecard the viewer may open, in groups", async () => {
+    data.loadChoices.mockResolvedValue([
+      choice({}),
+      choice({ scope_type: "company", scope_id: null, name: "Company" }),
+      choice({ scope_type: "unit", scope_id: OTHER, name: "Studio" }),
+    ]);
+    await kpis({ unit: OTHER, period: "finished" });
+    const select = screen.getByLabelText("Scorecard of");
+    expect(select).toHaveValue(`unit:${OTHER}`);
+    expect(within(select).getAllByRole("option")).toHaveLength(3);
+    expect(data.loadScorecard).toHaveBeenLastCalledWith(
+      { type: "unit", id: OTHER },
+      { finished: true },
+    );
+  });
+
+  it("finds the department a remark's Go to leads to", async () => {
+    await kpis({ person: OTHER });
+    expect(data.loadScorecard).toHaveBeenLastCalledWith(
+      { type: "department", id: OTHER },
+      { finished: false },
+    );
+  });
+
+  it("explains no access without a name, and a failed read apart from it", async () => {
+    data.loadScorecard.mockResolvedValue(null);
+    await kpis({ person: OTHER });
+    expect(
+      screen.getByRole("heading", {
+        name: "You do not have access to this scorecard",
+      }),
+    ).toBeInTheDocument();
+    cleanup();
+    data.loadScorecard.mockResolvedValue("error");
+    await kpis();
+    expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+  });
+
+  it("shows the targets tab only to whoever sets some", async () => {
+    await kpis({ tab: "targets" });
+    expect(screen.queryByText(/^targets for/)).not.toBeInTheDocument();
+    cleanup();
+    data.loadChoices.mockResolvedValue([choice({ can_set: true })]);
+    await kpis({ tab: "targets", for: "role:founder" });
+    expect(screen.getByText("targets for role:founder")).toBeInTheDocument();
+  });
+});
+
+describe("/kpis/[code]", () => {
+  it("names the KPI and whose scorecard it is, from the address", async () => {
+    await kpi(["department", OTHER]);
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Company project health · Asha T.",
+      }),
+    ).toBeInTheDocument();
+    expect(data.loadScorecard).toHaveBeenLastCalledWith(
+      { type: "department", id: OTHER },
+      { code: "FND-01" },
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "Remarks on Company project health · Asha T.",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the viewer's own for an older link", async () => {
+    await kpi(undefined, { thread: OTHER });
+    expect(data.loadScorecard).toHaveBeenLastCalledWith(
+      { type: "person", id: me.person.id },
+      { code: "FND-01" },
+    );
+  });
+
+  it("shows what it reads with who fills it, from the spec", async () => {
+    await kpi(["person", OTHER]);
+    const table = screen.getByRole("table", { name: /^What .* reads/ });
+    expect(within(table).getByText("Projects: health")).toBeInTheDocument();
+    expect(within(table).getAllByText(/Team Lead/).length).toBeGreaterThan(0);
+  });
+
+  it("links the records that may be opened and counts the others", async () => {
+    await kpi(["person", OTHER], { records: "0" });
+    expect(
+      screen.getByRole("link", { name: "PRJ-1 · Launch" }),
+    ).toHaveAttribute("href", "/projects/PRJ-1");
+    expect(
+      screen.getByText(/1 to 25 of 30 records.*23 of these you may not open/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "More records" })).toHaveAttribute(
+      "href",
+      `/kpis/FND-01/person/${OTHER}?records=25#kpi-records`,
+    );
+  });
+
+  it("draws the periods with a table beside it; a missing one is said, not 0", async () => {
+    await kpi(["person", OTHER]);
+    expect(
+      screen.getByRole("img", { name: /latest number is 4 of 6/ }),
+    ).toBeInTheDocument();
+    const table = screen.getByRole("table", { name: /period by period/ });
+    expect(within(table).getByText("Data incomplete")).toBeInTheDocument();
+    expect(within(table).getByText("4 of 6")).toBeInTheDocument();
+    expect(within(table).queryByText("0")).not.toBeInTheDocument();
+  });
+
+  it("shows no figure and no remarks of a KPI that is not shown to the viewer", async () => {
+    data.loadScorecard.mockResolvedValue({
+      scope: { type: "person", id: OTHER },
+      name: "Asha T.",
+      tiles: [
+        kpiRow({
+          hidden: true,
+          measurement_id: null,
+          actual: null,
+          active: null,
+        }),
+      ],
+    });
+    await kpi(["person", OTHER]);
+    expect(screen.getByText("Not shown to you")).toBeInTheDocument();
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByText("Records counted")).not.toBeInTheDocument();
+    expect(data.loadChanges).not.toHaveBeenCalled();
+  });
+
+  it("explains a KPI that is not on the scorecard, and a broken address", async () => {
+    data.loadScorecard.mockResolvedValue({ scope: {}, name: "x", tiles: [] });
+    await kpi(["person", OTHER]);
+    expect(
+      screen.getByRole("heading", { name: /not on a scorecard you can open/ }),
+    ).toBeInTheDocument();
+    cleanup();
+    data.loadScorecard.mockClear();
+    await kpi(["person", "nonsense"]);
+    expect(data.loadScorecard).not.toHaveBeenCalled();
+  });
+});

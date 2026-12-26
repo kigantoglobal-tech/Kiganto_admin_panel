@@ -259,14 +259,14 @@ isOneToOne: false
                   ]
                 },"ad_metrics_daily": {
                   Row: {
-                    "ad_account_id": string,"campaign_id": string | null,"clicks": number | null,"date": string,"frequency": number | null,"id": number,"impressions": number | null,"leads": number | null,"purchases": number | null,"qualified_leads": number | null,"results": number | null,"revenue": number | null,"spend": number | null,"synced_at": string | null
+                    "ad_account_id": string,"campaign_id": string | null,"clicks": number | null,"date": string,"frequency": number | null,"id": number,"impressions": number | null,"leads": number | null,"purchases": number | null,"qualified_leads": number | null,"results": number | null,"revenue": number | null,"search_impression_share": number | null,"spend": number | null,"synced_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ad_account_id": string,"campaign_id"?: string | null,"clicks"?: number | null,"date": string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"spend"?: number | null,"synced_at"?: string | null
+                    "ad_account_id": string,"campaign_id"?: string | null,"clicks"?: number | null,"date": string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"search_impression_share"?: number | null,"spend"?: number | null,"synced_at"?: string | null
                   }
                   Update: {
-                    "ad_account_id"?: string,"campaign_id"?: string | null,"clicks"?: number | null,"date"?: string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"spend"?: number | null,"synced_at"?: string | null
+                    "ad_account_id"?: string,"campaign_id"?: string | null,"clicks"?: number | null,"date"?: string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"search_impression_share"?: number | null,"spend"?: number | null,"synced_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -4103,14 +4103,14 @@ isOneToOne: false
                   ]
                 },"sync_runs": {
                   Row: {
-                    "complete_at": string | null,"connection_id": string | null,"created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"has_more": boolean | null,"id": string,"job": string,"lease_until": string | null,"provider": Database["public"]['Enums']["provider"],"resume": Json | null,"rows_failed": number | null,"rows_in": number | null,"rows_upserted": number | null,"secret_ref": string | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"targets_failed": number | null,"targets_total": number | null,"up_to_date": boolean | null,"updated_at": string,"updated_by": string | null
+                    "complete_at": string | null,"connection_id": string | null,"created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"has_more": boolean | null,"id": string,"job": string,"lease_until": string | null,"operations": number | null,"provider": Database["public"]['Enums']["provider"],"resume": Json | null,"rows_failed": number | null,"rows_in": number | null,"rows_upserted": number | null,"secret_ref": string | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"targets_failed": number | null,"targets_total": number | null,"up_to_date": boolean | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job": string,"lease_until"?: string | null,"provider": Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job": string,"lease_until"?: string | null,"operations"?: number | null,"provider": Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job"?: string,"lease_until"?: string | null,"provider"?: Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job"?: string,"lease_until"?: string | null,"operations"?: number | null,"provider"?: Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5258,6 +5258,9 @@ isOneToOne: false
 "ads_sync_write":
 { Args: { "p_ad_account_id": string,"p_rows": Json }; Returns: number
                            },
+"ads_sync_write_google":
+{ Args: { "p_ad_account_id": string,"p_rows": Json }; Returns: number
+                           },
 "alert_act":
 { Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_until"?: string }; Returns: {
               "ack_note": string | null,
@@ -5858,9 +5861,27 @@ isOneToOne: false
 "joiner_sheet_review":
 { Args: { "p_setup_id": string }; Returns: Json
                            },
+"kpi_changes":
+{ Args: { "p_kpi_code": string,"p_scope_id": string,"p_scope_type": string }; Returns: {
+              "at": string,"baseline": number,"became": number,"target_scope": string,"valid_from": string,"was": number,"what": string,"who": string
+            }[]
+                           },
+"kpi_measurement_record_page":
+{ Args: { "p_from"?: number,"p_limit"?: number,"p_measurement_id": string }; Returns: Json
+                           },
 "kpi_measurement_records":
 { Args: { "p_measurement_id": string }; Returns: {
               "record_id": string,"record_type": string
+            }[]
+                           },
+"kpi_scorecard":
+{ Args: { "p_code"?: string,"p_finished"?: boolean,"p_scope_id": string,"p_scope_type": string }; Returns: {
+              "active": boolean,"actual": number,"baseline": number,"breakdown": Json,"cadence": Database["public"]['Enums']["period_type"],"code": string,"computed_at": string,"counted": string,"data_complete": boolean,"denominator": number,"department_code": string,"direction": string,"formula": string,"hidden": boolean,"measurement_id": string,"name": string,"numerator": number,"past": Json,"period_end": string,"period_start": string,"role": Database["public"]['Enums']["app_role"],"running": boolean,"source": string,"target": number,"target_from": string,"target_scope": string,"unit": Database["public"]['Enums']["kpi_unit"],"weight": number
+            }[]
+                           },
+"kpi_scorecards":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_set": boolean,"detail": string,"name": string,"scope_id": string,"scope_type": string
             }[]
                            },
 "lead_duplicates":
@@ -6000,6 +6021,12 @@ isOneToOne: false
 "set_competitor_archived":
 { Args: { "p_archived": boolean,"p_competitor_id": string }; Returns: undefined
                            },
+"set_kpi_target":
+{ Args: { "p_baseline": number,"p_from": string,"p_kpi_code": string,"p_scope_id": string,"p_scope_type": string,"p_seen": string,"p_target": number }; Returns: string
+                           },
+"set_kpi_weights":
+{ Args: { "p_department_code": string,"p_role": Database["public"]['Enums']["app_role"],"p_seen": Json,"p_weights": Json }; Returns: undefined
+                           },
 "set_person_role":
 { Args: { "p_person_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined
                            },
@@ -6035,6 +6062,9 @@ isOneToOne: false
                            },
 "sync_progress":
 { Args: { "p_counts": Json,"p_lease_seconds"?: number,"p_resume": Json,"p_run_id": string }; Returns: boolean
+                           },
+"sync_run_operations":
+{ Args: { "p_operations": number,"p_provider": string }; Returns: undefined
                            },
 "sync_secret":
 { Args: { "p_run_id": string }; Returns: string

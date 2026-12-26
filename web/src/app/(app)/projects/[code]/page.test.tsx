@@ -7,7 +7,10 @@ const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 const loadProject = vi.fn();
 vi.mock("../_lib/data", () => ({ loadProject: () => loadProject() }));
-vi.mock("../../tech/actions", () => ({ moveMilestone: async () => ({}) }));
+vi.mock("../../tech/actions", () => ({
+  addMilestone: async () => ({}),
+  moveMilestone: async () => ({}),
+}));
 vi.mock("../../tasks/_shared/alert-badges", () => ({
   loadAlertBadges: async () => new Map(),
 }));
@@ -109,6 +112,24 @@ describe("/projects/[code] milestones (P4-T01 with P4-T08)", () => {
     expect(steps()).toEqual([]);
     expect(
       screen.queryByRole("columnheader", { name: "Next step" }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("offers adding one to whoever may change the project, and to nobody else", async () => {
+    await show("planned", LEAD);
+    const form = screen.getByRole("form", { name: "Add a milestone" });
+    expect(within(form).getByLabelText("Milestone")).toBeRequired();
+    expect(within(form).getByLabelText("Due")).toBeRequired();
+    expect(form.querySelector('input[name="project_id"]')).toHaveValue("p");
+    cleanup();
+    await show("planned", WORKER);
+    expect(
+      screen.queryByRole("form", { name: "Add a milestone" }),
+    ).not.toBeInTheDocument();
+    cleanup();
+    await show("planned", null);
+    expect(
+      screen.queryByRole("form", { name: "Add a milestone" }),
     ).not.toBeInTheDocument();
   });
 

@@ -123,6 +123,11 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test lead-intake (mocked, no network calls from the tests)
+        working-directory: supabase/functions/lead-intake
+        run: |
+          deno check index.ts handler.ts meta.ts text.ts handler.test.ts
+          deno test handler.test.ts
       - name: Type-check and test import (mocked, no network calls from the tests; reads the templates and migrations)
         working-directory: supabase/functions/import
         run: |

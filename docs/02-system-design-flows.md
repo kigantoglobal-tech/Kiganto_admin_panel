@@ -62,10 +62,11 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 
 - **Trigger:** a new lead from the website form, a Meta lead form, Kiganto CRM, an import, or by hand.
 - **Steps:**
-  1. Create `opportunities` (stage `lead`). Duplicates are detected by email, phone and company name, and Sales Ops marks `duplicate_of`.
+  1. Create `opportunities` (stage `lead`). Duplicates are detected by email, phone and company name, and Sales Ops marks `duplicate_of`. Nothing is merged or dropped by itself. Someone who may not see the other deal learns only that there is one. A marked duplicate leaves the open deals and stays under All.
   2. Sales Ops assigns `owner_id` within 2 working hours (`owner_assigned_at`).
-  3. The owner records first contact (`first_contacted_at`) within 4 working hours.
-  4. Qualify, or mark disqualified with a reason.
+  3. The owner records first contact (`first_contacted_at`) within 4 working hours. Both times count from the lead's arrival (KPIs SOP-01, SAL-02) and are settings.
+  4. Qualify, or mark disqualified with a reason: the deal is then lost with that reason. Opened again, it is to be qualified anew.
+- **Who:** the queue on `/sales` is for Sales Ops, the Head of Sales and the Business Head; the Founder reads it. A lead is given to a Sales executive or the Head of Sales.
 - **Alerts:** `deal_stuck`.
 - **KPIs:** SOP-01, SOP-02, SOP-03, SAL-01, SAL-02.
 - **Integration:** if Kiganto CRM stays the lead system (Q-07), `crm_lead_id` links the two and the panel reads stage changes from it.

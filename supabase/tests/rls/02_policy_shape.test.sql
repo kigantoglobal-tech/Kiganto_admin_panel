@@ -165,6 +165,7 @@ select is(
         'meetings.guard_columns -> guard_columns',
         'monthly_deliverables.guard_columns -> guard_columns',
         'opportunities.guard_account_manager -> guard_account_manager',
+        'opportunities.guard_leads -> guard_leads',
         'opportunities.guard_opportunities -> guard_opportunities',
         'payments.guard_columns -> guard_columns',
         'payments.guard_payments -> guard_payments',

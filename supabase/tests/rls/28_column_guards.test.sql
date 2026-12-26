@@ -10,7 +10,7 @@
 --   7 content_items (TL, AM and synced columns)                    8 campaign_creators (TL columns)
 -- Fixtures are fictional, inserted as postgres in this rolled-back transaction.
 begin;
-select plan(31);
+select plan(32);
 
 -- ---- sign-in (the harness of 24_security_r2 and 25_workflow_integrity) ---------------------------------
 update public.people set auth_user_id = id
@@ -270,12 +270,18 @@ insert into public.influencer_campaigns (id, brand_id, name) values
   ('28e80000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', 'Winter creators');
 insert into public.campaign_creators (id, campaign_id, creator_id) values
   ('28e80000-0000-4000-8000-000000000003', '28e80000-0000-4000-8000-000000000002', '28e80000-0000-4000-8000-000000000001');
+-- P3-T07: accepted follows submitted, and the content and its disclosure are checked on content that came and is live.
+update public.campaign_creators set status = 'submitted' where id = '28e80000-0000-4000-8000-000000000003';
 select is(pg_temp.matrix($q$ update public.campaign_creators set status = 'accepted' where id = '28e80000-0000-4000-8000-000000000003' $q$),
   pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'control: CC1''s writers (DMH, AM, TL, Employee) move its status');
 select is(pg_temp.matrix($q$ update public.campaign_creators set fee = 500000 where id = '28e80000-0000-4000-8000-000000000003' $q$),
   pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL agrees the fee');
-select is(pg_temp.matrix($q$ update public.campaign_creators set approved = true, disclosure_ok = true where id = '28e80000-0000-4000-8000-000000000003' $q$),
-  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL approves the content and its disclosure');
+update public.campaign_creators set status = 'content_received', fee = 0, due_on = '2026-12-20', received_on = '2026-12-19' where id = '28e80000-0000-4000-8000-000000000003';
+select is(pg_temp.matrix($q$ update public.campaign_creators set approved = true where id = '28e80000-0000-4000-8000-000000000003' $q$),
+  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL approves the content');
+update public.campaign_creators set status = 'live', approved = true, live_url = 'https://social.example/p/1' where id = '28e80000-0000-4000-8000-000000000003';
+select is(pg_temp.matrix($q$ update public.campaign_creators set disclosure_ok = true where id = '28e80000-0000-4000-8000-000000000003' $q$),
+  pg_temp.want('0 0 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'campaign_creators: only the TL confirms its disclosure');
 
 select * from finish();
 rollback;

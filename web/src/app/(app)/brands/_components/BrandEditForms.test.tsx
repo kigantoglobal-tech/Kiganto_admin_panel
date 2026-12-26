@@ -8,7 +8,18 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { BrandFormState } from "../actions";
 import type { BrandRecord } from "../_lib/brand-data";
-import { EditBrandForm, NewBrandForm } from "./BrandEditForms";
+import {
+  ArchiveContactForm,
+  ArchiveLinkForm,
+  BringBackForm,
+  EditBrandForm,
+  NewBrandForm,
+} from "./BrandEditForms";
+import { Disclosure } from "./BrandForms";
+import { Panel } from "./BrandParts";
+
+const refresh = vi.hoisted(() => vi.fn());
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
 const sent: Record<string, string>[] = [];
 let answer: (values: Record<string, string>) => BrandFormState;
@@ -23,6 +34,11 @@ vi.mock("../actions", () => {
     saveBrand: act,
     setContactArchived: act,
     setLinkArchived: act,
+    addMember: act,
+    endMember: act,
+    reviewHealth: act,
+    saveContact: act,
+    saveLink: act,
   };
 });
 
@@ -57,12 +73,13 @@ const change = (field: HTMLElement, value: string) =>
   fireEvent.change(field, { target: { value } });
 async function submit(button: string) {
   const before = sent.length;
-  fireEvent.click(screen.getByRole("button", { name: button }));
+  fireEvent.click(screen.getByRole("button", { name: button, hidden: true }));
   await waitFor(() => expect(sent).toHaveLength(before + 1));
 }
 
 beforeEach(() => {
   sent.length = 0;
+  refresh.mockReset();
   answer = (values) => ({ error: "Refused", values });
 });
 afterEach(cleanup);
@@ -124,4 +141,161 @@ describe("editing a brand", () => {
       screen.getByText("Harish T. (no longer an Account Manager here)"),
     ).toBeInTheDocument();
   });
+});
+
+// Review M-1: another form on the page refreshes it with someone else's
+// change, while these fields still show the old values.
+describe("a brand that changed after the form was filled", () => {
+  const NEWER: BrandRecord = {
+    ...BRAND,
+    name: "Their name",
+    notes: "Their notes",
+    account_manager_id: "p9",
+    manager: "Isha R.",
+    updated_at: "2026-03-02T05:00:00+00:00",
+  };
+  const OLD = {
+    seen: BRAND.updated_at,
+    name: "Demo Foods",
+    account_manager_id: "p8",
+    notes: "Read me",
+  };
+  const page = (brand: BrandRecord) => (
+    <Disclosure label="Edit the brand">
+      <EditBrandForm brand={brand} managers={MANAGERS} />
+    </Disclosure>
+  );
+  const load = () =>
+    fireEvent.click(
+      screen.getByRole("button", { name: "Load the new values", hidden: true }),
+    );
+
+  it.each([
+    ["closed", false],
+    ["open", true],
+  ])(
+    "sends the version its fields came from, when it was %s",
+    async (_, open) => {
+      const { container, rerender } = render(page(BRAND));
+      container.querySelector("details")!.open = open;
+      rerender(page(NEWER));
+      container.querySelector("details")!.open = true;
+      expect(screen.getByText(/cannot be saved over/)).toBeVisible();
+      change(screen.getByLabelText("Client since (optional)"), "2026-02-01");
+      await submit("Save brand");
+      expect(sent[0]).toMatchObject(OLD);
+    },
+  );
+
+  it("stays refused after a refused save, until the new values are loaded", async () => {
+    answer = (values) => ({ error: "Refused", stale: true, values });
+    const { rerender } = render(page(BRAND));
+    change(screen.getByLabelText("Read first (optional)"), "Mine");
+    await submit("Save brand");
+    await screen.findByText("Refused");
+    rerender(page(NEWER));
+    await submit("Save brand");
+    expect(sent[1]).toMatchObject({ ...OLD, notes: "Mine" });
+    load();
+    expect(screen.getByLabelText("Brand name")).toHaveValue("Their name");
+    expect(manager()).toHaveValue("p9");
+    expect(screen.getByLabelText("Read first (optional)")).toHaveValue(
+      "Their notes",
+    );
+    expect(screen.queryByText("Refused")).not.toBeInTheDocument();
+    await submit("Save brand");
+    expect(sent[2]).toMatchObject({
+      seen: NEWER.updated_at,
+      name: "Their name",
+      account_manager_id: "p9",
+      notes: "Their notes",
+    });
+  });
+
+  it("fetches the new values when the page does not have them yet", async () => {
+    answer = (values) => ({ error: "Refused", stale: true, values });
+    const { rerender } = render(page(BRAND));
+    await submit("Save brand");
+    await screen.findByText("Refused");
+    load();
+    expect(refresh).toHaveBeenCalledTimes(1);
+    expect(
+      await screen.findByText(/nothing newer to load/),
+    ).toBeInTheDocument();
+    refresh.mockImplementation(() => rerender(page(NEWER)));
+    load();
+    await waitFor(() =>
+      expect(screen.getByLabelText("Brand name")).toHaveValue("Their name"),
+    );
+  });
+
+  it("moves on with the person's own save", async () => {
+    answer = (values) => ({
+      saved: true,
+      stored: { name: values.name, notes: values.notes, updated_at: "v2" },
+    });
+    const { rerender } = render(page(BRAND));
+    change(screen.getByLabelText("Read first (optional)"), "Mine");
+    await submit("Save brand");
+    await screen.findByText("Saved.");
+    rerender(page({ ...BRAND, notes: "Mine", updated_at: "v2" }));
+    expect(screen.queryByText(/cannot be saved over/)).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Read first (optional)")).toHaveValue("Mine");
+    await submit("Save brand");
+    expect(sent[1]).toMatchObject({ seen: "v2", notes: "Mine" });
+  });
+});
+
+// Review L-5: the form is gone with its row, so the panel says it.
+describe("archiving and bringing back", () => {
+  it.each([
+    [
+      "Archive contact",
+      <ArchiveContactForm
+        key="a"
+        id="c1"
+        name="Ravi"
+        successors={null}
+        last={false}
+      />,
+      "Ravi is archived and listed in History.",
+    ],
+    [
+      "Archive link",
+      <ArchiveLinkForm key="b" id="l1" name="Creatives" />,
+      "Creatives is archived and listed in History.",
+    ],
+    [
+      "Bring back Ravi",
+      <BringBackForm key="c" kind="contact" id="c1" name="Ravi" />,
+      "Ravi is back under Client contacts.",
+    ],
+    [
+      "Bring back Creatives",
+      <BringBackForm key="d" kind="link" id="l1" name="Creatives" />,
+      "Creatives is back under Files and links.",
+    ],
+  ])(
+    "%s: is said in the panel, which gets the focus",
+    async (button, form, said) => {
+      const panel = (row: typeof form | null) => (
+        <Panel id="p" title="The panel" announces>
+          {row}
+        </Panel>
+      );
+      const { container, rerender } = render(panel(form));
+      const result = container.querySelector("[data-panel-result]");
+      expect(result).toHaveTextContent("");
+      await submit(button);
+      await screen.findByText("Refused");
+      expect(result).toHaveTextContent("");
+      answer = () => ({ saved: true });
+      await submit(button);
+      await waitFor(() => expect(result).toHaveTextContent(said));
+      rerender(panel(null));
+      expect(result).toHaveTextContent(said);
+      expect(result).toHaveAttribute("role", "status");
+      expect(screen.getByRole("heading", { name: "The panel" })).toHaveFocus();
+    },
+  );
 });

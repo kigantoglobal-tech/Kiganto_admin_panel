@@ -18,6 +18,13 @@ import {
   setLinkArchived,
 } from "../actions";
 import type { BrandRecord } from "../_lib/brand-data";
+import {
+  type Filled,
+  FilledNotice,
+  useAnnouncedAction,
+  useFilled,
+  useFilledAction,
+} from "./Filled";
 
 /**
  * The forms of P2-T10: add a brand, edit it, and archive or bring back its
@@ -182,14 +189,24 @@ export function EditBrandForm({
   brand: BrandRecord;
   managers: Option[] | null;
 }) {
-  const [state, action, pending] = useActionState<BrandFormState, FormData>(
-    saveBrand,
-    {},
+  const filled = useFilled(brand, "updated_at");
+  return (
+    <EditBrandFields key={filled.round} filled={filled} managers={managers} />
   );
+}
+
+function EditBrandFields({
+  filled,
+  managers,
+}: {
+  filled: Filled<BrandRecord>;
+  managers: Option[] | null;
+}) {
+  const [state, action, pending] = useFilledAction(saveBrand, filled);
+  const brand = filled.start;
   return (
     <form action={action} aria-label="Edit the brand" className={FORM}>
       <input type="hidden" name="id" value={brand.id} />
-      {/* The save applies only while the brand is still the one on screen. */}
       <input type="hidden" name="seen" value={brand.updated_at} />
       <BrandFields
         prefix="brand-edit"
@@ -202,6 +219,7 @@ export function EditBrandForm({
         it.
       </p>
       <FormMessage state={state} />
+      <FilledNotice filled={filled} state={state} />
       <Submit pending={pending} label="Save brand" />
     </form>
   );
@@ -223,9 +241,9 @@ export function ArchiveContactForm({
   successors: Option[] | null;
   last: boolean;
 }) {
-  const [state, action, pending] = useActionState<BrandFormState, FormData>(
+  const [state, action, pending] = useAnnouncedAction(
     setContactArchived,
-    {},
+    `${name} is archived and listed in History.`,
   );
   return (
     <form action={action} aria-label={`Archive ${name}`} className={FORM}>
@@ -275,9 +293,9 @@ export function ArchiveContactForm({
 }
 
 export function ArchiveLinkForm({ id, name }: { id: string; name: string }) {
-  const [state, action, pending] = useActionState<BrandFormState, FormData>(
+  const [state, action, pending] = useAnnouncedAction(
     setLinkArchived,
-    {},
+    `${name} is archived and listed in History.`,
   );
   return (
     <form action={action} aria-label={`Archive ${name}`} className={FORM}>
@@ -303,9 +321,11 @@ export function BringBackForm({
   id: string;
   name: string;
 }) {
-  const [state, action, pending] = useActionState<BrandFormState, FormData>(
+  const [state, action, pending] = useAnnouncedAction(
     kind === "contact" ? setContactArchived : setLinkArchived,
-    {},
+    kind === "contact"
+      ? `${name} is back under Client contacts.`
+      : `${name} is back under Files and links.`,
   );
   return (
     <form action={action} className="flex flex-wrap items-center gap-2 pt-1">

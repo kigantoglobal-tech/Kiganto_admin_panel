@@ -265,6 +265,8 @@ export interface BrandContact {
   receives_daily_report: boolean | null;
   whatsapp_opt_in: boolean | null;
   whatsapp_opt_in_at: string | null;
+  /** Sent back with an edit (Filled.tsx). */
+  updated_at: string;
 }
 
 export async function loadContacts(
@@ -278,7 +280,7 @@ export async function loadContacts(
       .from("brand_contacts_public")
       .select(
         "id, name, designation, email, phone, is_primary, is_decision_maker, is_billing, is_approver, " +
-          "receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at",
+          "receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at, updated_at",
       )
       .eq("brand_id", brandId)
       .is("archived_at", null) // archived ones are in History
@@ -390,6 +392,8 @@ export interface BrandLink {
   kind: EnumValue<"link_kind">;
   label: string | null;
   url: string;
+  /** Sent back with an edit (Filled.tsx). */
+  updated_at: string;
 }
 
 export async function loadLinks(
@@ -399,7 +403,7 @@ export async function loadLinks(
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("brand_links")
-    .select("id, kind, label, url")
+    .select("id, kind, label, url, updated_at")
     .eq("brand_id", brandId)
     .is("archived_at", null)
     .order("kind")

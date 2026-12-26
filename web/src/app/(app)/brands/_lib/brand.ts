@@ -147,7 +147,7 @@ const KNOWN: readonly [RegExp, string][] = [
   ],
   [
     /A last day that has passed/,
-    "A last day that has passed can only be moved to today or earlier. If they are back on the brand, add them again.",
+    "A last day that has passed can only be moved to another day before today. If they are back on the brand, add them again.",
   ],
   [
     /No live contract line of your unit or department/,

@@ -62,6 +62,8 @@ const RUN = Date.now().toString(36);
 const NAME = `E2E40 Snacks ${RUN}`;
 const RENAMED = `E2E40 Foods ${RUN}`;
 const SLUG = `e2e40-snacks-${RUN}`;
+/** As long as an Ads Manager address: History must not scroll sideways at 375 px. */
+const LONG_URL = `https://drive.example/e2e40?folder=${"a".repeat(300)}`;
 
 function removeData() {
   localSql(
@@ -264,6 +266,27 @@ test.describe("F7: adding and editing a brand", () => {
       form.getByLabel("Account Manager", { exact: true }),
     ).toHaveValue(SECOND.person);
 
+    // Someone else's change arrives while the form is open: nothing is
+    // overwritten, and the new values can be loaded (review M-1).
+    // (Only a signed-in person's change moves updated_at by itself.)
+    localSql(
+      `update public.brands set notes = 'E2E40 their notes', updated_at = clock_timestamp() where slug = :'slug';`,
+      { slug: SLUG },
+    );
+    const notes = form.getByLabel("Read first (optional)");
+    await notes.fill("E2E40 my notes");
+    await form.getByRole("button", { name: "Save brand" }).click();
+    await expect(form.getByRole("alert")).toContainText("Nothing was changed.");
+    await expect(notes).toHaveValue("E2E40 my notes");
+    await form.getByRole("button", { name: "Load the new values" }).click();
+    await expect(notes).toHaveValue("E2E40 their notes");
+    await notes.fill("E2E40 my notes");
+    await form.getByRole("button", { name: "Save brand" }).click();
+    await expect(form.getByRole("status")).toHaveText("Saved.");
+    await expect(page.locator("#brand-about dl")).toContainText(
+      "E2E40 my notes",
+    );
+
     // The first one had the form open: the brand is no longer theirs.
     await own.getByLabel("Read first (optional)").fill("Too late");
     await own.getByRole("button", { name: "Save brand" }).click();
@@ -307,8 +330,17 @@ test.describe("F7: adding and editing a brand", () => {
       .selectOption({ label: "E2E40 Meera" });
     await archive.getByRole("button", { name: "Archive contact" }).click();
     await expect(list).not.toContainText("E2E40 Ravi");
+    // The result is said in the panel, which has the focus (the form is gone).
     await expect(
-      list.getByRole("listitem").filter({ hasText: "E2E40 Meera" }),
+      page.locator("#brand-contacts [data-panel-result]"),
+    ).toHaveText("E2E40 Ravi is archived and listed in History.");
+    await expect(page.locator("#brand-contacts-heading")).toBeFocused();
+    // The line of marks: the closed edit form has the words too.
+    await expect(
+      list
+        .getByRole("listitem")
+        .filter({ hasText: "E2E40 Meera" })
+        .locator("[data-contact-marks]"),
     ).toContainText("Day-to-day contact");
 
     await open(page, "Archive E2E40 Meera");
@@ -328,7 +360,9 @@ test.describe("F7: adding and editing a brand", () => {
     ).toHaveCount(0);
     await page.goto(`/brands/${SLUG}`);
     await expect(list).toContainText("E2E40 Meera");
-    await expect(list).toContainText("Day-to-day contact");
+    await expect(list.locator("[data-contact-marks]")).toContainText(
+      "Day-to-day contact",
+    );
     await expect(list).not.toContainText("E2E40 Ravi");
   });
 
@@ -338,7 +372,7 @@ test.describe("F7: adding and editing a brand", () => {
     await open(page, "Add a link");
     const add = page.getByRole("form", { name: "Add a link" });
     await add.getByLabel("Name (optional)").fill("E2E40 creatives");
-    await add.getByLabel("Address").fill("https://drive.example/e2e40");
+    await add.getByLabel("Address").fill(LONG_URL);
     await add.getByRole("button", { name: "Add link" }).click();
     const link = page.getByRole("link", { name: /E2E40 creatives/ });
     await expect(link).toBeVisible();
@@ -347,7 +381,7 @@ test.describe("F7: adding and editing a brand", () => {
     await expect(link).toHaveCount(0);
     await page.goto(`/brands/${SLUG}?tab=history`);
     await expect(history(page)).toContainText("Link archived: E2E40 creatives");
-    await expect(history(page)).toContainText("https://drive.example/e2e40");
+    await expect(history(page)).toContainText(LONG_URL);
   });
 
   test("someone on the brand reads its changes in History and changes nothing", async () => {

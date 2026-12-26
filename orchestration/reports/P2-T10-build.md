@@ -120,3 +120,51 @@ None new.
 ?? web/src/app/(app)/brands/_components/BrandEditForms.tsx
 ?? web/src/app/(app)/brands/page.test.tsx
 ```
+
+## Round 2 (combined review: M-1 and L-1 to L-8)
+
+Rows above that this round changes: N-1 now allows only a day **before** today, not today; the health form saves through a new function; typed slugs are checked. The migration of this task was edited in place, because it is not on p1-foundation yet.
+
+| Finding | What changed | Test that fails without it |
+|---|---|---|
+| **M-1** | The version sent back is the one the fields were filled from. It changes only after the person's own save, or when they press "Load the new values". The form says so when the page has something newer, and a refused save keeps what was typed | Re-render with a newer brand, form closed and open; again after a refused save |
+| M-1, other forms | Edit contact, edit link, review health and correct a last day had the same pattern, and three of them had no version check at all. All four now work like the brand form | One case for each form; actions tested for contact, link and health; `review_brand_health` in pgTAP |
+| **L-1** | The role is checked first. The other 11 roles get the policy's own message, whether the name or the address exists or not | 33 cases |
+| **L-2** | The simple rule: a last day that has passed moves only to another day before today. The form's limit is yesterday, and it says why | As today and as tomorrow, for the four roles |
+| **L-3** | A typed slug must be small letters, digits and single hyphens, for every writer, imports included | 10 bad slugs and the owner |
+| **L-4** | The name check also runs on a rename, for every writer. Names are compared in lower case, with blanks joined, accents in one form and invisible characters removed | Rename as four roles and the owner; other spellings |
+| **L-5** | After archive and bring back, the panel says the result in a live region and its heading gets the focus | Four forms |
+| **L-6** | Long addresses break in History. The e2e link now has 300 more characters, so its 375 px check covers this | A class check; the real width only in CI |
+| **L-7** | Both e2e checks look at the line of marks | |
+| **L-8** | `exit_on` passed, the owner not bound by the last-day rule, and no Account Manager field for the brand's AM | Those three |
+
+New function `review_brand_health(brand, health, reason, seen)`: `set_brand_health` with the check that nobody reviewed the brand since the page was filled, in one locked step. `set_brand_health` itself keeps its signature.
+
+### To know
+- The version is the brand's `updated_at`, so any change to the brand counts, a health review by the same person included. They then press "Load the new values" once.
+- The brand's own Account Manager may rename their brand, so a refused rename can tell them that a brand they cannot open has that name. A unique name cannot be kept without this.
+- A brand added with a typed slug (`brands.csv`) is not compared by name, as in round 1. Two rows with one name load as two brands. Refusing them is one more condition; I left the go-live file as it was.
+
+### Commands and real output
+```
+kdb.sh test (triggers/brand_edit)              -> tests=296 failed_files=0
+kdb.sh test (imports/, rls/, schema/, clients_brands, audit)
+                                               -> files=51 tests=8830 failed_files=1
+kdb.sh test (brand_edit, imports/brand_uploads)-> files=2 tests=340 failed_files=0
+kdb.sh up t10; kdb.sh all t10                  -> FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0 (#10, the known gap)
+                                                  kdb summary: files=114 tests=12224 failed_files=1
+python spec/spec.py -> no difference
+pnpm typecheck      -> typecheck=0
+pnpm lint           -> lint=0
+pnpm format:check   -> format:check=0
+pnpm test           -> Test Files 110 passed (110), Tests 1642 passed (1642)
+```
+The failure in the second line was `imports/brand_uploads` B5: my first wording of the L-1 refusal replaced the policy's message in the import result. The trigger now gives the policy's own message, and that test passes unchanged.
+
+Mutants, 3 of 3 killed: the version follows the page (7 tests failed), no role check before the name check (11), today allowed again as a last day (4).
+
+**Not run:** `pnpm build` (not asked for this round), any e2e, any page in a browser. The new e2e steps are typechecked and listed only.
+
+**Needed: regenerate the types again**, for `review_brand_health`. Typecheck passes without it.
+
+More files than in round 1: `BrandParts.tsx` (`Panel` has a new optional `announces`), new `Filled.tsx`, new `BrandOverview.test.tsx`.

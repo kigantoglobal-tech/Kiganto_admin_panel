@@ -3,7 +3,7 @@
 -- 06 sales_exec, 07 sales_ops, 08 account_manager, 09 team_lead, 10 employee, 11 hr, 12 talent, 13 finance,
 -- 14 portal_admin. Added here: 16 another Account Manager, 17 one who has left.
 begin;
-select plan(206);
+select plan(296);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -82,6 +82,15 @@ select is(split_part(pg_temp.try(n, pg_temp.add_brand('T10 Roles')), ':', 1),
           case when n in (1, 2, 5) then 'done 1' else '42501' end, 'create a brand as ' || pg_temp.role_of(n))
 from generate_series(1, 14) n;
 select is((select count(*)::int from public.brands where name = 'T10 Roles'), 0, 'the tries are undone');
+-- Who may not add a brand gets one answer, whether the name (or the address) exists or not (review L-1).
+select is(pg_temp.try(n, format('insert into public.brands (name, slug) values (%L, %L)', x.name, x.slug)),
+          '42501: new row violates row-level security policy for table "brands"',
+          pg_temp.role_of(n) || ' does not learn whether ' || x.what || ' exists')
+from generate_series(1, 14) n,
+     (select name, '' as slug, 'a name' as what from public.brands where slug = 'demo-foods'
+      union all select 'T10 No such brand', '', 'a free name'
+      union all select 'T10 No such brand', 'demo-foods', 'an address') x
+where n not in (1, 2, 5);
 
 -- ================================================================ the rules of a new brand
 select is(pg_temp.act(5, pg_temp.add_brand(E' ​Café Ménage & Söhne''s (Pune) ')), 'done 1', 'a brand with accents, blanks and signs');
@@ -90,6 +99,8 @@ select results_eq($$select name, slug, status::text, health::text, health_update
   'the name is trimmed, the address is made from it, it starts in onboarding and nobody has reviewed its health');
 select is(pg_temp.act(1, pg_temp.add_brand('CAFÉ MÉNAGE & Söhne''s (Pune)')), '22023: There is already a brand with this name',
   'a second brand with the same name is refused');
+select is(pg_temp.try(1, pg_temp.add_brand(E'Cafe\u0301 M\u200ce\u0301nage  &\u00a0So\u0308hne''s (Pune)')), '22023: There is already a brand with this name',
+  'nor with other blanks, accents written in two parts, or an invisible character inside');
 select is(pg_temp.act(1, pg_temp.add_brand('Cafe Menage: Sohnes, Pune')), 'done 1', 'another name may give the same address');
 select is(pg_temp.act(1, pg_temp.add_brand('Cafe Menage. Sohnes. Pune')), 'done 1', 'and once more');
 select is((select string_agg(slug, ' ' order by slug) from public.brands where slug like 'cafe-%'),
@@ -104,6 +115,12 @@ select throws_ok($$insert into public.brands (name, slug, account_manager_id) va
   '22023', 'Give the brand a name', 'for every writer');
 select is(pg_temp.act(1, pg_temp.add_brand('T10 Typed', 8, 't10-typed-address')), 'done 1', 'an import gives its own address');
 select is((select slug from public.brands where name = 'T10 Typed'), 't10-typed-address', 'which is kept');
+select is(pg_temp.try(1, pg_temp.add_brand('T10 Bad address', 8, x)),
+          '22023: The slug may have only small letters, digits and single hyphens between them, e.g. urban-threads',
+          'an address like ' || to_json(x)::text || ' is refused')
+from unnest(array['Demo-Foods', 'demo-foods ', 'a/b', '../tasks', E'demo\u200bfoods', 'demo--foods', '-demo', 'demo-', E'demo\n', 'café']) x;
+select throws_ok($$insert into public.brands (name, slug, account_manager_id) values ('T10 Bad address', '../tasks', 'a0000000-0000-4000-8000-000000000008')$$,
+  '22023', null, 'for every writer');
 select is((select count(*)::int from public.audit_log where table_name = 'brands' and action = 'insert' and after ->> 'name' = 'T10 Typed'
              and actor_id = pg_temp.p(1)), 1, 'the audit log has who added it');
 
@@ -113,6 +130,14 @@ select is(pg_temp.try(5, pg_temp.add_brand('T10 Wrong', 17)), '22023: The Accoun
   'nor someone who has left');
 select throws_ok($$insert into public.brands (name, slug, account_manager_id) values ('T10 Wrong', '', 'a0000000-0000-4000-8000-000000000017')$$,
   '22023', null, 'whoever writes');
+
+-- Access ends with the last working day, before anyone marks the person exited (review L-8).
+update public.people set exit_on = work.local_date(now()) - 1 where id = pg_temp.p(16);
+select is(pg_temp.try(5, pg_temp.add_brand('T10 Wrong', 16)), '22023: The Account Manager has left. Choose someone who works here',
+  'nor someone whose last working day has passed');
+update public.people set exit_on = work.local_date(now()) where id = pg_temp.p(16);
+select is(pg_temp.try(5, pg_temp.add_brand('T10 Wrong', 16)), 'done 1', 'on their last working day they still can');
+update public.people set exit_on = null where id = pg_temp.p(16);
 
 -- ================================================================ editing
 insert into public.brands (id, slug, name, kind, status, account_manager_id, health, notes)
@@ -135,6 +160,10 @@ select is(pg_temp.try(5, pg_temp.edit('account_manager_id = ''' || pg_temp.p(17)
 select is(pg_temp.act(5, pg_temp.edit('name = E'' T10 Renamed ''')), 'done 1', 'a new name');
 select results_eq('select name, slug from public.brands where id = ''c2000000-0000-4000-8000-000000000001''',
   $$values ('T10 Renamed', 't10-brand')$$, 'keeps the address, so old links still open the brand');
+select is(pg_temp.try(n, pg_temp.edit('name = E''t10  \u2060OTHER''')), '22023: There is already a brand with this name',
+          'a brand does not take the name of another as ' || pg_temp.role_of(n)) from unnest(array[1, 2, 5, 8]) n;
+select throws_ok(pg_temp.edit('name = ''T10 Other'''), '22023', null, 'whoever writes');
+select is(pg_temp.try(5, pg_temp.edit('name = ''T10  RENAMED''')), 'done 1', 'its own name may be written another way');
 select matches(pg_temp.try(n, pg_temp.edit('slug = ''elsewhere''')), '^42501: A brand keeps its address', 'no new address as ' || pg_temp.role_of(n))
 from unnest(array[1, 2, 5, 8]) n;
 select is(pg_temp.try(5, pg_temp.edit('name = E''\n''')), '22023: Give the brand a name', 'a name cannot be blanked');
@@ -156,6 +185,19 @@ select is(pg_temp.review('red', E'⁠Client‍ leaves­'), 'done 1', 'words are'
 select is((select health_reason from public.brands where id = pg_temp.c(1)), E'Client‍ leaves', 'kept without the invisible ends');
 select is(pg_temp.review('amber', E'⠀Client‍ leaves‌'), '22023: A new colour needs a new reason', 'and those do not make a reason new');
 
+-- ================================================================ the review form: only over the review that was shown
+update public.brands set health = 'green', health_updated_at = '2026-01-01 10:00+00' where id = pg_temp.c(2);
+create function pg_temp.review_seen(p_seen text, p_health text default 'amber') returns text language sql as $$
+  select format('select public.review_brand_health(%L, %L, ''Late'', %L)', pg_temp.c(2), p_health, p_seen);
+$$;
+select is(pg_temp.try(16, pg_temp.review_seen('2026-01-01 10:00+00')), 'done 1', 'the review that was shown is replaced');
+select is(pg_temp.try(16, pg_temp.review_seen(x)), '22023: The health was reviewed after this page was opened', 'a newer one is not (' || coalesce(x, 'never reviewed') || ')')
+from unnest(array['2025-12-25 10:00+00', null]) x;
+select is(split_part(pg_temp.try(n, pg_temp.review_seen(x)), ':', 1), case when n in (1, 2, 5) then case when x is null then '22023' else 'done 1' end else '42501' end,
+          'review_brand_health, ' || case when x is null then 'old' else 'current' end || ', as ' || pg_temp.role_of(n))
+from generate_series(1, 14) n, unnest(array['2026-01-01 10:00+00', null]) x;
+select is(pg_temp.look(16, pg_temp.review_seen('2026-01-01 10:00+00')), now()::text, 'it answers with the new time of review');
+
 -- ================================================================ N-1: a last day that has passed
 create function pg_temp.day(d int) returns date language sql stable as $$ select work.local_date(now()) + d; $$;
 insert into public.brand_members (id, brand_id, person_id, role_on_brand, from_date, to_date)
@@ -164,13 +206,16 @@ values (pg_temp.c(11), pg_temp.c(1), pg_temp.p(10), 'executor', pg_temp.day(-60)
 create function pg_temp.last_day(p_row int, d text) returns text language sql as $$
   select format('update public.brand_members set to_date = %s where id = %L', d, pg_temp.c(p_row));
 $$;
-select is(pg_temp.try(n, pg_temp.last_day(11, 'work.local_date(now()) + 1')),
-  '22023: A last day that has passed can only be moved to today or earlier. Add the person again instead',
-  'a passed last day is not moved to tomorrow as ' || pg_temp.role_of(n))
-from unnest(array[1, 2, 5, 8]) n;
+select is(pg_temp.try(n, pg_temp.last_day(11, 'work.local_date(now()) + ' || d)),
+  '22023: A last day that has passed can only be moved to another day before today. Add the person again instead',
+  'a passed last day is not moved to ' || case d when 0 then 'today' else 'tomorrow' end || ' as ' || pg_temp.role_of(n))
+from unnest(array[1, 2, 5, 8]) n, unnest(array[0, 1]) d;
 select matches(pg_temp.try(8, pg_temp.last_day(11, 'null')), '^22023: A last day that has passed', 'nor removed');
-select is(pg_temp.try(8, pg_temp.last_day(11, 'work.local_date(now())')), 'done 1', 'today is fine');
+select is(pg_temp.try(8, pg_temp.last_day(11, 'work.local_date(now()) - 1')), 'done 1', 'yesterday is fine');
 select is(pg_temp.act(8, pg_temp.last_day(11, 'work.local_date(now()) - 31')), 'done 1', 'so is an earlier day');
+savepoint repair;
+select lives_ok(pg_temp.last_day(11, 'null'), 'a repair by the owner is not bound by it');
+rollback to savepoint repair;
 select is(pg_temp.try(8, pg_temp.last_day(12, 'work.local_date(now()) + 5')), 'done 1', 'a last day of today has not passed: it may move on');
 select is(pg_temp.act(8, format($$insert into public.brand_members (brand_id, person_id, role_on_brand, from_date) values (%L, %L, 'executor', work.local_date(now()))$$,
   pg_temp.c(1), pg_temp.p(10))), 'done 1', 'someone who returns is added again');
@@ -284,7 +329,7 @@ select is(pg_temp.look(8, 'select count(*) from public.brand_changes(''c2000000-
 
 select is(pg_temp.act(1, pg_temp.archive(24, true, null, true)), 'done 1', 'a contact of the other brand is archived');
 select is(pg_temp.changes(1, 'count(*)', 'new_value = ''T10 Elsewhere'''), '0', 'and is not in this brand''s changes');
-select is(pg_temp.look(1, 'select string_agg(what || '' '' || new_value, '', '') from public.brand_changes(''c2000000-0000-4000-8000-000000000002'')'),
+select is(pg_temp.look(1, 'select string_agg(what || '' '' || new_value, '', '') from public.brand_changes(''c2000000-0000-4000-8000-000000000002'') where what <> ''health'''),
   'contact_archived T10 Elsewhere', 'only in its own');
 
 -- Who reads it: exactly who can open the brand. 09 (until today) and 10 are members of it; the audit log stays closed.
@@ -304,7 +349,8 @@ select is(pg_temp.look(n, 'select count(*) from public.audit_log where table_nam
 -- ================================================================ structure
 select is(array(select f from unnest(array['public.set_brand_contact_archived(uuid,boolean,uuid,boolean)',
                   'public.set_brand_link_archived(uuid,boolean)', 'public.brand_changes(uuid,integer)',
-                  'private.new_brand_slug(text)', 'private.can_hold_brand(uuid)', 'private.visible_text(text)']) f
+                  'public.review_brand_health(uuid,public.health,text,timestamptz)', 'private.brand_name_key(text)',
+                  'private.refuse_taken_brand_name(text,uuid)', 'private.new_brand_slug(text)', 'private.can_hold_brand(uuid)', 'private.visible_text(text)']) f
                 where has_function_privilege('anon', f, 'execute')), '{}'::text[], 'a signed-out caller runs none of the functions');
 select is((select count(*)::int from pg_policies where schemaname = 'public' and tablename in ('brands', 'brand_contacts', 'brand_links', 'brand_members')),
   12, 'select, insert and update on each of the four tables, and no other policy');

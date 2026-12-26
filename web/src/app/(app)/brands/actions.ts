@@ -20,6 +20,10 @@ export interface BrandFormState {
   fields?: Record<string, string>;
   values?: Record<string, string>;
   saved?: boolean;
+  /** Refused because the row changed after the form was filled (Filled.tsx). */
+  stale?: boolean;
+  /** What a save of a stored row left there, its new version included. */
+  stored?: Record<string, unknown>;
   /** The brand that was just added. */
   created?: { slug: string; name: string };
 }
@@ -44,6 +48,8 @@ const healthSchema = z
     brand_id: id,
     health: z.enum(ENUM_VALUES.health, "Choose green, amber or red."),
     reason: optional(500),
+    /** The time of the review that was shown; empty when there was none. */
+    seen: z.string().transform((value) => value || null),
   })
   .refine((v) => v.health === "green" || v.reason !== null, {
     path: ["reason"],
@@ -142,6 +148,26 @@ function outcome(
   return { saved: true };
 }
 
+/** A save of a stored row that applied only to the version the person was shown. */
+function overSeen(
+  result: Parameters<typeof outcome>[0],
+  values: Record<string, string>,
+  stored?: Record<string, unknown>,
+): BrandFormState {
+  if (!result.error && !result.data?.length)
+    return { error: STALE, stale: true, values };
+  const state = outcome(result, values);
+  return state.saved
+    ? {
+        ...state,
+        stored: { ...stored, ...(result.data?.[0] as object | undefined) },
+      }
+    : state;
+}
+
+const STALE =
+  "Nothing was changed. Someone else changed this after the form was filled in, or you can no longer change it. Copy what you typed if you need it, then load the new values.";
+
 /** Adds a brand. The database refuses who may not, and makes the address from the name. */
 export async function createBrand(
   _previous: BrandFormState,
@@ -177,19 +203,15 @@ export async function saveBrand(
   if (!parsed.success) return invalid(parsed.error, values);
   const { id: brandId, seen, ...fields } = parsed.data;
   const supabase = await createClient();
-  const result = await supabase
-    .from("brands")
-    .update(fields)
-    .eq("id", brandId)
-    .eq("updated_at", seen)
-    .select("id");
-  if (!result.error && !result.data?.length)
-    return {
-      error:
-        "Nothing was changed. Someone else changed this brand while this form was open, or you cannot change it. Copy what you typed, reload the page and try again.",
-      values,
-    };
-  return outcome(result, values);
+  return overSeen(
+    await supabase
+      .from("brands")
+      .update(fields)
+      .eq("id", brandId)
+      .eq("updated_at", seen)
+      .select("updated_at, name, notes, client_since, account_manager_id"),
+    values,
+  );
 }
 
 /** Archives a contact, or brings it back (public.set_brand_contact_archived). Never a delete (G-02). */
@@ -241,7 +263,7 @@ export async function setLinkArchived(
   return { saved: true };
 }
 
-/** The weekly health review: colour, and a reason for amber or red (public.set_brand_health stamps it). */
+/** The weekly health review: colour, and a reason for amber or red (public.review_brand_health stamps it, over the review that was shown only). */
 export async function reviewHealth(
   _previous: BrandFormState,
   formData: FormData,
@@ -251,14 +273,25 @@ export async function reviewHealth(
   const parsed = healthSchema.safeParse(values);
   if (!parsed.success) return invalid(parsed.error, values);
   const supabase = await createClient();
-  const { error } = await supabase.rpc("set_brand_health", {
+  const { health, reason } = parsed.data;
+  const { data, error } = await supabase.rpc("review_brand_health", {
     p_brand_id: parsed.data.brand_id,
-    p_health: parsed.data.health,
-    p_reason: parsed.data.reason,
+    p_health: health,
+    p_reason: reason,
+    p_seen: parsed.data.seen,
   });
+  if (error?.message?.includes("reviewed after this page was opened"))
+    return { error: STALE, stale: true, values };
   if (error) return { error: brandErrorMessage(error), values };
   revalidatePath("/brands", "layout");
-  return { saved: true };
+  return {
+    saved: true,
+    stored: {
+      health,
+      health_reason: health === "green" ? null : reason,
+      health_updated_at: data,
+    },
+  };
 }
 
 /** Adds a contact, or changes one when `id` is given. */
@@ -284,13 +317,15 @@ export async function saveContact(
       : before?.whatsapp_opt_in && before.whatsapp_opt_in_at
         ? before.whatsapp_opt_in_at
         : new Date().toISOString();
-    return outcome(
+    return overSeen(
       await supabase
         .from("brand_contacts")
         .update({ ...parsed.data, whatsapp_opt_in_at: consent })
         .eq("id", values.id)
-        .select("id"),
+        .eq("updated_at", values.seen ?? "")
+        .select("updated_at"),
       values,
+      parsed.data,
     );
   }
   if (!isUuid(values.brand_id))
@@ -361,14 +396,8 @@ export async function endMember(
     parsed.data.ended
       ? row.eq("to_date", parsed.data.ended)
       : row.is("to_date", null)
-  ).select("id");
-  if (!result.error && !result.data?.length)
-    return {
-      error:
-        "Nothing was changed. Someone else may have changed this last day, or you cannot change this person. Reload the page and check.",
-      values,
-    };
-  return outcome(result, values);
+  ).select("to_date");
+  return overSeen(result, values);
 }
 
 /** Adds a link, or changes one when `id` is given. */
@@ -382,12 +411,13 @@ export async function saveLink(
   if (!parsed.success) return invalid(parsed.error, values);
   const supabase = await createClient();
   if (isUuid(values.id))
-    return outcome(
+    return overSeen(
       await supabase
         .from("brand_links")
         .update(parsed.data)
         .eq("id", values.id)
-        .select("id"),
+        .eq("updated_at", values.seen ?? "")
+        .select("updated_at, kind, label, url"),
       values,
     );
   if (!isUuid(values.brand_id))

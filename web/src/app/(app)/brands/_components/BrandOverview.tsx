@@ -81,11 +81,11 @@ export async function BrandOverview({
           </p>
         ) : (
           <Disclosure label="Edit the brand">
-            <EditBrandForm brand={brand} managers={managers} />
+            <EditBrandForm key={brand.id} brand={brand} managers={managers} />
           </Disclosure>
         )}
       </Panel>
-      <Panel id="brand-contacts" title="Client contacts">
+      <Panel id="brand-contacts" title="Client contacts" announces={mayEdit}>
         {contacts === null ? (
           <ErrorState description="The client contacts could not be loaded. Try again in a moment." />
         ) : (
@@ -168,11 +168,7 @@ export function Health({
       ) : null}
       {mayEdit ? (
         <Disclosure label="Review health">
-          <HealthForm
-            brandId={brand.id}
-            health={brand.health}
-            reason={brand.health_reason}
-          />
+          <HealthForm brand={brand} />
         </Disclosure>
       ) : null}
     </Panel>
@@ -245,7 +241,7 @@ export function Contacts({
               <span className="text-muted-foreground">{missing}</span>
             )}
           </p>
-          <p className="text-muted-foreground text-xs">
+          <p className="text-muted-foreground text-xs" data-contact-marks="">
             {[
               ...MARKS.filter(([key]) => c[key] === true).map(([, l]) => l),
               c.whatsapp_opt_in

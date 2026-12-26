@@ -24,7 +24,7 @@ export async function BrandLinks({
 }) {
   const links = await loadLinks(me, brand.id);
   return (
-    <Panel id="brand-links" title="Files and links">
+    <Panel id="brand-links" title="Files and links" announces={mayEdit}>
       {links === null ? (
         <ErrorState description="The links could not be loaded. Try again in a moment." />
       ) : (

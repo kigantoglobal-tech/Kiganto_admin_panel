@@ -173,7 +173,9 @@ describe("the alert strip", () => {
 
 describe("health", () => {
   it("asks for the reason only for amber and red", () => {
-    render(<HealthForm brandId="b1" health="green" reason={null} />);
+    render(
+      <HealthForm brand={{ ...BRAND, health: "green", health_reason: null }} />,
+    );
     expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(screen.getByLabelText("Reason")).toBeRequired();
@@ -182,7 +184,7 @@ describe("health", () => {
   });
 
   it("keeps the stored reason for its own colour, and asks a new colour for a new one", () => {
-    render(<HealthForm brandId="b1" health="amber" reason="Late approvals" />);
+    render(<HealthForm brand={{ ...BRAND, health: "amber" }} />);
     expect(screen.getByLabelText("Reason")).toHaveValue("Late approvals");
     fireEvent.click(screen.getByRole("radio", { name: "Red" }));
     expect(screen.getByLabelText("Reason")).toHaveValue("");
@@ -213,6 +215,7 @@ describe("contacts", () => {
     receives_daily_report: false,
     whatsapp_opt_in: false,
     whatsapp_opt_in_at: null,
+    updated_at: "v1",
   };
   it("tells a hidden detail from one that was not given", () => {
     const { rerender } = render(
@@ -328,11 +331,13 @@ describe("members", () => {
       rows[1].querySelector<HTMLInputElement>('input[name="ended"]')?.value,
     ).toBe("2026-01-31");
     expect(rows[0].querySelector('input[name="ended"]')).toBeNull();
-    // A last day that has passed cannot be moved past today (N-1).
+    // A last day that has passed moves only to another day before today (N-1).
     expect(rows[1].querySelector('input[name="to_date"]')).toHaveAttribute(
       "max",
-      "2026-03-10",
+      "2026-03-09",
     );
+    expect(rows[1]).toHaveTextContent("another day before today");
+    expect(rows[0]).not.toHaveTextContent("another day before today");
     expect(rows[0].querySelector('input[name="to_date"]')).not.toHaveAttribute(
       "max",
     );
@@ -350,6 +355,7 @@ describe("links", () => {
             kind: "drive_folder",
             label: "Creatives",
             url: "https://drive.example/x",
+            updated_at: "v1",
           },
         ]}
         mayEdit={false}
@@ -388,6 +394,7 @@ describe("history", () => {
           kind: "link" as const,
           at: "2026-02-01T05:00:00Z",
           text: "Link archived: Creatives",
+          detail: "https://drive.example/a-very-long-address",
         },
       ],
       failed: [],
@@ -395,6 +402,10 @@ describe("history", () => {
     };
     const { rerender } = render(<HistoryList history={history} />);
     expect(screen.getByText("Contact archived: Ravi")).toBeInTheDocument();
+    // One long word: without this it scrolls a phone sideways (review L-6).
+    expect(screen.getByText(/a-very-long-address/)).toHaveClass(
+      "wrap-anywhere",
+    );
     expect(screen.queryByRole("button")).not.toBeInTheDocument();
     rerender(<HistoryList history={history} mayEdit />);
     expect(screen.getAllByRole("button")).toHaveLength(1);

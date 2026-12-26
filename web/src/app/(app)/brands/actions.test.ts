@@ -69,7 +69,7 @@ describe("reviewHealth", () => {
     for (const health of ["amber", "red"]) {
       const state = await reviewHealth(
         {},
-        form({ brand_id: ID, health, reason: "  " }),
+        form({ brand_id: ID, health, reason: "  ", seen: "" }),
       );
       expect(state.fields?.reason).toBe("Say why the brand is amber or red.");
     }
@@ -78,23 +78,54 @@ describe("reviewHealth", () => {
 
   it("needs no reason for green, whose form has no reason field", async () => {
     expect(
-      await reviewHealth({}, form({ brand_id: ID, health: "green" })),
-    ).toEqual({ saved: true });
+      await reviewHealth({}, form({ brand_id: ID, health: "green", seen: "" })),
+    ).toMatchObject({ saved: true, stored: { health_reason: null } });
     expect(rpc.mock.calls[0][1]).toMatchObject({ p_reason: null });
   });
 
-  it("saves through set_brand_health", async () => {
+  it("saves through review_brand_health, with the review that was shown", async () => {
+    result = { data: "v2", error: null };
     const state = await reviewHealth(
       {},
-      form({ brand_id: ID, health: "red", reason: " Late payments " }),
+      form({
+        brand_id: ID,
+        health: "red",
+        reason: " Late payments ",
+        seen: "",
+      }),
     );
-    expect(state).toEqual({ saved: true });
-    expect(rpc).toHaveBeenCalledWith("set_brand_health", {
+    expect(state).toEqual({
+      saved: true,
+      stored: {
+        health: "red",
+        health_reason: "Late payments",
+        health_updated_at: "v2",
+      },
+    });
+    expect(rpc).toHaveBeenCalledWith("review_brand_health", {
       p_brand_id: ID,
       p_health: "red",
       p_reason: "Late payments",
+      p_seen: null,
     });
     expect(requireMe).toHaveBeenCalledTimes(1);
+  });
+
+  it("is refused over a review the person was not shown", async () => {
+    result = {
+      data: null,
+      error: {
+        code: "22023",
+        message: "The health was reviewed after this page was opened",
+      },
+    };
+    const state = await reviewHealth(
+      {},
+      form({ brand_id: ID, health: "green", seen: "v1" }),
+    );
+    expect(rpc.mock.calls[0][1]).toMatchObject({ p_seen: "v1" });
+    expect(state.stale).toBe(true);
+    expect(state.error).toMatch(/^Nothing was changed\./);
   });
 });
 
@@ -166,7 +197,12 @@ describe("saveBrand", () => {
     notes: "Read me",
   };
   it("sends the Account Manager only when the form has one, and never a slug", async () => {
-    expect(await saveBrand({}, form(typed))).toEqual({ saved: true });
+    const row = { name: "T10 Snacks", updated_at: "v2" };
+    result = { data: [row], error: null };
+    expect(await saveBrand({}, form(typed))).toEqual({
+      saved: true,
+      stored: row,
+    });
     expect(writes[0][2]).toEqual({
       name: "T10 Snacks",
       client_since: "2026-01-05",
@@ -183,7 +219,31 @@ describe("saveBrand", () => {
     expect(filters).toContainEqual(["eq", "updated_at", typed.seen]);
     expect(state.error).toMatch(/^Nothing was changed\./);
     expect(state.values?.notes).toBe("Read me");
+    expect(state.stale).toBe(true);
   });
+});
+
+describe("a stored contact or link", () => {
+  it.each([
+    ["a contact", saveContact, { name: "Test Contact" }],
+    ["a link", saveLink, { kind: "other", url: "https://a.example" }],
+  ])(
+    "%s is saved only over the version that was shown",
+    async (_, save, row) => {
+      result = { data: [{ updated_at: "v2" }], error: null };
+      const typed = form({ ...row, id: ID, seen: "v1" } as Record<
+        string,
+        string
+      >);
+      expect(await save({}, typed)).toMatchObject({
+        saved: true,
+        stored: { updated_at: "v2" },
+      });
+      expect(filters).toContainEqual(["eq", "updated_at", "v1"]);
+      result = { data: [], error: null };
+      expect(await save({}, typed)).toMatchObject({ stale: true });
+    },
+  );
 });
 
 describe("archiving", () => {

@@ -10,6 +10,7 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel, type EnumValue } from "@/lib/enums";
+import { addDays } from "../../updates/_lib/dates";
 import {
   addMember,
   type BrandFormState,
@@ -18,7 +19,13 @@ import {
   saveContact,
   saveLink,
 } from "../actions";
-import type { BrandContact, BrandLink } from "../_lib/brand-data";
+import type { BrandContact, BrandLink, BrandRecord } from "../_lib/brand-data";
+import {
+  type Filled,
+  FilledNotice,
+  useFilled,
+  useFilledAction,
+} from "./Filled";
 
 type Action = (
   previous: BrandFormState,
@@ -58,16 +65,19 @@ function Save({ pending, label }: { pending: boolean; label: string }) {
 }
 
 /** The weekly health review: amber and red ask for the reason (docs/02 F7, docs/09 §6). */
-export function HealthForm({
-  brandId,
-  health,
-  reason,
-}: {
-  brandId: string;
-  health: EnumValue<"health"> | null;
-  reason: string | null;
-}) {
-  const [state, action, pending] = useForm(reviewHealth);
+type Reviewed = Pick<
+  BrandRecord,
+  "id" | "health" | "health_reason" | "health_updated_at"
+>;
+
+export function HealthForm({ brand }: { brand: Reviewed }) {
+  const filled = useFilled(brand, "health_updated_at");
+  return <HealthFields key={filled.round} filled={filled} />;
+}
+
+function HealthFields({ filled }: { filled: Filled<Reviewed> }) {
+  const [state, action, pending] = useFilledAction(reviewHealth, filled);
+  const { id, health, health_reason: reason } = filled.start;
   const [colour, setColour] = useState<string>(health ?? "");
   return (
     <form
@@ -75,7 +85,12 @@ export function HealthForm({
       aria-label="Review the brand's health"
       className="flex max-w-xl flex-col gap-4"
     >
-      <input type="hidden" name="brand_id" value={brandId} />
+      <input type="hidden" name="brand_id" value={id} />
+      <input
+        type="hidden"
+        name="seen"
+        value={filled.start.health_updated_at ?? ""}
+      />
       <fieldset className="flex flex-col gap-1">
         <legend className="text-sm font-medium">Health this week</legend>
         <div className="flex flex-wrap gap-4">
@@ -124,6 +139,7 @@ export function HealthForm({
         </Field>
       ) : null}
       <FormMessage state={state} />
+      <FilledNotice filled={filled} state={state} />
       <Save pending={pending} label="Save review" />
     </form>
   );
@@ -148,7 +164,30 @@ export function ContactForm({
   /** Tick "Day-to-day contact" on a new contact: the brand has none yet. */
   startsPrimary?: boolean;
 }) {
-  const [state, action, pending] = useForm(saveContact);
+  const filled = useFilled<Partial<BrandContact>>(contact ?? {}, "updated_at");
+  return (
+    <ContactFields
+      key={filled.round}
+      brandId={brandId}
+      filled={filled}
+      contact={contact ? (filled.start as BrandContact) : undefined}
+      startsPrimary={startsPrimary}
+    />
+  );
+}
+
+function ContactFields({
+  brandId,
+  filled,
+  contact,
+  startsPrimary,
+}: {
+  brandId: string;
+  filled: Filled<Partial<BrandContact>>;
+  contact?: BrandContact;
+  startsPrimary: boolean;
+}) {
+  const [state, action, pending] = useFilledAction(saveContact, filled);
   const key = contact?.id ?? "new";
   // After a refused save the form shows what was typed, ticks included.
   const v = state.values;
@@ -180,7 +219,12 @@ export function ContactForm({
       className="flex max-w-xl flex-col gap-4"
     >
       <input type="hidden" name="brand_id" value={brandId} />
-      {contact ? <input type="hidden" name="id" value={contact.id} /> : null}
+      {contact ? (
+        <>
+          <input type="hidden" name="id" value={contact.id} />
+          <input type="hidden" name="seen" value={contact.updated_at} />
+        </>
+      ) : null}
       {text("name", "Name")}
       {text("designation", "Role at the client (optional)")}
       {text("email", "Email (optional)", "email")}
@@ -205,6 +249,7 @@ export function ContactForm({
         ))}
       </fieldset>
       <FormMessage state={state} />
+      <FilledNotice filled={filled} state={state} />
       <Save
         pending={pending}
         label={contact ? "Save contact" : "Add contact"}
@@ -300,7 +345,35 @@ export function EndMemberForm({
   ended: string | null;
   today: string;
 }) {
-  const [state, action, pending] = useForm(endMember);
+  const filled = useFilled({ to_date: ended }, "to_date");
+  return (
+    <EndMemberFields
+      key={filled.round}
+      id={id}
+      person={person}
+      from={from}
+      filled={filled}
+      today={today}
+    />
+  );
+}
+
+function EndMemberFields({
+  id,
+  person,
+  from,
+  filled,
+  today,
+}: {
+  id: string;
+  person: string;
+  from: string;
+  filled: Filled<{ to_date: string | null }>;
+  today: string;
+}) {
+  const [state, action, pending] = useFilledAction(endMember, filled);
+  const ended = filled.start.to_date;
+  const passed = ended !== null && ended < today;
   return (
     <form
       action={action}
@@ -316,6 +389,11 @@ export function EndMemberForm({
       <Field
         id={`member-end-${id}`}
         label="Last day"
+        hint={
+          passed
+            ? "This day has passed, so it can only move to another day before today. If they are back, add them again."
+            : undefined
+        }
         error={state.fields?.to_date}
       >
         <input
@@ -324,8 +402,7 @@ export function EndMemberForm({
           name="to_date"
           required
           min={from}
-          // A last day that has passed stays in the past (the database holds it).
-          max={ended && ended < today ? today : undefined}
+          max={passed ? addDays(today, -1) : undefined}
           defaultValue={
             state.values?.to_date ?? ended ?? (from > today ? from : today)
           }
@@ -333,6 +410,7 @@ export function EndMemberForm({
         />
       </Field>
       <FormMessage state={state} />
+      <FilledNotice filled={filled} state={state} />
       <Save pending={pending} label={ended ? "Save last day" : "End"} />
     </form>
   );
@@ -345,7 +423,27 @@ export function LinkForm({
   brandId: string;
   link?: BrandLink;
 }) {
-  const [state, action, pending] = useForm(saveLink);
+  const filled = useFilled<Partial<BrandLink>>(link ?? {}, "updated_at");
+  return (
+    <LinkFields
+      key={filled.round}
+      brandId={brandId}
+      filled={filled}
+      link={link ? (filled.start as BrandLink) : undefined}
+    />
+  );
+}
+
+function LinkFields({
+  brandId,
+  filled,
+  link,
+}: {
+  brandId: string;
+  filled: Filled<Partial<BrandLink>>;
+  link?: BrandLink;
+}) {
+  const [state, action, pending] = useFilledAction(saveLink, filled);
   const key = link?.id ?? "new";
   const v = state.values ?? {};
   const f = state.fields ?? {};
@@ -360,7 +458,12 @@ export function LinkForm({
       className="flex max-w-xl flex-col gap-4"
     >
       <input type="hidden" name="brand_id" value={brandId} />
-      {link ? <input type="hidden" name="id" value={link.id} /> : null}
+      {link ? (
+        <>
+          <input type="hidden" name="id" value={link.id} />
+          <input type="hidden" name="seen" value={link.updated_at} />
+        </>
+      ) : null}
       <Field id={`link-${key}-kind`} label="Platform" error={f.kind}>
         <FormSelect
           id={`link-${key}-kind`}
@@ -402,6 +505,7 @@ export function LinkForm({
         />
       </Field>
       <FormMessage state={state} />
+      <FilledNotice filled={filled} state={state} />
       <Save pending={pending} label={link ? "Save link" : "Add link"} />
     </form>
   );

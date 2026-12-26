@@ -47,7 +47,7 @@ export function HistoryList({
 }) {
   const { events, failed, cut } = history;
   return (
-    <Panel id="brand-history" title="History">
+    <Panel id="brand-history" title="History" announces={mayEdit}>
       <p className="text-muted-foreground text-sm">
         Remarks, decisions, stage changes, SOW versions, alerts, and changes of
         health, Account Manager, members, contacts and links, newest first. You
@@ -91,10 +91,11 @@ export function HistoryList({
                   {event.text}
                 </Link>
               ) : (
-                <p className="font-medium">{event.text}</p>
+                <p className="font-medium wrap-anywhere">{event.text}</p>
               )}
               {event.detail ? (
-                <p className="text-muted-foreground whitespace-pre-wrap">
+                // A link's address is one long word.
+                <p className="text-muted-foreground wrap-anywhere whitespace-pre-wrap">
                   {event.detail}
                 </p>
               ) : null}

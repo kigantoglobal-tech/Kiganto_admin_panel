@@ -348,8 +348,8 @@ select is(pg_temp.matrix($q$ update public.delegations set to_person_id = public
 
 -- ---- M2: the people guard (HR writes people; roles with reach need the Founder or Business Head) --------
 select is(pg_temp.matrix($q$ update public.people set role = 'sales_head' where id = 'a0000000-0000-4000-8000-000000000014' $q$),
-  'founder 1 | bh 1 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 42501',
-  'M2 (security H4): HR makes the Portal Admin Head of Sales: refused by guard_people (P2-T11: the Founder and the Business Head too)');
+  'founder 42501 | bh 42501 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 0 | fin 0 | admin 42501',
+  'M2 (security H4): HR makes the Portal Admin Head of Sales: refused by guard_people; the only Portal Admin stays one for the Founder and the Business Head too (P4-T09 keep_last_holder)');
 select is(pg_temp.matrix($q$ update public.people set role = 'hr' where id = 'a0000000-0000-4000-8000-000000000012' $q$),
   'founder 42501 | bh 42501 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 42501 | talent 42501 | fin 0 | admin 0',
   'M2 (security H4): HR makes Talent an HR user: refused (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');

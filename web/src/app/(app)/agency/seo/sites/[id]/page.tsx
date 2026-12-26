@@ -77,12 +77,17 @@ export default async function SitePage({
   const today = istToday();
   const [known, keywords, issues] = await Promise.all([
     loadSiteRights(id),
-    loadKeywords({ site: id }, !off),
+    loadKeywords({ site: id }, off ? "off" : "all"),
     loadIssues({ site: id }, closed ? "closed" : "open", today),
   ]);
   const rights = known ?? { write: false, lead: false };
   const options = rights.lead ? await loadBrandsAndOwners() : null;
   const n = site.numbers;
+  const visits = sourceState(
+    site.ga4_property_id,
+    site.ga4_synced_at,
+    site.ga4_error,
+  );
   const here = `${BASE}/sites/${id}`;
   const owners = withCurrent(
     options?.owners ?? [],
@@ -122,23 +127,19 @@ export default async function SitePage({
                 )}
               />,
             ],
-            [
-              "Google Analytics",
-              <SourceChip
-                key="ga4"
-                state={sourceState(
-                  site.ga4_property_id,
-                  site.ga4_synced_at,
-                  site.ga4_error,
-                )}
-              />,
-            ],
+            ["Google Analytics", <SourceChip key="ga4" state={visits} />],
           ]}
         />
       </div>
 
       <Section id="site-numbers" title="Last 28 days">
         <NumbersNote />
+        {n && !n.visits_to && visits === "read" ? (
+          <p className="text-sm">
+            Google Analytics answers, but shows no search visits to{" "}
+            {site.domain}. Check that the property ID is this website&apos;s.
+          </p>
+        ) : null}
         <Facts
           rows={[
             [
@@ -171,7 +172,12 @@ export default async function SitePage({
             ],
             [
               "Search data to",
-              <DataUntil key="d" day={n?.search_to} days={n?.search_days} />,
+              <DataUntil
+                key="d"
+                day={n?.search_to}
+                days={n?.search_days}
+                property={site.gsc_property}
+              />,
             ],
             [
               "Organic sessions",
@@ -193,7 +199,12 @@ export default async function SitePage({
             ],
             [
               "Visits data to",
-              <DataUntil key="v" day={n?.visits_to} days={n?.visits_days} />,
+              <DataUntil
+                key="v"
+                day={n?.visits_to}
+                days={n?.visits_days}
+                property={site.ga4_property_id}
+              />,
             ],
             ["Keywords at target", <TargetCount key="t" numbers={n} />],
           ]}

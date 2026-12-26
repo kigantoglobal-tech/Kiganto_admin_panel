@@ -38,10 +38,11 @@ const nameOf = (p: NameRow): Place => ({
 });
 
 /** Names for people ids. Someone who cannot be named is said so, never left out. */
-async function namesFor(
+export async function namesFor(
   supabase: Client,
   ids: readonly (string | null)[],
 ): Promise<((id: string) => Place) | null> {
+  await requireMe();
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
   const map = new Map<string, Place>();
   for (let i = 0; i < wanted.length; i += 200) {
@@ -167,17 +168,24 @@ export interface PersonReach {
   manages: boolean;
   /** Can read an item of their joining checklist, as its owner for example. */
   items: boolean;
+  /** Can read a performance review of theirs, as its reviewer for example. */
+  reviews: boolean;
 }
 
 /** What the database lets the caller do with this person. Unknown counts as no. */
 export async function loadReach(id: string): Promise<PersonReach> {
   await requireMe();
   const supabase = await createClient();
-  const [sees, manages, items] = await Promise.all([
+  const [sees, manages, items, reviews] = await Promise.all([
     supabase.rpc("can_see_person", { p_person_id: id }),
     supabase.rpc("can_manage_person", { p_person_id: id }),
     supabase
       .from("employee_onboarding_items")
+      .select("id")
+      .eq("person_id", id)
+      .limit(1),
+    supabase
+      .from("performance_reviews")
       .select("id")
       .eq("person_id", id)
       .limit(1),
@@ -186,6 +194,7 @@ export async function loadReach(id: string): Promise<PersonReach> {
     sees: sees.data === true,
     manages: manages.data === true,
     items: (items.data ?? []).length > 0,
+    reviews: (reviews.data ?? []).length > 0,
   };
 }
 

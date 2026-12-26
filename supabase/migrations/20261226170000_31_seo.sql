@@ -2,8 +2,9 @@
 -- influencer, studio"). No role gains or loses a row; three select policies are restated to be fast (section F).
 --
 --   Section A  Columns and limits (spec first, G-03).
---   Section B  private.guard_seo_sites: one spelling, the property of this website only, the sync's columns.
---   Section C  private.guard_seo_keywords.
+--   Section B  private.guard_seo_sites: one spelling, the property of this website only, the sync's columns;
+--              private.forget_seo_property: the numbers go with their property.
+--   Section C  private.guard_seo_keywords, private.guard_seo_position.
 --   Section D  private.guard_seo_issues.
 --   Section E  public.seo_overview: the numbers of each site, for the pages.
 --   Section F  The select policies of keywords, issues and numbers, once per statement; who sees what is the same.
@@ -24,7 +25,7 @@ alter table public.seo_sites
   add column gsc_error text,
   add column ga4_synced_at timestamptz,
   add column ga4_error text;
-comment on column public.seo_sites.domain is 'example.com; one website is filed once [filled by: tl]';
+comment on column public.seo_sites.domain is 'example.com; its Google properties are on one site only [filled by: tl]';
 comment on column public.seo_sites.gsc_property is 'Search Console property of this website: sc-domain:example.com or https://www.example.com/ [filled by: tl, admin]';
 comment on column public.seo_sites.ga4_property_id is 'GA4 property id, the number [filled by: tl, admin]';
 comment on column public.seo_sites.connection_status is 'Both sources together: connected once each entered one was read, access_removed when one no longer lets us in [filled by: sys]';
@@ -34,28 +35,34 @@ comment on column public.seo_sites.ga4_synced_at is 'Google Analytics was read u
 comment on column public.seo_sites.ga4_error is 'Last Google Analytics error, a short code [filled by: sys]';
 
 alter table public.seo_keywords add column active boolean default true not null;
-comment on column public.seo_keywords.current_position is 'Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it [filled by: integ.gsc, emp]';
+comment on column public.seo_keywords.current_position is 'Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it [filled by: integ.gsc, emp]';
 comment on column public.seo_keywords.active is 'Tracked; a keyword is taken off the list, never deleted [filled by: tl]';
-comment on column public.seo_keywords.last_checked_on is 'The last day the position is for [filled by: sys]';
+comment on column public.seo_keywords.last_checked_on is 'The last day the position is for, or was for when it is empty now [filled by: sys]';
 
 alter table public.seo_issues add column due_on date;
 comment on column public.seo_issues.due_on is 'Fix by [filled by: tl]';
 comment on column public.seo_issues.fixed_on is 'Fixed; only while the status is fixed [filled by: emp]';
 
 -- One service account reads every client's website, so whoever types a property here chooses whose numbers a brand
--- shows. A website and a property are therefore filed once, and a property must be the one of the site's own
--- website: nobody can read another client's numbers by typing its property on their own brand. A GA4 number
--- says nothing about its website; there, only the "once" holds.
+-- shows. A property is therefore filed once, and a website has its properties on one site only. A Search Console
+-- property must be the one of the site's own website; a site cannot be an ending that many websites share. A GA4
+-- number says nothing about its website, so the sync asks it for this website's visits only (sync-seo/seo.ts).
+-- Without a property a website shows no numbers, so a client who comes back as a new brand can be filed again once
+-- the properties are taken off the old one.
 alter table public.seo_sites
-  add constraint seo_sites_domain_key unique nulls not distinct (domain),
+  add constraint seo_sites_brand_id_domain_key unique nulls not distinct (brand_id, domain),
   add constraint seo_sites_domain_plain
     check (domain ~ '^([a-z0-9]([a-z0-9-]*[a-z0-9])?\.)+[a-z0-9-]{2,}$' and domain !~ '^www\.' and length(domain) <= 253),
+  -- Not a full list: the endings our clients use, and the shop and site builders.
+  add constraint seo_sites_domain_not_shared
+    check (domain <> all ('{co.in,org.in,net.in,gen.in,firm.in,ind.in,ac.in,edu.in,res.in,gov.in,nic.in,co.uk,org.uk,me.uk,ac.uk,gov.uk,com.au,net.au,org.au,co.nz,com.sg,com.my,com.bd,com.np,com.pk,com.sa,com.qa,co.za,com.hk,co.jp,co.id,co.th,com.br,com.mx,com.tr,myshopify.com,mydukaan.io,wixsite.com,wordpress.com,blogspot.com,business.site,godaddysites.com,squarespace.com,weebly.com,webflow.io,framer.website,notion.site,carrd.co,bigcartel.com,github.io,netlify.app,vercel.app,web.app,firebaseapp.com,pages.dev,herokuapp.com,azurewebsites.net,cloudfront.net,amazonaws.com}'::text[])),
   add constraint seo_sites_gsc_property_shape
     check (gsc_property ~ '^(sc-domain:[a-z0-9.-]+|https?://[a-z0-9.-]+(:[0-9]{1,5})?/([^?#[:space:]]*/)?)$'),
   -- The host is the website itself or a part of it (www.example.com, shop.example.com).
   add constraint seo_sites_gsc_property_own
     check (right('.' || substring(gsc_property from '^(?:sc-domain:|https?://)([a-z0-9.-]+)'), length(domain) + 1) = '.' || domain),
   add constraint seo_sites_ga4_property_number check (ga4_property_id ~ '^[1-9][0-9]{3,14}$');
+create unique index seo_sites_domain_idx on public.seo_sites (domain) where gsc_property is not null or ga4_property_id is not null;
 create unique index seo_sites_gsc_property_idx on public.seo_sites (gsc_property) where gsc_property is not null;
 create unique index seo_sites_ga4_property_id_idx on public.seo_sites (ga4_property_id) where ga4_property_id is not null;
 
@@ -117,7 +124,7 @@ begin
       new.gsc_synced_at := null;
       new.gsc_error := null;
     end if;
-    if new.ga4_property_id is distinct from old.ga4_property_id then
+    if (new.ga4_property_id, new.domain) is distinct from (old.ga4_property_id, old.domain) then
       new.ga4_synced_at := null;
       new.ga4_error := null;
     end if;
@@ -137,32 +144,31 @@ revoke all on function private.guard_seo_sites() from public, anon, authenticate
 create trigger guard_seo_sites before insert or update on public.seo_sites
   for each row execute function private.guard_seo_sites();
 
--- Another property in place of the one that was read: its numbers are not this website's. They are emptied for the
--- 480 days that the sync reads again (Search Console keeps 16 months), and so are the positions read from it.
--- Taking a property off keeps everything. Definer: nobody signed in writes the numbers.
+-- The numbers of a source belong to its property. When that is taken off or changed they are emptied, all of them:
+-- the property may have been another client's, and a site without a property shows no numbers. The sync reads 480
+-- days again for the property that is entered (Search Console keeps 16 months). Google Analytics is asked for the
+-- visits to this website, so its numbers go when the address changes too. Keyword positions go with Search Console,
+-- and typed ones when it is added: from then on it fills them. The page asks before it saves such a change.
+-- Definer: nobody signed in writes the numbers.
 create or replace function private.forget_seo_property() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
-declare
-  v_from date := work.local_date(now()) - 480;
 begin
-  if new.gsc_property is distinct from old.gsc_property and new.gsc_property is not null then
+  if new.gsc_property is distinct from old.gsc_property then
     update public.seo_metrics_daily m set clicks = null, impressions = null, avg_position = null
-    where m.site_id = new.id and m.date >= v_from and num_nonnulls(m.clicks, m.impressions, m.avg_position) > 0;
-    if old.gsc_property is not null then
-      update public.seo_keywords k set current_position = null, last_checked_on = null
-      where k.site_id = new.id and num_nonnulls(k.current_position, k.last_checked_on) > 0;
-    end if;
+    where m.site_id = new.id and num_nonnulls(m.clicks, m.impressions, m.avg_position) > 0;
+    update public.seo_keywords k set current_position = null, last_checked_on = null
+    where k.site_id = new.id and num_nonnulls(k.current_position, k.last_checked_on) > 0;
   end if;
-  if new.ga4_property_id is distinct from old.ga4_property_id and new.ga4_property_id is not null then
+  if (new.ga4_property_id, new.domain) is distinct from (old.ga4_property_id, old.domain) then
     update public.seo_metrics_daily m set organic_sessions = null, organic_conversions = null
-    where m.site_id = new.id and m.date >= v_from and num_nonnulls(m.organic_sessions, m.organic_conversions) > 0;
+    where m.site_id = new.id and num_nonnulls(m.organic_sessions, m.organic_conversions) > 0;
   end if;
   return null;
 end $$;
 comment on function private.forget_seo_property() is
-  'P3-T06: a site that is given another property: empties the numbers of the 480 days the sync reads again, so two properties are never mixed.';
+  'P3-T06: a site whose property is taken off or changed: empties that source''s numbers, so a site never shows the numbers of a property it does not have.';
 revoke all on function private.forget_seo_property() from public, anon, authenticated;
-create trigger forget_seo_property after update of gsc_property, ga4_property_id on public.seo_sites
+create trigger forget_seo_property after update of domain, gsc_property, ga4_property_id on public.seo_sites
   for each row execute function private.forget_seo_property();
 
 -- =====================================================================================================
@@ -191,23 +197,46 @@ begin
   new.priority := coalesce(new.priority, false);
   new.keyword := lower(regexp_replace(btrim(new.keyword), '\s+', ' ', 'g'));
   new.url := nullif(btrim(new.url), '');
-  if new.current_position is not null and (tg_op = 'INSERT' or new.current_position is distinct from old.current_position) then
-    if exists (select 1 from public.seo_sites s where s.id = new.site_id and s.gsc_property is not null) then
-      raise exception using errcode = '42501', message = 'seo_keywords.current_position: Search Console fills it for this site';
-    end if;
-    new.last_checked_on := work.local_date(now());
-  elsif new.current_position is null or (tg_op = 'UPDATE' and new.keyword is distinct from old.keyword) then
-    -- Another keyword: the position was the old one's.
+  if tg_op = 'INSERT' then
+    return new;
+  end if;
+  -- Cleared, or another keyword: the position was the old one's.
+  if new.current_position is not distinct from old.current_position and new.keyword is distinct from old.keyword then
     new.current_position := null;
+  end if;
+  if new.current_position is null and (old.current_position is not null or new.keyword is distinct from old.keyword) then
     new.last_checked_on := null;
   end if;
   return new;
 end $$;
 comment on function private.guard_seo_keywords() is
-  'P3-T06: seo_keywords for signed-in writers: one spelling, the site never changes, target, priority and tracking are not the Employee''s, and a position is typed (and dated today) only on a site without Search Console.';
+  'P3-T06: seo_keywords for signed-in writers: one spelling, the site never changes, target, priority and tracking are not the Employee''s.';
 revoke all on function private.guard_seo_keywords() from public, anon, authenticated;
 create trigger guard_seo_keywords before insert or update on public.seo_keywords
   for each row execute function private.guard_seo_keywords();
+
+-- A position that a person types is today's, also when it is the same number as last time: "update of" fires
+-- whenever the column is sent.
+create or replace function private.guard_seo_position() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if current_user <> 'authenticated' or new.current_position is null or not public.can_edit_seo_site(new.site_id) then
+    return new;
+  end if;
+  if exists (select 1 from public.seo_sites s where s.id = new.site_id and s.gsc_property is not null) then
+    if tg_op = 'INSERT' or new.current_position is distinct from old.current_position then
+      raise exception using errcode = '42501', message = 'seo_keywords.current_position: Search Console fills it for this site';
+    end if;
+    return new;
+  end if;
+  new.last_checked_on := work.local_date(now());
+  return new;
+end $$;
+comment on function private.guard_seo_position() is
+  'P3-T06: seo_keywords.current_position for signed-in writers: typed only on a site without Search Console, and dated today by the database.';
+revoke all on function private.guard_seo_position() from public, anon, authenticated;
+create trigger guard_seo_position before insert or update of current_position on public.seo_keywords
+  for each row execute function private.guard_seo_position();
 
 -- =====================================================================================================
 -- D. Issues (KPI SEO-01: priority issues agreed for the month and fixed)
@@ -263,7 +292,8 @@ create trigger guard_seo_issues before insert or update on public.seo_issues
 -- One row per site the caller reads (the same check as seo_sites_select, asked once per site and not once per day).
 -- For each source: the 28 days up to its last day with numbers, and the 28 before them. A day without a row is
 -- missing, not 0; *_days says how many of the 28 have numbers. The earlier 28 days are given only when the
--- history reaches back to their start, so a site that was just added never seems to have grown.
+-- history reaches back to their start and three quarters as many of them have numbers, so that neither a site that
+-- was just added nor one that was not read for months seems to have grown. A source without a property has none.
 -- The position is weighted by impressions (G-11).
 create or replace function public.seo_overview(p_brand_id uuid default null, p_site_id uuid default null)
   returns table (site_id uuid,
@@ -275,21 +305,25 @@ create or replace function public.seo_overview(p_brand_id uuid default null, p_s
   language sql stable security definer set search_path = public, pg_temp as $$
   select s.id,
          g.last_day, gs.days, gs.clicks, gs.impressions, gs.pos,
-         case when g.reaches then gs.clicks_before end, case when g.reaches then gs.impressions_before end, case when g.reaches then gs.pos_before end,
+         case when g.reaches and gs.days_before >= 0.75 * gs.days then gs.clicks_before end,
+         case when g.reaches and gs.days_before >= 0.75 * gs.days then gs.impressions_before end,
+         case when g.reaches and gs.days_before >= 0.75 * gs.days then gs.pos_before end,
          v.last_day, vs.days, vs.sessions, vs.conversions,
-         case when v.reaches then vs.sessions_before end, case when v.reaches then vs.conversions_before end,
+         case when v.reaches and vs.days_before >= 0.75 * vs.days then vs.sessions_before end,
+         case when v.reaches and vs.days_before >= 0.75 * vs.days then vs.conversions_before end,
          k.n, k.at_target, k.unknown, i.n, i.overdue
   from public.seo_sites s
   cross join lateral (
     select x.last_day, exists (select 1 from public.seo_metrics_daily m
                                where m.site_id = s.id and m.clicks is not null and m.date <= x.last_day - 55) as reaches
-    from (select max(m.date) as last_day from public.seo_metrics_daily m where m.site_id = s.id and m.clicks is not null) x) g
+    from (select max(m.date) as last_day from public.seo_metrics_daily m where m.site_id = s.id and m.clicks is not null and s.gsc_property is not null) x) g
   cross join lateral (
     select count(m.clicks) filter (where m.date > g.last_day - 28)::int as days,
            sum(m.clicks) filter (where m.date > g.last_day - 28)::bigint as clicks,
            sum(m.impressions) filter (where m.date > g.last_day - 28)::bigint as impressions,
            round(sum(m.avg_position * m.impressions) filter (where m.date > g.last_day - 28)
                  / nullif(sum(m.impressions) filter (where m.date > g.last_day - 28 and m.avg_position is not null), 0), 1) as pos,
+           count(m.clicks) filter (where m.date <= g.last_day - 28)::int as days_before,
            sum(m.clicks) filter (where m.date <= g.last_day - 28)::bigint as clicks_before,
            sum(m.impressions) filter (where m.date <= g.last_day - 28)::bigint as impressions_before,
            round(sum(m.avg_position * m.impressions) filter (where m.date <= g.last_day - 28)
@@ -299,11 +333,12 @@ create or replace function public.seo_overview(p_brand_id uuid default null, p_s
   cross join lateral (
     select x.last_day, exists (select 1 from public.seo_metrics_daily m
                                where m.site_id = s.id and m.organic_sessions is not null and m.date <= x.last_day - 55) as reaches
-    from (select max(m.date) as last_day from public.seo_metrics_daily m where m.site_id = s.id and m.organic_sessions is not null) x) v
+    from (select max(m.date) as last_day from public.seo_metrics_daily m where m.site_id = s.id and m.organic_sessions is not null and s.ga4_property_id is not null) x) v
   cross join lateral (
     select count(m.organic_sessions) filter (where m.date > v.last_day - 28)::int as days,
            sum(m.organic_sessions) filter (where m.date > v.last_day - 28)::bigint as sessions,
            sum(m.organic_conversions) filter (where m.date > v.last_day - 28) as conversions,
+           count(m.organic_sessions) filter (where m.date <= v.last_day - 28)::int as days_before,
            sum(m.organic_sessions) filter (where m.date <= v.last_day - 28)::bigint as sessions_before,
            sum(m.organic_conversions) filter (where m.date <= v.last_day - 28) as conversions_before
     from public.seo_metrics_daily m

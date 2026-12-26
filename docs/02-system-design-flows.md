@@ -179,6 +179,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - a stale health call (over 8 days) shows a grey "not reviewed" tag.
 - **Account reviews:**
   - one every `review_cadence_months` (default 3), held as a call with `kind = account_review`;
+  - the next one is due (`brands.next_review_on`, set by the system) that many months after the last one held; before the first, after "client since";
   - `renewal_due` fires 30 days before renewal if no review was held in the last 60 days.
 - **Creating and editing** (P2-T10):
   - the Founder, the Business Head and the Head of Sales add a brand and set its Account Manager, who must be an Account Manager who still works here; they and the brand's AM edit its name, notes and "client since";
@@ -215,7 +216,7 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F10. Daily updates and weekly summaries
 
 - **Daily update:** five fields (completed, in progress, pending, blocker or "no blocker", tomorrow), plus department fields (blueprint section 7), plus optional task, brand and hours lines.
-  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00.
+  - The cut-off is 19:00 IST (Q-11) with a reminder at 18:00. Both are settings; the reminder is at least 15 minutes before the cut-off (P4-T11).
   - People with `daily_update_required = false` (Founder and others decided in Q-12) are exempt.
   - Holidays and the person's non-working days are skipped.
 - **Weekly summary:** each Team Lead submits one by Monday 11:00, covering milestones, deliverables, client issues, blockers, next priorities and decisions needed.
@@ -229,25 +230,39 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - **Statuses:** `idea → brief → in_production → internal_review → (changes_requested) → client_review → approved → scheduled → published`.
 - **QC gate:**
-  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21);
-  - `qc_passed_at` is required before `scheduled`, enforced by a database trigger, not only in the UI;
-  - publishing without it raises `qc_skipped`.
-- Client approval is recorded by the AM (`client_approved_at`).
-- After publishing, `published_url` is filled and Meta and YouTube metrics are attached by the sync.
-- **Alerts:** `posts_behind_plan`, `qc_skipped`.
+  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21; a general 10-point list until then). One checklist is in use at a time; every point is yes, or "does not apply" where that is allowed. An answer counts only for the words the person read, so a list that changes meanwhile is answered again;
+  - QC is done at internal review by a Team Lead who did not work on the post or on its Studio item (04 §3, note 12). Nothing goes to the client, is approved, scheduled or published before it. `qc_passed_at` is required before `scheduled` and `published`, enforced by a database trigger for every writer, not only in the UI;
+  - another format, caption, account or creative (new files on its Studio item too) clears QC and the client's approval, and the post goes back to internal review. Another planned time or working title does not;
+  - a post that went out without QC is said, not hidden: its link is recorded, the status waits, `qc_skipped` is raised, and the Team Lead does QC afterwards with a reason.
+- Asking for changes is a review with a note; it moves the post to `changes_requested`. A passed QC is the internal review (SOC-03).
+- Client approval is recorded by the AM (`client_approved_at`) while the post is at client review. The Team Lead may go on without it; the page then says it is missing. An internal brand has no client review.
+- Before a post is scheduled it has its social account; a blog post, a page and a newsletter have none.
+- Only the Team Lead and the Digital Marketing Head cancel a post, open it again, or take back that it was published. A post taken back goes to internal review, and QC is done again.
+- Once a post is live, what went out and its planned time stay as recorded, for every writer.
+- A post may name the SOW line it delivers (F6).
+- After publishing, `published_url` is filled, and every night for 28 days the sync adds the post's figures, found by that link. A post nobody recorded is not brought in.
+- **Social accounts** (`/agency/content/accounts`): the Team Lead or the Digital Marketing Head enters the handle, the planned posts a month and the owner; the sync finds the rest. A handle written in two ways is one account.
+- **Alerts:** `posts_behind_plan` (per account and month: posts planned until yesterday, or the monthly plan since the account was entered if that is higher, against those of the month that went out; the month before is looked at for 7 more days), `qc_skipped`.
 - **KPIs:** SOC-01 to SOC-06.
 
 ### F12. Performance ads
 
 - **Connect:** partner or manager access only (F5). One `ad_accounts` row per platform account, with daily cap, monthly budget, ROAS floor and CPL or CPA targets.
+  - Entered on `/agency/ads/new` or the brand's Ads tab: platform, number (digits only), currency, time zone. It starts as `request_sent`; only the platform says that it is connected. The sync replaces the name, currency and time zone by the platform's own.
+  - Once it was read, its platform, number and time zone stay. An account that is no longer used is archived, not deleted: it is not read any more, raises no alerts, and keeps its figures. Brought back, it is read again from 35 days back, and shows no sums until that is done.
+  - Caps, budget and targets are in rupees. An account in another currency has none, and its money is not shown.
+  - **Monthly budget:** the account's own; when it is empty, the platform's share of the brand's approved budget plan of the month (F23, channel "Meta" or "Google"), as long as the brand has one account there.
+- **Pages:** `/agency/ads`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+  - Ratios are sum over sum. Platforms and currencies are never added together. ROAS and cost per purchase count sales accounts only, cost per lead the lead accounts.
+  - A period counts whole days in the account's own time zone. When a day of it was not read, there is no sum, and the page says why (G-10).
 - **Sync:**
   - hourly: today's spend and metrics;
-  - nightly: a 7-day backfill, because conversions arrive late.
+  - nightly: the last days again, because conversions arrive late (Meta 7 days, Google 31).
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
-- **Change log:** every optimisation is recorded with what, why and the result after 3 to 7 days.
-- **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns.
+- **Change log:** every optimisation is recorded with what, why, the expected effect, and the result after 3 to 7 days. Only the person who recorded a change can correct it; everyone who works on the account can add the result.
+- **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns: who checked when, what works, and when the next one is due (7 days later). The Team Lead marks the priority campaigns.
 - **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9).
-- **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `integration_stale`.
+- **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `tracking_check_due`, `integration_stale`.
 - **KPIs:** ADS-01 to ADS-07.
 - **API notes:**
   - since 12 Jan 2026 Meta no longer returns the 7-day-view and 28-day-view attribution windows, so the panel uses 7-day click and 1-day view (Q-26);
@@ -260,9 +275,11 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - a keyword list with target positions;
   - technical issues agreed for the month and closed, each with an owner, a status and a due date.
   - **Built (P3-T06):** `/agency/seo` (websites, keywords, issues) and the SEO tab of a brand.
-    - Every number is for the 28 days up to the last day that has data, with that date beside it, and is compared with the 28 days before once the history is long enough. A day without data is missing, never 0 ("24 of 28 days have data"). The position is weighted by impressions; 1 is the top, so 3 after 8 is shown as better.
-    - A website is filed once, and its Search Console property must be its own (or that of a part of it, such as `www.`): one service account reads every client, so a wrong property would show another client's numbers. Changing a property empties the last 16 months of that source, and the sync reads them again.
-    - A keyword's position is Search Console's average of the last 7 days that have data; it is typed by hand only on a website without Search Console. A keyword is taken off the list, never deleted.
+    - Every number is for the 28 days up to the last day that has data, with that date beside it, and is compared with the 28 days before once the history is long enough and most of those days have data. A day without data is missing, never 0 ("24 of 28 days have data"). The position is weighted by impressions; 1 is the top, so 3 after 8 is shown as better.
+    - A website has its Google properties on one brand only, and its Search Console property must be its own (or that of a part of it, such as `www.`): one service account reads every client, so a wrong property would show another client's numbers. Google Analytics is asked only for visits to that website, so a wrong number shows nothing.
+    - Taking a property off, or changing it, empties that source's numbers (Google Analytics' also when the website's address changes); the page asks first. The sync reads up to 16 months again for the property that is entered. Anything older is gone.
+    - A client who comes back as a new brand: take the properties off the old brand's website, then add the website to the new brand.
+    - A keyword's position is Search Console's average of the last 7 days that have data; it is typed by hand only on a website without Search Console. A keyword that Google has not shown for more than a week has no position ("Not found since 1 May"): it is not at target, and SEO-04 does not count it as visible. A keyword is taken off the list, never deleted.
     - An issue has its fixed day exactly while its status is fixed.
   - KPIs SEO-01 to SEO-06.
 - **Influencer:**
@@ -296,14 +313,26 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - **Daily report at 7:30** (AM or PM, Q-10), for brands whose contacts have `receives_daily_report`:
   - yesterday's spend, results, CPL or ROAS by platform, and top creatives;
-  - sent by email, or by WhatsApp template to opted-in contacts.
+  - sent by email, and by WhatsApp template to opted-in contacts.
   - A missing send after 15 minutes raises `client_report_not_sent`.
 - **Monthly report:**
   - the system drafts it (metrics, against goals in the SOW, against last month);
   - the AM writes the interpretation and actions in `summary`;
   - it is sent by the 5th.
-- Every report is a `client_reports` row with `sent_at`.
+- Every report is a `client_reports` row with `sent_at`, and one `client_report_deliveries` row per contact and channel.
 - **KPIs:** DMH-04, SOC-05, SEO-06.
+
+As built (P3-T09):
+
+- **The daily report is on** for a client brand (onboarding, active or notice; never internal, paused or left) when at least one contact is marked "Gets the daily report" and an ad account of the brand was read before. The time is `settings.client_daily_report_time`, India time. It always holds the day before (TODO(Q-10)).
+- **Late or missing numbers.** The main source is the platform with the most spend in the last 28 days. While it was not read to the end of the day, in the ad account's own time zone, the report waits and the Account Manager gets the alert, which says what it waits for. Another platform that is late is in the report as "Not available yet". A missing number is never 0. An ad account that is not in rupees has counts but no amounts. A report that still waits at 21:00 (the start of the quiet hours) is not sent any more.
+- **An ad account in the west** is over later: a day in Los Angeles ends at 13:30 in India (12:30 in summer), so its report goes out after that, every day. While the time zone of an account is not known, a day counts as over 24 hours after it was over in India. An account we lost holds the report up until the access is back or the account is archived (P3-T04); an archived one counts nowhere.
+- **What the client reads** is written once, by the database, into `client_reports.data`. The email, the WhatsApp message and the page in the panel show exactly that. No link into the panel, no file: the email holds the whole report. The only employee named is the Account Manager.
+- **Once only:** one report per brand and day, one message per address. When it is not known whether a message went out (no answer from the service, or a gateway's 502 or 504), it is not repeated by itself; the page says so and a person decides.
+- **Sending switched off** (`LIVE_CALLS` not set): nothing leaves. The report is "Not sent: sending is switched off", and its page shows what would have been sent and to whom.
+- **Monthly:** a draft per client brand opens on the 1st to the 5th at 06:11, due on the 5th at the end of the working day. The numbers are read again every morning until the 10th. The Account Manager, a Team Lead of the brand, the Digital Marketing Head, the Business Head and the Founder write the summary. It saves by itself within 5 seconds; an old page never writes over newer text. All of these except the Team Lead **approve** (numbers and text are fixed then), **send** and **correct**. A corrected report goes out marked as corrected; the first time it was sent stays, for the KPIs.
+- **Who gets the monthly report** (TODO(user question, 2026-12-26)): by email, the day-to-day contact, whoever signs off scope and spend, and the contacts of the daily report.
+- **WhatsApp** only to a contact whose agreement is recorded with its date. A STOP belongs to the number: it switches WhatsApp off on every brand, also for a contact with that number that is typed in later, and each of them shows "Said STOP on WhatsApp on ...". It holds until the same person writes START, or a new agreement dated after it is recorded on a contact (then for that contact). Any short reply that begins with "stop" counts. When a contact's number changes, the agreement has to be given again.
 
 ### F16. Meetings and calendar
 
@@ -328,12 +357,30 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 1. The KPI catalogue (`spec/kpis.json`, 117 KPIs) is seeded into `kpi_definitions`, all inactive.
 2. The Founder or Business Head sets a weight, target and baseline (`kpi_targets`), then activates the KPI. **No target, no score.** The KPI shows as "tracking only".
+   - **Where:** `/kpis?tab=targets`. A Team Lead sets targets there for their people and their department, not for themself, and no weights.
+   - **A target** holds from a day on: from the running period at the earliest. One that already held in a finished period is not changed; a new one is added. A person's own target goes before the role's.
+   - **Weights** belong to a role's KPIs or to a department's scorecard. The list adds up to 100, or is empty. They are saved together and hold from that day.
+   - **Activating** needs a weight, a target and a baseline. A KPI that counts keeps a weight, and a target with its baseline for the running period; stop counting it first.
+   - **A finished period keeps** its target, its weight and whether it counted. The database enforces all of this, and refuses a form that was filled in before somebody else's change.
+   - A weight is shown, not multiplied: unlike KPIs are never added up to one score.
 3. **Nightly compute (01:00 IST):**
    - `kpi.compute(code, period)` writes `kpi_measurements` with numerator, denominator, value, target and `source_record_ids`;
    - `data_complete` is false when an input was missing or stale;
    - a past period keeps the due dates, statuses and people it had then. So a wrong due date noticed after its day, or a duplicate cancelled after its day, still counts as missed: the panel has no way to correct it yet (P4-T01).
-4. **Click any KPI value** to open the KPI detail panel showing the formula, the records counted (links), who fills each input, and the trend.
-5. **Performance reviews** take a `kpi_snapshot` at cycle start. The manager adds a score and comments. The employee sees it after it is submitted and acknowledges it.
+4. **Click any KPI value** to see how it is measured, and from there `/kpis/<code>`: the formula, who fills each input, how the number splits, the last 12 periods, the records counted (links to those the reader may open, a count of the others) and who set what. A number from incomplete data says so and why; a period that is not over says "still running"; a KPI nobody could calculate yet says "Not measured yet".
+   - **The period** goes with the click: from "Last finished period" one comes to that period's number and records, and the page offers both.
+   - **Several numbers** (ROAS on Meta and on Google, say) are shown side by side, never added up, and not compared with a target.
+   - **"Can still change until ..."**: some KPIs follow what began in the period to the end of the next one, for example the win rate of the leads of a month.
+   - **After a change of role** the results of the last period stay on the scorecard, marked with the role they belong to, until the next period is over.
+5. **Performance reviews** (`/people?tab=reviews`, and the Reviews tab of a person; who may do what: docs/04 §3 note 20).
+   - **Start:** HR starts the reviews of a quarter that has begun, for everyone or for one person, with a day they are due. The reviewer is the nearest manager who may review; HR can name another one or cancel a draft. Whoever joined after the quarter, already has one, or has nobody above them who may review is skipped, and HR is told who. The period of a review never changes; for a wrong one HR cancels the draft and starts the right one.
+   - **Write:** the reviewer gives a score (1 to 5, in halves), what went well, what to improve, and up to 10 goals with dates for the next period. The page saves the draft itself every few seconds. A save on an older text is refused. The person sees nothing of a draft, not even that there is one.
+   - **Share** (`submitted`): a score and one of the two texts are needed, and a text and a date for every goal. The database freezes the KPI numbers of the period then: values, targets, weights, whether they counted, completeness, and every week or month of it. They never change afterwards, whatever the KPI pages say later. A draft shows them as they stand. The last week, month or quarter is worked out again every night until the next one is over, so a number can still change on the day the review is shared: the page says so before sharing, and the review keeps until which day.
+   - **Acknowledge:** the person reads it and says so, once, with their own comment if they want. It means read, not agreed.
+   - **Correct:** a shared review is never changed. The reviewer opens a new version with a reason, which the person reads. The person keeps seeing the shared version until the new one is shared, and both stay readable. The new version has the KPI numbers of the day it is shared.
+   - **Another manager meanwhile:** the reviewer who was named may still finish the draft, and HR can hand it over; the list says so. A shared review is corrected by its reviewer, or by the manager of today when that reviewer can no longer review the person.
+   - **Someone who left:** nothing is shared with them; HR cancels the draft.
+   - The score is the reviewer's own judgement: nothing is worked out from the KPIs (G-11). Nobody gets a message about a review (docs/03 names none).
 6. During the first two months of rollout, KPIs are reviewed monthly, then quarterly (blueprint).
 
 ### F20. Billing: invoices, payments, renewals
@@ -354,12 +401,14 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
   3. documents are due within 48 hours (`joining_documents_due`).
 - **Leave:** request, then the manager decides (or HR, the Business Head or the Founder); nobody decides their own. Approved leave shows as "Away" on the team calendar, without the kind or the reason, to the person's team (`team_away`). The panel stores no balances: those stay in HRMS (Q-09). `settings.people_requests_in_panel` turns leave or HR requests off here when HRMS takes them over.
 - **HR requests** are queries with an SLA: `settings.hr_request_sla_working_hours`, 18 working hours until it is decided (Q-09).
+- **A leave request** should be decided within `settings.leave_request_sla_working_hours`, 18 working hours until it is decided (Q-09); KPI HR-03 measures it.
 - **Policies** are assigned by HR, the Business Head or the Founder and acknowledged by the person only.
-- **Hiring:**
-  1. a Team Lead raises a requisition; `capacity_overload` for 2 weeks pre-fills one;
-  2. the Founder or Business Head approves;
-  3. Talent runs the candidate pipeline and interviews (F16);
-  4. the offer, then joining.
+- **Hiring** (`/hiring`, for Talent, HR, the department's Team Lead, the Founder and the Business Head):
+  1. a Team Lead raises a requisition (Talent, the Business Head and the Founder may too); `capacity_overload` for 2 weeks pre-fills one with the department, the usual role and how many people are overloaded, never who;
+  2. the Founder or Business Head approves, their own too (user decision, 2026-12-26), and nobody else. The history keeps who raised it, who changed the department, role or reason, and who approved it; the Founder is told when the Business Head approves what they raised or changed. What was approved stays; a change is a new requisition;
+  3. Talent opens it and runs the candidate pipeline and interviews (F16). A candidate moves one step forward or back, out with a reason, and back in to where they were; every step is kept with who and why. Before the hiring manager gets them as submitted, the day they agreed that we keep their details is recorded (Q-30). An interview is a meeting named for the role, never for the candidate; the candidate is told by whoever books it. Each interviewer sends feedback once, and reads the others' only after that. Whoever may book calls an interview off, also someone else's; it then waits to be booked again. A requisition is marked filled once someone accepted and every offer has its answer; the others' interviews are called off;
+  4. the offer, without the salary, then joining: HR starts the joiner sheet by hand (F27) and marks the candidate joined on the day;
+  5. the details of candidates who were not hired are cleared 12 months after closing (Q-30 default); the stages stay for the KPIs. Nobody who accepted or joined is cleared, nor an offer that can still be answered.
 - **KPIs:** HR-01 to HR-06, TAL-01 to TAL-06.
 
 ### F22. Decisions register
@@ -381,12 +430,22 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ### F24. Handover
 
-- **When someone leaves or a brand changes hands:**
-  - their open tasks, threads they own, alerts and brand memberships are listed on one **Handover** page;
-  - the Team Lead reassigns each in bulk;
-  - `brand_members.to_date` is set, never deleted.
+- **When someone leaves, changes team, is away for long, or a brand changes hands:** everything they hold is on one **Handover** page (`/handover?person=`), by kind: departments and units they lead, people reporting to them, brands as Account Manager, brand and project teams, projects, deals and calls, client issues, onboarding items and SOW lines, Studio items, creator campaigns, content, ad and social accounts, SEO sites and issues, defects, tasks, reviews and approvals waiting with them, blockers, blocked work that waits for them, decisions, joiner items, candidates, interviews they booked, remarks, alerts and covers. Listed without a tick, because they follow something else or keep the name of whoever began them: leave requests, task templates, joiner approvals, decisions and requisitions they raised, and interviews they are to take part in. Not listed: joiner sheets still in draft that name them as manager or buddy (HR changes the sheet), and other meetings they organise (the organiser is fixed; the others on it book a new one). Releases, incidents and task templates name no person, so there is nothing of theirs to move.
+- **Who:** the person's managers up the line, HR, the Business Head and the Founder; never the person themself, never the Portal Admin. When someone changed teams, the Team Lead or head of the department their open tasks are in opens it too, for what they can open. A record the reader cannot open is counted, not named. Each kind says who moves it.
+- **Moving:** tick, choose one or several people, check, hand over.
+  - Every record goes through the rules of a single change: who may move it, who may receive it, nobody reviews or approves their own work. Someone who has left receives nothing.
+  - The check runs the same moves and undoes them. Many records go in parts, each done in a few seconds; the page says how far it is, and when it has to stop, what was handed over and what was not.
+  - A kind moves as a whole or not at all, with the reason beside each record that stands in the way; the other kinds still move.
+  - Two people moving the same record: the second is told it has moved.
+  - `brand_members.to_date` is set, never deleted, and the receiver's own membership starts that day, until the same last day if there was one. A membership that has not started yet passes over as it is.
+  - What a record takes along counts as moved: a brand in onboarding brings its open checklist items to its new Account Manager.
+  - An interview they booked is called off and waits to be booked again by someone else.
+  - The list of receivers says who is on approved leave, to those who may see it (docs/04 §6).
+  - Each receiver gets one message for all of it. Each record keeps its history, and `handovers` keeps who took over what, shown on the page.
 - The new person reads the brand's **History** tab (F7) and its `notes`.
-- **Exit:** set `employment_status = exited` with `exit_on`. Access ends that day (F1).
+- **Last working day and exit** (Admin, People and roles): the Founder, the Business Head or HR sets `exit_on` (an active person becomes "on notice"); access ends by itself after that day (F1). "They have already left" sets `employment_status = exited`: signed out at once, account closed. Either can be taken back; an old session never comes back with it. Once access has ended, HR takes it back only for an employee, a sales executive or talent; for any other role the Business Head or the Founder does (docs/04 §7).
+  - Open work never blocks an exit, because access must be able to end at once. The page says what is still with the person and asks to confirm it, their manager is asked to hand it over by that day, and Handover lists first who can no longer sign in and still holds something. There is no alert for it (docs/03 names none).
+  - The last Founder and the last Portal Admin who can sign in cannot be removed.
 
 ### F25. Bringing existing sheets in
 
@@ -436,7 +495,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Role or department change:** the same function runs again.
   - Access moves at once.
-  - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager.
+  - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager; when the manager changes too, the one before is asked as well.
+  - Who leads a department or a unit hands that over first. What an Operations Head oversees (`access_grants` for units and departments) ends with the role, and with an exit.
   - The new role's steps are added, and the person gets `role_changed`.
   - KPI history stays with the old role up to the change date.
 - **Leaving:** F24 and F1. Status `exited` ends access that day.
@@ -470,16 +530,18 @@ All times IST. The jobs run as pg_cron in Postgres; the ones that call outside A
 | Job | When | What |
 |---|---|---|
 | `alerts.run('15m')` | every 15 min | Work, remarks, client issues, staleness rules |
+| `private.send_update_reminders()` | every 15 min, all day | The daily update reminder: from `settings.daily_update_reminder` until the cut-off, once a day for each person (P4-T11; before, only from 15:30 to 19:15) |
 | `alerts.run('hourly')` | hourly :05 | Ads, access, blockers, handoffs |
 | `alerts.run('daily')` | 08:00, 09:00, 10:00 | Sales, billing, studio, deliverables, decisions |
 | `dispatch` (edge) | every minute | Push, email and WhatsApp sends |
 | `digest` (edge) | 09:00 | Morning digest email |
-| `sync-meta`, `sync-google-ads` (edge) | hourly :00; nightly 7-day backfill 03:00 | Ad accounts, campaigns, metrics, intraday spend |
+| `sync-meta`, `sync-google-ads` (edge) | hourly; nightly 01:30 to 05:30, the last days again (docs/08) | Ad accounts, campaigns, metrics, intraday spend |
 | `sync-social`, `sync-seo` (edge) | 02:00 | Instagram, Facebook, YouTube, LinkedIn, GSC, GA4 |
 | `sync-calendar` (edge) | every 15 min, plus push notifications | Meetings and conflicts |
 | `sync-sheets` (edge) | — (parked, F28) | Each person's Google Sheet into `work_sheet_rows` and daily updates (F28; not built: panel only) |
 | `sync-finance` (edge) | every 15 min | Invoices and payments from Finance Invoice |
-| `daily-client-report` (edge) | 07:30 | Client daily reports |
+| `private.run_client_reports()` and `daily-client-report` (edge) | every 5 min; daily reports from 07:30 (`settings.client_daily_report_time`) | Opens and fixes the daily reports; the edge function is called only when a message waits |
+| `private.monthly_reports_tick()` | 06:11 | Monthly drafts, 1st to 5th; their numbers until the 10th |
 | `kpi.compute_all()` | 01:00 | KPI measurements |
 | `deliverables.open_month()` | 00:30 every night | Opens the month's deliverables on the 1st; the other nights it adds what was missed and recounts |
 | `tasks.create_recurring()` | 00:15 | Recurring tasks 7 days ahead |

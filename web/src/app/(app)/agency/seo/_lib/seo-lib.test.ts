@@ -5,6 +5,7 @@ import {
   change,
   isOverdue,
   keywordMatches,
+  noPosition,
   type Numbers,
   seoAccess,
   sortKeywords,
@@ -116,6 +117,13 @@ describe("the state of a source", () => {
     ["p", "2026-12-24", null, "read"],
   ] as const)("%s, %s, %s is %s", (property, synced, error, state) => {
     expect(sourceState(property, synced, error)).toBe(state);
+  });
+});
+
+describe("a keyword without a position", () => {
+  it("was never found, or not since the day it was last found", () => {
+    expect(noPosition(null)).toBe("No position yet");
+    expect(noPosition("2020-05-01")).toBe("Not found since Fri 1 May 2020");
   });
 });
 
@@ -249,6 +257,12 @@ describe("a refused write", () => {
     expect(
       text("23505", 'duplicate key "seo_sites_gsc_property_idx" (secret.test)'),
     ).toBe("This property is on another website in the panel already.");
+    expect(text("23514", 'constraint "seo_sites_domain_not_shared"')).toMatch(
+      /^Many websites share this ending/,
+    );
+    expect(text("23505", 'duplicate key "seo_sites_domain_idx"')).toMatch(
+      /on another brand/,
+    );
     expect(text("23514", 'constraint "seo_sites_gsc_property_own"')).toBe(
       "This property belongs to another website.",
     );

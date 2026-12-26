@@ -3,7 +3,7 @@
 -- freeze rules bind them too, their own work is theirs to approve, their own leave and review are not, and HR's
 -- private record, the audit log and the system's values stay closed. Fictional rows only (G-13), rolled back.
 begin;
-select plan(123);
+select plan(187);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -151,35 +151,41 @@ select is(pg_temp.val(n, format('select summary from public.hr_requests_public w
 select is(pg_temp.act(2, format('update public.hr_requests set status = ''resolved'' where id = %L', pg_temp.f(130))), 'done 1', 'and answers it');
 select matches(pg_temp.act(2, format('update public.hr_requests set status = ''resolved'' where id = %L', pg_temp.f(122))), '^42501', 'but not one of their own');
 insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on) values
-  (pg_temp.f(141), pg_temp.p(2), 'T211', pg_temp.p(1), pg_temp.today() + 9), (pg_temp.f(142), pg_temp.p(9), 'T211', pg_temp.p(3), pg_temp.today() + 9);
+  (pg_temp.f(141), pg_temp.p(2), '2025-Q1', pg_temp.p(1), pg_temp.today() + 9), (pg_temp.f(142), pg_temp.p(9), '2025-Q1', pg_temp.p(3), pg_temp.today() + 9);
 select is(pg_temp.act(2, format('update public.performance_reviews set strengths = ''Me'' where id = %L', pg_temp.f(141))) in ('done 0') or pg_temp.act(2, format('update public.performance_reviews set strengths = ''Me'' where id = %L', pg_temp.f(141))) ~ '^42501', true,
   'nobody writes their own performance review');
-select is(pg_temp.act(2, format('update public.performance_reviews set status = ''submitted'', score = 4 where id = %L', pg_temp.f(142))), 'done 1', 'the Business Head submits someone else''s in the reviewer''s place');
+select is(pg_temp.act(2, format('update public.performance_reviews set status = ''submitted'', score = 4, strengths = ''Clear'' where id = %L', pg_temp.f(142))), 'done 1', 'the Business Head submits someone else''s in the reviewer''s place');
 select is((select right(reviewer_id::text, 2) from public.performance_reviews where id = pg_temp.f(142)), '02', 'and is its reviewer from then on, so the person reads who wrote it');
-select matches(pg_temp.act(1, format('update public.performance_reviews set score = 1 where id = %L', pg_temp.f(142))), '^42501: performance_reviews: after submission the score', 'the other one does not change what was submitted in that name');
-select matches(pg_temp.act(n, format('insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on) values (%L, ''T211s'', %L, current_date)', pg_temp.p(n), pg_temp.p(3 - n))), '^42501',
+select matches(pg_temp.act(n, format('update public.performance_reviews set %s where id = %L', w.q, pg_temp.f(142))), '^42501: performance_reviews: (a review that was shared|after submission)', w.what || ': ' || pg_temp.who(n))
+from generate_series(1, 2) n, (values (1, 'score = 1', 'a shared review keeps its score'), (2, 'status = ''draft''', 'and does not go back to draft')) w(k, q, what) order by w.k, n;
+select is(pg_temp.act(1, format('select public.correct_performance_review(%L, ''Wrong quarter'')', pg_temp.f(142))), 'done 1', 'the Founder corrects it, as every reviewer does');
+select is((select string_agg(version || ' ' || status || ' ' || right(reviewer_id::text, 2), ', ' order by version) from public.performance_reviews where person_id = pg_temp.p(9) and cycle = '2025-Q1'),
+  '1 submitted 02, 2 draft 02', 'with a new version; the first stays');
+select is(pg_temp.act(1, format('update public.performance_reviews set status = ''cancelled'' where person_id = %L and version = 2', pg_temp.p(9))), 'done 1', 'and takes the correction back');
+select matches(pg_temp.act(n, format('insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on) values (%L, ''2025-Q3'', %L, current_date)', pg_temp.p(n), pg_temp.p(3 - n))), '^42501',
   'neither starts a review of themselves, with the other one as reviewer: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 
--- M-1 (review round 1): the audit log holds the whole row, so a review about the reader stays closed there until it is shared.
+-- M-1 (review round 1): the audit log says that a review about them is being written, so that stays closed until it is
+-- shared. What it says is in nobody's log (P4-T05). log_of: how many entries, and how many of them hold the text.
 insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, score, strengths)
-select pg_temp.f(180 + n), pg_temp.p(n), 'T211-M1', pg_temp.p(3 - n), pg_temp.today() + 9, 2.5, 'T211-DRAFT-TEXT' from generate_series(1, 2) n;
+select pg_temp.f(180 + n), pg_temp.p(n), '2025-Q2', pg_temp.p(3 - n), pg_temp.today() + 9, 2.5, 'T211-DRAFT-TEXT' from generate_series(1, 2) n;
 create function pg_temp.log_of(p int, n int) returns text language sql as $$
   select pg_temp.val(p, format('select count(*) || '' '' || count(*) filter (where concat_ws('' '', before::text, after::text) ~ ''T211-DRAFT-TEXT'') from public.audit_log where record_id = %L', pg_temp.f(n)));
 $$;
-select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '0 0 / 1 1', 'an unfinished review about them is not in the log of ' || pg_temp.who(n) || '; the other one reads it') from generate_series(1, 2) n;
+select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '0 0 / 1 0', 'an unfinished review about them is not in the log of ' || pg_temp.who(n) || '; the other one reads that there is one') from generate_series(1, 2) n;
 select is(pg_temp.val(n, format('select public.can_read_audit_content(%s)', (select max(id) from public.audit_log where record_id = pg_temp.f(180 + n)))), 'false', 'nor by its number to ' || pg_temp.who(n)) from generate_series(1, 2) n;
 update public.performance_reviews set status = 'submitted' where id in (pg_temp.f(181), pg_temp.f(182));
-select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '0 0 / 2 2', 'the step out of the draft still shows the draft, so it stays closed to ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '0 0 / 2 0', 'the step out of the draft still shows the draft, so it stays closed to ' || pg_temp.who(n)) from generate_series(1, 2) n;
 update public.performance_reviews set status = 'acknowledged' where id in (pg_temp.f(181), pg_temp.f(182));
-select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '1 1 / 3 3', 'what comes after sharing is theirs to read: ' || pg_temp.who(n)) from generate_series(1, 2) n;
-insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, strengths) values (pg_temp.f(183), pg_temp.p(9), 'T211-M1b', pg_temp.p(3), pg_temp.today() + 9, 'T211-DRAFT-TEXT');
+select is(pg_temp.log_of(n, 180 + n) || ' / ' || pg_temp.log_of(3 - n, 180 + n), '1 0 / 3 0', 'what comes after sharing is theirs to read: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, strengths) values (pg_temp.f(183), pg_temp.p(9), '2024-Q4', pg_temp.p(3), pg_temp.today() + 9, 'T211-DRAFT-TEXT');
 update public.performance_reviews set person_id = pg_temp.p(2) where id = pg_temp.f(183);
-select is(pg_temp.log_of(2, 183), '1 1', 'one that was moved to them is closed from that entry on');
+select is(pg_temp.log_of(2, 183), '1 0', 'one that was moved to them is closed from that entry on');
 
 -- A verdict on a record they do not open stays closed in the log too (a person's record is HR's).
 insert into public.reviews (id, record_type, record_id, reviewer_id, decision, note) values (pg_temp.f(185), 'person', pg_temp.p(10), pg_temp.p(11), 'approved', 'T211-HR-NOTE');
 select is(pg_temp.val(n, format('select count(*) from public.audit_log where record_id = %L', pg_temp.f(185))), '0', 'the review of a record that is HR''s is not in the log of ' || pg_temp.who(n)) from generate_series(1, 2) n;
-select matches(pg_temp.act(2, format('insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on) values (%L, ''T211c'', %1$L, current_date)', pg_temp.p(10))), '^42501', 'nobody is their own reviewer');
+select matches(pg_temp.act(2, format('insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on) values (%L, ''2025-Q3'', %1$L, current_date)', pg_temp.p(10))), '^42501', 'nobody is their own reviewer');
 
 update public.performance_reviews set status = 'acknowledged' where id = pg_temp.f(142);
 select matches(pg_temp.act(n, format('update public.performance_reviews set score = 1 where id = %L', pg_temp.f(142))), '^42501: performance_reviews: an acknowledged review is final', 'an acknowledged review is final for ' || pg_temp.who(n))
@@ -236,9 +242,77 @@ select is(pg_temp.act(2, format('update public.people set work_email = ''t211.hr
 select matches(pg_temp.act(1, format('select public.set_person_role(%L, ''portal_admin'')', pg_temp.p(12))) || ' ' || pg_temp.told(2, 'Lokesh'), '^42501: .* -$', 'a change that is refused tells nobody');
 select is(pg_temp.act(1, format('select public.set_person_role(%L, ''business_head'')', pg_temp.p(7))) || ' ' || (pg_temp.told(2, 'Asha T. made Gauri T. Business Head') <> '-')::text, 'done 1 true', 'a second Business Head by the Founder, through the function');
 select is(pg_temp.act(2, format('update public.people set role = ''finance'' where id = %L', pg_temp.p(6))) || ' ' || pg_temp.told(1, 'Farhan'), 'done 1 -', 'another role is no news');
+select is(pg_temp.act(2, format('select public.change_person_place(%L, ''hr'', p.unit_id, p.department_id, p.manager_id, jsonb_build_object(''role'', p.role, ''unit_id'', p.unit_id, ''department_id'', p.department_id, ''manager_id'', p.manager_id)) from public.people p where p.id = %1$L', pg_temp.p(6)))
+  || ' ' || (pg_temp.told(1, 'Bharat T. made .* HR$') ~ '/people/a0000000-0000-4000-8000-000000000006')::text, 'done 1 true', 'someone made HR on the People and roles page');
 select is((select string_agg(distinct table_name || ' ' || right(actor_id::text, 2), ', ') from public.audit_log
            where (table_name = 'allowed_email_domains' and after ->> 'domain' = 't211-one.test') or (table_name = 'people' and record_id = pg_temp.f(191))),
   'allowed_email_domains 02, people 02', 'and each is in the audit log with who did it');
+
+-- ==== the modules of the main branch: the same functions, checks and frozen states as everyone (round 2) ==
+-- Content and QC (P3-T05). They file a post, do its QC although it is theirs, and record the client's answer.
+insert into public.social_accounts (id, brand_id, platform, handle) values (pg_temp.f(200), pg_temp.brand(), 'instagram', '@t211');
+create function pg_temp.post(n int) returns uuid language sql stable as $$ select id from public.content_items where title = 'T211 post ' || n $$;
+select is(pg_temp.act(n, format('insert into public.content_items (brand_id, social_account_id, format, title, caption, planned_publish_at, owner_id) values (%L, %L, ''post'', ''T211 post %s'', ''Words'', now() + interval ''5 days'', %L)', pg_temp.brand(), pg_temp.f(200), n, pg_temp.p(n))), 'done 1', 'files a post of their own: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(1, format('update public.content_items set status = ''scheduled'' where id = %L', pg_temp.post(1))), '^22023: content_items: this is not the next status', 'the steps are the same for the Founder');
+select is(pg_temp.act(n, format('update public.content_items set status = %L where id = %L', s.st, pg_temp.post(n))), 'done 1', s.st || ': ' || pg_temp.who(n)) from generate_series(1, 2) n, (values (1, 'brief'), (2, 'in_production'), (3, 'internal_review')) s(k, st) order by n, s.k;
+create function pg_temp.answers(p uuid, a text) returns text language sql stable as $$
+  select format('update public.content_items c set qc_passed_by = public.current_person_id(), qc_checklist = (select jsonb_build_object(''version'', c.content_version, ''template_id'', t.id, ''questions'', jsonb_object_agg(i ->> ''code'', i ->> ''question''), ''answers'', jsonb_object_agg(i ->> ''code'', %L)) from public.qc_templates t cross join jsonb_array_elements(t.items) i where t.applies_to = ''content_item'' and t.active group by t.id) where c.id = %L', a, p);
+$$;
+select matches(pg_temp.act(1, pg_temp.answers(pg_temp.post(1), 'no')), '^22023: content_items: QC passes when every point is yes', 'QC does not pass with a no, for the Founder either');
+select matches(pg_temp.act(2, format('update public.content_items set status = ''client_review'' where id = %L', pg_temp.post(2))), '^22023: content_items: QC comes before', 'nor does the post go on without QC for the Business Head');
+select matches(pg_temp.act(2, format('update public.content_items set qc_passed_by = %L where id = %L', pg_temp.p(9), pg_temp.post(2))), '^42501: content_items: QC is passed in your own name', 'nor in somebody else''s name');
+select is(pg_temp.act(n, pg_temp.answers(pg_temp.post(n), 'yes')), 'done 1', 'passes QC on their own post: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is(pg_temp.act(n, format('update public.content_items set status = ''client_review'' where id = %L', pg_temp.post(n))), 'done 1', 'sends it to the client: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(n, format('update public.content_items set client_approved_at = now() where id = %L', pg_temp.post(n))), '^42501', 'does not type the client''s approval: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is(pg_temp.act(n, format('insert into public.reviews (record_type, record_id, reviewer_id, decision, content_version) values (''content_item'', %L, %L, ''approved'', 1)', pg_temp.post(n), pg_temp.p(n))), 'done 1', 'but records it, as the Account Manager does: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is((select string_agg((client_approved_at is not null)::text, ' ') from public.content_items where id in (pg_temp.post(1), pg_temp.post(2))), 'true true', 'and then the post has it');
+select is(pg_temp.val(10, format('select string_agg(name, '', '' order by name) from public.content_item_reviewers(%L)', pg_temp.post(1))) ~ 'Asha T.*Bharat T', true, 'a post''s page names both among who can do its QC');
+
+select is(pg_temp.act(n, format('update public.social_accounts set owner_id = %L, posts_per_month_target = 12 where id = %L', pg_temp.p(n), pg_temp.f(200))), 'done 1', 'sets the plan of a social account and may own it: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+
+-- QC checklists: the guard checks theirs too.
+select matches(pg_temp.act(n, 'insert into public.qc_templates (name, applies_to, active, items) values (''T211 bad'', ''content_item'', false, ''[]'')'), '^22023: qc_templates: a checklist has 1 to 40', 'a checklist without a point is refused: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(2, 'update public.qc_templates set active = false where applies_to = ''content_item'' and active'), '^42501: qc_templates: without a checklist in use', 'nor is the one in use taken away');
+insert into public.qc_templates (id, name, applies_to, active, items) values (pg_temp.f(201), 'T211 list', 'content_item', false, '[{"code": "logo", "question": "Is the logo right?", "required": true}]');
+select is(pg_temp.val(2, format('select public.use_qc_template(%L)', pg_temp.f(201))), 'true', 'the Business Head takes another into use');
+select is((select string_agg(name, ', ') from public.qc_templates where applies_to = 'content_item' and active), 'T211 list', 'and it is the only one');
+
+-- Ads and SEO (P3-T04, P3-T06): limits and archiving are theirs, what the platforms fill is not.
+insert into public.ad_accounts (id, brand_id, platform, external_id, last_synced_at) values (pg_temp.f(202), pg_temp.brand(), 'meta', '2120000001', now());
+insert into public.seo_sites (id, brand_id, domain) values (pg_temp.f(203), pg_temp.brand(), 't212.test');
+select is(pg_temp.act(n, format('update public.ad_accounts set daily_cap = %s, owner_id = %L where id = %L', 100000 * n, pg_temp.p(9), pg_temp.f(202))), 'done 1', 'sets the cap and the owner of an ad account: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(1, format('update public.ad_accounts set external_id = ''2120000009'' where id = %L', pg_temp.f(202))), '^22023: This account has been read', 'its number stays once it was read, for the Founder too');
+select is(pg_temp.act(1, format('select public.set_ad_account_archived(%L, true)', pg_temp.f(202))) || ', ' || pg_temp.act(2, format('select public.set_ad_account_archived(%L, false)', pg_temp.f(202))), 'done 1, done 1', 'one archives it, the other brings it back');
+select matches(pg_temp.act(n, format('update public.seo_sites set gsc_synced_at = now() where id = %L', pg_temp.f(203))), '^42501', 'does not type when Search Console was read: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+
+-- Hiring (P4-T07): the Founder runs it as Talent and the Business Head do, by the same steps.
+select is(pg_temp.act(1, format('insert into public.requisitions (id, department_id, role_title, requested_by) values (%L, %L, ''T211 editor'', %L)', pg_temp.f(204), pg_temp.dept('social_media'), pg_temp.p(1))), 'done 1', 'the Founder raises a requisition');
+select is(pg_temp.act(1, format('select public.decide_requisition(%L, (select updated_at from public.requisitions where id = %1$L), true, null)', pg_temp.f(204))), 'done 1', 'and approves it');
+select is(pg_temp.act(1, format('insert into public.candidates (id, requisition_id, name, owner_id) values (%L, %L, ''T211 Candidate'', %L)', pg_temp.f(205), pg_temp.f(204), pg_temp.p(1))), 'done 1', 'adds a candidate, with themselves as the recruiter');
+select matches(pg_temp.act(n, format('update public.candidates set stage = ''offer'' where id = %L', pg_temp.f(205))), '^42501: candidates: the stage', 'does not type a stage: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(1, format('select public.move_candidate(%L, ''sourced'', ''offer'', null, null)', pg_temp.f(205))), '^42501: move_candidate: not a next step', 'nor skips one');
+select is(pg_temp.act(1, format('select public.move_candidate(%L, ''sourced'', ''screened'', null, null)', pg_temp.f(205))), 'done 1', 'the Founder moves the candidate one step on');
+select is((select stage::text from public.candidates where id = pg_temp.f(205)), 'screened', 'and there they are');
+
+-- Client reports (P3-T09).
+insert into public.client_reports (id, brand_id, kind, period_start, period_end, due_at, status, data, data_at, summary)
+values (pg_temp.f(206), pg_temp.brand(), 'monthly', '2025-01-01', '2025-01-31', now(), 'draft', '{}', now(), 'T211 summary');
+select matches(pg_temp.act(n, format('update public.client_reports set data = ''{"a": 1}'' where id = %L', pg_temp.f(206))), '^42501: client_reports: people write only the summary', 'does not type a number of a client report: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is(pg_temp.act(1, format('select public.approve_client_report(%L, (select data_at from public.client_reports where id = %1$L), ''T211 summary'')', pg_temp.f(206))), 'done 1', 'the Founder approves it');
+select matches(pg_temp.act(2, format('update public.client_reports set summary = ''Later'' where id = %L', pg_temp.f(206))), '^42501: client_reports: a summary is written only on a draft', 'and then its text is fixed for the Business Head too');
+
+-- KPIs (P4-T04).
+select matches(pg_temp.act(n, 'update public.kpi_definitions set weight = 1 where code = ''HR-01'''), '^22023: kpi_definitions.weight: the weights add up to', 'the weights of a role add up to 100: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+
+-- People, roles and handing over (P4-T09).
+select matches(pg_temp.act(n, format('select public.change_person_place(%L, ''employee'', null, null, null, ''{"role": null, "unit_id": null, "department_id": null, "manager_id": null}'')', pg_temp.p(n))), '^42501: Nobody changes their own', 'nobody changes their own role: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select matches(pg_temp.act(2, format('select public.set_person_exit(%L, null, false, false, ''{"exit_on": null, "employment_status": "active"}'')', pg_temp.p(1))), '^42501: Only the Founder', 'nor does the Business Head change the Founder''s record');
+select matches(pg_temp.act(n, format('select public.hand_over(%L, ''[{"kind": "task", "id": "71200000-0000-4000-8000-000000000001", "to": null}]'', true, ''[]'')', pg_temp.p(n))), '^42501', 'nobody hands over their own work: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is((select string_agg(k.kind, ' ' order by k.pos) from private.handover_kinds() k where k.roles is not null and 'business_head' = any (k.roles) and not 'founder' = any (k.roles)), 'unit brand_member',
+  'what can be handed to the Business Head can be handed to the Founder, but a unit to head and a brand team');
+
+-- The admin pages (P4-T11).
+select is(pg_temp.val(n, 'select count(*) > 60 from public.audit_coverage() where kind = ''table''') || ' ' || pg_temp.val(n, 'select bool_and(can_edit) from public.settings_overview()'), 'true true', 'reads the log of every table and may change every setting: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 
 -- ==== a task template of the whole company (Q-1, review round 1) ==========================================
 update public.people set role = 'sales_ops' where id = pg_temp.p(7);

@@ -119,7 +119,7 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/updates` | My daily update form; team view (TL): submitted, late or missing | all |
 | `/updates/weekly` | Weekly department summary | TL and above |
 | `/calendar` | Meetings, shoots, interviews; conflicts | all |
-| `/agency/content` | Content calendar with QC | Social, Studio, AM |
+| `/agency/content` | Content calendar with QC: month, week, list; `/[id]` one post; `/accounts` social accounts; `/checklists` QC checklists | Social, Studio, AM |
 | `/agency/ads` | Ad accounts: today's spend against cap, pacing, ROAS, alerts; change log; tracking checks | Ads, DMH, AM |
 | `/agency/seo` | Sites, keywords, issues | SEO |
 | `/agency/influencers` | Creators, campaigns | Influencer |
@@ -127,14 +127,17 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `/tech` | AI and Tech projects, defects, releases, incidents, evaluations | AI, Tech |
 | `/billing` | Invoices to send, unpaid, payments | Finance, AM, Sales head |
 | `/reports` | Client reports due and sent | AM, DMH |
-| `/kpis` | Scorecards (me, my team, unit, company) | all, scoped |
-| `/kpis/[code]` | KPI detail: formula, inputs, trend, records counted | scoped |
-| `/people`, `/people/[id]` | Directory; profile; HR tabs; **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
+| `/kpis` | Scorecards (me, my team, unit, company): `?person=`, `?department=`, `?unit=`, `?company=1`; `?period=finished`; **Targets and weights** tab (`?tab=targets`) | all, scoped; targets: Founder, BH, TL |
+| `/kpis/[code]/[person, department, unit]/[id]`, `/kpis/[code]/company` | One KPI on one scorecard, for the latest or the last finished period (`?period=finished`): formula, inputs and who fills them, split, trend with its table, records counted, who set what. Without the scorecard it is one's own | scoped |
+| `/people`, `/people/[id]` | Directory; profile; HR tabs; **Reviews** tab (what I have to write, my own, how far everyone is; one review opens on the person's profile with `?tab=reviews&review=<id>`); **Joiners** tab and the New joiner side panel (`?joiner=<id>`, §8) | all; HR |
 | `/hiring` | Requisitions, candidates | Talent, TL, HR |
 | `/decisions` | Decision register | TL and above |
-| `/handover` | Bulk reassignment (F24) | TL, HR |
+| `/handover`, `/handover?person=` | People whose work can be handed over; everything one person holds, bulk reassignment with a check (F24) | whoever manages people, HR, Founder, BH |
 | `/settings` | My notifications, quiet hours, push, theme | all |
-| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH |
+| `/admin/*` | `settings`, `alert-rules`, `role-profiles`, `integrations`, `imports`, `sync-runs`, `audit`, `people-roles` | Admin, Founder, BH; HR opens `role-profiles` and `people-roles` too |
+| `/admin/settings` | Every key of `settings` by subject, read from the database: meaning, a field that fits, limits, what it affects, the last change and earlier ones. A key without words of its own shows under Other, with its description and fields made from its value | Admin, Founder, BH |
+| `/admin/alert-rules` | Every rule: what it watches, whether it runs, on or off, severity, thresholds, a sentence saying who is told and when, open alerts, changes. `?rule=<code>` opens one | Admin, Founder, BH |
+| `/admin/audit` | Read only: who, what, from, to, newest first, 50 on a page. The search (`record`, `person`, `table`, `action`, `from`, `to`, days in India) is in the URL | Admin, Founder, BH |
 | `/no-access` | Request access panel (F17) | all |
 
 ## 5. Key components
@@ -154,7 +157,8 @@ It is as tall as the window below the top bar. Only the list, the chat and the d
 | `NotificationBell` | Pop window in the middle of the screen (440 px, light backdrop) with the latest 20; reason chips; clicking a line swaps the window to the remark, alert or approval itself, with a back arrow to the list. The page underneath does not move |
 | `AlertStrip` | Page-filtered alerts, collapsible, severity sorted |
 | `DataTable` | TanStack Table: column visibility, sorting, filters in URL, saved views, a badge column, row height 36 px, keyboard row focus |
-| `KpiTile` | Value, target, trend sparkline, `data incomplete` state, freshness, thread badge (anchor `kpi:<code>`), click → KPI detail panel |
+| `KpiTile` | Value ("4 of 6" for a count out of a population), period, target, weight, trend sparkline with the change in words, one of on target, below or above target, tracking only; or why there is no number: not measured yet, data incomplete, nothing due, could not be calculated, not shown to you. Several unlike numbers stand side by side. "Can still change until ..." and the earlier role where they apply. Thread badge (anchor `kpi:<code>`). Click → How it is measured, with the way to the KPI's page |
+| `KpiTrend` | Up to 12 periods as one line from 0, the target dashed, a gap where there is no number, a hollow dot for incomplete data; a table of the same numbers beside it. Plain SVG, no chart library |
 | `StatusChip` | One component for every enum, with colour and label from one map |
 | `EmptyState`, `NoAccess`, `ErrorState` | Shared |
 | `FreshnessTag` | "as of HH:MM" with an amber state |

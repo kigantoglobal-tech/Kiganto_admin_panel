@@ -38,13 +38,14 @@ insert into t04_tables values
   ('studio_items', 'studio'),
   ('defects', 'tech'), ('releases', 'tech'), ('incidents', 'tech'), ('evaluations', 'tech'),
   ('competitors', 'insight'), ('competitor_snapshots', 'insight'), ('recommendations', 'insight'), ('budget_plans', 'insight'),
-  ('client_reports', 'insight'),
+  ('client_reports', 'insight'), ('client_report_deliveries', 'insight'), ('whatsapp_stops', 'insight'),
   ('decisions', 'management'), ('kpi_definitions', 'management'), ('kpi_targets', 'management'),
   ('kpi_measurements', 'management'), ('performance_reviews', 'management'),
-  ('requisitions', 'people'), ('candidates', 'people'), ('leave_requests', 'people'), ('hr_requests', 'people'),
+  ('requisitions', 'people'), ('requisition_events', 'people'), ('candidates', 'people'), ('candidate_stages', 'people'), ('interviews', 'people'), ('interview_feedback', 'people'), ('leave_requests', 'people'), ('hr_requests', 'people'),
   ('employee_onboarding_items', 'people'), ('policy_acknowledgements', 'people'), ('role_profiles', 'people'),
   ('joiner_setups', 'people'), ('setup_requests', 'people'), ('sheet_templates', 'people'), ('sheet_template_columns', 'people'),
   ('work_sheets', 'people'), ('work_sheet_columns', 'people'), ('work_sheet_rows', 'people'), ('person_setup_steps', 'people'),
+  ('handovers', 'people'),
   ('threads', 'collab'), ('thread_messages', 'collab'), ('thread_participants', 'collab'), ('message_reactions', 'collab'),
   ('notifications', 'collab'), ('notification_preferences', 'collab'), ('person_settings', 'collab'),
   ('push_subscriptions', 'collab'), ('alert_rules', 'collab'), ('alerts', 'collab'), ('alert_events', 'collab'),
@@ -54,8 +55,8 @@ insert into t04_tables values
 
 select is(
   array(select module || ' ' || count(*) from t04_tables group by module order by module),
-  '{"agency 19","collab 12","insight 5","management 5","people 15","platform 7","studio 1","tech 4","work 15"}'::text[],
-  'the 82 P1-T04 tables and calendar_busy (P2-T08) by module (02_policy_shape has the other 32 of the 115)');
+  '{"agency 19","collab 12","insight 7","management 5","people 20","platform 7","studio 1","tech 4","work 15"}'::text[],
+  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 7 of later tasks by module (02_policy_shape has the other 32 of the 122)');
 
 -- =====================================================================================================
 -- Helpers
@@ -124,13 +125,13 @@ select is(
 select is_empty(
   $$ select t.t from t04_tables t join pg_class c on c.relname = t.t and c.relnamespace = 'public'::regnamespace
      where not c.relrowsecurity $$,
-  'RLS is on for the 83 tables');
+  'RLS is on for the 90 tables');
 select results_eq(
   $$ select t.t, coalesce((select string_agg(p.cmd, ',' order by p.cmd) from pg_policies p
                           where p.schemaname = 'public' and p.tablename = t.t), '')
      from t04_tables t order by 1 $$,
   $$ select t, 'INSERT,SELECT,UPDATE' from t04_tables order by 1 $$,
-  'each of the 83 tables has exactly one select, one insert and one update policy (249 policies)');
+  'each of the 90 tables has exactly one select, one insert and one update policy (270 policies)');
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t04_tables t on t.t = p.tablename
      where p.schemaname = 'public' and (p.roles <> '{authenticated}'::name[] or p.permissive <> 'PERMISSIVE') $$,
@@ -149,10 +150,10 @@ select is_empty(
   'every public table has RLS on and a SELECT policy (no exceptions)');
 select is(
   (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')),
-  115, 'public has 115 tables (32 in 02_policy_shape, 83 here)');
+  122, 'public has 122 tables (32 in 02_policy_shape, 90 here)');
 select is(
-  (select count(*)::int from pg_policies where schemaname = 'public'), 345,
-  'public has 345 policies: 3 per table (96 in 02_policy_shape, 249 here)');
+  (select count(*)::int from pg_policies where schemaname = 'public'), 366,
+  'public has 366 policies: 3 per table (96 in 02_policy_shape, 270 here)');
 select is_empty(
   $$ with p as (
        select p.tablename || '.' || p.policyname as name,
@@ -206,8 +207,10 @@ select is_empty(
        -- brand, department and unit, the columns projects_select itself uses, so no hidden column decides it.
        -- P3-T01 round 2: sync_runs hides the runner's own saved place and Vault name, from everyone; the check
        -- is the reader's role, as in sync_runs_select.
-       and c.relname not in ('projects', 'sync_runs') $$,
-  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule; sync_runs: by role only)');
+       -- P4-T05: performance_reviews hides only kpi_snapshot. Whoever reads the row reads the numbers through
+       -- performance_review_kpis, which holds back money from HR; no hidden column decides who reads the review.
+       and c.relname not in ('projects', 'sync_runs', 'performance_reviews') $$,
+  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule; sync_runs: by role only; performance_reviews: the KPI numbers only)');
 select is(
   array(select c.relname::text from pg_class c, pg_proc f
         where f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
@@ -291,14 +294,30 @@ select results_eq(
              '((person_id = ( SELECT current_person_id() AS current_person_id)) AND ( SELECT can_see_thread(thread_participants.thread_id) AS can_see_thread))'),
             ('threads', 'INSERT',
              '-',
-             '(( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record) AND ( SELECT can_start_remark(threads.type) AS can_start_remark))'),
+             '(( SELECT can_see_thread_record(threads.record_type, threads.record_id,
+        CASE
+            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
+            ELSE threads.page_key
+        END) AS can_see_thread_record) AND ( SELECT can_start_remark(threads.type) AS can_start_remark))'),
             ('threads', 'SELECT',
-             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)',
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
+        CASE
+            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
+            ELSE threads.page_key
+        END) AS can_see_thread_record)',
              '-'),
             ('threads', 'UPDATE',
-             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)',
-             '( SELECT can_see_thread_record(threads.record_type, threads.record_id, threads.page_key) AS can_see_thread_record)') $$,
-  'threads: P1-T09''s select, insert and update policies on the four thread tables (no delete policy)');
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
+        CASE
+            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
+            ELSE threads.page_key
+        END) AS can_see_thread_record)',
+             '( SELECT can_see_thread_record(threads.record_type, threads.record_id,
+        CASE
+            WHEN (threads.record_type = ''kpi''::text) THEN threads.anchor
+            ELSE threads.page_key
+        END) AS can_see_thread_record)') $$,
+  'threads: P1-T09''s select, insert and update policies on the four thread tables (no delete policy); a remark on a scorecard is asked for with its KPI (P4-T04)');
 
 -- =====================================================================================================
 -- Hidden and personal-data columns (BUILD_PLAN P1-T04 criteria)
@@ -310,17 +329,19 @@ select is(
         where c.relnamespace = 'public'::regnamespace and c.relkind = 'r' and a.attnum > 0 and not a.attisdropped
           and not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT')
         order by 1),
-  array['brand_contacts.email', 'brand_contacts.phone', 'candidates.email', 'contract_services.monthly_fee',
+  array['brand_contacts.email', 'brand_contacts.phone', 'candidate_stages.note', 'candidates.email', 'contract_services.monthly_fee',
         'contract_services.one_time_fee', 'contracts.monthly_fee', 'contracts.one_time_fee', 'contracts.performance_terms',
         'creators.contact_email', 'creators.contact_phone', 'daily_updates.blocker', 'daily_updates.completed',
         'daily_updates.dept_fields', 'daily_updates.in_progress', 'daily_updates.next_step', 'daily_updates.no_blocker',
-        'daily_updates.pending', 'hr_requests.summary', 'joiner_setups.draft', 'kpi_measurements.source_record_ids',
-        'leave_requests.reason', 'meeting_participants.external_email', 'opportunities.contact_email', 'opportunities.contact_phone',
+        'daily_updates.pending', 'hr_requests.summary', 'interview_feedback.notes',
+        'interview_feedback.recommendation', 'joiner_setups.draft', 'kpi_measurements.source_record_ids',
+        'leave_requests.reason', 'meeting_participants.external_email', 'opportunities.contact_email',
+        'opportunities.contact_phone',
         'people.auth_user_id', 'people_costs.monthly_cost', 'people_private.date_of_birth',
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
-        'people_private.personal_phone', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
+        'people_private.personal_phone', 'performance_reviews.kpi_snapshot', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
         'proposals.value', 'sync_runs.resume', 'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
-  'hidden columns: exactly these 39 are not selectable by authenticated (projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01)');
+  'hidden columns: exactly these 43 are not selectable by authenticated (projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01, sync_runs by P3-T01 round 2, the hiring texts by P4-T07, performance_reviews.kpi_snapshot by P4-T05)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -390,8 +411,8 @@ select is_empty(
   'none of the Portal Admin''s audit tables has a hidden or personal-data column');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  '{integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_due_on,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
-  'audit.secret_columns: the P1-T05 four plus people.auth_user_id and people_private.documents_due_on');
+  '{candidates.name,candidates.source,integration_connections.secret_ref,joiner_setups.draft,people.auth_user_id,people_private.documents_due_on,performance_reviews.correction_reason,performance_reviews.goals,performance_reviews.improvements,performance_reviews.kpi_snapshot,performance_reviews.person_comment,performance_reviews.score,performance_reviews.strengths,push_subscriptions.auth,push_subscriptions.p256dh}'::text[],
+  'audit.secret_columns: the P1-T05 four plus people.auth_user_id and people_private.documents_due_on, candidates.name and candidates.source (P4-T07, Q-30), and what a performance review says (P4-T05)');
 -- Every hidden column of an audited table is masked in the trail (pii comment or secret_columns), or is
 -- on this allowlist of hidden columns the Founder (the one reader of every audit row) may read on the
 -- table. A new hidden column fails this test until it is masked or allowlisted after review.

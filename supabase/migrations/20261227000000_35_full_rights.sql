@@ -109,8 +109,19 @@ select pg_temp.patch('public.can_edit_influencer_pool()',
 select pg_temp.patch('public.can_edit_insight(uuid)', 'me.role = ''business_head''', 'me.role in (''founder'', ''business_head'')');
 select pg_temp.patch('public.can_approve_budget_plan(uuid)',
   'public.my_role() in (''digital_marketing_head'', ''account_manager'')', 'private.holds(''digital_marketing_head'', ''account_manager'')');
+-- Who files a post owns it until somebody else is chosen, so these two may own one, as they may a Studio item; and
+-- they do its QC, so they are named among those who can.
 select pg_temp.patch('private.guard_content_items()',
-  'public.my_role() is distinct from ''team_lead''', 'not private.holds(''team_lead'')');
+  'public.my_role() is distinct from ''team_lead''', 'not private.holds(''team_lead'')',
+  'and p.role in (''digital_marketing_head'', ''operations_head'', ''team_lead'', ''employee'')',
+  'and p.role in (''founder'', ''business_head'', ''digital_marketing_head'', ''operations_head'', ''team_lead'', ''employee'')');
+select pg_temp.patch('private.guard_social_accounts()',
+  'and p.role in (''digital_marketing_head'', ''operations_head'', ''team_lead'', ''employee'')',
+  'and p.role in (''founder'', ''business_head'', ''digital_marketing_head'', ''operations_head'', ''team_lead'', ''employee'')');
+select pg_temp.patch('public.content_item_reviewers(uuid)',
+  'where p.role = ''team_lead'' and', 'where p.role in (''founder'', ''business_head'', ''team_lead'') and',
+  'and p.id <> all (private.content_workers(', 'and (private.approves_own(p.id) or p.id <> all (private.content_workers(',
+  'c.studio_item_id))', 'c.studio_item_id)))');
 
 -- A review of any record, their own work included.
 select pg_temp.patch('public.can_review(text, uuid)',
@@ -126,20 +137,19 @@ select pg_temp.patch('public.studio_item_reviewers(uuid)',
   'and (p.role = ''team_lead''', 'and (p.role in (''founder'', ''business_head'', ''team_lead'')',
   'and (p.role = ''business_head'' or', 'and (private.approves_own(p.id) or');
 
--- The ads pages (P3-T04) may be merged before or after this file: who sets caps, budgets, targets and the owner of an
--- ad account, archives one or corrects its time zone. Their line in the column rules is in part H.
-do $$
-begin
-  if to_regprocedure('public.can_set_ad_limits(uuid)') is not null then
-    perform pg_temp.patch('public.can_set_ad_limits(uuid)',
-      'public.my_role() in (''team_lead'', ''digital_marketing_head'')', 'private.holds(''team_lead'', ''digital_marketing_head'')');
-  end if;
-  if to_regprocedure('private.ad_account_rules()') is not null then
-    perform pg_temp.patch('private.ad_account_rules()',
-      'coalesce(public.my_role() not in (''team_lead'', ''digital_marketing_head''), true)', 'not private.holds(''team_lead'', ''digital_marketing_head'')');
-  end if;
-end $$;
+-- Ads (P3-T04): who sets caps, budgets, targets and the owner of an ad account, archives one or corrects its time
+-- zone. The columns themselves are in part H.
+select pg_temp.patch('public.can_set_ad_limits(uuid)',
+  'public.my_role() in (''team_lead'', ''digital_marketing_head'')', 'private.holds(''team_lead'', ''digital_marketing_head'')');
+select pg_temp.patch('private.ad_account_rules()',
+  'coalesce(public.my_role() not in (''team_lead'', ''digital_marketing_head''), true)', 'not private.holds(''team_lead'', ''digital_marketing_head'')');
 
+-- QC checklists: the same checks on what they write (the guard let whoever is no Team Lead pass to the policy), and
+-- the same button to take one into use.
+select pg_temp.patch('private.guard_qc_templates()',
+  'public.my_role() is distinct from ''team_lead''', 'not private.holds(''team_lead'')');
+select pg_temp.patch('public.use_qc_template(uuid)',
+  'public.my_role() is distinct from ''team_lead''', 'not private.holds(''team_lead'')');
 alter policy qc_templates_insert on public.qc_templates with check ((select private.holds('team_lead')));
 alter policy qc_templates_update on public.qc_templates
   using ((select private.holds('team_lead'))) with check ((select private.holds('team_lead')));
@@ -347,9 +357,9 @@ alter policy policy_acknowledgements_update on public.policy_acknowledgements
 select pg_temp.patch('private.guard_policy_acknowledgements()', 'public.my_role() is distinct from ''hr''', 'not private.holds(''hr'')');
 select pg_temp.patch('public.assign_policy(text, uuid, uuid)', 'public.my_role() is distinct from ''hr''', 'not private.holds(''hr'')');
 
--- Reviews: they start one as HR does, and are, or act as, the reviewer of anyone but themselves. Whoever of the two
--- submits a review is its reviewer from then on, so the person reads who wrote it; what was submitted is changed only
--- by taking it back to draft and submitting it again.
+-- Reviews: they start one as HR does (private.runs_reviews asks for them already), and are, or act as, the reviewer of
+-- anyone but themselves. Whoever of the two shares it is its reviewer from then on (private.performance_reviews_flow).
+-- A shared review stays as it is for them too; they correct it with a new version.
 select pg_temp.patch('public.can_write_performance_review(uuid, uuid, uuid, public.perf_review_status)',
   'select ((me.role = ''hr''', 'select ((me.role in (''founder'', ''business_head'', ''hr'')');
 select pg_temp.patch('private.can_be_performance_reviewer(uuid, uuid)',
@@ -358,20 +368,30 @@ select pg_temp.patch('private.can_be_performance_reviewer(uuid, uuid)',
   'and private.is_above(r.id, p_person_id)', 'and private.is_above(r.id, p_person_id))');
 select pg_temp.patch('private.guard_performance_reviews()',
   'if old.reviewer_id is distinct from me then',
-  'if public.is_top() and new.status = ''submitted'' then
-      new.reviewer_id := me;
-    elsif old.reviewer_id is distinct from me and not public.is_top() then');
+  'if old.reviewer_id is distinct from me and not public.is_top() then');
 
 select pg_temp.patch('public.can_edit_requisition(uuid)', 'me.role in (''business_head'',', 'me.role in (''founder'', ''business_head'',');
 
--- Hiring (P4-T07) may be merged before or after this file: who runs it is one function there.
-do $$
-begin
-  if to_regprocedure('private.runs_hiring(public.app_role)') is not null then
-    perform pg_temp.patch('private.runs_hiring(public.app_role)',
-      '(''talent'', ''business_head'')', '(''talent'', ''business_head'', ''founder'')');
-  end if;
-end $$;
+-- Who runs hiring (P4-T07) is one function.
+select pg_temp.patch('private.runs_hiring(public.app_role)', '(''talent'', ''business_head'')', '(''talent'', ''business_head'', ''founder'')');
+
+-- Handing over work (P4-T09) moves each record as a single change by the same person would, so that is theirs already.
+-- What the Founder may hold since this file, the Founder may also be handed: a project, its approval, a task's review
+-- and a candidate; a Studio item both of them.
+select pg_temp.patch('private.handover_kinds()',
+  '''/projects'',
+     ''{business_head,digital_marketing_head,operations_head,account_manager,team_lead,employee}''',
+  '''/projects'',
+     ''{founder,business_head,digital_marketing_head,operations_head,account_manager,team_lead,employee}''',
+  '''/tech'', ''{business_head,digital_marketing_head,operations_head,team_lead}''',
+  '''/tech'', ''{founder,business_head,digital_marketing_head,operations_head,team_lead}''',
+  '''/tasks'', ''{business_head,digital_marketing_head,operations_head,account_manager,team_lead}''',
+  '''/tasks'', ''{founder,business_head,digital_marketing_head,operations_head,account_manager,team_lead}''',
+  '''{talent,business_head}''', '''{talent,founder,business_head}''',
+  '''/studio'',
+     ''{digital_marketing_head,operations_head,team_lead,employee}''',
+  '''/studio'',
+     ''{founder,business_head,digital_marketing_head,operations_head,team_lead,employee}''');
 
 -- Joiners. The private details stay with HR: a person these two add has none, and HR adds them afterwards.
 alter policy joiner_setups_insert on public.joiner_setups with check ((select private.holds('hr')));
@@ -553,6 +573,8 @@ begin
     ('payments',             'writers', 'finance'),
     ('monthly_deliverables', 'roles',   'team_lead'),
     ('role_profiles',        'roles',   'portal_admin'),
+    ('ad_accounts',          'roles',   'team_lead,digital_marketing_head'),
+    ('ad_accounts',          'unset',   'team_lead,digital_marketing_head'),
     ('ad_campaigns',         'roles',   'team_lead')) x (tbl, kind, owner)
   loop
     if strpos(v, format('(%L, %L, %L,', r.tbl, r.kind, r.owner)) = 0 then
@@ -560,9 +582,6 @@ begin
     end if;
     v := replace(v, format('(%L, %L, %L,', r.tbl, r.kind, r.owner), format('(%L, %L, %L,', r.tbl, r.kind, r.owner || ',founder,business_head'));
   end loop;
-  -- P3-T04's two lines, when its pages are merged already.
-  v := replace(replace(v, '(''ad_accounts'', ''roles'', ''team_lead,digital_marketing_head'',', '(''ad_accounts'', ''roles'', ''team_lead,digital_marketing_head,founder,business_head'','),
-                       '(''ad_accounts'', ''unset'', ''team_lead,digital_marketing_head'',', '(''ad_accounts'', ''unset'', ''team_lead,digital_marketing_head,founder,business_head'',');
   execute v;
 end $$;
 

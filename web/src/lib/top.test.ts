@@ -1,9 +1,22 @@
 import { describe, expect, it } from "vitest";
+import { readsAudit } from "@/app/(app)/admin/audit/_lib/access";
 import { integrationsAccess } from "@/app/(app)/admin/integrations/_lib/integrations";
 import { roleProfilesAccess } from "@/app/(app)/admin/role-profiles/_lib/profile";
+import { entersAccounts } from "@/app/(app)/agency/ads/_lib/model";
+import {
+  isLead,
+  isTeamLead,
+  writesContent,
+} from "@/app/(app)/agency/content/_lib/model";
 import { filesCampaigns } from "@/app/(app)/agency/influencers/_lib/model";
 import { billingAccess } from "@/app/(app)/billing/_lib/access";
+import {
+  approvesRequisitions,
+  raisesRequisitions,
+  runsHiring,
+} from "@/app/(app)/hiring/_lib/model";
 import { keepsRecords } from "@/app/(app)/people/_lib/model";
+import { opensReports } from "@/app/(app)/reports/_lib/model";
 import { salesAccess } from "@/app/(app)/sales/_lib/access";
 import { filesStudioItems } from "@/app/(app)/studio/_lib/model";
 import { tasksAccess } from "@/app/(app)/tasks/_lib/access";
@@ -29,6 +42,18 @@ describe("the Business Head and the Founder", () => {
     expect(filesStudioItems(role)).toBe(true);
     expect(offersNewProject(role, null)).toBe(true);
     expect(keepsRecords(role)).toBe(true);
+    for (const may of [
+      entersAccounts,
+      writesContent,
+      isLead,
+      isTeamLead,
+      raisesRequisitions,
+      approvesRequisitions,
+      runsHiring,
+      readsAudit,
+      opensReports,
+    ])
+      expect(may(role), may.name).toBe(true);
   });
 
   it("have every menu entry that anyone has", () => {

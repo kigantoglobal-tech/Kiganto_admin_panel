@@ -53,6 +53,7 @@ import {
   seesLeavers,
   weekdaysText,
 } from "../_lib/model";
+import { PersonReviews } from "./_components/ReviewTabs";
 
 export const metadata: Metadata = { title: "Person · Kiganto OS" };
 
@@ -129,13 +130,22 @@ export default async function PersonPage({
       show: reach.sees,
     },
     {
+      id: "reviews",
+      label: "Reviews",
+      href: `${base}?tab=reviews`,
+      // A reviewer who is not above the person any more still reads theirs (RLS).
+      show: reach.sees || reach.reviews,
+    },
+    {
       id: "private",
       label: "Private details",
       href: `${base}?tab=private`,
       show: isHr,
     },
   ];
-  const asked = one((await searchParams).tab);
+  const query = await searchParams;
+  const asked = one(query.tab);
+  const review = one(query.review) ?? null;
   const tab = tabs.find((t) => t.id === asked)?.id ?? "about";
   const alerts = isHr ? await loadAlertBadges("person", [person.id]) : null;
 
@@ -196,6 +206,11 @@ export default async function PersonPage({
             Leave is for the person, their managers and HR.
           </Refused>
         )
+      ) : tab === "reviews" ? (
+        <PersonReviews
+          person={person}
+          asked={review && UUID.test(review) ? review : null}
+        />
       ) : tab === "private" ? (
         isHr ? (
           <PrivateTab person={person} own={person.id === me.person.id} />
@@ -265,6 +280,7 @@ async function AboutTab({
     ]);
   const isHr = me.role === "hr";
   const own = person.id === me.person.id;
+  // They also open /admin/people-roles to change people (docs/04 §7).
   const keeps = keepsRecords(me.role);
   const setsManager = isTop(me.role) || hrSetsManager(person.role);
   const canEdit =
@@ -322,13 +338,32 @@ async function AboutTab({
               : "The Founder's and the Business Head's records are not changed on this page."}
         </p>
       ) : null}
-      {keeps && !own && person.employment_status !== "exited" ? (
+      {!own && (keeps || reach.manages) ? (
         <Card id="about-move" title="Changing role, or leaving">
           <p className="max-w-prose text-sm">
-            This cannot be done in the panel yet. Open work, remarks and brands
-            have to move to someone else first, and the page for that is still
-            to come.
+            Hand over the open work first: tasks, remarks and brands move to
+            someone else, and access follows the role at once.
           </p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <li>
+              <Link
+                href={`/handover?person=${person.id}`}
+                className="text-link underline underline-offset-4"
+              >
+                Hand over their work
+              </Link>
+            </li>
+            {keeps ? (
+              <li>
+                <Link
+                  href={`/admin/people-roles?person=${person.id}`}
+                  className="text-link underline underline-offset-4"
+                >
+                  Role, manager and last day
+                </Link>
+              </li>
+            ) : null}
+          </ul>
         </Card>
       ) : null}
     </>

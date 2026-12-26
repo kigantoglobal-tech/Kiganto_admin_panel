@@ -143,7 +143,7 @@ select is(pg_temp.matrix('select 1 from public.kpi_definitions'), pg_temp.everyo
 select is(pg_temp.matrix($q$ insert into public.kpi_definitions (code, name, formula, unit, direction, cadence)
     values ('T04-01', 'x', 'x', 'count', 'up', 'month') $q$),
   pg_temp.everyone('42501'), 'kpi_definitions insert: nobody (spec/kpi_definitions is the source)');
-select is(pg_temp.matrix($q$ update public.kpi_definitions set weight = 1 where code = 'FND-01' $q$),
+select is(pg_temp.matrix($q$ update public.kpi_definitions set weight = 100 where code = 'FND-01' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'kpi_definitions update: the Founder and the Business Head');
 
 -- =====================================================================================================
@@ -160,7 +160,7 @@ insert into public.decisions (id, title, owner_id, decider_id, required_by, bran
 -- KT1 person (the Employee); KT2 department (social media); KT3 company; KT4 unit (agency).
 insert into public.kpi_targets (id, kpi_code, scope_type, scope_id, period_type, target_value, effective_from) values
   ('20100000-0000-4000-8000-000000000001', 'FND-01', 'person', 'a0000000-0000-4000-8000-000000000010', 'month', 10, '2027-01-01'),
-  ('20100000-0000-4000-8000-000000000002', 'FND-01', 'department', pg_temp.dept('social_media'), 'month', 20, '2027-01-01'),
+  ('20100000-0000-4000-8000-000000000002', 'FND-01', 'department', pg_temp.dept('social_media'), 'week', 20, current_date + 30),
   ('20100000-0000-4000-8000-000000000003', 'FND-01', 'company', null, 'quarter', 30, '2027-01-01'),
   ('20100000-0000-4000-8000-000000000004', 'FND-01', 'unit', pg_temp.unit('agency'), 'month', 40, '2027-01-01');
 -- KM1 person (the Employee); KM2 unit (tech).
@@ -204,12 +204,13 @@ select is(pg_temp.matrix($q$ update public.decisions set owner_id = 'a0000000-00
 -- dmh, tl (work department). KT3 (company): top, hr. KT4 (unit agency): top, hr; dmh (work unit).
 select is(pg_temp.matrix('select 1 from public.kpi_targets'),
   pg_temp.want('4 4 3 0 0 0 0 0 2 1 4 0 0 0'), 'kpi_targets: own, line, overseen departments and units; top and HR all');
+-- (P4-T04: a target set in the panel is for the KPI's own period, here the week.)
 select is(pg_temp.matrix($q$ insert into public.kpi_targets (kpi_code, scope_type, scope_id, period_type, target_value, effective_from)
-    values ('FND-01', 'person', 'a0000000-0000-4000-8000-000000000010', 'month', 12, '2027-02-01') returning id $q$),
+    values ('FND-01', 'person', 'a0000000-0000-4000-8000-000000000010', 'week', 12, current_date + 60) returning id $q$),
   pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501'),
   'kpi_targets insert (the Employee): Founder, BH, the TL above them');
 select is(pg_temp.matrix($q$ insert into public.kpi_targets (kpi_code, scope_type, scope_id, period_type, target_value, effective_from)
-    values ('FND-01', 'person', 'a0000000-0000-4000-8000-000000000009', 'month', 12, '2027-02-01') returning id $q$),
+    values ('FND-01', 'person', 'a0000000-0000-4000-8000-000000000009', 'week', 12, current_date + 60) returning id $q$),
   pg_temp.want('1 1 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501 42501'),
   'kpi_targets insert (the TL): Founder, BH; a TL does not set their own target');
 select is(pg_temp.matrix($q$ update public.kpi_targets set target_value = 25 where id = '20100000-0000-4000-8000-000000000002' $q$),
@@ -244,8 +245,8 @@ select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'ack
   pg_temp.want('42501 42501 0 0 42501 1 0 0 0 0 42501 0 0 0'),
   'performance_reviews update (PR2, submitted): only the employee acknowledges; not the reviewer (P1-T04m R2-M2), nor HR (round 2, M-3) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'draft' where id = '20300000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 0 0 1 42501 0 0 0 0 42501 0 0 0'),
-  'R2: the employee cannot move their review back to draft; nor HR after submission (round 2, M-3: only the reviewer) (P2-T11: the Founder and the Business Head too)');
+  pg_temp.want('42501 42501 0 0 42501 42501 0 0 0 0 42501 0 0 0'),
+  'R2: a shared review does not go back to draft: not by the employee, HR (M-3) or, since P4-T05, the reviewer (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.matrix($q$ update public.performance_reviews set reviewer_id = 'a0000000-0000-4000-8000-000000000003'
                              where id = '20300000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 42501 0 1 0 0 0'), 'R2: only HR changes the reviewer (P2-T11: the Founder and the Business Head too)');

@@ -7,7 +7,7 @@
 --     people_private.documents_due_on added to audit.secret_columns), and row filtering for the Portal
 --     Admin, whose tables have no hidden column (pinned in 03_policy_shape_t04).
 --   * settings.working_hours and settings.timezone: only the Founder and the Business Head.
--- settings is seeded (25 keys); every other row is a fictional fixture in a rolled-back transaction.
+-- settings is seeded (26 keys); every other row is a fictional fixture in a rolled-back transaction.
 -- Expected counts are worked out in the comments.
 -- Every module test ends with the access rule of P1-T06 round 2: a person whose exit_on (last working day)
 -- has passed in IST gets nothing, whatever their status; exit_on today changes nothing; then an exited
@@ -142,8 +142,8 @@ select is(
 -- =====================================================================================================
 -- Seeded rows
 -- =====================================================================================================
-select is((select count(*)::int from public.settings), 25, 'seed: 25 settings keys (seed/reference.sql)');
-select is(pg_temp.matrix('select 1 from public.settings'), pg_temp.everyone('25'), 'settings: everyone signed in reads all 25');
+select is((select count(*)::int from public.settings), 26, 'seed: 26 settings keys (seed/reference.sql)');
+select is(pg_temp.matrix('select 1 from public.settings'), pg_temp.everyone('26'), 'settings: everyone signed in reads all 26');
 
 -- =====================================================================================================
 -- settings writes (BUILD_PLAN P1-T04: only the Founder and the Business Head change working_hours and
@@ -153,7 +153,7 @@ select is(pg_temp.matrix($q$ update public.settings set value = '{"start": "09:3
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'settings.working_hours: only the Founder and the Business Head');
 select is(pg_temp.matrix($q$ update public.settings set value = '"Asia/Kolkata"' where key = 'timezone' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'settings.timezone: only the Founder and the Business Head');
-select is(pg_temp.matrix($q$ update public.settings set value = '"x"' where key = 'billing_rules' $q$),
+select is(pg_temp.matrix($q$ update public.settings set value = '{"min_monthly_per_category_paise": 4000000, "min_per_deed_paise": 10000000}' where key = 'billing_rules' $q$),
   pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 0'), 'settings.billing_rules: Founder, Business Head');
 -- The Portal Admin's keys: joiner_tools, notification_email_delay_min, people_sheets_folder,
 -- sheet_sync_minutes.
@@ -163,9 +163,9 @@ select is(pg_temp.matrix($q$ update public.settings set value = value
                              where key in ('joiner_tools', 'notification_email_delay_min', 'people_sheets_folder', 'sheet_sync_minutes') $q$),
   pg_temp.want('4 4 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: the Portal Admin changes its 4 platform keys');
 select is(pg_temp.matrix('update public.settings set value = value'),
-  pg_temp.want('25 25 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 25 keys; the Portal Admin 4; nobody else any');
+  pg_temp.want('26 26 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 26 keys; the Portal Admin 4; nobody else any');
 select is(pg_temp.matrix($q$ update public.settings set key = 't04_renamed' where key = 'sheet_sync_minutes' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 42501'), 'R2: the Portal Admin cannot turn its key into another key');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 0 0 0 0 0 42501'), 'nobody renames a key (R2: the Portal Admin; P4-T11: the Founder and the Business Head)');
 select is(pg_temp.matrix($q$ insert into public.settings (key, value) values ('t04_new', '1') $q$),
   pg_temp.everyone('42501'), 'settings insert: nobody (keys are seeded)');
 

@@ -35,6 +35,11 @@ const converted = (date: string, c: Json, conversionActionCategory: string, conv
   metrics: { conversions, conversionsValue },
   segments: { date, conversionActionCategory },
 });
+/** A conversion action, whether it goes into the "conversions", and its conversions of the last 90 days. */
+export const action = (category: string, allConversions: number, includeInConversionsMetric = true): Json => ({
+  conversionAction: { resourceName: `customers/9000000011/conversionActions/${category.length}`, id: "1", category, includeInConversionsMetric },
+  metrics: { allConversions },
+});
 const [search, pmax, video] = [campaign(1, "SEARCH"), campaign(2, "PERFORMANCE_MAX"), campaign(5, "VIDEO")];
 
 export interface Fixture {
@@ -43,6 +48,7 @@ export interface Fixture {
   campaignDays: Json[];
   categories: Json[];
   campaigns: Json[];
+  actions: Json[];
 }
 /** Now is 2026-12-24 14:30 in India and 01:00 in Los Angeles. */
 export const FIXTURES: Record<string, Fixture> = {
@@ -91,6 +97,14 @@ export const FIXTURES: Record<string, Fixture> = {
         campaignBudget: { amountMicros: "100000000", period: "DAILY", explicitlyShared: false },
       },
     ],
+    actions: [
+      action("PURCHASE", 40),
+      action("SUBMIT_LEAD_FORM", 12),
+      action("PHONE_CALL_LEAD", 3),
+      action("QUALIFIED_LEAD", 5),
+      action("PAGE_VIEW", 900),
+      action("ADD_TO_CART", 70, false),
+    ],
   },
   "9000000012": {
     customer: {
@@ -109,6 +123,7 @@ export const FIXTURES: Record<string, Fixture> = {
       campaign: { ...video, status: "ENABLED", startDateTime: "2026-12-20 00:00:00" },
       campaignBudget: { amountMicros: "5000000", period: "DAILY", explicitlyShared: false },
     }],
+    actions: [action("PURCHASE", 2)],
   },
 };
 
@@ -134,7 +149,7 @@ export const refusal = (status: number, category: string, name: string, details?
   }],
 });
 
-/** what: "9000000011 customer", "... accountDays", "campaignDays", "categories", "campaigns"; or "token". */
+/** what: "9000000011 customer", "... accountDays", "campaignDays", "categories", "actions", "campaigns"; or "token". */
 export type Asked = { url: URL; init: RequestInit; what: string; query: string };
 
 /**
@@ -148,7 +163,7 @@ export function fakeGoogle(override: (asked: Asked, n: number) => Answer | null 
     const token = url.hostname === "oauth2.googleapis.com";
     const query = token ? "" : String(JSON.parse(String(init.body)).query);
     const customer = /^\/v26\/customers\/(\d+)\/googleAds:searchStream$/.exec(url.pathname)?.[1] ?? "?";
-    const list: keyof Fixture = !query.includes("segments.date")
+    const list: keyof Fixture = query.includes("FROM conversion_action") ? "actions" : !query.includes("segments.date")
       ? query.includes("FROM customer") ? "customer" : "campaigns"
       : query.includes("conversion_action_category")
       ? "categories"
@@ -164,7 +179,7 @@ export function fakeGoogle(override: (asked: Asked, n: number) => Answer | null 
       const [, from, to] = /BETWEEN '(\S+)' AND '(\S+)'/.exec(query) ?? [];
       const [, after, limit] = /campaign\.id > (\d+) ORDER BY campaign\.id LIMIT (\d+)/.exec(query) ?? [];
       const rows = fixture[list].filter((r) =>
-        list === "campaigns"
+        list === "actions" ? true : list === "campaigns"
           ? Number((r.campaign as Json).id) > Number(after)
           : String((r.segments as Json).date) >= from && String((r.segments as Json).date) <= to
       ).slice(0, limit ? Number(limit) : undefined);

@@ -325,8 +325,9 @@ insert into public.candidates (id, requisition_id, name, email) values
   ('29e70000-0000-4000-8000-000000000002', '29e70000-0000-4000-8000-000000000001', 'Candidate R3', 'cand.r3@kigantoglobal.test');
 select is(pg_temp.matrix($q$ update public.candidates set stage_at = '2020-01-01' where id = '29e70000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('42501 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0'), 'O-1: nobody types candidates.stage_at (P2-T11: the Founder reaches the row now, and the guard refuses)');
+update public.requisitions set status = 'open' where id = '29e70000-0000-4000-8000-000000000001';
 insert into kept select 'ST', pg_temp.keep_as('a0000000-0000-4000-8000-000000000012',
-  $q$ update public.candidates set stage = 'screened' where id = '29e70000-0000-4000-8000-000000000002' $q$);
+  $q$ select public.move_candidate('29e70000-0000-4000-8000-000000000002', 'sourced', 'screened') $q$);
 select is((select v from kept where k = 'ST') || ' ' || (select (stage_at = now())::text from public.candidates where id = '29e70000-0000-4000-8000-000000000002'),
   '1 true', 'O-1: Talent''s stage move stamps stage_at');
 insert into public.social_accounts (id, brand_id, platform, handle) values
@@ -336,8 +337,13 @@ insert into public.content_items (id, brand_id, social_account_id, format, title
    'reel', 'Soup of the week', now() + interval '2 days', 'a0000000-0000-4000-8000-000000000010');
 select is(pg_temp.matrix($q$ update public.content_items set qc_passed_at = now() where id = '29e70000-0000-4000-8000-000000000004' $q$),
   pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'O-1: nobody types qc_passed_at (the TL included) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
+-- P3-T05: at internal review, with every point of the checklist in use answered.
+update public.content_items set status = 'internal_review', caption = 'Soup' where id = '29e70000-0000-4000-8000-000000000004';
 insert into kept select 'QC', pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
-  $q$ update public.content_items set qc_passed_by = public.current_person_id() where id = '29e70000-0000-4000-8000-000000000004' $q$);
+  $q$ update public.content_items set qc_passed_by = public.current_person_id(),
+        qc_checklist = (select jsonb_build_object('template_id', t.id, 'version', 2, 'questions', (select jsonb_object_agg(i ->> 'code', i ->> 'question') from jsonb_array_elements(t.items) i), 'answers', (select jsonb_object_agg(i ->> 'code', 'yes') from jsonb_array_elements(t.items) i))
+                        from public.qc_templates t where t.applies_to = 'content_item' and t.active)
+      where id = '29e70000-0000-4000-8000-000000000004' $q$);
 select is((select v from kept where k = 'QC') || ' ' || (select (qc_passed_at = now())::text from public.content_items where id = '29e70000-0000-4000-8000-000000000004'),
   '1 true', 'O-1: the TL passes QC and qc_passed_at is stamped');
 select is(

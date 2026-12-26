@@ -133,6 +133,7 @@ select is(
         'ad_campaigns.guard_columns -> guard_columns 23',
         'ad_creatives.guard_columns -> guard_columns 23',
         'alert_rules.guard_alert_rules -> guard_alert_rules 19',
+        'brand_contacts.guard_whatsapp_consent -> guard_whatsapp_consent 23',
         'brands.guard_account_manager -> guard_account_manager 23',
         'brands.guard_columns -> guard_columns 23',
         'brands.guard_stamp_health -> guard_stamp_health 23',
@@ -141,8 +142,10 @@ select is(
         'calls.guard_calls -> guard_calls 23',
         'campaign_creators.guard_columns -> guard_columns 23',
         'campaign_creators.guard_creator_stage -> guard_creator_stage 23',
+        'candidates.guard_candidates -> guard_candidates 23',
         'candidates.guard_columns -> guard_columns 23',
         'candidates.guard_stamp_stage -> guard_stamp_stage 23',
+        'client_reports.guard_client_reports -> guard_client_reports 23',
         'competitor_snapshots.guard_columns -> guard_columns 23',
         'content_items.guard_columns -> guard_columns 23',
         'content_items.guard_content_items -> guard_content_items 23',
@@ -171,7 +174,9 @@ select is(
         'leave_requests.guard_leave_requests -> guard_leave_requests 23',
     'leave_requests.guard_request_decisions -> guard_request_decisions 19',
         'meeting_participants.guard_columns -> guard_columns 23',
+        'meeting_participants.guard_interview_guests -> guard_interview_guests 23',
         'meetings.guard_columns -> guard_columns 23',
+        'meetings.guard_interview_meetings -> guard_interview_meetings 19',
         'monthly_deliverables.guard_columns -> guard_columns 23',
         'onboarding_items.guard_onboarding_items -> guard_deal_onboarding_items 23',
         'opportunities.guard_account_manager -> guard_account_manager 23',
@@ -189,12 +194,15 @@ select is(
         'proposals.guard_columns -> guard_columns 23',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer 7',
         'proposals.guard_proposals -> guard_proposals 23',
+        'qc_templates.guard_qc_templates -> guard_qc_templates 23',
+        'requisitions.guard_requisitions -> guard_requisitions 23',
         'reviews.guard_studio_reviews -> guard_studio_reviews 23',
         'role_profiles.guard_columns -> guard_columns 23',
         'saved_views.guard_columns -> guard_columns 23',
         'seo_issues.guard_seo_issues -> guard_seo_issues 23',
         'seo_keywords.guard_columns -> guard_columns 23',
         'seo_keywords.guard_seo_keywords -> guard_seo_keywords 23',
+        'seo_keywords.guard_seo_position -> guard_seo_position 23',
         'seo_sites.guard_seo_sites -> guard_seo_sites 23',
         'services.guard_service_reach -> guard_top_only_columns 19',
         'settings.guard_settings -> guard_settings 23',
@@ -202,6 +210,7 @@ select is(
         'setup_requests.guard_request_decisions -> guard_request_decisions 19',
         'setup_requests.guard_setup_approver -> guard_setup_approver 7',
         'social_accounts.guard_columns -> guard_columns 23',
+        'social_accounts.guard_social_accounts -> guard_social_accounts 23',
         'sow_items.guard_sow_items -> guard_sow_items 21',
         'sows.guard_sows -> guard_sows 23',
         'studio_items.guard_studio_items -> guard_studio_items 23',
@@ -211,7 +220,9 @@ select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),
   array['ad_accounts frozen - name,currency,connection_status',
+        'ad_accounts roles team_lead,digital_marketing_head,founder,business_head objective,daily_cap,monthly_budget,roas_floor,cpl_target,cpa_target,owner_id',
         'ad_accounts system - last_synced_at,last_error,history_read_at',
+        'ad_accounts unset team_lead,digital_marketing_head,founder,business_head objective,daily_cap,monthly_budget,roas_floor,cpl_target,cpa_target,owner_id',
         'ad_campaigns only * planned_launch_on,priority',
         'ad_campaigns roles team_lead,founder,business_head priority',
         'ad_creatives only * studio_item_id',
@@ -261,7 +272,7 @@ select is(
         'setup_requests system - joiner_setup_id',
         'social_accounts frozen - external_id,connection_status',
         'social_accounts system - last_synced_at'],
-  'private.column_guard_rules(): the column table, pinned (P2-T11: the Founder and the Business Head beside every owner; P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P2-T04: the count of monthly_deliverables the system''s, its correction the Team Lead''s)');
+  'private.column_guard_rules(): the column table, pinned (P2-T11: the Founder and the Business Head beside every owner; P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P2-T04: the count of monthly_deliverables the system''s, its correction the Team Lead''s; P3-T04: the limits, objective and owner of an ad account the Team Lead''s and the Digital Marketing Head''s)');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
      where col <> '*'
@@ -275,9 +286,11 @@ select is_empty(
                          'guard_proposal_preparer', 'guard_people', 'guard_people_self', 'guard_top_only_columns',
                          'guard_request_decisions', 'guard_setup_approver', 'guard_imports', 'guard_settings', 'guard_daily_updates',
                          'guard_proposals', 'guard_contracts', 'guard_decisions', 'guard_stamp_health', 'guard_stamp_stage',
-                         'guard_content_items', 'guard_calls', 'guard_contract_services', 'guard_growth_plans', 'guard_opportunities', 'guard_leads',
-                         'guard_proposal_follow_ups', 'guard_sows', 'guard_sow_items', 'guard_creators', 'guard_creator_outreach',
-                          'guard_influencer_campaigns', 'guard_creator_stage', 'column_guard_rules')
+                          'guard_content_items', 'guard_calls', 'guard_contract_services', 'guard_growth_plans',
+                          'guard_opportunities', 'guard_leads', 'guard_proposal_follow_ups', 'guard_sows',
+                          'guard_sow_items', 'guard_creators', 'guard_creator_outreach', 'guard_influencer_campaigns',
+                          'guard_creator_stage', 'guard_qc_templates', 'guard_content_reviews', 'guard_social_accounts',
+                          'column_guard_rules')
        and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
             or has_function_privilege('public', p.oid, 'EXECUTE')
             or has_function_privilege('anon', p.oid, 'EXECUTE')
@@ -539,9 +552,9 @@ select is(
 -- =====================================================================================================
 -- 3. Performance reviews: completed_at and kpi_snapshot are the system's
 -- =====================================================================================================
-insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, status) values
-  ('27e30000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', '2027-H1', 'a0000000-0000-4000-8000-000000000009',
-   '2027-06-30', 'draft');
+insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, score, strengths, status) values
+  ('27e30000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', '2026-H1', 'a0000000-0000-4000-8000-000000000009',
+   '2027-06-30', 4.0, 'x', 'draft');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ update public.performance_reviews set kpi_snapshot = '{"EMP-01": 99}' where id = '27e30000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ update public.performance_reviews set kpi_snapshot = '{"EMP-01": 99}' where id = '27e30000-0000-4000-8000-000000000001' $q$)
@@ -555,8 +568,8 @@ insert into kept select 'PR1b', (select (completed_at = now())::text from public
 insert into kept select 'PR2', pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
     $q$ update public.performance_reviews set status = 'draft' where id = '27e30000-0000-4000-8000-000000000001' $q$);
 select is((select v from kept where k = 'PR1') || ' ' || (select v from kept where k = 'PR1b') || ' ' || (select v from kept where k = 'PR2')
-  || ' ' || (select coalesce(completed_at::text, 'null') from public.performance_reviews where id = '27e30000-0000-4000-8000-000000000001'),
-  '1 true 1 null', 'P-15: the submission writes the database''s completion time (not the backdated one), taking it back to draft clears it');
+  || ' ' || (select (completed_at = now())::text from public.performance_reviews where id = '27e30000-0000-4000-8000-000000000001'),
+  '1 true 42501 true', 'P-15: the submission writes the database''s completion time (not the backdated one); it is not taken back to draft (P4-T05)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on, kpi_snapshot)
         values ('a0000000-0000-4000-8000-000000000010', '2027-H2', 'a0000000-0000-4000-8000-000000000009', '2027-12-31', '{"EMP-01": 1}') $q$)

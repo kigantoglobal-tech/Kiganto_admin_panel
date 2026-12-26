@@ -132,7 +132,7 @@ begin
       if n > 0 then
         res := res || r.relname || '=' ||
                case when r.relname = 'audit_log' then 'some'
-                    when r.relname = any (array['alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'kpi_definitions', 'role_profiles', 'sectors', 'services', 'settings', 'sheet_template_columns', 'sheet_templates', 'studio_categories']) and n = total then 'all'
+                    when r.relname = any (array['alert_rules', 'allowed_email_domains', 'business_units', 'departments', 'kpi_definitions', 'qc_templates', 'role_profiles', 'sectors', 'services', 'settings', 'sheet_template_columns', 'sheet_templates', 'studio_categories']) and n = total then 'all'
                     else n::text end || ' ';
       end if;
     exception when others then
@@ -164,7 +164,7 @@ end $$;
 select is((select role::text from public.people where id = pg_temp.me()), 'founder', 'the signed-in person holds the role of this file');
 
 -- ==== 1. The seed alone (docs/04 §8 item 1) ====================================================
-select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all allowed_email_domains=all audit_log=some brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 opportunity_stage_history=8 people=14 role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=40 opportunities_public=8',
+select is((pg_temp.seen(pg_temp.me()))::text, 'access_grants=2 alert_rules=all allowed_email_domains=all audit_log=some brand_members=13 brands=6 business_units=all departments=all kpi_definitions=all opportunities=8 opportunity_stage_history=8 people=14 qc_templates=all role_profiles=all sectors=all services=all settings=all sheet_template_columns=all sheet_templates=all studio_categories=all tasks=40 opportunities_public=8',
   '§8.1 rows read per table and view of public, seed only (reference tables: all = every row)');
 select is((pg_temp.value(pg_temp.me(), 'select string_agg(slug, '' '' order by slug) from public.brands'))::text, 'demo-foods demo-internal-lab mock-motors placeholder-fitness sample-skincare test-threads',
   '§8.1 brands, by slug');
@@ -560,7 +560,7 @@ insert into qa (k, label, q, want) values
  (278, 'B31 people: hr role -> employee [P2-T11: 0 before]', 'update public.people set role = ''employee'' where id = ''a0000000-0000-4000-8000-000000000011''', 'G42501'),
  (279, 'B31 people: talent role -> employee [P2-T11: 0 before]', 'update public.people set role = ''employee'' where id = ''a0000000-0000-4000-8000-000000000012''', 'G42501'),
  (280, 'B31 people: fin role -> employee [P2-T11: 0 before]', 'update public.people set role = ''employee'' where id = ''a0000000-0000-4000-8000-000000000013''', 'G42501'),
- (281, 'B31 people: admin role -> employee [P2-T11: 0 before]', 'update public.people set role = ''employee'' where id = ''a0000000-0000-4000-8000-000000000014''', '1'),
+ (281, 'B31 people: admin role -> employee [P2-T11: 0 before; the only Portal Admin stays one, P4-T09]', 'update public.people set role = ''employee'' where id = ''a0000000-0000-4000-8000-000000000014''', 'G42501'),
  (282, 'B32 people: talent role -> sales_exec [P2-T11: 0 before]', 'update public.people set role = ''sales_exec'' where id = ''a0000000-0000-4000-8000-000000000012''', 'G42501'),
  (283, 'B33 people: sales exec role -> talent [P2-T11: 0 before]', 'update public.people set role = ''talent'' where id = ''a0000000-0000-4000-8000-000000000006''', '1'),
  (284, 'B34 people: AM role -> sales_exec [P2-T11: 0 before]', 'update public.people set role = ''sales_exec'' where id = ''a0000000-0000-4000-8000-000000000008''', '1'),

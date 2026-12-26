@@ -46,21 +46,32 @@ export function KeywordList({
     rows.filter((k) => keywordMatches(k, filter)),
     sort,
   );
+  // Said also when nothing matches: the match may be among the rest.
+  const cut =
+    rows.length >= KEYWORD_LIMIT ? (
+      <p className="text-muted-foreground text-sm" role="status">
+        There are more keywords than one list can hold. This one looks at the
+        first {KEYWORD_LIMIT}, from A to Z. Open a website to see its own.
+      </p>
+    ) : null;
   if (shown.length === 0)
     return (
-      <EmptyState
-        title={
-          rows.length > 0 ? "No keywords match this filter" : "No keywords"
-        }
-        icon={KeyRound}
-        headingLevel={3}
-      >
-        {children}
-      </EmptyState>
+      <>
+        {cut}
+        <EmptyState
+          title={
+            filter === "all" ? "No keywords" : "No keywords match this filter"
+          }
+          icon={KeyRound}
+          headingLevel={3}
+        >
+          {children}
+        </EmptyState>
+      </>
     );
   return (
     <>
-      {rows.length >= KEYWORD_LIMIT ? <CutNote limit={KEYWORD_LIMIT} /> : null}
+      {cut}
       <KeywordTable rows={shown} brand={brand} />
     </>
   );

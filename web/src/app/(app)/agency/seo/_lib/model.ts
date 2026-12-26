@@ -1,4 +1,5 @@
 import type { AppRole, EnumValue } from "@/lib/enums";
+import { formatDate } from "@/lib/format";
 
 /**
  * The SEO rules as the pages show them (docs/02 F13, docs/04 §3). The database
@@ -113,7 +114,11 @@ export interface KeywordState {
   active: boolean;
 }
 
-/** SEO-04: at the target or above it. null: no position yet. */
+/**
+ * SEO-04: at the target or above it. null: no position. Either there never was
+ * one, or Search Console did not find the website lately; the sync empties the
+ * position then and last_checked_on keeps the day it was last found.
+ */
 export function atTarget(k: KeywordState): boolean | null {
   return k.current_position === null
     ? null
@@ -123,7 +128,7 @@ export function atTarget(k: KeywordState): boolean | null {
 export const KEYWORD_FILTERS = [
   { id: "all", label: "All tracked" },
   { id: "below", label: "Below target" },
-  { id: "none", label: "No position yet" },
+  { id: "none", label: "No position" },
   { id: "priority", label: "Priority" },
   { id: "off", label: "Taken off" },
 ] as const;
@@ -139,6 +144,10 @@ export function keywordMatches(
   if (filter === "none") return atTarget(k) === null;
   return filter === "all" || k.priority === true;
 }
+
+/** Why there is no position, for a keyword without one. */
+export const noPosition = (lastSeen: string | null): string =>
+  lastSeen ? `Not found since ${formatDate(lastSeen)}` : "No position yet";
 
 /** Rows without a value come after the others, whichever way the list goes. */
 function nullsLast(a: number | null, b: number | null, way: 1 | -1): number {

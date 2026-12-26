@@ -123,6 +123,21 @@ jobs:
         run: |
           deno check index.ts handler.ts handler.test.ts
           deno test handler.test.ts
+      - name: Type-check and test daily-client-report (mock email, a fake WhatsApp, no network calls from the tests)
+        working-directory: supabase/functions/daily-client-report
+        run: |
+          deno check index.ts handler.ts render.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test whatsapp-webhook (hand-made payloads, no network calls from the tests)
+        working-directory: supabase/functions/whatsapp-webhook
+        run: |
+          deno check index.ts handler.ts handler.test.ts
+          deno test handler.test.ts
+      - name: Type-check and test sync-social (made-up platforms, no network calls from the tests; reads its database test and its schedule)
+        working-directory: supabase/functions/sync-social
+        run: |
+          deno check index.ts social.ts meta_social.ts youtube.ts linkedin.ts fixtures.ts social.test.ts
+          deno test --allow-read=../../tests/integrations,../../migrations social.test.ts
       - name: Type-check and test sync-seo (a fake Google, no network calls from the tests; reads its database test)
         working-directory: supabase/functions/sync-seo
         run: |
@@ -166,7 +181,11 @@ jobs:
         with:
           version: ${{ env.SUPABASE_CLI_VERSION }}
       - name: Start local Supabase
-        run: supabase start -x studio,imgproxy
+        # The runner sometimes hands one of these ports to another connection just before Docker wants it: keep them
+        # free, and if a container still cannot start, clean up and try once more. A second failure is a real one.
+        run: |
+          sudo sysctl -w net.ipv4.ip_local_reserved_ports=54320-54329
+          supabase start -x studio,imgproxy || { supabase stop --no-backup; sleep 10; supabase start -x studio,imgproxy; }
       - name: Pass the local URL and publishable key to the web app
         # Local defaults built into the CLI, not project secrets; the secret key is never exported.
         run: |

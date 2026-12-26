@@ -596,14 +596,14 @@ select is(pg_temp.see(pg_temp.p(10), 'select open_count || '' '' || top_severity
 create function pg_temp.ov(p int, q text) returns text language sql as $$
   select pg_temp.see(pg_temp.p(p), 'select ' || q || ' from public.alert_rules_overview()');
 $$;
-select is(pg_temp.ov(1, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where runs)'), '45 45 34',
-          'overview: the Founder sees 45 rules, may edit all, 34 run today');
-select is(pg_temp.ov(2, 'count(*) filter (where editable_columns = ''{enabled,severity,params,escalation,manual_resolve}'')'), '45',
+select is(pg_temp.ov(1, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where runs)'), '46 46 43',
+          'overview: the Founder sees 46 rules, may edit all, 43 run today');
+select is(pg_temp.ov(2, 'count(*) filter (where editable_columns = ''{enabled,severity,params,escalation,manual_resolve}'')'), '46',
           'overview: the Business Head may change every column of every rule');
 select is(pg_temp.ov(14, 'string_agg(code || '' '' || editable_columns::text, '','' order by code) filter (where can_edit)'),
           'ad_account_disconnected {enabled,params},integration_stale {enabled,params},work_sheet_sync_failed {enabled,params}',
           'overview: the Portal Admin, enabled and params of the three integration rules');
-select is(pg_temp.ov(10, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where editable_columns <> ''{}'')'), '45 0 0',
+select is(pg_temp.ov(10, 'count(*) || '' '' || count(*) filter (where can_edit) || '' '' || count(*) filter (where editable_columns <> ''{}'')'), '46 0 0',
           'overview: an employee reads the rules and may change none');
 select is(pg_temp.ov(1, 'escalation_in_force::text || '' '' || run_bucket from (select * from public.alert_rules_overview()) o where code = ''task_overdue'' --'),
           '[{"to": ["team_lead"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}] 15m',
@@ -627,8 +627,8 @@ select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 4}'), '22023', 'par
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 4, "top_after_days": 8, "x": 1}'), '22023', 'params: an extra key');
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": "4", "top_after_days": 8}'), '22023', 'params: a number as text');
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 0, "top_after_days": 8}'), '22023', 'params: zero');
-select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1, "top_after_days": 10000000}'), '1', 'params: 1 and 10,000,000 are the bounds');
-select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1, "top_after_days": 10000001}'), '22023', 'params: above 10,000,000');
+select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1, "top_after_days": 365}'), '1', 'params: 1 and 365 days are the bounds (P4-T11)');
+select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1, "top_after_days": 366}'), '22023', 'params: above 365 days');
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": 1.5, "top_after_days": 8}'), '22023', 'params: not whole');
 select is(pg_temp.setp(1, 'task_overdue', '{"tl_after_days": -1, "top_after_days": 8}'), '22023', 'params: negative');
 select is(pg_temp.try(pg_temp.p(1), 'update public.alert_rules set params = null where code = ''task_overdue'''), '22023', 'params: null');

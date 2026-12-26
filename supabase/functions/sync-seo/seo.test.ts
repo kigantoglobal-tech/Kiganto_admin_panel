@@ -12,6 +12,7 @@ import {
   createSeoStore,
   GA4_SCOPE,
   GSC_SCOPE,
+  hostPattern,
   keywordBatch,
   keywordPattern,
   refusal,
@@ -150,7 +151,14 @@ Deno.test("Google Analytics: organic sessions and key events, without the runnin
     dateRanges: [{ startDate: "2026-12-12", endDate: "2026-12-25" }],
     dimensions: [{ name: "date" }],
     metrics: [{ name: "sessions" }, { name: "keyEvents" }],
-    dimensionFilter: { filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { matchType: "EXACT", value: "Organic Search" } } },
+    dimensionFilter: {
+      andGroup: {
+        expressions: [
+          { filter: { fieldName: "sessionDefaultChannelGroup", stringFilter: { matchType: "EXACT", value: "Organic Search" } } },
+          { filter: { fieldName: "hostName", stringFilter: { matchType: "FULL_REGEXP", value: "^(.+\\.)?example-tea\\.test$" } } },
+        ],
+      },
+    },
     keepEmptyRows: false,
     limit: "1000",
   });
@@ -165,6 +173,45 @@ Deno.test("Google Analytics: organic sessions and key events, without the runnin
     "2026-12-25",
     "2026-12-25",
   ]);
+});
+
+Deno.test("another client's GA4 number gives no data, not their visits", async () => {
+  const google = fakeGoogle();
+  const w = world("ga4", [{ ...VISITS.shoes, property: VISITS.tea.property }]);
+  assertEquals((await w.run(google)).state, "ok");
+  assertEquals(w.rows.size, 0);
+  const own = new RegExp(hostPattern("example.com"));
+  assertEquals(["example.com", "www.example.com", "notexample.com", "example.com.evil.test", "examplexcom"].map((h) => own.test(h)), [true, true, false, false, false]);
+});
+
+Deno.test("only websites we still wait for: no failed run and nothing late; one that was read before is a failure", async () => {
+  for (const [provider, { closed, tea }] of [["search_console", SITE], ["ga4", VISITS]] as const) {
+    const w = world(provider, [{ ...closed, isNew: true, awaited: true }], null);
+    const out = await w.run(fakeGoogle());
+    assertEquals([out.state, out.error, w.finished[0].upToDate, w.finished[0].completeAt], ["partial", "no_accounts", true, null]);
+    assertEquals(w.done[0].outcome, { ok: false, code: "http_403", status: "access_removed" });
+    assertEquals((await world(provider, [closed]).run(fakeGoogle())).state, "failed");
+    const both = world(provider, [{ ...closed, isNew: true, awaited: true }, { ...tea, isNew: true, awaited: true }], null);
+    assertEquals([(await both.run(fakeGoogle())).state, both.finished[0].completeAt !== null], ["partial", true]);
+  }
+});
+
+Deno.test("60 websites with 50 keywords, 1.2 s a request: a night of 18 runs reads everyone", async () => {
+  const sites: SeoTarget[] = Array.from({ length: 60 }, (_, i) => ({
+    ...SITE.tea,
+    id: `5e000000-0000-4000-8000-${String(i + 100).padStart(12, "0")}`,
+    keywords: Array.from({ length: 50 }, (_, k) => `assam tea ${k}`),
+  }));
+  const w = world("search_console", sites);
+  const google = fakeGoogle();
+  const slow = { ...google, fetch: ((input, init) => ((w.clock.t += 1200), google.fetch(input, init))) as typeof google.fetch };
+  const good: (string | null)[] = [];
+  for (let n = 0; n < 18; n += 1) {
+    w.clock.t = T0 + n * 600_000;
+    await w.run(slow);
+    good.push(w.finished[n].completeAt);
+  }
+  assert(good.slice(0, 6).some((t) => t !== null && Date.parse(t) >= T0), "everyone is read within the first hour");
 });
 
 Deno.test("the window: 480 days for a new property, back to the last read after an outage, and the same run twice is the same rows", async () => {
@@ -280,16 +327,16 @@ Deno.test("the database calls: names, arguments, and no text of an error", async
   const db: RpcClient = {
     rpc: (name, args) => {
       calls.push([name, args]);
-      const data = name === "seo_sync_targets" ? [{ site_id: SITE.tea.id, property: SITE.tea.property, is_new: true, keywords: ["assam tea"] }] : 4;
+      const data = name === "seo_sync_targets" ? [{ site_id: SITE.tea.id, property: SITE.tea.property, domain: SITE.tea.domain, is_new: true, awaited: true, keywords: ["assam tea"] }] : 4;
       return { abortSignal: () => Promise.resolve({ data: error ? null : data, error }) };
     },
   };
   const store = createSeoStore(db, "search_console");
-  assertEquals(await store.targets(), [{ id: SITE.tea.id, property: SITE.tea.property, isNew: true, keywords: ["assam tea"] }]);
+  assertEquals(await store.targets(), [{ id: SITE.tea.id, property: SITE.tea.property, domain: SITE.tea.domain, isNew: true, awaited: true, keywords: ["assam tea"] }]);
   assertEquals(await store.write(SITE.tea, [{ kind: "day" }]), 4);
   await store.done(SITE.tea, { ok: true, readTo: "2026-12-24T21:03:00Z" });
   await store.done(SITE.tea, { ok: false, code: "http_403", status: "access_removed" });
-  const site = { p_provider: "search_console", p_site_id: SITE.tea.id, p_property: SITE.tea.property };
+  const site = { p_provider: "search_console", p_site_id: SITE.tea.id, p_property: SITE.tea.property, p_domain: SITE.tea.domain };
   assertEquals(calls, [
     ["seo_sync_targets", { p_provider: "search_console" }],
     ["seo_sync_write", { ...site, p_rows: [{ kind: "day" }] }],

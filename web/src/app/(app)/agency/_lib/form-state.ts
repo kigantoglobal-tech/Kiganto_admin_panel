@@ -10,6 +10,8 @@ export interface FormState extends RegisterFormState {
   latest?: Start;
   /** What the save stored, as form text: the form goes on from here. */
   stored?: Start;
+  /** Not saved yet: a question to answer first. The form sends `value` back as "confirm" when the answer is yes. */
+  ask?: { question: string; value: string };
   /** Neither saved nor refused. */
   note?: string;
 }

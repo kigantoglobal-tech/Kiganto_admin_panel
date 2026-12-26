@@ -107,6 +107,12 @@ function sent(opened: Start, typed: Start) {
   return form;
 }
 
+/** The answer to the question the page asked. */
+function yes(form: FormData, value: string) {
+  form.set("confirm", value);
+  return form;
+}
+
 const SAVES: [string, Save, (row: never) => Start, Start, Row, Row, Row][] = [
   [
     "saveSite",
@@ -167,10 +173,70 @@ describe("the rest of saving", () => {
     other({ domain: "other.com", gsc_property: null });
     const state = await actions.saveSite(
       {},
-      sent(opened, { gsc_property: "https://www.example.com/" }),
+      yes(
+        sent(opened, { gsc_property: "https://www.example.com/" }),
+        "example.com https://www.example.com/ ",
+      ),
     );
     expect(state.stale).toBe(true);
     expect(db.writes).toEqual([]);
+  });
+
+  it("asks before a property loses its numbers, and saves only what was asked", async () => {
+    db.row = { ...db.row, ga4_property_id: "123456789" };
+    const opened = siteStart(db.row as never);
+    const save = (typed: Start, answer?: string) => {
+      const form = sent(opened, typed);
+      return actions.saveSite({}, answer ? yes(form, answer) : form);
+    };
+    const off = await save({ ga4_property_id: "" });
+    expect(off.saved).toBeUndefined();
+    expect(off.ask?.question).toMatch(/^Empty Google Analytics' numbers for/);
+    expect(off.ask?.question).toMatch(/only when a property is entered again/);
+    expect(off.values?.ga4_property_id).toBe("");
+    const both = await save({ gsc_property: "", ga4_property_id: "" });
+    expect(both.ask?.question).toMatch(
+      /^Empty Search Console's numbers and keyword positions and Google Analytics' numbers/,
+    );
+    // Google Analytics is read for one address.
+    expect(
+      (await save({ domain: "example.co", gsc_property: "" })).ask?.question,
+    ).toMatch(/Google Analytics/);
+    // The answer to one question is not the answer to another.
+    expect(
+      (await save({ gsc_property: "", ga4_property_id: "" }, off.ask!.value))
+        .ask,
+    ).toBeDefined();
+    expect(db.writes).toEqual([]);
+    expect((await save({ ga4_property_id: "" }, off.ask!.value)).saved).toBe(
+      true,
+    );
+    expect(db.writes).toEqual([{ ga4_property_id: null }]);
+  });
+
+  it("asks nothing for the same property written another way, or when there was none", async () => {
+    const opened = siteStart(db.row as never);
+    const state = await actions.saveSite(
+      {},
+      sent(opened, {
+        gsc_property: " SC-Domain:Example.com",
+        ga4_property_id: "123456789",
+      }),
+    );
+    expect(state.ask).toBeUndefined();
+    expect(state.saved).toBe(true);
+  });
+
+  it("a position typed again is sent again, also when it is the same number", async () => {
+    db.row = { ...db.row, current_position: 4, gsc_property: null };
+    const opened = keywordStart(db.row as never);
+    const state = await actions.saveKeyword(
+      {},
+      sent(opened, { current_position: "4" }),
+    );
+    expect(state.saved).toBe(true);
+    expect(db.writes).toEqual([{ current_position: 4 }]);
+    expect(state.stored?.current_position).toBe("");
   });
 
   it("the month is stored as its first day, and only when it changed", async () => {

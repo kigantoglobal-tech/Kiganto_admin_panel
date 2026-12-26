@@ -6,7 +6,7 @@ import type { z } from "zod";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import type { FormState } from "../_lib/form-state";
-import { check, readForm, saveChanged } from "../_lib/save";
+import { check, readForm, saveChanged, type Sent } from "../_lib/save";
 import { seoErrorMessage } from "./_lib/errors";
 import { BASE } from "./_lib/model";
 import {
@@ -84,6 +84,38 @@ export async function addIssue(
 
 const FORM = { base: BASE, errorMessage: seoErrorMessage };
 
+/**
+ * A property that is taken off or changed takes its numbers with it
+ * (private.forget_seo_property), so the page asks first. The answer names what
+ * was asked: another change after the question asks again.
+ */
+function askFirst(
+  { values, was }: Sent,
+  to: z.output<typeof siteSchema>,
+): FormState["ask"] | null {
+  const search =
+    Boolean(was.gsc_property) && was.gsc_property !== (to.gsc_property ?? "");
+  const visits =
+    Boolean(was.ga4_property_id) &&
+    (was.ga4_property_id !== (to.ga4_property_id ?? "") ||
+      was.domain !== to.domain);
+  if (!search && !visits) return null;
+  const value = [to.domain, to.gsc_property, to.ga4_property_id].join(" ");
+  if (values.confirm === value) return null;
+  const what = [
+    search ? "Search Console's numbers and keyword positions" : null,
+    visits ? "Google Analytics' numbers" : null,
+  ].filter(Boolean);
+  const again =
+    (search && to.gsc_property) || (visits && to.ga4_property_id)
+      ? "The property that is entered now is read again, 16 months back."
+      : "They come back, 16 months at most, only when a property is entered again.";
+  return {
+    question: `Empty ${what.join(" and ")} for this website? They belong to the property or the address that you change. ${again} Anything older is gone.`,
+    value,
+  };
+}
+
 export async function saveSite(
   _previous: FormState,
   formData: FormData,
@@ -92,14 +124,21 @@ export async function saveSite(
   const sent = readForm(formData);
   const form = check(siteSchema, sent);
   if ("state" in form) return form.state;
+  const ask = askFirst(sent, form.data);
+  if (ask) return { ask, values: sent.values };
   return saveChanged<Parameters<typeof siteStart>[0]>(sent, form.data, {
     ...FORM,
     table: "seo_sites",
     columns: "domain, gsc_property, ga4_property_id, owner_id",
     start: siteStart,
     what: "website",
-    // A property is judged against the website it was typed for.
-    rests: { domain: ["gsc_property"], gsc_property: ["domain"] },
+    // A property is judged against the website it was typed for, and the
+    // question named every property that loses its numbers.
+    rests: {
+      domain: ["gsc_property", "ga4_property_id"],
+      gsc_property: ["domain"],
+      ga4_property_id: ["domain"],
+    },
   });
 }
 
@@ -114,8 +153,7 @@ export async function saveKeyword(
   return saveChanged<Parameters<typeof keywordStart>[0]>(sent, form.data, {
     ...FORM,
     table: "seo_keywords",
-    columns:
-      "keyword, url, target_position, priority, active, current_position",
+    columns: "keyword, url, target_position, priority, active",
     start: keywordStart,
     what: "keyword",
     // A position is of one keyword.

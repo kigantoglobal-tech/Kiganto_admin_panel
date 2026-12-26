@@ -270,3 +270,78 @@ Mutants, four, on the database only, all caught by `access/04`: an own draft rea
 - M-2, by agreement.
 - `/admin/audit`, where the domain notice leads, comes with P4-T11. Until that is joined the link has no page here; the same is true of the Business Head's "Audit log" menu entry (Q-4).
 - The settings page describes `role_changed` as "Your role or department changed"; the notice itself says what happened.
+
+## Round 2, part two
+
+On the open merge of p1-foundation (8bcb3ef) into p2-t11. The merge is still open: nothing is committed, and no conflict marker is left. Part one is committed as `3f678d6`.
+
+### Conflicts
+
+In all 14 files the main branch's rule stays, and the two hold it as well. In the ten `rls` files I took the main branch's statements and expected values, ran them, and changed only the two people's values. "Nobody" rules stay: the two reach the row now, and the guard refuses them (42501 or 22023) where they had 0 rows before.
+
+### Database (same migration, `20261227000000_35_full_rights.sql`)
+
+| Module | What was missing | Now |
+| --- | --- | --- |
+| QC checklists (review M-2) | `guard_qc_templates` skipped its checks for the two; `use_qc_template` answered false | The same checks and the same button as a Team Lead |
+| Content | They could not own the post they file; the page did not name them for QC | They may own a post and a social account, and are named among who can do its QC |
+| Hiring | The Founder | `private.runs_hiring` |
+| Ads | Caps, budgets, owner, archive, time zone | `can_set_ad_limits`, `ad_account_rules` and both column lines, now required to be found |
+| Handing over | The Founder could not receive what the Founder may hold | A project, its approval, a task's review, a candidate; a Studio item both |
+| Performance reviews | Part one's submitter rule | Its half that set the reviewer is gone: `performance_reviews_flow` does it. The two are still let through when they share in the reviewer's place |
+
+SEO, client reports, KPI targets and weights, the admin pages and the audit log needed nothing: they ask `is_top()` or a function this migration already changed. The parts for "may be merged before or after" are gone, because everything is there.
+
+### Web
+
+- **Buttons that were hidden:** content (new post, accounts, QC, owner and designer, marking a post wrong, checklists), ads (enter an account, priority mark), hiring for the Founder (raise, run, edit, add, book, start the joiner sheet), the audit log for the Business Head, "New joiner" in the command palette.
+- **"Brief sent to the Team Leads"** on a proposal was shown to the Account Manager only, although the database lets the two write it. They see it now.
+- **A button the database refused:** none is left that I know of. Filing a post would have been one, since whoever files it owns it.
+- `src/lib/top.test.ts` asks nine more helpers for the two.
+
+### Is anything left?
+
+- **The query** (part one): 311 rows, 142 `false`. I read the ones that are new since part one. What stays `false` names somebody else on purpose: who is told, whose number a KPI is, the default recruiter, what HR and Talent may do.
+- **Writing:** every column signed-in people may write (958 columns, 84 tables), on up to 6 rows a table, as all 14 roles. Someone has a write the two do not in `people_private` (HR's), and in `tracking_checks` and `ad_change_log`, where only the person who recorded an entry corrects it.
+- **Reading:** 139 tables and views. Someone reads more rows than the two only in `people_private` and its view.
+
+### Tests
+
+- `access/03`: 205 statements (172 before), 413 tests. The 12 other roles answer the same with and without this migration, measured on two databases.
+- `access/04`: 187 tests (123 before). New: content and QC of their own post, the client's answer, checklists, ads, SEO, hiring, client reports, KPI weights, people and roles, handing over, the admin pages, a review's correction as a new version.
+- The only Portal Admin keeps the role, for the two as well (P4-T09). Three pins say so now.
+
+### Commands and output
+
+```
+kdb.sh up t211                      135 migrations
+all 165 test files, in short runs   164 ok
+  auth/session_check 40 of 41: #10, the known stand-in gap
+after the last change (social account owner), on a new database:
+  access/03 413 ok, access/04 187 ok, triggers/content_items 170 ok
+pnpm test                           205 files, 3049 passed
+pnpm typecheck, lint, format:check  ok
+clientconst.py, clientserver.py     found 0
+linkscan.py                         9, see below
+python spec/spec.py                 no further change
+git diff --check                    clean
+```
+
+The 9 lines of `linkscan.py` are links whose class is a constant (`TEXT_LINK`, `LINK`, `link`), which the script cannot read. All nine constants are underlined.
+
+Mutants, four, on the database only, all caught: the checklist guard skips the two (3 fail), the Founder does not run hiring (8), only the reviewer shares a review (12), an unfinished review about oneself is in the log (9).
+
+### docs
+
+docs/04 has one note ¹⁵ and the table's cells follow it. Notes 9 and 10 stood twice after the join; the newer text stays. Notes 11 to 14, 18 and 20 name the two where they name who writes. docs/02 (F21) and docs/09 (`/admin/audit`) follow.
+
+### For the branches still to come
+
+- **P4-T12**, `20261226220000_10_alert_window.sql` line 181: the Founder is in the list of roles that get no task from an alert. That was right while the Founder read tasks only.
+- **P4-T10**, `20261226100000_33_home.sql` line 209: `v_reviews` names the Business Head and not the Founder, who reviews tasks now.
+
+### Not done
+
+- Browser tests were not run (CI). I searched their text for the old rights and found nothing to change; there is no new one for the modules above.
+- Messages and hints that say "the Team Lead" or "Talent or the Business Head" for who does something are mostly unchanged. They are shown to people who may not do it.
+- Still open for the user: the second person's approval (M-3), and the text of HR requests.

@@ -25,14 +25,15 @@ export const keywordStart = (row: {
   target_position: number;
   priority: boolean | null;
   active: boolean;
-  current_position: number | null;
 }): Start => ({
   keyword: row.keyword,
   url: text(row.url),
   target_position: text(row.target_position),
   priority: row.priority ? "on" : "",
   active: row.active ? "yes" : "no",
-  current_position: text(row.current_position),
+  // Always empty: a position that is typed is today's, also when it is the
+  // same number as last time. The form says what the last one was.
+  current_position: "",
 });
 
 export const issueStart = (

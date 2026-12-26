@@ -1,6 +1,6 @@
 -- P1-T04: Collaboration module RLS (threads, thread_messages, thread_participants, message_reactions,
 -- notifications, notification_preferences, person_settings, push_subscriptions, alert_rules, alerts,
--- alert_events, access_requests), for the 14 seeded users. alert_rules is seeded (45 rows); every other
+-- alert_events, access_requests), for the 14 seeded users. alert_rules is seeded (46 rows); every other
 -- row is a fictional fixture in a rolled-back transaction. Expected counts are worked out in the
 -- comments. The four thread tables follow P1-T09 (07_threads); the five thread assertions below were
 -- P1-T04's deny-all placeholders and now pin P1-T09's rules (updated at P1-T09 apply, coordinator-approved).
@@ -140,8 +140,8 @@ select is(
 -- =====================================================================================================
 -- Seeded rows
 -- =====================================================================================================
-select is((select count(*)::int from public.alert_rules), 45, 'seed: 45 alert rules (seed/reference.sql)');
-select is(pg_temp.matrix('select 1 from public.alert_rules'), pg_temp.everyone('45'), 'alert_rules: everyone reads all 45');
+select is((select count(*)::int from public.alert_rules), 46, 'seed: 46 alert rules (seed/reference.sql)');
+select is(pg_temp.matrix('select 1 from public.alert_rules'), pg_temp.everyone('46'), 'alert_rules: everyone reads all 46');
 select is(pg_temp.matrix($q$ insert into public.alert_rules (code, name, severity, schedule) values ('t04_rule', 'x', 'low', 'hourly') $q$),
   pg_temp.everyone('42501'), 'alert_rules insert: nobody (spec/alert_rules.json is the source)');
 select is(pg_temp.matrix($q$ update public.alert_rules set enabled = enabled where code = 'task_overdue' $q$),

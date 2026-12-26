@@ -275,7 +275,10 @@ select is(pg_temp.act('am', format('update public.tasks set brand_id = %L, sow_i
   '1 9/1', 'moved with a line of the new brand, it counts there');
 
 -- A post and the studio item it was made from.
+-- What went out does not change while a post is live (P3-T05): it is taken back, linked, and published again.
+update public.content_items set status = 'changes_requested', published_at = null where id = pg_temp.w(1);
 update public.content_items set brand_id = pg_temp.b(1), sow_item_id = pg_temp.l(10), studio_item_id = pg_temp.w(2) where id = pg_temp.w(1);
+update public.content_items set status = 'published' where id = pg_temp.w(1);
 select is(pg_temp.row_of(10), '12/1', 'the studio item is not linked: the post counts');
 update public.studio_items set brand_id = pg_temp.b(1), sow_item_id = pg_temp.l(10) where id = pg_temp.w(2);
 select is(pg_temp.row_of(10), '12/1', 'both linked to one line are one piece of work');

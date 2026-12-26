@@ -4,7 +4,7 @@
 -- change to another column by that role fails, as each of the 14 seeded users (pg_temp.matrix). The
 -- guard list itself is pinned in 27_column_guards, section 0.
 --   1 daily_updates (submitted_at, is_late: P1-T04 security round 1)
---   2 candidates (a hiring Team Lead moves only the stage: P1-T04 security L-6)
+--   2 candidates (a hiring Team Lead changes no details: P1-T04 security L-6; stages: P4-T07, triggers/hiring)
 --   3 saved_views.shared (Team Lead)       4 meetings.organizer_id (frozen; kind by the organiser)
 --   5 decisions (owner frozen; decided by the Founder or the BH)   6 budget_plans.approved_by (DMH, AM)
 --   7 content_items (TL, AM and synced columns)                    8 campaign_creators (TL columns)
@@ -158,17 +158,17 @@ select is((select v from kept where k = 'DU4') || ' ' ||
 -- =====================================================================================================
 -- 2. candidates (L-6)
 -- =====================================================================================================
--- CA1 for the social media requisition (its TL hires): Talent, HR, top read it; the TL writes the stage.
+-- CA1 for the social media requisition (its TL hires): Talent, HR, top read it. Since P4-T07 every stage goes through move_candidate.
 insert into public.requisitions (id, department_id, role_title, requested_by) values
   ('28e20000-0000-4000-8000-000000000001', pg_temp.dept('social_media'), 'Content writer', 'a0000000-0000-4000-8000-000000000009');
 insert into public.candidates (id, requisition_id, name, email) values
   ('28e20000-0000-4000-8000-000000000002', '28e20000-0000-4000-8000-000000000001', 'Candidate One', 'cand.one@kigantoglobal.test');
 select is(pg_temp.matrix($q$ update public.candidates set stage = 'screened' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 1 0 1 1 0 0'), 'control: the candidate''s writers (BH, the hiring TL, HR, Talent) move the stage (P2-T11: the Founder too)');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0'), 'P4-T07: nobody writes the stage directly (P2-T11: the Founder reaches the row now, and the guard refuses)');
 select is(pg_temp.matrix($q$ update public.candidates set email = 'other@kigantoglobal.test' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 42501 0 1 1 0 0'), 'L-6: the hiring TL never overwrites the email it cannot read (P2-T11: the Founder too)');
-select is(pg_temp.matrix($q$ update public.candidates set name = 'Renamed', stage = 'screened' where id = '28e20000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 42501 0 1 1 0 0'), 'the hiring TL changes nothing but the stage (P2-T11: the Founder too)');
+  pg_temp.want('1 1 0 0 0 0 0 0 42501 0 42501 1 0 0'), 'L-6: the hiring TL never overwrites the email it cannot read; HR reads (P4-T07) (P2-T11: the Founder too)');
+select is(pg_temp.matrix($q$ update public.candidates set name = 'Renamed' where id = '28e20000-0000-4000-8000-000000000002' $q$),
+  pg_temp.want('1 1 0 0 0 0 0 0 42501 0 42501 1 0 0'), 'the hiring TL changes no details (P2-T11: the Founder too)');
 
 -- =====================================================================================================
 -- 3. saved_views.shared (spec @tl)
@@ -250,13 +250,13 @@ insert into public.content_items (id, brand_id, social_account_id, format, title
   ('28e70000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', '28e70000-0000-4000-8000-000000000001',
    'reel', 'Soup of the week', now() + interval '2 days', 'a0000000-0000-4000-8000-000000000010');
 select is(pg_temp.matrix($q$ update public.content_items set caption = 'New' where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 1 0 0 0 0 1 1 1 0 0 0 0'), 'control: CI1''s writers (DMH, AM, TL, the owner Employee) edit the caption (P2-T11: the Founder and the Business Head too)');
+  pg_temp.want('1 1 1 0 0 0 0 42501 1 1 0 0 0 0'), 'control: CI1''s writers (DMH, TL, the owner Employee) edit the caption; the AM does not (P3-T05) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.content_items set qc_passed_by = public.current_person_id() where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'content_items: only the TL passes QC (P2-T11: the Founder and the Business Head too)');
+  pg_temp.want('22023 22023 42501 0 0 0 0 42501 22023 42501 0 0 0 0'), 'content_items: only the TL passes QC, and only with the answered checklist (22023; triggers/content_items) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.matrix($q$ update public.content_items set owner_id = 'a0000000-0000-4000-8000-000000000009' where id = '28e70000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('1 1 42501 0 0 0 0 42501 1 42501 0 0 0 0'), 'content_items: only the TL assigns the owner (the owner never hands it on) (P2-T11: the Founder and the Business Head too)');
 select is(pg_temp.matrix($q$ update public.content_items set client_approved_at = now() where id = '28e70000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('1 1 42501 0 0 0 0 1 42501 42501 0 0 0 0'), 'content_items: only the AM records the client''s approval (P2-T11: the Founder and the Business Head too)');
+  pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'content_items: nobody types the client''s approval; the AM records it as a review (P3-T05) (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 select is(pg_temp.matrix($q$ update public.content_items set reach = 100, engagements = 10 where id = '28e70000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('42501 42501 42501 0 0 0 0 42501 42501 42501 0 0 0 0'), 'content_items: nobody types the synced reach and engagements (P2-T11: the Founder and the Business Head reach the row now, and the guard refuses them)');
 

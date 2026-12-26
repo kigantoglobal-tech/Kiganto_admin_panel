@@ -17,6 +17,7 @@ create function pg_temp.f(n int) returns uuid language sql immutable as $$ selec
 create function pg_temp.dept(c text) returns uuid language sql stable as $$ select id from public.departments where code = c $$;
 create function pg_temp.unit(c text) returns uuid language sql stable as $$ select id from public.business_units where code = c $$;
 create function pg_temp.svc(c text) returns uuid language sql stable as $$ select id from public.services where code = c $$;
+create function pg_temp.quarter(back int) returns text language sql stable as $$ select to_char((now() at time zone 'Asia/Kolkata') - make_interval(months => 3 * back), 'YYYY-"Q"Q') $$;
 create function pg_temp.today() returns date language sql stable as $$ select (now() at time zone 'Asia/Kolkata')::date $$;
 
 -- ---- one record of each kind, on demo-foods (Account Manager Harish), and AI or Tech work with its own people ----
@@ -45,6 +46,11 @@ insert into public.client_issues (id, brand_id, raised_on, summary) values (pg_t
 insert into public.social_accounts (id, brand_id, platform, handle) values (pg_temp.f(20), pg_temp.b(1), 'instagram', '@t211');
 insert into public.content_items (id, brand_id, format, title, planned_publish_at, owner_id)
 select pg_temp.f(21), pg_temp.b(1), (enum_range(null::public.content_format))[1], 'T211 post', now() + interval '5 days', pg_temp.p(10);
+-- One waits for QC, one is with the client.
+insert into public.content_items (id, brand_id, social_account_id, format, title, caption, planned_publish_at, owner_id, status, qc_passed_by, qc_passed_at)
+select pg_temp.f(121), pg_temp.b(1), pg_temp.f(20), 'post'::public.content_format, 'T211 for QC', 'Words', now() + interval '5 days', pg_temp.p(10), 'internal_review'::public.content_status, null, null
+union all
+select pg_temp.f(122), pg_temp.b(1), pg_temp.f(20), 'post', 'T211 with the client', 'Words', now() + interval '5 days', pg_temp.p(10), 'client_review', pg_temp.p(9), now();
 insert into public.ad_accounts (id, brand_id, platform, external_id) values (pg_temp.f(22), pg_temp.b(1), 'meta', '2110000001');
 insert into public.ad_campaigns (id, ad_account_id, external_id, name) values (pg_temp.f(23), pg_temp.f(22), 'c_t211', 'T211 campaign');
 insert into public.ad_creatives (id, ad_account_id, external_ad_id) values (pg_temp.f(24), pg_temp.f(22), 'ad_t211');
@@ -65,7 +71,9 @@ insert into public.competitor_snapshots (id, competitor_id, captured_on) values 
 insert into public.budget_plans (id, brand_id, month, total, splits) values (pg_temp.f(37), pg_temp.b(1), date_trunc('month', pg_temp.today())::date, 100, '[{"channel":"Meta","share_pct":100,"reason":"test"}]');
 insert into public.recommendations (id, brand_id, text) values (pg_temp.f(38), pg_temp.b(1), 'T211 advice');
 insert into public.client_reports (id, brand_id, kind, period_start, period_end, due_at)
-select pg_temp.f(39), pg_temp.b(1), (enum_range(null::public.report_kind))[1], pg_temp.today() - 7, pg_temp.today() - 1, now() + interval '1 day';
+values (pg_temp.f(39), pg_temp.b(1), 'monthly', date_trunc('month', pg_temp.today())::date - 200, date_trunc('month', pg_temp.today())::date - 170, now() + interval '1 day');
+insert into public.client_reports (id, brand_id, kind, period_start, period_end, due_at, status, data, data_at, summary)
+values (pg_temp.f(139), pg_temp.b(1), 'monthly', date_trunc('month', pg_temp.today())::date - 300, date_trunc('month', pg_temp.today())::date - 270, now() + interval '1 day', 'draft', '{}', now(), 'T211 summary');
 insert into public.projects (id, code, unit_id, department_id, name, kind, owner_id, status)
 select pg_temp.f(40), 'T211-P1', pg_temp.unit('tech'), pg_temp.dept('tech'), 'T211 project', (enum_range(null::public.project_kind))[1], pg_temp.p(10), 'build';
 insert into public.project_members (id, project_id, person_id) values (pg_temp.f(41), pg_temp.f(40), pg_temp.p(9));
@@ -80,22 +88,24 @@ values (pg_temp.f(48), pg_temp.dept('social_media'), pg_temp.dept('studio'), pg_
 insert into public.department_summaries (id, department_id, week_start)
 values (pg_temp.f(49), pg_temp.dept('social_media'), date_trunc('week', pg_temp.today())::date - 14);
 insert into public.task_templates (id, name, department_id, items) values (pg_temp.f(50), 'T211 template', pg_temp.dept('social_media'), '[]');
-insert into public.qc_templates (id, name, applies_to, items) values (pg_temp.f(51), 'T211 QC', 'content', '[{"text":"Spelling"}]');
+insert into public.qc_templates (id, name, applies_to, active, items) values (pg_temp.f(51), 'T211 QC', 'content_item', false, '[{"code": "spelling", "question": "Is it spelt right?", "required": true}]');
 insert into public.decisions (id, title, decider_id, owner_id, required_by) values (pg_temp.f(52), 'T211 decision', pg_temp.p(2), pg_temp.p(9), pg_temp.today() + 3);
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, joined_on, employment_status)
-values (pg_temp.f(60), 't211.one@kigantoglobal.test', 'T211 One', 'employee', pg_temp.unit('agency'), pg_temp.dept('social_media'), pg_temp.p(9), pg_temp.today() - 90, 'active');
+values (pg_temp.f(60), 't211.one@kigantoglobal.test', 'T211 One', 'employee', pg_temp.unit('agency'), pg_temp.dept('social_media'), pg_temp.p(9), pg_temp.today() - 400, 'active');
 insert into public.people_private (person_id, documents_complete) values (pg_temp.f(60), true) on conflict (person_id) do nothing;
 insert into public.people_costs (id, person_id, monthly_cost, effective_from) values (pg_temp.f(61), pg_temp.f(60), 100, pg_temp.today() - 60);
 insert into public.leave_requests (id, person_id, from_date, to_date, kind) values (pg_temp.f(62), pg_temp.f(60), pg_temp.today() + 20, pg_temp.today() + 24, 'earned');
 insert into public.hr_requests (id, person_id, summary) values (pg_temp.f(63), pg_temp.f(60), 'T211 request');
-insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on) values (pg_temp.f(64), pg_temp.f(60), 'T211', pg_temp.p(9), pg_temp.today() + 30);
+insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, score, strengths, status) values
+  (pg_temp.f(64), pg_temp.f(60), pg_temp.quarter(1), pg_temp.p(9), pg_temp.today() + 30, 3, 'T211 good', 'draft'),
+  (pg_temp.f(164), pg_temp.f(60), pg_temp.quarter(2), pg_temp.p(9), pg_temp.today() + 30, 3, 'T211 good', 'submitted');
 insert into public.holidays (id, day, name) values (pg_temp.f(65), pg_temp.today() + 200, 'T211 day');
 insert into public.employee_onboarding_items (id, person_id, item, category, owner_id) values (pg_temp.f(66), pg_temp.f(60), 'T211 item', 'hr', pg_temp.p(11));
 insert into public.policy_acknowledgements (id, person_id, policy, assigned_on) values (pg_temp.f(67), pg_temp.f(60), 'T211 policy', pg_temp.today());
 insert into public.joiner_setups (id, work_email, full_name) values (pg_temp.f(68), 't211.join@kigantoglobal.com', 'T211 Joiner');
 insert into public.requisitions (id, department_id, role_title, requested_by, status) values (pg_temp.f(69), pg_temp.dept('social_media'), 'T211 role', pg_temp.p(9), 'approved'),
   (pg_temp.f(169), pg_temp.dept('social_media'), 'T211 draft', pg_temp.p(9), 'draft');
-insert into public.candidates (id, requisition_id, name) values (pg_temp.f(70), pg_temp.f(69), 'T211 candidate');
+insert into public.candidates (id, requisition_id, name, stage) values (pg_temp.f(70), pg_temp.f(69), 'T211 candidate', 'sourced'), (pg_temp.f(170), pg_temp.f(69), 'T211 second', 'interview');
 insert into public.kpi_targets (id, kpi_code, scope_type, scope_id, period_type, target_value, effective_from)
 select pg_temp.f(71), code, 'department', pg_temp.dept('social_media'), cadence, 90, pg_temp.today() from public.kpi_definitions order by code limit 1;
 insert into public.integration_connections (id, provider, account_ref) values (pg_temp.f(72), 'google_ads', '1234567890') on conflict do nothing;
@@ -176,19 +186,26 @@ insert into m (label, q, top, others) values
  ('task_templates change', 'update public.task_templates set name = ''x'' where id = ''71100000-0000-4000-8000-000000000050''', 'both', 'TL'),
  ('decisions add', 'insert into public.decisions (title, decider_id, owner_id, required_by) values (''T211 b'', ''a0000000-0000-4000-8000-000000000002'', %me%, (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'DMH OH SH AM TL'),
  ('decisions change', 'update public.decisions set status = ''decided'', decision = ''yes'' where id = ''71100000-0000-4000-8000-000000000052''', 'both', ''),
- ('social_accounts add', 'insert into public.social_accounts (brand_id, platform, handle) values (''b0000000-0000-4000-8000-000000000001'', ''facebook'', ''@t211b'')', 'both', 'DMH TL EM'),
- ('social_accounts change', 'update public.social_accounts set handle = ''@x'' where id = ''71100000-0000-4000-8000-000000000020''', 'both', 'DMH TL EM'),
+ ('social_accounts add', 'insert into public.social_accounts (brand_id, platform, handle) values (''b0000000-0000-4000-8000-000000000001'', ''facebook'', ''@t211b'')', 'both', 'DMH TL'),
+ ('social_accounts change', 'update public.social_accounts set handle = ''@x'' where id = ''71100000-0000-4000-8000-000000000020''', 'both', 'DMH TL'),
  ('social_accounts change the synced id', 'update public.social_accounts set external_id = ''x'' where id = ''71100000-0000-4000-8000-000000000020''', 'none', ''),
  ('content_items add', 'insert into public.content_items (brand_id, format, title, planned_publish_at, owner_id) values (''b0000000-0000-4000-8000-000000000001'', (enum_range(null::public.content_format))[1], ''T211 b'', now() + interval ''6 days'', %me%)', 'both', 'DMH TL EM'),
- ('content_items change', 'update public.content_items set title = ''x'' where id = ''71100000-0000-4000-8000-000000000021''', 'both', 'DMH AM TL EM'),
+ ('content_items change', 'update public.content_items set title = ''x'' where id = ''71100000-0000-4000-8000-000000000021''', 'both', 'DMH TL EM'),
  ('content_items change the owner', 'update public.content_items set owner_id = ''a0000000-0000-4000-8000-000000000009'' where id = ''71100000-0000-4000-8000-000000000021''', 'both', 'TL'),
- ('content_items change the client answer', 'update public.content_items set client_approved_at = now() where id = ''71100000-0000-4000-8000-000000000021''', 'both', 'AM'),
+ ('content_items change the client answer by hand', 'update public.content_items set client_approved_at = now() where id = ''71100000-0000-4000-8000-000000000021''', 'none', ''),
+ ('reviews add sending a post back', 'insert into public.reviews (record_type, record_id, reviewer_id, decision, note) values (''content_item'', ''71100000-0000-4000-8000-000000000121'', %me%, ''changes_requested'', ''x'')', 'both', 'DMH TL'),
+ ('reviews add of the client''s answer to a post', 'insert into public.reviews (record_type, record_id, reviewer_id, decision, content_version) values (''content_item'', ''71100000-0000-4000-8000-000000000122'', %me%, ''approved'', (select content_version from public.content_items where id = ''71100000-0000-4000-8000-000000000122''))', 'both', 'AM'),
+ ('content_items change QC to passed', 'update public.content_items c set qc_passed_by = %me%, qc_checklist = (select jsonb_build_object(''version'', c.content_version, ''template_id'', t.id, ''questions'', jsonb_object_agg(i ->> ''code'', i ->> ''question''), ''answers'', jsonb_object_agg(i ->> ''code'', ''yes'')) from public.qc_templates t cross join jsonb_array_elements(t.items) i where t.applies_to = ''content_item'' and t.active group by t.id) where c.id = ''71100000-0000-4000-8000-000000000121''', 'both', 'TL'),
+ ('content_items change QC by hand', 'update public.content_items set qc_checklist = ''{}'' where id = ''71100000-0000-4000-8000-000000000121''', 'none', ''),
  ('content_items change the synced reach', 'update public.content_items set reach = 5 where id = ''71100000-0000-4000-8000-000000000021''', 'none', ''),
- ('qc_templates add', 'insert into public.qc_templates (name, applies_to, items) values (''T211 b'', ''content'', ''[{"text":"Logo"}]'')', 'both', 'TL'),
+ ('qc_templates add', 'insert into public.qc_templates (name, applies_to, active, items) values (''T211 b'', ''content_item'', false, ''[{"code": "logo", "question": "Is the logo right?", "required": true}]'')', 'both', 'TL'),
  ('qc_templates change', 'update public.qc_templates set name = ''x'' where id = ''71100000-0000-4000-8000-000000000051''', 'both', 'TL'),
+ ('qc_templates take into use', 'select 1 where public.use_qc_template(''71100000-0000-4000-8000-000000000051'')', 'both', 'TL'),
  ('ad_accounts add', 'insert into public.ad_accounts (brand_id, platform, external_id) values (''b0000000-0000-4000-8000-000000000001'', ''google'', ''2110000002'')', 'both', 'DMH TL EM'),
  ('ad_accounts change', 'update public.ad_accounts set external_id = ''2110000009'' where id = ''71100000-0000-4000-8000-000000000022''', 'both', 'DMH TL EM'),
+ ('ad_accounts change the daily cap', 'update public.ad_accounts set daily_cap = 100000 where id = ''71100000-0000-4000-8000-000000000022''', 'both', 'DMH TL'),
  ('ad_accounts change the sync time', 'update public.ad_accounts set last_synced_at = now() where id = ''71100000-0000-4000-8000-000000000022''', 'none', ''),
+ ('ad_accounts archive', 'select 1 from public.set_ad_account_archived(''71100000-0000-4000-8000-000000000022'', true)', 'both', 'DMH TL'),
  ('ad_campaigns change', 'update public.ad_campaigns set planned_launch_on = (now() at time zone ''Asia/Kolkata'')::date where id = ''71100000-0000-4000-8000-000000000023''', 'both', 'DMH TL EM'),
  ('ad_campaigns change the priority', 'update public.ad_campaigns set priority = true where id = ''71100000-0000-4000-8000-000000000023''', 'both', 'TL'),
  ('ad_campaigns change the synced status', 'update public.ad_campaigns set status = ''PAUSED'' where id = ''71100000-0000-4000-8000-000000000023''', 'none', ''),
@@ -223,7 +240,11 @@ insert into m (label, q, top, others) values
  ('budget_plans change', 'update public.budget_plans set total = 200 where id = ''71100000-0000-4000-8000-000000000037''', 'both', 'DMH AM TL'),
  ('recommendations add', 'insert into public.recommendations (brand_id, text) values (''b0000000-0000-4000-8000-000000000001'', ''T211 b'')', 'both', 'DMH AM TL'),
  ('recommendations change', 'update public.recommendations set text = ''x'' where id = ''71100000-0000-4000-8000-000000000038''', 'both', 'DMH AM TL'),
- ('client_reports change', 'update public.client_reports set due_at = now() where id = ''71100000-0000-4000-8000-000000000039''', 'both', 'DMH AM TL'),
+ ('client_reports change the summary', 'update public.client_reports set summary = ''x'' where id = ''71100000-0000-4000-8000-000000000039''', 'both', 'DMH AM TL'),
+ ('client_reports change anything else', 'update public.client_reports set due_at = now() where id = ''71100000-0000-4000-8000-000000000039''', 'none', ''),
+ ('client_reports approve', 'select 1 from public.approve_client_report(''71100000-0000-4000-8000-000000000139'', (select data_at from public.client_reports where id = ''71100000-0000-4000-8000-000000000139''), ''T211 summary'')', 'both', 'DMH AM'),
+ ('client_reports send', 'select 1 where public.can_send_client_report(''b0000000-0000-4000-8000-000000000001'')', 'both', 'DMH AM'),
+ ('client_report_deliveries add', 'insert into public.client_report_deliveries (report_id) values (''71100000-0000-4000-8000-000000000039'')', 'none', ''),
  ('daily_updates add one of their own', 'insert into public.daily_updates (person_id, work_date) values (%me%, (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI PA'),
  ('daily_updates add someone else''s', 'insert into public.daily_updates (person_id, work_date) values (''71100000-0000-4000-8000-000000000060'', (now() at time zone ''Asia/Kolkata'')::date)', 'none', ''),
  ('daily_updates change someone else''s', 'update public.daily_updates set completed = ''x'' where id = ''71100000-0000-4000-8000-000000000075''', 'none', ''),
@@ -242,10 +263,20 @@ insert into m (label, q, top, others) values
  ('leave_requests add someone else''s', 'insert into public.leave_requests (person_id, from_date, to_date, kind) values (''71100000-0000-4000-8000-000000000060'', (now() at time zone ''Asia/Kolkata'')::date + 40, (now() at time zone ''Asia/Kolkata'')::date + 44, ''earned'')', 'both', 'HR'),
  ('leave_requests change to approved', 'update public.leave_requests set status = ''approved'' where id = ''71100000-0000-4000-8000-000000000062''', 'both', 'DMH TL HR'),
  ('hr_requests change to resolved', 'update public.hr_requests set status = ''resolved'' where id = ''71100000-0000-4000-8000-000000000063''', 'both', 'HR'),
- ('performance_reviews add', 'insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on) values (''71100000-0000-4000-8000-000000000060'', ''T211b'', ''a0000000-0000-4000-8000-000000000009'', (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'HR'),
+ ('performance_reviews add', 'insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on) values (''71100000-0000-4000-8000-000000000060'', to_char(now() at time zone ''Asia/Kolkata'', ''YYYY-"Q"Q''), ''a0000000-0000-4000-8000-000000000009'', (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'HR'),
  ('performance_reviews change', 'update public.performance_reviews set strengths = ''x'' where id = ''71100000-0000-4000-8000-000000000064''', 'both', 'TL HR'),
  ('performance_reviews change to submitted', 'update public.performance_reviews set status = ''submitted'' where id = ''71100000-0000-4000-8000-000000000064''', 'both', 'TL'),
  ('performance_reviews change the KPI snapshot', 'update public.performance_reviews set kpi_snapshot = ''{}'' where id = ''71100000-0000-4000-8000-000000000064''', 'none', ''),
+ ('performance_reviews change a shared one', 'update public.performance_reviews set score = 1 where id = ''71100000-0000-4000-8000-000000000164''', 'none', ''),
+ ('performance_reviews change a shared one back to draft', 'update public.performance_reviews set status = ''draft'' where id = ''71100000-0000-4000-8000-000000000164''', 'none', ''),
+ ('performance_reviews change to cancelled', 'update public.performance_reviews set status = ''cancelled'' where id = ''71100000-0000-4000-8000-000000000064''', 'both', 'HR'),
+ ('performance_reviews correct a shared one', 'select 1 from public.correct_performance_review(''71100000-0000-4000-8000-000000000164'', ''T211 wrong'')', 'both', 'TL'),
+ ('performance_reviews start for a quarter', 'select 1 from public.start_performance_reviews(to_char(now() at time zone ''Asia/Kolkata'', ''YYYY-"Q"Q''), (now() at time zone ''Asia/Kolkata'')::date + 30, ''71100000-0000-4000-8000-000000000060'')', 'both', 'HR'),
+ ('people change the place', 'select 1 from public.change_person_place(''71100000-0000-4000-8000-000000000060'', ''employee'', (select id from public.business_units where code = ''agency''), (select id from public.departments where code = ''social_media''), ''a0000000-0000-4000-8000-000000000003'', jsonb_build_object(''role'', ''employee'', ''unit_id'', (select id from public.business_units where code = ''agency''), ''department_id'', (select id from public.departments where code = ''social_media''), ''manager_id'', ''a0000000-0000-4000-8000-000000000009''))', 'both', 'HR'),
+ ('people set the last day', 'select 1 from public.set_person_exit(''71100000-0000-4000-8000-000000000060'', (now() at time zone ''Asia/Kolkata'')::date + 20, false, true, ''{"exit_on": null, "employment_status": "active"}'')', 'both', 'HR'),
+ ('access_grants give an Operations Head a department', 'select 1 from public.grant_remit(''a0000000-0000-4000-8000-000000000004'', ''department'', (select id from public.departments where code = ''studio''), ''T211 why'')', 'both', ''),
+ ('handover of a person', 'select 1 from public.hand_over(''71100000-0000-4000-8000-000000000060'', jsonb_build_array(jsonb_build_object(''kind'', ''report'', ''id'', ''71100000-0000-4000-8000-000000000060'', ''to'', ''a0000000-0000-4000-8000-000000000009'')), true, ''[]'')', 'both', 'DMH TL HR'),
+ ('handovers add', 'insert into public.handovers (person_id, kind) values (''71100000-0000-4000-8000-000000000060'', ''task'')', 'none', ''),
  ('employee_onboarding_items add', 'insert into public.employee_onboarding_items (person_id, item, category) values (''71100000-0000-4000-8000-000000000060'', ''T211 b'', ''hr'')', 'both', 'HR'),
  ('employee_onboarding_items change', 'update public.employee_onboarding_items set done_at = now() where id = ''71100000-0000-4000-8000-000000000066''', 'both', 'HR'),
  ('policy_acknowledgements add', 'insert into public.policy_acknowledgements (person_id, policy, assigned_on) values (''71100000-0000-4000-8000-000000000060'', ''T211 b'', (now() at time zone ''Asia/Kolkata'')::date)', 'both', 'HR'),
@@ -258,11 +289,20 @@ insert into m (label, q, top, others) values
  ('requisitions add', 'insert into public.requisitions (department_id, role_title, requested_by) values ((select id from public.departments where code = ''social_media''), ''T211 b'', %me%)', 'both', 'TL TA'),
  ('requisitions change', 'update public.requisitions set role_title = ''x'' where id = ''71100000-0000-4000-8000-000000000169''', 'both', 'TL TA'),
  ('candidates add', 'insert into public.candidates (requisition_id, name) values (''71100000-0000-4000-8000-000000000069'', ''T211 b'')', 'both', 'TL TA'),
- ('candidates change', 'update public.candidates set source = ''referral'' where id = ''71100000-0000-4000-8000-000000000070''', 'both', 'HR TA'),
+ ('candidates change', 'update public.candidates set source = ''referral'' where id = ''71100000-0000-4000-8000-000000000070''', 'both', 'TA'),
+ ('candidates change the stage by hand', 'update public.candidates set stage = ''screened'' where id = ''71100000-0000-4000-8000-000000000070''', 'none', ''),
+ ('candidates move a stage', 'select 1 from public.move_candidate(''71100000-0000-4000-8000-000000000070'', ''sourced'', ''screened'', null, null)', 'both', 'TL TA'),
+ ('requisitions approve', 'select 1 from public.decide_requisition(''71100000-0000-4000-8000-000000000169'', (select updated_at from public.requisitions where id = ''71100000-0000-4000-8000-000000000169''), true, null)', 'both', ''),
+ ('requisitions open', 'select 1 from public.move_requisition(''71100000-0000-4000-8000-000000000069'', ''approved'', ''open'', null)', 'both', 'TA'),
+ ('interviews ask for one', 'select 1 from public.ask_interview(''71100000-0000-4000-8000-000000000170'', (now() at time zone ''Asia/Kolkata'')::date + 2)', 'both', 'TL TA'),
+ ('interviews add', 'insert into public.interviews (candidate_id) values (''71100000-0000-4000-8000-000000000170'')', 'none', ''),
+ ('candidate_stages add', 'insert into public.candidate_stages (candidate_id) values (''71100000-0000-4000-8000-000000000070'')', 'none', ''),
  ('kpi_targets add', 'insert into public.kpi_targets (kpi_code, scope_type, scope_id, period_type, target_value, effective_from) select code, ''department'', (select id from public.departments where code = ''social_media''), cadence, 80, (now() at time zone ''Asia/Kolkata'')::date + 1 from public.kpi_definitions order by code limit 1', 'both', 'TL'),
  ('kpi_targets change', 'update public.kpi_targets set target_value = 70 where id = ''71100000-0000-4000-8000-000000000071''', 'both', 'TL'),
  ('kpi_measurements change', 'update public.kpi_measurements set actual_value = 1 where id = ''71100000-0000-4000-8000-000000000076''', 'none', ''),
- ('kpi_definitions change', 'update public.kpi_definitions set weight = 1 where code = (select code from public.kpi_definitions order by code limit 1)', 'both', ''),
+ ('kpi_targets add for the company', 'select 1 from public.set_kpi_target((select code from public.kpi_definitions order by code limit 1), ''company'', null, (now() at time zone ''Asia/Kolkata'')::date + 1, 80, null, (select max(updated_at) from public.kpi_targets where scope_type = ''company'' and kpi_code = (select code from public.kpi_definitions order by code limit 1)))', 'both', ''),
+ ('kpi_definitions weights of a role', 'select 1 from public.set_kpi_weights(''hr'', null, (select jsonb_object_agg(code, weight) from public.kpi_definitions where role = ''hr'' and department_code is null), (select jsonb_object_agg(code, weight) from public.kpi_definitions where role = ''hr'' and department_code is null))', 'both', ''),
+ ('kpi_definitions change', 'update public.kpi_definitions set weight = weight where code = (select code from public.kpi_definitions order by code limit 1)', 'both', ''),
  ('settings change', 'update public.settings set value = value where key = (select key from public.settings where key not like ''%integration%'' order by key limit 1)', 'both', ''),
  ('alert_rules change', 'update public.alert_rules set enabled = false where code = (select code from public.alert_rules where code not like ''integration%'' order by code limit 1)', 'both', ''),
  ('allowed_email_domains add', 'insert into public.allowed_email_domains (domain) values (''t211.test'')', 'both', 'PA'),
@@ -279,10 +319,11 @@ insert into m (label, q, top, others) values
  ('import of people', 'select 1 where (public.import_start(''people'', ''x.csv'') ->> ''ok'')::boolean', 'both', 'HR PA'),
  ('import of content_items', 'select 1 where (public.import_start(''content_items'', ''x.csv'') ->> ''ok'')::boolean', 'both', 'PA'),
  ('import of people_private', 'select 1 where (public.import_start(''people_private'', ''x.csv'') ->> ''ok'')::boolean', 'none', 'HR PA'),
- ('audit log read', 'select 1 from public.audit_log limit 1', 'both', 'PA');
+ ('audit log read', 'select 1 from public.audit_log limit 1', 'both', 'PA'),
+ ('audit log its page', 'select 1 from public.audit_coverage() limit 1', 'both', 'PA'),
+ ('settings read their page', 'select 1 from public.settings_overview() limit 1', 'both', 'PA'),
+ ('alert_rules read their page', 'select 1 from public.alert_rules_state() limit 1', 'both', 'PA');
 --END MATRIX
--- P4-T07 takes a candidate's details from HR (docs/04 note 14); this file may run before or after it is merged.
-update m set others = 'TA' where label = 'candidates change' and to_regprocedure('private.runs_hiring(public.app_role)') is not null;
 
 -- What person p gets for statement q, undone: true when at least one row was written.
 create function pg_temp.may(p uuid, q text) returns text language plpgsql as $$

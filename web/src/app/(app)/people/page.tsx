@@ -26,6 +26,7 @@ import {
   PoliciesTab,
 } from "./_components/PeopleTabs";
 import { SetupRequestWindow } from "./_components/SetupRequestCard";
+import { ReviewsTab } from "./[id]/_components/ReviewTabs";
 import { seesLeavers } from "./_lib/model";
 
 export const metadata: Metadata = { title: "People · Kiganto OS" };
@@ -42,6 +43,7 @@ const TABS = [
   { id: "directory", label: "Directory", href: "/people" },
   { id: "joiners", label: "Joiners", href: "/people?tab=joiners" },
   { id: "leave", label: "Leave", href: "/people?tab=leave" },
+  { id: "reviews", label: "Reviews", href: "/people?tab=reviews" },
   { id: "hr-requests", label: "HR requests", href: "/people?tab=hr-requests" },
   { id: "policies", label: "Policies", href: "/people?tab=policies" },
 ] as const;
@@ -100,6 +102,8 @@ export default async function PeoplePage({
         <JoinersTab joiner={joinerParam} />
       ) : tab === "leave" ? (
         <LeaveTab />
+      ) : tab === "reviews" ? (
+        <ReviewsTab />
       ) : tab === "hr-requests" ? (
         <HrRequestsTab />
       ) : tab === "policies" ? (

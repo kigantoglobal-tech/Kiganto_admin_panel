@@ -4,6 +4,7 @@ import {
   render,
   screen,
   within,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
@@ -268,7 +269,7 @@ describe("/admin/integrations", () => {
     fireEvent.click(screen.getByRole("button", { name: "Set up Meta" }));
     fireEvent.click(screen.getByRole("button", { name: "Save" }));
     const saved = await screen.findByText("Saved.");
-    expect(saved).toHaveFocus();
+    await waitFor(() => expect(saved).toHaveFocus());
     rows.data = [{ ...META, status: "request_sent", last_ok_at: null }];
     rerender(await IntegrationsPage());
     expect(await card("meta").findByText("1234567890")).toBeInTheDocument();

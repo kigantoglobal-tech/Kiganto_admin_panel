@@ -152,7 +152,7 @@ export function useFields(action: Action, prefix: string, current?: Start) {
         defaultValue={value(name)}
       />,
     );
-  const area = (name: string, label: string, hint?: string) =>
+  const area = (name: string, label: string, hint?: string, rows = 2) =>
     wrap(
       name,
       label,
@@ -161,7 +161,7 @@ export function useFields(action: Action, prefix: string, current?: Start) {
         id={`${prefix}-${name}`}
         name={name}
         className={INPUT}
-        rows={2}
+        rows={rows}
         defaultValue={value(name)}
       />,
     );

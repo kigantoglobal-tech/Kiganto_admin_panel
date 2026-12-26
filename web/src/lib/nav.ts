@@ -333,7 +333,15 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
     label: "Handover",
     href: "/handover",
     icon: "ArrowLeftRight",
-    roles: [...TOP, "team_lead", "hr"],
+    // Whoever manages people, and HR (docs/02 F24): their messages link here.
+    roles: [
+      ...TOP,
+      "digital_marketing_head",
+      "operations_head",
+      "sales_head",
+      "team_lead",
+      "hr",
+    ],
   },
   {
     id: "decisions",
@@ -395,11 +403,12 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         roles: [...ADMIN_PAGES, "hr"],
       },
       {
+        // HR changes roles, managers and last days too (docs/04 §7).
         id: "people-roles",
         label: "People and roles",
         href: "/admin/people-roles",
         icon: "UserCog",
-        roles: ADMIN_PAGES,
+        roles: [...ADMIN_PAGES, "hr"],
       },
       {
         id: "integrations",

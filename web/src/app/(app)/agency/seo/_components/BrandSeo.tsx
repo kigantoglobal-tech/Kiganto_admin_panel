@@ -26,7 +26,7 @@ export async function BrandSeo({
   const today = istToday();
   const [sites, keywords, issues, adds] = await Promise.all([
     loadSites({ brand: brand.id }),
-    loadKeywords({ brand: brand.id }, true),
+    loadKeywords({ brand: brand.id }, "all"),
     loadIssues({ brand: brand.id }, "open", today),
     canAddSites(),
   ]);

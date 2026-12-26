@@ -21,7 +21,7 @@ create type public.member_role as enum ('account_manager', 'team_lead', 'executo
 create type public.link_kind as enum ('meta_ads_manager', 'google_ads', 'meta_business_suite', 'instagram', 'facebook', 'youtube_studio', 'linkedin', 'google_analytics', 'search_console', 'drive_folder', 'website', 'crm', 'brand_guidelines', 'other');
 create type public.pricing_model as enum ('retainer', 'project', 'performance', 'hybrid');
 create type public.contract_status as enum ('draft', 'active', 'paused', 'ended', 'cancelled');
-create type public.sow_status as enum ('draft', 'sent', 'signed', 'superseded');
+create type public.sow_status as enum ('draft', 'in_review', 'approved', 'sent', 'signed', 'superseded');
 create type public.opp_stage as enum ('lead', 'contacted', 'c1', 'c2', 'growth_plan', 'proposal', 'negotiation', 'pro_forma', 'payment', 'sow', 'onboarding', 'active', 'review', 'lost', 'nurture');
 create type public.lead_source as enum ('website', 'referral', 'meta_ads', 'google_ads', 'outbound', 'event', 'partner', 'crm', 'import', 'other');
 create type public.qualification as enum ('unqualified', 'qualified', 'disqualified');
@@ -645,7 +645,7 @@ comment on column public.contracts.payment_terms_days is 'Days to pay after invo
 comment on column public.contracts.renewal_on is 'end_on, or start_on + term_months [filled by: sys]';
 comment on column public.contracts.signed_on is 'Deed signed [filled by: sales_head]';
 comment on column public.contracts.signed_deed_url is 'Link to the signed deed [filled by: sales_head]';
-comment on column public.contracts.approved_by is 'Commercial approver [filled by: founder, bh]';
+comment on column public.contracts.approved_by is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.contracts.below_billing_rule is 'True when under the per-category or per-deed minimum [filled by: sys] [computed]';
 comment on column public.contracts.created_at is 'Created [filled by: sys]';
 comment on column public.contracts.created_by is 'Creator [filled by: sys]';
@@ -688,6 +688,13 @@ create table public.sows (
   version int default 1 not null,
   status public.sow_status default 'draft' not null,
   written_by uuid,
+  proposal_id uuid,
+  start_on date,
+  end_on date,
+  file_url text,
+  review_requested_at timestamptz,
+  approved_by uuid,
+  approved_at timestamptz,
   sent_on date,
   signed_on date,
   signed_file_url text,
@@ -700,14 +707,21 @@ create table public.sows (
   unique nulls not distinct (opportunity_id, version)
 );
 alter table public.sows enable row level security;
-comment on table public.sows is 'Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.';
+comment on table public.sows is 'Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.';
 comment on column public.sows.id is 'Primary key [filled by: sys]';
 comment on column public.sows.brand_id is 'Set when the brand exists [filled by: sys]';
 comment on column public.sows.opportunity_id is 'Deal [filled by: am]';
 comment on column public.sows.contract_id is 'Contract it details [filled by: am]';
 comment on column public.sows.version is 'New version supersedes the old [filled by: sys]';
-comment on column public.sows.status is 'draft, sent, signed, superseded [filled by: am]';
+comment on column public.sows.status is 'draft, in_review, approved, sent, signed, superseded [filled by: am]';
 comment on column public.sows.written_by is 'Account Manager [filled by: sys]';
+comment on column public.sows.proposal_id is 'The deal''s latest proposal: the price this SOW carries (read it there; SOW readers may not see prices) [filled by: sys]';
+comment on column public.sows.start_on is 'Work starts [filled by: am]';
+comment on column public.sows.end_on is 'Work ends (empty = ongoing) [filled by: am]';
+comment on column public.sows.file_url is 'The SOW file sent for approval, before signing [filled by: am]';
+comment on column public.sows.review_requested_at is 'When it was last sent for approval [filled by: sys]';
+comment on column public.sows.approved_by is 'Business Head or Founder who approved it [filled by: sys]';
+comment on column public.sows.approved_at is 'Approved; empties when the price, file, services or dates change [filled by: sys]';
 comment on column public.sows.sent_on is 'Sent to client [filled by: am]';
 comment on column public.sows.signed_on is 'Client signed [filled by: am]';
 comment on column public.sows.signed_file_url is 'Signed SOW file [filled by: am]';
@@ -731,6 +745,7 @@ create table public.sow_items (
   exclusions text,
   acceptance_criteria text,
   goal_metric text,
+  archived_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -750,6 +765,7 @@ comment on column public.sow_items.timeline is 'e.g. by the 25th each month [fil
 comment on column public.sow_items.exclusions is 'What is not included [filled by: am, tl]';
 comment on column public.sow_items.acceptance_criteria is 'How the client accepts it [filled by: am, tl]';
 comment on column public.sow_items.goal_metric is 'Service goal, e.g. ROAS 2.5x or 40 qualified leads a month [filled by: am, tl]';
+comment on column public.sow_items.archived_at is 'Taken off the SOW before signing; the line counts nowhere [filled by: am, tl]';
 comment on column public.sow_items.created_at is 'Created [filled by: sys]';
 comment on column public.sow_items.created_by is 'Creator [filled by: sys]';
 comment on column public.sow_items.updated_at is 'Last change [filled by: sys]';
@@ -974,6 +990,8 @@ create table public.proposals (
   value bigint,
   monthly_value bigint,
   term_months int,
+  services text[],
+  below_billing_rule boolean,
   file_url text,
   sent_at timestamptz,
   valid_until date,
@@ -987,18 +1005,20 @@ create table public.proposals (
   unique nulls not distinct (opportunity_id, version)
 );
 alter table public.proposals enable row level security;
-comment on table public.proposals is 'Proposal versions with approval and follow-up.';
+comment on table public.proposals is 'Proposal versions with their price and follow-up.';
 comment on column public.proposals.id is 'Primary key [filled by: sys]';
 comment on column public.proposals.opportunity_id is 'Deal [filled by: am, sales]';
 comment on column public.proposals.version is 'Version [filled by: sys]';
 comment on column public.proposals.status is 'Lifecycle [filled by: am, sales, bh]';
 comment on column public.proposals.brief_sent_at is 'Internal proposal brief sent to Team Leads (SLA) [filled by: am]';
 comment on column public.proposals.prepared_by is 'Commercial owner [filled by: am, sales]';
-comment on column public.proposals.approver_id is 'Who must approve pricing and scope [filled by: sys]';
-comment on column public.proposals.approved_at is 'Approval [filled by: founder, bh, sales_head]';
+comment on column public.proposals.approver_id is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
+comment on column public.proposals.approved_at is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on column public.proposals.value is 'Total value (paise) [filled by: am, sales]';
 comment on column public.proposals.monthly_value is 'Monthly part (paise) [filled by: am, sales]';
 comment on column public.proposals.term_months is 'Term [filled by: am, sales]';
+comment on column public.proposals.services is 'Service codes this version prices (from the deal unless named) [filled by: am, sales]';
+comment on column public.proposals.below_billing_rule is 'True when under the per-category or per-deed minimum; empty while there is no price [filled by: sys] [computed]';
 comment on column public.proposals.file_url is 'Proposal file [filled by: am, sales]';
 comment on column public.proposals.sent_at is 'Sent to the client [filled by: am, sales]';
 comment on column public.proposals.valid_until is 'Validity [filled by: am, sales]';
@@ -4043,6 +4063,8 @@ alter table public.sows add foreign key (brand_id) references public.brands(id);
 alter table public.sows add foreign key (opportunity_id) references public.opportunities(id);
 alter table public.sows add foreign key (contract_id) references public.contracts(id);
 alter table public.sows add foreign key (written_by) references public.people(id);
+alter table public.sows add foreign key (proposal_id) references public.proposals(id);
+alter table public.sows add foreign key (approved_by) references public.people(id);
 alter table public.sows add foreign key (created_by) references public.people(id);
 alter table public.sows add foreign key (updated_by) references public.people(id);
 alter table public.sow_items add foreign key (sow_id) references public.sows(id);
@@ -4460,6 +4482,8 @@ create index on public.sows (brand_id);
 create index on public.sows (opportunity_id);
 create index on public.sows (contract_id);
 create index on public.sows (written_by);
+create index on public.sows (proposal_id);
+create index on public.sows (approved_by);
 create index on public.sow_items (sow_id);
 create index on public.sow_items (service_id);
 create index on public.sow_items (owner_department_id);

@@ -71,7 +71,7 @@ E("member_role", "account_manager team_lead executor reviewer observer")
 E("link_kind", "meta_ads_manager google_ads meta_business_suite instagram facebook youtube_studio linkedin google_analytics search_console drive_folder website crm brand_guidelines other")
 E("pricing_model", "retainer project performance hybrid", "From the company profile: monthly retainer, one-time project, performance-based.")
 E("contract_status", "draft active paused ended cancelled")
-E("sow_status", "draft sent signed superseded")
+E("sow_status", "draft in_review approved sent signed superseded")
 E("opp_stage", "lead contacted c1 c2 growth_plan proposal negotiation pro_forma payment sow onboarding active review lost nurture",
   "negotiation is optional (blueprint stage 8). sow sits between payment and onboarding.")
 E("lead_source", "website referral meta_ads google_ads outbound event partner crm import other")
@@ -365,7 +365,7 @@ payment_terms_days: int def:7 imp @finance -- Days to pay after invoice
 renewal_on: date @sys -- end_on, or start_on + term_months
 signed_on: date imp @sales_head -- Deed signed
 signed_deed_url: text imp @sales_head -- Link to the signed deed
-approved_by: uuid fk:people @founder/bh -- Commercial approver
+approved_by: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
 below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum
 """, when="At closing; on renewal", rls="Founder, Business Head, Head of Sales, Finance, the brand's Account Manager.")
 
@@ -378,13 +378,20 @@ start_on: date imp @sales_head -- Start
 end_on: date imp @sales_head -- End
 """, when="At closing", rls="Same as contracts; delivery teams see service names without fees.")
 
-T("sows", "Catalogue", "Scope of work. Written after the final invoice is paid; the client signs it; it gates onboarding.", """
+T("sows", "Catalogue", "Scope of work. Written after the final invoice is paid; the Business Head or Founder approves it; the client signs it; it gates onboarding.", """
 brand_id: uuid fk:brands @sys -- Set when the brand exists
 opportunity_id: uuid fk:opportunities imp @am -- Deal
 contract_id: uuid fk:contracts imp @am -- Contract it details
 version: int req def:1 @sys -- New version supersedes the old
-status: enum:sow_status req def:'draft' imp @am -- draft, sent, signed, superseded
+status: enum:sow_status req def:'draft' imp @am -- draft, in_review, approved, sent, signed, superseded
 written_by: uuid fk:people @sys -- Account Manager
+proposal_id: uuid fk:proposals @sys -- The deal's latest proposal: the price this SOW carries (read it there; SOW readers may not see prices)
+start_on: date imp @am -- Work starts
+end_on: date imp @am -- Work ends (empty = ongoing)
+file_url: text imp @am -- The SOW file sent for approval, before signing
+review_requested_at: timestamptz @sys -- When it was last sent for approval
+approved_by: uuid fk:people @sys -- Business Head or Founder who approved it
+approved_at: timestamptz @sys -- Approved; empties when the price, file, services or dates change
 sent_on: date imp @am -- Sent to client
 signed_on: date imp @am -- Client signed
 signed_file_url: text imp @am -- Signed SOW file
@@ -404,6 +411,7 @@ timeline: text imp @am/tl -- e.g. by the 25th each month
 exclusions: text imp @am/tl -- What is not included
 acceptance_criteria: text imp @am/tl -- How the client accepts it
 goal_metric: text imp @am/tl -- Service goal, e.g. ROAS 2.5x or 40 qualified leads a month
+archived_at: timestamptz @am/tl -- Taken off the SOW before signing; the line counts nowhere
 """, when="With the SOW", rls="Same as sows.")
 
 T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.", """
@@ -487,17 +495,19 @@ file_url: text imp @am -- Plan file (Drive)
 status: text def:'draft' @am -- draft, presented, accepted, revised
 """, when="After C2", rls="Same as the opportunity. Founder and Business Head can list every plan.")
 
-T("proposals", "Sales", "Proposal versions with approval and follow-up.", """
+T("proposals", "Sales", "Proposal versions with their price and follow-up.", """
 opportunity_id: uuid req fk:opportunities imp @am/sales -- Deal
 version: int req def:1 @sys -- Version
 status: enum:proposal_status req def:'drafting' @am/sales/bh -- Lifecycle
 brief_sent_at: timestamptz @am -- Internal proposal brief sent to Team Leads (SLA)
 prepared_by: uuid fk:people imp @am/sales -- Commercial owner
-approver_id: uuid fk:people @sys -- Who must approve pricing and scope
-approved_at: timestamptz @founder/bh/sales_head -- Approval
+approver_id: uuid fk:people @sys -- Not used (Q-15: deal amounts are informed, not approved)
+approved_at: timestamptz @sys -- Not used (Q-15: deal amounts are informed, not approved)
 value: money imp @am/sales -- Total value (paise)
 monthly_value: money imp @am/sales -- Monthly part (paise)
 term_months: int imp @am/sales -- Term
+services: text[] @am/sales -- Service codes this version prices (from the deal unless named)
+below_billing_rule: boolean gen @sys -- True when under the per-category or per-deed minimum; empty while there is no price
 file_url: text imp @am/sales -- Proposal file
 sent_at: timestamptz @am/sales -- Sent to the client
 valid_until: date imp @am/sales -- Validity
@@ -1878,9 +1888,9 @@ A("call_notes_missing","Sales","Call notes missing","Call held and notes not com
 A("deal_stuck","Sales","Deal stuck in a stage","More than 7 days in the same stage (stages lead to sow).","Lead owner or Account Manager","Head of Sales","medium","Daily 09:00","Stage changes.","opportunities.stage opportunities.stage_entered_at",{"days":7})
 A("growth_plan_missing","Sales","Growth plan not recorded","In growth_plan stage for 3 days without a growth plan record.","Account Manager","Head of Sales","medium","Daily 09:00","Growth plan recorded.","opportunities.stage growth_plans.opportunity_id",{"days":3})
 A("proposal_followup_due","Sales","Proposal not followed up","Proposal sent and follow_up_due_on passed with no follow-up logged.","Proposal owner (daily)","Head of Sales after 7 days.","medium","Daily 09:00","A follow-up is logged or the proposal is decided.","proposals.sent_at proposals.follow_up_due_on proposals.last_follow_up_at",{"head_after_days":7})
-A("proposal_approval_waiting","Sales","Proposal waiting for approval","Proposal or AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","proposals.status proposals.approved_at projects.waiting_since projects.approver_id",{"days":3})
-A("below_billing_rule","Sales","Below billing rule","Deal under the per-category monthly minimum or the per-deed minimum.","Lead owner","Business Head","medium","On save","Values raised or an approval is recorded.","contracts.below_billing_rule proposals.monthly_value proposals.value")
-A("sow_not_signed","Sales","SOW not signed","Payment received and SOW not written or not signed within 3 days.","Account Manager","Head of Sales","medium; high after 3 days","Daily 09:00","SOW marked signed.","sows.status sows.signed_on opportunities.won_at",{"days":3})
+A("proposal_approval_waiting","Sales","Project waiting for approval","AI/Tech project waiting more than 3 days for internal approval.","Approver","Business Head","medium","Daily 09:00","Approved or returned.","projects.status projects.waiting_since projects.approver_id",{"days":3})
+A("sow_approval_waiting","Sales","SOW waiting for approval","SOW sent for approval more than 3 days ago and not approved.","Business Head","Founder","medium","Daily 09:00","Approved, changed or withdrawn.","sows.status sows.review_requested_at sows.approved_at",{"days":3})
+A("sow_not_signed","Sales","SOW not signed","Payment received and SOW not written or not signed within 3 days.","Account Manager","Head of Sales","medium; high after 3 days","Daily 09:00","The latest SOW version is approved and signed.","sows.status sows.signed_on sows.approved_at opportunities.won_at",{"days":3})
 A("onboarding_incomplete","Sales","Onboarding incomplete","Onboarding open more than 7 days, or kickoff within 2 days with items pending.","Account Manager","Head of Sales and the delivery Team Lead.","medium","Daily 09:00","All items done or not applicable.","onboarding_items.status onboarding_items.due_on",{"days":7})
 A("invoice_not_sent","Billing","Invoice not sent","This month's invoice not sent by the 5th for an active client.","Account Manager","Head of Sales, Business Head","high","5th 10:00, then daily","Marked sent or synced as sent.","invoices.period_month invoices.sent_on brands.status brands.kind",{"day":5})
 A("invoice_unpaid","Billing","Invoice unpaid","Sent invoice past due_on and not paid.","Account Manager","Business Head after 7 days; Founder after 30.","high","Daily 10:00","Paid or voided.","invoices.due_on invoices.status invoices.paid_on")
@@ -1941,6 +1951,7 @@ NOTIFS = [
     ("welcome",             "normal",  0, "now",       0, 0, "Welcome email: sign-in link and first steps"),
     ("new_joiner",          "normal",  1, "if_unread", 0, 1, "Someone joins your team; set their first tasks"),
     ("role_changed",        "high",    1, "now",       0, 0, "Your role or department changed; new steps are waiting"),
+    ("deal_amount",         "normal",  1, "if_unread", 0, 0, "A deal has an amount, or its amount changed"),
     ("setup_request",       "high",    1, "if_unread", 0, 0, "HR asked you to approve access or a role for a new joiner"),
     # sheet_ready ("Your Google Sheet is ready") was removed by P1-T25 (panel only, 2026-12-24); no code sent it.
     ("digest",              "low",     0, "now",       0, 1, "Morning digest of open items"),

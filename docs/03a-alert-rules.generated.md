@@ -20,9 +20,9 @@
 | `deal_stuck` | Deal stuck in a stage | More than 7 days in the same stage (stages lead to sow). | Lead owner or Account Manager | Head of Sales | medium | Daily 09:00 | Stage changes. |
 | `growth_plan_missing` | Growth plan not recorded | In growth_plan stage for 3 days without a growth plan record. | Account Manager | Head of Sales | medium | Daily 09:00 | Growth plan recorded. |
 | `proposal_followup_due` | Proposal not followed up | Proposal sent and follow_up_due_on passed with no follow-up logged. | Proposal owner (daily) | Head of Sales after 7 days. | medium | Daily 09:00 | A follow-up is logged or the proposal is decided. |
-| `proposal_approval_waiting` | Proposal waiting for approval | Proposal or AI/Tech project waiting more than 3 days for internal approval. | Approver | Business Head | medium | Daily 09:00 | Approved or returned. |
-| `below_billing_rule` | Below billing rule | Deal under the per-category monthly minimum or the per-deed minimum. | Lead owner | Business Head | medium | On save | Values raised or an approval is recorded. |
-| `sow_not_signed` | SOW not signed | Payment received and SOW not written or not signed within 3 days. | Account Manager | Head of Sales | medium; high after 3 days | Daily 09:00 | SOW marked signed. |
+| `proposal_approval_waiting` | Project waiting for approval | AI/Tech project waiting more than 3 days for internal approval. | Approver | Business Head | medium | Daily 09:00 | Approved or returned. |
+| `sow_approval_waiting` | SOW waiting for approval | SOW sent for approval more than 3 days ago and not approved. | Business Head | Founder | medium | Daily 09:00 | Approved, changed or withdrawn. |
+| `sow_not_signed` | SOW not signed | Payment received and SOW not written or not signed within 3 days. | Account Manager | Head of Sales | medium; high after 3 days | Daily 09:00 | The latest SOW version is approved and signed. |
 | `onboarding_incomplete` | Onboarding incomplete | Onboarding open more than 7 days, or kickoff within 2 days with items pending. | Account Manager | Head of Sales and the delivery Team Lead. | medium | Daily 09:00 | All items done or not applicable. |
 | `invoice_not_sent` | Invoice not sent | This month's invoice not sent by the 5th for an active client. | Account Manager | Head of Sales, Business Head | high | 5th 10:00, then daily | Marked sent or synced as sent. |
 | `invoice_unpaid` | Invoice unpaid | Sent invoice past due_on and not paid. | Account Manager | Business Head after 7 days; Founder after 30. | high | Daily 10:00 | Paid or voided. |
@@ -84,5 +84,6 @@ In-app (bell, inbox, toast) is always on. `if_unread` sends email only if the it
 | `welcome` | normal | no | now | no | no | Welcome email: sign-in link and first steps |
 | `new_joiner` | normal | yes | if_unread | no | yes | Someone joins your team; set their first tasks |
 | `role_changed` | high | yes | now | no | no | Your role or department changed; new steps are waiting |
+| `deal_amount` | normal | yes | if_unread | no | no | A deal has an amount, or its amount changed |
 | `setup_request` | high | yes | if_unread | no | no | HR asked you to approve access or a role for a new joiner |
 | `digest` | low | no | now | no | yes | Morning digest of open items |

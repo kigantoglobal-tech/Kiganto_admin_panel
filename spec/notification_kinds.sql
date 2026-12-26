@@ -3,7 +3,7 @@
 -- Needs schemas threads (P1-T09) and delivery (P1-T12).
 
 -- Kind, default priority (null = the caller passes it: alert_raised goes by severity) and whether a
--- person may mute it. 28 kinds.
+-- person may mute it. 29 kinds.
 create or replace function threads.notification_kinds()
   returns table (kind text, priority public.notif_priority, can_mute boolean)
   language sql stable set search_path = public, pg_temp as $$
@@ -15,6 +15,7 @@ create or replace function threads.notification_kinds()
     ('alert_raised', null::public.notif_priority, false),
     ('call_claim_needed', 'high'::public.notif_priority, false),
     ('daily_update_reminder', 'low'::public.notif_priority, true),
+    ('deal_amount', 'normal'::public.notif_priority, false),
     ('decision_needed', 'high'::public.notif_priority, false),
     ('digest', 'low'::public.notif_priority, true),
     ('meeting_conflict', 'high'::public.notif_priority, false),
@@ -51,6 +52,7 @@ create or replace function delivery.kind_channels()
     ('alert_raised', true, 'by_severity', true),
     ('call_claim_needed', true, 'now', false),
     ('daily_update_reminder', true, 'none', false),
+    ('deal_amount', true, 'if_unread', false),
     ('decision_needed', true, 'now', false),
     ('digest', false, 'now', false),
     ('meeting_conflict', true, 'now', false),

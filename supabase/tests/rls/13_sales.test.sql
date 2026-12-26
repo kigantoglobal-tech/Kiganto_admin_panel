@@ -4,7 +4,7 @@
 --   onboarding_items
 -- Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(60);
+select plan(61);
 
 -- ---- sign-in -----------------------------------------------------------------------------------------
 -- The seeded people have auth_user_id null. Inside this transaction each one is linked to a fictional
@@ -108,8 +108,8 @@ select is(pg_temp.matrix('select 1 from public.opportunities_public where contac
   'founder 8 | bh 8 | dmh 0 | oh 0 | hos 8 | exec 6 | ops 8 | am 5 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'opportunities.contact_phone: the people who work the lead; not Finance');
 select is(pg_temp.matrix('select 1 from public.opportunity_stage_history'),
-  'founder 2 | bh 2 | dmh 0 | oh 0 | hos 2 | exec 1 | ops 2 | am 2 | tl 0 | emp 0 | hr 0 | talent 0 | fin 2 | admin 0',
-  'opportunity_stage_history: same as the opportunity');
+  'founder 10 | bh 10 | dmh 0 | oh 0 | hos 10 | exec 7 | ops 10 | am 7 | tl 0 | emp 0 | hr 0 | talent 0 | fin 10 | admin 0',
+  'opportunity_stage_history: same as the opportunity (the 2 above and, since P2-T02, the first row of each of the 8 deals)');
 select is(pg_temp.matrix('select 1 from public.calls'),
   'founder 2 | bh 2 | dmh 0 | oh 0 | hos 2 | exec 1 | ops 2 | am 1 | tl 1 | emp 1 | hr 0 | talent 0 | fin 2 | admin 0',
   'calls: same as the opportunity (sales call) or the brand (account review)');
@@ -180,8 +180,12 @@ select is(pg_temp.matrix($q$ update public.growth_plans set summary = 'T03' wher
   'growth_plans update: who edits the opportunity; the preparing Team Lead reads only');
 select is(pg_temp.matrix($q$ insert into public.proposals (opportunity_id, version, value)
                              values ('c0000000-0000-4000-8000-000000000006', 2, 19000000) returning id $q$),
+  'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 1 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
+  'proposals insert with a price (OPP-0006): who edits the opportunity, but not Sales Ops (P2-T02 review M-1)');
+select is(pg_temp.matrix($q$ insert into public.proposals (opportunity_id, version)
+                             values ('c0000000-0000-4000-8000-000000000006', 2) returning id $q$),
   'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 1 | ops 1 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
-  'proposals insert (OPP-0006): who edits the opportunity');
+  'proposals insert without a price (OPP-0006): who edits the opportunity');
 -- P1-T04b: approving (status approved, approved_at) is public.approve_proposal()'s; the row's writers
 -- are shown here with an ordinary column (27_column_guards tests the approval).
 select is(pg_temp.matrix($q$ update public.proposals set file_url = 'https://example.test/p1'

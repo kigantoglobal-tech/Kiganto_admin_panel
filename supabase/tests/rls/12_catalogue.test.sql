@@ -85,11 +85,12 @@ from (values
   ('7c500000-0000-4000-8000-000000000006', '7c000000-0000-4000-8000-000000000003', 'social_media', 4000000, null)
 ) as v(id, contract_id, code, monthly_fee, one_time_fee)
 join public.services s on s.code = v.code;
--- SOWs (none in the seed). S1: demo-foods, under K1, signed, with a social media line and a Studio
+-- SOWs (none in the seed). S1: demo-foods, under K1, sent (a signed SOW is
+-- frozen since P2-T02, which would hide the policies checked here), with a social media line and a Studio
 -- line. S2: before the brand exists (brand_id null), for OPP-0006 (AM Harish), with a Tech line.
 insert into public.sows (id, brand_id, opportunity_id, contract_id, version, status) values
   ('75000000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', null,
-   '7c000000-0000-4000-8000-000000000001', 1, 'signed'),
+   '7c000000-0000-4000-8000-000000000001', 1, 'sent'),
   ('75000000-0000-4000-8000-000000000002', null, 'c0000000-0000-4000-8000-000000000006', null, 1, 'draft');
 insert into public.sow_items (id, sow_id, service_id, deliverable, quantity_per_month, owner_department_id)
 select v.id::uuid, v.sow_id::uuid, s.id, v.deliverable, v.qty, d.id

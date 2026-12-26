@@ -22,7 +22,7 @@ export const TEMPLATES: Readonly<Record<string, Template>> = {
   brand_links: { order: 15, columns: ["brand_slug", "kind", "label", "url"] },
   contracts: { order: 16, columns: ["brand_slug", "number", "pricing_model", "status", "start_on", "end_on", "term_months", "monthly_fee_inr", "one_time_fee_inr", "performance_terms", "gst_rate", "payment_terms_days", "signed_on", "signed_deed_url"] },
   contract_services: { order: 17, columns: ["contract_id", "service_code", "monthly_fee_inr", "one_time_fee_inr", "start_on", "end_on"] },
-  sows: { order: 18, columns: ["opportunity_code", "contract_id", "status", "sent_on", "signed_on", "signed_file_url", "client_signatory", "reporting_cadence"] },
+  sows: { order: 18, columns: ["opportunity_code", "contract_id", "status", "start_on", "end_on", "file_url", "sent_on", "signed_on", "signed_file_url", "client_signatory", "reporting_cadence"] },
   sow_items: { order: 19, columns: ["sow_id", "service_code", "deliverable", "quantity_per_month", "unit", "owner_department_code", "owner_person_work_email", "timeline", "exclusions", "acceptance_criteria", "goal_metric"] },
   opportunities: { order: 20, columns: ["company_name", "contact_name", "contact_email", "contact_phone", "source", "source_detail", "sector_code", "city", "services_interested", "owner_work_email", "account_manager_work_email", "qualification", "expected_monthly_value_inr", "expected_term_months"] },
   calls: { order: 21, columns: ["opportunity_code", "brand_slug", "kind", "scheduled_at"] },

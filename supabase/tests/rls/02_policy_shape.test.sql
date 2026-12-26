@@ -23,9 +23,9 @@ insert into t03_tables values
   ('brands'), ('brand_contacts'), ('brand_members'), ('brand_links'), ('client_issues'),
   -- Catalogue (6)
   ('services'), ('contracts'), ('contract_services'), ('sows'), ('sow_items'), ('monthly_deliverables'),
-  -- Sales (7)
+  -- Sales (8; platform_access since P2-T05)
   ('opportunities'), ('opportunity_stage_history'), ('calls'), ('growth_plans'), ('proposals'),
-  ('proposal_follow_ups'), ('onboarding_items'),
+  ('proposal_follow_ups'), ('onboarding_items'), ('platform_access'),
   -- Billing (2)
   ('invoices'), ('payments');
 
@@ -71,13 +71,13 @@ select is(
 select is_empty(
   $$ select c.relname::text from pg_class c join t03_tables t on t.t = c.relname
      where c.relnamespace = 'public'::regnamespace and not c.relrowsecurity $$,
-  'RLS is on for the 31 tables');
+  'RLS is on for the 32 tables');
 select results_eq(
   $$ select t.t, coalesce((select string_agg(p.cmd, ',' order by p.cmd) from pg_policies p
                           where p.schemaname = 'public' and p.tablename = t.t), '')
      from t03_tables t order by 1 $$,
   $$ select t, 'INSERT,SELECT,UPDATE' from t03_tables order by 1 $$,
-  'each of the 31 tables has exactly one select, one insert and one update policy');
+  'each of the 32 tables has exactly one select, one insert and one update policy');
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t03_tables t on t.t = p.tablename
      where p.schemaname = 'public' and (p.roles <> '{authenticated}'::name[] or p.permissive <> 'PERMISSIVE') $$,
@@ -164,6 +164,7 @@ select is(
         'meeting_participants.guard_columns -> guard_columns',
         'meetings.guard_columns -> guard_columns',
         'monthly_deliverables.guard_columns -> guard_columns',
+        'onboarding_items.guard_onboarding_items -> guard_onboarding_items',
         'opportunities.guard_account_manager -> guard_account_manager',
         'opportunities.guard_leads -> guard_leads',
         'opportunities.guard_opportunities -> guard_opportunities',
@@ -173,6 +174,7 @@ select is(
         'people.guard_people_self -> guard_people_self',
         'people_private.guard_people_private -> guard_people_private',
         'performance_reviews.guard_performance_reviews -> guard_performance_reviews',
+        'platform_access.guard_platform_access -> guard_platform_access',
         'policy_acknowledgements.guard_policy_acknowledgements -> guard_policy_acknowledgements',
         'proposal_follow_ups.guard_proposal_follow_ups -> guard_proposal_follow_ups',
         'proposals.guard_columns -> guard_columns',

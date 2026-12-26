@@ -28,6 +28,8 @@ import { Contracts, Invoices } from "./_components/Contracts";
 import { DealRemarks } from "./_components/DealRemarks";
 import { GrowthPlan } from "./_components/GrowthPlan";
 import { LeadSection } from "./_components/LeadSection";
+import { loadOnboarding } from "./_components/Onboarding.data";
+import { Onboarding } from "./_components/Onboarding";
 import { Fact, Facts, Muted, Section } from "./_components/parts";
 import { BelowMinimum, Proposals, serviceNames } from "./_components/Proposals";
 import { Sow } from "./_components/Sow";
@@ -85,18 +87,6 @@ function Amount({ page }: { page: DealPage }) {
   );
 }
 
-/** The database's own answer (opportunity_stage_checks), which knows the SOW's versions and the contract. */
-function onboardingText({ deal, checks }: DealPage): string {
-  if (["onboarding", "active", "review"].includes(deal.stage))
-    return "This deal is past the SOW stage.";
-  const check = checks.find((item) => item.stage === "onboarding");
-  if (deal.stage === "sow" && check && check.blocked === null)
-    return "The SOW is approved and signed, so this deal can go to onboarding.";
-  return deal.stage === "sow" && check?.blocked
-    ? `Not ready for onboarding yet: ${check.blocked}`
-    : "Onboarding starts once the SOW is approved and the client has signed it.";
-}
-
 /** /sales/[code] (docs/09 §4). A deal that does not exist and one the person may not see look the same. */
 export default async function DealPageView({
   params,
@@ -139,9 +129,10 @@ export default async function DealPageView({
 
   const { deal, names, services, people } = load;
   const now = new Date();
-  const [alerts, leadChecks] = await Promise.all([
+  const [alerts, leadChecks, onboarding] = await Promise.all([
     loadAlertBadges("opportunity", [deal.id]),
     loadLeadChecks(deal.id, deal.duplicate_of),
+    loadOnboarding(deal),
   ]);
   const dealRef = { id: deal.id, code: deal.code };
   const contact = (value: string | null) =>
@@ -319,10 +310,7 @@ export default async function DealPageView({
       <Contracts page={load} dealRef={dealRef} access={access} now={now} />
       <Sow page={load} dealRef={dealRef} access={access} now={now} />
 
-      <Section id="onboarding" title="Onboarding">
-        {/* P2-T05: the brand and the onboarding checklist go here, _components/Onboarding*. */}
-        <Muted>{onboardingText(load)}</Muted>
-      </Section>
+      <Onboarding load={onboarding} page={load} now={now} />
 
       <Section id="history" title="Stage history">
         <ol

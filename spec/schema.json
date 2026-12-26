@@ -7863,6 +7863,20 @@
      "pii": false
     },
     {
+     "name": "opportunity_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "opportunities",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The deal this onboarding belongs to; a second deal of the brand has its own checklist",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "item_code",
      "type": "text",
      "sql": "text",
@@ -7963,7 +7977,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Who ticked it",
+     "desc": "Who closed it (done or not applicable); empty when the panel read it from the records",
      "imp": false,
      "pii": false
     },
@@ -8047,7 +8061,224 @@
      "kind": "unique",
      "columns": [
       "brand_id",
+      "opportunity_id",
       "item_code"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "platform_access",
+   "module": "Sales",
+   "purpose": "Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).",
+   "nk": null,
+   "when": "During onboarding; when access is lost",
+   "rls": "Same as the brand.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "brand_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "brands",
+     "default": null,
+     "by": [
+      "sys",
+      "am"
+     ],
+     "desc": "Brand",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "platform",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys",
+      "am"
+     ],
+     "desc": "meta_business, google_ads, google_analytics, search_console, youtube, linkedin",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'not_requested'",
+     "by": [
+      "am"
+     ],
+     "desc": "not_requested, request_sent, connected, not_needed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "not_needed_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "am"
+     ],
+     "desc": "Required for not_needed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "requested_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the request was sent",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "requested_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who sent it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "connected_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the access was confirmed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "connected_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who confirmed it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "brand_id",
+      "platform"
      ]
     }
    ]

@@ -47,6 +47,10 @@ vi.mock("./lead-actions", () => {
     closeMetaLeads: action,
   };
 });
+vi.mock("./[code]/_components/Onboarding.data", () => ({
+  loadOnboarding: async () => ({ state: "before", brand: null, choices: null }),
+}));
+vi.mock("./[code]/_components/Onboarding.actions", () => ({}));
 vi.mock("./actions", () => {
   const action = async () => ({ ok: true });
   return Object.fromEntries(

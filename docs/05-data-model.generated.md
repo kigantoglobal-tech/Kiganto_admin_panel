@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-114 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+115 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -92,7 +92,7 @@
 - **Organisation:** [`business_units`](#business-units), [`departments`](#departments), [`people`](#people), [`people_private`](#people-private), [`people_costs`](#people-costs), [`access_grants`](#access-grants), [`delegations`](#delegations), [`allowed_email_domains`](#allowed-email-domains), [`holidays`](#holidays), [`sectors`](#sectors), [`studio_categories`](#studio-categories)
 - **Clients:** [`brands`](#brands), [`brand_contacts`](#brand-contacts), [`brand_members`](#brand-members), [`brand_links`](#brand-links), [`client_issues`](#client-issues)
 - **Catalogue:** [`services`](#services), [`contracts`](#contracts), [`contract_services`](#contract-services), [`sows`](#sows), [`sow_items`](#sow-items), [`monthly_deliverables`](#monthly-deliverables)
-- **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items)
+- **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items), [`platform_access`](#platform-access)
 - **Billing:** [`invoices`](#invoices), [`payments`](#payments)
 - **Work:** [`projects`](#projects), [`project_members`](#project-members), [`milestones`](#milestones), [`tasks`](#tasks), [`task_events`](#task-events), [`task_templates`](#task-templates), [`blockers`](#blockers), [`handoffs`](#handoffs), [`reviews`](#reviews), [`daily_updates`](#daily-updates), [`daily_update_items`](#daily-update-items), [`department_summaries`](#department-summaries), [`meetings`](#meetings), [`meeting_participants`](#meeting-participants), [`calendar_busy`](#calendar-busy)
 - **Performance ads:** [`ad_accounts`](#ad-accounts), [`ad_campaigns`](#ad-campaigns), [`ad_metrics_daily`](#ad-metrics-daily), [`ad_spend_intraday`](#ad-spend-intraday), [`ad_creatives`](#ad-creatives), [`ad_change_log`](#ad-change-log), [`tracking_checks`](#tracking-checks)
@@ -711,19 +711,39 @@ Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.
 
 - **Updated:** During onboarding
 - **Who can see it (RLS):** Same as the brand.
-- **Unique:** (brand_id, item_code)
+- **Unique:** (brand_id, opportunity_id, item_code)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, → `brands` | System (computed or set automatically) | Brand |
+| `opportunity_id` | uuid | → `opportunities` | System (computed or set automatically) | The deal this onboarding belongs to; a second deal of the brand has its own checklist |
 | `item_code` | text | required | System (computed or set automatically) | signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review |
 | `label` | text | required | System (computed or set automatically) | Checklist text |
 | `owner_id` | uuid | → `people` | Account Manager | Who does it |
 | `due_on` | date |  | Account Manager | Due |
 | `status` | enum checklist_status | required, default `'pending'` | Account Manager, Team Lead (department head) | pending, done, not_applicable |
 | `na_reason` | text |  | Account Manager | Required for not_applicable |
-| `done_by` | uuid | → `people` | System (computed or set automatically) | Who ticked it |
+| `done_by` | uuid | → `people` | System (computed or set automatically) | Who closed it (done or not applicable); empty when the panel read it from the records |
 | `done_at` | timestamptz |  | System (computed or set automatically) | When |
+
+### platform_access
+
+Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).
+
+- **Updated:** During onboarding; when access is lost
+- **Who can see it (RLS):** Same as the brand.
+- **Unique:** (brand_id, platform)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `brand_id` | uuid | required, → `brands` | System (computed or set automatically), Account Manager | Brand |
+| `platform` | text | required | System (computed or set automatically), Account Manager | meta_business, google_ads, google_analytics, search_console, youtube, linkedin |
+| `status` | text | required, default `'not_requested'` | Account Manager | not_requested, request_sent, connected, not_needed |
+| `not_needed_reason` | text |  | Account Manager | Required for not_needed |
+| `requested_at` | timestamptz |  | System (computed or set automatically) | When the request was sent |
+| `requested_by` | uuid | → `people` | System (computed or set automatically) | Who sent it |
+| `connected_at` | timestamptz |  | System (computed or set automatically) | When the access was confirmed |
+| `connected_by` | uuid | → `people` | System (computed or set automatically) | Who confirmed it |
 
 ## Billing
 

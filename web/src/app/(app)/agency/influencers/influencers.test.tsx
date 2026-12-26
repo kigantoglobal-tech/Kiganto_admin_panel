@@ -678,6 +678,32 @@ describe("every table", () => {
   });
 });
 
+describe("a creator in a campaign on a phone", () => {
+  it("lets the usage rights chip and the name take a second line (375 px)", async () => {
+    data.loadCampaign.mockResolvedValue(CAMPAIGN);
+    data.loadCampaignRights.mockResolvedValue(RIGHTS);
+    const soon = new Date(Date.now() + 10 * 86_400_000);
+    data.loadEntry.mockResolvedValue({
+      ...ENTRY,
+      status: "live",
+      usage_rights_until: soon.toISOString().slice(0, 10),
+    });
+    render(
+      await EntryPage({
+        params: Promise.resolve({ id: CAMPAIGN_ID, entry: ENTRY_ID }),
+      }),
+    );
+    const chip = screen.getByText(/^Until .*, ending soon$/).parentElement;
+    expect(chip).toHaveClass("max-w-full");
+    expect(chip).not.toHaveClass("whitespace-nowrap");
+    expect(chip).not.toHaveClass("shrink-0");
+    expect(screen.getByRole("heading", { level: 1 })).toHaveClass(
+      "min-w-0",
+      "wrap-anywhere",
+    );
+  });
+});
+
 describe("an open form when the page brings a newer row (M-1)", () => {
   const start = (until: string, link = "") => ({
     usage_rights_until: until,

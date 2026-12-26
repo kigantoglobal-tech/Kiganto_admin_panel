@@ -25,6 +25,7 @@ import {
   NotAvailable,
   OutLink,
   RightsText,
+  PageTitle,
   RightsUnknown,
   Section,
   TextChip,
@@ -110,7 +111,7 @@ export default async function CampaignCreatorPage({
             Back to the campaign
           </BackLink>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold">{name}</h1>
+            <PageTitle>{name}</PageTitle>
             <StatusChip enumName="creator_status" value={entry.status} />
             {entry.creator?.status === "do_not_use" ? (
               <TextChip tone="critical">Do not use</TextChip>
@@ -173,6 +174,7 @@ export default async function CampaignCreatorPage({
               needsRights(entry.status) || entry.usage_rights_until ? (
                 <RightsText
                   key="rights"
+                  wrap
                   until={entry.usage_rights_until}
                   today={today}
                 />

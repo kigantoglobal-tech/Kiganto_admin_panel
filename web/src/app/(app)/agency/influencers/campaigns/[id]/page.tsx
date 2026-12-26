@@ -13,6 +13,7 @@ import {
   CampaignChip,
   Facts,
   NotAvailable,
+  PageTitle,
   RightsUnknown,
   Section,
 } from "../../_components/parts";
@@ -88,7 +89,7 @@ export default async function CampaignPage({
             Back to campaigns
           </BackLink>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold">{campaign.name}</h1>
+            <PageTitle>{campaign.name}</PageTitle>
             <CampaignChip status={campaign.status} />
             <CampaignBadge campaign={campaign} />
           </div>

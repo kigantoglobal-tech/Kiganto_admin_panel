@@ -64,6 +64,13 @@ export function NotAvailable({ what }: { what: "creator" | "campaign" }) {
   );
 }
 
+/** The page's heading: a name without spaces breaks instead of widening the page. */
+export function PageTitle({ children }: { children: string }) {
+  return (
+    <h1 className="min-w-0 text-2xl font-semibold wrap-anywhere">{children}</h1>
+  );
+}
+
 export function Section({
   id,
   title,
@@ -126,19 +133,28 @@ const TONES = {
 /** A chip for a status that is text in the database, not an enum: the word is always there. */
 export function TextChip({
   tone,
+  wrap = false,
   children,
 }: {
   tone: keyof typeof TONES;
+  /** Outside a table: a long text takes a second line instead of widening a phone's page. */
+  wrap?: boolean;
   children: ReactNode;
 }) {
   return (
     <span
       className={cn(
-        "bg-card inline-flex h-5 shrink-0 items-center gap-1.5 rounded-full border px-2 text-xs leading-none font-medium whitespace-nowrap",
+        "bg-card inline-flex items-center gap-1.5 rounded-full border px-2 text-xs font-medium",
+        wrap
+          ? "min-h-5 max-w-full py-0.5 leading-tight"
+          : "h-5 shrink-0 leading-none whitespace-nowrap",
         TONES[tone],
       )}
     >
-      <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
+      <span
+        aria-hidden="true"
+        className="size-1.5 shrink-0 rounded-full bg-current"
+      />
       <span>{children}</span>
     </span>
   );
@@ -166,15 +182,21 @@ const RIGHTS_TONE: Readonly<Record<RightsState, keyof typeof TONES>> = {
 export function RightsText({
   until,
   today,
+  wrap,
 }: {
   until: string | null;
   today: string;
+  wrap?: boolean;
 }) {
   const state = rightsState(until, today);
   const words = !until
     ? "End date not recorded"
     : `${state === "ended" ? "Ended" : "Until"} ${formatDate(until)}${state === "soon" ? ", ending soon" : ""}`;
-  return <TextChip tone={RIGHTS_TONE[state]}>{words}</TextChip>;
+  return (
+    <TextChip tone={RIGHTS_TONE[state]} wrap={wrap}>
+      {words}
+    </TextChip>
+  );
 }
 
 /** Shown when the database could not say what the person may do: not the same as "nothing". */

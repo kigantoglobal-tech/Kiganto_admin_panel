@@ -20,6 +20,7 @@ import {
   NotAvailable,
   OutLink,
   pageAnchor,
+  PageTitle,
   RightsUnknown,
   Section,
   TextChip,
@@ -106,9 +107,12 @@ function OutreachItem({
   edits: "yes" | "no" | "never";
 }) {
   return (
-    <li data-outreach={row.id} className="flex flex-col gap-2 p-3 text-sm">
+    <li
+      data-outreach={row.id}
+      className="flex flex-col gap-2 p-3 text-sm wrap-anywhere"
+    >
       <div className="flex flex-wrap items-start justify-between gap-2">
-        <div>
+        <div className="min-w-0">
           <p className="font-medium">{aboutText(row)}</p>
           <p className="text-muted-foreground text-xs">
             {formatDateTime(row.at)}
@@ -190,7 +194,7 @@ export default async function CreatorPage({
             Back to creators
           </BackLink>
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <h1 className="text-2xl font-semibold">{creator.name}</h1>
+            <PageTitle>{creator.name}</PageTitle>
             {creator.status === "do_not_use" ? (
               <TextChip tone="critical">Do not use</TextChip>
             ) : null}

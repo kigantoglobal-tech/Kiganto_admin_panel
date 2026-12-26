@@ -129,3 +129,9 @@ Shared files touched in this round: `web/src/lib/nav.ts` and `nav.test.ts`. P3-T
 - S-2 in the database: a direct API call can still store a phone number in a name.
 - `creator` as its own remark record type (the review puts it later).
 - The e2e spec has a new step with two people on one form; CI will be its first run.
+
+# After CI on 3898e3f: the creator's page in a campaign at 375 px
+
+- Cause, measured with the built CSS in headless Chromium: the usage rights chip ("Until Tue 5 Jan 2027, ending soon") could not wrap and ended at 384 px of 375. It now takes a second line outside tables. The chip is this task's own `TextChip`, not a shared component.
+- Long values (a 90-letter word, a 300-character link with a long file name) also widened this page and the creator and campaign pages, through the heading and the outreach log. Both now break. All 12 renders fit: the three pages, the creator's page in a campaign at four steps, each plain and long. They were server-rendered with fixture data, not opened in the running app.
+- One test pins the wrapping of the chip and the heading.

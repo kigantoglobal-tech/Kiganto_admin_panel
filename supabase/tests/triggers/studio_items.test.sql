@@ -2,7 +2,7 @@
 -- moves, delivery and handover check, who fills what, the internal review and the client's answer, and a
 -- handoff that carries an item. Row reach per role is 17_studio; the alert rule is alerts/09_studio_rule.
 begin;
-select plan(126);
+select plan(163);
 -- The 14 seeded people get a login (auth_user_id = id), so notify() can tell them and act can act.
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -80,8 +80,8 @@ create function pg_temp.put(n int, o int, st text, approved_by int default null)
 $$;
 create function pg_temp.review(p int, n int, d text, note text default null) returns text language sql as $$
   select pg_temp.act(pg_temp.p(p), format(
-    'insert into public.reviews (record_type, record_id, reviewer_id, decision, note, round) values (''studio_item'', %L, %L, %L, %L, 7)',
-    pg_temp.it(n), pg_temp.p(p), d, note));
+    'insert into public.reviews (record_type, record_id, reviewer_id, decision, note, round, files_url) values (''studio_item'', %L, %L, %L, %L, 7, %L)',
+    pg_temp.it(n), pg_temp.p(p), d, note, (select asset_url from public.studio_items where id = pg_temp.it(n))));
 $$;
 
 -- Who can review item n, as person p sees it.
@@ -101,7 +101,7 @@ declare
 begin
   for r in select p.id, coalesce(p.display_name, p.full_name) as name from public.people p where p.auth_user_id is not null order by 2, 1 loop
     begin
-      res := pg_temp.act(r.id, format('insert into public.reviews (record_type, record_id, reviewer_id, decision) values (''studio_item'', %L, %L, ''approved'')', pg_temp.it(n), r.id));
+      res := pg_temp.act(r.id, format('insert into public.reviews (record_type, record_id, reviewer_id, decision, files_url) select ''studio_item'', id, %L, ''approved'', asset_url from public.studio_items where id = %L', r.id, pg_temp.it(n)));
       raise exception 'undo';
     exception when raise_exception then
       if res = 'done 1' then
@@ -209,7 +209,7 @@ select is(pg_temp.upd(92, 1, $$stage = 'delivered', delivered_on = '2020-01-01'$
 select is((select delivered_on = work.local_date(now()) from public.studio_items where id = pg_temp.it(1)), true, 'L-1: on today''s IST date, whatever day the employee sent');
 select matches(pg_temp.upd(92, 1, 'handover_ok = true'), '^42501: studio_items: only the Team Lead changes', 'the owner does not check their own handover');
 select matches(pg_temp.hand(91, 1, 1, 'studio', 'performance_ads'), '^22023: handoffs: hand over a studio item once it is delivered', 'nor hand over unchecked files');
-select is(pg_temp.upd(91, 1, 'handover_ok = true'), 'done 1', 'the Team Lead checks the files');
+select is(pg_temp.upd(91, 1, 'handover_ok = true, handover_files_url = asset_url'), 'done 1', 'the Team Lead checks the files');
 select matches(pg_temp.hand(91, 1, 2, 'studio', 'performance_ads'), '^42501: handoffs: a studio item leaves Studio', 'not on another brand');
 select matches(pg_temp.hand(9, 1, 1, 'social_media', 'performance_ads'), '^42501: handoffs: a studio item leaves Studio', 'not from another department');
 select is(pg_temp.hand(91, 1, 1, 'studio', 'performance_ads'), 'done 1', 'handed to Performance ads');
@@ -244,10 +244,10 @@ select matches(pg_temp.upd(91, 12, $$stage = 'delivered'$$), '^22023: studio_ite
 select pg_temp.put(13, 92, 'client_review', 91);
 select is(pg_temp.upd(92, 13, $$stage = 'delivered'$$), 'done 1', 'client approval stays optional before delivery');
 select matches(pg_temp.upd(92, 13, $$asset_url = 'https://evil.example/b'$$), '^42501: studio_items: the files are fixed from client review on', 'H-2: not once delivered');
-select is(pg_temp.upd(91, 13, 'handover_ok = true'), 'done 1', 'the lead checks the files');
+select is(pg_temp.upd(91, 13, 'handover_ok = true, handover_files_url = asset_url'), 'done 1', 'the lead checks the files');
 select is(pg_temp.upd(91, 13, $$asset_url = 'https://drive.example/c'$$), 'done 1', 'the lead puts new files on the delivered item');
 select is((select handover_ok is null and approved_by_id is null from public.studio_items where id = pg_temp.it(13)), true, 'H-2: which clears the check and the approval');
-select is(pg_temp.upd(91, 13, 'handover_ok = true'), 'done 1', 'checked again');
+select is(pg_temp.upd(9, 13, 'handover_ok = true, handover_files_url = asset_url'), 'done 1', 'checked again, by the other Team Lead (S-1)');
 select is(pg_temp.hand(91, 13, 1, 'studio', 'performance_ads'), 'done 1', 'handed over');
 select matches(pg_temp.upd(91, 13, $$asset_url = 'https://drive.example/d'$$), '^42501: studio_items: these files are handed over', 'H-2: handed-over files stay');
 select matches(pg_temp.act(pg_temp.p(2), format($$update public.handoffs set brand_id = 'b0000000-0000-4000-8000-000000000002' where studio_item_id = %L$$, pg_temp.it(13))),
@@ -308,7 +308,7 @@ select matches(pg_temp.review(1, 19, 'approved'), '^42501', 'the Founder not bef
 -- L-3 and L-4: the kind is stored by the database; a score is 1 to 5.
 select is(array(select kind || ' ' || decision from public.reviews where record_id = pg_temp.it(1) order by round),
   '{"internal changes_requested","internal approved","client changes_requested","internal approved"}'::text[], 'L-3: each review keeps what it was');
-select is(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, kind) values ('studio_item', %L, %L, 'approved', 'client')$$, pg_temp.it(14), pg_temp.p(91))),
+select is(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, kind, files_url) values ('studio_item', %L, %L, 'approved', 'client', 'https://drive.example/a')$$, pg_temp.it(14), pg_temp.p(91))),
   'done 1', 'a review sent as the client''s');
 select is(array(select kind from public.reviews where record_id = pg_temp.it(14)), '{internal}'::text[], 'L-3: is stored as what it is');
 insert into public.content_items (id, brand_id, title, format, owner_id, planned_publish_at)
@@ -317,8 +317,65 @@ select is(pg_temp.act(pg_temp.p(9), format($$insert into public.reviews (record_
   'done 1', 'a content review sent as the client''s');
 select is(pg_temp.act(pg_temp.p(9), format($$update public.reviews set kind = 'client' where record_id = %L$$, pg_temp.it(50))), 'done 1', 'and changed to it');
 select is(array(select kind from public.reviews where record_id = pg_temp.it(50)), '{internal}'::text[], 'L-3: stays internal: only a studio item has a client''s answer');
-select matches(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, score) values ('studio_item', %L, %L, 'approved', 999)$$, pg_temp.it(14), pg_temp.p(91))),
+select matches(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, score, files_url) values ('studio_item', %L, %L, 'approved', 999, 'https://drive.example/a')$$, pg_temp.it(14), pg_temp.p(91))),
   '^23514', 'L-4: no score of 999');
+
+-- ---- round 3: the combined review ---------------------------------------------------------------------------
+-- S-1: whoever puts in final files worked on the item. 91 is not the owner here.
+select pg_temp.put(30, 92, 'internal_review');
+select is(pg_temp.upd(91, 30, $$asset_url = 'https://drive.example/mine'$$), 'done 1', 'the lead puts in files on someone else''s item');
+select matches(pg_temp.review(91, 30, 'approved'), '^42501: reviews: someone who did not work on the item reviews it', 'S-1: and does not approve them');
+select is(array(select r.name from pg_temp.reviewers(92, 30) r), pg_temp.approvers(30), 'S-1: the page does not name them either');
+select is(pg_temp.review(9, 30, 'approved'), 'done 1', 'another Team Lead does');
+select is(pg_temp.upd(92, 30, $$stage = 'delivered'$$), 'done 1', 'delivered');
+select matches(pg_temp.upd(91, 30, 'handover_ok = true, handover_files_url = asset_url'), '^42501: studio_items: someone who did not work on the item checks', 'S-1: nor do they tick the handover check');
+-- The second route: files put in while filing the item, before production, then the item is given away.
+select is(pg_temp.add(91, 31, 91, ', asset_url', $q$, 'https://drive.example/early'$q$), 'done 1', 'a lead files their own item with the files in it');
+select is(pg_temp.upd(91, 31, format('owner_id = %L', pg_temp.p(92))), 'done 1', 'and gives it away before production');
+select is((select worker_ids from public.studio_items where id = pg_temp.it(31)), array[pg_temp.p(91)], 'S-1: they stay on the list, and the new owner is not on it yet');
+select is(pg_temp.upd(92, 31, $$asset_url = null$$), 'done 1', 'taking files out');
+select is((select worker_ids from public.studio_items where id = pg_temp.it(31)), array[pg_temp.p(91)], 'is not putting them in');
+-- The Business Head stays exempt. They cannot write yet (P2-T11), so the owner notes them on the list.
+select pg_temp.put(32, 92, 'internal_review');
+update public.studio_items set worker_ids = array[pg_temp.p(2)] where id = pg_temp.it(32);
+select is(pg_temp.review(2, 32, 'approved'), 'done 1', 'S-1: the Business Head approves files of their own');
+
+-- S-3: an approval and a handover check name the files the person saw.
+select pg_temp.put(33, 92, 'internal_review');
+select matches(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision, files_url) values ('studio_item', %L, %L, 'approved', 'https://drive.example/older')$$, pg_temp.it(33), pg_temp.p(91))),
+  '^22023: reviews: the final files are not the ones you saw', 'S-3: no approval of files that were replaced');
+select matches(pg_temp.act(pg_temp.p(91), format($$insert into public.reviews (record_type, record_id, reviewer_id, decision) values ('studio_item', %L, %L, 'approved')$$, pg_temp.it(33), pg_temp.p(91))),
+  '^22023: reviews: the final files are not the ones you saw', 'S-3: nor one that does not say which files');
+select is(pg_temp.review(91, 33, 'approved'), 'done 1', 'of the files as they are, yes');
+select is((select files_url from public.reviews where record_id = pg_temp.it(33)), 'https://drive.example/a', 'and the review keeps which');
+select is(pg_temp.upd(92, 33, $$stage = 'delivered'$$), 'done 1', 'delivered');
+select matches(pg_temp.upd(91, 33, $$handover_ok = true, handover_files_url = 'https://drive.example/older'$$), '^22023: studio_items: the final files are not the ones you saw', 'S-3: no check of files that were replaced');
+select matches(pg_temp.upd(91, 33, 'handover_ok = true'), '^22023: studio_items: the final files are not the ones you saw', 'S-3: nor one that does not say which files');
+select is(pg_temp.upd(91, 33, 'handover_ok = true, handover_files_url = asset_url'), 'done 1', 'checked');
+select matches(pg_temp.upd(91, 33, $$handover_ok = true, handover_files_url = 'https://drive.example/older'$$), '^22023: studio_items: the final files are not the ones you saw', 'S-3: a second check from an old page neither');
+select is(pg_temp.upd(91, 33, $$due_on = '2027-03-09'$$), 'done 1', 'other changes leave the check alone');
+select is((select handover_ok and handover_files_url = asset_url from public.studio_items where id = pg_temp.it(33)), true, 'it stands');
+select is(pg_temp.upd(91, 33, 'handover_ok = false'), 'done 1', 'the lead takes it back');
+select is((select handover_files_url from public.studio_items where id = pg_temp.it(33)), null, 'and the link goes with it');
+select is(pg_temp.review(91, 14, 'changes_requested', 'x'), 'done 1', 'a request for changes');
+select is((select files_url from public.reviews where record_id = pg_temp.it(14) order by round desc limit 1), null, 'names no files');
+
+-- S-4: an approver who becomes the owner after delivery.
+select pg_temp.put(34, 92, 'client_review', 9);
+select is(pg_temp.upd(92, 34, $$stage = 'delivered'$$), 'done 1', 'delivered on 09''s approval');
+select is(pg_temp.upd(91, 34, format('owner_id = %L', pg_temp.p(9))), 'done 1', '09 becomes the owner afterwards');
+select is((select approved_by_id from public.studio_items where id = pg_temp.it(34)), pg_temp.p(9), 'S-4: the approval stays');
+select matches(pg_temp.upd(9, 34, 'handover_ok = true, handover_files_url = asset_url'), '^42501: studio_items: someone who did not work on the item checks', 'but the handover check is for someone else now');
+
+-- Q-4: one open handoff to a team.
+select is(pg_temp.upd(91, 34, 'handover_ok = true, handover_files_url = asset_url'), 'done 1', 'checked by 91');
+select is(pg_temp.hand(91, 34, 1, 'studio', 'performance_ads'), 'done 1', 'handed to Performance ads');
+select matches(pg_temp.hand(91, 34, 1, 'studio', 'performance_ads'), '^22023: handoffs: this studio item is already handed to that team', 'Q-4: not twice');
+select is(pg_temp.hand(91, 34, 1, 'studio', 'social_media'), 'done 1', 'another team may get it too');
+select matches(pg_temp.act(pg_temp.p(2), format($$update public.handoffs set to_department_id = %L where studio_item_id = %L and to_department_id = %L$$, pg_temp.dept('performance_ads'), pg_temp.it(34), pg_temp.dept('social_media'))),
+  '^22023: handoffs: this studio item is already handed to that team', 'Q-4: nor by changing the team');
+update public.handoffs set status = 'declined', decline_reason = 'Wrong size' where studio_item_id = pg_temp.it(34) and to_department_id = pg_temp.dept('performance_ads');
+select is(pg_temp.hand(91, 34, 1, 'studio', 'performance_ads'), 'done 1', 'Q-4: again once it was declined');
 
 select * from finish();
 rollback;

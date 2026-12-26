@@ -114,9 +114,11 @@ export default async function HandoffPage({
                 >
                   {row.studio_item.title}
                 </Link>
-                {row.studio_item.stage === "delivered"
-                  ? null
-                  : " (opened again, so its files may change)"}
+                {row.studio_item.stage !== "delivered"
+                  ? " (opened again, so its files may change)"
+                  : row.studio_item.handover_ok === true
+                    ? null
+                    : " (nobody has checked its files as they are now)"}
               </span>
             ) : (
               "Linked, but its brand is not shared with you"

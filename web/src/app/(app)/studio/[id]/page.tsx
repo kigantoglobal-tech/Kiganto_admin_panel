@@ -35,6 +35,7 @@ import {
   beforeProduction,
   briefMissing,
   changesFiles,
+  filesStudioItems,
   HTTPS_LINK,
   nextStages,
   studioAccess,
@@ -116,12 +117,17 @@ export default async function StudioItemPage({
   }
   if (!item) return <NotFound />;
 
-  const [rights, reviews, handoffs, alerts] = await Promise.all([
+  const [loadedRights, reviews, handoffs, alerts] = await Promise.all([
     loadRights(item),
     loadReviews(item.id),
     loadItemHandoffs(item.id),
     loadAlertBadges("studio_item", [item.id]),
   ]);
+  const rights = loadedRights ?? {
+    write: false,
+    review: false,
+    clientAnswer: false,
+  };
   const lead = rights.write && me.role !== "employee";
   const top = me.role === "business_head" || me.role === "founder";
   const mine = !top && workedOn(item, me.person.id);
@@ -137,6 +143,12 @@ export default async function StudioItemPage({
     item.stage === "internal_review" && item.approved_by_id === null;
   const handedOver =
     handoffs?.some((handoff) => handoff.status !== "declined") ?? false;
+  // Teams that already have it: one open handoff each (the database refuses a second).
+  const openTo =
+    handoffs?.filter(
+      (handoff) =>
+        handoff.status === "requested" || handoff.status === "accepted",
+    ) ?? [];
   const handsOver =
     rights.write && item.stage === "delivered" && item.handover_ok === true;
   const [options, sowLines, reviewers] = await Promise.all([
@@ -207,6 +219,17 @@ export default async function StudioItemPage({
           ))}
         </dl>
       </div>
+
+      {loadedRights === null ? (
+        <ErrorState description="What you may do with this item could not be loaded, so no forms are shown. Reload the page to try again." />
+      ) : !rights.write &&
+        item.owner_id === me.person.id &&
+        filesStudioItems(me.role) ? (
+        <p role="note" className="text-sm">
+          You own this item but you are not on its brand, so you cannot work on
+          it. Ask the brand&apos;s Account Manager to add you.
+        </p>
+      ) : null}
 
       <Section id="studio-brief" title="Brief">
         <p className="text-sm">
@@ -382,6 +405,7 @@ export default async function StudioItemPage({
             id={item.id}
             delivered={item.stage === "delivered"}
             deliveredOn={item.delivered_on}
+            assetUrl={item.asset_url}
             checksFiles={!mine}
             handoverOk={item.handover_ok === true}
             rework={item.rework === true}
@@ -416,13 +440,21 @@ export default async function StudioItemPage({
             ))}
           </ul>
         )}
+        {handsOver && openTo.length > 0 ? (
+          <p className="text-muted-foreground text-sm">
+            Already handed over. A team is not offered again while its handoff
+            is open.
+          </p>
+        ) : null}
         {handsOver ? (
           options ? (
             <HandoverForm
               key={handoffs?.length}
               id={item.id}
               departments={options.departments.filter(
-                (d) => d.code !== "studio",
+                (d) =>
+                  d.code !== "studio" &&
+                  !openTo.some((handoff) => handoff.to_department_id === d.id),
               )}
             />
           ) : (

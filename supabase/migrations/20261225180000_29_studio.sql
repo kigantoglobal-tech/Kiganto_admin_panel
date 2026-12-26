@@ -34,20 +34,23 @@ alter table public.studio_items
 -- it is now (round 2, M-1 and L-3).
 alter table public.studio_items
   add column worker_ids uuid[],
+  add column handover_files_url text,
   add column approved_by_id uuid,
   add column client_approved_at timestamptz;
 alter table public.studio_items add foreign key (approved_by_id) references public.people(id);
 create index on public.studio_items (approved_by_id);
-comment on column public.studio_items.worker_ids is 'Everyone who owned it since production first started; they do not review it or check its handover [filled by: sys]';
+comment on column public.studio_items.worker_ids is 'Everyone who owned it since production first started or put in final files; they do not review it or check its handover [filled by: sys]';
+comment on column public.studio_items.handover_files_url is 'The files link the Team Lead saw when they checked it; it must be the item''s link at that moment [filled by: sys]';
 comment on column public.studio_items.approved_by_id is 'Who approved the current work in internal review; empty again when it goes back or its files change [filled by: sys]';
 comment on column public.studio_items.client_approved_at is 'When the client''s approval of the current work was recorded; empty again when it goes back or its files change [filled by: sys]';
 
 -- Which review it was is stored, not read from the reviewer's role today (L-3). A score is 1 to 5 (L-4).
-alter table public.reviews add column kind text default 'internal' not null;
+alter table public.reviews add column kind text default 'internal' not null, add column files_url text;
 alter table public.reviews
   add constraint reviews_kind_known check (kind in ('internal', 'client')),
   add constraint reviews_score_1_to_5 check (score between 1 and 5);
 comment on column public.reviews.kind is 'internal, or client (the client''s answer to a studio item, written down for them) [filled by: sys]';
+comment on column public.reviews.files_url is 'The final files link a studio approval was given for; it must be the item''s link at that moment [filled by: sys]';
 comment on column public.studio_items.shot_list_url is 'Brief or shot list (https link) [filled by: emp]';
 comment on column public.studio_items.asset_url is 'Final files (Drive, https link) [filled by: emp]';
 
@@ -104,13 +107,19 @@ comment on function private.studio_next_stages(public.studio_stage) is 'P3-T08: 
 --        item since production started; the same people do not check its handover. The Business Head and
 --        the Founder are the exception (user decision).
 --   L-1  an employee's delivery is always dated today.
-create or replace function private.studio_item_handed_over(p_id uuid) returns boolean
+-- Round 3 (combined review):
+--   S-1  whoever puts in final files worked on the item too, at any stage.
+--   S-3  the handover check names the files link the person saw; another link than the item's is refused.
+--   S-4  an approver who becomes the owner loses the approval only while the item is under review.
+create or replace function private.studio_item_handed_over(p_id uuid, p_to uuid default null) returns boolean
   language sql volatile security definer set search_path = public, pg_temp as $$
   -- Volatile, so it sees a handoff committed while this update waited for the item's lock.
-  select exists (select 1 from public.handoffs h where h.studio_item_id = p_id and h.status <> 'declined');
+  select exists (select 1 from public.handoffs h where h.studio_item_id = p_id
+                   and case when p_to is null then h.status <> 'declined'
+                            else h.to_department_id = p_to and h.status in ('requested', 'accepted') end);
 $$;
-comment on function private.studio_item_handed_over(uuid) is
-  'P3-T08: a handoff that was not declined carries this studio item. Definer: the lead may not see every handoff.';
+comment on function private.studio_item_handed_over(uuid, uuid) is
+  'P3-T08: a handoff that was not declined carries this studio item; with a department, one to it is still open. Definer: the lead may not see every handoff.';
 
 create or replace function private.guard_studio_items() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
@@ -153,7 +162,8 @@ begin
     new.id := gen_random_uuid();
     new.brief_ready := false;
     new.brief_ready_at := null;
-    new.worker_ids := null;
+    new.worker_ids := case when new.asset_url is not null then array[me] end;
+    new.handover_files_url := null;
     new.approved_by_id := null;
     new.client_approved_at := null;
   else
@@ -168,17 +178,17 @@ begin
     new.brief_ready_at := old.brief_ready_at;
     new.approved_by_id := old.approved_by_id;
     new.client_approved_at := old.client_approved_at;
-    -- Who did the work: every owner from the first day of production, whatever the stage later.
-    new.worker_ids := old.worker_ids;
-    if old.worker_ids is not null or old.stage not in ('brief', 'scheduled', 'cancelled')
-       or new.stage not in ('brief', 'scheduled', 'cancelled') then
-      select array_agg(distinct w.id) into new.worker_ids
-      from unnest(coalesce(old.worker_ids, '{}') || new.owner_id
-                  || case when old.stage not in ('brief', 'scheduled', 'cancelled') then old.owner_id end) w(id)
-      where w.id is not null;
-    end if;
-    -- An approver who becomes the owner did not review someone else's work any more.
-    if new.approved_by_id = any (new.worker_ids)
+    -- Who did the work: every owner from the first day of production, and whoever put in final files (S-1).
+    -- Nobody ever leaves the list.
+    select array_agg(distinct w.id) into new.worker_ids
+    from unnest(coalesce(old.worker_ids, '{}')
+                || case when old.stage not in ('brief', 'scheduled', 'cancelled') then old.owner_id end
+                || case when new.stage not in ('brief', 'scheduled', 'cancelled') then new.owner_id end
+                || case when new.asset_url is distinct from old.asset_url and new.asset_url is not null then me end) w(id)
+    where w.id is not null;
+    -- An approver who becomes the owner did not review someone else's work any more. Once it is delivered the
+    -- approval was given and used (S-4).
+    if old.stage in ('internal_review', 'client_review') and new.approved_by_id = any (new.worker_ids)
        and not exists (select 1 from public.people p
                        where p.id = new.approved_by_id and p.role in ('founder', 'business_head')) then
       new.approved_by_id := null;
@@ -278,12 +288,20 @@ begin
       raise exception using errcode = '42501',
         message = 'studio_items: someone who did not work on the item checks its handover';
     end if;
+    if new.handover_ok is not true then
+      new.handover_files_url := null;
+    elsif (old.handover_ok is not true or new.handover_files_url is distinct from old.handover_files_url)
+          and new.handover_files_url is distinct from new.asset_url then
+      raise exception using errcode = '22023',
+        message = 'studio_items: the final files are not the ones you saw; look at them before checking them';
+    end if;
   else
     if new.handover_ok is true and old.stage is distinct from 'delivered' then
       raise exception using errcode = '22023', message = 'studio_items: the handover is checked once the item is delivered';
     end if;
     new.delivered_on := null;
     new.handover_ok := null;
+    new.handover_files_url := null;
   end if;
 
   if new.rework is true and nullif(btrim(coalesce(new.rework_reason, '')), '') is null then
@@ -292,7 +310,7 @@ begin
   return new;
 end $$;
 comment on function private.guard_studio_items() is
-  'P3-T08: studio_items for signed-in writers: start at brief; the brief gate before production; the stage moves; delivery with files; the lead''s columns (spec filled-by); ids, brands, brief_ready_at, delivered_on, updated_by_name, worker_ids and approvals held by the database; internal approval by someone else before client review or delivery; new files void it.';
+  'P3-T08: studio_items for signed-in writers: start at brief; the brief gate before production; the stage moves; delivery with files; the lead''s columns (spec filled-by); ids, brands, brief_ready_at, delivered_on, updated_by_name, worker_ids and approvals held by the database; internal approval by someone else before client review or delivery; new files void it; the handover check names the files it was for.';
 create trigger guard_studio_items before insert or update on public.studio_items
   for each row execute function private.guard_studio_items();
 
@@ -303,8 +321,9 @@ create trigger guard_studio_items before insert or update on public.studio_items
 -- does not sign in: their answer is recorded at client review by the brand's Account Manager, whoever
 -- covers that person's approvals (docs/02 F17), the Business Head or the Founder (round 2, L-2; user
 -- decision). At internal review it is the internal review, never by an Account Manager nor by anyone who
--- owned the item since production started. The kind, the round and the time are the database's; a recorded
--- decision is history and is not edited.
+-- owned the item since production started or put in its files. The kind, the round and the time are the
+-- database's; a recorded decision is history and is not edited. An approval names the files link the person
+-- saw (reviews.files_url): when the item's link is another one by now, it is refused (round 3, S-3).
 
 -- The item, locked until the transaction ends, so a review or a handoff and a move of the same item take
 -- turns (round 2, M-3). Definer because the Account Manager may not update the item; it gives the row only
@@ -332,7 +351,7 @@ create or replace function public.can_record_client_answer(p_studio_item_id uuid
          and (public.manages_brand(b.id)
               or public.my_role() in ('business_head', 'founder')
               or (b.account_manager_id is not null and public.delegated_to_me(b.account_manager_id, 'approvals')
-                  -- can_review stops the owner of today; a cover who owned it earlier did the work too.
+                  -- can_review stops the owner of today; a cover who owned it earlier or put in files did the work too.
                   and public.current_person_id() <> all (coalesce(s.worker_ids, '{}')))));
 $$;
 comment on function public.can_record_client_answer(uuid) is
@@ -352,9 +371,13 @@ begin
       raise exception using errcode = '42501', message = 'reviews: a recorded studio review is not edited; record a new one';
     end if;
     new.kind := old.kind;
+    new.files_url := old.files_url;
     return new;
   end if;
   new.kind := 'internal';  -- a client's answer exists on studio items only, below
+  if new.record_type is distinct from 'studio_item' or new.decision is distinct from 'approved' then
+    new.files_url := null;  -- only an approval of a studio item names its files
+  end if;
   if new.record_type is distinct from 'studio_item' or not public.can_review('studio_item', new.record_id) then
     return new;
   end if;
@@ -376,6 +399,10 @@ begin
   if new.decision = 'approved' and s.asset_url is null then
     raise exception using errcode = '22023', message = 'reviews: there are no final files to approve yet';
   end if;
+  if new.decision = 'approved' and new.files_url is distinct from s.asset_url then
+    raise exception using errcode = '22023',
+      message = 'reviews: the final files are not the ones you saw; look at them before approving';
+  end if;
   if new.decision <> 'approved' and nullif(btrim(coalesce(new.note, '')), '') is null then
     raise exception using errcode = '22023', message = 'reviews: say what to change';
   end if;
@@ -385,7 +412,7 @@ begin
   return new;
 end $$;
 comment on function private.guard_studio_reviews() is
-  'P3-T08: studio reviews: the client''s answer at client review by the brand''s Account Manager, their cover, the Business Head or the Founder; the internal review by someone who did not work on the item; a note unless approved; kind, round and time by the database; never edited.';
+  'P3-T08: studio reviews: the client''s answer at client review by the brand''s Account Manager, their cover, the Business Head or the Founder; the internal review by someone who did not work on the item; a note unless approved; an approval names the item''s current files; kind, round and time by the database; never edited.';
 create trigger guard_studio_reviews before insert or update on public.reviews
   for each row execute function private.guard_studio_reviews();
 
@@ -419,7 +446,8 @@ create trigger studio_review_moves after insert on public.reviews
 -- An ordinary handoff (handoffs_insert decides who files it), with the item on it. The item is one the
 -- caller reads, of the handoff's brand, leaving Studio, and really ready: delivered, with its files,
 -- checked by the lead (handover_ok), with the item locked so it is not re-opened meanwhile (round 2, M-3).
--- The item, the brand and the from-department of such a handoff never change afterwards.
+-- The item, the brand and the from-department of such a handoff never change afterwards. One team has one
+-- open handoff of an item at a time (round 3, Q-4).
 create or replace function private.guard_handoff_studio_item() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
 declare
@@ -437,6 +465,12 @@ begin
        and (new.brand_id, new.from_department_id) is distinct from (old.brand_id, old.from_department_id) then
       raise exception using errcode = '42501', message = 'handoffs: a handoff with a studio item keeps its brand and leaves Studio';
     end if;
+    if old.studio_item_id is not null and new.to_department_id is distinct from old.to_department_id then
+      perform private.lock_studio_item(old.studio_item_id);
+      if private.studio_item_handed_over(old.studio_item_id, new.to_department_id) then
+        raise exception using errcode = '22023', message = 'handoffs: this studio item is already handed to that team';
+      end if;
+    end if;
     return new;
   end if;
   if new.studio_item_id is null then
@@ -451,10 +485,13 @@ begin
     raise exception using errcode = '22023',
       message = 'handoffs: hand over a studio item once it is delivered and its files are checked';
   end if;
+  if private.studio_item_handed_over(s.id, new.to_department_id) then
+    raise exception using errcode = '22023', message = 'handoffs: this studio item is already handed to that team';
+  end if;
   return new;
 end $$;
 comment on function private.guard_handoff_studio_item() is
-  'P3-T08: handoffs.studio_item_id: an item the caller reads, same brand, from Studio, delivered with checked files; item, brand and from-department frozen once filed.';
+  'P3-T08: handoffs.studio_item_id: an item the caller reads, same brand, from Studio, delivered with checked files; item, brand and from-department frozen once filed; one open handoff per team.';
 create trigger guard_handoff_studio_item before insert or update on public.handoffs
   for each row execute function private.guard_handoff_studio_item();
 
@@ -463,7 +500,7 @@ create trigger guard_handoff_studio_item before insert or update on public.hando
 -- =====================================================================================================
 -- The people for whom public.can_review and guard_studio_reviews say yes at internal review: Team Leads,
 -- and the Business Head, the Digital Marketing Head or the Operations Head above the owner, who read the
--- item and have not owned it since production started (the Business Head excepted). can_review answers only
+-- item and have neither owned it since production started nor put in its files (the Business Head excepted). can_review answers only
 -- for the caller, so the rule is written out here; triggers/studio_items compares the two for everyone.
 -- Who reads it comes from threads.record_readers (threads/01_shape: nothing else switches claims).
 -- Only for a reader of the item; names are what every signed-in person reads (docs/04, People directory).
@@ -496,11 +533,11 @@ comment on function public.studio_item_reviewers(uuid) is
 -- =====================================================================================================
 revoke all on function private.studio_brief_missing(public.studio_type, uuid, text, date, text),
   private.studio_next_stages(public.studio_stage), private.guard_studio_items(), private.guard_studio_reviews(),
-  private.studio_review_moves(), private.guard_handoff_studio_item(), private.studio_item_handed_over(uuid),
+  private.studio_review_moves(), private.guard_handoff_studio_item(), private.studio_item_handed_over(uuid, uuid),
   private.lock_studio_item(uuid), public.can_record_client_answer(uuid), public.studio_item_reviewers(uuid)
   from public, anon, authenticated;
 grant execute on function public.can_record_client_answer(uuid), public.studio_item_reviewers(uuid) to authenticated;
 -- The invoker guards call these as the caller (the private schema is not in the API).
 grant execute on function private.studio_brief_missing(public.studio_type, uuid, text, date, text),
-  private.studio_next_stages(public.studio_stage), private.studio_item_handed_over(uuid),
+  private.studio_next_stages(public.studio_stage), private.studio_item_handed_over(uuid, uuid),
   private.lock_studio_item(uuid) to authenticated;

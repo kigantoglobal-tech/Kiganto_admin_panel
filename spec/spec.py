@@ -688,6 +688,7 @@ note: text @tl/am -- Required for changes_requested
 decided_at: timestamptz req def:now() @sys -- When
 submitted_at: timestamptz @sys -- When it was submitted (turnaround)
 kind: text req def:'internal' @sys -- internal, or client (the client's answer to a studio item, written down for them)
+files_url: text @sys -- The final files link a studio approval was given for; it must be the item's link at that moment
 """, when="Every review", rls="Same as the reviewed record.")
 
 T("daily_updates", "Work", "Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as no work.", """
@@ -1032,7 +1033,8 @@ handover_ok: boolean @tl -- Files named, organised and shared
 rework: boolean def:false @tl -- Needed rework from internal error
 rework_reason: text @tl -- Why
 updated_by_name: text gen @sys -- Last person who updated (shown on the board)
-worker_ids: uuid[] @sys -- Everyone who owned it since production first started; they do not review it or check its handover
+worker_ids: uuid[] @sys -- Everyone who owned it since production first started or put in final files; they do not review it or check its handover
+handover_files_url: text @sys -- The files link the Team Lead saw when they checked it; it must be the item's link at that moment
 approved_by_id: uuid fk:people @sys -- Who approved the current work in internal review; empty again when it goes back or its files change
 client_approved_at: timestamptz @sys -- When the client's approval of the current work was recorded; empty again when it goes back or its files change
 """, when="Daily as production moves", rls="Brand visibility; Studio department; Operations Head.")

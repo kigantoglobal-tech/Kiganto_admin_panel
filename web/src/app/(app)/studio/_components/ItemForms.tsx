@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState } from "react";
+import { Fragment, useActionState } from "react";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import {
   Field,
@@ -28,18 +28,30 @@ type Action = (
   formData: FormData,
 ) => Promise<RegisterFormState>;
 
-function useForm(action: Action) {
+/**
+ * `seen` is the saved values the form is filled from. When they change, by this
+ * save or someone else's, the fields under `key={seen}` are filled again and
+ * what a refused save had sent no longer counts. So an old form never sends
+ * back a tick or an owner that is gone.
+ */
+function useForm(action: Action, seen = "") {
   const [state, run, pending] = useActionState<RegisterFormState, FormData>(
     action,
     {},
   );
+  const current = (state.values?.seen ?? "") === seen;
   return {
     state,
     run,
     pending,
     errors: state.fields ?? {},
-    values: state.values ?? {},
+    values: (current && state.values) || {},
   };
+}
+
+/** Goes inside `key={seen}`, so it keeps the value from when the fields were filled. */
+function Seen({ value }: { value: string }) {
+  return <input type="hidden" name="seen" value={value} />;
 }
 
 function Choice({
@@ -156,6 +168,7 @@ function PlanFields({
   );
 }
 
+const OWNER_HINT = "Only someone on the brand can work on the item.";
 const LINK_HINT = "A Drive link, starting with https://. Never a password.";
 
 /** A new item: it starts at Brief (docs/02 F13). An employee's item is their own. */
@@ -194,7 +207,12 @@ export function NewItemForm({
         />
       </Field>
       {picksOwner ? (
-        <Field id="studio-owner" label="Owner" error={errors.owner_id}>
+        <Field
+          id="studio-owner"
+          label="Owner"
+          error={errors.owner_id}
+          hint={OWNER_HINT}
+        >
           <Choice
             id="studio-owner"
             name="owner_id"
@@ -256,37 +274,54 @@ export function PlanForm({
   owners: Option[];
   sowLines: Option[];
 }) {
-  const { state, run, pending, errors, values } = useForm(savePlan);
+  const seen = JSON.stringify({
+    type: current.type,
+    category_id: current.category_id,
+    owner_id: current.owner_id,
+    sow_item_id: current.sow_item_id,
+    shoot_date: current.shoot_date,
+    location: current.location,
+    due_on: current.due_on,
+  });
+  const { state, run, pending, errors, values } = useForm(savePlan, seen);
   return (
     <ActionForm action={run} label="Plan">
       <input type="hidden" name="id" value={id} />
-      <Field id="studio-owner" label="Owner" error={errors.owner_id}>
-        <Choice
+      <Fragment key={seen}>
+        <Seen value={seen} />
+        <Field
           id="studio-owner"
-          name="owner_id"
-          options={owners}
-          value={values.owner_id ?? current.owner_id ?? ""}
+          label="Owner"
+          error={errors.owner_id}
+          hint={OWNER_HINT}
+        >
+          <Choice
+            id="studio-owner"
+            name="owner_id"
+            options={owners}
+            value={values.owner_id ?? current.owner_id ?? ""}
+          />
+        </Field>
+        <PlanFields
+          current={current}
+          errors={errors}
+          values={values}
+          categories={categories}
         />
-      </Field>
-      <PlanFields
-        current={current}
-        errors={errors}
-        values={values}
-        categories={categories}
-      />
-      <Field
-        id="studio-sow"
-        label="SOW line it delivers (optional)"
-        error={errors.sow_item_id}
-      >
-        <Choice
+        <Field
           id="studio-sow"
-          name="sow_item_id"
-          empty="Not linked"
-          options={sowLines}
-          value={values.sow_item_id ?? current.sow_item_id ?? ""}
-        />
-      </Field>
+          label="SOW line it delivers (optional)"
+          error={errors.sow_item_id}
+        >
+          <Choice
+            id="studio-sow"
+            name="sow_item_id"
+            empty="Not linked"
+            options={sowLines}
+            value={values.sow_item_id ?? current.sow_item_id ?? ""}
+          />
+        </Field>
+      </Fragment>
       <FormMessage state={state} />
       <div>
         <Button type="submit" disabled={pending}>
@@ -311,45 +346,53 @@ export function BriefForm({
   ready: boolean;
   canConfirm: boolean;
 }) {
-  const { state, run, pending, errors, values } = useForm(saveBrief);
+  const seen = JSON.stringify({
+    title,
+    shot_list_url: shotListUrl,
+    brief_ready: ready,
+  });
+  const { state, run, pending, errors, values } = useForm(saveBrief, seen);
   return (
     <ActionForm action={run} label="Brief">
       <input type="hidden" name="id" value={id} />
-      <Field id="studio-title" label="Title" error={errors.title}>
-        <input
-          id="studio-title"
-          name="title"
-          maxLength={200}
-          defaultValue={values.title ?? title}
-          className={INPUT}
-        />
-      </Field>
-      <Field
-        id="studio-shot-list"
-        label="Brief or shot list link"
-        error={errors.shot_list_url}
-        hint={LINK_HINT}
-      >
-        <input
-          id="studio-shot-list"
-          name="shot_list_url"
-          type="url"
-          defaultValue={values.shot_list_url ?? shotListUrl ?? ""}
-          className={INPUT}
-        />
-      </Field>
-      {canConfirm ? <input type="hidden" name="confirm" value="1" /> : null}
-      {canConfirm ? (
-        <label className="flex items-center gap-2 text-sm">
+      <Fragment key={seen}>
+        <Seen value={seen} />
+        <Field id="studio-title" label="Title" error={errors.title}>
           <input
-            type="checkbox"
-            name="brief_ready"
-            defaultChecked={ready}
-            className="size-4"
+            id="studio-title"
+            name="title"
+            maxLength={200}
+            defaultValue={values.title ?? title}
+            className={INPUT}
           />
-          Brief, shot list, product and resources are ready
-        </label>
-      ) : null}
+        </Field>
+        <Field
+          id="studio-shot-list"
+          label="Brief or shot list link"
+          error={errors.shot_list_url}
+          hint={LINK_HINT}
+        >
+          <input
+            id="studio-shot-list"
+            name="shot_list_url"
+            type="url"
+            defaultValue={values.shot_list_url ?? shotListUrl ?? ""}
+            className={INPUT}
+          />
+        </Field>
+        {canConfirm ? <input type="hidden" name="confirm" value="1" /> : null}
+        {canConfirm ? (
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              name="brief_ready"
+              defaultChecked={ready}
+              className="size-4"
+            />
+            Brief, shot list, product and resources are ready
+          </label>
+        ) : null}
+      </Fragment>
       <FormMessage state={state} />
       <div>
         <Button type="submit" disabled={pending}>
@@ -398,24 +441,28 @@ export function FilesForm({
   id: string;
   assetUrl: string | null;
 }) {
-  const { state, run, pending, errors, values } = useForm(saveFiles);
+  const seen = JSON.stringify({ asset_url: assetUrl });
+  const { state, run, pending, errors, values } = useForm(saveFiles, seen);
   return (
     <ActionForm action={run} label="Final files">
       <input type="hidden" name="id" value={id} />
-      <Field
-        id="studio-assets"
-        label="Final files link"
-        error={errors.asset_url}
-        hint={LINK_HINT}
-      >
-        <input
+      <Fragment key={seen}>
+        <Seen value={seen} />
+        <Field
           id="studio-assets"
-          name="asset_url"
-          type="url"
-          defaultValue={values.asset_url ?? assetUrl ?? ""}
-          className={INPUT}
-        />
-      </Field>
+          label="Final files link"
+          error={errors.asset_url}
+          hint={LINK_HINT}
+        >
+          <input
+            id="studio-assets"
+            name="asset_url"
+            type="url"
+            defaultValue={values.asset_url ?? assetUrl ?? ""}
+            className={INPUT}
+          />
+        </Field>
+      </Fragment>
       <FormMessage state={state} />
       <div>
         <Button type="submit" disabled={pending}>
@@ -431,6 +478,7 @@ export function ChecksForm({
   id,
   delivered,
   deliveredOn,
+  assetUrl,
   checksFiles,
   handoverOk,
   rework,
@@ -439,75 +487,87 @@ export function ChecksForm({
   id: string;
   delivered: boolean;
   deliveredOn: string | null;
+  /** The files the check is for: a check is refused when they have changed since. */
+  assetUrl: string | null;
   /** False for someone who worked on the item. */
   checksFiles: boolean;
   handoverOk: boolean;
   rework: boolean;
   reworkReason: string | null;
 }) {
-  const { state, run, pending, errors, values } = useForm(saveChecks);
+  const seen = JSON.stringify({
+    delivered_on: deliveredOn,
+    asset_url: assetUrl,
+    handover_ok: handoverOk,
+    rework,
+    rework_reason: reworkReason,
+  });
+  const { state, run, pending, errors, values } = useForm(saveChecks, seen);
   return (
     <ActionForm action={run} label="Team Lead checks">
       <input type="hidden" name="id" value={id} />
-      {delivered ? (
-        <>
-          <input type="hidden" name="delivered" value="1" />
-          <Field
-            id="studio-delivered"
-            label="Delivered on"
-            error={errors.delivered_on}
-          >
-            <input
+      <Fragment key={seen}>
+        <Seen value={seen} />
+        {delivered ? (
+          <>
+            <input type="hidden" name="delivered" value="1" />
+            <Field
               id="studio-delivered"
-              name="delivered_on"
-              type="date"
-              defaultValue={values.delivered_on ?? deliveredOn ?? ""}
-              className={INPUT}
-            />
-          </Field>
-          {checksFiles ? (
-            <>
-              <input type="hidden" name="checks_files" value="1" />
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="checkbox"
-                  name="handover_ok"
-                  defaultChecked={handoverOk}
-                  className="size-4"
-                />
-                Files are named, organised and shared
-              </label>
-            </>
-          ) : (
-            <p className="text-muted-foreground text-sm">
-              You worked on this item, so someone else checks its files.
-            </p>
-          )}
-        </>
-      ) : null}
-      <label className="flex items-center gap-2 text-sm">
-        <input
-          type="checkbox"
-          name="rework"
-          defaultChecked={rework}
-          className="size-4"
-        />
-        Needed rework because of our own mistake
-      </label>
-      <Field
-        id="studio-rework"
-        label="Why it needed rework"
-        error={errors.rework_reason}
-      >
-        <textarea
+              label="Delivered on"
+              error={errors.delivered_on}
+            >
+              <input
+                id="studio-delivered"
+                name="delivered_on"
+                type="date"
+                defaultValue={values.delivered_on ?? deliveredOn ?? ""}
+                className={INPUT}
+              />
+            </Field>
+            {checksFiles ? (
+              <>
+                <input type="hidden" name="checks_files" value="1" />
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="checkbox"
+                    name="handover_ok"
+                    defaultChecked={handoverOk}
+                    className="size-4"
+                  />
+                  Files are named, organised and shared
+                </label>
+              </>
+            ) : (
+              <p className="text-muted-foreground text-sm">
+                You worked on this item, so someone else checks its files.
+              </p>
+            )}
+          </>
+        ) : null}
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            name="rework"
+            defaultChecked={rework}
+            className="size-4"
+          />
+          Needed rework because of our own mistake
+        </label>
+        <Field
           id="studio-rework"
-          name="rework_reason"
-          rows={2}
-          maxLength={1000}
-          defaultValue={values.rework_reason ?? reworkReason ?? ""}
-          className={INPUT}
-        />
-      </Field>
+          label="Why it needed rework"
+          error={errors.rework_reason}
+        >
+          <textarea
+            id="studio-rework"
+            name="rework_reason"
+            rows={2}
+            maxLength={1000}
+            defaultValue={values.rework_reason ?? reworkReason ?? ""}
+            className={INPUT}
+          />
+        </Field>
+      </Fragment>
       <FormMessage state={state} />
       <div>
         <Button type="submit" disabled={pending}>
@@ -529,31 +589,35 @@ export function ReviewForm({
   /** The files on the page now: an approval is refused when they have changed since. */
   assetUrl: string | null;
 }) {
-  const { state, run, pending, errors, values } = useForm(recordReview);
+  // New files, or another kind of review, need a new decision. The note stays.
+  const seen = JSON.stringify({ client, asset_url: assetUrl });
+  const { state, run, pending, errors, values } = useForm(recordReview, seen);
   return (
     <ActionForm
       action={run}
       label={client ? "Client answer" : "Internal review"}
     >
       <input type="hidden" name="id" value={id} />
-      <input type="hidden" name="files" value={assetUrl ?? ""} />
-      <Field
-        id="studio-decision"
-        label={client ? "What the client said" : "Decision"}
-        error={errors.decision}
-        hint="Anything but approved sends the item to Changes."
-      >
-        <Choice
+      <Fragment key={seen}>
+        <Seen value={seen} />
+        <Field
           id="studio-decision"
-          name="decision"
-          empty="Choose a decision"
-          options={ENUM_VALUES.review_decision.map((d) => ({
-            id: d,
-            label: enumLabel("review_decision", d),
-          }))}
-          value={values.decision ?? ""}
-        />
-      </Field>
+          label={client ? "What the client said" : "Decision"}
+          error={errors.decision}
+          hint="Anything but approved sends the item to Changes."
+        >
+          <Choice
+            id="studio-decision"
+            name="decision"
+            empty="Choose a decision"
+            options={ENUM_VALUES.review_decision.map((d) => ({
+              id: d,
+              label: enumLabel("review_decision", d),
+            }))}
+            value={values.decision ?? ""}
+          />
+        </Field>
+      </Fragment>
       {client ? null : (
         <Field
           id="studio-score"

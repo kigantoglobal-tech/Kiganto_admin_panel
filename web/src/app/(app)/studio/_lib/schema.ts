@@ -59,9 +59,27 @@ export const newItemSchema = z.object({
   shot_list_url: optionalLink,
 });
 
+/**
+ * The saved values the form was filled from (ItemForms, `Seen`). A save sends
+ * only what the person changed since. Unreadable counts as nothing seen.
+ */
+const seen = z
+  .string()
+  .max(20000)
+  .default("{}")
+  .transform((value): Record<string, unknown> => {
+    try {
+      const parsed: unknown = JSON.parse(value);
+      return parsed && typeof parsed === "object" ? { ...parsed } : {};
+    } catch {
+      return {};
+    }
+  });
+
 export const planSchema = z.object({
   ...plan,
   id,
+  seen,
   owner_id: z.string().regex(UUID, "Choose an owner."),
   sow_item_id: optionalId,
 });
@@ -69,6 +87,7 @@ export const planSchema = z.object({
 /** `confirm` is "1" when the form shows the checkbox: an absent box is then "not ready". */
 export const briefSchema = z.object({
   id,
+  seen,
   title,
   shot_list_url: optionalLink,
   confirm: z.literal("1").optional(),
@@ -80,11 +99,12 @@ export const stageSchema = z.object({
   to: z.enum(ENUM_VALUES.studio_stage),
 });
 
-export const filesSchema = z.object({ id, asset_url: optionalLink });
+export const filesSchema = z.object({ id, seen, asset_url: optionalLink });
 
 export const checkSchema = z
   .object({
     id,
+    seen,
     delivered: z.literal("1").optional(),
     delivered_on: optionalDate,
     // "1" when the form shows the box: someone who worked on the item does not see it.
@@ -111,8 +131,8 @@ export const reviewSchema = z
       .default("")
       .transform((v) => (v === "" ? null : Number(v))),
     note: text(2000),
-    // The files link the page showed, so an approval is of what the person saw.
-    files: z.string().max(4000).default(""),
+    // Holds the files link the page showed: an approval is of what the person saw.
+    seen,
   })
   .refine((v) => v.decision === "approved" || v.note !== null, {
     path: ["note"],

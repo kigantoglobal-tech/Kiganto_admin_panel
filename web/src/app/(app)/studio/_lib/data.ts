@@ -41,7 +41,7 @@ export interface StudioItem {
   rework_reason: string | null;
   updated_by_name: string | null;
   updated_at: string;
-  /** Everyone who owned it since production started. */
+  /** Everyone who owned it since production started or put in final files. */
   worker_ids: string[] | null;
   /** The approvals of the files as they are now (the database clears them). */
   approved_by_id: string | null;
@@ -99,6 +99,8 @@ export async function loadBoard(
       .lt("due_on", today)
       .not("stage", "in", "(delivered,cancelled)");
   const { data, error } = await query
+    // Open work first (it has no delivery day), so the limit cuts old deliveries.
+    .order("delivered_on", { ascending: false, nullsFirst: true })
     .order("due_on", { ascending: true })
     .order("created_at", { ascending: true })
     .limit(BOARD_LIMIT);
@@ -129,11 +131,11 @@ export interface ItemRights {
   clientAnswer: boolean;
 }
 
-/** What this person may do to the item, as the database answers it (G-04). */
+/** What this person may do to the item, as the database answers it (G-04); null when it does not answer. */
 export async function loadRights(item: {
   id: string;
   brand_id: string;
-}): Promise<ItemRights> {
+}): Promise<ItemRights | null> {
   await requireMe();
   const supabase = await createClient();
   const [write, review, client] = await Promise.all([
@@ -151,6 +153,7 @@ export async function loadRights(item: {
       { p_studio_item_id: item.id } as never,
     ),
   ]);
+  if (write.error || review.error || client.error) return null;
   return {
     write: write.data === true,
     review: review.data === true,
@@ -235,6 +238,7 @@ export interface ItemHandoff {
   id: string;
   status: EnumValue<"handoff_status">;
   due_on: string;
+  to_department_id: string;
   to_department: { name: string } | null;
 }
 
@@ -247,7 +251,7 @@ export async function loadItemHandoffs(
   const { data, error } = await supabase
     .from("handoffs")
     .select(
-      "id, status, due_on, to_department:departments!handoffs_to_department_id_fkey(name)",
+      "id, status, due_on, to_department_id, to_department:departments!handoffs_to_department_id_fkey(name)",
     )
     // A column newer than the generated types (20261225180000).
     .eq("studio_item_id" as "id", id)

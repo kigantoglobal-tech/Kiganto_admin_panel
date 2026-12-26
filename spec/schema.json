@@ -10811,6 +10811,20 @@
      "pii": false
     },
     {
+     "name": "files_url",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The final files link a studio approval was given for; it must be the item's link at that moment",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -16948,7 +16962,21 @@
      "by": [
       "sys"
      ],
-     "desc": "Everyone who owned it since production first started; they do not review it or check its handover",
+     "desc": "Everyone who owned it since production first started or put in final files; they do not review it or check its handover",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "handover_files_url",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The files link the Team Lead saw when they checked it; it must be the item's link at that moment",
      "imp": false,
      "pii": false
     },

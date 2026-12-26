@@ -363,6 +363,61 @@ describe("/studio/[id]", () => {
     ).toHaveAttribute("rel", "noopener noreferrer");
   });
 
+  it("does not offer a team that still has an open handoff (Q-4)", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "studio"));
+    data.loadRights.mockResolvedValue({ write: true, review: true });
+    const handoff = {
+      id: "h1",
+      status: "accepted",
+      due_on: "2020-01-09",
+      to_department_id: "d2",
+      to_department: { name: "Performance ads" },
+    };
+    const teams = async (status: string) => {
+      data.loadItemHandoffs.mockResolvedValue([{ ...handoff, status }]);
+      await page({
+        stage: "delivered",
+        brief_ready: true,
+        asset_url: "https://drive.example/final",
+        handover_ok: true,
+      });
+      const names = within(screen.getByRole("form", { name: "Hand over" }))
+        .getAllByRole("option")
+        .map((o) => o.textContent);
+      const said = screen.queryByText(/Already handed over/) !== null;
+      cleanup();
+      return [names, said];
+    };
+    expect(await teams("accepted")).toEqual([["Choose a department"], true]);
+    expect(await teams("declined")).toEqual([
+      ["Choose a department", "Performance ads"],
+      false,
+    ]);
+  });
+
+  it("tells an owner who is not on the brand why there are no forms (Q-3)", async () => {
+    const me = meFor("employee", "studio");
+    requireMe.mockResolvedValue(me);
+    data.loadRights.mockResolvedValue({ write: false, review: false });
+    await page({ owner_id: me.person.id });
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "you are not on its brand",
+    );
+    cleanup();
+    await page();
+    expect(screen.queryByRole("note")).toBeNull();
+  });
+
+  it("says when the rights could not be loaded, instead of looking read-only (Q-6)", async () => {
+    requireMe.mockResolvedValue(meFor("team_lead", "studio"));
+    data.loadRights.mockResolvedValue(null);
+    await page();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "What you may do with this item could not be loaded",
+    );
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
   it("says when the item is not available", async () => {
     requireMe.mockResolvedValue(meFor("employee", "studio"));
     data.loadItem.mockResolvedValue(null);

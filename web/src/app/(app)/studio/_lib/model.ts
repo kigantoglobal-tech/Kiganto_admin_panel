@@ -67,7 +67,7 @@ export function nextStages(
   });
 }
 
-/** Owned it since production started: does not review it or check its handover. */
+/** Owned it since production started or put in final files: does not review it or check its handover. */
 export function workedOn(
   item: { owner_id: string; worker_ids: string[] | null },
   person: string,

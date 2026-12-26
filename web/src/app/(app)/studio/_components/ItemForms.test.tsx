@@ -40,23 +40,115 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-const plan = (
+const PLAN = {
+  type: "photo" as const,
+  category_id: null,
+  owner_id: "a",
+  sow_item_id: null,
+  shoot_date: null,
+  location: null,
+  due_on: "2027-03-01",
+};
+const planOf = (saved: Partial<typeof PLAN> = {}) => (
   <PlanForm
     id={ID}
-    current={{
-      type: "photo",
-      category_id: null,
-      owner_id: "a",
-      sow_item_id: null,
-      shoot_date: null,
-      location: null,
-      due_on: "2027-03-01",
-    }}
+    current={{ ...PLAN, ...saved }}
     categories={[{ id: "c", label: "Reels" }]}
     owners={[A, B]}
     sowLines={[]}
   />
 );
+const plan = planOf();
+const checksOf = (assetUrl: string, handoverOk: boolean) => (
+  <ChecksForm
+    id={ID}
+    delivered
+    deliveredOn="2027-03-01"
+    assetUrl={assetUrl}
+    checksFiles
+    handoverOk={handoverOk}
+    rework={false}
+    reworkReason={null}
+  />
+);
+const sent = (action: typeof actions.savePlan, call = 0) =>
+  action.mock.calls[call][1] as FormData;
+
+describe("a form follows the saved values (Q-1, Q-2)", () => {
+  it("shows the owner another lead chose, and keeps its own message", async () => {
+    actions.savePlan.mockResolvedValue({ saved: true });
+    const { rerender } = render(plan);
+    fireEvent.change(screen.getByLabelText("Delivery due"), {
+      target: { value: "2027-03-05" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
+    await screen.findByText("Saved.");
+    rerender(planOf({ due_on: "2027-03-05" }));
+    expect(screen.getByText("Saved.")).toBeVisible();
+    expect(screen.getByLabelText("Delivery due")).toHaveValue("2027-03-05");
+    rerender(planOf({ due_on: "2027-03-05", owner_id: "b" }));
+    expect(screen.getByLabelText("Owner")).toHaveValue("b");
+    fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
+    await waitFor(() => expect(actions.savePlan).toHaveBeenCalledTimes(2));
+    expect(sent(actions.savePlan, 1).get("owner_id")).toBe("b");
+  });
+
+  it("drops what a refused save had sent once the saved values change", async () => {
+    actions.savePlan.mockImplementation(async (_state, data: FormData) => ({
+      error: "No.",
+      values: Object.fromEntries(data) as Record<string, string>,
+    }));
+    const { rerender } = render(plan);
+    fireEvent.click(screen.getByRole("button", { name: "Save plan" }));
+    await screen.findByText("No.");
+    rerender(planOf({ owner_id: "b" }));
+    expect(screen.getByLabelText("Owner")).toHaveValue("b");
+  });
+
+  it("keeps the values it was filled with while the choices are open", () => {
+    render(plan);
+    fireEvent.change(screen.getByLabelText("Owner"), {
+      target: { value: "b" },
+    });
+    const seen = new FormData(screen.getByRole<HTMLFormElement>("form")).get(
+      "seen",
+    );
+    expect(JSON.parse(String(seen))).toEqual(PLAN);
+  });
+
+  it("unticks the files check when new files cleared it", async () => {
+    actions.saveChecks.mockResolvedValue({ saved: true });
+    const { rerender } = render(checksOf("https://drive.example/a", false));
+    const box = () =>
+      screen.getByLabelText("Files are named, organised and shared");
+    fireEvent.click(box());
+    fireEvent.click(screen.getByRole("button", { name: "Save checks" }));
+    await screen.findByText("Saved.");
+    rerender(checksOf("https://drive.example/a", true));
+    expect(box()).toBeChecked();
+    rerender(checksOf("https://drive.example/b", false));
+    expect(box()).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Save checks" }));
+    await waitFor(() => expect(actions.saveChecks).toHaveBeenCalledTimes(2));
+    expect(sent(actions.saveChecks, 1).has("handover_ok")).toBe(false);
+  });
+
+  it("asks for the decision again when the files change, and keeps the note", () => {
+    const review = (assetUrl: string) => (
+      <ReviewForm id={ID} client={false} assetUrl={assetUrl} />
+    );
+    const { rerender } = render(review("https://drive.example/a"));
+    fireEvent.change(screen.getByLabelText("Decision"), {
+      target: { value: "approved" },
+    });
+    fireEvent.change(screen.getByLabelText("What to change"), {
+      target: { value: "Nice crop" },
+    });
+    rerender(review("https://drive.example/b"));
+    expect(screen.getByLabelText("Decision")).toHaveValue("");
+    expect(screen.getByLabelText("What to change")).toHaveValue("Nice crop");
+  });
+});
 
 describe("a chosen value stays after the action", () => {
   it.each([
@@ -91,6 +183,7 @@ describe("a chosen value stays after the action", () => {
         id={ID}
         delivered
         deliveredOn="2027-03-01"
+        assetUrl="https://drive.example/a"
         checksFiles
         handoverOk
         rework={false}
@@ -116,6 +209,7 @@ describe("a chosen value stays after the action", () => {
         id={ID}
         delivered
         deliveredOn="2027-03-01"
+        assetUrl="https://drive.example/a"
         checksFiles={false}
         handoverOk
         rework={false}

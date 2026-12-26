@@ -1470,6 +1470,7 @@ create table public.reviews (
   decided_at timestamptz default now() not null,
   submitted_at timestamptz,
   kind text default 'internal' not null,
+  files_url text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1488,6 +1489,7 @@ comment on column public.reviews.note is 'Required for changes_requested [filled
 comment on column public.reviews.decided_at is 'When [filled by: sys]';
 comment on column public.reviews.submitted_at is 'When it was submitted (turnaround) [filled by: sys]';
 comment on column public.reviews.kind is 'internal, or client (the client''s answer to a studio item, written down for them) [filled by: sys]';
+comment on column public.reviews.files_url is 'The final files link a studio approval was given for; it must be the item''s link at that moment [filled by: sys]';
 comment on column public.reviews.created_at is 'Created [filled by: sys]';
 comment on column public.reviews.created_by is 'Creator [filled by: sys]';
 comment on column public.reviews.updated_at is 'Last change [filled by: sys]';
@@ -2348,6 +2350,7 @@ create table public.studio_items (
   rework_reason text,
   updated_by_name text,
   worker_ids uuid[],
+  handover_files_url text,
   approved_by_id uuid,
   client_approved_at timestamptz,
   created_at timestamptz default now() not null,
@@ -2377,7 +2380,8 @@ comment on column public.studio_items.handover_ok is 'Files named, organised and
 comment on column public.studio_items.rework is 'Needed rework from internal error [filled by: tl]';
 comment on column public.studio_items.rework_reason is 'Why [filled by: tl]';
 comment on column public.studio_items.updated_by_name is 'Last person who updated (shown on the board) [filled by: sys] [computed]';
-comment on column public.studio_items.worker_ids is 'Everyone who owned it since production first started; they do not review it or check its handover [filled by: sys]';
+comment on column public.studio_items.worker_ids is 'Everyone who owned it since production first started or put in final files; they do not review it or check its handover [filled by: sys]';
+comment on column public.studio_items.handover_files_url is 'The files link the Team Lead saw when they checked it; it must be the item''s link at that moment [filled by: sys]';
 comment on column public.studio_items.approved_by_id is 'Who approved the current work in internal review; empty again when it goes back or its files change [filled by: sys]';
 comment on column public.studio_items.client_approved_at is 'When the client''s approval of the current work was recorded; empty again when it goes back or its files change [filled by: sys]';
 comment on column public.studio_items.created_at is 'Created [filled by: sys]';

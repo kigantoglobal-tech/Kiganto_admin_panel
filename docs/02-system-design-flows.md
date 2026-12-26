@@ -226,7 +226,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
   - each item is tagged with one of the 28 Studio categories (Q-17);
   - stages run `brief → scheduled → shoot_generate → edit → internal_review → client_review → changes → delivered`;
   - the brief must be ready before the shoot date;
-  - client review and delivery need an internal approval of the current files by someone who did not own the item (04 §3, note 8);
+  - client review and delivery need an internal approval of the current files by someone who neither owned the item nor put in the files (04 §3, note 8);
   - the client's answer is recorded by the Account Manager; it is optional before delivery, and the page says when it is missing;
   - handover means files named, organised and shared;
   - the board shows who updated an item last.

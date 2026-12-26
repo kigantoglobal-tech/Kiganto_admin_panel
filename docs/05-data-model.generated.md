@@ -962,6 +962,7 @@ Every review decision on a task, content item, studio item, milestone or creator
 | `decided_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When it was submitted (turnaround) |
 | `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item, written down for them) |
+| `files_url` | text |  | System (computed or set automatically) | The final files link a studio approval was given for; it must be the item's link at that moment |
 
 ### daily_updates
 
@@ -1515,7 +1516,8 @@ Every production item: shoot, photo, video, edit, design, UGC, AI creative.
 | `rework` | boolean | default `false` | Team Lead (department head) | Needed rework from internal error |
 | `rework_reason` | text |  | Team Lead (department head) | Why |
 | `updated_by_name` | text | computed | System (computed or set automatically) | Last person who updated (shown on the board) |
-| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned it since production first started; they do not review it or check its handover |
+| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned it since production first started or put in final files; they do not review it or check its handover |
+| `handover_files_url` | text |  | System (computed or set automatically) | The files link the Team Lead saw when they checked it; it must be the item's link at that moment |
 | `approved_by_id` | uuid | → `people` | System (computed or set automatically) | Who approved the current work in internal review; empty again when it goes back or its files change |
 | `client_approved_at` | timestamptz |  | System (computed or set automatically) | When the client's approval of the current work was recorded; empty again when it goes back or its files change |
 

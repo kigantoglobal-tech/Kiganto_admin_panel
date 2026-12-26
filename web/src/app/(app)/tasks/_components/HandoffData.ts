@@ -34,7 +34,12 @@ export interface HandoffRow {
   task: { id: string; key: string; title: string } | null;
   /** The Studio item handed over (P3-T08); the item itself is null when RLS hides it. */
   studio_item_id: string | null;
-  studio_item: { id: string; title: string; stage: string } | null;
+  studio_item: {
+    id: string;
+    title: string;
+    stage: string;
+    handover_ok: boolean | null;
+  } | null;
   requested_by: PersonRef | null;
   accepted_by: PersonRef | null;
 }
@@ -44,7 +49,7 @@ const COLUMNS =
   `from_department:departments!handoffs_from_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
   `to_department:departments!handoffs_to_department_id_fkey(id, name, lead:people!departments_lead_person_id_fkey(${PERSON_EMBED})), ` +
   "brand:brands(id, slug, name), task:tasks(id, key, title), " +
-  "studio_item_id, studio_item:studio_items(id, title, stage), " +
+  "studio_item_id, studio_item:studio_items(id, title, stage, handover_ok), " +
   `requested_by:people!handoffs_requested_by_fkey(${PERSON_EMBED}), ` +
   `accepted_by:people!handoffs_accepted_by_fkey(${PERSON_EMBED})`;
 

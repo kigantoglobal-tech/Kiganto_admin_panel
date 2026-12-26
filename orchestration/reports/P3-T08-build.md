@@ -217,3 +217,73 @@ build exit 0
  M web/src/lib/nav.ts
 ?? web/src/app/(app)/studio/actions.test.ts
 ```
+
+---
+
+# Round 3 (2026-12-26): the 11 Low of the combined review
+
+From head 0ee2f38. All SQL changes are in `20261225180000_29_studio.sql`, still unmerged. Not committed. The e2e spec needed no change and was not run.
+
+| # | What was done |
+|---|---|
+| S-1 | Whoever puts in final files joins `worker_ids`, at any stage and also when they file the item with the link in it. They do not approve it, tick the handover check, or answer for the client as a cover, and the page does not name them. The Business Head and the Founder stay exempt. Taking a link out does not count. The list is now built the same way at every stage, so an owner before production is no longer added because someone else is on it. |
+| S-2 | The handoff page says "nobody has checked its files as they are now" when the item is delivered and `handover_ok` is not true. "Opened again" stays for the other stages. |
+| S-3 | An approval and a handover check carry the files link the person saw. The guard compares it with the item's link under the row lock and refuses another link, or none. The link is kept: `reviews.files_url`, `studio_items.handover_files_url` (spec first). The read before the write is gone from `actions.ts`, so there is no read left that can fail and be skipped. |
+| S-4 | An approver who becomes the owner loses the approval only at internal or client review. |
+| Q-1, Q-2 | Each form carries the saved values it was filled from (`seen`), fixed at that moment. When the saved values change, its fields are filled again; "Saved." stays. The action sends only the fields that differ from `seen`, so a page nobody refreshed does not put back an owner or a tick either. Plan, brief, files and checks. A review asks for the decision again when the files change, and keeps the note. |
+| Q-3 | The owner field says that only someone on the brand can work on the item. An owner who is not on it reads why there are no forms. |
+| Q-4 | One open handoff (requested or accepted) per item and team, refused in the database under the lock, also when a handoff is moved to another team. The form no longer offers that team and says so. Another team may still get the item. |
+| Q-5 | Behaviour kept. docs/04 note 8(b) now says the delegate must already be a reviewer who reads the brand and did not work on the item. Note 8(a) covers S-1. |
+| Q-6 | If a rights check fails, the item page says so and shows no forms. |
+| Q-7 | One line: the board sorts by delivery day first with none on top, so open work comes before old deliveries and the limit cuts those. |
+
+## Tests
+
+`triggers/studio_items`: 126 to 163. One older test had the lead check files they had just put in; the other Team Lead does it now (S-1). Studio, handoffs, `rls/`, `schema/` and `threads/01_shape`:
+
+```
+kdb summary: files=53 tests=9023 failed_files=0
+```
+
+Fresh `kdb.sh up` (80 migrations), then `all`:
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=115 tests=12115 failed_files=1
+```
+
+The one failure is the known gap of the stand-in database.
+
+Web: typecheck, lint, format:check exit 0. The build was not run (not asked for this round).
+
+```
+ Test Files  112 passed (112)
+      Tests  1649 passed (1649)
+```
+
+`python spec/spec.py` again: no diff.
+
+Mutants, 2 of 2 caught by `triggers/studio_items`: putting in files does not count as work (2 tests fail); the seen link is not compared (2 fail, then the file stops).
+
+Two real sessions, the second waits for the first:
+
+```
+employee swaps files, lead approves the old ones
+  B (3.4s): ERROR:  reviews: the final files are not the ones you saw; look at them before approving
+  end: internal_review files=https://drive.example/swapped approved=false ok=- reviews=0 handoffs=0
+another lead swaps files, lead ticks the check for the old ones
+  B (3.3s): ERROR:  studio_items: the final files are not the ones you saw; look at them before checking them
+  end: delivered files=https://drive.example/swapped approved=false ok=- reviews=0 handoffs=0
+two handovers to one team
+  B (3.3s): ERROR:  handoffs: this studio item is already handed to that team
+  end: delivered files=https://drive.example/a approved=true ok=true reviews=0 handoffs=1
+```
+
+## To know
+
+- **Types must be regenerated:** `reviews.files_url`, `studio_items.handover_files_url`. The code compiles before that through marked casts.
+- A team with one Team Lead on the brand: when that lead puts in the files, only another Team Lead on the brand or someone above the owner can approve them. The page names them, or says nobody can yet.
+- A handoff that is still open when the item is opened again and delivered again keeps pointing at the item. The same team does not get a second one until the first is done or declined.
+- When someone else changes the saved values, a form is filled again and typing not yet saved in it is lost, except the review's note.
+- Shared files: `spec/spec.py` and what it generates, `handoffs/[id]/page.tsx` (new test beside it), `tasks/_components/HandoffData.ts`, docs/02, docs/04.

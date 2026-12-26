@@ -110,6 +110,14 @@ const KNOWN: readonly [RegExp, string][] = [
     /keeps its brand and leaves Studio/,
     "This handoff carries a Studio item, so its brand and the team it comes from stay as they are.",
   ],
+  [
+    /not the ones you saw/,
+    "The final files changed after you opened this page. Reload it and look at the new files first.",
+  ],
+  [
+    /already handed to that team/,
+    "This item is already handed to that team, and that handoff is still open.",
+  ],
   [/say what to change/, "Say what to change."],
   [
     /once it is delivered and its files are checked/,

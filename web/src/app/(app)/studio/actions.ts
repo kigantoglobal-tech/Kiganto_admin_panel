@@ -45,11 +45,22 @@ function read<S extends z.ZodType>(
   return { state: { fields, values, error: "Check the marked fields." } };
 }
 
+/** The fields of a patch that differ from what the form was filled with. */
+function changed<T extends object>(
+  patch: T,
+  seen: Record<string, unknown>,
+): Partial<T> {
+  return Object.fromEntries(
+    Object.entries(patch).filter(([name, v]) => v !== (seen[name] ?? null)),
+  ) as Partial<T>;
+}
+
 async function updateItem(
   id: string,
   patch: TablesUpdate<"studio_items">,
   values: Record<string, string>,
 ): Promise<RegisterFormState> {
+  if (Object.keys(patch).length === 0) return { saved: true };
   const supabase = await createClient();
   const { data, error } = await supabase
     .from("studio_items")
@@ -91,8 +102,8 @@ export async function savePlan(
   await requireMe();
   const form = read(planSchema, formData);
   if ("state" in form) return form.state;
-  const { id, ...patch } = form.data;
-  return updateItem(id, patch, form.values);
+  const { id, seen, ...patch } = form.data;
+  return updateItem(id, changed(patch, seen), form.values);
 }
 
 export async function saveBrief(
@@ -102,10 +113,10 @@ export async function saveBrief(
   await requireMe();
   const form = read(briefSchema, formData);
   if ("state" in form) return form.state;
-  const { id, confirm, brief_ready, ...patch } = form.data;
+  const { id, seen, confirm, brief_ready, ...patch } = form.data;
   return updateItem(
     id,
-    confirm ? { ...patch, brief_ready } : patch,
+    changed(confirm ? { ...patch, brief_ready } : patch, seen),
     form.values,
   );
 }
@@ -127,14 +138,15 @@ export async function saveFiles(
   await requireMe();
   const form = read(filesSchema, formData);
   if ("state" in form) return form.state;
-  return updateItem(
-    form.data.id,
-    { asset_url: form.data.asset_url },
-    form.values,
-  );
+  const { id, seen, asset_url } = form.data;
+  return updateItem(id, changed({ asset_url }, seen), form.values);
 }
 
-/** The Team Lead's checks: rework, and on a delivered item its day and its files. */
+/**
+ * The Team Lead's checks: rework, and on a delivered item its day and its
+ * files. A files check goes with the link the person saw; the database refuses
+ * it when the item has another one by now.
+ */
 export async function saveChecks(
   _previous: RegisterFormState,
   formData: FormData,
@@ -144,6 +156,7 @@ export async function saveChecks(
   if ("state" in form) return form.state;
   const {
     id,
+    seen,
     delivered,
     delivered_on,
     checks_files,
@@ -151,19 +164,31 @@ export async function saveChecks(
     rework,
     rework_reason,
   } = form.data;
-  return updateItem(
-    id,
+  const patch = changed(
     {
       rework,
       rework_reason: rework ? rework_reason : null,
       ...(delivered ? { delivered_on } : {}),
       ...(delivered && checks_files ? { handover_ok } : {}),
     },
+    seen,
+  );
+  // handover_files_url is newer than the generated types (20261225180000).
+  const files = patch.handover_ok
+    ? { handover_files_url: seen.asset_url ?? null }
+    : {};
+  return updateItem(
+    id,
+    { ...patch, ...files } as TablesUpdate<"studio_items">,
     form.values,
   );
 }
 
-/** The internal review, or at client review the client's answer: the database says which. */
+/**
+ * The internal review, or at client review the client's answer: the database
+ * says which. An approval goes with the files link the person saw; the database
+ * refuses it when the item has another one by now.
+ */
 export async function recordReview(
   _previous: RegisterFormState,
   formData: FormData,
@@ -171,27 +196,16 @@ export async function recordReview(
   const me = await requireMe();
   const form = read(reviewSchema, formData);
   if ("state" in form) return form.state;
-  const { id, files, ...review } = form.data;
+  const { id, seen, ...review } = form.data;
   const supabase = await createClient();
-  if (review.decision === "approved") {
-    const { data: now } = await supabase
-      .from("studio_items")
-      .select("asset_url")
-      .eq("id", id)
-      .maybeSingle();
-    if (now && (now.asset_url ?? "") !== files)
-      return {
-        error:
-          "The final files changed after you opened this page. Reload it and look at the new files first.",
-        values: form.values,
-      };
-  }
   const { error } = await supabase.from("reviews").insert({
     ...review,
     record_type: "studio_item",
     record_id: id,
     reviewer_id: me.person.id,
-  });
+    // files_url is newer than the generated types (20261225180000).
+    files_url: review.decision === "approved" ? (seen.asset_url ?? null) : null,
+  } as TablesInsert<"reviews">);
   if (error)
     return { error: studioErrorMessage(error, "review"), values: form.values };
   revalidatePath("/studio");

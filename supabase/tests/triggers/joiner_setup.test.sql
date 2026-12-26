@@ -79,7 +79,9 @@ end $$;
 
 -- The fictional private values; none may appear in a draft or an audit row.
 create function pg_temp.private_hits(t text) returns boolean language sql immutable as $$
-  select coalesce(t, '') ~ '(99901|99902|99903|99904|99905|j1home|x1home|x2home|1999-04-05|1999-01-01|1999-02-02|Fictional Contact)';
+  -- Without ids and fractions of a second: about one run in 70 had such digits in one of them by chance.
+  select regexp_replace(coalesce(t, ''), '[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}|[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]+', '', 'g')
+         ~ '(99901|99902|99903|99904|99905|j1home|x1home|x2home|1999-04-05|1999-01-01|1999-02-02|Fictional Contact)';
 $$;
 
 -- People: 01 founder, 02 business head, 03 digital marketing head, 05 head of sales, 08 account manager,

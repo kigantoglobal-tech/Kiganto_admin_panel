@@ -148,7 +148,7 @@ The workflow's first step refuses to touch a database that does not say `staging
      $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join ''
      ```
 
-2. Do **not** set `LIVE_CALLS`. Without it every email, push and WhatsApp send on staging is mocked: the staging people are fictional `kigantoglobal.test` addresses.
+2. Do **not** set `LIVE_CALLS`. Without it every email, push and WhatsApp send on staging is mocked: the staging people are fictional `kigantoglobal.test` addresses. It is one switch for the whole project: turning it on for email also turns on every sync that has a token in Vault (docs/08).
 3. `CRON_SECRET` and the Vault value in step 7 must always be the same; change them together.
 
 ### 7. Vault secrets
@@ -157,6 +157,7 @@ The workflow's first step refuses to touch a database that does not say `staging
    - name `kiganto_functions_url`, secret `https://<project reference>.supabase.co/functions/v1`;
    - name `kiganto_cron_secret`, secret: the same value as `CRON_SECRET` (step 6).
 2. The settings check compares the two through their digests and prints only "match" or "differs".
+3. Provider tokens go here too, later, each under a name that starts with `integ_` (docs/08, "How to connect a provider").
 
 ### 8. Google off and no accounts yet
 
@@ -189,7 +190,7 @@ docs/10 step 8.8 may already have turned Google on in the staging project, befor
    | **Smoke checks and the settings check** | The new version is already live for everyone | Fix the cause soon. If the sign-in page or the test sign-in is the problem, make the project private (step 2.5) until it is fixed |
 
    Then read the `FAIL` line: it names the setting and the step of this page. Common ones:
-   - `WARN db no kiganto cron jobs`: the background jobs were not scheduled (for example `app.environment` was set after the first push). In the **SQL Editor** run `select private.schedule_kiganto_jobs();` (safe to run again; it replaces the jobs), then **Re-run all jobs**.
+   - `WARN db no kiganto cron jobs`: the background jobs were not scheduled (for example `app.environment` was set after the first push). In the **SQL Editor** run `select private.schedule_kiganto_jobs(); select private.schedule_sync_jobs();` (safe to run again; it replaces the jobs), then **Re-run all jobs**.
    - In the same case, also run `select private.schedule_kpi_job();` in the **SQL Editor**: it schedules the nightly KPI job (01:00 IST). Safe to run again.
    - "Not set: ..." names a GitHub secret or variable that is missing or misspelt: add it (step 4), then **Re-run failed jobs**.
    - **Build and publish** stops with a message about signing in, access or the project not being found: the token has expired or was copied wrongly (step 2.8), or `NETLIFY_SITE_ID` is wrong (step 2.7). Update the GitHub secret, then **Re-run failed jobs**.

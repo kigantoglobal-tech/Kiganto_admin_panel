@@ -15,13 +15,15 @@ import {
   raiseBlocker,
   type RegisterFormState,
 } from "@/app/(app)/blockers/actions";
+import { INPUT } from "./fieldStyle";
+
+/** For other client files. A server page imports it from ./fieldStyle. */
+export { INPUT };
 
 export interface Option {
   id: string;
   label: string;
 }
-
-export const INPUT = "bg-background rounded-lg border px-3 py-2 text-sm";
 
 /** The ids that describe a control: its hint, then its error (WCAG 1.3.1, 3.3.1). */
 export function describedBy(

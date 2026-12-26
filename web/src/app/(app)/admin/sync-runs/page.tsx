@@ -74,7 +74,7 @@ export default async function SyncRunsPage({
           that could not be sent are listed too.{" "}
           <Link
             href="/admin/integrations"
-            className="text-link underline-offset-4 hover:underline"
+            className="text-link underline underline-offset-4"
           >
             Open integrations
           </Link>

@@ -1411,7 +1411,7 @@ Creator database across 28 sectors.
 | `name` | text | required, imp | Employee, Team Lead (department head) | Creator name |
 | `handle` | text | required, imp | Employee, Team Lead (department head) | @handle |
 | `platform` | enum social_platform | required, imp | Employee, Team Lead (department head) | Main platform |
-| `profile_url` | text | imp | Employee, Team Lead (department head) | Profile link |
+| `profile_url` | text | imp | Employee, Team Lead (department head) | Profile link (https) |
 | `sector_id` | uuid | required, imp, → `sectors` | Employee, Team Lead (department head) | One of the 28 sectors |
 | `categories` | text[] | imp | Employee, Team Lead (department head) | Niche tags |
 | `city` | text | imp | Employee, Team Lead (department head) | City |
@@ -1439,11 +1439,12 @@ Outreach log for the response-rate KPI.
 | `brand_id` | uuid | → `brands` | Employee | Brand |
 | `campaign_id` | uuid | → `influencer_campaigns` | Employee | Campaign |
 | `by_id` | uuid | → `people` | System (computed or set automatically) | Who contacted |
-| `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
+| `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When it was logged |
 | `channel` | enum contact_channel |  | Employee | How |
 | `responded` | boolean | default `false` | Employee | Replied |
 | `responded_at` | timestamptz |  | Employee | When |
-| `outcome` | text |  | Employee | Result |
+| `outcome` | text |  | Employee | Result; closes the contact |
+| `follow_up_on` | date |  | Employee | When to contact again; empty once there is an outcome |
 
 ### influencer_campaigns
 
@@ -1461,7 +1462,7 @@ A brand's creator campaign.
 | `start_on` | date |  | Team Lead (department head) | Start |
 | `end_on` | date |  | Team Lead (department head) | End |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Owner |
-| `status` | text | default `'planning'` | Team Lead (department head) | planning, live, done |
+| `status` | text | default `'planning'` | Team Lead (department head) | planning, live, done, cancelled |
 
 ### campaign_creators
 
@@ -1469,6 +1470,7 @@ Creators in a campaign, from shortlist to paid, with rights.
 
 - **Updated:** Per campaign
 - **Who can see it (RLS):** Same as the campaign.
+- **Unique:** (campaign_id, creator_id)
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
@@ -1479,11 +1481,11 @@ Creators in a campaign, from shortlist to paid, with rights.
 | `deliverables` | text |  | Employee, Team Lead (department head) | What they post |
 | `due_on` | date |  | Employee, Team Lead (department head) | Content due |
 | `received_on` | date |  | Employee | Content received |
-| `live_url` | text |  | Employee | Live post |
+| `live_url` | text |  | Employee | Live post (https link) |
 | `disclosure_ok` | boolean |  | Team Lead (department head) | Ad disclosure present |
 | `approved` | boolean |  | Team Lead (department head) | Approved against brief |
 | `usage_rights_until` | date |  | Employee, Team Lead (department head) | Rights expiry |
-| `rights_doc_url` | text |  | Employee, Team Lead (department head) | Signed agreement |
+| `rights_doc_url` | text |  | Employee, Team Lead (department head) | Signed agreement (https link) |
 | `reach` | bigint |  | Employee, Meta Marketing API / Graph API sync | Reach |
 | `engagements` | bigint |  | Employee, Meta Marketing API / Graph API sync | Engagements |
 | `clicks` | bigint |  | Employee | Clicks |

@@ -228,6 +228,16 @@ select pg_temp.patch('private.work_tasks_flow()',
   'if v_signed_in and v_moved and new.status = ''approved''
      and exists', 'if v_signed_in and v_moved and new.status = ''approved'' and not private.approves_own(v_me)
      and exists');
+-- The Founder too makes a task from an alert, and may be given one (P4-T12).
+select pg_temp.patch('private.alert_facts(uuid)',
+  'public.my_role() not in (''founder'', ''sales_head'',', 'public.my_role() not in (''sales_head'',',
+  ' and p.role <> ''founder'' and', ' and');
+-- "Waiting for my decision" on the home (P4-T10): a submitted task that names nobody else, for the Founder as for the
+-- Business Head, and for both also one they worked on. One that names another reviewer stays under "Reviews waiting".
+select pg_temp.patch('private.home_waiting()',
+  'public.my_role() in (''business_head'', ''digital_marketing_head'',', 'public.my_role() in (''founder'', ''business_head'', ''digital_marketing_head'',',
+  'where not private.worked_on_task(t.id, me)', 'where (private.approves_own(me) or not private.worked_on_task(t.id, me))',
+  'the Founder, sales, HR,', 'sales, HR,');
 -- A template without a department is the whole company's.
 alter policy task_templates_insert on public.task_templates
   with check ((select public.can_lead_department(department_id)) or (select public.is_top()));
@@ -308,6 +318,15 @@ alter policy people_costs_update on public.people_costs
   using ((select private.holds('finance', 'hr'))) with check ((select private.holds('finance', 'hr')));
 alter policy holidays_insert on public.holidays with check ((select private.holds('hr')));
 alter policy holidays_update on public.holidays using ((select private.holds('hr'))) with check ((select private.holds('hr')));
+-- The holidays page (P5 loose ends A) asks one function; it may be merged before or after this file.
+do $$
+begin
+  if to_regprocedure('private.writes_holidays()') is not null then
+    perform pg_temp.patch('private.writes_holidays()', 'public.my_role() = ''hr''', 'private.holds(''hr'')');
+    perform pg_temp.patch('public.remove_holiday(uuid, timestamptz)',
+      'Only HR changes the holidays.', 'Only HR, the Business Head or the Founder changes the holidays.');
+  end if;
+end $$;
 
 -- The Founder decides for everyone, as the Business Head does; nobody for themselves (first line, unchanged).
 select pg_temp.patch('public.can_decide_request_of(uuid)',

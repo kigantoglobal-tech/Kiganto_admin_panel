@@ -80,7 +80,7 @@ from (values
   (8, 'social_media', 'agency', 1, 'founder', 'bh', 'assigned', pg_temp.at(1, '00:00') - interval '1 millisecond', null),
   (9, 'social_media', 'agency', 1, 'bh', null, 'assigned', now() - interval '3 hours', null),
   (10, 'social_media', 'agency', 1, 'oh', null, 'submitted', now() + interval '1 day', now() - interval '1 hour'),
-  -- Two name a reviewer whom the database lets decide no task.
+  -- One names a reviewer whom the database lets decide no task, one the Founder, who may (P2-T11).
   (11, 'social_media', 'agency', 1, 'emp', 'hos', 'submitted', now() + interval '20 days', now()),
   (12, 'social_media', 'agency', 1, 'emp', 'founder', 'submitted', now() + interval '20 days', now())) v(n, d, u, b, a, r, s, due, sub);
 insert into public.blockers (id, task_id, project_id, raised_by, owner_id, impact, severity, status, created_at)
@@ -614,8 +614,8 @@ select is((select string_agg(x, ' ' order by x) from (select distinct kind as x 
 select is((select string_agg(who || ' ' || kind, ', ') from listed where nullif(label, '') is null), null, 'every one has a name, also for someone who covers for the approver');
 select is((select string_agg(distinct kind, ' ' order by kind) from listed where who = 'oh' and kind in ('joiner_setup', 'milestone', 'project')), 'joiner_setup milestone project',
   'covering for the Business Head: the Operations Head has the joiner that waits for them');
-select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(314)), 'bh dmh', 'the milestone of a project the Team Lead owns waits for the head of the unit and the Business Head');
-select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(135)), 'bh dmh', 'a handoff the Team Lead asked for themselves is not theirs to accept, nor for whoever covers for them');
+select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(314)), 'bh dmh founder', 'the milestone of a project the Team Lead owns waits for the head of the unit, the Business Head and the Founder');
+select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(135)), 'bh dmh founder', 'a handoff the Team Lead asked for themselves is not theirs to accept, nor for whoever covers for them');
 select is(pg_temp.val(pg_temp.u('founder'), $$ select string_agg(k.key, ' ' order by k.key) from jsonb_each(public.home_section('{approvals}') -> 'tiles' -> 'approvals' -> 'keys') k where k.key like 'decision%' $$), 'decision decision_other',
   'decisions asked of the other of the two are named as such');
 

@@ -89,6 +89,8 @@ insert into public.department_summaries (id, department_id, week_start)
 values (pg_temp.f(49), pg_temp.dept('social_media'), date_trunc('week', pg_temp.today())::date - 14);
 insert into public.task_templates (id, name, department_id, items) values (pg_temp.f(50), 'T211 template', pg_temp.dept('social_media'), '[]');
 insert into public.qc_templates (id, name, applies_to, active, items) values (pg_temp.f(51), 'T211 QC', 'content_item', false, '[{"code": "spelling", "question": "Is it spelt right?", "required": true}]');
+insert into public.alerts (id, rule_code, dedupe_key, record_type, record_id, owner_id, rule_owner_id, department_id, brand_id, severity, title, detail, link_path, first_seen_at, last_seen_at)
+values (pg_temp.f(53), 'task_overdue', 't211:1', 'brand', pg_temp.b(1), pg_temp.p(9), pg_temp.p(9), pg_temp.dept('social_media'), pg_temp.b(1), 'medium', 'T211 alert', 'Detail', '/', now(), now());
 insert into public.decisions (id, title, decider_id, owner_id, required_by) values (pg_temp.f(52), 'T211 decision', pg_temp.p(2), pg_temp.p(9), pg_temp.today() + 3);
 insert into public.people (id, work_email, full_name, role, unit_id, department_id, manager_id, joined_on, employment_status)
 values (pg_temp.f(60), 't211.one@kigantoglobal.test', 'T211 One', 'employee', pg_temp.unit('agency'), pg_temp.dept('social_media'), pg_temp.p(9), pg_temp.today() - 400, 'active');
@@ -320,6 +322,9 @@ insert into m (label, q, top, others) values
  ('import of content_items', 'select 1 where (public.import_start(''content_items'', ''x.csv'') ->> ''ok'')::boolean', 'both', 'PA'),
  ('import of people_private', 'select 1 where (public.import_start(''people_private'', ''x.csv'') ->> ''ok'')::boolean', 'none', 'HR PA'),
  ('audit log read', 'select 1 from public.audit_log limit 1', 'both', 'PA'),
+ ('alerts note in the window', 'select 1 from public.alert_window_act(''71100000-0000-4000-8000-000000000053'', (select public.alert_window(''71100000-0000-4000-8000-000000000053'') ->> ''version''), ''note'', ''T211 note'')', 'both', 'DMH TL'),
+ ('alerts make a task from one', 'select 1 from public.alert_make_task(''71100000-0000-4000-8000-000000000053'', ''T211 from an alert'')', 'both', 'DMH TL'),
+ ('home what waits for a decision', 'select 1 where public.home_section(''{approvals}'') -> ''tiles'' ? ''approvals''', 'both', 'DMH OH SH SE SO AM TL EM HR TA FI'),
  ('audit log its page', 'select 1 from public.audit_coverage() limit 1', 'both', 'PA'),
  ('settings read their page', 'select 1 from public.settings_overview() limit 1', 'both', 'PA'),
  ('alert_rules read their page', 'select 1 from public.alert_rules_state() limit 1', 'both', 'PA');

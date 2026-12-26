@@ -7,7 +7,7 @@ import type { AppRole } from "@/lib/enums";
  * Which sections each role's home shows (P1-T19 round 2). A section that
  * links to a page the role cannot open is left out:
  * - M-1: team work only when tasksAccess(role) is not "own" (D9): the Head
- *   of Sales has My tasks only; the Founder ("read") keeps it;
+ *   of Sales has My tasks only; the Founder and the Business Head keep it;
  * - M-2: blockers and handoffs only when handoffsAccess(role) (P1-T16): not
  *   for HR, Talent, Finance or the Portal Admin;
  * - I-3: the Portal Admin sees their own assigned tasks.

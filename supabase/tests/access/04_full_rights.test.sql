@@ -3,7 +3,7 @@
 -- freeze rules bind them too, their own work is theirs to approve, their own leave and review are not, and HR's
 -- private record, the audit log and the system's values stay closed. Fictional rows only (G-13), rolled back.
 begin;
-select plan(187);
+select plan(196);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -310,6 +310,22 @@ select matches(pg_temp.act(2, format('select public.set_person_exit(%L, null, fa
 select matches(pg_temp.act(n, format('select public.hand_over(%L, ''[{"kind": "task", "id": "71200000-0000-4000-8000-000000000001", "to": null}]'', true, ''[]'')', pg_temp.p(n))), '^42501', 'nobody hands over their own work: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 select is((select string_agg(k.kind, ' ' order by k.pos) from private.handover_kinds() k where k.roles is not null and 'business_head' = any (k.roles) and not 'founder' = any (k.roles)), 'unit brand_member',
   'what can be handed to the Business Head can be handed to the Founder, but a unit to head and a brand team');
+
+-- The home and the alert window (P4-T10, P4-T12). kpis/06_home tries every kind of decision as every role.
+insert into public.tasks (id, key, title, department_id, unit_id, assigned_by, assignee_id, reviewer_id, status, due_at, submitted_at)
+select pg_temp.f(210 + v.k), 'KG-2121' || v.k, 'T211 waits ' || v.k, d.id, d.unit_id, pg_temp.p(9), pg_temp.p(v.who), pg_temp.p(v.reviewer), 'submitted', now() + interval '3 days', now()
+from public.departments d, (values (1, 1, null::int), (2, 2, null), (3, 10, 9)) v(k, who, reviewer) where d.code = 'social_media';
+-- They did the first two themselves, which bars anyone else from approving it.
+insert into public.task_events (task_id, actor_id, kind, from_value, to_value) select pg_temp.f(210 + n), pg_temp.p(n), 'status', 'in_progress', 'submitted' from generate_series(1, 2) n;
+select is((select string_agg(private.worked_on_task(pg_temp.f(210 + n), pg_temp.p(n))::text, ' ') from generate_series(1, 2) n), 'true true', 'the two did these tasks themselves');
+select is(pg_temp.val(n, 'select string_agg(x ->> ''label'', '' | '' order by x ->> ''label'') from generate_series(0, 3) p, jsonb_array_elements(public.home_records(''approvals'', ''task_review'', p * 50, 50) -> ''rows'') x where x ->> ''label'' ~ ''T211 waits'''),
+  'KG-21211 · T211 waits 1 | KG-21212 · T211 waits 2', 'a submitted task without a reviewer waits on the home, their own too; one that names another reviewer does not: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is(pg_temp.act(n, format('update public.tasks set status = ''approved'' where id = %L', pg_temp.f(210 + n))), 'done 1', 'and they approve it: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+insert into public.alerts (id, rule_code, dedupe_key, record_type, record_id, owner_id, rule_owner_id, department_id, brand_id, severity, title, detail, link_path, first_seen_at, last_seen_at)
+select pg_temp.f(220 + n), 'task_overdue', 't211b:' || n, 'brand', pg_temp.brand(), pg_temp.p(9), pg_temp.p(9), pg_temp.dept('social_media'), pg_temp.brand(), 'medium', 'T211 alert ' || n, 'Detail', '/', now(), now() from generate_series(1, 2) n;
+select is(pg_temp.val(n, format('select string_agg(right(o ->> ''id'', 2), '' '' order by right(o ->> ''id'', 2)) from jsonb_array_elements(public.alert_window(%L) -> ''task_for'') o', pg_temp.f(220 + n))), '0' || n || ' 09',
+  'an alert offers a task for its owner or for whoever makes it: ' || pg_temp.who(n)) from generate_series(1, 2) n;
+select is(pg_temp.act(n, format('select public.alert_make_task(%L, ''T211 from an alert'', null, %L)', pg_temp.f(220 + n), pg_temp.p(n))), 'done 1', 'and they make one, for themselves: ' || pg_temp.who(n)) from generate_series(1, 2) n;
 
 -- The admin pages (P4-T11).
 select is(pg_temp.val(n, 'select count(*) > 60 from public.audit_coverage() where kind = ''table''') || ' ' || pg_temp.val(n, 'select bool_and(can_edit) from public.settings_overview()'), 'true true', 'reads the log of every table and may change every setting: ' || pg_temp.who(n)) from generate_series(1, 2) n;

@@ -345,3 +345,61 @@ docs/04 has one note ¹⁵ and the table's cells follow it. Notes 9 and 10 stood
 - Browser tests were not run (CI). I searched their text for the old rights and found nothing to change; there is no new one for the modules above.
 - Messages and hints that say "the Team Lead" or "Talent or the Business Head" for who does something are mostly unchanged. They are shown to people who may not do it.
 - Still open for the user: the second person's approval (M-3), and the text of HR requests.
+
+## Round 2, part three
+
+On ff00d5ad, with the alert window (P4-T12) and the home (P4-T10) joined. Not committed.
+
+### Database (same migration)
+
+| Where | Now |
+| --- | --- |
+| `private.alert_facts` | The Founder may make a task from an alert, and may be the one it is given to. Before, the window offered none and `tasks` refused it. |
+| `private.home_waiting` | Submitted tasks for the Founder as for the Business Head; for both also a task they worked on themselves, because the database lets them approve it. |
+
+The home's own rule stays: a task that names another reviewer is under "Reviews waiting", not among the decisions. So the Founder's home gets submitted tasks that name the Founder, somebody the Founder covers for, or nobody. The other kinds asked `is_top()` or the deciding function already. `kpis/06_home` tries all 12 kinds as all 14 roles and finds no difference.
+
+### The query on what came with these two
+
+8 new functions name a role, no policy. Now 319 rows, 146 `false`. The new `false` ones need nothing: `home_tiles` and `home_facts` say which role's home shows which number, `home_deliverables` leaves out Sales Ops, `may_act_on_alert` leaves out the Portal Admin.
+
+A number that belongs to another role's home (HR requests, candidates, QC waiting) is still not answered for the two at `/home/<number>`. That is the home's design (docs/04 notes 17a and b), and they reach the same records in the modules.
+
+### Web
+
+- **Alert window, home, inbox:** nothing to change. They show what the database answers, or ask helpers that know the two.
+- **My profile** (`/settings/profile`): it told the two to send HR a request, but HR cannot change their record. It now says who can. The Founder is named among those who change other people's records.
+
+### Tests
+
+- `access/03`: three statements more (a note on an alert, a task from an alert, what waits for a decision): 208 statements, 419 tests. The other 12 roles answer the same with and without this migration.
+- `access/04`: 9 tests more, 196: what waits on their home and what does not, approving it, a task from an alert for its owner or for themselves.
+- `alerts/13_alert_tasks`: the Founder is one of the makers whose readers are compared. "Who files no tasks is not told" is now tried as the Head of Sales, who may act on that alert.
+- `kpis/06_home`: two pins name the Founder too.
+
+### Commands and output
+
+```
+kdb.sh up t211                       137 migrations
+access/ (4), alerts/ (27), kpis/06_home, kpis/03, kpis/05, handover/ (3),
+  threads/, 2 trigger files, the affected rls/ files     73 files, all ok
+pnpm test                            210 files, 3148 passed
+pnpm typecheck, lint, format:check   ok
+clientconst.py, clientserver.py      found 0
+linkscan.py                          15, all constants with an underline
+```
+
+Mutants, three, on the database only: no tasks on the Founder's home (caught), no task from an alert for the Founder (caught), a task they worked on is not named (survived at first, because my rows had no history; now 2 tests fail).
+
+### Prepared for P5-loose-a
+
+- If `private.writes_holidays()` exists, this migration adds the two there, and the message of `remove_holiday` names them. The policies on `holidays` had them already.
+- **Tried** on a scratch copy: this branch plus the six migrations of `p5-loose-a` (1324be16), 143 migrations. It applies. The two add and remove a holiday, and may load holidays and contracts but not `people_private`. `access/03` 419, `access/04` 196 and `kpis/06_home` 51 pass.
+- **Web, at the join:** `people/holidays/_lib/model.ts`, `keepsHolidays`: `role === "hr" || isTop(role)`.
+- **Pins to change at the join:** `triggers/holidays` #1, #5, #6, #19, #24 and `imports/contracts_holidays` #1, #35, #36: the two hold it as well.
+- In `contracts_holidays` #36 the Head of Sales then shows 1 for the GST rate. That is no new right: the test keeps each update, so the Founder has already set 12 and nothing changes any more. Give each person another number (`gst_rate = 10 + n`), and the refusal is back.
+
+### Not done
+
+- Browser tests were not run.
+- I did not go through the web pages of P5-loose-a, apart from `keepsHolidays`.

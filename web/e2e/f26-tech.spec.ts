@@ -394,7 +394,9 @@ test.describe("F26 AI and Tech", () => {
     await trace.getByRole("button", { name: "Save changes" }).click();
     await expect(trace.getByRole("status")).toHaveText("Saved.");
     await lead.goto(releasePath);
-    await expect(lead.getByText("Caused an incident")).toBeVisible();
+    await expect(
+      lead.getByText("Caused an incident", { exact: true }),
+    ).toBeVisible();
 
     // 6. The lead closes the defect, and confirms the documentation.
     await lead.goto(defectPath);

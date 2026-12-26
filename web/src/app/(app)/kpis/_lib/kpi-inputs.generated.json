@@ -2,7 +2,7 @@
  "generated_by": "spec/spec.py. Do not edit by hand.",
  "columns": {
   "ad_accounts.monthly_budget": {
-   "meaning": "Approved monthly budget (paise)",
+   "meaning": "Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there",
    "filled_by": [
     "Team Lead (department head)",
     "Digital Marketing Head (Agency)"
@@ -11,7 +11,8 @@
   "ad_accounts.objective": {
    "meaning": "Main objective",
    "filled_by": [
-    "Team Lead (department head)"
+    "Team Lead (department head)",
+    "Digital Marketing Head (Agency)"
    ]
   },
   "ad_campaigns.launched_on": {
@@ -275,6 +276,12 @@
    "filled_by": [
     "Employee",
     "Team Lead (department head)"
+   ]
+  },
+  "candidate_stages.to_stage": {
+   "meaning": "After",
+   "filled_by": [
+    "System (computed or set automatically)"
    ]
   },
   "candidates.joined": {
@@ -623,6 +630,13 @@
   "influencer_campaigns.objective": {
    "meaning": "Reach, sales, leads, event",
    "filled_by": [
+    "Team Lead (department head)"
+   ]
+  },
+  "interviews.wanted_by": {
+   "meaning": "The agreed date to hold it by",
+   "filled_by": [
+    "Talent Management",
     "Team Lead (department head)"
    ]
   },
@@ -1054,7 +1068,7 @@
    ]
   },
   "seo_issues.fixed_on": {
-   "meaning": "Fixed",
+   "meaning": "Fixed; only while the status is fixed",
    "filled_by": [
     "Employee"
    ]
@@ -1073,7 +1087,7 @@
    ]
   },
   "seo_keywords.current_position": {
-   "meaning": "Latest position",
+   "meaning": "Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it",
    "filled_by": [
     "Google Search Console API sync",
     "Employee"
@@ -1660,9 +1674,11 @@
    "requisitions.first_shortlist_on"
   ],
   "TAL-03": [
-   "candidates.stage"
+   "candidates.stage",
+   "candidate_stages.to_stage"
   ],
   "TAL-04": [
+   "interviews.wanted_by",
    "meetings.kind",
    "meetings.starts_at"
   ],

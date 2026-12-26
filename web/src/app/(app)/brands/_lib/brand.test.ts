@@ -97,6 +97,15 @@ describe("a refused write", () => {
         'duplicate key "brand_members_brand_id_person_id_department_id_idx"',
       ),
     ).toContain("already on the brand");
+    expect(text("22023", "There is already a brand with this name")).toContain(
+      "already a brand with this name",
+    );
+    expect(text("22023", "Choose another day-to-day contact first")).toContain(
+      "needs a day-to-day contact",
+    );
+    expect(text("22023", "A last day that has passed can only be")).toContain(
+      "add them again",
+    );
     expect(text("XX000", "secret internals")).toBe(
       "This could not be saved. Try again in a moment.",
     );
@@ -105,6 +114,22 @@ describe("a refused write", () => {
 
 describe("the history", () => {
   const p = (name: string) => ({ full_name: name, display_name: null });
+  const change = (
+    what: string,
+    old_value: string | null,
+    new_value: string | null,
+    rest: Partial<HistoryRows["changes"][number]>,
+  ) => ({
+    at: "",
+    what,
+    who: "Asha",
+    old_value,
+    new_value,
+    detail: null,
+    record_id: null,
+    still_archived: false,
+    ...rest,
+  });
   const rows: HistoryRows = {
     threads: [
       {
@@ -180,6 +205,26 @@ describe("the history", () => {
         resolver: null,
       },
     ],
+    changes: [
+      change("contact_archived", null, "Ravi", {
+        at: "2026-01-04T05:00:00Z",
+        record_id: "c1",
+        still_archived: true,
+      }),
+      change("link_restored", "drive_folder", null, {
+        at: "2026-01-03T05:00:00Z",
+        record_id: "l1",
+        detail: "https://drive.example/x",
+      }),
+      change("account_manager", "Harish", "Isha", {
+        at: "2026-01-02T05:00:00Z",
+      }),
+      change("health", null, "red", {
+        at: "2026-01-01T05:00:00Z",
+        detail: "Late payments",
+      }),
+      change("something_new", null, null, { at: "2026-01-01T05:00:00Z" }),
+    ],
   };
   const events = buildHistory(rows, "demo-foods", "2026-03-10");
 
@@ -202,7 +247,28 @@ describe("the history", () => {
       "sow:w1",
       "stage:s1",
       "member:m2",
+      "change:2026-01-04T05:00:00Z:0",
+      "change:2026-01-03T05:00:00Z:1",
+      "change:2026-01-02T05:00:00Z:2",
+      "change:2026-01-01T05:00:00Z:3",
     ]);
+  });
+
+  it("says what changed on the brand, and what can be brought back", () => {
+    const last = events.slice(-4);
+    expect(last.map((e) => e.text)).toEqual([
+      "Contact archived: Ravi",
+      "Link brought back: Drive folder",
+      "Account Manager changed from Harish to Isha",
+      "Health changed from not set to red",
+    ]);
+    expect(last[3]).toMatchObject({ who: "Asha", detail: "Late payments" });
+    expect(last[0].archived).toEqual({
+      kind: "contact",
+      id: "c1",
+      name: "Ravi",
+    });
+    expect(last[1].archived).toBeUndefined();
   });
 
   it("links remarks and alerts to their window on this brand, and names who it can", () => {

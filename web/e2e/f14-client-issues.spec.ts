@@ -276,9 +276,14 @@ test.describe("F14 client issues", () => {
         url.pathname === `/brands/${BRAND.slug}` &&
         url.searchParams.has("issue"),
     );
+    // The alert opens over it (P4-T12); closing it leaves the page where it is.
+    const alert = am.getByRole("dialog", { name: /client issue/i });
+    await expect(alert).toBeVisible();
+    await alert.getByRole("button", { name: "Close" }).click();
+    await expect(alert).toHaveCount(0);
     await expect(item).toBeInViewport();
     await expect(
-      item.getByRole("img", { name: /^1 open alert on this issue/ }),
+      item.getByRole("button", { name: /^1 open alert on this issue/ }),
     ).toBeVisible();
 
     // The member has signed in: only someone with a login is told.
@@ -321,7 +326,9 @@ test.describe("F14 client issues", () => {
     await expect(item).toContainText("late: it was due");
     runRule();
     await am.reload();
-    await expect(item.getByRole("img", { name: /open alert/ })).toHaveCount(0);
+    await expect(item.getByRole("button", { name: /open alert/ })).toHaveCount(
+      0,
+    );
 
     // 6. Resolved, then reopened: a new time to answer, the first answer kept.
     // The page says what was saved, with the focus: the issue changes lists.
@@ -363,6 +370,10 @@ test.describe("F14 client issues", () => {
       { worker: WORKER.person, brand: BRAND.id },
     );
     await worker.goto(link);
+    await worker
+      .getByRole("dialog", { name: "No access to this alert" })
+      .getByRole("button", { name: "Close" })
+      .click();
     await expect(
       worker.getByRole("heading", {
         name: "You do not have access to this brand",

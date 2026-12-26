@@ -12,6 +12,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { parseDeepLink } from "@/lib/deeplink";
 import { SIGNOUT_PATH } from "@/lib/supabase/routes";
 import { BadgeProvider, useBadges } from "./BadgeProvider";
 import { brandSlug, loadThread } from "./data";
@@ -97,6 +98,8 @@ interface ThreadsContextValue {
   unpin: (key: ConversationKey) => void;
   setFolded: (key: ConversationKey, folded: boolean) => void;
   goTo: (chat: ChatTarget, thread?: ThreadRow | null) => void;
+  /** Opens a page and outlines the first of `targets` found there (Go to, also of an alert). */
+  visit: (href: string, targets: readonly string[]) => void;
   outline: (targets: readonly string[]) => void;
   dock: readonly DockItem[];
   dockFull: boolean;
@@ -450,21 +453,12 @@ function ThreadsLayer({
     );
   }, []);
 
-  const goTo = useCallback(
-    (chat: ChatTarget, thread?: ThreadRow | null) => {
-      // Go to closes the window and keeps the chat minimised in the dock.
-      setDock((items) => {
-        const result = addToDock(items, { ...chat, folded: true });
-        return result.ok
-          ? result.items.map((i) =>
-              sameKey(i.key, chat.key) ? { ...i, folded: true } : i,
-            )
-          : result.items;
-      });
-      setActive(null);
-      const targets = thread ? outlineTargets(thread) : [keyId(chat.key)];
-      const target = chat.meta.goToHref.split("#")[0];
-      if (sameLocation(target)) {
+  const visit = useCallback(
+    (href: string, targets: readonly string[]) => {
+      const target = href.split("#")[0];
+      // A link to an alert opens its window, so it is followed even to the page the person is on.
+      const opens = parseDeepLink(target).overlay?.kind === "alert";
+      if (sameLocation(target) && !opens) {
         pendingOutline.current = null;
         outlineOnPage(targets);
         return;
@@ -500,6 +494,26 @@ function ThreadsLayer({
     [router],
   );
 
+  const goTo = useCallback(
+    (chat: ChatTarget, thread?: ThreadRow | null) => {
+      // Go to closes the window and keeps the chat minimised in the dock.
+      setDock((items) => {
+        const result = addToDock(items, { ...chat, folded: true });
+        return result.ok
+          ? result.items.map((i) =>
+              sameKey(i.key, chat.key) ? { ...i, folded: true } : i,
+            )
+          : result.items;
+      });
+      setActive(null);
+      visit(
+        chat.meta.goToHref,
+        thread ? outlineTargets(thread) : [keyId(chat.key)],
+      );
+    },
+    [visit],
+  );
+
   const value = useMemo<ThreadsContextValue>(
     () => ({
       viewer,
@@ -511,6 +525,7 @@ function ThreadsLayer({
       unpin,
       setFolded,
       goTo,
+      visit,
       outline,
       dock,
       dockFull,
@@ -528,6 +543,7 @@ function ThreadsLayer({
       unpin,
       setFolded,
       goTo,
+      visit,
       outline,
       dock,
       dockFull,

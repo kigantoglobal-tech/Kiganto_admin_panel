@@ -285,7 +285,7 @@ The Inbox is a messenger, not a page of tables. Conversations are listed on the 
 | Part | Rule |
 |---|---|
 | Conversation list (left, 340 px) | One row per record with remarks the person can see (RLS), unread first, then newest. A row shows the record icon, the name, the time of the last message, "Name: last message", the unread count, a status chip and where the record lives. The open row has the accent tint and a bar on its left edge |
-| Chats and Updates | **Chats** holds the remark conversations. **Updates** holds everything else: approvals, new joiners, Google Sheet updates and the alerts in the person's scope. Each tab shows its unread count. An update opens in the window in the middle of the screen (§2) |
+| Chats, Updates and Alerts | **Alerts** holds what §5 says. **Chats** holds the remark conversations. **Updates** holds everything else: approvals, new joiners, Google Sheet updates and the alerts in the person's scope. Each tab shows its unread count. An update opens in the window in the middle of the screen (§2) |
 | Search | Matches record names, people and message text as the person types |
 | Filters | All, Unread, Waiting for me, I raised, Overdue and KPIs, each with a count. Resolved conversations stay in All, below the open ones |
 | Chat (middle) | The same `RemarkWindow` as the centred window, as a pane. It shows every message from everyone, the person's own on the right, the composer pinned at the bottom, and **Go to** in the header. Opening a conversation marks it read and puts the cursor in the composer. A reply sent here updates the list preview at once |
@@ -340,6 +340,18 @@ stateDiagram-v2
 - **Thresholds are data.** `alert_rules.params` (for example `{"days": 3}`) can be edited by the Founder or Business Head. Each change is audited.
 - **Every alert can be discussed.** The alert window has its own thread (`record_type = 'alert'`), so "why is this red?" stays with the alert.
 
+### The alert window
+
+An alert opens in the same place as a remark: a window in the middle of the screen, over the page the person is on (P4-T12). It opens from a badge, a strip, the bell (inside its window, with a back arrow), a toast, the Inbox and any link with `?alert=<id>`. Esc, ✕ or the backdrop closes it, and the page is where it was.
+
+- **It says:** the severity in words, what is wrong and since when, the record (its name and **Go to**, only for those who may open it), who has it now, who was told and when, who is told next and when, the task made from it, the other open alerts on the record, and everything that happened.
+- **It offers** only what this person may do, as the database answers: **I'm on it** (with a note), **Snooze** (the times left within the limit), **Resolve** (only rules that need a person), **Hand over** (only to people in their reach who can open the record), **Create task**, **Comment** (the alert's own thread), and ending a snooze or an "I'm on it".
+- **Two people at once.** An action is done only over the alert as the person saw it. If someone else acted, or the alert cleared itself meanwhile, nothing is done and the window shows how it is now; what was typed stays.
+- **A task from an alert** is filled in from it, goes to the alert's owner or to the person making it, and is linked both ways (`tasks.source = 'alert'`, `alerts.task_id`). One per alert. An alert on a restricted record (§1) makes none, because more people read a task.
+- **An alert about a remark** carries both ids in its link (`?thread=…&alert=…`): the alert opens, and its Go to opens the remark.
+- An alert that is not shared with the reader, or no longer exists, gets the same plain message.
+- An alert window is not pinned to the dock; its comments are.
+
 ### Where alerts show
 
 | Place | What |
@@ -347,7 +359,7 @@ stateDiagram-v2
 | Top of each page | Alert strip filtered to that page and the records on it (a brand page shows only that brand's alerts) |
 | Record rows and cards | Red or amber left border plus a ⚠ badge. Click it to open the alert window in the middle of the screen |
 | Home | "Needs attention" list, mine first |
-| Inbox, Alerts tab | Everything I own or that was escalated to me |
+| Inbox, Alerts tab | Everything I own or that was escalated to me, and the alerts of someone I cover; highest first (`/inbox?tab=alerts`) |
 | Founder and Business Head home | Counts by unit and severity, oldest first |
 
 The full rule list (46 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.

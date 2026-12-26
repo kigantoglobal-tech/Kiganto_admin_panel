@@ -2,6 +2,7 @@ import { CircleAlert } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { StatusChip } from "@/components/data/StatusChip";
+import { AlertLink } from "@/components/alerts/AlertLink";
 import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import type { AlertBadgeCount } from "@/app/(app)/tasks/_shared/alert-badges";
@@ -264,7 +265,8 @@ export function AlertRows({
           className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-sm"
         >
           <StatusChip enumName="severity" value={row.severity} />
-          <Link
+          <AlertLink
+            alertId={row.id}
             href={alertHref(row.link_path, row.link_query)}
             className="text-link min-w-0 flex-1 underline-offset-4 hover:underline"
           >
@@ -272,7 +274,7 @@ export function AlertRows({
             <span className="text-muted-foreground block text-xs">
               {row.detail}
             </span>
-          </Link>
+          </AlertLink>
           {row.state !== "open" ? (
             <StatusChip enumName="alert_state" value={row.state} />
           ) : null}

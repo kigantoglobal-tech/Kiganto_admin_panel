@@ -2,6 +2,7 @@
 
 import { Info, MessagesSquare } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MyAlerts, useMyAlerts } from "@/components/alerts/MyAlerts";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { Conversation } from "@/components/threads/Conversation";
@@ -48,6 +49,8 @@ import { SnoozeDialog, UpdatesList } from "./UpdatesList";
 
 const DETAILS_STORAGE = "kiganto.inbox.details";
 
+type InboxTab = "chats" | "updates" | "alerts";
+
 function useMedia(query: string): boolean {
   const [matches, setMatches] = useState(false);
   useEffect(() => {
@@ -82,14 +85,21 @@ function startThread(
  * The Inbox (docs/03 §4, G-15): a messenger. The conversation list (340 px)
  * beside the same chat the RemarkWindow shows, as a pane, and on screens
  * 1200 px and wider a details panel (290 px). Updates holds everything that is
- * not a remark. On a phone the list and the chat take turns, with a back arrow.
+ * not a remark; Alerts the alerts that are mine or were escalated to me
+ * (docs/03 §5). On a phone the list and the chat take turns, with a back arrow.
  */
-export function InboxLayout() {
+export function InboxLayout({
+  initialTab = "chats",
+}: {
+  /** /inbox?tab=alerts opens on that tab. */
+  initialTab?: InboxTab;
+}) {
   const { viewer, version: threadsVersion } = useThreads();
   const notifications = useNotifications();
   const me = viewer.personId;
 
-  const [tab, setTab] = useState<"chats" | "updates">("chats");
+  const [tab, setTab] = useState<InboxTab>(initialTab);
+  const alerts = useMyAlerts(notifications.version);
   const [data, setData] = useState<ListData | null>(null);
   const [unread, setUnread] = useState<Map<string, NotificationRow[]>>(
     new Map(),
@@ -344,7 +354,7 @@ export function InboxLayout() {
     updates: readonly NotificationLine[];
     cursor: string | null;
     updateCursor: string | null;
-    tab: "chats" | "updates";
+    tab: InboxTab;
     openRow: InboxRow | null;
     phone: boolean;
     act: {
@@ -407,6 +417,8 @@ export function InboxLayout() {
         act.backToList();
         return;
       }
+      // Alerts are plain buttons: Tab and Enter; E, H and U are not theirs.
+      if (s.tab === "alerts") return;
       const lower = key.length === 1 ? key.toLowerCase() : key;
       if (s.tab === "chats") {
         const ids = s.rows.map((r) => r.id);
@@ -474,8 +486,6 @@ export function InboxLayout() {
       const now = new Date().toISOString();
       void notifications.patch(others, { read_at: now, seen_at: now });
     }
-    // TODO(P1-T13): an alert opens P1-T13's alert window (AlertPopover, G-15) once its web side
-    // exists; until then the update window, whose Go to opens the page with ?alert=.
     notifications.openUpdate(line.newest);
   }
   function doneUpdate(line: NotificationLine) {
@@ -515,7 +525,7 @@ export function InboxLayout() {
   const countsReady = data !== null && notifications.loaded;
 
   const showDetails = wide && details && openRow !== null && tab === "chats";
-  const showList = !phone || !openRow || tab === "updates";
+  const showList = !phone || !openRow || tab !== "chats";
   const showPane = !phone || (openRow !== null && tab === "chats");
 
   return (
@@ -582,6 +592,7 @@ export function InboxLayout() {
                 [
                   ["chats", "Chats", unreadChats],
                   ["updates", "Updates", unreadUpdates],
+                  ["alerts", "Alerts", alerts.open],
                 ] as const
               ).map(([id, label, count]) => (
                 <button
@@ -612,7 +623,9 @@ export function InboxLayout() {
               aria-labelledby={`inbox-tab-${tab}`}
               className="flex min-h-0 flex-1 flex-col"
             >
-              {tab === "updates" ? (
+              {tab === "alerts" ? (
+                <MyAlerts alerts={alerts} />
+              ) : tab === "updates" ? (
                 notifications.failed && !notifications.loaded ? (
                   <ErrorState
                     title="Updates could not be loaded"
@@ -675,7 +688,7 @@ export function InboxLayout() {
             aria-label="Chat"
             className={cn(
               "flex min-h-0 min-w-0 flex-1 flex-col",
-              tab === "updates" && phone && "hidden",
+              tab !== "chats" && phone && "hidden",
             )}
           >
             {openRow && chat && tab === "chats" ? (

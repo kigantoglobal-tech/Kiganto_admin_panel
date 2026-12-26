@@ -342,6 +342,9 @@ export function goToHref(
     }
     case "meeting":
       return "/calendar";
+    // An alert opens over the page the person is on; from a remark on it, over the Inbox.
+    case "alert":
+      return key.recordId ? `/inbox?alert=${key.recordId}` : "/inbox";
     // P1-T15: an update's own remark leads to that update on /updates.
     case "daily_update":
       return key.recordId ? `/updates?update=${key.recordId}` : "/updates";

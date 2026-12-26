@@ -161,15 +161,22 @@ describe("parseDeepLink", () => {
     }
   });
 
-  it("rejects repeated params and links that ask for a thread and an alert", () => {
+  it("rejects repeated params", () => {
     expect(
       parseDeepLink(`?thread=${THREAD}&thread=${THREAD}`).overlay,
     ).toBeNull();
-    expect(
-      parseDeepLink(`?thread=${THREAD}&alert=${ALERT}`).overlay,
-    ).toBeNull();
-    expect(parseDeepLink(`?thread=${THREAD}&alert=junk`).overlay).toBeNull();
+    expect(parseDeepLink(`?alert=${ALERT}&alert=${ALERT}`).overlay).toBeNull();
     expect(parseDeepLink(`?tab=ads&tab=billing`).tab).toBeNull();
+  });
+
+  it("opens the alert when a link names its remark too (remark_overdue)", () => {
+    expect(parseDeepLink(`?thread=${THREAD}&alert=${ALERT}`).overlay).toEqual({
+      kind: "alert",
+      id: ALERT,
+    });
+    expect(parseDeepLink(`?thread=${THREAD}&alert=junk`).overlay?.kind).toBe(
+      "thread",
+    );
   });
 
   it("keeps the thread when only the message id is bad", () => {

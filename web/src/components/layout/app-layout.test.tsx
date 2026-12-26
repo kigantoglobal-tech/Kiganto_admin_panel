@@ -45,6 +45,11 @@ vi.mock("@/components/threads/PopoverProvider", () => ({
 vi.mock("@/components/threads/RemarksList", () => ({
   RemarksButton: () => null,
 }));
+// The alerts layer (P4-T12) likewise; tested in components/alerts.
+vi.mock("@/components/alerts", () => ({
+  AlertsProvider: ({ children }: { children: ReactNode }) => children,
+  AlertPopover: () => null,
+}));
 // The notifications layer (P1-T11) likewise; tested in components/notifications.
 vi.mock("@/components/notifications/NotificationsProvider", () => ({
   NotificationsProvider: ({ children }: { children: ReactNode }) => children,

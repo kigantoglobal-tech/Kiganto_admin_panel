@@ -15,7 +15,7 @@
 -- review before the rest is done). Every item can be "not applicable" with a reason.
 --
 -- Refusals are plain sentences the page shows as they are. P0001: not ready. 42501: not yours to write. DETAIL:
---   stage_gate, checklist_item, onboarding_closed, brand_link, stale_brand, access_reason
+--   stage_gate, checklist_item, onboarding_closed, brand_link, stale_brand, access_reason, company_name
 
 -- =====================================================================================================
 -- A. Helpers
@@ -162,14 +162,15 @@ end $$;
 comment on function private.onboarding_missing(uuid, text) is
   'P2-T05: what the records of a deal still miss for an onboarding item, or null (done, for an item the panel checks; may be ticked, for the others).';
 
--- The checklist of a deal as it is now. During onboarding the items the panel checks are read from the records, not
--- from what is stored, so the gate never trusts an old tick. After it, the stored checklist is the record of it.
+-- The checklist of a deal as it is now. The items the panel checks are read from the records, not from what is stored,
+-- so the gate never trusts an old tick, also when the deal comes from nurture or lost (review L-3). While the deal is
+-- active, the stored checklist is the record of its onboarding.
 create or replace function private.onboarding_state(p_opportunity uuid)
   returns table (id uuid, brand_id uuid, code text, place int, name text, by_panel boolean, status public.checklist_status)
   language sql stable security definer set search_path = public, pg_temp as $$
   select i.id, i.brand_id, c.code, c.place, c.name, c.by_panel,
          case when i.status = 'not_applicable' or not c.by_panel
-                   or (o.stage <> 'onboarding' and private.deal_onboarded(o.id, null)) then i.status
+                   or o.stage in ('active', 'review') then i.status
               when private.onboarding_missing(o.id, c.code) is null then 'done'
               else 'pending' end
   from public.onboarding_items i
@@ -190,7 +191,9 @@ declare
   v_brands uuid[] := private.deal_brands(p_opportunity);
   v_name text;
 begin
-  if cardinality(v_brands) > 1 then
+  if exists (select 1 from public.brands b where b.id = any (v_brands) and b.kind = 'internal') then
+    return 'This deal, its contract or its SOW is on one of our own brands. Put it on a client brand first.';
+  elsif cardinality(v_brands) > 1 then
     return 'The contract or the SOW of this deal is on another brand than the deal. Link the deal to that brand first.';
   elsif cardinality(v_brands) = 1 then
     return null;
@@ -204,7 +207,7 @@ begin
   elsif v_name is null or char_length(v_name) > 200 then
     return 'Check the company name of this deal first. The brand gets that name, of at most 200 characters.';
   elsif exists (select 1 from public.brands b where private.brand_name_key(b.name) = private.brand_name_key(v_name)) then
-    return 'There is already a brand with the name of this company. Link the deal to that brand first, or correct the company name of the deal.';
+    return 'There is already a brand with the name of this company. Link the deal to that brand first, or ask the Head of Sales to correct the company name.';
   end if;
   return null;
 end $$;
@@ -228,7 +231,7 @@ end $$;
 comment on function private.onboarding_blocker(uuid) is
   'P2-T05: why a deal cannot leave onboarding for active: the open checklist items, or null (docs/02 F3).';
 
--- 20261225020100's text (P2-T02 and P2-T03), with two lines more where a deal enters onboarding or a later stage:
+-- 20261225020100's text (P2-T02 and P2-T03, with their round 3), with two lines more where a deal enters onboarding or a later stage:
 -- onboarding_brand_blocker, and onboarding_blocker for active. A client who was active before comes back from nurture
 -- or lost without a new checklist; a deal moved back to onboarding needs it done again.
 create or replace function private.sales_stage_blocker(p_opportunity uuid, p_from public.opp_stage,
@@ -294,6 +297,8 @@ begin
     where p.opportunity_id = p_opportunity order by p.version desc limit 1;
     if v_status is null then
       return 'Send the proposal to the client first.';
+    elsif v_status = 'rejected' then
+      return 'The client rejected the latest proposal version. Send a new version first.';
     elsif v_status not in ('sent', 'accepted') then
       return 'The latest proposal version is not sent to the client yet.';
     end if;
@@ -395,34 +400,77 @@ begin
          case when c.code <> 'kickoff' then private.sales_today() + alerts.num('onboarding_incomplete', 'days', 7)::int end
   from private.onboarding_catalogue() c join public.brands b on b.id = v_brand
   on conflict do nothing;
+  -- A deal that comes back: open items whose day has passed get a new one, and a kickoff is planned anew.
+  update public.onboarding_items i
+  set due_on = case when i.item_code <> 'kickoff' then private.sales_today() + alerts.num('onboarding_incomplete', 'days', 7)::int end
+  where i.opportunity_id = o.id and i.status = 'pending' and i.due_on < private.sales_today();
   perform private.refresh_onboarding(o.id);
 end $$;
 comment on function private.start_onboarding(uuid) is
   'P2-T05 (docs/02 F5): creates or links the brand of a deal, its Account Manager and Team Leads as members, the platforms to ask access for, and the 10 checklist items; once, for every route.';
+
+-- A deal lost before it was ever active leaves nothing to onboard: the brand made or taken up for it becomes churned. Not
+-- while another deal of the brand is not lost, and not a brand that was active, paused or in notice (review M-1).
+create or replace function private.onboarding_lost(p_opportunity uuid, p_brand uuid) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  -- Two deals of one brand lost at the same moment: the second waits, and sees the first.
+  perform 1 from public.brands b where b.id = p_brand for no key update;
+  update public.brands b set status = 'churned'
+  where b.id = p_brand and b.status = 'onboarding'
+    and exists (select 1 from public.onboarding_items i where i.brand_id = p_brand and i.opportunity_id is not null)
+    and not private.deal_onboarded(p_opportunity, null)
+    and not exists (select 1 from public.opportunities d where d.brand_id = p_brand and d.id <> p_opportunity and d.stage <> 'lost');
+end $$;
 
 create or replace function private.onboarding_stage() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
 begin
   if new.stage = 'onboarding' then
     perform private.start_onboarding(new.id);
+  elsif new.stage = 'lost' then
+    perform private.onboarding_lost(new.id, new.brand_id);
   else
-    -- Active for the first time, or after a new onboarding: the checklist is kept as it was at this moment.
-    if old.stage = 'onboarding'
-       or (select count(*) from public.opportunity_stage_history h where h.opportunity_id = new.id and h.to_stage = 'active') <= 1 then
+    -- The checklist was the gate: it is kept as it was at this moment.
+    if private.sales_last_stage(new.id, old.stage, old.lost_at_stage) = 'onboarding' then
       perform private.refresh_onboarding(new.id);
     end if;
+    -- Also a client who comes back from lost or nurture without a new onboarding (review M-1). Paused and in notice are
+    -- the Account Manager's words about the client, so they stay.
     update public.brands b
     set status = 'active',
         client_since = coalesce(b.client_since, (select min(c.start_on) from private.deal_contracts(new.id) c))
-    where b.id = new.brand_id and b.status = 'onboarding';
+    where b.id = new.brand_id and b.status in ('onboarding', 'churned');
   end if;
   return null;
 end $$;
 comment on function private.onboarding_stage() is
-  'P2-T05: a deal that enters onboarding gets its brand and checklist; one that becomes active makes the brand active.';
+  'P2-T05: a deal that enters onboarding gets its brand and checklist; one that becomes active makes the brand active; one lost before it was ever active leaves the brand churned.';
 create trigger onboarding_stage after update on public.opportunities
-  for each row when (new.stage is distinct from old.stage and new.stage in ('onboarding', 'active'))
+  for each row when (new.stage is distinct from old.stage and new.stage in ('onboarding', 'active', 'lost'))
   execute function private.onboarding_stage();
+
+-- The company name decides whether a brand with that name exists, and the answer tells that it does. From the signed SOW on
+-- the panel gives that answer, so from then on only those who add brands change the name (review L-1).
+create or replace function private.deal_signed(p_opportunity uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.sows s where s.opportunity_id = p_opportunity and s.status = 'signed');
+$$;
+create or replace function private.keep_company_name() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if current_user = 'authenticated' and coalesce(public.my_role()::text, '') not in ('business_head', 'sales_head')
+     and private.deal_signed(new.id) then
+    raise exception using errcode = '42501', detail = 'company_name',
+      message = 'The SOW is signed, so only the Business Head or the Head of Sales changes the company name.';
+  end if;
+  return new;
+end $$;
+comment on function private.keep_company_name() is
+  'P2-T05 (review L-1): once a SOW of the deal is signed, only the Business Head and the Head of Sales change opportunities.company_name.';
+create trigger keep_company_name before update on public.opportunities
+  for each row when (new.company_name is distinct from old.company_name)
+  execute function private.keep_company_name();
 
 -- =====================================================================================================
 -- E. Writing the checklist and the platform access
@@ -484,6 +532,9 @@ begin
     new.done_at := case when new.status <> 'pending' then coalesce(case when not v_signed_in and tg_op = 'INSERT' then new.done_at end, now()) end;
     new.done_by := case when new.status = 'pending' then null when v_signed_in then public.current_person_id()
                         when tg_op = 'INSERT' then new.done_by end;
+  elsif new.na_reason is distinct from old.na_reason then   -- the name stands beside the reason, so it is who gave it
+    new.done_at := now();
+    new.done_by := case when v_signed_in then public.current_person_id() end;
   end if;
   return new;
 end $$;
@@ -577,6 +628,15 @@ begin
             else d.brand_id in ((v_new ->> 'brand_id')::uuid, (v_old ->> 'brand_id')::uuid) end
     order by d.id
   loop
+    -- A move to active waits for this change and then sees it, or this change waits and finds the deal active (review L-4).
+    -- A SOW holds its own lock already (lock_deal_sows), which that move takes after the deal's row.
+    continue when tg_table_name <> 'sows' and private.hold_deal(o.id) is distinct from 'onboarding';
+    -- The brand has a new Account Manager: what is open goes with it (review M-2).
+    if tg_table_name = 'brands' then
+      update public.onboarding_items i set owner_id = (v_new ->> 'account_manager_id')::uuid
+      where i.opportunity_id = o.id and i.status = 'pending' and i.owner_id = (v_old ->> 'account_manager_id')::uuid
+        and v_new ->> 'account_manager_id' is distinct from v_old ->> 'account_manager_id';
+    end if;
     if tg_table_name = 'sows' and v_new ->> 'status' = 'signed' and v_old ->> 'status' is distinct from 'signed' then
       perform private.onboarding_team(o.id, o.brand_id);
       perform private.onboarding_platforms(o.id, o.brand_id);
@@ -605,14 +665,16 @@ create trigger onboarding_follows after update on public.brands
 -- G. RPCs
 -- =====================================================================================================
 -- The checklist for the page, for whoever sees the brand (docs/04: "same as the brand"). waiting_for: what the records
--- still miss; an item with it cannot be done yet. note: a deal without a contract says so, to people who see contracts.
+-- still miss; an item with it cannot be done yet (someone without contracts reads no more than that about one). note: a deal without a contract says so, to people who see contracts.
 create or replace function public.onboarding_checklist(p_opportunity_id uuid)
   returns table (id uuid, item_code text, name text, label text, by_panel boolean, status public.checklist_status,
                  waiting_for text, note text, na_reason text, owner_id uuid, due_on date, done_by uuid, done_at timestamptz,
                  updated_at timestamptz)
   language sql stable security definer set search_path = public, pg_temp as $$
   select i.id, s.code, s.name, i.label, s.by_panel, s.status,
-         case when s.status = 'pending' and o.stage = 'onboarding' then private.onboarding_missing(o.id, s.code) end,
+         case when s.status = 'pending' and o.stage = 'onboarding' then
+           case when s.code = 'commercials' and not public.can_see_brand_fees(s.brand_id) and private.onboarding_missing(o.id, s.code) is not null
+                then 'The contract is not as agreed yet.' else private.onboarding_missing(o.id, s.code) end end,
          case when s.code = 'commercials' and public.can_see_brand_fees(s.brand_id)
                    and not exists (select 1 from private.deal_contracts(o.id)) then 'No contract recorded' end,
          i.na_reason, i.owner_id, i.due_on,
@@ -669,6 +731,68 @@ end $$;
 comment on function public.link_deal_brand(uuid, uuid, uuid) is
   'P2-T05: links a deal to an existing client brand before its onboarding, or takes the link off; for people who write both.';
 
+-- The brand's History also says when its status changed, and who did it: a deal that is lost or won changes it without
+-- anyone opening the brand. 20261225100000's text (P2-T10) with one source more, for whoever can open the brand.
+create or replace function public.brand_changes(p_brand_id uuid, p_limit int default 200)
+  returns table (at timestamptz, what text, who text, old_value text, new_value text, detail text,
+                 record_id uuid, still_archived boolean)
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not coalesce(public.can_see_brand(p_brand_id), false) then
+    raise exception using errcode = '42501', message = 'You cannot open this brand';
+  end if;
+  return query
+  select e.at, e.what, coalesce(nullif(p.display_name, ''), p.full_name), e.old_value, e.new_value, e.detail,
+         e.record_id, e.still_archived
+  from (
+    select l.id, l.at, l.actor_id, 'health' as what, l.before ->> 'health' as old_value, l.after ->> 'health' as new_value,
+           l.after ->> 'health_reason' as detail, null::uuid as record_id, false as still_archived
+    from public.audit_log l
+    where l.table_name = 'brands' and l.record_id = p_brand_id and l.action = 'update'
+      and l.before ->> 'health' is distinct from l.after ->> 'health'
+    union all
+    select l.id, l.at, l.actor_id, 'account_manager',
+           (select coalesce(nullif(o.display_name, ''), o.full_name) from public.people o
+            where o.id = (l.before ->> 'account_manager_id')::uuid),
+           (select coalesce(nullif(n.display_name, ''), n.full_name) from public.people n
+            where n.id = (l.after ->> 'account_manager_id')::uuid),
+           null, null, false
+    from public.audit_log l
+    where l.table_name = 'brands' and l.record_id = p_brand_id and l.action = 'update'
+      and l.before ->> 'account_manager_id' is distinct from l.after ->> 'account_manager_id'
+    union all
+    select l.id, l.at, l.actor_id, 'status', l.before ->> 'status', l.after ->> 'status', null, null, false
+    from public.audit_log l
+    where l.table_name = 'brands' and l.record_id = p_brand_id and l.action = 'update'
+      and l.before ->> 'status' is distinct from l.after ->> 'status'
+    union all
+    -- new_value: the contact's name. Never the email or phone.
+    select l.id, l.at, l.actor_id,
+           case when l.after ->> 'archived_at' is null then 'contact_restored' else 'contact_archived' end,
+           null, l.after ->> 'name', null, l.record_id,
+           coalesce(c.archived_at = (l.after ->> 'archived_at')::timestamptz, false)
+    from public.audit_log l
+    left join public.brand_contacts c on c.id = l.record_id and c.brand_id = p_brand_id
+    where l.table_name = 'brand_contacts' and l.action = 'update' and l.after ->> 'brand_id' = p_brand_id::text
+      and (l.before ->> 'archived_at' is null) <> (l.after ->> 'archived_at' is null)
+    union all
+    -- new_value: the link's name (may be empty); old_value: its platform; detail: its address.
+    select l.id, l.at, l.actor_id,
+           case when l.after ->> 'archived_at' is null then 'link_restored' else 'link_archived' end,
+           l.after ->> 'kind', l.after ->> 'label', l.after ->> 'url', l.record_id,
+           coalesce(k.archived_at = (l.after ->> 'archived_at')::timestamptz, false)
+    from public.audit_log l
+    left join public.brand_links k on k.id = l.record_id and k.brand_id = p_brand_id
+    where l.table_name = 'brand_links' and l.action = 'update' and l.after ->> 'brand_id' = p_brand_id::text
+      and (l.before ->> 'archived_at' is null) <> (l.after ->> 'archived_at' is null)
+  ) e
+  left join public.people p on p.id = e.actor_id
+  order by e.at desc, e.id desc
+  limit least(greatest(coalesce(p_limit, 200), 1), 1000);
+end $$;
+comment on function public.brand_changes(uuid, int) is
+  'P2-T10, P2-T05 (docs/02 F7 History): for whoever can open the brand, its health changes (with the reason given), changes of status and of Account Manager, and contacts and links archived or brought back. Reads audit_log and returns nothing else from it; anyone else 42501.';
+
 -- =====================================================================================================
 -- H. Grants
 -- =====================================================================================================
@@ -677,13 +801,14 @@ revoke all on function
   private.onboarding_departments(uuid), private.on_brand_now(date, date), private.onboarding_missing(uuid, text),
   private.onboarding_state(uuid), private.onboarding_brand_blocker(uuid), private.onboarding_blocker(uuid),
   private.onboarding_team(uuid, uuid), private.onboarding_platforms(uuid, uuid), private.refresh_onboarding(uuid),
-  private.start_onboarding(uuid), private.onboarding_stage(), private.hold_deal(uuid), private.guard_onboarding_items(),
+  private.start_onboarding(uuid), private.onboarding_stage(), private.onboarding_lost(uuid, uuid), private.deal_signed(uuid),
+  private.keep_company_name(), private.hold_deal(uuid), private.guard_onboarding_items(),
   private.onboarding_item_opened(), private.guard_platform_access(), private.works_here(uuid),
   private.onboarding_records_changed(), public.onboarding_checklist(uuid), public.link_deal_brand(uuid, uuid, uuid)
   from public, anon, authenticated;
 -- The guard of the checklist runs as the caller (schema private is not in the Data API).
 grant execute on function private.onboarding_catalogue(), private.onboarding_missing(uuid, text), private.hold_deal(uuid),
-  private.works_here(uuid), private.kickoff_to_come(date) to authenticated, service_role;
+  private.works_here(uuid), private.kickoff_to_come(date), private.deal_signed(uuid) to authenticated, service_role;
 grant execute on function public.onboarding_checklist(uuid), public.link_deal_brand(uuid, uuid, uuid) to authenticated;
 
 -- =====================================================================================================

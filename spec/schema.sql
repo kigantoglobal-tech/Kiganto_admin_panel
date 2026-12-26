@@ -1508,7 +1508,7 @@ comment on column public.handoffs.from_department_id is 'Asking department [fill
 comment on column public.handoffs.to_department_id is 'Receiving department [filled by: tl, emp]';
 comment on column public.handoffs.task_id is 'Task created for the receiver [filled by: sys]';
 comment on column public.handoffs.brand_id is 'Brand [filled by: tl, emp]';
-comment on column public.handoffs.requested_by is 'Who sent it [filled by: sys]';
+comment on column public.handoffs.requested_by is 'Who asked [filled by: sys]';
 comment on column public.handoffs.due_on is 'Agreed date [filled by: tl, emp]';
 comment on column public.handoffs.status is 'requested, accepted, declined, done [filled by: tl]';
 comment on column public.handoffs.accepted_by is 'Receiving Team Lead [filled by: tl]';

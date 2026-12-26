@@ -168,6 +168,8 @@ function removeDealData() {
      delete from public.onboarding_items where opportunity_id in (select id from e2e203_deals);
      delete from public.platform_access where brand_id in (select id from e2e203_brands);
      delete from public.brand_members where brand_id in (select id from e2e203_brands);
+     delete from public.brand_contacts where brand_id in (select id from e2e203_brands);
+     delete from public.brand_links where brand_id in (select id from e2e203_brands);
      delete from public.notifications where thread_id in (select id from e2e203_threads)
         or (record_type = 'opportunity' and record_id in (select id from e2e203_deals))
         or recipient_id in (:'a', :'b', :'c');

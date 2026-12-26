@@ -2,7 +2,7 @@
 -- once to the Account Manager, escalated to the Head of Sales and the delivery Team Lead, cleared when the checklist is
 -- done or the deal leaves onboarding, and earlier when the kickoff is near.
 begin;
-select plan(17);
+select plan(22);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
@@ -52,18 +52,40 @@ select is((select detail from public.alerts where dedupe_key = pg_temp.k(1)),
 select is((select link_path from public.alerts where dedupe_key = pg_temp.k(1)), '/sales/OPP-U1', 'and opens the deal');
 select is(pg_temp.told(1), '08 alert_raised', 'only the Account Manager is told at first');
 select pg_temp.run(pg_temp.t('8 days 2 hours'));
-select is(pg_temp.told(1), '05 alert_escalated, 09 alert_escalated, 08 alert_raised', 'after one more working day the Head of Sales and the delivery Team Lead');
+select is(pg_temp.told(1), '05 alert_escalated, 08 alert_raised', 'after one more working day the Head of Sales');
+create function pg_temp.lead_alert(n int) returns text language sql stable as $$
+  select string_agg(concat_ws(' ', right(a.owner_id::text, 2), a.state, a.title, a.record_type,
+                              case when a.link_path = '/brands/' || o.brand_id and a.record_id = o.brand_id then 'links to the brand' else a.link_path end), '; ')
+  from public.alerts a join public.opportunities o on o.id = pg_temp.did(n) where a.dedupe_key like pg_temp.k(n) || ':%';
+$$;
+select is(pg_temp.lead_alert(1), '09 open Onboarding incomplete: OPP-U1 brand links to the brand', 'and the delivery Team Lead, with a link to the brand: they cannot open the deal');
+select is((select string_agg(right(x.recipient_id::text, 2) || ' ' || x.kind || ' ' || (x.link_path = '/brands/' || o.brand_id)::text, ', ')
+           from public.notifications x join public.alerts a on a.id = x.alert_id join public.opportunities o on o.id = pg_temp.did(1) where a.dedupe_key = pg_temp.k(1) || ':' || pg_temp.p(9)),
+  '09 alert_raised true', 'the Team Lead is told, once, with that link');
+select is((select threads.person_sees(pg_temp.p(9), 'brand', brand_id, null) || ' ' || threads.person_sees(pg_temp.p(9), 'opportunity', id, null) from public.opportunities where id = pg_temp.did(1)), 'true false',
+  'which they can open, and the deal they cannot');
 select pg_temp.run(pg_temp.t('9 days 2 hours'));
-select is(pg_temp.told(1), '05 alert_escalated, 09 alert_escalated, 08 alert_raised', 'nobody is told twice');
+select is(pg_temp.told(1) || ' / ' || (select count(*) from public.notifications x join public.alerts a on a.id = x.alert_id where a.dedupe_key like pg_temp.k(1) || ':%'), '05 alert_escalated, 08 alert_raised / 1', 'nobody is told twice');
 select is(pg_temp.a(4), '1 1 08 medium Onboarding incomplete: OPP-U4', 'a deal in onboarding without any checklist is late too');
 
 -- ---- cleared
 select pg_temp.close_items(1);
 select pg_temp.run(pg_temp.t('9 days 3 hours'));
-select is(pg_temp.a(1), '0 1', 'cleared when every item is done or not applicable');
+select is(pg_temp.a(1) || ' ' || split_part(pg_temp.lead_alert(1), ' ', 2), '0 1 auto_resolved', 'cleared when every item is done or not applicable, the Team Lead''s too');
 update public.opportunities set stage = 'nurture' where id = pg_temp.did(2);
 select pg_temp.run(pg_temp.t('9 days 4 hours'));
 select is(pg_temp.a(2), '0 1', 'cleared when the deal leaves onboarding');
+
+-- ---- the deal and its brand have different Account Managers (review M-2)
+insert into public.people (id, work_email, full_name, role, employment_status, unit_id, department_id)
+select 'a2051000-0000-4000-8000-000000000077', 'new.am.t205@kigantoglobal.test', 'New Manager', 'account_manager', 'active', unit_id, department_id from public.people where id = pg_temp.p(8);
+update public.opportunities set account_manager_id = 'a2051000-0000-4000-8000-000000000077' where id = pg_temp.did(3);
+select pg_temp.run(pg_temp.t('9 days 5 hours'));
+select is(pg_temp.a(3) || ' ' || (select (detail like '%The deal and its brand have different Account Managers.')::text from public.alerts where dedupe_key = pg_temp.k(3)),
+  '1 1 05 medium Onboarding incomplete: OPP-U3 true', 'M-2: then it is with the Head of Sales, who can name one person on both');
+update public.opportunities set account_manager_id = pg_temp.p(8) where id = pg_temp.did(3);
+select pg_temp.run(pg_temp.t('9 days 6 hours'));
+select is(pg_temp.a(3), '1 1 08 medium Onboarding incomplete: OPP-U3', 'one person on both: it is with them');
 
 -- ---- the kickoff is near (the third deal, as if it had just started)
 update public.opportunities set stage_entered_at = pg_temp.t('10 days') where id = pg_temp.did(3);

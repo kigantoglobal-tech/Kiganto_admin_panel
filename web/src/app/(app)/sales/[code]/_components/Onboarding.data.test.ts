@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { istDateKey } from "@/lib/format";
 import type { Deal } from "../../_lib/data";
 import { loadOnboarding } from "./Onboarding.data";
 
@@ -17,9 +18,10 @@ vi.mock("@/lib/supabase/server", () => ({
         const chain: Record<string, unknown> = {
           then: (done: (value: unknown) => unknown) => done(answer(table)),
         };
-        for (const op of ["select", "eq", "in", "is", "order", "limit"])
+        for (const op of ["select", "eq", "in", "lte", "or", "order", "limit"])
           chain[op] = (...args: unknown[]) => {
-            if (op === "eq") filters.push(`${table}.${args.join("=")}`);
+            if (["eq", "lte", "or"].includes(op))
+              filters.push(`${table}.${args.join("=")}`);
             return chain;
           };
         chain.maybeSingle = () => chain;
@@ -67,7 +69,24 @@ describe("the onboarding of a deal", () => {
     as("sales_exec");
     tables.brands = { data: null };
     tables.onboarding_checklist = { data: [] };
-    expect(await loadOnboarding(deal())).toEqual({ state: "hidden" });
+    expect(await loadOnboarding(deal())).toEqual({
+      state: "hidden",
+      mine: false,
+    });
+    as("account_manager");
+    expect(
+      await loadOnboarding(deal({ account_manager_id: "me" })),
+    ).toMatchObject({ mine: true });
+  });
+
+  it("counts the Team Leads who are on the brand today, as the check does", async () => {
+    as("business_head");
+    await loadOnboarding(deal());
+    const today = istDateKey(new Date());
+    expect(filters).toContain(`brand_members.from_date=${today}`);
+    expect(filters).toContain(
+      `brand_members.to_date.is.null,to_date.gte.${today}`,
+    );
   });
 
   it("is an error, not an empty list, when the database does not answer", async () => {

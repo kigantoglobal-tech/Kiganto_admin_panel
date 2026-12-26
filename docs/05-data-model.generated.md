@@ -969,7 +969,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `to_department_id` | uuid | required, → `departments` | Team Lead (department head), Employee | Receiving department |
 | `task_id` | uuid | → `tasks` | System (computed or set automatically) | Task created for the receiver |
 | `brand_id` | uuid | → `brands` | Team Lead (department head), Employee | Brand |
-| `requested_by` | uuid | → `people` | System (computed or set automatically) | Who sent it |
+| `requested_by` | uuid | → `people` | System (computed or set automatically) | Who asked |
 | `due_on` | date | required | Team Lead (department head), Employee | Agreed date |
 | `status` | enum handoff_status | default `'requested'` | Team Lead (department head) | requested, accepted, declined, done |
 | `accepted_by` | uuid | → `people` | Team Lead (department head) | Receiving Team Lead |

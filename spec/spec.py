@@ -694,7 +694,7 @@ from_department_id: uuid req fk:departments @tl/emp -- Asking department
 to_department_id: uuid req fk:departments @tl/emp -- Receiving department
 task_id: uuid fk:tasks @sys -- Task created for the receiver
 brand_id: uuid fk:brands @tl/emp -- Brand
-requested_by: uuid fk:people @sys -- Who sent it
+requested_by: uuid fk:people @sys -- Who asked
 due_on: date req @tl/emp -- Agreed date
 status: enum:handoff_status def:'requested' @tl -- requested, accepted, declined, done
 accepted_by: uuid fk:people @tl -- Receiving Team Lead

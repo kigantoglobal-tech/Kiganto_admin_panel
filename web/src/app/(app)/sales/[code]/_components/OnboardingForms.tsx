@@ -133,7 +133,7 @@ function ChecklistItemFields({
       <Field
         id={`${id}-reason`}
         label="Why not applicable"
-        hint="Needed only for not applicable."
+        hint="Needed only for not applicable. Everyone who can open the brand reads it. Never a password."
         error={f.na_reason}
       >
         <textarea
@@ -229,7 +229,7 @@ function PlatformAccessFields({ filled }: { filled: Filled<PlatformAccess> }) {
       <Field
         id={`${id}-reason`}
         label="Why not needed"
-        hint="Needed only for not needed."
+        hint="Needed only for not needed. Everyone who can open the brand reads it. Never a password."
         error={f.not_needed_reason}
       >
         <input

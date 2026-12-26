@@ -1,5 +1,6 @@
 import { requireMe } from "@/lib/auth/require-me";
 import type { AppRole, EnumValue } from "@/lib/enums";
+import { istDateKey } from "@/lib/format";
 import { createClient } from "@/lib/supabase/server";
 import type { Deal, Names } from "../../_lib/data";
 
@@ -64,8 +65,11 @@ export type OnboardingLoad =
       brand: OnboardingBrand | null;
       choices: { id: string; name: string }[] | null;
     }
-  /** The deal has a brand this role does not open (docs/04 §3). */
-  | { state: "hidden" }
+  /**
+   * The deal has a brand this person does not open (docs/04 §3). `mine`: they
+   * are the deal's Account Manager, and the brand has another one.
+   */
+  | { state: "hidden"; mine: boolean }
   | {
       state: "started";
       brand: OnboardingBrand;
@@ -100,7 +104,13 @@ export async function loadOnboarding(deal: Deal): Promise<OnboardingLoad> {
     : [null, null];
   if (brandRow?.error || checklist?.error) return { state: "error" };
   const brand = (brandRow?.data ?? null) as OnboardingBrand | null;
-  if (deal.brand_id && !brand) return { state: "hidden" };
+  if (deal.brand_id && !brand)
+    return {
+      state: "hidden",
+      mine:
+        me.role === "account_manager" &&
+        deal.account_manager_id === me.person.id,
+    };
   const items = (checklist?.data ?? []) as unknown as ChecklistItem[];
 
   if (!brand || items.length === 0) {
@@ -127,6 +137,8 @@ export async function loadOnboarding(deal: Deal): Promise<OnboardingLoad> {
     };
   }
 
+  // On the brand today, as private.on_brand_now counts it.
+  const today = istDateKey(new Date());
   const [access, members] = await Promise.all([
     db
       .from("platform_access")
@@ -143,7 +155,8 @@ export async function loadOnboarding(deal: Deal): Promise<OnboardingLoad> {
       )
       .eq("brand_id", brand.id)
       .in("role_on_brand", ["account_manager", "team_lead"])
-      .is("to_date", null)
+      .lte("from_date", today)
+      .or(`to_date.is.null,to_date.gte.${today}`)
       .order("role_on_brand", { ascending: true })
       .limit(100),
   ]);

@@ -8,8 +8,9 @@
 --   7  no contract; the switch that would make it a gate
 --   8  platform access: 14 roles, who and when, no place for a password
 --   9  a second deal of a brand; a client who comes back
+--   10 the brand's status follows its deals; 11 the rest of the review
 begin;
-select plan(103);
+select plan(139);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -189,7 +190,7 @@ update public.opportunities set company_name = U&'\200B ' where id = pg_temp.did
 select is(left(pg_temp.move(21, 'onboarding', 'hos', true), 42), 'Check the company name of this deal first.', 'nor is a brand made without a name');
 update public.opportunities set company_name = 'DEMO  foods' where id = pg_temp.did(21);
 select is(pg_temp.move(21, 'onboarding', 'am2', true),
-  'There is already a brand with the name of this company. Link the deal to that brand first, or correct the company name of the deal.', 'a second brand of one name is not made');
+  'There is already a brand with the name of this company. Link the deal to that brand first, or ask the Head of Sales to correct the company name.', 'a second brand of one name is not made');
 select is((select count(*)::int from public.onboarding_items where opportunity_id = pg_temp.did(21)), 0, 'a refused move leaves nothing behind');
 
 select pg_temp.deal(22, 'Demo Foods', '{social_media}');
@@ -388,6 +389,129 @@ update public.sows set status = 'signed', approved_by = pg_temp.id('bh'), approv
 select is((select count(*)::int from public.brand_members m join public.departments d on d.id = m.department_id where m.brand_id = pg_temp.brand(31) and d.code = 'tech' and m.person_id = pg_temp.id('oh')), 1,
   'signed, it brings the lead of its department');
 select is(pg_temp.of_item(31, 'signed_scope') || ' ' || pg_temp.of_item(31, 'owners_assigned'), 'done - now done - now', 'and both items are read again');
+
+-- =====================================================================================================
+-- 10. The brand's status follows its deals (review M-1)
+-- =====================================================================================================
+create function pg_temp.lose(n int, w text default 'am') returns text language sql as $$
+  select pg_temp.act(w, format('update public.opportunities set stage = ''lost'', lost_reason = ''Test'' where id = %L', pg_temp.did(n)));
+$$;
+create function pg_temp.status(n int) returns text language plpgsql volatile as $$
+begin
+  return (select b.status::text from public.brands b where b.id = pg_temp.brand(n));
+end $$;
+create function pg_temp.close_all(n int) returns text language plpgsql volatile as $$
+begin
+  update public.onboarding_items set status = 'not_applicable', na_reason = 'Test' where opportunity_id = pg_temp.did(n) and status = 'pending';
+  return '';
+end $$;
+select pg_temp.deal(41, 'Status One', '{social_media}');
+select pg_temp.deal(42, 'Status Two', '{social_media}');
+select pg_temp.deal(43, 'Status Three', '{social_media}');
+select pg_temp.deal(44, 'Status Three', '{social_media}');
+select is(pg_temp.move(41, 'onboarding') || ' ' || pg_temp.close_all(41) || pg_temp.move(41, 'active') || ' ' || pg_temp.status(41), 'ok 1 ok 1 active', 'a client is active');
+update public.brands set status = 'churned' where id = pg_temp.brand(41);
+select is(pg_temp.lose(41) || ' ' || pg_temp.status(41) || ', ' || pg_temp.move(41, 'active') || ' ' || pg_temp.status(41), 'ok 1 churned, ok 1 active',
+  'M-1: a client who left and whose deal becomes active again is active again');
+update public.brands set status = 'paused' where id = pg_temp.brand(41);
+select is(pg_temp.move(41, 'nurture') || ' ' || pg_temp.move(41, 'active') || ' ' || pg_temp.status(41), 'ok 1 ok 1 paused', 'a paused brand stays paused until someone says otherwise');
+select is(pg_temp.lose(41) || ' ' || pg_temp.status(41), 'ok 1 paused', 'and a deal that was active leaves its brand as it is when it is lost');
+select is(pg_temp.move(42, 'onboarding') || ' ' || pg_temp.status(42) || ', ' || pg_temp.lose(42) || ' ' || pg_temp.status(42), 'ok 1 onboarding, ok 1 churned',
+  'M-1: a deal lost before it was ever active leaves its brand churned');
+select is(pg_temp.val('am', format('select string_agg(concat_ws('' '', what, old_value, ''to'', new_value, ''by'', who), '', '') from public.brand_changes(%L)', pg_temp.brand(42))),
+  'status onboarding to churned by Harish T.', 'and the brand''s History says so, with who');
+select is(pg_temp.move(42, 'onboarding') || ' ' || pg_temp.status(42), 'ok 1 onboarding', 'opened again, it is in onboarding again');
+select is(pg_temp.move(42, 'nurture') || ' ' || pg_temp.lose(42) || ' ' || pg_temp.status(42), 'ok 1 ok 1 churned', 'lost from nurture is the same');
+select is(pg_temp.move(43, 'onboarding'), 'ok 1', 'a brand with two deals');
+update public.opportunities set brand_id = pg_temp.brand(43) where id = pg_temp.did(44);
+select is(pg_temp.lose(43) || ' ' || pg_temp.status(43), 'ok 1 onboarding', 'M-1: while another deal of it is running, it keeps its status');
+select is(pg_temp.lose(44) || ' ' || pg_temp.status(44), 'ok 1 churned', 'with the last one lost, it is churned');
+select pg_temp.deal(45, 'Linked And Lost', '{social_media}');
+update public.opportunities set brand_id = 'b0000000-0000-4000-8000-000000000002' where id = pg_temp.did(45);
+select is(pg_temp.move(45, 'onboarding') || ' ' || pg_temp.lose(45) || ' ' || pg_temp.status(45), 'ok 1 ok 1 active', 'a brand that was active before stays active');
+
+-- =====================================================================================================
+-- 11. The rest of the review
+-- =====================================================================================================
+-- M-3. People who left: not added as a lead, and not counted as one.
+insert into public.people (id, work_email, full_name, role, employment_status, unit_id, department_id)
+select ('a2050000-0000-4000-8000-00000000000' || n)::uuid, 'lead' || n || '.t205@kigantoglobal.test', 'Lead ' || n, 'team_lead', 'active', d.unit_id, d.id
+from (values (2, 'seo'), (3, 'influencer')) v(n, code) join public.departments d on d.code = v.code;
+update public.departments d set lead_person_id = v.id::uuid from (values ('seo', 'a2050000-0000-4000-8000-000000000002'), ('influencer', 'a2050000-0000-4000-8000-000000000003')) v(code, id) where d.code = v.code;
+update public.people set employment_status = 'exited', exit_on = private.sales_today() - 1 where id = 'a2050000-0000-4000-8000-000000000002';
+select pg_temp.deal(51, 'Leads Who Left', '{seo_ai_search,influencer_pr}');
+select is(pg_temp.move(51, 'onboarding'), 'ok 1', 'two departments, one lead has left');
+select is((select string_agg(right(person_id::text, 1), ' ') from public.brand_members where brand_id = pg_temp.brand(51) and role_on_brand = 'team_lead'), '3', 'M-3: a lead who left is not added to the brand');
+select is(pg_temp.waits(51, 'owners_assigned'), 'Still missing: a Team Lead for SEO and AI search.', 'and the department shows as missing');
+update public.people set employment_status = 'exited', exit_on = private.sales_today() - 1 where id = 'a2050000-0000-4000-8000-000000000003';
+select is(pg_temp.waits(51, 'owners_assigned'), 'Still missing: a Team Lead for Influencer and PR, a Team Lead for SEO and AI search.', 'M-3: one who leaves later no longer counts');
+-- M-3. A link that is not theirs to take off; a SOW that is not the brand's yet.
+update public.people set employment_status = 'active', exit_on = null, auth_user_id = id where id = 'a2050000-0000-4000-8000-000000000001';
+select pg_temp.deal(52, 'Linked By The Head', '{social_media}', 'am2');
+select is(pg_temp.act('hos', format('select public.link_deal_brand(%L, ''b0000000-0000-4000-8000-000000000001'', null)', pg_temp.did(52)))
+  || ', ' || pg_temp.act('am2', format('select public.link_deal_brand(%L, null, ''b0000000-0000-4000-8000-000000000001'')', pg_temp.did(52)))
+  || ', ' || (pg_temp.brand(52) = 'b0000000-0000-4000-8000-000000000001')::text, 'ok 1, 42501 brand_link, true', 'M-3: a deal is not taken off a brand one does not write');
+update public.sows set reporting_cadence = 'Weekly' where id = pg_temp.sid(52);
+select is((select coalesce(brand_id::text, 'none') from public.sows where id = pg_temp.sid(52)), 'none', 'M-3: before onboarding its SOW is not the brand''s, so the link can still change');
+-- M-2. The brand gets the deal's new Account Manager: what is open goes with it, what is closed stays.
+select pg_temp.deal(53, 'Handed Over', '{social_media}');
+select is(pg_temp.move(53, 'onboarding') || ' ' || pg_temp.item(53, 'goals', 'status = ''done''') || ' ' || pg_temp.item(53, 'timeline', format('owner_id = %L', pg_temp.id('tl'))), 'ok 1 ok 1 ok 1', 'an onboarding under way');
+select is(pg_temp.act('hos', format('update public.brands set account_manager_id = ''a2050000-0000-4000-8000-000000000001'' where id = %L', pg_temp.brand(53))), 'ok 1', 'the brand is handed over');
+select is((select string_agg(i.item_code || ' ' || right(i.owner_id::text, 2), ', ' order by i.item_code) from public.onboarding_items i where i.opportunity_id = pg_temp.did(53) and i.item_code in ('goals', 'timeline', 'cadence', 'kickoff')),
+  'cadence 01, goals 08, kickoff 01, timeline 09', 'M-2: open items of the old Account Manager go to the new one; closed ones and other people''s stay');
+-- L-1. The company name.
+select pg_temp.deal(54, 'Named Once', '{social_media}');
+create function pg_temp.name(n int, p_name text, w text, p_msg boolean default false) returns text language sql as $$
+  select pg_temp.act(w, format('update public.opportunities set company_name = %L where id = %L', p_name, pg_temp.did(n)), p_msg);
+$$;
+select is(pg_temp.name(54, 'Demo Foods', 'exec') || ', ' || pg_temp.name(54, 'Demo Foods', 'am') || ', ' || pg_temp.name(54, 'Demo Foods', 'ops'), '42501 company_name, 42501 company_name, 42501 company_name',
+  'L-1: with a signed SOW a Sales executive, the Account Manager and Sales Ops no longer change the company name');
+select is(pg_temp.name(54, 'Demo Foods', 'exec', true), 'The SOW is signed, so only the Business Head or the Head of Sales changes the company name.', 'it says who does');
+select is(pg_temp.name(54, 'Named Twice', 'bh') || ', ' || pg_temp.name(54, 'Named Once', 'hos') || ', ' || pg_temp.name(54, 'Named Once', 'exec'), 'ok 1, ok 1, ok 1',
+  'the Business Head and the Head of Sales do, and saving the same name is no change');
+update public.sows set status = 'draft', approved_at = null, approved_by = null, signed_on = null where id = pg_temp.sid(54);
+select is(pg_temp.name(54, 'Named Freely', 'exec'), 'ok 1', 'before that, everyone who writes the deal does');
+-- L-2. The state of the contract, to people without contracts.
+insert into public.contracts (brand_id, opportunity_id, pricing_model, start_on, end_on, monthly_fee, one_time_fee, term_months)
+values (pg_temp.brand(53), pg_temp.did(53), 'retainer', '2027-02-01', '2028-01-31', 9000000, 0, 12);
+select is(pg_temp.waits(53, 'commercials', 'ops') || ' ' || pg_temp.waits(53, 'commercials', 'tl'), 'The contract is not as agreed yet. The contract is not as agreed yet.', 'L-2: someone without contracts reads no more than that');
+select is(left(pg_temp.waits(53, 'commercials', 'hos'), 23), 'The fee on the contract', 'the Head of Sales reads what differs');
+-- L-3. A client who was active before: an old tick does not open the gate from nurture either.
+select pg_temp.deal(55, 'Back Again', '{social_media}');
+select is(pg_temp.move(55, 'onboarding') || ' ' || pg_temp.close_all(55) || pg_temp.move(55, 'active') || ' ' || pg_temp.move(55, 'onboarding'), 'ok 1 ok 1 ok 1', 'active once, then onboarded again');
+update public.onboarding_items set status = 'pending' where opportunity_id = pg_temp.did(55) and item_code in ('contacts', 'final_review');
+insert into public.brand_contacts (id, brand_id, name, is_primary, is_approver, receives_daily_report) values ('2c050000-0000-4000-8000-000000000055', pg_temp.brand(55), 'Client', true, true, true);
+select is(pg_temp.of_item(55, 'contacts') || ' ' || pg_temp.item(55, 'final_review', 'status = ''done''') || ' ' || pg_temp.move(55, 'nurture'), 'done - now ok 1 ok 1', 'all closed, then put aside');
+select is(pg_temp.act('am', 'select public.set_brand_contact_archived(''2c050000-0000-4000-8000-000000000055'', true, null, true)') || ' ' || pg_temp.move(55, 'active', 'am', true),
+  'ok 1 Finish the onboarding checklist first. Still open: Contacts.', 'L-3: the records are read, not the old tick');
+-- L-7. Who gave the reason.
+select is(pg_temp.item(53, 'cadence', 'status = ''not_applicable'', na_reason = ''First''', 'bh') || ' ' || pg_temp.of_item(53, 'cadence') || ', '
+  || pg_temp.item(53, 'cadence', 'na_reason = ''Second''', 'hos') || ' ' || pg_temp.of_item(53, 'cadence') || ', ' || pg_temp.item(53, 'cadence', 'due_on = private.sales_today()', 'bh') || ' ' || pg_temp.of_item(53, 'cadence'),
+  'ok 1 not_applicable 02 now First, ok 1 not_applicable 05 now Second, ok 1 not_applicable 05 now Second', 'L-7: a new reason is its writer''s; another day is not');
+-- L-8. Back after a long time.
+update public.onboarding_items set due_on = private.sales_today() - 90 where opportunity_id = pg_temp.did(53) and item_code in ('kickoff', 'contacts', 'goals');
+update public.onboarding_items set due_on = private.sales_today() + 2 where opportunity_id = pg_temp.did(53) and item_code = 'timeline';
+update public.contracts set monthly_fee = 10000000 where opportunity_id = pg_temp.did(53);
+select is(pg_temp.move(53, 'nurture', 'hos') || ' ' || pg_temp.move(53, 'onboarding', 'hos'), 'ok 1 ok 1', 'put aside and back');
+select is((select string_agg(item_code || ' ' || coalesce((due_on - private.sales_today())::text, 'no day'), ', ' order by item_code) from public.onboarding_items
+           where opportunity_id = pg_temp.did(53) and item_code in ('kickoff', 'contacts', 'goals', 'timeline')),
+  'contacts 7, goals -90, kickoff no day, timeline 2', 'L-8: open items whose day has passed get a new one; closed ones and days still to come stay');
+-- L-9. One of our own brands.
+select pg_temp.deal(56, 'Own Brand', '{social_media}');
+insert into public.contracts (brand_id, opportunity_id, pricing_model, start_on, end_on, monthly_fee, one_time_fee, term_months)
+values ('b0000000-0000-4000-8000-000000000006', pg_temp.did(56), 'retainer', '2027-02-01', '2028-01-31', 10000000, 0, 12);
+select is(pg_temp.move(56, 'onboarding', 'hos', true), 'This deal, its contract or its SOW is on one of our own brands. Put it on a client brand first.', 'L-9: a client deal does not get one of our own brands through its contract');
+
+-- L-4. A record that changes takes the deal's row lock first, and leaves the checklist alone when a move to active got there
+-- before it. In one session: the lock function is replaced by one that says so (two real sessions: build report).
+select is(pg_temp.item(53, 'cadence', 'status = ''pending''', 'hos') || ' ' || pg_temp.of_item(53, 'contacts'), 'ok 1 pending - -', 'a client without contacts');
+create temp table held (deal uuid) on commit drop;
+create or replace function private.hold_deal(p_opportunity uuid) returns public.opp_stage language sql volatile security definer set search_path = public, pg_temp as $$
+  insert into pg_temp.held values (p_opportunity);
+  select 'active'::public.opp_stage;
+$$;
+insert into public.brand_contacts (brand_id, name, is_primary, is_approver, receives_daily_report) values (pg_temp.brand(53), 'Late Client', true, true, true);
+select is((select count(*) from held where deal = pg_temp.did(53)) || ' ' || pg_temp.of_item(53, 'contacts'), '1 pending - -', 'L-4: the deal is held, and a checklist that was closed meanwhile is not touched');
 
 select * from finish();
 rollback;

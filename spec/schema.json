@@ -10907,7 +10907,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Who sent it",
+     "desc": "Who asked",
      "imp": false,
      "pii": false
     },

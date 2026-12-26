@@ -31,7 +31,8 @@ import {
 } from "./OnboardingForms";
 import { Muted, Section } from "./parts";
 
-const LINK = "text-link underline-offset-4 hover:underline";
+/** Always underlined: these links stand inside sentences. */
+const LINK = "text-link underline underline-offset-4";
 const brandHref = (brand: OnboardingBrand) =>
   `/brands/${encodeURIComponent(brand.slug)}`;
 
@@ -291,8 +292,9 @@ export function Onboarding({
         <ErrorState description="The onboarding could not be loaded. Your work is safe. Try again in a moment." />
       ) : load.state === "hidden" ? (
         <Muted>
-          This deal has a brand. People who work on the brand see its
-          onboarding.
+          {load.mine
+            ? "The brand of this deal has another Account Manager, who runs its onboarding. Ask the Head of Sales to name one person on both."
+            : "This deal has a brand. People who work on the brand see its onboarding."}
         </Muted>
       ) : load.state === "before" ? (
         <Before load={load} page={page} />
@@ -309,6 +311,16 @@ export function Onboarding({
   );
 }
 
+/** The database's own answer (opportunity_stage_checks), which knows the SOW's versions, the contract and the brand. */
+function readyText({ deal, checks }: DealPage): string {
+  const check = checks.find((item) => item.stage === "onboarding");
+  if (deal.stage === "sow" && check?.blocked === null)
+    return "The SOW is approved and signed, so this deal can go to onboarding.";
+  return deal.stage === "sow" && check?.blocked
+    ? `Not ready for onboarding yet: ${check.blocked}`
+    : "Onboarding starts once the SOW is approved and the client has signed it.";
+}
+
 function Before({
   load,
   page,
@@ -316,23 +328,23 @@ function Before({
   load: Extract<OnboardingLoad, { state: "before" }>;
   page: DealPage;
 }) {
-  const { deal, sows } = page;
+  const { deal } = page;
   if (["active", "review"].includes(deal.stage))
     return <Muted>No onboarding was recorded for this deal.</Muted>;
   return (
     <>
       <Muted>
-        {sows.some((sow) => sow.status === "signed")
-          ? "The SOW is signed, so this deal can go to onboarding after the SOW stage."
-          : "Onboarding starts once the SOW is approved and the client has signed it."}{" "}
-        The panel then adds the checklist, the Account Manager and the Team Lead
-        of each department in the SOW.
+        {readyText(page)} The panel then adds the checklist, the Account Manager
+        and the Team Lead of each department in the SOW.
       </Muted>
       <p className="text-sm">
         {load.brand ? (
           <>
             Linked to the brand{" "}
-            <Link href={brandHref(load.brand)} className={LINK}>
+            <Link
+              href={brandHref(load.brand)}
+              className="text-link underline underline-offset-4"
+            >
               {load.brand.name}
             </Link>
             . No new brand is made.
@@ -373,7 +385,10 @@ function Started({
     <>
       <p className="text-sm">
         Brand:{" "}
-        <Link href={brandHref(brand)} className={LINK}>
+        <Link
+          href={brandHref(brand)}
+          className="text-link underline underline-offset-4"
+        >
           {brand.name}
         </Link>{" "}
         · Account Manager:{" "}

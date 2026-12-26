@@ -115,7 +115,7 @@ describe("what to do next after a refusal", () => {
       "#onboarding",
     ],
     [
-      "There is already a brand with the name of this company. Link the deal to that brand first, or correct the company name of the deal.",
+      "There is already a brand with the name of this company. Link the deal to that brand first, or ask the Head of Sales to correct the company name.",
       "#onboarding",
     ],
     [

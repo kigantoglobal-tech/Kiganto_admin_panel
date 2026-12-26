@@ -140,3 +140,101 @@ This probe ran before three small changes (`p_seen` on `link_deal_brand`, the ki
 - A SOW line whose service has no department cannot be fixed after signing; the item needs "not applicable" or a new SOW version.
 - `ad_account_disconnected` is not built: it needs the ads sync (P3).
 - Deals already in onboarding get a brand and checklist from the migration when they can; the others must go back to SOW and on again.
+
+# Round 2 (combined review: M-1 to M-3, L-1 to L-10)
+
+On top of `1c5ba63`. Nothing is committed. The migrations are changed in place.
+
+**This replaces in round 1:** the Team Lead now has an alert of their own, one for each Team Lead of the SOW's departments, so the limit "reaches only one of them" is gone. The message about
+an existing brand now says to ask the Head of Sales to correct the name.
+
+## Each point
+
+| Point | What | Test |
+|---|---|---|
+| **M-1** | A deal that becomes active makes a churned brand active again. A deal lost before it was ever active leaves its brand churned, unless another deal of the brand is not lost. Paused, in notice and active brands keep their status | 12 in section 10 |
+| M-1, history | The brand's History shows every change of status, with who (`brand_changes`, `history.ts`) | pgTAP; `brand.test.ts` |
+| **M-2** | The deal's Account Manager is told to ask the Head of Sales to name one person on both. While the two differ, the alert is the Head of Sales's. A new Account Manager on the brand takes over the open items | pgTAP, `alerts/09`, unit |
+| **M-3** | One assertion for each of the four rules | section 11 |
+| **L-1** | From the signed SOW on, only the Business Head and the Head of Sales change `company_name` | 4 |
+| L-2 | Without contract access: "The contract is not as agreed yet." | Sales Ops, Team Lead, Head of Sales |
+| L-3 | The records are read unless the deal is active or in review now | 3 |
+| L-4 | A changed record locks the deal's row first. SOWs already have their own lock, so they do not take this one | 1, and two sessions |
+| L-5 | Both reason fields say who reads them and "Never a password". Nothing new is refused | unit |
+| L-6 | Team Leads on the page: the same dates as the check | unit |
+| L-7 | A new reason is stamped with who wrote it | 1 |
+| L-8 | On coming back, open items whose day has passed are due in 7 days; a passed kickoff day is emptied | 2 |
+| L-9 | A deal does not start on one of our own brands | 1 |
+| L-10 | `handoffs.requested_by` reads "Who asked" again | `spec.py`, no diff left there |
+| Team Lead's alert | On the brand, link `/brands/<id>`, raised when the Head of Sales would be told | 3 in `alerts/09` |
+| Links in sentences | Always underlined. `linkscan.py` finds none of mine; the one left, `AdminHome.tsx`, is from the base and fixed on p1-foundation | unit |
+| `sales_stage_blocker` | Starts from the text on p1-foundation, the same file as p2-t03. Compared: only my two places differ | compared by script |
+
+"Not lost" includes nurture: a brand is not churned while another of its deals is put aside.
+
+Also changed, so the merge with sales keeps its tests: the text before onboarding comes from `opportunity_stage_checks`, with the sentences p2-t03 uses.
+
+## Commands and real output
+
+```
+kdb.sh up t205     -> kdb kdb-t205 ready: 87 migrations
+kdb.sh test t205 (onboarding, sales, brands, client issues, audit, brand uploads, all of alerts/, rls/ and schema/)
+                   -> kdb summary: files=73 tests=10310 failed_files=0
+python spec/spec.py -> no further diff
+pnpm typecheck     -> no errors
+pnpm lint          -> lint=0
+pnpm format:check  -> format=0
+vitest, sales and brands -> Test Files 26 passed (26), Tests 334 passed (334)
+```
+
+`triggers/onboarding` has 139 tests (was 103), `alerts/09_onboarding_rule` 22 (was 17).
+
+**Not run:** `kdb.sh all`, `pnpm build`, the whole web suite, any e2e, any page in a browser, and this branch merged with sales.
+
+**Mutants**, 2 of 2 killed: a record does not hold the deal (L-4); a brand is churned while another deal runs (M-1). In that run one setup line of my own test failed in every round, control included; it is
+corrected, and the 73 files above ran with the correction.
+
+**Two real sessions** (the first holds its transaction for 4 seconds):
+
+| First | Second | Result |
+|---|---|---|
+| withdraws a platform | moves to active | refused: "Still open: Assets and access" (L-4) |
+| moves to active | withdraws a platform | deal active, no item open |
+| loses one deal of a brand | loses the other | brand churned |
+
+## The F3 e2e on the sales branch: what ticks the checklist
+
+In `f03-sales.spec.ts`, step 12, between the move to Onboarding and the move to Active. The deal is for social media only, whose Team Lead is in the seed, so signed scope and owners assigned are
+done by themselves. The same records and ticks were run in SQL as the Account Manager on kdb and ended in `active`; **the browser steps were not run.**
+
+```ts
+    // The onboarding checklist (P2-T05): the records close four items, the Account Manager ticks the other six.
+    localSql(
+      `insert into public.brand_contacts (brand_id, name, is_primary, is_approver, receives_daily_report)
+       select brand_id, 'E2E203 Contact', true, true, true from public.opportunities where code = :'code';
+       insert into public.brand_links (brand_id, kind, url)
+       select brand_id, 'drive_folder', 'https://drive.example/e2e203' from public.opportunities where code = :'code';
+       update public.platform_access set status = 'connected'
+       where brand_id = (select brand_id from public.opportunities where code = :'code');`,
+      { code },
+    );
+    await am.reload();
+    for (const name of ["Commercials", "Goals", "Timeline", "Reporting cadence", "Kickoff", "Final review"]) {
+      await am.getByRole("button", { name: `Mark as done: ${name}` }).click();
+      await expect(am.getByRole("button", { name: `Mark as done: ${name}` })).toHaveCount(0);
+    }
+```
+
+The cleanup in this branch's `f03-sales.spec.ts` already removes the brand, its contacts, links, people, platforms and items. Keep those lines when merging.
+
+## Merge notes
+
+- **`web/src/types/database.ts` does not need to be regenerated for round 2**: no column or signature changed.
+- `public.brand_changes` (P2-T10) is redefined here, with one source more. A later redefinition must start from this one.
+- Files new to this task in round 2: `brands/_lib/history.ts`, `brands/_lib/brand.test.ts`, `brands/_components/BrandHistory.tsx`, `docs/02` F5.
+- P2-T11: if the Founder gets full rights on deals, add `founder` to `private.keep_company_name`.
+- In `sales/[code]/page.tsx`, drop p2-t03's `onboardingText`: `Onboarding.tsx` says the same.
+
+## Not done
+
+- The review's small remark: closing a form with its own button still throws away what was typed, and there is no 5-second draft. It was not in the list for this round.

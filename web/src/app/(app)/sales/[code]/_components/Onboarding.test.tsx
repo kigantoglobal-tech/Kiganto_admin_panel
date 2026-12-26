@@ -109,6 +109,7 @@ const page = (extra: object = {}) =>
       ...extra,
     },
     sows: [],
+    checks: [],
     people: [
       { id: "am", name: "Harish T.", role: "account_manager" },
       { id: "bh", name: "Bela T.", role: "business_head" },
@@ -234,6 +235,9 @@ describe("the checklist", () => {
         .map((option) => option.textContent),
     ).toEqual(["Checked by the panel", "Not applicable"]);
     expect(status).toHaveValue("pending");
+    expect(
+      screen.getByLabelText("Why not applicable"),
+    ).toHaveAccessibleDescription(/Never a password\./);
   });
 
   it("keeps what was typed after a refusal", async () => {
@@ -316,7 +320,7 @@ describe("the brand and its people", () => {
   });
 
   it("tells hidden, missing and failed apart", () => {
-    const { rerender } = render(show({ state: "hidden" }));
+    const { rerender } = render(show({ state: "hidden", mine: false }));
     expect(
       screen.getByText(/People who work on the brand see its onboarding/),
     ).toBeInTheDocument();
@@ -326,6 +330,42 @@ describe("the brand and its people", () => {
     );
     rerender(show({ state: "error" }));
     expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+  });
+
+  it("tells the deal's Account Manager what to do when the brand has another one", () => {
+    render(show({ state: "hidden", mine: true }));
+    expect(
+      screen.getByText(/Ask the Head of Sales to name one person on both\./),
+    ).toBeInTheDocument();
+  });
+
+  it("says from the database whether the deal is ready, and underlines the link in its sentence", () => {
+    const load: OnboardingLoad = {
+      state: "before",
+      brand: BRAND,
+      choices: null,
+    };
+    const at = (blocked: string | null) => (
+      <Onboarding
+        load={load}
+        page={{
+          ...page({ stage: "sow" }),
+          checks: [{ stage: "onboarding", blocked }],
+        }}
+        now={NOW}
+      />
+    );
+    const { rerender } = render(at(null));
+    expect(screen.getByText(/this deal can go to onboarding/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Trial Tea" })).toHaveClass(
+      "underline",
+    );
+    rerender(at("SOW version 2 is not approved yet."));
+    expect(
+      screen.getByText(
+        /Not ready for onboarding yet: SOW version 2 is not approved yet\./,
+      ),
+    ).toBeVisible();
   });
 
   it("links a brand that exists, over the one the person was shown", async () => {
@@ -414,6 +454,8 @@ describe("platform access", () => {
     }))
       fireEvent.click(button);
     expect(container.querySelector('input[type="password"]')).toBeNull();
+    for (const input of screen.getAllByLabelText("Why not needed"))
+      expect(input).toHaveAccessibleDescription(/Never a password\./);
     const names = [
       ...container.querySelectorAll("#platform-access [name]"),
     ].map((field) => field.getAttribute("name"));

@@ -5637,6 +5637,11 @@ isOneToOne: false
               "column_name": string,"kind": string,"table_name": string
             }[]
                            },
+"audit_images":
+{ Args: { "p_ids": (number)[] }; Returns: {
+              "after": Json,"before": Json,"id": number
+            }[]
+                           },
 "book_interview":
 { Args: { "p_candidate_id": string,"p_conflict_reason"?: string,"p_details": Json,"p_interview_id": string,"p_people": (string)[],"p_seen"?: Json,"p_version": string }; Returns: Json
                            },
@@ -6098,6 +6103,11 @@ isOneToOne: false
                            },
 "close_meta_leads":
 { Args: { "p_count": number,"p_newest": string }; Returns: undefined
+                           },
+"config_changes":
+{ Args: { "p_table": string }; Returns: {
+              "after": Json,"at": string,"before": Json,"changed_by": string,"id": number,"key": string
+            }[]
                            },
 "content_item_reviewers":
 { Args: { "p_id": string }; Returns: {

@@ -3009,17 +3009,29 @@ isOneToOne: false
                   ]
                 },"projects": {
                   Row: {
-                    "approver_id": string | null,"brand_id": string | null,"code": string,"created_at": string,"created_by": string | null,"department_id": string | null,"description": string | null,"docs_complete": boolean | null,"health": Database["public"]['Enums']["health"] | null,"health_reason": string | null,"id": string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id": string | null,"owner_id": string,"start_on": string | null,"status": Database["public"]['Enums']["project_status"],"target_end_on": string | null,"unit_id": string,"updated_at": string,"updated_by": string | null,"value": number | null,"waiting_since": string | null
+                    "approval_requested_by": string | null,"approved_at": string | null,"approved_by": string | null,"approver_id": string | null,"brand_id": string | null,"code": string,"created_at": string,"created_by": string | null,"department_id": string | null,"description": string | null,"docs_complete": boolean | null,"health": Database["public"]['Enums']["health"] | null,"health_reason": string | null,"id": string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id": string | null,"owner_id": string,"start_on": string | null,"status": Database["public"]['Enums']["project_status"],"target_end_on": string | null,"unit_id": string,"updated_at": string,"updated_by": string | null,"value": number | null,"waiting_since": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "approver_id"?: string | null,"brand_id"?: string | null,"code": string,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"description"?: string | null,"docs_complete"?: boolean | null,"health"?: Database["public"]['Enums']["health"] | null,"health_reason"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id"?: string | null,"owner_id": string,"start_on"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"target_end_on"?: string | null,"unit_id": string,"updated_at"?: string,"updated_by"?: string | null,"value"?: number | null,"waiting_since"?: string | null
+                    "approval_requested_by"?: string | null,"approved_at"?: string | null,"approved_by"?: string | null,"approver_id"?: string | null,"brand_id"?: string | null,"code": string,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"description"?: string | null,"docs_complete"?: boolean | null,"health"?: Database["public"]['Enums']["health"] | null,"health_reason"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id"?: string | null,"owner_id": string,"start_on"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"target_end_on"?: string | null,"unit_id": string,"updated_at"?: string,"updated_by"?: string | null,"value"?: number | null,"waiting_since"?: string | null
                   }
                   Update: {
-                    "approver_id"?: string | null,"brand_id"?: string | null,"code"?: string,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"description"?: string | null,"docs_complete"?: boolean | null,"health"?: Database["public"]['Enums']["health"] | null,"health_reason"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["project_kind"],"name"?: string,"next_milestone_id"?: string | null,"owner_id"?: string,"start_on"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"target_end_on"?: string | null,"unit_id"?: string,"updated_at"?: string,"updated_by"?: string | null,"value"?: number | null,"waiting_since"?: string | null
+                    "approval_requested_by"?: string | null,"approved_at"?: string | null,"approved_by"?: string | null,"approver_id"?: string | null,"brand_id"?: string | null,"code"?: string,"created_at"?: string,"created_by"?: string | null,"department_id"?: string | null,"description"?: string | null,"docs_complete"?: boolean | null,"health"?: Database["public"]['Enums']["health"] | null,"health_reason"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["project_kind"],"name"?: string,"next_milestone_id"?: string | null,"owner_id"?: string,"start_on"?: string | null,"status"?: Database["public"]['Enums']["project_status"],"target_end_on"?: string | null,"unit_id"?: string,"updated_at"?: string,"updated_by"?: string | null,"value"?: number | null,"waiting_since"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "projects_approval_requested_by_fkey"
+      columns: ["approval_requested_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "projects_approver_id_fkey"
       columns: ["approver_id"]
 isOneToOne: false
@@ -4946,11 +4958,23 @@ isOneToOne: true
                   ]
                 },"projects_public": {
                   Row: {
-                    "approver_id": string | null,"brand_id": string | null,"code": string,"created_at": string,"created_by": string | null,"department_id": string | null,"description": string | null,"docs_complete": boolean | null,"health": Database["public"]['Enums']["health"] | null,"health_reason": string | null,"id": string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id": string | null,"owner_id": string,"start_on": string | null,"status": Database["public"]['Enums']["project_status"],"target_end_on": string | null,"unit_id": string,"updated_at": string,"updated_by": string | null,"value": number | null,"waiting_since": string | null
+                    "approval_requested_by": string | null,"approved_at": string | null,"approved_by": string | null,"approver_id": string | null,"brand_id": string | null,"code": string,"created_at": string,"created_by": string | null,"department_id": string | null,"description": string | null,"docs_complete": boolean | null,"health": Database["public"]['Enums']["health"] | null,"health_reason": string | null,"id": string,"kind": Database["public"]['Enums']["project_kind"],"name": string,"next_milestone_id": string | null,"owner_id": string,"start_on": string | null,"status": Database["public"]['Enums']["project_status"],"target_end_on": string | null,"unit_id": string,"updated_at": string,"updated_by": string | null,"value": number | null,"waiting_since": string | null
                   }
                   ComputedFields: never
                   Relationships: [
                     {
+      foreignKeyName: "projects_approval_requested_by_fkey"
+      columns: ["approval_requested_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "projects_approved_by_fkey"
+      columns: ["approved_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "projects_approver_id_fkey"
       columns: ["approver_id"]
 isOneToOne: false
@@ -5568,8 +5592,16 @@ isOneToOne: false
 "decide_joiner_setup":
 { Args: { "p_approve": boolean,"p_note"?: string,"p_setup_id": string }; Returns: string
                            },
+"decide_project_proposal":
+{ Args: { "p_approve": boolean,"p_note"?: string,"p_project_id": string }; Returns: undefined
+                           },
 "decide_setup_request":
 { Args: { "p_approve": boolean,"p_note"?: string,"p_request_id": string }; Returns: string
+                           },
+"defect_fix_hours":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "hours": number,"severity": Database["public"]['Enums']["severity"]
+            }[]
                            },
 "delegated_to_me":
 { Args: { "p_person_id": string,"p_what"?: string }; Returns: boolean
@@ -5720,6 +5752,16 @@ isOneToOne: false
 "task_move":
 { Args: { "p_needed_from"?: string,"p_note"?: string,"p_score"?: number,"p_status": Database["public"]['Enums']["task_status"],"p_task_id": string }; Returns: {
               "id": string,"key": string,"status": Database["public"]['Enums']["task_status"]
+            }[]
+                           },
+"tech_project_people":
+{ Args: { "p_project_id": string }; Returns: {
+              "can_approve": boolean,"can_fix": boolean,"person_id": string,"person_name": string
+            }[]
+                           },
+"tech_project_rights":
+{ Args: { "p_project_id": string }; Returns: {
+              "can_accept": boolean,"can_decide": boolean,"can_edit": boolean,"can_lead": boolean,"can_work": boolean
             }[]
                            },
 "thread_badges_for":

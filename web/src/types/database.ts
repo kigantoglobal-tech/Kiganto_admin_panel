@@ -2571,14 +2571,14 @@ isOneToOne: false
                   ]
                 },"onboarding_items": {
                   Row: {
-                    "brand_id": string,"created_at": string,"created_by": string | null,"done_at": string | null,"done_by": string | null,"due_on": string | null,"id": string,"item_code": string,"label": string,"na_reason": string | null,"owner_id": string | null,"status": Database["public"]['Enums']["checklist_status"],"updated_at": string,"updated_by": string | null
+                    "brand_id": string,"created_at": string,"created_by": string | null,"done_at": string | null,"done_by": string | null,"due_on": string | null,"id": string,"item_code": string,"label": string,"na_reason": string | null,"opportunity_id": string | null,"owner_id": string | null,"status": Database["public"]['Enums']["checklist_status"],"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_on"?: string | null,"id"?: string,"item_code": string,"label": string,"na_reason"?: string | null,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["checklist_status"],"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id": string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_on"?: string | null,"id"?: string,"item_code": string,"label": string,"na_reason"?: string | null,"opportunity_id"?: string | null,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["checklist_status"],"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_on"?: string | null,"id"?: string,"item_code"?: string,"label"?: string,"na_reason"?: string | null,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["checklist_status"],"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id"?: string,"created_at"?: string,"created_by"?: string | null,"done_at"?: string | null,"done_by"?: string | null,"due_on"?: string | null,"id"?: string,"item_code"?: string,"label"?: string,"na_reason"?: string | null,"opportunity_id"?: string | null,"owner_id"?: string | null,"status"?: Database["public"]['Enums']["checklist_status"],"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -2598,6 +2598,18 @@ isOneToOne: false
       columns: ["done_by"]
 isOneToOne: false
       referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "onboarding_items_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "onboarding_items_opportunity_id_fkey"
+      columns: ["opportunity_id"]
+isOneToOne: false
+      referencedRelation: "opportunities_public"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "onboarding_items_owner_id_fkey"
@@ -2937,6 +2949,50 @@ isOneToOne: false
       referencedColumns: ["id"]
     },{
       foreignKeyName: "person_setup_steps_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
+                },"platform_access": {
+                  Row: {
+                    "brand_id": string,"connected_at": string | null,"connected_by": string | null,"created_at": string,"created_by": string | null,"id": string,"not_needed_reason": string | null,"platform": string,"requested_at": string | null,"requested_by": string | null,"status": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "brand_id": string,"connected_at"?: string | null,"connected_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"not_needed_reason"?: string | null,"platform": string,"requested_at"?: string | null,"requested_by"?: string | null,"status"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "brand_id"?: string,"connected_at"?: string | null,"connected_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"not_needed_reason"?: string | null,"platform"?: string,"requested_at"?: string | null,"requested_by"?: string | null,"status"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "platform_access_brand_id_fkey"
+      columns: ["brand_id"]
+isOneToOne: false
+      referencedRelation: "brands"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_access_connected_by_fkey"
+      columns: ["connected_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_access_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_access_requested_by_fkey"
+      columns: ["requested_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "platform_access_updated_by_fkey"
       columns: ["updated_by"]
 isOneToOne: false
       referencedRelation: "people"
@@ -5687,6 +5743,9 @@ isOneToOne: false
 "joiner_sheet_review":
 { Args: { "p_setup_id": string }; Returns: Json
                            },
+"link_deal_brand":
+{ Args: { "p_brand_id": string,"p_opportunity_id": string,"p_seen": string }; Returns: undefined
+                           },
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
@@ -5715,6 +5774,11 @@ isOneToOne: false
                            },
 "my_unit_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
+                           },
+"onboarding_checklist":
+{ Args: { "p_opportunity_id": string }; Returns: {
+              "by_panel": boolean,"done_at": string,"done_by": string,"due_on": string,"id": string,"item_code": string,"label": string,"na_reason": string,"name": string,"note": string,"owner_id": string,"status": Database["public"]['Enums']["checklist_status"],"updated_at": string,"waiting_for": string
+            }[]
                            },
 "opportunity_stage_checks":
 { Args: { "p_opportunity_id": string }; Returns: {

@@ -12,7 +12,6 @@ import {
   asDefectStatus,
   defectSteps,
   isOverdue,
-  latestPerMetric,
   milestoneSteps,
   NO_RIGHTS,
   offersNewProject,
@@ -48,6 +47,22 @@ describe("steps", () => {
       "cancelled",
     ]);
     expect(projectSteps("awaiting_approval", true)).toContain("proposal_sent");
+  });
+
+  it("leads a proposal that was never approved back to drafting from a hold", () => {
+    expect(projectSteps("on_hold", false, true)).toEqual([
+      "proposal_drafting",
+      "cancelled",
+    ]);
+    expect(projectSteps("cancelled", false, true)).toEqual([
+      "proposal_drafting",
+    ]);
+    expect(projectSteps("on_hold", false)).toContain("live");
+  });
+
+  it("offers accepting a milestone to nobody who handed it in or owned the project", () => {
+    const accepts = { ...WORKER, can_accept: true };
+    expect(milestoneSteps("submitted", accepts, true)).toEqual(["in_progress"]);
   });
 
   it("leaves asking for approval to its own form, which names the approver", () => {
@@ -108,16 +123,6 @@ describe("words", () => {
     expect(targetText(0.9, 0.9)).toBe("At the target");
   });
 
-  it("keeps the newest run of each metric, whatever its case", () => {
-    expect(
-      latestPerMetric([
-        { metric: "Accuracy", n: 2 },
-        { metric: "accuracy", n: 1 },
-        { metric: "lcp_ms", n: 3 },
-      ]).map((r) => r.n),
-    ).toEqual([2, 3]);
-  });
-
   it("reads an unknown status as open", () => {
     expect(asDefectStatus(null)).toBe("open");
     expect(asDefectStatus("closed")).toBe("closed");
@@ -126,21 +131,27 @@ describe("words", () => {
 
 describe("what the forms send", () => {
   it("leaves out a field the form did not show, and empties one that was cleared", () => {
-    expect(defectSchema.parse({ id: ID, title: " Cart total " })).toEqual({
+    expect(
+      defectSchema.parse({ id: ID, seen: "{}", title: " Cart total " }),
+    ).toEqual({
       id: ID,
+      seen: {},
       title: "Cart total",
     });
     expect(
-      defectSchema.parse({ id: ID, title: "Cart", owner_id: "" }),
+      defectSchema.parse({ id: ID, seen: "{}", title: "Cart", owner_id: "" }),
     ).toMatchObject({ owner_id: null });
     expect(
-      Object.keys(incidentSchema.parse({ id: ID, restored_at: "" })),
-    ).toEqual(["id", "restored_at"]);
+      Object.keys(
+        incidentSchema.parse({ id: ID, seen: "{}", restored_at: "" }),
+      ),
+    ).toEqual(["id", "seen", "restored_at"]);
   });
 
   it("sends rolled back only when the form had it", () => {
     const base = {
       id: ID,
+      seen: "{}",
       version: "1.0",
       released_at: "2026-12-24T18:00",
       notes: "",
@@ -180,15 +191,24 @@ describe("what the forms send", () => {
 
   it("asks for a reason to return a proposal, and for amber or red", () => {
     expect(
-      decisionSchema.safeParse({ id: ID, decision: "return", note: " " })
-        .success,
+      decisionSchema.safeParse({
+        id: ID,
+        seen: "{}",
+        decision: "return",
+        note: " ",
+      }).success,
     ).toBe(false);
     expect(
-      decisionSchema.safeParse({ id: ID, decision: "approve", note: "" })
-        .success,
+      decisionSchema.safeParse({
+        id: ID,
+        seen: "{}",
+        decision: "approve",
+        note: "",
+      }).success,
     ).toBe(true);
     const project = {
       id: ID,
+      seen: "{}",
       name: "Store",
       owner_id: ID,
       start_on: "",
@@ -202,6 +222,13 @@ describe("what the forms send", () => {
     expect(
       projectSchema.safeParse({ ...project, health: "green" }).success,
     ).toBe(true);
+  });
+
+  it("is not saved without the version the fields were filled from", () => {
+    for (const seen of [undefined, "", "v1", "[]", "null"])
+      expect(
+        defectSchema.safeParse({ id: ID, seen, title: "Cart" }).success,
+      ).toBe(false);
   });
 
   it("takes plain numbers only for a result", () => {
@@ -304,7 +331,15 @@ describe("refused writes in plain words", () => {
     ],
     [
       "projects.approver_id: choose the Business Head, a head or a Team Lead who can open the project and does not own it",
-      /does not own it/,
+      /Choose an approver who can open this project/,
+    ],
+    [
+      "proposal: it changed after this page was opened; read it again, then decide",
+      /Nothing was decided/,
+    ],
+    [
+      "projects.status: its proposal was never approved, so it goes back to proposal drafting",
+      /never approved/,
     ],
     [
       "defects: the Team Lead changes the severity, the fixer and the day it was reported",

@@ -13,6 +13,20 @@ const blank = (value: string) => (value.trim() === "" ? null : value.trim());
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const id = z.string().regex(UUID, "Open the record again.");
+/** A hidden field that holds what the page showed, as JSON. */
+const shown = z
+  .string("Open the record again.")
+  .transform((value, ctx): Record<string, unknown> => {
+    try {
+      const read: unknown = JSON.parse(value);
+      if (read && typeof read === "object" && !Array.isArray(read))
+        return read as Record<string, unknown>;
+    } catch {
+      // Not JSON: refused below.
+    }
+    ctx.addIssue({ code: "custom", message: "Open the record again." });
+    return z.NEVER;
+  });
 const choose = (what: string) => z.string().regex(UUID, `Choose ${what}.`);
 const optionalId = z
   .string()
@@ -100,6 +114,7 @@ export const newProjectSchema = z
 export const projectSchema = z
   .object({
     id,
+    seen: shown,
     name: words(200, "Give the project a name."),
     owner_id: choose("an owner"),
     start_on: optionalDate,
@@ -125,6 +140,7 @@ export const askApprovalSchema = z.object({
 export const decisionSchema = z
   .object({
     id,
+    seen: shown,
     decision: z.enum(["approve", "return"], "Choose approve or return."),
     note: text(2000),
   })
@@ -159,6 +175,7 @@ export const newDefectSchema = z.object({
 });
 export const defectSchema = z.object({
   id,
+  seen: shown,
   title: words(300, "Say what goes wrong."),
   severity: severity.optional(),
   reported_on: date.optional(),
@@ -179,6 +196,7 @@ export const newReleaseSchema = z.object({
 export const releaseSchema = z
   .object({
     id,
+    seen: shown,
     version: words(60, "Give the version."),
     released_at: instant,
     notes: text(4000),
@@ -210,6 +228,7 @@ export const newIncidentSchema = z
 export const incidentSchema = z
   .object({
     id,
+    seen: shown,
     severity: severity.optional(),
     started_at: instant.optional(),
     restored_at: optionalInstant.optional(),
@@ -228,6 +247,7 @@ export const newEvaluationSchema = z.object({
 });
 export const evaluationSchema = z.object({
   id,
+  seen: shown,
   metric: words(80, "Name the metric."),
   value: number,
   target: optionalNumber,

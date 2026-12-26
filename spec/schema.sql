@@ -1160,9 +1160,12 @@ create table public.projects (
   value bigint,
   approver_id uuid,
   waiting_since timestamptz,
-  approval_requested_by uuid,
+  approval_owner_ids uuid[],
+  approval_asker_ids uuid[],
   approved_by uuid,
   approved_at timestamptz,
+  proposal_version int default 1 not null,
+  needs_approval boolean,
   docs_complete boolean default false,
   description text,
   created_at timestamptz default now() not null,
@@ -1189,9 +1192,12 @@ comment on column public.projects.next_milestone_id is 'Earliest open milestone 
 comment on column public.projects.value is 'Project value (paise) [filled by: sales_head, am, bh, founder, finance]';
 comment on column public.projects.approver_id is 'Internal approver of the proposal (AI and Tech) [filled by: tl]';
 comment on column public.projects.waiting_since is 'Entered awaiting_approval; empty once approved or returned [filled by: sys]';
-comment on column public.projects.approval_requested_by is 'Who sent the proposal for internal approval; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approval_owner_ids is 'Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approval_asker_ids is 'Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech) [filled by: sys]';
 comment on column public.projects.approved_by is 'Who approved the proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.approved_at is 'Approved; empties when the proposal changes or goes back to drafting (AI and Tech) [filled by: sys]';
+comment on column public.projects.proposal_version is 'Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw [filled by: sys]';
+comment on column public.projects.needs_approval is 'True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';
 comment on column public.projects.description is 'Scope summary [filled by: tl]';
 comment on column public.projects.created_at is 'Created [filled by: sys]';
@@ -1229,6 +1235,7 @@ create table public.milestones (
   acceptance_criteria text,
   accepted_by uuid,
   accepted_at timestamptz,
+  accept_barred_ids uuid[],
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1244,6 +1251,7 @@ comment on column public.milestones.status is 'Lifecycle [filled by: tl, emp]';
 comment on column public.milestones.acceptance_criteria is 'How it is accepted [filled by: tl]';
 comment on column public.milestones.accepted_by is 'Reviewer or client proxy [filled by: tl, am]';
 comment on column public.milestones.accepted_at is 'When accepted [filled by: sys]';
+comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) [filled by: sys]';
 comment on column public.milestones.created_at is 'Created [filled by: sys]';
 comment on column public.milestones.created_by is 'Creator [filled by: sys]';
 comment on column public.milestones.updated_at is 'Last change [filled by: sys]';
@@ -4051,7 +4059,6 @@ alter table public.projects add foreign key (department_id) references public.de
 alter table public.projects add foreign key (owner_id) references public.people(id);
 alter table public.projects add foreign key (next_milestone_id) references public.milestones(id);
 alter table public.projects add foreign key (approver_id) references public.people(id);
-alter table public.projects add foreign key (approval_requested_by) references public.people(id);
 alter table public.projects add foreign key (approved_by) references public.people(id);
 alter table public.projects add foreign key (created_by) references public.people(id);
 alter table public.projects add foreign key (updated_by) references public.people(id);
@@ -4440,7 +4447,6 @@ create index on public.projects (department_id);
 create index on public.projects (owner_id);
 create index on public.projects (next_milestone_id);
 create index on public.projects (approver_id);
-create index on public.projects (approval_requested_by);
 create index on public.projects (approved_by);
 create index on public.project_members (project_id);
 create index on public.project_members (person_id);

@@ -79,7 +79,8 @@ export interface TechProjectDetail extends TechProject {
   approver_id: string | null;
   approver: PersonRef | null;
   approved_by: PersonRef | null;
-  approval_requested_by: PersonRef | null;
+  proposal_version: number;
+  needs_approval: boolean | null;
 }
 export interface Milestone {
   id: string;
@@ -89,6 +90,7 @@ export interface Milestone {
   acceptance_criteria: string | null;
   accepted_at: string | null;
   accepted_by: PersonRef | null;
+  accept_barred_ids: string[] | null;
 }
 export interface Defect {
   id: string;
@@ -144,10 +146,9 @@ const PROJECT: string =
   "waiting_since, approved_at, brand_id, brand:brands(name), department:departments(name), " +
   `${UNIT}, owner:people!projects_owner_id_fkey(${PERSON_EMBED})`;
 const PROJECT_DETAIL: string =
-  `${PROJECT}, description, owner_id, approver_id, ` +
+  `${PROJECT}, description, owner_id, approver_id, proposal_version, needs_approval, ` +
   `approver:people!projects_approver_id_fkey(${PERSON_EMBED}), ` +
-  `approved_by:people!projects_approved_by_fkey(${PERSON_EMBED}), ` +
-  `approval_requested_by:people!projects_approval_requested_by_fkey(${PERSON_EMBED})`;
+  `approved_by:people!projects_approved_by_fkey(${PERSON_EMBED})`;
 const OF_PROJECT = "project:projects!inner(id, code, name)";
 const COLUMNS: Readonly<Record<keyof RecordOf, string>> = {
   defects: `id, title, severity, status, reported_on, due_on, resolved_on, owner_id, owner:people!defects_owner_id_fkey(${PERSON_EMBED}), ${OF_PROJECT}`,
@@ -301,6 +302,21 @@ export async function loadEvaluations(
   return error || !data ? null : (data as unknown as Evaluation[]);
 }
 
+/** The newest run of each metric of a project, however long ago. */
+export async function loadLatestEvaluations(
+  projectId: string,
+): Promise<Evaluation[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .rpc(
+      "tech_latest_evaluations" as never,
+      { p_project_id: projectId } as never,
+    )
+    .select(COLUMNS.evaluations);
+  return error || !data ? null : (data as unknown as Evaluation[]);
+}
+
 /** One record; "missing" when it does not exist or the person may not see it (they look the same). */
 export async function loadRecord<K extends keyof RecordOf>(
   kind: K,
@@ -339,35 +355,39 @@ export async function loadTechProject(
   if (!data) return "missing";
   const raw = data as unknown as WithPeople<
     TechProjectDetail,
-    "owner" | "approver" | "approved_by" | "approval_requested_by"
+    "owner" | "approver" | "approved_by"
   >;
   return {
     ...raw,
     owner: person(raw.owner),
     approver: person(raw.approver),
     approved_by: person(raw.approved_by),
-    approval_requested_by: person(raw.approval_requested_by),
   };
 }
 
-/** What the person may do on the project: which buttons show. Nothing when it could not be asked. */
-export async function loadRights(projectId: string): Promise<Rights> {
+/** What the person may do on the project: which buttons show. Null when it could not be asked. */
+export async function loadRights(projectId: string): Promise<Rights | null> {
   await requireMe();
   const supabase = await createClient();
-  const { data } = await techRpc<Rights[]>(supabase, "tech_project_rights", {
-    p_project_id: projectId,
-  });
-  return data?.[0] ?? NO_RIGHTS;
+  const { data, error } = await techRpc<Rights[]>(
+    supabase,
+    "tech_project_rights",
+    { p_project_id: projectId },
+  );
+  return error || !data ? null : (data[0] ?? NO_RIGHTS);
 }
 
 export interface ProjectPerson extends PersonRef {
   can_fix: boolean;
   can_approve: boolean;
 }
-export async function loadPeople(projectId: string): Promise<ProjectPerson[]> {
+/** Null when they could not be asked, which is not "nobody". */
+export async function loadPeople(
+  projectId: string,
+): Promise<ProjectPerson[] | null> {
   await requireMe();
   const supabase = await createClient();
-  const { data } = await techRpc<
+  const { data, error } = await techRpc<
     {
       person_id: string;
       person_name: string;
@@ -375,7 +395,8 @@ export async function loadPeople(projectId: string): Promise<ProjectPerson[]> {
       can_approve: boolean;
     }[]
   >(supabase, "tech_project_people", { p_project_id: projectId });
-  return (data ?? []).map((row) => ({
+  if (error || !data) return null;
+  return data.map((row) => ({
     id: row.person_id,
     name: row.person_name,
     can_fix: row.can_fix,
@@ -391,7 +412,7 @@ export async function loadMilestones(
   const { data, error } = await supabase
     .from("milestones")
     .select(
-      `id, name, due_on, status, acceptance_criteria, accepted_at, accepted_by:people!milestones_accepted_by_fkey(${PERSON_EMBED})`,
+      `id, name, due_on, status, acceptance_criteria, accepted_at, accept_barred_ids, accepted_by:people!milestones_accepted_by_fkey(${PERSON_EMBED})`,
     )
     .eq("project_id", projectId)
     .order("due_on", { ascending: true });

@@ -86,6 +86,10 @@ async function recordForm({
       </NoAccess>
     );
   const rights = await loadRights(project.id);
+  if (rights === null)
+    return (
+      <ErrorState description="What you may add here could not be loaded. Try again in a moment." />
+    );
   if (!rights.can_work)
     return (
       <NoAccess title="You can read this project, not add to it">
@@ -105,6 +109,12 @@ async function recordForm({
       <p className="text-sm">
         On <ProjectLink project={project} />
       </p>
+      {people === null || releases === null ? (
+        <p role="alert" className="text-status-critical text-sm">
+          Some of the choices below could not be loaded. Reload the page to try
+          again.
+        </p>
+      ) : null}
       <TechForm
         action={CREATE[kind]}
         label={`New ${KIND_ONE[kind]}`}
@@ -113,7 +123,7 @@ async function recordForm({
         fields={FIELDS[kind]({
           lead: rights.can_lead,
           fixers: rights.can_lead
-            ? people
+            ? (people ?? [])
                 .filter((p) => p.can_fix)
                 .map((p) => ({ id: p.id, label: p.name }))
             : [{ id: me.id, label: `${me.name} (you)` }],
@@ -149,7 +159,7 @@ export default async function NewRecordPage({
   const code = (one((await searchParams).project) ?? "").trim().slice(0, 40);
   const projects = code ? [] : await loadProjectOptions();
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-6 wrap-anywhere">
       <div className="flex flex-col gap-2">
         <Link href={`/tech?tab=${kind}`} className={`${LINK} text-sm`}>
           Back to {TAB_LABEL[kind].toLowerCase()}

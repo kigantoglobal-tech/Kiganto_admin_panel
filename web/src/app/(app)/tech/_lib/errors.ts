@@ -13,11 +13,19 @@ const KNOWN: readonly [RegExp, string][] = [
   ],
   [
     /projects\.approver_id/,
-    "Choose the Business Head, a head or a Team Lead who can open this project and does not own it.",
+    "Choose an approver who can open this project: the Business Head, a head or a Team Lead. Not someone who owns it, has owned it since the approval was asked for, asks for it, or changed its owner or approver.",
   ],
   [
     /needs its internal approval before it is sent/,
     "The proposal needs its internal approval before it is sent. If it changed after the approval, ask for it again.",
+  ],
+  [
+    /was never approved, so it goes back/,
+    "This proposal was never approved, so the project goes back to proposal drafting first.",
+  ],
+  [
+    /it changed after this page was opened/,
+    "Nothing was decided. The proposal changed after you opened this page. Read the details above again, then decide.",
   ],
   [
     /this is not a next step/,
@@ -29,7 +37,7 @@ const KNOWN: readonly [RegExp, string][] = [
   ],
   [
     /its approver or the Business Head decides/,
-    "The approver or the Business Head decides, never the project's owner or whoever asked for the approval.",
+    "The approver or the Business Head decides. Not someone who has owned the project since the approval was asked for, asked for it, or changed the owner or approver.",
   ],
   [/proposal\.note: write/, "Say what to change."],
   [/health_reason: write/, "Say why the project is amber or red."],
@@ -44,7 +52,7 @@ const KNOWN: readonly [RegExp, string][] = [
   ],
   [
     /accepts it or asks for changes/,
-    "The Team Lead or the Account Manager accepts a milestone, never the project's owner.",
+    "The Team Lead or the Account Manager accepts a milestone. Not someone who handed it in or has owned the project since.",
   ],
   [
     /only the Team Lead cancels a milestone/,

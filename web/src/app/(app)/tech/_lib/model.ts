@@ -84,17 +84,27 @@ const PROJECT_NEXT: Readonly<Record<ProjectStatus, readonly ProjectStatus[]>> =
     cancelled: ["proposal_drafting", "planning"],
   };
 
+const BEFORE_APPROVAL: readonly ProjectStatus[] = [
+  "proposal_drafting",
+  "on_hold",
+  "cancelled",
+];
+
 /**
  * The steps offered now. Sending for approval has its own form (it names the
- * approver), and a proposal is sent only once it is approved.
+ * approver), and a proposal is sent only once it is approved. A proposal that
+ * never was goes back to drafting from a hold or a cancellation.
  */
 export function projectSteps(
   status: ProjectStatus,
   approved: boolean,
+  needsApproval = false,
 ): ProjectStatus[] {
   return PROJECT_NEXT[status].filter(
     (next) =>
-      next !== "awaiting_approval" && (next !== "proposal_sent" || approved),
+      next !== "awaiting_approval" &&
+      (next !== "proposal_sent" || approved) &&
+      (!needsApproval || BEFORE_APPROVAL.includes(next)),
   );
 }
 
@@ -128,11 +138,13 @@ export const NO_RIGHTS: Rights = {
 export function milestoneSteps(
   status: MilestoneStatus,
   rights: Rights,
+  /** They handed it in, or owned the project then or since: they do not accept it. */
+  barred = false,
 ): MilestoneStatus[] {
   if (!rights.can_work) return [];
   return MILESTONE_NEXT[status].filter((next) => {
     if (next === "accepted" || next === "changes_requested")
-      return rights.can_accept;
+      return rights.can_accept && !barred;
     if (next === "cancelled" || next === "missed" || status === "cancelled")
       return rights.can_lead;
     return true;
@@ -219,15 +231,38 @@ export function targetText(value: number, target: number | null): string {
   return value > target ? "Above the target" : "Below the target";
 }
 
-/** The runs with the newest of each metric only, in the order given (newest first). */
-export function latestPerMetric<T extends { metric: string }>(
-  runs: readonly T[],
-): T[] {
-  const seen = new Set<string>();
-  return runs.filter((run) => {
-    const key = run.metric.toLowerCase();
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
+/** The columns each "Change the details" form can write. */
+const FORM_COLUMNS = {
+  projects: [
+    "name",
+    "owner_id",
+    "start_on",
+    "target_end_on",
+    "health",
+    "health_reason",
+    "description",
+  ],
+  defects: ["title", "severity", "reported_on", "owner_id", "resolved_on"],
+  releases: ["version", "released_at", "notes", "rolled_back"],
+  incidents: ["severity", "started_at", "restored_at", "cause", "release_id"],
+  evaluations: ["metric", "value", "target", "run_at", "release_id"],
+} as const;
+export type SavedTable = keyof typeof FORM_COLUMNS;
+
+export function formColumns(table: SavedTable): readonly string[] {
+  return FORM_COLUMNS[table];
+}
+
+/**
+ * The version of a row for its details form: the stored values of the form's
+ * own columns. Not the row's updated_at, which other forms on the same page
+ * move too (a step, the documentation), so they would refuse each other.
+ */
+export function rowVersion(table: SavedTable, row: object): string {
+  const values = row as Record<string, unknown>;
+  return JSON.stringify(
+    Object.fromEntries(
+      FORM_COLUMNS[table].map((column) => [column, values[column] ?? null]),
+    ),
+  );
 }

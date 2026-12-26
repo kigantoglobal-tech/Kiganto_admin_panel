@@ -49,8 +49,10 @@ import {
   isOverdue,
   isRecordKind,
   KIND_ONE,
+  NO_RIGHTS,
   type RecordKind,
   restoreText,
+  rowVersion,
   TAB_LABEL,
   targetText,
 } from "../../_lib/model";
@@ -74,6 +76,8 @@ const SAVE = {
 interface View {
   name: string;
   project: ProjectRef;
+  /** The row itself, for the version of its form. */
+  row: object;
   facts: ReactNode;
   fields: (context: FieldContext) => FieldSpec[];
   /** Sent with the form whatever the person chose. */
@@ -84,6 +88,7 @@ function defectView(row: Defect, today: string): View {
   return {
     name: row.title,
     project: row.project,
+    row,
     fields: (c) => defectFields(c, row),
     facts: (
       <>
@@ -119,6 +124,7 @@ function releaseView(row: Release): View {
   return {
     name: `Release ${row.version}`,
     project: row.project,
+    row,
     fields: (c) => releaseFields(c, row),
     hidden: (c): Record<string, string> => (c.lead ? { leads: "yes" } : {}),
     facts: (
@@ -139,6 +145,7 @@ function incidentView(row: Incident): View {
   return {
     name: incidentName(row),
     project: row.project,
+    row,
     fields: (c) => incidentFields(c, row),
     facts: (
       <>
@@ -175,6 +182,7 @@ function evaluationView(row: Evaluation): View {
   return {
     name: `Evaluation of ${row.metric}`,
     project: row.project,
+    row,
     fields: (c) => evaluationFields(c, row),
     facts: (
       <>
@@ -267,7 +275,8 @@ export default async function RecordPage({
       </TechNoAccess>
     );
   const { view, defect } = found;
-  const rights = await loadRights(view.project.id);
+  const mayDo = await loadRights(view.project.id);
+  const rights = mayDo ?? NO_RIGHTS;
   const [people, releases, hours] = await Promise.all([
     kind === "defects" && rights.can_lead ? loadPeople(view.project.id) : [],
     (kind === "incidents" || kind === "evaluations") && rights.can_lead
@@ -277,7 +286,7 @@ export default async function RecordPage({
   ]);
   const context: FieldContext = {
     lead: rights.can_lead,
-    fixers: people
+    fixers: (people ?? [])
       .filter((p) => p.can_fix)
       .map((p) => ({ id: p.id, label: p.name })),
     releases: (releases ?? []).map((r) => ({ id: r.id, label: r.version })),
@@ -289,13 +298,13 @@ export default async function RecordPage({
   const steps = defect ? defectSteps(defect.status, rights) : [];
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8 wrap-anywhere">
       <div className="flex flex-col gap-2">
         <Link href={`/tech?tab=${kind}`} className={`${LINK} text-sm`}>
           Back to {TAB_LABEL[kind].toLowerCase()}
         </Link>
         <div className="group/badge flex flex-wrap items-center gap-2">
-          <h1 className="text-2xl font-semibold break-words">{view.name}</h1>
+          <h1 className="text-2xl font-semibold">{view.name}</h1>
           <RecordBadge
             kind={kind}
             id={id}
@@ -303,6 +312,13 @@ export default async function RecordPage({
             label={view.name}
           />
         </div>
+        {mayDo === null || people === null || releases === null ? (
+          <p role="alert" className="text-status-critical text-sm">
+            {mayDo === null
+              ? `What you may change on this ${one} could not be loaded, so no buttons show. Reload the page to try again.`
+              : "Some of the choices below could not be loaded. Reload the page to try again."}
+          </p>
+        ) : null}
       </div>
       <section
         aria-labelledby="facts"
@@ -333,6 +349,7 @@ export default async function RecordPage({
             label="Change the details"
             hidden={{ id, ...view.hidden?.(context) }}
             submit="Save changes"
+            version={rowVersion(kind, view.row)}
             fields={fields}
           />
         </Section>

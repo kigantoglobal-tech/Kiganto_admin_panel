@@ -1,6 +1,12 @@
 "use client";
 
-import { useActionState, useId } from "react";
+import {
+  Fragment,
+  startTransition,
+  useActionState,
+  useId,
+  useState,
+} from "react";
 import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import {
   Field,
@@ -11,10 +17,16 @@ import {
 import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 
+/** What a save answers: the row's new version, or that the row was changed meanwhile. */
+export interface TechFormState extends RegisterFormState {
+  version?: string;
+  stale?: boolean;
+}
+
 type FormAction = (
-  state: RegisterFormState,
+  state: TechFormState,
   formData: FormData,
-) => Promise<RegisterFormState>;
+) => Promise<TechFormState>;
 
 export interface FieldSpec {
   name: string;
@@ -41,6 +53,12 @@ export interface FieldSpec {
  * One form of the AI and Tech pages, from a list of fields. A refused save
  * gives the values back (`state.values`), so what the person chose stays:
  * selects through FormSelect, tick boxes from the same values.
+ *
+ * With `version`, the form edits a stored row. Any other save on the page
+ * refreshes the row while the fields still show the old one (React fills a
+ * field once), so the version is kept from the moment the fields were filled
+ * and sent as "seen": the database refuses a save over a newer row. It changes
+ * only after the person's own save, or when they load the new values.
  */
 export function TechForm({
   action,
@@ -48,6 +66,9 @@ export function TechForm({
   fields,
   hidden = {},
   submit,
+  version,
+  changedText = "This was changed after the fields here were filled in, so it cannot be saved over. Loading the new values replaces what you typed.",
+  loadLabel = "Load the new values",
   className = "flex max-w-xl flex-col gap-4",
 }: {
   action: FormAction;
@@ -55,85 +76,146 @@ export function TechForm({
   fields: readonly FieldSpec[];
   hidden?: Readonly<Record<string, string>>;
   submit: string;
+  version?: string;
+  changedText?: string;
+  loadLabel?: string;
   className?: string;
 }) {
-  const [state, send, pending] = useActionState(action, {});
+  const current = Object.fromEntries(
+    fields.map((field) => [field.name, field.value ?? ""]),
+  );
+  const [filled, setFilled] = useState({ version, values: current, round: 0 });
+  /** The answer that loading the new values put aside, with what was typed. */
+  const [aside, setAside] = useState<TechFormState | null>(null);
+  const [answer, send, pending] = useActionState<TechFormState, FormData>(
+    async (previous, data) => {
+      const next = await action(previous, data);
+      if (next.version !== undefined) {
+        const saved = Object.fromEntries(
+          Object.keys(current).map((name) => [
+            name,
+            String(data.get(name) ?? ""),
+          ]),
+        );
+        startTransition(() =>
+          setFilled((was) => ({
+            ...was,
+            version: next.version,
+            values: saved,
+          })),
+        );
+      }
+      return next;
+    },
+    {},
+  );
+  const state = answer === aside ? {} : answer;
+  const changed = version !== filled.version;
+  const start: Record<string, string> = changed ? filled.values : current;
   const form = useId();
   const shown = (field: FieldSpec) =>
-    state.values?.[field.name] ?? field.value ?? "";
+    state.values?.[field.name] ?? start[field.name] ?? field.value ?? "";
   return (
     <form action={send} aria-label={label} className={className}>
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}
-      {fields.map((field) => {
-        const id = `${form}-${field.name}`;
-        const error = state.fields?.[field.name];
-        const common = {
-          id,
-          name: field.name,
-          required: field.required,
-          className: INPUT,
-        };
-        if (field.type === "checkbox")
-          return (
-            <div key={field.name} className="flex flex-col gap-1">
-              <label htmlFor={id} className="flex items-start gap-2 text-sm">
-                <input
-                  id={id}
-                  name={field.name}
-                  type="checkbox"
-                  className="mt-0.5 size-4"
-                  aria-describedby={field.hint ? `${id}-hint` : undefined}
-                  defaultChecked={
-                    (state.values ? state.values[field.name] : field.value) ===
-                    "on"
-                  }
-                />
-                {field.label}
-              </label>
-              {field.hint ? (
-                <p id={`${id}-hint`} className="text-muted-foreground text-xs">
-                  {field.hint}
-                </p>
-              ) : null}
-            </div>
-          );
-        return (
-          <Field
-            key={field.name}
-            id={id}
-            label={field.label}
-            hint={field.hint}
-            error={error}
-          >
-            {field.type === "select" ? (
-              <FormSelect {...common} defaultValue={shown(field)}>
-                {field.empty !== undefined ? (
-                  <option value="">{field.empty}</option>
+      {filled.version !== undefined ? (
+        <input type="hidden" name="seen" value={filled.version} />
+      ) : null}
+      <Fragment key={filled.round}>
+        {fields.map((field) => {
+          const id = `${form}-${field.name}`;
+          const error = state.fields?.[field.name];
+          const common = {
+            id,
+            name: field.name,
+            required: field.required,
+            className: INPUT,
+          };
+          if (field.type === "checkbox")
+            return (
+              <div key={field.name} className="flex flex-col gap-1">
+                <label htmlFor={id} className="flex items-start gap-2 text-sm">
+                  <input
+                    id={id}
+                    name={field.name}
+                    type="checkbox"
+                    className="mt-0.5 size-4"
+                    aria-describedby={field.hint ? `${id}-hint` : undefined}
+                    defaultChecked={
+                      (state.values
+                        ? state.values[field.name]
+                        : shown(field)) === "on"
+                    }
+                  />
+                  {field.label}
+                </label>
+                {field.hint ? (
+                  <p
+                    id={`${id}-hint`}
+                    className="text-muted-foreground text-xs"
+                  >
+                    {field.hint}
+                  </p>
                 ) : null}
-                {field.options?.map((option) => (
-                  <option key={option.id} value={option.id}>
-                    {option.label}
-                  </option>
-                ))}
-              </FormSelect>
-            ) : field.type === "textarea" ? (
-              <textarea {...common} rows={3} defaultValue={shown(field)} />
-            ) : (
-              <input
-                {...common}
-                type={field.type === "number" ? "text" : (field.type ?? "text")}
-                inputMode={field.type === "number" ? "decimal" : undefined}
-                max={field.max}
-                autoComplete="off"
-                defaultValue={shown(field)}
-              />
-            )}
-          </Field>
-        );
-      })}
+              </div>
+            );
+          return (
+            <Field
+              key={field.name}
+              id={id}
+              label={field.label}
+              hint={field.hint}
+              error={error}
+            >
+              {field.type === "select" ? (
+                <FormSelect {...common} defaultValue={shown(field)}>
+                  {field.empty !== undefined ? (
+                    <option value="">{field.empty}</option>
+                  ) : null}
+                  {field.options?.map((option) => (
+                    <option key={option.id} value={option.id}>
+                      {option.label}
+                    </option>
+                  ))}
+                </FormSelect>
+              ) : field.type === "textarea" ? (
+                <textarea {...common} rows={3} defaultValue={shown(field)} />
+              ) : (
+                <input
+                  {...common}
+                  type={
+                    field.type === "number" ? "text" : (field.type ?? "text")
+                  }
+                  inputMode={field.type === "number" ? "decimal" : undefined}
+                  max={field.max}
+                  autoComplete="off"
+                  defaultValue={shown(field)}
+                />
+              )}
+            </Field>
+          );
+        })}
+      </Fragment>
       <FormMessage state={state} />
+      {changed ? (
+        <div className="flex flex-col items-start gap-2 text-sm">
+          <p>{changedText}</p>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={pending}
+            onClick={() => {
+              setAside(answer);
+              setFilled({ version, values: current, round: filled.round + 1 });
+            }}
+          >
+            {loadLabel}
+          </Button>
+        </div>
+      ) : null}
       <div>
         <Button type="submit" disabled={pending}>
           {pending ? "Saving" : submit}

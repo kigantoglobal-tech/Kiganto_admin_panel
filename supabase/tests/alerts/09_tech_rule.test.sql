@@ -86,7 +86,7 @@ select is(pg_temp.told(1), 'alert_escalated 02, alert_raised 04', '... to the Bu
 select is(pg_temp.told(3), 'alert_raised 02', 'an approver who is the Business Head is told once');
 
 -- Approved, returned, sent again.
-select is(pg_temp.as_person(4, format('select public.decide_project_proposal(%L, true)::text', pg_temp.i(1))), '', 'the approver approves');
+select is(pg_temp.as_person(4, format('select public.decide_project_proposal(id, true, null, jsonb_build_object(''name'', name, ''kind'', kind, ''brand_id'', brand_id, ''description'', description, ''proposal_version'', proposal_version))::text from public.projects where id = %L', pg_temp.i(1))), '', 'the approver approves');
 select is(pg_temp.as_person(2, format('select public.decide_project_proposal(%L, false, ''Add a timeline'')::text', pg_temp.i(2))), '', 'the Business Head returns the other');
 select pg_temp.run('2027-01-18 13:00+05:30');
 select is((select string_agg(state || ' ' || resolution_note, ' | ') from public.alerts where dedupe_key in (pg_temp.k(1), pg_temp.k(2))),

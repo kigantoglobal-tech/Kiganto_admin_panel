@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { dayText, istToday } from "@/app/(app)/decisions/_lib/registers";
-import { brandText, projectsAccess } from "@/app/(app)/tasks/_lib/access";
+import {
+  brandText,
+  projectsAccess,
+  projectValueColumn,
+} from "@/app/(app)/tasks/_lib/access";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
 import { ErrorState } from "@/components/data/ErrorState";
@@ -28,7 +32,7 @@ import {
 import { StepButtons, TechForm } from "../../_components/TechForm";
 import {
   loadDefects,
-  loadEvaluations,
+  loadLatestEvaluations,
   loadIncidents,
   loadMembers,
   loadMilestones,
@@ -41,10 +45,11 @@ import {
 } from "../../_lib/data";
 import {
   KIND_ONE,
-  latestPerMetric,
   milestoneSteps,
+  NO_RIGHTS,
   type ProjectStatus,
   projectSteps,
+  rowVersion,
   type RecordKind,
   TAB_LABEL,
 } from "../../_lib/model";
@@ -73,7 +78,7 @@ export async function generateMetadata({
   };
 }
 
-/** How many newest rows of each record the project page shows. */
+/** How many rows of each record the project page shows; it says so when there are more. */
 const SHOWN = 10;
 
 function stepLabel(from: ProjectStatus, to: ProjectStatus): string {
@@ -82,6 +87,22 @@ function stepLabel(from: ProjectStatus, to: ProjectStatus): string {
     return "Take back to drafting";
   if (to === "cancelled") return "Cancel the project";
   return `Move to ${enumLabel("project_status", to).toLowerCase()}`;
+}
+
+/**
+ * What this page shows of the proposal, which an approval is for. The database
+ * compares it with the project under a lock; the version also moves with the
+ * value, which not every approver may read (docs/04 §6).
+ */
+function shownProposal(project: TechProjectDetail): string {
+  const { name, kind, brand_id, description, proposal_version } = project;
+  return JSON.stringify({
+    name,
+    kind,
+    brand_id,
+    description,
+    proposal_version,
+  });
 }
 
 function approvalText(project: TechProjectDetail): string {
@@ -122,7 +143,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
 
   const filters = { ...NO_FILTERS, project: project.code };
   const [
-    rights,
+    mayDo,
     milestones,
     members,
     defects,
@@ -134,16 +155,22 @@ export default async function TechProjectPage({ params }: { params: Params }) {
     loadRights(project.id),
     loadMilestones(project.id),
     loadMembers(project.id),
-    loadDefects({ ...filters, state: "open" }, SHOWN),
-    loadReleases(filters, SHOWN),
-    loadIncidents(filters, SHOWN),
-    loadEvaluations(filters),
+    loadDefects({ ...filters, state: "open" }, SHOWN + 1),
+    loadReleases(filters, SHOWN + 1),
+    loadIncidents(filters, SHOWN + 1),
+    loadLatestEvaluations(project.id),
     loadAlertBadges("project", [project.id]),
   ]);
-  const people = rights.can_edit ? await loadPeople(project.id) : [];
+  const rights = mayDo ?? NO_RIGHTS;
+  const named = rights.can_edit ? await loadPeople(project.id) : [];
+  const people = named ?? [];
   const approvers = people.filter((p) => p.can_approve);
   const steps = rights.can_edit
-    ? projectSteps(project.status, project.approved_at !== null)
+    ? projectSteps(
+        project.status,
+        project.approved_at !== null,
+        project.needs_approval === true,
+      )
     : [];
   const today = istToday();
   const asks =
@@ -156,6 +183,8 @@ export default async function TechProjectPage({ params }: { params: Params }) {
     kind: RecordKind;
     title: string;
     empty: string;
+    /** What the first ten are, when there are more. */
+    first: string;
     count: number | null;
     table: React.ReactNode;
   }[] = [
@@ -163,31 +192,41 @@ export default async function TechProjectPage({ params }: { params: Params }) {
       kind: "defects",
       title: "Open defects",
       empty: "No open defects recorded.",
+      first: "the first to be fixed",
       count: defects?.length ?? null,
-      table: <DefectTable rows={defects ?? []} today={today} scoped />,
+      table: (
+        <DefectTable
+          rows={(defects ?? []).slice(0, SHOWN)}
+          today={today}
+          scoped
+        />
+      ),
     },
     {
       kind: "releases",
       title: "Releases",
       empty: "No releases recorded.",
+      first: "the newest",
       count: releases?.length ?? null,
-      table: <ReleaseTable rows={releases ?? []} scoped />,
+      table: <ReleaseTable rows={(releases ?? []).slice(0, SHOWN)} scoped />,
     },
     {
       kind: "incidents",
       title: "Incidents",
       empty: "No incidents recorded.",
+      first: "the newest",
       count: incidents?.length ?? null,
-      table: <IncidentTable rows={incidents ?? []} scoped />,
+      table: <IncidentTable rows={(incidents ?? []).slice(0, SHOWN)} scoped />,
     },
     {
       kind: "evaluations",
       title: "Latest evaluations",
       empty: "No evaluations recorded.",
+      first: "in order of metric name",
       count: evaluations?.length ?? null,
       table: (
         <EvaluationTable
-          rows={latestPerMetric(evaluations ?? []).slice(0, SHOWN)}
+          rows={(evaluations ?? []).slice(0, SHOWN)}
           label="Latest run of each metric"
           scoped
         />
@@ -196,7 +235,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
   ];
 
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-8 wrap-anywhere">
       <div className="flex flex-col gap-2">
         <Link href="/tech" className={`${LINK} text-sm`}>
           Back to AI and Tech
@@ -215,6 +254,13 @@ export default async function TechProjectPage({ params }: { params: Params }) {
           />
           <AlertBadge label={project.code} count={alerts.get(project.id)} />
         </div>
+        {mayDo === null || named === null ? (
+          <p role="alert" className="text-status-critical text-sm">
+            {mayDo === null
+              ? "What you may change on this project could not be loaded, so no buttons show. Reload the page to try again."
+              : "The people to choose from could not be loaded. Reload the page to try again."}
+          </p>
+        ) : null}
       </div>
 
       <section
@@ -278,11 +324,21 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             The proposal is sent only after it is approved. A change to its
             name, scope, brand or value afterwards needs a new approval.
           </p>
+          {rights.can_decide && !projectValueColumn(me.role) ? (
+            <p className="max-w-xl text-sm">
+              The project may have a value that you cannot see here. Your
+              approval covers it too; ask the Business Head if you need to know
+              it.
+            </p>
+          ) : null}
           {rights.can_decide ? (
             <TechForm
               action={decideProposal}
               label="Decide on the proposal"
               hidden={{ id: project.id }}
+              version={shownProposal(project)}
+              changedText="The proposal changed after you opened this page. Read the details above again before you decide."
+              loadLabel="I have read them"
               submit="Save decision"
               fields={[
                 {
@@ -325,7 +381,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
                     : "",
                   empty: "Choose an approver",
                   options: approvers.map((p) => ({ id: p.id, label: p.name })),
-                  hint: "The Business Head, or a head or Team Lead who can open this project and does not own it. Someone who has not signed in yet is not listed.",
+                  hint: "The Business Head, or a head or Team Lead who can open this project. Not listed: you, anyone who has owned it since the approval was asked for, and people who have not signed in yet.",
                   required: true,
                 },
               ]}
@@ -366,7 +422,12 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             aria-label="Milestones, earliest first"
           >
             {milestones.map((m) => {
-              const next = milestoneSteps(m.status, rights);
+              const next = milestoneSteps(
+                m.status,
+                rights,
+                me.role !== "business_head" &&
+                  (m.accept_barred_ids ?? []).includes(me.person.id),
+              );
               return (
                 <li
                   key={m.id}
@@ -439,7 +500,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
         ) : null}
       </Section>
 
-      {lists.map(({ kind, title, empty, count, table }) => (
+      {lists.map(({ kind, title, empty, first, count, table }) => (
         <Section
           key={kind}
           id={kind}
@@ -470,7 +531,16 @@ export default async function TechProjectPage({ params }: { params: Params }) {
           ) : count === 0 ? (
             <p className="text-muted-foreground text-sm">{empty}</p>
           ) : (
-            table
+            <>
+              {table}
+              {count > SHOWN ? (
+                <p className="text-muted-foreground text-xs">
+                  Showing {SHOWN}
+                  {kind === "evaluations" ? ` of ${count}` : ""}, {first}. The
+                  link above shows the rest.
+                </p>
+              ) : null}
+            </>
           )}
         </Section>
       ))}
@@ -530,6 +600,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
             action={saveProject}
             label="Change the details"
             hidden={{ id: project.id }}
+            version={rowVersion("projects", project)}
             submit="Save changes"
             fields={[
               {

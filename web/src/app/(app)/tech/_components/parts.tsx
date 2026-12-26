@@ -94,7 +94,11 @@ export function Section({
   );
 }
 
-/** A wide table scrolls inside its own box, so the page never does (375 px). */
+/**
+ * A wide table scrolls inside its own box, so the page never does (375 px).
+ * `relative` keeps the screen-reader text of its heading in the box too: that
+ * text is absolutely positioned and would widen the page otherwise.
+ */
 export function Table({
   label,
   head,
@@ -106,7 +110,7 @@ export function Table({
 }) {
   return (
     <div
-      className="overflow-x-auto rounded-xl border"
+      className="relative overflow-x-auto rounded-xl border"
       tabIndex={0}
       role="region"
       aria-label={`${label}, scrolls sideways`}

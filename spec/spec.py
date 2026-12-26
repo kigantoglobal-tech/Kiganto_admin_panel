@@ -572,9 +572,12 @@ next_milestone_id: uuid fk:milestones @sys -- Earliest open milestone
 value: money imp @sales_head/am/bh/founder/finance -- Project value (paise)
 approver_id: uuid fk:people @tl -- Internal approver of the proposal (AI and Tech)
 waiting_since: timestamptz @sys -- Entered awaiting_approval; empty once approved or returned
-approval_requested_by: uuid fk:people @sys -- Who sent the proposal for internal approval; they do not approve it (AI and Tech)
+approval_owner_ids: uuid[] @sys -- Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech)
+approval_asker_ids: uuid[] @sys -- Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech)
 approved_by: uuid fk:people @sys -- Who approved the proposal (AI and Tech)
 approved_at: timestamptz @sys -- Approved; empties when the proposal changes or goes back to drafting (AI and Tech)
+proposal_version: int req def:1 @sys -- Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw
+needs_approval: boolean @sys -- True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)
 docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
 description: text imp @tl -- Scope summary
 """, nk="code", when="When work is planned", rls="Brand visibility rules plus project_members; internal projects: unit and department.")
@@ -593,6 +596,7 @@ status: enum:milestone_status req def:'planned' @tl/emp -- Lifecycle
 acceptance_criteria: text imp @tl -- How it is accepted
 accepted_by: uuid fk:people @tl/am -- Reviewer or client proxy
 accepted_at: timestamptz @sys -- When accepted
+accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it (AI and Tech)
 """, when="At planning; on acceptance", rls="Same as the project.")
 
 T("tasks", "Work", "The operating backbone (blueprint section 5). Every change is logged in task_events.", """

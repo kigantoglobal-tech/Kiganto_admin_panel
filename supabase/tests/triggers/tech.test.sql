@@ -66,7 +66,8 @@ create function pg_temp.upd(p int, t text, n int, sets text) returns text langua
   select pg_temp.act(p, format('update public.%I set %s where id = %L', t, sets, pg_temp.i(n)));
 $$;
 create function pg_temp.decide(p int, n int, ok boolean, note text default null) returns text language sql as $$
-  select pg_temp.act(p, format('select public.decide_project_proposal(%L, %L, %L)', pg_temp.i(n), ok, note));
+  select pg_temp.act(p, format('select public.decide_project_proposal(%L, %L, %L, %L)', pg_temp.i(n), ok, note,
+    (select to_jsonb(x) from (select name, kind, brand_id, description, proposal_version from public.projects where id = pg_temp.i(n)) x)));
 $$;
 
 -- 1: a Tech website for b1, owned by the developer 92. 2: an internal AI tool with no department. 3: a social
@@ -90,12 +91,12 @@ select is((select string_agg(lpad(n::text, 2, '0'), ' ' order by n) from generat
            where pg_temp.val(n, format('select count(*)::text from public.tech_project_people(%L)', pg_temp.i(1))) not in ('0')),
   '02 04 08', 'the people list: for the people who work on the project only');
 select is(pg_temp.val(91, format('select string_agg(right(person_id::text, 2), '' '' order by person_id) filter (where can_fix) || '' | '' || string_agg(right(person_id::text, 2), '' '' order by person_id) filter (where can_approve) from public.tech_project_people(%L)', pg_temp.i(1))),
-  '02 04 08 09 10 91 92 | 02 04 09 91', 'who can open it, and who may approve: the Business Head, heads and Team Leads who can open it, not its owner');
+  '02 04 08 09 10 91 92 | 02 04 09', 'who can open it, and who may approve if the Team Lead asks: the Business Head, heads and Team Leads who can open it, not its owner nor the one asking');
 select is((select count(*)::int from public.people p, generate_series(1, 3) n where private.is_project_worker(p.id)
            and ((p.id = any (threads.record_readers('project', pg_temp.i(n), null))) is distinct from private.can_fix_defect(p.id, pg_temp.i(n)))), 0,
   'the fixer check answers by the project''s readers, for everyone and every project');
 select is(pg_temp.val(91, format('select string_agg(right(person_id::text, 2), '' '' order by person_id) from public.tech_project_people(%L) where can_approve', pg_temp.i(1))),
-  (select string_agg(right(p.id::text, 2), ' ' order by p.id) from public.people p where private.can_approve_project(p.id, pg_temp.i(1))), 'the list of approvers and the check on the project agree');
+  (select string_agg(right(p.id::text, 2), ' ' order by p.id) from public.people p where private.can_approve_project(p.id, pg_temp.i(1)) and p.id <> pg_temp.p(91)), 'the list of approvers and the check on the project agree');
 select is(pg_temp.val(92, 'select string_agg(severity || '' '' || hours, '', '') from public.defect_fix_hours()'), 'critical 9, high 18, medium 45, low 90', 'fix times by severity');
 
 -- ---------------------------------------------------------------- filing a project
@@ -114,14 +115,14 @@ select matches((select code from public.projects where name = 'By a job'), '^PRJ
 
 -- ---------------------------------------------------------------- the internal approval
 select is(pg_temp.upd(91, 'projects', 1, $$status = 'proposal_sent'$$), '22023: projects.status: this is not a next step of the project (docs/02 F26)', 'a proposal is not sent from drafting');
-select is(pg_temp.upd(91, 'projects', 1, $$status = 'awaiting_approval'$$), '22023: projects.approver_id: choose the Business Head, a head or a Team Lead who can open the project and does not own it', 'no approver, no approval');
+select matches(pg_temp.upd(91, 'projects', 1, $$status = 'awaiting_approval'$$), '^22023: projects.approver_id: choose the Business Head', 'no approver, no approval');
 select matches(pg_temp.upd(91, 'projects', 1, format('status = ''awaiting_approval'', approver_id = %L', pg_temp.p(3))), '^22023: projects.approver_id', 'an approver who cannot open the project is refused');
 select matches(pg_temp.upd(91, 'projects', 1, format('status = ''awaiting_approval'', approver_id = %L', pg_temp.p(1))), '^22023: projects.approver_id', 'the Founder reads projects only (docs/04 §3; P2-T11 changes it)');
 select matches(pg_temp.upd(91, 'projects', 1, format('status = ''awaiting_approval'', approver_id = %L', pg_temp.p(92))), '^22023: projects.approver_id', 'nor its owner');
 select is(pg_temp.upd(92, 'projects', 1, $$name = 'Mine'$$), 'done 0', 'an owner who is an employee does not change the project (policy, unchanged)');
 select is(pg_temp.upd(91, 'projects', 1, format('status = ''awaiting_approval'', approver_id = %L, waiting_since = ''2020-01-01'', approved_at = now(), approved_by = %L', pg_temp.p(4), pg_temp.p(91))), 'done 1', 'sent to the Operations Head');
-select is((select concat_ws(' ', status, waiting_since = now(), right(approval_requested_by::text, 2), approved_at is null, approved_by is null) from public.projects where id = pg_temp.i(1)),
-  'awaiting_approval t 91 t t', '... waiting from now, whatever was typed; who asked is kept; not approved');
+select is((select concat_ws(' ', status, waiting_since = now(), approval_asker_ids = array[pg_temp.p(91)], approved_at is null, approved_by is null) from public.projects where id = pg_temp.i(1)),
+  'awaiting_approval t t t t', '... waiting from now, whatever was typed; who asked is kept; not approved');
 select is((select string_agg(right(recipient_id::text, 2) || ' ' || kind || ' ' || title || ' ' || link_path, ', ') from public.notifications where record_id = pg_temp.i(1)),
   '04 decision_needed Proposal to approve: T30-1 /tech/projects/T30-1', 'the approver hears at once, with no project name');
 select is(pg_temp.upd(91, 'projects', 1, $$status = 'proposal_sent'$$), '22023: projects.status: the proposal needs its internal approval before it is sent', 'not sent before the approval');
@@ -139,7 +140,7 @@ insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on
 select is(pg_temp.rights(9, 1), '00001', 'whoever else covers the approver decides');
 select is(pg_temp.decide(4, 1, false, ' password: Hunter2!!x '), '22023: proposal.note: looks like a password, key, login or account number; leave it out (G-06, G-07)', 'no password in the reason');
 select is(pg_temp.decide(4, 1, false, 'Add the hosting cost'), 'done 1', 'returned with what to change');
-select is((select concat_ws(' ', status, waiting_since is null, approval_requested_by is null) from public.projects where id = pg_temp.i(1)), 'proposal_drafting t t', '... back to drafting, not waiting');
+select is((select concat_ws(' ', status, waiting_since is null, approval_asker_ids is null) from public.projects where id = pg_temp.i(1)), 'proposal_drafting t t', '... back to drafting, not waiting');
 select is((select string_agg(t.type || ' ' || right(t.assignee_id::text, 2) || ' ' || right(m.author_id::text, 2) || ' ' || m.body, ', ') from public.threads t join public.thread_messages m on m.thread_id = t.id where t.record_type = 'project' and t.record_id = pg_temp.i(1) and m.kind = 'message'),
   'feedback 92 04 Add the hosting cost', '... and the reason is a remark to its owner');
 select matches(pg_temp.decide(4, 1, true), '^22023: proposal: it is not waiting', 'nothing to decide while it is drafted');

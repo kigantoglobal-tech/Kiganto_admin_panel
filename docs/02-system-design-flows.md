@@ -344,8 +344,12 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 - **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
 - **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
   - This is the internal check of an AI or Tech project. Sales proposals are not approved.
-  - The approver is the Business Head, or a head or Team Lead who can open the project and does not own it. Whoever asked, and the project's owner, never approve it (the Business Head excepted). Whoever covers the approver's approvals (F17) may decide.
-  - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change to the name, kind, brand, value or scope after the approval asks for it again.
+  - The approver is the Business Head, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
+  - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head is excepted (user decision). A change of owner or approver starts the wait again.
+  - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
+  - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change after the approval asks for it again.
+  - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
+- **Milestones** are accepted by the Team Lead side or the Account Manager, never by whoever handed the milestone in or has owned the project since then (the Business Head excepted).
 - **Tracking:**
   - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 9, high 18, medium 45, low 90, a default to confirm); open, fixed, then closed by the Team Lead;
   - releases (rolled back, or caused an incident);

@@ -3,12 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import type { z } from "zod";
-import type { RegisterFormState } from "@/app/(app)/blockers/actions";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
+import type { TechFormState } from "./_components/TechForm";
 import { techRpc } from "./_lib/data";
 import { techErrorMessage } from "./_lib/errors";
-import { type RecordKind, TEAMS } from "./_lib/model";
+import {
+  formColumns,
+  type RecordKind,
+  rowVersion,
+  type SavedTable,
+  TEAMS,
+} from "./_lib/model";
 import {
   askApprovalSchema,
   decisionSchema,
@@ -41,7 +47,7 @@ function read<S extends z.ZodType>(
   formData: FormData,
 ):
   | { data: z.output<S>; values: Record<string, string> }
-  | { state: RegisterFormState } {
+  | { state: TechFormState } {
   const values: Record<string, string> = {};
   for (const [name, value] of formData.entries())
     if (typeof value === "string" && !name.startsWith("$"))
@@ -53,11 +59,18 @@ function read<S extends z.ZodType>(
     fields[String(issue.path[0] ?? "form")] ??= issue.message;
   // A hidden field that does not parse has no place to show its message.
   const error =
-    fields.id ?? fields.project_id ?? fields.to ?? "Check the marked fields.";
+    fields.id ??
+    fields.project_id ??
+    fields.to ??
+    fields.seen ??
+    "Check the marked fields.";
   return { state: { fields, values, error } };
 }
 
 type Table = RecordKind | "projects" | "milestones";
+
+const STALE =
+  "Nothing was saved. Someone changed this after the form was filled in, or you can no longer change it.";
 
 /** A row that RLS hides or that is gone matches nothing: a refusal, not a success. */
 async function update(
@@ -65,7 +78,7 @@ async function update(
   id: string,
   change: Record<string, unknown>,
   values: Record<string, string>,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   const supabase = await createClient();
   const { data, error } = await supabase
     .from(table as "projects")
@@ -77,6 +90,48 @@ async function update(
     return { error: techErrorMessage({ code: "42501" }), values };
   revalidatePath("/tech", "layout");
   return { saved: true };
+}
+
+/**
+ * Saves a details form, but only while every column it writes still holds what
+ * the fields were filled from (`seen`, model.ts rowVersion). The row is read,
+ * compared, and changed only if nobody saved it in between (updated_at). The
+ * answer carries the new version.
+ */
+async function save(
+  table: SavedTable,
+  id: string,
+  change: Record<string, unknown>,
+  seen: Record<string, unknown>,
+  values: Record<string, string>,
+): Promise<TechFormState> {
+  const supabase = await createClient();
+  const columns = [...formColumns(table), "updated_at"].join(", ");
+  const read = await supabase
+    .from(table as "projects")
+    .select(columns)
+    .eq("id", id)
+    .maybeSingle();
+  if (read.error) return { error: techErrorMessage(read.error), values };
+  const row = read.data as unknown as Record<string, unknown> | null;
+  if (!row) return { error: techErrorMessage({ code: "42501" }), values };
+  const stale = () => {
+    // The page then has the newer row to load.
+    revalidatePath("/tech", "layout");
+    return { error: STALE, stale: true, values };
+  };
+  if (Object.keys(change).some((c) => (seen[c] ?? null) !== (row[c] ?? null)))
+    return stale();
+  const { data, error } = await supabase
+    .from(table as "projects")
+    .update(change)
+    .eq("id", id)
+    .eq("updated_at", String(row.updated_at))
+    .select(columns);
+  if (error) return { error: techErrorMessage(error), values };
+  if (!data || data.length === 0) return stale();
+  revalidatePath("/tech", "layout");
+  return { saved: true, version: rowVersion(table, data[0]) };
 }
 
 /** Adds a row and answers its id. */
@@ -96,9 +151,9 @@ async function insert(
 }
 
 export async function createProject(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(newProjectSchema, formData);
   if ("state" in form) return form.state;
@@ -128,20 +183,20 @@ export async function createProject(
 }
 
 export async function saveProject(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(projectSchema, formData);
   if ("state" in form) return form.state;
-  const { id, ...change } = form.data;
-  return update("projects", id, change, form.values);
+  const { id, seen, ...change } = form.data;
+  return save("projects", id, change, seen, form.values);
 }
 
 export async function moveProject(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(projectStepSchema, formData);
   if ("state" in form) return form.state;
@@ -155,9 +210,9 @@ export async function moveProject(
 
 /** Sends the proposal for its internal approval, or names another approver while it waits. */
 export async function askApproval(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(askApprovalSchema, formData);
   if ("state" in form) return form.state;
@@ -171,28 +226,29 @@ export async function askApproval(
 }
 
 export async function decideProposal(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(decisionSchema, formData);
   if ("state" in form) return form.state;
-  const { id, decision, note } = form.data;
+  const { id, decision, note, seen } = form.data;
   const supabase = await createClient();
   const { error } = await techRpc(supabase, "decide_project_proposal", {
     p_project_id: id,
     p_approve: decision === "approve",
     p_note: note,
+    p_seen: seen,
   });
-  if (error) return { error: techErrorMessage(error), values: form.values };
   revalidatePath("/tech", "layout");
+  if (error) return { error: techErrorMessage(error), values: form.values };
   return { saved: true };
 }
 
 export async function confirmDocs(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(docsSchema, formData);
   if ("state" in form) return form.state;
@@ -201,9 +257,9 @@ export async function confirmDocs(
 }
 
 export async function addMilestone(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(milestoneSchema, formData);
   if ("state" in form) return form.state;
@@ -212,9 +268,9 @@ export async function addMilestone(
 }
 
 export async function moveMilestone(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(milestoneStepSchema, formData);
   if ("state" in form) return form.state;
@@ -227,9 +283,9 @@ export async function moveMilestone(
 }
 
 export async function addMember(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(memberSchema, formData);
   if ("state" in form) return form.state;
@@ -250,9 +306,9 @@ export async function addMember(
 }
 
 export async function createDefect(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(newDefectSchema, formData);
   if ("state" in form) return form.state;
@@ -262,20 +318,20 @@ export async function createDefect(
 }
 
 export async function saveDefect(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(defectSchema, formData);
   if ("state" in form) return form.state;
-  const { id, ...change } = form.data;
-  return update("defects", id, change, form.values);
+  const { id, seen, ...change } = form.data;
+  return save("defects", id, change, seen, form.values);
 }
 
 export async function moveDefect(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(defectStepSchema, formData);
   if ("state" in form) return form.state;
@@ -283,9 +339,9 @@ export async function moveDefect(
 }
 
 export async function createRelease(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(newReleaseSchema, formData);
   if ("state" in form) return form.state;
@@ -295,20 +351,20 @@ export async function createRelease(
 }
 
 export async function saveRelease(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(releaseSchema, formData);
   if ("state" in form) return form.state;
-  const { id, ...change } = form.data;
-  return update("releases", id, change, form.values);
+  const { id, seen, ...change } = form.data;
+  return save("releases", id, change, seen, form.values);
 }
 
 export async function createIncident(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(newIncidentSchema, formData);
   if ("state" in form) return form.state;
@@ -318,20 +374,20 @@ export async function createIncident(
 }
 
 export async function saveIncident(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(incidentSchema, formData);
   if ("state" in form) return form.state;
-  const { id, ...change } = form.data;
-  return update("incidents", id, change, form.values);
+  const { id, seen, ...change } = form.data;
+  return save("incidents", id, change, seen, form.values);
 }
 
 export async function createEvaluation(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(newEvaluationSchema, formData);
   if ("state" in form) return form.state;
@@ -341,12 +397,12 @@ export async function createEvaluation(
 }
 
 export async function saveEvaluation(
-  _previous: RegisterFormState,
+  _previous: TechFormState,
   formData: FormData,
-): Promise<RegisterFormState> {
+): Promise<TechFormState> {
   await requireMe();
   const form = read(evaluationSchema, formData);
   if ("state" in form) return form.state;
-  const { id, ...change } = form.data;
-  return update("evaluations", id, change, form.values);
+  const { id, seen, ...change } = form.data;
+  return save("evaluations", id, change, seen, form.values);
 }

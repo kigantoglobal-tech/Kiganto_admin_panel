@@ -8,7 +8,14 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
-import type { Defect, TechProjectDetail } from "./_lib/data";
+import type {
+  Defect,
+  Evaluation,
+  Incident,
+  Release,
+  TechProjectDetail,
+} from "./_lib/data";
+import { rowVersion } from "./_lib/model";
 import NewRecordPage from "./[kind]/new/page";
 import RecordPage from "./[kind]/[id]/page";
 import TechPage from "./page";
@@ -24,6 +31,7 @@ const data = vi.hoisted(() => ({
   loadReleases: vi.fn(),
   loadIncidents: vi.fn(),
   loadEvaluations: vi.fn(),
+  loadLatestEvaluations: vi.fn(),
   loadRecord: vi.fn(),
   loadTechProject: vi.fn(),
   loadRights: vi.fn(),
@@ -141,7 +149,8 @@ const PROJECT: TechProjectDetail = {
   approver_id: null,
   approver: null,
   approved_by: null,
-  approval_requested_by: null,
+  proposal_version: 3,
+  needs_approval: true,
 };
 const DEFECT: Defect = {
   id: ID,
@@ -288,6 +297,7 @@ describe("/tech/projects/[code]", () => {
     await project({
       status: "awaiting_approval",
       approved_at: "2026-12-24T04:30:00Z",
+      needs_approval: false,
       approved_by: { id: PERSON, name: "Dev T." },
     });
     expect(
@@ -411,6 +421,303 @@ describe("records", () => {
     await expect(
       RecordPage({ params: Promise.resolve({ kind: "secrets", id: ID }) }),
     ).rejects.toThrow("NEXT_NOT_FOUND");
+  });
+});
+
+describe("a form left open while the row changes (review Q-1)", () => {
+  const ref = { id: ID, code: "PRJ-0001", name: "Store" };
+  const RELEASE: Release = {
+    id: ID,
+    version: "1.0",
+    released_at: "2026-12-24T04:30:00Z",
+    rolled_back: false,
+    caused_incident: false,
+    notes: "Old notes",
+    project: ref,
+  };
+  const INCIDENT: Incident = {
+    id: ID,
+    severity: "high",
+    started_at: "2026-12-24T04:30:00Z",
+    restored_at: null,
+    cause: "Old cause",
+    release_id: null,
+    release: null,
+    project: ref,
+  };
+  const EVALUATION: Evaluation = {
+    id: ID,
+    metric: "accuracy",
+    value: 0.5,
+    target: null,
+    run_at: "2026-12-24T04:30:00Z",
+    release_id: null,
+    release: null,
+    project: ref,
+  };
+  const CASES = [
+    [
+      "projects",
+      PROJECT,
+      { description: "Scope of the Team Lead", health: "green" },
+      "description",
+      /^Project name/,
+    ],
+    ["defects", DEFECT, { severity: "low" }, "severity", "What goes wrong"],
+    ["releases", RELEASE, { notes: "New notes" }, "notes", "Version"],
+    ["incidents", INCIDENT, { severity: "low" }, "severity", /^Root cause/],
+    ["evaluations", EVALUATION, { value: 0.9 }, "value", "Metric"],
+  ] as const;
+
+  const pageOf = async (kind: string, row: object) => {
+    if (kind === "projects") {
+      data.loadTechProject.mockResolvedValue(row);
+      return ProjectPage({ params: Promise.resolve({ code: "PRJ-0001" }) });
+    }
+    data.loadRecord.mockResolvedValue(row);
+    return RecordPage({ params: Promise.resolve({ kind, id: ID }) });
+  };
+  const open = () => screen.getByRole("form", { name: "Change the details" });
+  const save = async (times: number) => {
+    fireEvent.click(
+      within(open()).getByRole("button", { name: "Save changes" }),
+    );
+    await waitFor(() => expect(server.sent).toHaveLength(times));
+    // The answer has arrived: until then every button is disabled.
+    await waitFor(() =>
+      expect(
+        within(open()).getByRole("button", { name: "Save changes" }),
+      ).toBeEnabled(),
+    );
+    return server.sent[times - 1];
+  };
+
+  it.each(CASES)(
+    "%s: keeps the version its fields were filled from",
+    async (kind, row, change, field, typedIn) => {
+      data.loadRights.mockResolvedValue(LEAD);
+      server.answer = (values) => ({ error: "Refused", stale: true, values });
+      const { rerender } = render(await pageOf(kind, row));
+      const start = within(open()).getByLabelText(typedIn);
+      fireEvent.change(start, { target: { value: "Mine" } });
+      if (kind === "projects")
+        fireEvent.change(within(open()).getByLabelText("Health"), {
+          target: { value: "green" },
+        });
+      // Someone else saves, and another form on the page refreshes it.
+      const newer = { ...row, ...change };
+      rerender(await pageOf(kind, newer));
+      const first = await save(1);
+      expect(first.seen).toBe(rowVersion(kind, row));
+      expect(first[field]).not.toBe(String(newer[field as never]));
+      await within(open()).findByRole("alert");
+      expect((await save(2)).seen).toBe(rowVersion(kind, row));
+      expect(within(open()).getByLabelText(typedIn)).toHaveValue("Mine");
+
+      // Loading the new values replaces the typed ones, with their version.
+      fireEvent.click(
+        within(open()).getByRole("button", { name: "Load the new values" }),
+      );
+      expect(within(open()).getByLabelText(typedIn)).not.toHaveValue("Mine");
+      const own = { ...newer, [field]: "own" };
+      server.answer = () => ({ saved: true, version: rowVersion(kind, own) });
+      const third = await save(3);
+      expect(third.seen).toBe(rowVersion(kind, newer));
+      expect(third[field]).toBe(String(newer[field as never]));
+
+      // The person's own save moves the version on; nobody else's does.
+      rerender(await pageOf(kind, newer));
+      expect((await save(4)).seen).toBe(rowVersion(kind, own));
+    },
+  );
+
+  it("fills the fields with what the own save stored", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    const stored = { ...DEFECT, title: "Cart" };
+    server.answer = () => ({
+      saved: true,
+      version: rowVersion("defects", stored),
+    });
+    const { rerender } = render(await pageOf("defects", DEFECT));
+    fireEvent.change(within(open()).getByLabelText("What goes wrong"), {
+      target: { value: "  Cart  " },
+    });
+    await save(1);
+    rerender(await pageOf("defects", stored));
+    await waitFor(() =>
+      expect(within(open()).getByLabelText("What goes wrong")).toHaveValue(
+        "Cart",
+      ),
+    );
+    expect(
+      within(open()).queryByRole("button", { name: "Load the new values" }),
+    ).toBeNull();
+    expect((await save(2)).seen).toBe(rowVersion("defects", stored));
+  });
+
+  it("does not refuse itself after another form of the page saved", async () => {
+    data.loadRights.mockResolvedValue(LEAD);
+    const { rerender } = render(await pageOf("projects", PROJECT));
+    fireEvent.change(within(open()).getByLabelText(/^Project name/), {
+      target: { value: "Shop" },
+    });
+    rerender(
+      await pageOf("projects", {
+        ...PROJECT,
+        docs_complete: true,
+        status: "awaiting_approval",
+      }),
+    );
+    expect(
+      screen.queryByRole("button", { name: "Load the new values" }),
+    ).toBeNull();
+    expect(within(open()).getByLabelText(/^Project name/)).toHaveValue("Shop");
+  });
+});
+
+describe("the approval is for what the page showed (review S-2, S-3)", () => {
+  const decide = () =>
+    screen.getByRole("form", { name: "Decide on the proposal" });
+  const waiting = { ...PROJECT, status: "awaiting_approval" as const };
+  const pageOf = async (row: TechProjectDetail) => {
+    data.loadTechProject.mockResolvedValue(row);
+    return ProjectPage({ params: Promise.resolve({ code: "PRJ-0001" }) });
+  };
+  const approve = async (times: number) => {
+    fireEvent.change(within(decide()).getByLabelText("Decision"), {
+      target: { value: "approve" },
+    });
+    fireEvent.click(
+      within(decide()).getByRole("button", { name: "Save decision" }),
+    );
+    await waitFor(() => expect(server.sent).toHaveLength(times));
+    await waitFor(() =>
+      expect(
+        within(decide()).getByRole("button", { name: "Save decision" }),
+      ).toBeEnabled(),
+    );
+    return JSON.parse(server.sent[times - 1].seen) as Record<string, unknown>;
+  };
+
+  it("sends the proposal as it was when the page opened, until the person has read the new one", async () => {
+    data.loadRights.mockResolvedValue({ ...NONE, can_decide: true });
+    const { rerender } = render(
+      await pageOf({ ...waiting, description: "Line one\nLine two" }),
+    );
+    rerender(
+      await pageOf({
+        ...waiting,
+        description: "Scope v2",
+        proposal_version: 4,
+      }),
+    );
+    expect(await approve(1)).toEqual({
+      name: "Store",
+      kind: "website",
+      brand_id: ID,
+      description: "Line one\nLine two",
+      proposal_version: 3,
+    });
+    fireEvent.click(
+      within(decide()).getByRole("button", { name: "I have read them" }),
+    );
+    expect(await approve(2)).toMatchObject({
+      description: "Scope v2",
+      proposal_version: 4,
+    });
+  });
+
+  it("tells an approver who cannot read the value that there may be one", async () => {
+    data.loadRights.mockResolvedValue({ ...NONE, can_decide: true });
+    render(await pageOf(waiting));
+    expect(screen.getByText(/a value that you cannot see/)).toBeInTheDocument();
+    cleanup();
+    requireMe.mockResolvedValue(meFor("business_head"));
+    render(await pageOf(waiting));
+    expect(screen.queryByText(/a value that you cannot see/)).toBeNull();
+  });
+});
+
+describe("on a phone (375 px)", () => {
+  it("keeps the hidden heading text inside the frame that scrolls", async () => {
+    data.loadTechProjects.mockResolvedValue([PROJECT]);
+    data.loadDefects.mockResolvedValue([DEFECT]);
+    const lists: Record<string, string>[] = [{}, { tab: "defects" }];
+    for (const params of lists) {
+      await list(params);
+      const frame = screen.getByRole("region", { name: /scrolls sideways/ });
+      expect(frame.querySelector(".sr-only")).not.toBeNull();
+      expect(frame).toHaveClass("relative", "overflow-x-auto");
+      cleanup();
+    }
+  });
+});
+
+describe("what the project page says it leaves out (review Q-6)", () => {
+  it("says so when there are more than ten, and not when there are ten", async () => {
+    const rows = (n: number) =>
+      Array.from({ length: n }, (_, i) => ({ ...DEFECT, id: `${ID}${i}` }));
+    data.loadDefects.mockResolvedValue(rows(11));
+    await project();
+    expect(screen.getAllByRole("link", { name: DEFECT.title })).toHaveLength(
+      10,
+    );
+    expect(
+      screen.getByText(/^Showing 10, the first to be fixed\./),
+    ).toBeInTheDocument();
+    cleanup();
+    data.loadDefects.mockResolvedValue(rows(10));
+    await project();
+    expect(screen.queryByText(/^Showing 10/)).toBeNull();
+  });
+
+  it("asks the database for the newest run of each metric", async () => {
+    await project();
+    expect(data.loadLatestEvaluations).toHaveBeenCalledWith(ID);
+    expect(data.loadEvaluations).not.toHaveBeenCalled();
+  });
+
+  it("says that the rights or the people could not be loaded", async () => {
+    data.loadRights.mockResolvedValue(null);
+    await project();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /What you may change on this project could not be loaded/,
+    );
+    cleanup();
+    await defect();
+    expect(screen.getByRole("alert")).toHaveTextContent(/could not be loaded/);
+    cleanup();
+    data.loadRights.mockResolvedValue(LEAD);
+    data.loadPeople.mockResolvedValue(null);
+    await project();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      /The people to choose from could not be loaded/,
+    );
+  });
+
+  it("offers no accepting to whoever handed the milestone in", async () => {
+    const milestone = {
+      id: ID,
+      name: "Beta",
+      due_on: "2027-01-15",
+      status: "submitted",
+      acceptance_criteria: null,
+      accepted_at: null,
+      accepted_by: null,
+      accept_barred_ids: [meFor("team_lead").person.id],
+    };
+    data.loadRights.mockResolvedValue(LEAD);
+    data.loadMilestones.mockResolvedValue([milestone]);
+    await project();
+    expect(screen.queryByRole("button", { name: "Accepted" })).toBeNull();
+    cleanup();
+    data.loadMilestones.mockResolvedValue([
+      { ...milestone, accept_barred_ids: [ID] },
+    ]);
+    await project();
+    expect(
+      screen.getByRole("button", { name: "Accepted" }),
+    ).toBeInTheDocument();
   });
 });
 

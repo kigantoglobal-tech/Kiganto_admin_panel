@@ -8695,16 +8695,30 @@
      "pii": false
     },
     {
-     "name": "approval_requested_by",
-     "type": "uuid",
-     "sql": "uuid",
+     "name": "approval_owner_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
      "flags": [],
-     "fk": "people",
+     "fk": null,
      "default": null,
      "by": [
       "sys"
      ],
-     "desc": "Who sent the proposal for internal approval; they do not approve it (AI and Tech)",
+     "desc": "Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approval_asker_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech)",
      "imp": false,
      "pii": false
     },
@@ -8733,6 +8747,36 @@
       "sys"
      ],
      "desc": "Approved; empties when the proposal changes or goes back to drafting (AI and Tech)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "proposal_version",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "needs_approval",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)",
      "imp": false,
      "pii": false
     },
@@ -9098,6 +9142,20 @@
       "sys"
      ],
      "desc": "When accepted",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "accept_barred_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who handed it in, or owned the project then or since; they do not accept it (AI and Tech)",
      "imp": false,
      "pii": false
     },

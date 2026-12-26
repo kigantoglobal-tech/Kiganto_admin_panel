@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
+import { rowVersion } from "./_lib/model";
 import * as actions from "./actions";
 
 const requireMe = vi.fn();
@@ -17,6 +18,8 @@ type Result = {
 };
 const calls: [string, ...unknown[]][] = [];
 let results: Record<string, Result>;
+/** Answers given first, in order: a details form reads its row, then saves. */
+let queue: Result[] = [];
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc: async (name: string, args: unknown) => {
@@ -26,7 +29,8 @@ vi.mock("@/lib/supabase/server", () => ({
     from: (table: string) => {
       calls.push(["from", table]);
       const chain: Record<string, unknown> = {
-        then: (done: (r: Result) => unknown) => done(results[table]),
+        then: (done: (r: Result) => unknown) =>
+          done(queue.shift() ?? results[table]),
       };
       for (const name of [
         "insert",
@@ -61,6 +65,7 @@ beforeEach(() => {
   requireMe.mockReset();
   requireMe.mockResolvedValue(meFor("team_lead", "tech"));
   results = {};
+  queue = [];
 });
 
 describe("AI and Tech actions", () => {
@@ -118,13 +123,23 @@ describe("AI and Tech actions", () => {
     expect(
       await actions.decideProposal(
         {},
-        form({ id: ID, decision: "return", note: "Add the hosting cost" }),
+        form({
+          id: ID,
+          decision: "return",
+          note: "Add the hosting cost",
+          seen: '{"name":"Store","proposal_version":3}',
+        }),
       ),
     ).toEqual({ saved: true });
     expect(calls.find(([n]) => n === "rpc")).toEqual([
       "rpc",
       "decide_project_proposal",
-      { p_project_id: ID, p_approve: false, p_note: "Add the hosting cost" },
+      {
+        p_project_id: ID,
+        p_approve: false,
+        p_note: "Add the hosting cost",
+        p_seen: { name: "Store", proposal_version: 3 },
+      },
     ]);
   });
 
@@ -157,9 +172,104 @@ describe("AI and Tech actions", () => {
   });
 
   it("does not write a column the form did not show", async () => {
-    results.defects = { data: [{ id: ID }], error: null };
-    await actions.saveDefect({}, form({ id: ID, title: "Cart total" }));
+    queue = [
+      { data: { title: "Cart", updated_at: "t1" }, error: null },
+      { data: [{ title: "Cart total", updated_at: "t2" }], error: null },
+    ];
+    await actions.saveDefect(
+      {},
+      form({ id: ID, seen: '{"title":"Cart"}', title: "Cart total" }),
+    );
     expect(sent("update")[0]).toEqual({ title: "Cart total" });
+  });
+
+  const SAVES = [
+    [
+      "saveProject",
+      "projects",
+      {
+        name: "Store",
+        owner_id: PERSON,
+        start_on: "",
+        target_end_on: "",
+        health: "green",
+        health_reason: "",
+        description: "",
+      },
+    ],
+    ["saveDefect", "defects", { title: "Cart total" }],
+    [
+      "saveRelease",
+      "releases",
+      { version: "1.0", released_at: "2026-12-24T18:00", notes: "" },
+    ],
+    ["saveIncident", "incidents", { severity: "high" }],
+    [
+      "saveEvaluation",
+      "evaluations",
+      {
+        metric: "accuracy",
+        value: "0.9",
+        target: "",
+        run_at: "2026-12-24T18:00",
+        release_id: "",
+      },
+    ],
+  ] as const;
+  it.each(SAVES)(
+    "%s changes only what still holds what its fields were filled from",
+    async (name, table, fields) => {
+      const [column] = Object.keys(fields);
+      const stored = { [column]: "was", updated_at: "t1" };
+      const values = { id: ID, seen: rowVersion(table, stored), ...fields };
+
+      // Someone else changed a column this form writes.
+      queue = [{ data: { ...stored, [column]: "theirs" }, error: null }];
+      const refused = await actions[name]({}, form(values));
+      expect(refused).toMatchObject({ stale: true, values });
+      expect(refused.saved).toBeUndefined();
+      expect(refused.error).toMatch(/^Nothing was saved/);
+      expect(sent("update")).toEqual([]);
+
+      // Someone saved between the look and the change.
+      queue = [
+        { data: stored, error: null },
+        { data: [], error: null },
+      ];
+      expect(await actions[name]({}, form(values))).toMatchObject({
+        stale: true,
+      });
+      expect(calls).toContainEqual(["eq", "updated_at", "t1"]);
+
+      // Only another form's columns changed: saved, with the new version.
+      const saved = { [column]: "mine", updated_at: "t3" };
+      queue = [
+        { data: { ...stored, status: "live", updated_at: "t2" }, error: null },
+        { data: [saved], error: null },
+      ];
+      expect(await actions[name]({}, form(values))).toEqual({
+        saved: true,
+        version: rowVersion(table, saved),
+      });
+      expect(sent("update").at(-1)).not.toHaveProperty("seen");
+    },
+  );
+
+  it("says in plain words that a proposal changed before it was approved", async () => {
+    results.decide_project_proposal = {
+      data: null,
+      error: {
+        code: "22023",
+        message:
+          "proposal: it changed after this page was opened; read it again, then decide",
+      },
+    };
+    const state = await actions.decideProposal(
+      {},
+      form({ id: ID, decision: "approve", note: "", seen: "{}" }),
+    );
+    expect(state.saved).toBeUndefined();
+    expect(state.error).toMatch(/The proposal changed after you opened/);
   });
 
   it("adds a person to a project once", async () => {

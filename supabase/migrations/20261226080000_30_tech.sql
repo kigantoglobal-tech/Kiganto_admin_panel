@@ -24,23 +24,31 @@
 -- A. Columns and checks
 -- =====================================================================================================
 alter table public.projects
-  add column approval_requested_by uuid references public.people(id),
+  add column approval_owner_ids uuid[],
+  add column approval_asker_ids uuid[],
   add column approved_by uuid references public.people(id),
-  add column approved_at timestamptz;
-create index on public.projects (approval_requested_by);
+  add column approved_at timestamptz,
+  add column proposal_version int default 1 not null,
+  add column needs_approval boolean;
 create index on public.projects (approved_by);
+alter table public.milestones add column accept_barred_ids uuid[];
+comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) [filled by: sys]';
 comment on column public.projects.waiting_since is 'Entered awaiting_approval; empty once approved or returned [filled by: sys]';
-comment on column public.projects.approval_requested_by is 'Who sent the proposal for internal approval; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approval_owner_ids is 'Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approval_asker_ids is 'Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.proposal_version is 'Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw [filled by: sys]';
+comment on column public.projects.needs_approval is 'True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.approved_by is 'Who approved the proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.approved_at is 'Approved; empties when the proposal changes or goes back to drafting (AI and Tech) [filled by: sys]';
-grant select (approval_requested_by, approved_by, approved_at) on public.projects to authenticated;
+grant select (approval_owner_ids, approval_asker_ids, approved_by, approved_at, proposal_version, needs_approval)
+  on public.projects to authenticated;
 
--- P1-T14's view with the three columns at the end.
+-- P1-T14's view with the new columns at the end.
 create or replace view public.projects_public with (security_invoker = true) as
 select p.id, p.code, p.brand_id, p.unit_id, p.department_id, p.name, p.kind, p.owner_id, p.status, p.health,
        p.health_reason, p.start_on, p.target_end_on, p.next_milestone_id, h.value, p.approver_id,
        p.waiting_since, p.docs_complete, p.description, p.created_at, p.created_by, p.updated_at, p.updated_by,
-       p.approval_requested_by, p.approved_by, p.approved_at
+       p.approval_owner_ids, p.approval_asker_ids, p.approved_by, p.approved_at, p.proposal_version, p.needs_approval
 from public.projects p
 left join lateral private.projects_hidden(p.id) h on true;
 
@@ -79,21 +87,38 @@ $$;
 comment on function private.leads_tech_project(uuid) is
   'P4-T08: the lead side of a project (can_edit_project without the Account Manager): fills the columns the spec gives the Team Lead.';
 
--- G-06, G-07: does this text hold a password, a key, a token or a login inside an address? The word alone is
--- fine ("Password field is not masked"); it is refused when a value with a digit or a sign follows it.
+-- G-06, G-07: does this text hold a password, a key, a token, a code or a login? A list of shapes, on purpose not
+-- a parser: it catches what people paste, not someone who hides it. The word alone is fine ("Password field is not
+-- masked"), and so are "OTP: 6-digit code is not sent" and "API key is SHA-256 hashed now".
 create or replace function private.looks_like_secret(p_text text) returns boolean
   language sql immutable set search_path = public, pg_temp as $$
-  select coalesce(
-    p_text ~ '-----BEGIN [A-Z ]*PRIVATE KEY'
-    or p_text ~ '(^|[^A-Za-z0-9])(sk|rk|pk)[-_][A-Za-z0-9_-]{16,}'
-    or p_text ~ '(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|glpat-[A-Za-z0-9_-]{16,}|xox[abprs]-[A-Za-z0-9-]{10,}|sb_secret_[A-Za-z0-9_-]{10,})'
-    or p_text ~ 'eyJ[A-Za-z0-9_-]{10,}[.][A-Za-z0-9_-]{10,}'
-    or p_text ~ '://[^/[:space:]:@]+:[^/[:space:]@]+@'
-    or p_text ~* '(password|passcode|passwd|pwd|secret|api[ _-]?key|token|otp|login)[[:space:]]*(is|:|=)[[:space:]]*(?=[^[:space:]]{6,})[^[:space:]]*[0-9@#$%^&*!][^[:space:]]*',
-    false);
+  select coalesce((
+    -- Keys and tokens with a known start; capitals count.
+    select bool_or(p_text ~ r) from unnest(array[
+      '-----BEGIN [A-Z ]*PRIVATE KEY',
+      '(^|[^A-Za-z0-9])(sk|rk|pk)[-_][A-Za-z0-9_-]{16,}',
+      '(^|[^A-Za-z0-9])(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{30,}|EAA[A-Za-z0-9]{12,}|SG[.][A-Za-z0-9_-]{10,})',
+      '(gh[pousr]_|github_pat_|glpat-|xox[abprs]-|sb_secret_|whsec_)[A-Za-z0-9_/+=-]{8,}',
+      'eyJ[A-Za-z0-9_-]{10,}[.][A-Za-z0-9_-]{10,}'
+    ]) r), false)
+  or coalesce((
+    -- A word and its value; capitals do not count. (?![0-9]+-[a-z]) leaves out "6-digit".
+    select bool_or(p_text ~* r) from unnest(array[
+      -- an address with a login, or a key among its parameters
+      '://[^/[:space:]:@]+:[^/[:space:]@]+@',
+      '[?&](key|api_?key|token|access_token|secret|password|signature)=[^&[:space:]]{8,}',
+      'bearer[[:space:]]+(?=[^[:space:]]*[0-9])[a-z0-9._~+/=-]{8,}',
+      -- password (admin): Admin@123, pw=..., PASSWORD => ..., login: admin / Admin@123
+      '(^|[^a-z])(password|passcode|passwd|pass|pwd|pw|login)[[:space:]]*([(][^)]{0,40}[)])?[[:space:]]*(:|=>|=)[[:space:]]*([^[:space:]/]+[[:space:]]*/[[:space:]]*)?(?![0-9]+-[a-z])(?=[^[:space:]]*[0-9@#$%^&*!])(?=[^[:space:]]*[a-z@#$%^&*!])[^[:space:]]{6,}',
+      '(^|[^a-z])(secret|api[ _-]?key|token)[[:space:]]*([(][^)]{0,40}[)])?[[:space:]]*(:|=>|=)[[:space:]]*(?![0-9]+-[a-z])(?=[^[:space:]]*([@#$%^&*!]|[0-9][^[:space:]]*[0-9][^[:space:]]*[0-9]))[^[:space:]]{6,}',
+      -- password - Kiganto@123, password is Kiganto@123: weaker words, so the value has a sign in it
+      '(^|[^a-z])(password|passcode|passwd|pass|pwd|pw|secret|api[ _-]?key|token)[[:space:]]+(-|is)[[:space:]]+(?=[^[:space:]]*[@#$%^&*!])[^[:space:]]{6,}',
+      '(^|[^a-z])(otp|passcode|pin)([[:space:]]+(is|code))?[^0-9a-z]{1,3}[0-9]{4,8}($|[^0-9a-z-])',
+      'aa?dh?aa?r[^0-9]{0,20}[0-9]{4}[ -]?[0-9]{4}[ -]?[0-9]{4}($|[^0-9])'
+    ]) r), false);
 $$;
 comment on function private.looks_like_secret(text) is
-  'P4-T08 (G-06, G-07): the text holds a private key, an access key or token, an address with a login in it, or a password with its value.';
+  'P4-T08 (G-06, G-07): the text holds a private key, an access key or token, an address with a login or key in it, a password, code or Aadhaar number with its value. A list of shapes, not a proof.';
 
 -- Free text of the tech pages: trimmed, required or not, of a given length, with no secret, card, account or
 -- PAN number in it.
@@ -141,17 +166,32 @@ $$;
 comment on function private.defect_due_on(date, timestamptz, public.severity) is
   'P4-T08 (docs/02 F26, KPI TEC-02): the day by which a defect is to be fixed: reported_on plus the severity''s working hours.';
 
+-- Who may approve a proposal or accept a milestone of their own (user decision): the Business Head.
+-- TODO(P2-T11): and the Founder, here only.
+create or replace function private.approves_own(p_person_id uuid) returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select exists (select 1 from public.people p where p.id = p_person_id and p.role = 'business_head');
+$$;
+
+-- A list of people with these added: no one twice, no empty entries, null while there is nobody.
+create or replace function private.with_people(p_ids uuid[], variadic p_more uuid[]) returns uuid[]
+  language sql immutable set search_path = public, pg_temp as $$
+  select array_agg(distinct x order by x) from unnest(p_ids || p_more) x where x is not null;
+$$;
+
 -- May this person be named to approve the project's proposal? The Business Head, or a head or Team Lead who
--- can open the project; never the project's owner (the Business Head excepted). The Founder reads projects
+-- can open the project; never anyone who owns it, or has owned it since the approval was first asked for (the
+-- Business Head excepted). Whoever asks is refused in tech_projects_track. The Founder reads projects
 -- only (docs/04 §3) until P2-T11. "Can open" is membership in threads.record_readers (P1-T09's rule: nobody
 -- chooses whose access is evaluated), so it also means they have signed in at least once.
 create or replace function private.can_approve_project(p_person_id uuid, p_project_id uuid) returns boolean
   language sql volatile security definer set search_path = public, pg_temp as $$
   select coalesce((
     select auth_hooks.person_has_access(p.id)
-       and (p.role = 'business_head'
+       and (private.approves_own(p.id)
             or (p.role in ('operations_head', 'digital_marketing_head', 'team_lead')
-                and p.id <> (select pr.owner_id from public.projects pr where pr.id = p_project_id)
+                and p.id <> all (select unnest(coalesce(pr.approval_owner_ids, '{}') || pr.owner_id)
+                                 from public.projects pr where pr.id = p_project_id)
                 and p.id = any (threads.record_readers('project', p_project_id, null))))
     from public.people p where p.id = p_person_id), false);
 $$;
@@ -230,18 +270,24 @@ begin
     new.id := gen_random_uuid();
     new.code := private.next_project_code();
     new.waiting_since := null;
-    new.approval_requested_by := null;
+    new.approval_owner_ids := null;
+    new.approval_asker_ids := null;
     new.approved_by := null;
     new.approved_at := null;
+    new.proposal_version := 1;
+    new.needs_approval := null;
     new.docs_complete := false;
   else
     if (new.id, new.code) is distinct from (old.id, old.code) then
       raise exception using errcode = '42501', message = 'projects: the id and the code of a project never change';
     end if;
     new.waiting_since := old.waiting_since;
-    new.approval_requested_by := old.approval_requested_by;
+    new.approval_owner_ids := old.approval_owner_ids;
+    new.approval_asker_ids := old.approval_asker_ids;
     new.approved_by := old.approved_by;
     new.approved_at := old.approved_at;
+    new.proposal_version := old.proposal_version;
+    new.needs_approval := old.needs_approval;
   end if;
 
   if not private.is_tech_unit(new.unit_id) then
@@ -281,8 +327,8 @@ begin
     raise exception using errcode = '42501', message = 'projects.docs_complete: the Team Lead confirms the documentation';
   end if;
 
-  -- The internal approval (docs/02 F26). waiting_since, approval_requested_by, approved_by and approved_at are the
-  -- database's; approving and returning is public.decide_project_proposal.
+  -- The internal approval (docs/02 F26). waiting_since, approved_by and approved_at are the database's; approving
+  -- and returning is public.decide_project_proposal. Who may not approve: tech_projects_track.
   if new.status is distinct from old.status then
     if new.status <> all (private.tech_project_next(old.status)) then
       raise exception using errcode = '22023', message = 'projects.status: this is not a next step of the project (docs/02 F26)';
@@ -290,14 +336,17 @@ begin
     if new.status = 'proposal_sent' and old.approved_at is null then
       raise exception using errcode = '22023', message = 'projects.status: the proposal needs its internal approval before it is sent';
     end if;
+    -- A hold or a cancellation is no way round the approval: a proposal that never had one goes back to drafting.
+    if old.needs_approval and new.status in ('planning', 'build', 'uat', 'live', 'active', 'done') then
+      raise exception using errcode = '22023', message = 'projects.status: its proposal was never approved, so it goes back to proposal drafting';
+    end if;
     if new.status = 'awaiting_approval' then
       new.waiting_since := now();
-      new.approval_requested_by := public.current_person_id();
       new.approved_by := null;
       new.approved_at := null;
     elsif new.status = 'proposal_drafting' or (old.status = 'awaiting_approval' and new.status <> 'proposal_sent') then
       new.waiting_since := null;
-      new.approval_requested_by := null;
+      new.approval_asker_ids := null;
       new.approved_by := null;
       new.approved_at := null;
     end if;
@@ -313,16 +362,6 @@ begin
     new.approved_by := null;
     new.approved_at := null;
     new.waiting_since := now();
-    new.approval_requested_by := public.current_person_id();
-  end if;
-  if new.status = 'awaiting_approval'
-     and (old.status <> 'awaiting_approval' or new.approver_id is distinct from old.approver_id
-          or new.owner_id is distinct from old.owner_id)
-     and (new.approver_id is null or not private.can_approve_project(new.approver_id, new.id)
-          or (new.approver_id = new.owner_id
-              and not exists (select 1 from public.people p where p.id = new.approver_id and p.role = 'business_head'))) then
-    raise exception using errcode = '22023',
-      message = 'projects.approver_id: choose the Business Head, a head or a Team Lead who can open the project and does not own it';
   end if;
   return new;
 end $$;
@@ -331,22 +370,89 @@ comment on function private.tech_projects_flow() is
 create trigger tech_projects_flow before insert or update on public.projects
   for each row execute function private.tech_projects_flow();
 
+-- After tech_projects_flow (trigger name order), for EVERY caller, so a handover by a definer function counts too:
+--   * proposal_version goes up with every change of what is approved, the value included;
+--   * needs_approval is true from proposal drafting until the first approval;
+--   * who may not approve. approval_owner_ids: the owner when the approval was first asked for and every owner
+--     since; it is never emptied, so taking the proposal back and asking again changes nothing.
+--     approval_asker_ids: who asked, and who changed the owner or the approver or an approved proposal while it
+--     waits; a new request starts it again.
+--   * a change of the owner or the approver while it waits starts the wait again;
+--   * for signed-in callers, the approver named is someone who may decide.
+create or replace function private.tech_projects_track() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_me uuid := public.current_person_id();
+  v_people_changed boolean;
+begin
+  if new.status in ('proposal_drafting', 'awaiting_approval') then
+    new.needs_approval := coalesce(new.needs_approval, true);
+  end if;
+  if tg_op = 'INSERT' then
+    if new.status = 'awaiting_approval' then
+      new.approval_owner_ids := private.with_people(new.approval_owner_ids, new.owner_id);
+    end if;
+    return new;
+  end if;
+
+  if (new.name, new.kind, new.brand_id, new.value, new.description)
+     is distinct from (old.name, old.kind, old.brand_id, old.value, old.description) then
+    new.proposal_version := old.proposal_version + 1;
+  end if;
+  v_people_changed := (new.owner_id, new.approver_id) is distinct from (old.owner_id, old.approver_id);
+  if new.status = 'awaiting_approval' or old.approval_owner_ids is not null then
+    new.approval_owner_ids := private.with_people(old.approval_owner_ids, old.owner_id, new.owner_id);
+  end if;
+  if new.status <> 'awaiting_approval' then
+    return new;
+  end if;
+  if old.status <> 'awaiting_approval' then
+    new.approval_asker_ids := private.with_people(null, v_me);
+  elsif v_people_changed or (old.approved_at is not null and new.approved_at is null) then
+    new.approval_asker_ids := private.with_people(old.approval_asker_ids, v_me);
+    if new.approved_at is null then
+      new.waiting_since := now();
+    end if;
+  else
+    return new;
+  end if;
+  -- (A signed-in caller, a definer function called by one included; seeds and jobs name whom they like.)
+  if coalesce(current_setting('role', true), '') = 'authenticated' and new.approved_at is null
+     and (new.approver_id is null or not private.can_approve_project(new.approver_id, new.id)
+          or (new.approver_id = any (coalesce(new.approval_owner_ids, '{}') || coalesce(new.approval_asker_ids, '{}'))
+              and not private.approves_own(new.approver_id))) then
+    raise exception using errcode = '22023',
+      message = 'projects.approver_id: choose the Business Head, a head or a Team Lead who can open the project, has not owned it since the approval was asked for, and did not ask for it or change the owner or approver';
+  end if;
+  return new;
+end $$;
+comment on function private.tech_projects_track() is
+  'P4-T08 round 2 BEFORE INSERT OR UPDATE on projects, for every caller: the proposal''s version, whether it still needs its first approval, who may not approve it (owners since it was asked for, askers and changers), and the wait starting again.';
+create trigger tech_projects_track before insert or update on public.projects
+  for each row execute function private.tech_projects_track();
+
 -- Who may decide on this project's proposal now: its approver, whoever covers the approver's approvals (docs/02
--- F17), or the Business Head. Not the project's owner nor whoever asked, the Business Head excepted.
+-- F17), or the Business Head. Nobody who has owned it since the approval was asked for, nor asked, nor changed
+-- the owner or the approver while it waits, the Business Head excepted.
 create or replace function private.can_decide_proposal(p_project_id uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
     select p.status = 'awaiting_approval' and p.approved_at is null
        and public.can_see_project(p.id)
-       and (me.role = 'business_head'
+       and (private.approves_own(me.id)
             or ((p.approver_id = me.id or public.delegated_to_me(p.approver_id, 'approvals'))
                 and me.role in ('operations_head', 'digital_marketing_head', 'team_lead', 'employee')
-                and me.id is distinct from p.owner_id and me.id is distinct from p.approval_requested_by))
+                and me.id <> all (coalesce(p.approval_owner_ids, '{}') || coalesce(p.approval_asker_ids, '{}') || p.owner_id)))
     from public.projects p, private.me() me
     where p.id = p_project_id), false);
 $$;
 
-create or replace function public.decide_project_proposal(p_project_id uuid, p_approve boolean, p_note text default null)
+-- p_seen: what the approver's page showed, as {name, kind, brand_id, description, proposal_version}. Compared under
+-- the row lock, so a change that was under way is finished and seen, and one that comes later clears the approval.
+-- The version moves with the value too, which the approver may not be allowed to read (docs/04 §6): the refusal says
+-- only that the proposal changed. A return needs no p_seen: it approves nothing.
+create or replace function public.decide_project_proposal(p_project_id uuid, p_approve boolean, p_note text default null,
+                                                          p_seen jsonb default null)
   returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
@@ -365,8 +471,12 @@ begin
     raise exception using errcode = '42501', message = 'proposal: its approver or the Business Head decides, never its owner or whoever asked';
   end if;
   if p_approve then
+    if p_seen is distinct from jsonb_build_object('name', p.name, 'kind', p.kind, 'brand_id', p.brand_id,
+                                                  'description', p.description, 'proposal_version', p.proposal_version) then
+      raise exception using errcode = '22023', message = 'proposal: it changed after this page was opened; read it again, then decide';
+    end if;
     update public.projects
-    set approved_by = v_me, approved_at = now(), waiting_since = null
+    set approved_by = v_me, approved_at = now(), waiting_since = null, needs_approval = false
     where id = p_project_id;
   else
     -- What to change goes to the owner as a remark on the project.
@@ -374,23 +484,31 @@ begin
     perform public.start_thread('project', p_project_id, 'tech', null,
       (case when p.owner_id = v_me then 'note' else 'feedback' end)::public.thread_type, v_note);
     update public.projects
-    set status = 'proposal_drafting', waiting_since = null, approval_requested_by = null
+    set status = 'proposal_drafting', waiting_since = null, approval_asker_ids = null
     where id = p_project_id;
   end if;
 end $$;
-comment on function public.decide_project_proposal(uuid, boolean, text) is
-  'P4-T08 (docs/02 F26): approves the proposal of an AI and Tech project, or returns it to drafting with what to change (a remark to its owner). Its approver, whoever covers them, or the Business Head; never the owner or whoever asked.';
-revoke all on function public.decide_project_proposal(uuid, boolean, text) from public, anon;
-grant execute on function public.decide_project_proposal(uuid, boolean, text) to authenticated;
+comment on function public.decide_project_proposal(uuid, boolean, text, jsonb) is
+  'P4-T08 (docs/02 F26): approves the proposal of an AI and Tech project as the page showed it (p_seen), or returns it to drafting with what to change (a remark to its owner). Its approver, whoever covers them, or the Business Head; never an owner since it was asked for, nor whoever asked.';
+revoke all on function public.decide_project_proposal(uuid, boolean, text, jsonb) from public, anon;
+grant execute on function public.decide_project_proposal(uuid, boolean, text, jsonb) to authenticated;
 
--- The approver hears at once (docs/03 kind decision_needed); proposal_approval_waiting follows after 3 days.
+-- The approver hears at once (docs/03 kind decision_needed), and again when the proposal changes while it waits;
+-- threads.notify copies it to whoever covers them (docs/02 F17) and drops whoever made the change.
+-- proposal_approval_waiting follows after 3 days. The text never says what changed: it may be the value, which they
+-- may not read.
 create or replace function private.tech_projects_tell() returns trigger
   language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_asked boolean := old.status <> 'awaiting_approval' or old.approved_at is not null
+                     or (new.owner_id, new.approver_id) is distinct from (old.owner_id, old.approver_id);
 begin
   if new.status = 'awaiting_approval' and new.approved_at is null and new.waiting_since is not null
-     and (old.waiting_since is distinct from new.waiting_since or old.approver_id is distinct from new.approver_id) then
+     and (v_asked or new.proposal_version <> old.proposal_version) then
     perform threads.notify('decision_needed', 'review', array[new.approver_id], public.current_person_id(),
-      'Proposal to approve: ' || new.code, 'A project waits for your approval before its proposal is sent.',
+      case when v_asked then 'Proposal to approve: ' else 'Proposal changed: ' end || new.code,
+      case when v_asked then 'A project waits for your approval before its proposal is sent.'
+           else 'It changed while it waits for your approval. Read it again before you decide.' end,
       '/tech/projects/' || new.code, null, 'project', new.id);
   end if;
   return null;
@@ -415,11 +533,12 @@ create or replace function private.tech_milestone_next(p_status public.milestone
 $$;
 
 -- Who accepts a milestone (spec accepted_by @tl/am: reviewer or client proxy): the lead side or the brand's
--- Account Manager, and never the project's owner, the Business Head excepted.
+-- Account Manager, and never the project's owner, the Business Head excepted. Nor, for one milestone, anyone in its
+-- accept_barred_ids: whoever handed it in, and every owner of the project from then on.
 create or replace function private.accepts_milestones(p_project_id uuid) returns boolean
   language sql stable security definer set search_path = public, pg_temp as $$
   select coalesce((
-    select me.role = 'business_head'
+    select private.approves_own(me.id)
         or (me.id is distinct from p.owner_id
             and (private.leads_tech_project(p.id) or (p.brand_id is not null and public.manages_brand(p.brand_id))))
     from public.projects p, private.me() me where p.id = p_project_id), false);
@@ -441,6 +560,7 @@ begin
     new.id := gen_random_uuid();
     new.accepted_by := null;
     new.accepted_at := null;
+    new.accept_barred_ids := null;
     if new.status <> 'planned' then
       raise exception using errcode = '22023', message = 'milestones.status: a new milestone starts as planned';
     end if;
@@ -454,13 +574,21 @@ begin
     end if;
     new.accepted_by := old.accepted_by;
     new.accepted_at := old.accepted_at;
+    new.accept_barred_ids := old.accept_barred_ids;
     if new.status is distinct from old.status then
       if new.status <> all (private.tech_milestone_next(old.status)) then
         raise exception using errcode = '22023', message = 'milestones.status: this is not a next step of the milestone';
       end if;
-      if new.status in ('accepted', 'changes_requested') and not private.accepts_milestones(old.project_id) then
+      if new.status in ('accepted', 'changes_requested')
+         and (not private.accepts_milestones(old.project_id)
+              or (public.current_person_id() = any (coalesce(old.accept_barred_ids, '{}'))
+                  and not private.approves_own(public.current_person_id()))) then
         raise exception using errcode = '42501',
-          message = 'milestones.status: the Team Lead or the Account Manager accepts it or asks for changes, never the project''s owner';
+          message = 'milestones.status: the Team Lead or the Account Manager accepts it or asks for changes, never whoever handed it in or owned the project since';
+      end if;
+      if new.status = 'submitted' then
+        new.accept_barred_ids := private.with_people(old.accept_barred_ids, public.current_person_id(),
+          (select p.owner_id from public.projects p where p.id = old.project_id));
       end if;
       if (new.status in ('cancelled', 'missed') or old.status = 'cancelled') and not private.leads_tech_project(old.project_id) then
         raise exception using errcode = '42501', message = 'milestones.status: only the Team Lead cancels a milestone or marks it missed';
@@ -479,6 +607,33 @@ comment on function private.tech_milestones_flow() is
   'P4-T08 BEFORE INSERT OR UPDATE on milestones of AI and Tech projects, for signed-in callers: the steps, who accepts, accepted_by and accepted_at.';
 create trigger tech_milestones_flow before insert or update on public.milestones
   for each row execute function private.tech_milestones_flow();
+
+-- A change of the project's owner reaches every milestone that was handed in: the owner before and the owner after
+-- do not accept it, nor, while it waits, does whoever made the change. For every caller, as tech_projects_track.
+create or replace function private.tech_projects_owner_moved() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+begin
+  update public.milestones m
+  set accept_barred_ids = private.with_people(m.accept_barred_ids, old.owner_id, new.owner_id,
+                                              case when m.status = 'submitted' then public.current_person_id() end)
+  where m.project_id = new.id and (m.accept_barred_ids is not null or m.status = 'submitted');
+  return null;
+end $$;
+create trigger tech_projects_owner_moved after update on public.projects
+  for each row when (new.owner_id is distinct from old.owner_id)
+  execute function private.tech_projects_owner_moved();
+
+-- What a member does on the project is read by everyone who opens it, so it holds no secret either.
+create or replace function private.tech_member_role() returns trigger
+  language plpgsql security invoker set search_path = public, pg_temp as $$
+begin
+  if current_user = 'authenticated' then
+    new.role := private.tech_text('project_members.role', new.role, 100);
+  end if;
+  return new;
+end $$;
+create trigger tech_member_role before insert or update of role on public.project_members
+  for each row execute function private.tech_member_role();
 
 -- =====================================================================================================
 -- E. Defects, releases, incidents, evaluations
@@ -737,24 +892,38 @@ create or replace function public.tech_project_people(p_project_id uuid)
 #variable_conflict use_column
 declare
   v_readers uuid[];
-  v_owner uuid;
+  v_barred uuid[];
 begin
   if not public.can_work_on_project(p_project_id) then
     return;
   end if;
-  -- The same answers as private.can_fix_defect and private.can_approve_project, with the readers asked once.
+  -- The same answers as private.can_fix_defect and private.can_approve_project, with the readers asked once; and
+  -- without the caller, who would be the one asking, or anyone who asked or changed the owner or approver.
   v_readers := threads.record_readers('project', p_project_id, null);
-  select pr.owner_id into v_owner from public.projects pr where pr.id = p_project_id;
+  select coalesce(pr.approval_owner_ids, '{}') || coalesce(pr.approval_asker_ids, '{}') || pr.owner_id
+         || public.current_person_id()
+    into v_barred from public.projects pr where pr.id = p_project_id;
   return query
   select p.id, coalesce(p.display_name, p.full_name), p.id = any (v_readers),
-         p.role = 'business_head'
-           or (p.role in ('operations_head', 'digital_marketing_head', 'team_lead') and p.id <> v_owner
+         private.approves_own(p.id)
+           or (p.role in ('operations_head', 'digital_marketing_head', 'team_lead') and p.id <> all (v_barred)
                and p.id = any (v_readers))
   from public.people p where private.is_project_worker(p.id)
   order by 2, 1;
 end $$;
 comment on function public.tech_project_people(uuid) is
-  'P4-T08: people who deliver projects, with whether they can open this one and may approve its proposal; rows only for people who work on it.';
+  'P4-T08: people who deliver projects, with whether they can open this one and may approve its proposal if the caller asks; rows only for people who work on it.';
+
+-- The newest run of each metric, however long ago (as the caller: RLS decides).
+create or replace function public.tech_latest_evaluations(p_project_id uuid) returns setof public.evaluations
+  language sql stable security invoker set search_path = public, pg_temp as $$
+  select distinct on (lower(e.metric)) e.*
+  from public.evaluations e where e.project_id = p_project_id
+  order by lower(e.metric), e.run_at desc, e.created_at desc;
+$$;
+comment on function public.tech_latest_evaluations(uuid) is 'P4-T08: the newest evaluation run of each metric on a project.';
+revoke all on function public.tech_latest_evaluations(uuid) from public, anon;
+grant execute on function public.tech_latest_evaluations(uuid) to authenticated;
 
 create or replace function public.defect_fix_hours()
   returns table (severity public.severity, hours numeric)
@@ -777,12 +946,16 @@ revoke all on function private.is_tech_unit(uuid), private.leads_tech_project(uu
   private.is_project_worker(uuid), private.can_fix_defect(uuid, uuid), private.next_project_code(),
   private.tech_project_next(public.project_status), private.can_decide_proposal(uuid),
   private.tech_milestone_next(public.milestone_status), private.accepts_milestones(uuid),
+  private.approves_own(uuid), private.with_people(uuid[], uuid[]), private.tech_projects_track(),
+  private.tech_projects_owner_moved(), private.tech_member_role(),
   private.tech_projects_flow(), private.tech_projects_tell(), private.tech_milestones_flow(),
   private.tech_defects_flow(), private.tech_releases_flow(), private.tech_incidents_flow(),
   private.tech_incidents_release(), private.tech_evaluations_flow()
   from public, anon, authenticated;
 -- The triggers run as the caller, so the caller executes what they call. Schema private is not in the API.
-grant execute on function private.is_tech_unit(uuid), private.leads_tech_project(uuid),
+grant execute on function private.next_project_code() to service_role;
+grant execute on function private.approves_own(uuid), private.with_people(uuid[], uuid[]),
+  private.is_tech_unit(uuid), private.leads_tech_project(uuid),
   private.tech_text(text, text, int, boolean), private.defect_due_on(date, timestamptz, public.severity),
   private.can_approve_project(uuid, uuid), private.is_project_worker(uuid), private.can_fix_defect(uuid, uuid),
   private.next_project_code(), private.tech_project_next(public.project_status),

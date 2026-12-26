@@ -1319,7 +1319,7 @@ comment on column public.milestones.status is 'Lifecycle [filled by: tl, emp]';
 comment on column public.milestones.acceptance_criteria is 'How it is accepted [filled by: tl]';
 comment on column public.milestones.accepted_by is 'Reviewer or client proxy [filled by: tl, am]';
 comment on column public.milestones.accepted_at is 'When accepted [filled by: sys]';
-comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) [filled by: sys]';
+comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it [filled by: sys]';
 comment on column public.milestones.created_at is 'Created [filled by: sys]';
 comment on column public.milestones.created_by is 'Creator [filled by: sys]';
 comment on column public.milestones.updated_at is 'Last change [filled by: sys]';
@@ -2845,6 +2845,7 @@ create table public.kpi_measurements (
   target_value numeric,
   source_record_ids uuid[],
   data_complete boolean,
+  breakdown jsonb,
   computed_at timestamptz default now() not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -2866,6 +2867,7 @@ comment on column public.kpi_measurements.actual_value is 'Value [filled by: sys
 comment on column public.kpi_measurements.target_value is 'Target in force [filled by: sys]';
 comment on column public.kpi_measurements.source_record_ids is 'Records counted [filled by: sys]';
 comment on column public.kpi_measurements.data_complete is 'False when inputs were missing or stale [filled by: sys]';
+comment on column public.kpi_measurements.breakdown is 'The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed [filled by: sys]';
 comment on column public.kpi_measurements.computed_at is 'When [filled by: sys]';
 comment on column public.kpi_measurements.created_at is 'Created [filled by: sys]';
 comment on column public.kpi_measurements.created_by is 'Creator [filled by: sys]';

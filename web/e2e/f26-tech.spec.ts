@@ -19,8 +19,9 @@ import {
 //   reason, then approves it; the lead marks it sent. The developer files a
 //   defect (due by its severity), fixes it, and files a release and an
 //   incident; the lead closes the defect and names the release. A password in
-//   a text is refused and the form keeps its values. A person from HR sees no
-//   access. Pages are checked with axe, and at 375 px nothing scrolls sideways.
+//   a text is refused and the form keeps its values. On /projects/[code] the
+//   developer hands the milestone in and the lead accepts it. A person from HR
+//   sees no access. Pages are checked with axe, and at 375 px nothing scrolls sideways.
 //
 // Settings (names only), as f20-billing.spec.ts: NEXT_PUBLIC_SUPABASE_URL
 // (local only), NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on,
@@ -225,6 +226,13 @@ const defectState = () =>
     { title: DEFECT },
   );
 
+const milestoneState = () =>
+  localSql(
+    `select concat_ws('|', m.status, coalesce(m.accepted_by::text, '-'), (m.accepted_at is not null)::text)
+     from public.milestones m where m.name = :'name';`,
+    { name: "E2E68 Beta" },
+  );
+
 test.describe("F26 AI and Tech", () => {
   test.skip(
     !ready,
@@ -412,8 +420,27 @@ test.describe("F26 AI and Tech", () => {
     await expect(docs.getByRole("status")).toHaveText("Saved.");
     await expect(docs.getByRole("checkbox")).toBeChecked();
 
-    // 7. The lists take their filters from the address; at 375 px they fit.
+    // 7. The milestone, on the project's own page: the developer owns the project
+    // and hands it in; the lead accepts it, the developer is not offered that.
     const code = decodeURIComponent(path.split("/").pop() ?? "");
+    const steps = (page: Page) => form(page, "Move the milestone E2E68 Beta");
+    await dev.goto(`/projects/${code}`);
+    await steps(dev).getByRole("button", { name: "Hand in" }).click();
+    await expect.poll(milestoneState).toBe("submitted|-|false");
+    await expect(
+      steps(dev).getByRole("button", { name: "In progress" }),
+    ).toBeVisible();
+    await expect(
+      steps(dev).getByRole("button", { name: "Accept", exact: true }),
+    ).toHaveCount(0);
+    await lead.goto(`/projects/${code}`);
+    await expectNoAxeViolations(lead, "/projects/[code]");
+    await steps(lead)
+      .getByRole("button", { name: "Accept", exact: true })
+      .click();
+    await expect.poll(milestoneState).toBe(`accepted|${LEAD.person}|true`);
+
+    // 8. The lists take their filters from the address; at 375 px they fit.
     await lead.goto(`/tech?tab=defects&project=${code}&state=closed`);
     await expect(
       lead.locator("tr[data-defect-id]", { hasText: DEFECT }),
@@ -425,6 +452,7 @@ test.describe("F26 AI and Tech", () => {
     for (const place of [
       "/tech",
       `/tech?tab=defects&project=${code}`,
+      `/projects/${code}`,
       path,
       defectPath,
     ])

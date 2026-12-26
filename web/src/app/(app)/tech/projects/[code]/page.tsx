@@ -45,6 +45,7 @@ import {
 } from "../../_lib/data";
 import {
   KIND_ONE,
+  MILESTONE_STEP_LABEL,
   milestoneSteps,
   NO_RIGHTS,
   type ProjectStatus,
@@ -460,7 +461,7 @@ export default async function TechProjectPage({ params }: { params: Params }) {
                       id={m.id}
                       steps={next.map((to) => ({
                         to,
-                        label: enumLabel("milestone_status", to),
+                        label: MILESTONE_STEP_LABEL[to],
                       }))}
                     />
                   ) : null}

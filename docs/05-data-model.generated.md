@@ -863,7 +863,7 @@ Dated, accepted checkpoints of a project.
 | `acceptance_criteria` | text | imp | Team Lead (department head) | How it is accepted |
 | `accepted_by` | uuid | → `people` | Team Lead (department head), Account Manager | Reviewer or client proxy |
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
-| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) |
+| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it |
 
 ### tasks
 
@@ -1777,7 +1777,7 @@ KPI catalogue (generated from spec/kpis.json; changes are audited).
 Targets per person, department, unit, role or company.
 
 - **Updated:** Quarterly
-- **Who can see it (RLS):** Person reads own; managers read their teams; Founder, Business Head, HR read all.
+- **Who can see it (RLS):** Person reads own; managers read their teams; Founder, Business Head, HR read all, HR none made of money (unit inr, ADS-02, ADS-05).
 - **Unique:** (kpi_code, scope_type, scope_id, period_type, effective_from)
 - **Import template:** `templates/import/kpi_targets.csv`
 
@@ -1796,7 +1796,7 @@ Targets per person, department, unit, role or company.
 Computed KPI values with the source record ids, so every number can be traced.
 
 - **Updated:** Nightly 01:00 IST; weekly and monthly roll-ups
-- **Who can see it (RLS):** Same as kpi_targets.
+- **Who can see it (RLS):** Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().
 - **Unique:** (kpi_code, subject_type, subject_id, period_start, period_end)
 
 | Column | Type | Rules | Who fills it | Meaning |
@@ -1812,6 +1812,7 @@ Computed KPI values with the source record ids, so every number can be traced.
 | `target_value` | numeric |  | System (computed or set automatically) | Target in force |
 | `source_record_ids` | uuid[] |  | System (computed or set automatically) | Records counted |
 | `data_complete` | boolean |  | System (computed or set automatically) | False when inputs were missing or stale |
+| `breakdown` | jsonb |  | System (computed or set automatically) | The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed |
 | `computed_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 
 ### performance_reviews

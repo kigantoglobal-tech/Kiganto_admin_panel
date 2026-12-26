@@ -11440,7 +11440,7 @@
      "by": [
       "sys"
      ],
-     "desc": "internal, or client (the client's answer to a studio item, written down for them)",
+     "desc": "internal, or client (the client's answer to a studio item or a post, written down for them)",
      "imp": false,
      "pii": false
     },
@@ -11455,6 +11455,20 @@
       "sys"
      ],
      "desc": "The final files link a studio approval was given for; it must be the item's link at that moment",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "content_version",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The version of the post a content review was given for; it must be the post's version at that moment",
      "imp": false,
      "pii": false
     },
@@ -12942,7 +12956,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "Brand",
      "imp": true,
@@ -12960,7 +12975,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "meta or google",
      "imp": true,
@@ -12978,7 +12994,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "The account number, digits only: no act_, no dashes",
      "imp": true,
@@ -13007,10 +13024,31 @@
      "fk": null,
      "default": "'INR'",
      "by": [
+      "tl",
+      "dmh",
+      "emp",
       "integ.meta",
       "integ.google_ads"
      ],
-     "desc": "Account currency",
+     "desc": "Account currency: entered with the account, then as the platform says",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "time_zone",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": "'Asia/Kolkata'",
+     "by": [
+      "tl",
+      "dmh",
+      "emp",
+      "integ.meta",
+      "integ.google_ads"
+     ],
+     "desc": "The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says",
      "imp": false,
      "pii": false
     },
@@ -13040,7 +13078,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Main objective",
      "imp": true,
@@ -13076,7 +13115,7 @@
       "tl",
       "dmh"
      ],
-     "desc": "Approved monthly budget (paise)",
+     "desc": "Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there",
      "imp": true,
      "pii": false
     },
@@ -13090,7 +13129,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Alert when ROAS is under it (default 2.0)",
      "imp": true,
@@ -13106,7 +13146,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Target cost per lead (paise)",
      "imp": true,
@@ -13122,7 +13163,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Target cost per acquisition (paise)",
      "imp": true,
@@ -13138,7 +13180,8 @@
      "fk": "people",
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Ads executive on it",
      "imp": true,
@@ -13183,6 +13226,34 @@
       "sys"
      ],
      "desc": "When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who archived it",
      "imp": false,
      "pii": false
     },
@@ -14204,6 +14275,21 @@
      "pii": false
     },
     {
+     "name": "expected_effect",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp",
+      "tl"
+     ],
+     "desc": "What it should do, and by when",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "result",
      "type": "text",
      "sql": "text",
@@ -14584,7 +14670,7 @@
       "integ.youtube",
       "integ.linkedin"
      ],
-     "desc": "Platform id",
+     "desc": "Platform id, found by the sync from the handle",
      "imp": false,
      "pii": false
     },
@@ -14645,6 +14731,20 @@
       "sys"
      ],
      "desc": "Freshness",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last sync error",
      "imp": false,
      "pii": false
     },
@@ -14760,7 +14860,7 @@
       "integ.youtube",
       "integ.linkedin"
      ],
-     "desc": "Day",
+     "desc": "Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC)",
      "imp": false,
      "pii": false
     },
@@ -15101,10 +15201,9 @@
      "fk": null,
      "default": null,
      "by": [
-      "emp",
       "tl"
      ],
-     "desc": "Kiganto QC checklist answers",
+     "desc": "The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]}",
      "imp": false,
      "pii": false
     },
@@ -15118,7 +15217,7 @@
      "by": [
       "tl"
      ],
-     "desc": "QC reviewer",
+     "desc": "QC reviewer (never someone who worked on the post)",
      "imp": false,
      "pii": false
     },
@@ -15132,7 +15231,7 @@
      "by": [
       "sys"
      ],
-     "desc": "When QC passed (required before scheduling)",
+     "desc": "When QC passed (required before scheduling; empty again when the post changes)",
      "imp": false,
      "pii": false
     },
@@ -15202,7 +15301,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "integ.meta"
+      "integ.meta",
+      "integ.linkedin"
      ],
      "desc": "Post reach",
      "imp": false,
@@ -15216,9 +15316,102 @@
      "fk": null,
      "default": null,
      "by": [
-      "integ.meta"
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
      ],
      "desc": "Post engagements",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "asset_url",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp",
+      "tl"
+     ],
+     "desc": "Final creative (https link), when it is not a Studio item",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "content_version",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "worker_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Everyone who owned or designed it in production or changed what goes out; they do not pass its QC",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "qc_late_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Why QC was recorded after the post was scheduled or went out",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "views",
+     "type": "bigint",
+     "sql": "bigint",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
+     ],
+     "desc": "Post views",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "external_post_id",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
+     ],
+     "desc": "The platform's id of the post, found by the sync from its link",
      "imp": false,
      "pii": false
     },
@@ -15493,7 +15686,7 @@
      "by": [
       "tl"
      ],
-     "desc": "example.com",
+     "desc": "example.com; its Google properties are on one site only",
      "imp": true,
      "pii": false
     },
@@ -15510,7 +15703,7 @@
       "tl",
       "admin"
      ],
-     "desc": "Search Console property",
+     "desc": "Search Console property of this website: sc-domain:example.com or https://www.example.com/",
      "imp": true,
      "pii": false
     },
@@ -15527,7 +15720,7 @@
       "tl",
       "admin"
      ],
-     "desc": "GA4 property id",
+     "desc": "GA4 property id, the number",
      "imp": true,
      "pii": false
     },
@@ -15557,7 +15750,63 @@
      "by": [
       "sys"
      ],
-     "desc": "Link health",
+     "desc": "Both sources together: connected once each entered one was read, access_removed when one no longer lets us in",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gsc_synced_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Search Console was read up to this time; empty until the first read of this property",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gsc_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last Search Console error, a short code",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ga4_synced_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google Analytics was read up to this time; empty until the first read of this property",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ga4_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last Google Analytics error, a short code",
      "imp": false,
      "pii": false
     },
@@ -15622,7 +15871,33 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "brand_id",
+      "domain"
+     ]
+    },
+    {
+     "kind": "where gsc_property is not null or ga4_property_id is not null",
+     "columns": [
+      "domain"
+     ]
+    },
+    {
+     "kind": "where gsc_property is not null",
+     "columns": [
+      "gsc_property"
+     ]
+    },
+    {
+     "kind": "where ga4_property_id is not null",
+     "columns": [
+      "ga4_property_id"
+     ]
+    }
+   ]
   },
   {
    "name": "seo_metrics_daily",
@@ -15837,7 +16112,7 @@
       "integ.gsc",
       "emp"
      ],
-     "desc": "Latest position",
+     "desc": "Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it",
      "imp": false,
      "pii": false
     },
@@ -15874,6 +16149,22 @@
      "pii": false
     },
     {
+     "name": "active",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "true",
+     "by": [
+      "tl"
+     ],
+     "desc": "Tracked; a keyword is taken off the list, never deleted",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "last_checked_on",
      "type": "date",
      "sql": "date",
@@ -15883,7 +16174,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Freshness",
+     "desc": "The last day the position is for, or was for when it is empty now",
      "imp": false,
      "pii": false
     },
@@ -16089,6 +16380,20 @@
      "pii": false
     },
     {
+     "name": "due_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Fix by",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "found_on",
      "type": "date",
      "sql": "date",
@@ -16112,7 +16417,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Fixed",
+     "desc": "Fixed; only while the status is fixed",
      "imp": false,
      "pii": false
     },

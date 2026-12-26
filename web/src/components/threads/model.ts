@@ -324,10 +324,13 @@ export function goToHref(
       return "/sales";
     case "invoice":
       return key.recordId ? `/billing/${key.recordId}` : "/billing";
+    // P3-T04: its page also has its campaigns and change log entries (row:<id>).
     case "ad_account":
-      return "/agency/ads";
+      return key.recordId ? `/agency/ads/${key.recordId}` : "/agency/ads";
     case "content_item":
-      return "/agency/content";
+      return key.recordId
+        ? `/agency/content/${key.recordId}`
+        : "/agency/content";
     case "studio_item":
       return key.recordId ? `/studio/${key.recordId}` : "/studio";
     case "project": {

@@ -61,7 +61,9 @@
   3. Give the system user the app as well (**Assign assets**, **Apps**), or no token can be made for it. Then, on the system user, **Generate new token** for that app with `ads_read` (`business_management`, `pages_read_engagement` and `instagram_basic` only when Social needs them), without an expiry if Meta offers it. Some businesses only get 60-day tokens: then enter the expiry date in the panel and replace the token in time. Put it straight into Supabase Vault as `integ_meta`; never into a chat, a file or the panel.
   4. Panel, **Integrations**, Meta, **Set up**: the Business Manager id and the name `integ_meta`.
   5. `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11), and `LIVE_CALLS` = `1`. **`LIVE_CALLS` is one switch for everything:** from then on email, push, WhatsApp and Google Calendar are live too, wherever their own keys are set. Check those keys first.
-  6. Enter each ad account on its brand, digits only. **The page for this comes with P3-T04.** Until then there is no way to enter one in the panel, and nobody can import `ad_accounts.csv` (`templates/import/README.md`). So do steps 1 to 3 early, because Meta's approvals take weeks, and steps 4 to 6 after P3-T04.
+  6. Enter each ad account in the panel: **Ads**, **Add an ad account**, or the brand's **Ads** tab. Choose the brand and the platform, type the number with only its digits (without `act_`), and the currency. The time zone can stay as it is: the sync replaces it, like the name and the currency, by the platform's own at the first read. The Digital Marketing Head, a Team Lead or an Employee who works on the brand can do this; the cap, budget and targets are set by the first two.
+  7. The account shows **Request sent** and "Waiting for access" until the sync has read it: within 20 minutes when step 1 is done. The first night then reads 35 days back; until that is finished the figures of yesterday, 7 days, 30 days and the month stay empty. The same happens when an archived account is brought back.
+  8. On the account's page choose the **ads owner** (somebody on the brand; without one the Performance Ads Team Lead gets the alerts), the objective, the daily cap and, if there is no approved budget plan, the monthly budget. A Team Lead marks the priority campaigns under **Launch plan**.
 - **To check on the first real connection** (the tests use hand-written answers, not recordings): that the token works in the `Authorization` header; that every action has the `7d_click` and `1d_view` numbers; compare one account's spend, leads and purchases of 7 days with Ads Manager (7-day click, 1-day view); the size of a page for the biggest account.
 
 ### Google Ads API
@@ -108,6 +110,28 @@
   6. `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11), and `LIVE_CALLS` = `1`. This one switch also turns on email, push, WhatsApp, Google Calendar and Meta wherever their own keys are set: check those first.
   7. Enter each client account on its brand, platform Google, the customer id without dashes. The page for this comes with P3-T04.
 - **To check on the first real connection** (the tests use hand-written answers, not recordings): that a number that is 0 is sent as 0 and not left out; one account's cost, conversions and value of the last **35 days** against the Google Ads page, and the same days again a week later; its conversion actions, their categories and windows, and whether "leads" is the stage the team means; what Google says for an account whose link is not accepted; the size of an answer for the biggest account (a page is halved until it is under 5 MB); the seconds a run takes.
+
+### GA4 and Search Console
+
+- **Built (P3-T06):** edge function `sync-seo`, two jobs on two connections: `gsc.search.daily` (every 10 minutes from 01:39 to 04:29 in India) and `ga4.organic.daily` (every 20 minutes from 01:33 to 04:13). A run has 40 seconds and goes on where the last one stopped; with 60 websites of 50 keywords and 1.2 seconds a request, everyone is read within an hour. The mapping rules are at the top of `sync-seo/seo.ts`; the SQL is `public.seo_sync_*`.
+  - **Websites:** only those the team entered in `seo_sites` with a property. Others the service account can reach are never asked for.
+  - **Search Console** (API v3, `searchAnalytics.query`): clicks, impressions and average position per day, then the position of each tracked keyword over the last 7 days that have data. Only final days are asked for (`dataState: final`), which are 2 to 3 days old. Days are Pacific time.
+  - **Google Analytics** (Data API v1beta, `runReport`): `sessions` and `keyEvents` per day where the default channel group is "Organic Search" and the visit was to the website entered in the panel or a part of it (`hostName`). A property ID of another website therefore gives no data instead of another client's, and a key event on another address (a shop or booking page elsewhere) is not counted. That includes Google's AI Overviews and AI Mode; visits from ChatGPT, Gemini and the like are Google's channel "AI Assistant" and are not counted. The running day is left out. Days are in the property's time zone.
+  - **Window:** the last 14 days again on every run, because Google still changes sessions for 2 days and key events for up to 12; back to the last read after an outage (90 days at most); 480 days for a property that was never read, or not for 90 days (Search Console keeps 16 months).
+  - **Missing stays missing:** neither source sends a row for a day with nothing in it. None is stored.
+  - **Access:** a property that is not shared marks that website only. While no website was ever read, waiting for access is not a fault: no failed run, no alert. An API that is not switched on, or a removed key, stops the run and the connection shows it. `integration_stale` tells the Portal Admin after 30 hours without a good read; there is no alert rule of its own for SEO, as docs/03 names none.
+  - **Limits:** far below Google's (Search Console 1,200 requests a minute; Google Analytics 200,000 tokens a day per property). Sources: [search analytics](https://developers.google.com/webmaster-tools/v1/searchanalytics/query), [its limits](https://developers.google.com/webmaster-tools/limits), [runReport](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport), [its quotas](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas), [service accounts](https://developers.google.com/identity/protocols/oauth2/service-account).
+- **Setting it up** (once, about half an hour; then two steps per client):
+  1. Open [console.cloud.google.com](https://console.cloud.google.com) with the company account and choose the Kiganto project. Menu, **APIs & Services**, **Library**: search for **Google Search Console API** and press **Enable**; do the same for **Google Analytics Data API**.
+  2. Menu, **IAM & Admin**, **Service Accounts**, **Create service account**: name it `seo-reader`, press **Done**. It needs no role. Copy its address (it ends with `.iam.gserviceaccount.com`).
+  3. Open the service account, tab **Keys**, **Add key**, **Create new key**, **JSON**. A file is downloaded. Whoever has this file can read every client's numbers: do not mail it or put it in a chat. If Google says that key creation is disabled by an organisation policy (the default for companies that joined Google Cloud since May 2024), ask someone with the role Organization Policy Administrator to switch off the rule "Disable service account key creation" (`iam.disableServiceAccountKeyCreation`) for this project, make the key, and switch it on again.
+  4. Supabase, **Integrations**, **Vault**, **Add new secret**: name `integ_search_console`, secret: the whole text of that file. Once more with the name `integ_ga4` and the same text. Then delete the file from the computer and from its bin.
+  5. Panel, **Integrations**, **Search Console**, **Set up**: the service account's address and the name `integ_search_console`. The same for **Google Analytics** with `integ_ga4`.
+  6. `LIVE_CALLS` = `1`, `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11). `LIVE_CALLS` is one switch for everything: it also turns on email, push, WhatsApp, the calendar and the other syncs, wherever their own keys are set.
+  - **For each client, Search Console:** [search.google.com/search-console](https://search.google.com/search-console), choose the property, **Settings**, **Users and permissions**, **Add user**: the service account's address, permission **Restricted**. If the client owns the property, they do this.
+  - **For each client, Google Analytics:** [analytics.google.com](https://analytics.google.com), **Admin**, **Property access management**, **+**, **Add users**: the same address, role **Viewer**, without the notice by email. The property ID is under **Admin**, **Property details**, top right: a number, not the ID that starts with G-.
+  - **Panel, SEO, Add website:** the brand, the website, the property as Search Console writes it (`sc-domain:example.com`, or the full address with its closing `/`) and the property ID. The numbers are there the next morning; until then the page says "Not read yet", or "Google gives no access yet" when the address was not added.
+- **To check on the first real connection** (the tests use hand-written answers, not recordings): that both APIs answer the service account; 28 days of one website against Search Console (search type Web) and against the Google Analytics report "Traffic acquisition", row Organic Search; that a keyword's position matches Search Console with the filter "Query, exact"; which error a property that is not shared really gives; that the `hostName` filter gives the same sessions as the report with that hostname; whether the answer's `metadata` says `subjectToThresholding`, `samplingMetadatas` or `dataLossFromOtherRow`: Google then leaves out, estimates or groups small numbers. The sync does not read these marks; the page says that it can happen.
 
 ### Google Calendar and Meet
 
@@ -229,6 +253,67 @@ No answer says whether a lead like it exists. The website should have its own pr
   - the Workspace sending limits apply.
 - **Content:** every email has the title, record, a short preview and a button to the deep link. No sensitive figures (fees, personal data) in email bodies; they say "Open in Kiganto OS".
 
+### Instagram, Facebook Pages, YouTube and LinkedIn (P3-T05)
+
+Edge function `sync-social`, read-only, once a night in several short runs. Until a platform is connected nothing is called, and `/agency/content/accounts` says "Not read yet".
+
+| | Instagram and Facebook Pages | YouTube | LinkedIn company pages |
+|---|---|---|---|
+| Job | `meta.social.daily`, on the Meta connection | `youtube.social.daily` | `linkedin.social.daily` |
+| API | Graph API v26.0 (the same as `sync-meta`) | Data API v3, Analytics API v2 | Community Management API, version 202611 |
+| Followers | now | now, public to three digits; none when the channel hides them | now |
+| Per day | reach, views, interactions; Instagram also saves, shares and website clicks | views, likes + comments + shares, only for channels the connected Google user owns | reach, impressions, interactions, shares, clicks |
+| Per post, for 28 days | views, reach, interactions | views, likes + comments | impressions, reach, interactions |
+| A day is | Pacific time | Pacific time | UTC |
+
+- **Which accounts:** the handles entered at `/agency/content/accounts`. The platform's id is found from the handle and kept. Accounts of a client who left are not read.
+- **Which posts:** those whose live link was recorded on the calendar. For LinkedIn the link must have `urn:li:share` or `urn:li:ugcPost` in it; the short "activity" link names a different number and is not matched.
+- **Missing is not 0:** a figure the platform does not send stays empty. A sum is empty when a part of it is. Instagram stories are not read.
+- **First read:** 30 days back. After that the last 3 finished days every night, because Meta's figures can be 48 hours late, and further back after an outage.
+- **A figure that Meta retires** is left out, and the other figures are still read. The sync run says `unusable_rows` and the account says that one figure is missing: read Meta's changelog, then change the list in `sync-social/meta_social.ts`.
+- **Failures:** each account fails on its own and says so. A refused token marks every account of that connection; a refused Page token only that Page.
+
+**Setting up Instagram and Facebook** (after the Meta connection of the ads stands):
+
+1. In Meta Business settings, ask each client to share their Facebook Page, with the Instagram account linked to it, with Kiganto's Business Manager as a partner. The Instagram account must be a business or creator account. Never take a password.
+2. Give the system user "Kiganto OS" those Pages, with insights.
+3. Assign the Kiganto app to the system user (Business settings, **Users**, **System users**, the user, **Assign assets**, **Apps**). Without it no token can be made. Then make its token again (**Generate new token**) with these permissions beside the ones for ads: `pages_show_list`, `pages_read_engagement`, `pages_read_user_content`, `read_insights`, `instagram_basic`, `instagram_manage_insights`. For Pages of other businesses the Meta app needs advanced access for them (App Review).
+4. Put the new token into the same Vault secret (`integ_meta`).
+5. Supabase, **Edge Functions**, **Secrets**: `LIVE_CALLS` = `1`, if it is not set yet. It is one switch: it turns on email, push and every sync that has its own secrets.
+6. In the panel, `/agency/content/accounts`: enter each handle; the address of the profile works too. The next morning the account says "Read every night" and shows its followers.
+
+**Setting up YouTube:**
+
+1. In a Google Cloud project, **APIs and services**, **Library**: enable the YouTube Data API v3 and the YouTube Analytics API.
+2. **OAuth consent screen**: fill it in and press **Publish app**. While it is in testing, Google ends the token after 7 days.
+3. **Credentials**, **Create credentials**, **OAuth client ID**, type **Web application**. Under **Authorised redirect URIs** add `https://developers.google.com/oauthplayground`. Note the client ID and the client secret.
+4. Make the refresh token, once, in Google's own tool:
+   1. open `https://developers.google.com/oauthplayground`, press the gear, tick **Use your own OAuth credentials** and enter the client ID and secret;
+   2. in the box **Input your own scopes** enter `https://www.googleapis.com/auth/youtube.readonly https://www.googleapis.com/auth/yt-analytics.readonly` and press **Authorize APIs**;
+   3. sign in with one Kiganto Google user and allow it, then press **Exchange authorization code for tokens**;
+   4. copy the **Refresh token**.
+5. Vault secret `integ_youtube`, one line: `{"client_id": "...", "client_secret": "...", "refresh_token": "..."}`. Afterwards remove the address of step 3 from the client again.
+6. In the panel, **Integrations**, **Set up** YouTube with that name; `LIVE_CALLS` as for Instagram. Subscribers and video figures are public, so they work for every channel at once. The figures per day need the channel's owner: for a client's channel they stay empty.
+
+**Setting up LinkedIn** needs LinkedIn's approval first, so it is built and tested against made-up answers only:
+
+1. Make an app at the LinkedIn developer site, for Kiganto's own company page, and let a page admin verify it.
+2. Ask for the product "Community Management API". LinkedIn checks the business email, the company, its website and privacy policy. First comes the Development tier; for daily use ask for the Standard tier, which needs a screen recording.
+3. A Kiganto member must be administrator of every client page.
+4. Make the access token in LinkedIn's own [token generator](https://www.linkedin.com/developers/tools/oauth/token-generator) (developer site, **Docs and tools**). Choose the app, tick `rw_organization_admin` and `r_organization_social`, sign in as that member and copy the token.
+5. Vault secret `integ_linkedin`: the token. In the panel, **Integrations**, **Set up** LinkedIn with that name and the day it ends, about 60 days later; `LIVE_CALLS` as for Instagram. Before that day do steps 4 and 5 again: edit the secret in Vault and enter the new day.
+6. LinkedIn ends each API version after about a year. A refused version shows as `http_426`: change `VERSION` in `sync-social/linkedin.ts`.
+
+**To check on the first real connection** (nothing below was recorded; the fixtures follow the references):
+
+- the token works in the header, and `me/accounts` gives the system user's Pages with their tokens;
+- which day Meta puts a figure under when one Pacific day is asked for: compare three days with Instagram's own insights;
+- `insights.metric(...)` inside the lists of posts; if Meta refuses it, posts are asked one by one (Instagram) or the account shows an error (Facebook);
+- the Page metrics `page_follows`, `page_media_view`, `page_total_media_view_unique` and `page_post_engagements` still answer;
+- LinkedIn's lists in an address (`List(...)`, `timeIntervals=(...)`).
+
+Pages read on 26 December 2026: [Instagram account insights](https://developers.facebook.com/docs/instagram-platform/api-reference/instagram-user/insights/), [media insights](https://developers.facebook.com/docs/instagram-platform/reference/instagram-media/insights/), [media list](https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media), [Page insights](https://developers.facebook.com/docs/graph-api/reference/insights/), [Page posts](https://developers.facebook.com/docs/graph-api/reference/page/published_posts/), [YouTube channels](https://developers.google.com/youtube/v3/docs/channels), [YouTube Analytics](https://developers.google.com/youtube/analytics/reference/reports/query), [LinkedIn share statistics](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/share-statistics), [organizations](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/organizations/organization-lookup-api), [posts](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api), [app review](https://learn.microsoft.com/en-us/linkedin/marketing/community-management-app-review).
+
 ### Competitor ads
 
 - The **Meta Ad Library API** returns ads about social issues, elections or politics, and ads delivered in the EU. It does **not** return ordinary commercial ads shown only in India.
@@ -289,7 +374,7 @@ What the runner does for every connector:
    - **Two jobs on one connection** never run together: the second answers `busy` and does nothing until its next time. Give them different minutes (Meta ads and social share the Meta connection).
    - **More than 40 seconds of work** needs more than one cron time: a daily job that needs 3 runs gets 3 or more times a night, an hourly one runs every 20 minutes. Set `openFirst` as well. Otherwise the data is late by design, and the page and the alert say so.
 4. **CI:** a step for the new function in `.github/workflows/ci.yml`.
-5. **Alert rules on the data:** begin the rule with `where not alerts.source_stale('<provider>', p_now)`, and name it in the connector's `alertRules`, so that it runs when the sync ends.
+5. **Alert rules on the data:** raise nothing new while the account (site, profile) itself was not read; go by `alerts.source_stale('<provider>', p_now)` only when a row does not say when it was read, because one broken account makes the whole source late. Go on returning a hit whose alert is open (`alerts.is_open(key)`), or the engine clears it as solved. Name the rule in the connector's `alertRules`, so that it runs when the sync ends.
 
 ### How to connect a provider (Portal Admin)
 

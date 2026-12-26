@@ -230,25 +230,39 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - **Statuses:** `idea → brief → in_production → internal_review → (changes_requested) → client_review → approved → scheduled → published`.
 - **QC gate:**
-  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21);
-  - `qc_passed_at` is required before `scheduled`, enforced by a database trigger, not only in the UI;
-  - publishing without it raises `qc_skipped`.
-- Client approval is recorded by the AM (`client_approved_at`).
-- After publishing, `published_url` is filled and Meta and YouTube metrics are attached by the sync.
-- **Alerts:** `posts_behind_plan`, `qc_skipped`.
+  - the reviewer fills the `qc_templates` checklist (Kiganto QC checklist and editing SOP, Q-21; a general 10-point list until then). One checklist is in use at a time; every point is yes, or "does not apply" where that is allowed. An answer counts only for the words the person read, so a list that changes meanwhile is answered again;
+  - QC is done at internal review by a Team Lead who did not work on the post or on its Studio item (04 §3, note 12). Nothing goes to the client, is approved, scheduled or published before it. `qc_passed_at` is required before `scheduled` and `published`, enforced by a database trigger for every writer, not only in the UI;
+  - another format, caption, account or creative (new files on its Studio item too) clears QC and the client's approval, and the post goes back to internal review. Another planned time or working title does not;
+  - a post that went out without QC is said, not hidden: its link is recorded, the status waits, `qc_skipped` is raised, and the Team Lead does QC afterwards with a reason.
+- Asking for changes is a review with a note; it moves the post to `changes_requested`. A passed QC is the internal review (SOC-03).
+- Client approval is recorded by the AM (`client_approved_at`) while the post is at client review. The Team Lead may go on without it; the page then says it is missing. An internal brand has no client review.
+- Before a post is scheduled it has its social account; a blog post, a page and a newsletter have none.
+- Only the Team Lead and the Digital Marketing Head cancel a post, open it again, or take back that it was published. A post taken back goes to internal review, and QC is done again.
+- Once a post is live, what went out and its planned time stay as recorded, for every writer.
+- A post may name the SOW line it delivers (F6).
+- After publishing, `published_url` is filled, and every night for 28 days the sync adds the post's figures, found by that link. A post nobody recorded is not brought in.
+- **Social accounts** (`/agency/content/accounts`): the Team Lead or the Digital Marketing Head enters the handle, the planned posts a month and the owner; the sync finds the rest. A handle written in two ways is one account.
+- **Alerts:** `posts_behind_plan` (per account and month: posts planned until yesterday, or the monthly plan since the account was entered if that is higher, against those of the month that went out; the month before is looked at for 7 more days), `qc_skipped`.
 - **KPIs:** SOC-01 to SOC-06.
 
 ### F12. Performance ads
 
 - **Connect:** partner or manager access only (F5). One `ad_accounts` row per platform account, with daily cap, monthly budget, ROAS floor and CPL or CPA targets.
+  - Entered on `/agency/ads/new` or the brand's Ads tab: platform, number (digits only), currency, time zone. It starts as `request_sent`; only the platform says that it is connected. The sync replaces the name, currency and time zone by the platform's own.
+  - Once it was read, its platform, number and time zone stay. An account that is no longer used is archived, not deleted: it is not read any more, raises no alerts, and keeps its figures. Brought back, it is read again from 35 days back, and shows no sums until that is done.
+  - Caps, budget and targets are in rupees. An account in another currency has none, and its money is not shown.
+  - **Monthly budget:** the account's own; when it is empty, the platform's share of the brand's approved budget plan of the month (F23, channel "Meta" or "Google"), as long as the brand has one account there.
+- **Pages:** `/agency/ads`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.
+  - Ratios are sum over sum. Platforms and currencies are never added together. ROAS and cost per purchase count sales accounts only, cost per lead the lead accounts.
+  - A period counts whole days in the account's own time zone. When a day of it was not read, there is no sum, and the page says why (G-10).
 - **Sync:**
   - hourly: today's spend and metrics;
   - nightly: the last days again, because conversions arrive late (Meta 7 days, Google 31).
 - **Cap protection:** `ad_spend_cap` fires at 85% and 100% of the daily cap. The panel **does not pause campaigns by itself** in phase 3; it shows a direct link to the campaign in Ads Manager. Automatic pause is a phase 6 option (Q-25).
-- **Change log:** every optimisation is recorded with what, why and the result after 3 to 7 days.
-- **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns.
+- **Change log:** every optimisation is recorded with what, why, the expected effect, and the result after 3 to 7 days. Only the person who recorded a change can correct it; everyone who works on the account can add the result.
+- **Tracking QA:** a weekly check of pixel, CAPI and events on priority campaigns: who checked when, what works, and when the next one is due (7 days later). The Team Lead marks the priority campaigns.
 - **Creative fatigue:** computed from 7-day frequency and the week-on-week CTR change, and sent as a replacement brief to Studio (F9).
-- **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `integration_stale`.
+- **Alerts:** `ad_spend_cap`, `roas_below_floor`, `budget_pacing_off`, `ad_account_disconnected`, `creative_fatigue`, `tracking_check_due`, `integration_stale`.
 - **KPIs:** ADS-01 to ADS-07.
 - **API notes:**
   - since 12 Jan 2026 Meta no longer returns the 7-day-view and 28-day-view attribution windows, so the panel uses 7-day click and 1-day view (Q-26);
@@ -259,7 +273,14 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **SEO:**
   - Search Console and GA4 sync daily (Search Console lags about 2 days);
   - a keyword list with target positions;
-  - technical issues agreed for the month and closed.
+  - technical issues agreed for the month and closed, each with an owner, a status and a due date.
+  - **Built (P3-T06):** `/agency/seo` (websites, keywords, issues) and the SEO tab of a brand.
+    - Every number is for the 28 days up to the last day that has data, with that date beside it, and is compared with the 28 days before once the history is long enough and most of those days have data. A day without data is missing, never 0 ("24 of 28 days have data"). The position is weighted by impressions; 1 is the top, so 3 after 8 is shown as better.
+    - A website has its Google properties on one brand only, and its Search Console property must be its own (or that of a part of it, such as `www.`): one service account reads every client, so a wrong property would show another client's numbers. Google Analytics is asked only for visits to that website, so a wrong number shows nothing.
+    - Taking a property off, or changing it, empties that source's numbers (Google Analytics' also when the website's address changes); the page asks first. The sync reads up to 16 months again for the property that is entered. Anything older is gone.
+    - A client who comes back as a new brand: take the properties off the old brand's website, then add the website to the new brand.
+    - A keyword's position is Search Console's average of the last 7 days that have data; it is typed by hand only on a website without Search Console. A keyword that Google has not shown for more than a week has no position ("Not found since 1 May"): it is not at target, and SEO-04 does not count it as visible. A keyword is taken off the list, never deleted.
+    - An issue has its fixed day exactly while its status is fixed.
   - KPIs SEO-01 to SEO-06.
 - **Influencer:**
   - a creator database across the 28 sectors (Q-16), with an outreach log;

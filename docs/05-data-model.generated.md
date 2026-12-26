@@ -1009,8 +1009,9 @@ Every review decision on a task, content item, studio item, milestone or creator
 | `note` | text |  | Team Lead (department head), Account Manager | Required for changes_requested |
 | `decided_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When it was submitted (turnaround) |
-| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item, written down for them) |
+| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item or a post, written down for them) |
 | `files_url` | text |  | System (computed or set automatically) | The final files link a studio approval was given for; it must be the item's link at that moment |
+| `content_version` | int |  | System (computed or set automatically) | The version of the post a content review was given for; it must be the post's version at that moment |
 
 ### daily_updates
 
@@ -1144,22 +1145,25 @@ Each brand's Meta ad account and Google Ads customer, connected through partner 
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
-| `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Portal Admin (IT) | Brand |
-| `platform` | enum ad_platform | required, imp | Team Lead (department head), Portal Admin (IT) | meta or google |
-| `external_id` | text | required, imp | Team Lead (department head), Portal Admin (IT) | The account number, digits only: no act_, no dashes |
+| `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Digital Marketing Head (Agency), Employee | Brand |
+| `platform` | enum ad_platform | required, imp | Team Lead (department head), Digital Marketing Head (Agency), Employee | meta or google |
+| `external_id` | text | required, imp | Team Lead (department head), Digital Marketing Head (Agency), Employee | The account number, digits only: no act_, no dashes |
 | `name` | text |  | Meta Marketing API / Graph API sync, Google Ads API sync | Account name |
-| `currency` | text | default `'INR'` | Meta Marketing API / Graph API sync, Google Ads API sync | Account currency |
+| `currency` | text | default `'INR'` | Team Lead (department head), Digital Marketing Head (Agency), Employee, Meta Marketing API / Graph API sync, Google Ads API sync | Account currency: entered with the account, then as the platform says |
+| `time_zone` | text | default `'Asia/Kolkata'` | Team Lead (department head), Digital Marketing Head (Agency), Employee, Meta Marketing API / Graph API sync, Google Ads API sync | The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically), Meta Marketing API / Graph API sync, Google Ads API sync | Health of the link |
-| `objective` | enum ad_objective | imp | Team Lead (department head) | Main objective |
+| `objective` | enum ad_objective | imp | Team Lead (department head), Digital Marketing Head (Agency) | Main objective |
 | `daily_cap` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Daily spend cap (paise); alerts at 85% and 100% |
-| `monthly_budget` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Approved monthly budget (paise) |
-| `roas_floor` | numeric(6,2) | imp | Team Lead (department head) | Alert when ROAS is under it (default 2.0) |
-| `cpl_target` | money (paise) | imp | Team Lead (department head) | Target cost per lead (paise) |
-| `cpa_target` | money (paise) | imp | Team Lead (department head) | Target cost per acquisition (paise) |
-| `owner_id` | uuid | imp, → `people` | Team Lead (department head) | Ads executive on it |
+| `monthly_budget` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there |
+| `roas_floor` | numeric(6,2) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Alert when ROAS is under it (default 2.0) |
+| `cpl_target` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Target cost per lead (paise) |
+| `cpa_target` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Target cost per acquisition (paise) |
+| `owner_id` | uuid | imp, → `people` | Team Lead (department head), Digital Marketing Head (Agency) | Ads executive on it |
 | `last_synced_at` | timestamptz |  | System (computed or set automatically) | Freshness |
 | `last_error` | text |  | System (computed or set automatically) | Last sync error |
 | `history_read_at` | timestamptz |  | System (computed or set automatically) | When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### ad_campaigns
 
@@ -1259,6 +1263,7 @@ Optimisation evidence: what was changed, why, and what happened.
 | `changed_by` | uuid | → `people` | System (computed or set automatically) | Who |
 | `change` | text | required | Employee, Team Lead (department head) | What changed |
 | `reason` | text | required | Employee, Team Lead (department head) | Why |
+| `expected_effect` | text |  | Employee, Team Lead (department head) | What it should do, and by when |
 | `result` | text |  | Employee, Team Lead (department head) | Result after 3-7 days |
 | `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 
@@ -1295,11 +1300,12 @@ Each brand's social profiles.
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Portal Admin (IT) | Brand |
 | `platform` | enum social_platform | required, imp | Team Lead (department head), Portal Admin (IT) | Platform |
 | `handle` | text | required, imp | Team Lead (department head), Portal Admin (IT) | @handle or channel |
-| `external_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Platform id |
+| `external_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Platform id, found by the sync from the handle |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Link health |
 | `posts_per_month_target` | int | imp | Team Lead (department head) | Planned posts a month (from SOW) |
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | Social executive |
 | `last_synced_at` | timestamptz |  | System (computed or set automatically) | Freshness |
+| `last_error` | text |  | System (computed or set automatically) | Last sync error |
 
 ### social_metrics_daily
 
@@ -1312,7 +1318,7 @@ Daily profile metrics; baselines are trailing 90-day medians.
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `social_account_id` | uuid | required, → `social_accounts` | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Account |
-| `date` | date | required | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Day |
+| `date` | date | required | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC) |
 | `followers` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Followers |
 | `reach` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Accounts reached |
 | `impressions` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Impressions or views |
@@ -1342,15 +1348,21 @@ Content calendar: every post, reel, story, blog page; QC before publishing.
 | `designer_id` | uuid | imp, → `people` | Team Lead (department head) | Designer or editor |
 | `studio_item_id` | uuid | → `studio_items` | Employee | Studio asset used |
 | `sow_item_id` | uuid | → `sow_items` | Employee, Team Lead (department head) | SOW line it delivers |
-| `qc_checklist` | jsonb |  | Employee, Team Lead (department head) | Kiganto QC checklist answers |
-| `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer |
-| `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling) |
+| `qc_checklist` | jsonb |  | Team Lead (department head) | The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]} |
+| `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer (never someone who worked on the post) |
+| `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling; empty again when the post changes) |
 | `client_approved_at` | timestamptz |  | Account Manager | Client approval |
 | `published_at` | timestamptz |  | Meta Marketing API / Graph API sync, Employee | Actually published |
 | `published_url` | text |  | Meta Marketing API / Graph API sync, Employee | Live link |
 | `publish_correct` | boolean | default `true` | Team Lead (department head) | False if wrong copy, asset, tag or time went out |
-| `reach` | bigint |  | Meta Marketing API / Graph API sync | Post reach |
-| `engagements` | bigint |  | Meta Marketing API / Graph API sync | Post engagements |
+| `reach` | bigint |  | Meta Marketing API / Graph API sync, LinkedIn Community Management API sync | Post reach |
+| `engagements` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Post engagements |
+| `asset_url` | text |  | Employee, Team Lead (department head) | Final creative (https link), when it is not a Studio item |
+| `content_version` | int | required, default `1` | System (computed or set automatically) | Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version |
+| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned or designed it in production or changed what goes out; they do not pass its QC |
+| `qc_late_reason` | text |  | Team Lead (department head) | Why QC was recorded after the post was scheduled or went out |
+| `views` | bigint |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | Post views |
+| `external_post_id` | text |  | Meta Marketing API / Graph API sync, YouTube Data / Analytics API sync, LinkedIn Community Management API sync | The platform's id of the post, found by the sync from its link |
 
 ### qc_templates
 
@@ -1375,16 +1387,24 @@ Client websites tracked by SEO.
 
 - **Updated:** At onboarding
 - **Who can see it (RLS):** Brand visibility; SEO department.
+- **Unique:** (brand_id, domain)
+- **Unique where gsc_property is not null or ga4_property_id is not null:** (domain)
+- **Unique where gsc_property is not null:** (gsc_property)
+- **Unique where ga4_property_id is not null:** (ga4_property_id)
 - **Import template:** `templates/import/seo_sites.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head) | Brand |
-| `domain` | text | required, imp | Team Lead (department head) | example.com |
-| `gsc_property` | text | imp | Team Lead (department head), Portal Admin (IT) | Search Console property |
-| `ga4_property_id` | text | imp | Team Lead (department head), Portal Admin (IT) | GA4 property id |
+| `domain` | text | required, imp | Team Lead (department head) | example.com; its Google properties are on one site only |
+| `gsc_property` | text | imp | Team Lead (department head), Portal Admin (IT) | Search Console property of this website: sc-domain:example.com or https://www.example.com/ |
+| `ga4_property_id` | text | imp | Team Lead (department head), Portal Admin (IT) | GA4 property id, the number |
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | SEO executive |
-| `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Link health |
+| `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Both sources together: connected once each entered one was read, access_removed when one no longer lets us in |
+| `gsc_synced_at` | timestamptz |  | System (computed or set automatically) | Search Console was read up to this time; empty until the first read of this property |
+| `gsc_error` | text |  | System (computed or set automatically) | Last Search Console error, a short code |
+| `ga4_synced_at` | timestamptz |  | System (computed or set automatically) | Google Analytics was read up to this time; empty until the first read of this property |
+| `ga4_error` | text |  | System (computed or set automatically) | Last Google Analytics error, a short code |
 
 ### seo_metrics_daily
 
@@ -1418,10 +1438,11 @@ Target keywords and positions.
 | `site_id` | uuid | required, imp, → `seo_sites` | Employee, Team Lead (department head) | Site |
 | `keyword` | text | required, imp | Employee, Team Lead (department head) | Keyword |
 | `target_position` | int | required, imp, default `10` | Team Lead (department head) | Visible when at or above this |
-| `current_position` | numeric(6,2) |  | Google Search Console API sync, Employee | Latest position |
+| `current_position` | numeric(6,2) |  | Google Search Console API sync, Employee | Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it |
 | `url` | text | imp | Employee | Target page |
 | `priority` | boolean | imp, default `false` | Team Lead (department head) | Priority keyword |
-| `last_checked_on` | date |  | System (computed or set automatically) | Freshness |
+| `active` | boolean | required, default `true` | Team Lead (department head) | Tracked; a keyword is taken off the list, never deleted |
+| `last_checked_on` | date |  | System (computed or set automatically) | The last day the position is for, or was for when it is empty now |
 
 ### seo_issues
 
@@ -1439,8 +1460,9 @@ Technical issues agreed and fixed.
 | `agreed_for_month` | date |  | Team Lead (department head) | Month it was agreed (first day) |
 | `status` | enum seo_issue_status | default `'open'` | Employee, Team Lead (department head) | Lifecycle |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Who fixes it |
+| `due_on` | date |  | Team Lead (department head) | Fix by |
 | `found_on` | date |  | Employee | Found |
-| `fixed_on` | date |  | Employee | Fixed |
+| `fixed_on` | date |  | Employee | Fixed; only while the status is fixed |
 
 ## Influencers
 

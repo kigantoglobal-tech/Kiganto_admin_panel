@@ -499,7 +499,7 @@
   "name": "Creative fatigued",
   "condition": "Frequency above 3.5 in 7 days and CTR down more than 30% week on week.",
   "first_to": "Ads owner",
-  "escalation": "Studio Team Lead (replacement brief).",
+  "escalation": "Performance Ads Team Lead. Studio gets the replacement brief as a handoff.",
   "severity": "low",
   "schedule": "Daily 08:00",
   "clears_when": "Ad paused or replaced.",
@@ -508,6 +508,25 @@
    "ad_creatives.status"
   ],
   "params": {}
+ },
+ {
+  "code": "tracking_check_due",
+  "module": "Performance ads",
+  "name": "Tracking check due",
+  "condition": "An account with a priority campaign that is running has had no tracking check for 7 days.",
+  "first_to": "Ads owner",
+  "escalation": "Performance Ads Team Lead",
+  "severity": "medium",
+  "schedule": "Daily 08:00",
+  "clears_when": "A tracking check is recorded, or no priority campaign is running.",
+  "inputs": [
+   "tracking_checks.checked_on",
+   "ad_campaigns.priority",
+   "ad_campaigns.status"
+  ],
+  "params": {
+   "days": 7
+  }
  },
  {
   "code": "integration_stale",
@@ -530,15 +549,16 @@
   "code": "posts_behind_plan",
   "module": "Social media",
   "name": "Posts behind plan",
-  "condition": "Published to date below planned to date for the month by 2 or more.",
+  "condition": "Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days.",
   "first_to": "Social owner",
-  "escalation": "Social Team Lead, then Digital Marketing Head.",
+  "escalation": "Social Team Lead after 1 day; Digital Marketing Head after 3.",
   "severity": "medium",
   "schedule": "Daily 10:00",
   "clears_when": "Back on plan.",
   "inputs": [
    "content_items.status",
    "content_items.planned_publish_at",
+   "content_items.published_at",
    "social_accounts.posts_per_month_target"
   ],
   "params": {
@@ -549,15 +569,16 @@
   "code": "qc_skipped",
   "module": "Social media",
   "name": "Published without QC",
-  "condition": "A content item reached scheduled or published without qc_passed_at.",
+  "condition": "A post is live, scheduled or published without a passed QC.",
   "first_to": "Social Team Lead",
-  "escalation": "Digital Marketing Head",
+  "escalation": "Digital Marketing Head after 1 day",
   "severity": "high",
   "schedule": "On change",
   "clears_when": "QC recorded after the fact with a reason.",
   "inputs": [
    "content_items.qc_passed_at",
-   "content_items.status"
+   "content_items.status",
+   "content_items.published_at"
   ],
   "params": {}
  },

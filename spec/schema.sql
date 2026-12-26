@@ -2838,6 +2838,8 @@ create table public.requisitions (
   approved_at timestamptz,
   status public.requisition_status default 'draft',
   first_shortlist_on date,
+  decision_note text,
+  closed_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2854,8 +2856,10 @@ comment on column public.requisitions.reason is 'e.g. load 140% of capacity for 
 comment on column public.requisitions.requested_by is 'Requester [filled by: sys]';
 comment on column public.requisitions.approved_by is 'Approver [filled by: founder, bh]';
 comment on column public.requisitions.approved_at is 'When approved [filled by: sys]';
-comment on column public.requisitions.status is 'Lifecycle [filled by: talent, bh]';
+comment on column public.requisitions.status is 'Lifecycle; draft waits for approval [filled by: talent, bh]';
 comment on column public.requisitions.first_shortlist_on is 'Time to shortlist [filled by: sys]';
+comment on column public.requisitions.decision_note is 'Why it was declined, put on hold or cancelled [filled by: founder, bh, talent]';
+comment on column public.requisitions.closed_at is 'When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30) [filled by: sys]';
 comment on column public.requisitions.created_at is 'Created [filled by: sys]';
 comment on column public.requisitions.created_by is 'Creator [filled by: sys]';
 comment on column public.requisitions.updated_at is 'Last change [filled by: sys]';
@@ -2874,6 +2878,8 @@ create table public.candidates (
   offer_accepted boolean,
   joining_on date,
   joined boolean,
+  consent_on date,
+  cleared_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -2893,10 +2899,89 @@ comment on column public.candidates.offer_issued_on is 'Offer issued [filled by:
 comment on column public.candidates.offer_accepted is 'Offer accepted [filled by: talent, hr]';
 comment on column public.candidates.joining_on is 'Joining date [filled by: talent, hr]';
 comment on column public.candidates.joined is 'Joined [filled by: hr]';
+comment on column public.candidates.consent_on is 'When the candidate agreed that we keep their details (Q-30) [filled by: talent, tl]';
+comment on column public.candidates.cleared_at is 'When the personal details were cleared (Q-30) [filled by: sys]';
 comment on column public.candidates.created_at is 'Created [filled by: sys]';
 comment on column public.candidates.created_by is 'Creator [filled by: sys]';
 comment on column public.candidates.updated_at is 'Last change [filled by: sys]';
 comment on column public.candidates.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.candidate_stages (
+  id uuid default gen_random_uuid() primary key,
+  candidate_id uuid not null,
+  from_stage public.candidate_stage,
+  to_stage public.candidate_stage not null,
+  moved_at timestamptz default now() not null,
+  moved_by uuid,
+  note text,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.candidate_stages enable row level security;
+comment on table public.candidate_stages is 'Every stage a candidate moved to, forward and back.';
+comment on column public.candidate_stages.id is 'Primary key [filled by: sys]';
+comment on column public.candidate_stages.candidate_id is 'Candidate [filled by: sys]';
+comment on column public.candidate_stages.from_stage is 'Before; empty when they were added [filled by: sys]';
+comment on column public.candidate_stages.to_stage is 'After [filled by: sys]';
+comment on column public.candidate_stages.moved_at is 'When [filled by: sys]';
+comment on column public.candidate_stages.moved_by is 'Who [filled by: sys]';
+comment on column public.candidate_stages.note is 'Why (needed to reject, for a withdrawal and to move back) [filled by: talent, tl, hr] [restricted personal data]';
+comment on column public.candidate_stages.created_at is 'Created [filled by: sys]';
+comment on column public.candidate_stages.created_by is 'Creator [filled by: sys]';
+comment on column public.candidate_stages.updated_at is 'Last change [filled by: sys]';
+comment on column public.candidate_stages.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.interviews (
+  id uuid default gen_random_uuid() primary key,
+  candidate_id uuid not null,
+  wanted_by date,
+  meeting_id uuid,
+  cancelled_at timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.interviews enable row level security;
+comment on table public.interviews is 'An interview asked for, then booked as a meeting that never names the candidate.';
+comment on column public.interviews.id is 'Primary key [filled by: sys]';
+comment on column public.interviews.candidate_id is 'Candidate [filled by: sys]';
+comment on column public.interviews.wanted_by is 'The agreed date to hold it by [filled by: talent, tl]';
+comment on column public.interviews.meeting_id is 'The meeting; empty while it waits to be booked [filled by: sys]';
+comment on column public.interviews.cancelled_at is 'No longer needed before it was booked [filled by: sys]';
+comment on column public.interviews.created_at is 'Created [filled by: sys]';
+comment on column public.interviews.created_by is 'Creator [filled by: sys]';
+comment on column public.interviews.updated_at is 'Last change [filled by: sys]';
+comment on column public.interviews.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.interviews (meeting_id) where meeting_id is not null;
+
+create table public.interview_feedback (
+  id uuid default gen_random_uuid() primary key,
+  interview_id uuid not null,
+  person_id uuid not null,
+  recommendation text,
+  notes text,
+  sent_at timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (interview_id, person_id)
+);
+alter table public.interview_feedback enable row level security;
+comment on table public.interview_feedback is 'The interviewers of an interview and what each of them said.';
+comment on column public.interview_feedback.id is 'Primary key [filled by: sys]';
+comment on column public.interview_feedback.interview_id is 'Interview [filled by: sys]';
+comment on column public.interview_feedback.person_id is 'Interviewer [filled by: sys]';
+comment on column public.interview_feedback.recommendation is 'strong_yes, yes, no, strong_no; empty until sent [filled by: founder, bh, hr, talent, tl] [restricted personal data]';
+comment on column public.interview_feedback.notes is 'What they saw [filled by: founder, bh, hr, talent, tl] [restricted personal data]';
+comment on column public.interview_feedback.sent_at is 'When it was sent; it does not change afterwards [filled by: sys]';
+comment on column public.interview_feedback.created_at is 'Created [filled by: sys]';
+comment on column public.interview_feedback.created_by is 'Creator [filled by: sys]';
+comment on column public.interview_feedback.updated_at is 'Last change [filled by: sys]';
+comment on column public.interview_feedback.updated_by is 'Last changed by [filled by: sys]';
 
 create table public.leave_requests (
   id uuid default gen_random_uuid() primary key,
@@ -4302,6 +4387,18 @@ alter table public.candidates add foreign key (requisition_id) references public
 alter table public.candidates add foreign key (owner_id) references public.people(id);
 alter table public.candidates add foreign key (created_by) references public.people(id);
 alter table public.candidates add foreign key (updated_by) references public.people(id);
+alter table public.candidate_stages add foreign key (candidate_id) references public.candidates(id);
+alter table public.candidate_stages add foreign key (moved_by) references public.people(id);
+alter table public.candidate_stages add foreign key (created_by) references public.people(id);
+alter table public.candidate_stages add foreign key (updated_by) references public.people(id);
+alter table public.interviews add foreign key (candidate_id) references public.candidates(id);
+alter table public.interviews add foreign key (meeting_id) references public.meetings(id);
+alter table public.interviews add foreign key (created_by) references public.people(id);
+alter table public.interviews add foreign key (updated_by) references public.people(id);
+alter table public.interview_feedback add foreign key (interview_id) references public.interviews(id);
+alter table public.interview_feedback add foreign key (person_id) references public.people(id);
+alter table public.interview_feedback add foreign key (created_by) references public.people(id);
+alter table public.interview_feedback add foreign key (updated_by) references public.people(id);
 alter table public.leave_requests add foreign key (person_id) references public.people(id);
 alter table public.leave_requests add foreign key (decided_by) references public.people(id);
 alter table public.leave_requests add foreign key (created_by) references public.people(id);
@@ -4602,6 +4699,12 @@ create index on public.requisitions (requested_by);
 create index on public.requisitions (approved_by);
 create index on public.candidates (requisition_id);
 create index on public.candidates (owner_id);
+create index on public.candidate_stages (candidate_id);
+create index on public.candidate_stages (moved_by);
+create index on public.interviews (candidate_id);
+create index on public.interviews (meeting_id);
+create index on public.interview_feedback (interview_id);
+create index on public.interview_feedback (person_id);
 create index on public.leave_requests (person_id);
 create index on public.leave_requests (decided_by);
 create index on public.hr_requests (person_id);

@@ -236,10 +236,12 @@ select is(pg_temp.matrix('select email from public.candidates'), pg_temp.everyon
   'candidates: email is not selectable on the table (pii)');
 select is(pg_temp.matrix('select 1 from public.candidates_public where email is not null'),
   pg_temp.want('2 2 0 0 0 0 0 0 0 0 2 2 0 0'), 'candidates_public: email for Founder, BH, HR, Talent; not the hiring TL');
+-- P4-T07: candidates are added to an approved or open requisition; triggers/hiring has the rest.
+update public.requisitions set status = 'open' where id = '21000000-0000-4000-8000-000000000001';
 select is(pg_temp.matrix($q$ insert into public.candidates (requisition_id, name) values ('21000000-0000-4000-8000-000000000001', 'Candidate Three') returning id $q$),
   pg_temp.want('42501 1 42501 42501 42501 42501 42501 42501 1 42501 42501 1 42501 42501'), 'candidates insert (RQ1): BH, Talent, TL');
-select is(pg_temp.matrix($q$ update public.candidates set stage = 'screened' where id = '21100000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 0 0 0 0 0 0 0 1 1 0 0'), 'candidates update (RQ2): BH, Talent, HR (offer and joining)');
+select is(pg_temp.matrix($q$ update public.candidates set source = 'Referral' where id = '21100000-0000-4000-8000-000000000002' $q$),
+  pg_temp.want('0 1 0 0 0 0 0 0 0 0 42501 1 0 0'), 'candidates update (RQ2): BH, Talent; HR records the offer and joining through move_candidate (P4-T07)');
 
 -- =====================================================================================================
 -- Leave and HR requests

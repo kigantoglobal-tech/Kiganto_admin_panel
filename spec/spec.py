@@ -1210,8 +1210,10 @@ reason: text imp @tl -- e.g. load 140% of capacity for 4 weeks
 requested_by: uuid fk:people @sys -- Requester
 approved_by: uuid fk:people @founder/bh -- Approver
 approved_at: timestamptz @sys -- When approved
-status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle
+status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle; draft waits for approval
 first_shortlist_on: date @sys -- Time to shortlist
+decision_note: text @founder/bh/talent -- Why it was declined, put on hold or cancelled
+closed_at: timestamptz @sys -- When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30)
 """, when="When a role is needed", rls="Talent, HR, the department's Team Lead, Founder, Business Head.")
 
 T("candidates", "Hiring", "Candidate pipeline.", """
@@ -1226,7 +1228,33 @@ offer_issued_on: date @talent/hr -- Offer issued
 offer_accepted: boolean @talent/hr -- Offer accepted
 joining_on: date @talent/hr -- Joining date
 joined: boolean @hr -- Joined
+consent_on: date @talent/tl -- When the candidate agreed that we keep their details (Q-30)
+cleared_at: timestamptz @sys -- When the personal details were cleared (Q-30)
 """, when="As candidates move", rls="Talent, HR, hiring Team Lead, Founder, Business Head.")
+
+T("candidate_stages", "Hiring", "Every stage a candidate moved to, forward and back.", """
+candidate_id: uuid req fk:candidates @sys -- Candidate
+from_stage: enum:candidate_stage @sys -- Before; empty when they were added
+to_stage: enum:candidate_stage req @sys -- After
+moved_at: timestamptz req def:now() @sys -- When
+moved_by: uuid fk:people @sys -- Who
+note: text pii @talent/tl/hr -- Why (needed to reject, for a withdrawal and to move back)
+""", when="Automatic, as candidates move", rls="As the candidate. Written by the panel's functions only.")
+
+T("interviews", "Hiring", "An interview asked for, then booked as a meeting that never names the candidate.", """
+candidate_id: uuid req fk:candidates @sys -- Candidate
+wanted_by: date @talent/tl -- The agreed date to hold it by
+meeting_id: uuid fk:meetings @sys -- The meeting; empty while it waits to be booked
+cancelled_at: timestamptz @sys -- No longer needed before it was booked
+""", when="When a candidate is accepted for interview", rls="As the candidate. Written by the panel's functions only.")
+
+T("interview_feedback", "Hiring", "The interviewers of an interview and what each of them said.", """
+interview_id: uuid req fk:interviews @sys -- Interview
+person_id: uuid req fk:people @sys -- Interviewer
+recommendation: text pii @founder/bh/hr/talent/tl -- strong_yes, yes, no, strong_no; empty until sent
+notes: text pii @founder/bh/hr/talent/tl -- What they saw
+sent_at: timestamptz @sys -- When it was sent; it does not change afterwards
+""", when="After the interview", rls="As the candidate; an interviewer reads the others' only after sending their own. Written by the panel's functions only.")
 
 T("leave_requests", "People", "Leave requests and decisions (until HRMS takes over).", """
 person_id: uuid req fk:people @emp -- Employee
@@ -1696,6 +1724,8 @@ UNIQUES = {
     "contract_services": [("unique", "contract_id service_id")],
     "meeting_participants": [("unique", "meeting_id person_id external_email")],
     "calendar_busy": [("unique", "person_id gcal_event_id")],
+    "interviews": [("where meeting_id is not null", "meeting_id")],
+    "interview_feedback": [("unique", "interview_id person_id")],
     "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],
     "saved_views": [("unique", "person_id page_key name")],
     "person_setup_steps": [("unique", "person_id step_code")],
@@ -1781,8 +1811,8 @@ K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of p
 # Talent (4.7)
 K("TAL-01","talent","Requisition intake completeness","Open requisitions with role, skills, urgency, owner and approval / open x 100.","requisitions.role_title requisitions.skills requisitions.urgency requisitions.approved_by","week")
 K("TAL-02","talent","Time to shortlist","Days from approval to first shortlist (median).","requisitions.approved_at requisitions.first_shortlist_on","cycle","days","down")
-K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage","month")
-K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","meetings.kind meetings.starts_at","week")
+K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage candidate_stages.to_stage","month")
+K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","interviews.wanted_by meetings.kind meetings.starts_at","week")
 K("TAL-05","talent","Offer acceptance","Offers accepted / offers issued x 100.","candidates.offer_issued_on candidates.offer_accepted","month")
 K("TAL-06","talent","Joining completion","Joined / accepted offers x 100.","candidates.offer_accepted candidates.joined","month")
 # Team Lead common (4.8)

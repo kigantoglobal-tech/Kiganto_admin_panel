@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { loadInterviewCandidate } from "@/app/(app)/hiring/_lib/data";
 import { loadFormOptions } from "@/app/(app)/tasks/_lib/data";
 import { AlertBadge } from "@/app/(app)/tasks/_shared/AlertBadge";
 import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
@@ -92,10 +93,11 @@ export default async function MeetingPage({
   if (!meeting) return <NotFound />;
   const open = meeting.status === "scheduled";
   const mine = open && meeting.organizer?.id === me.person.id;
-  const [alerts, options, opportunities] = await Promise.all([
+  const [alerts, options, opportunities, candidate] = await Promise.all([
     loadAlertBadges("meeting", [meeting.id]),
     mine ? loadFormOptions() : null,
     mine ? loadOpportunityOptions() : [],
+    meeting.kind === "interview" ? loadInterviewCandidate(meeting.id) : null,
   ]);
   const own = meeting.participants.find((p) => p.person?.id === me.person.id);
   const hiddenGuests =
@@ -132,7 +134,20 @@ export default async function MeetingPage({
           {timeRange(meeting.starts_at, meeting.ends_at)} (India time)
         </dd>
         <dt className="text-muted-foreground">Kind</dt>
-        <dd>{KIND_LABEL[meeting.kind]}</dd>
+        <dd>
+          {KIND_LABEL[meeting.kind]}
+          {candidate ? (
+            <>
+              {" Â· "}
+              <Link
+                href={`/hiring/candidates/${candidate}`}
+                className="text-link underline underline-offset-4"
+              >
+                Open the candidate and feedback
+              </Link>
+            </>
+          ) : null}
+        </dd>
         <dt className="text-muted-foreground">Organiser</dt>
         <dd>{meeting.organizer?.name ?? "Not set"}</dd>
         <dt className="text-muted-foreground">Google Meet</dt>

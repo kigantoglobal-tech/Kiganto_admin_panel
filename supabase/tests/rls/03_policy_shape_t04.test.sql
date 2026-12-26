@@ -45,6 +45,7 @@ insert into t04_tables values
   ('employee_onboarding_items', 'people'), ('policy_acknowledgements', 'people'), ('role_profiles', 'people'),
   ('joiner_setups', 'people'), ('setup_requests', 'people'), ('sheet_templates', 'people'), ('sheet_template_columns', 'people'),
   ('work_sheets', 'people'), ('work_sheet_columns', 'people'), ('work_sheet_rows', 'people'), ('person_setup_steps', 'people'),
+  ('handovers', 'people'),
   ('threads', 'collab'), ('thread_messages', 'collab'), ('thread_participants', 'collab'), ('message_reactions', 'collab'),
   ('notifications', 'collab'), ('notification_preferences', 'collab'), ('person_settings', 'collab'),
   ('push_subscriptions', 'collab'), ('alert_rules', 'collab'), ('alerts', 'collab'), ('alert_events', 'collab'),
@@ -54,8 +55,8 @@ insert into t04_tables values
 
 select is(
   array(select module || ' ' || count(*) from t04_tables group by module order by module),
-  '{"agency 19","collab 12","insight 5","management 5","people 19","platform 7","studio 1","tech 4","work 15"}'::text[],
-  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 4 of later tasks by module (02_policy_shape has the other 32 of the 119)');
+  '{"agency 19","collab 12","insight 5","management 5","people 20","platform 7","studio 1","tech 4","work 15"}'::text[],
+  'the 82 P1-T04 tables, calendar_busy (P2-T08) and 5 of later tasks by module (02_policy_shape has the other 32 of the 120)');
 
 -- =====================================================================================================
 -- Helpers
@@ -124,13 +125,13 @@ select is(
 select is_empty(
   $$ select t.t from t04_tables t join pg_class c on c.relname = t.t and c.relnamespace = 'public'::regnamespace
      where not c.relrowsecurity $$,
-  'RLS is on for the 87 tables');
+  'RLS is on for the 88 tables');
 select results_eq(
   $$ select t.t, coalesce((select string_agg(p.cmd, ',' order by p.cmd) from pg_policies p
                           where p.schemaname = 'public' and p.tablename = t.t), '')
      from t04_tables t order by 1 $$,
   $$ select t, 'INSERT,SELECT,UPDATE' from t04_tables order by 1 $$,
-  'each of the 87 tables has exactly one select, one insert and one update policy (261 policies)');
+  'each of the 88 tables has exactly one select, one insert and one update policy (264 policies)');
 select is_empty(
   $$ select p.tablename || '.' || p.policyname from pg_policies p join t04_tables t on t.t = p.tablename
      where p.schemaname = 'public' and (p.roles <> '{authenticated}'::name[] or p.permissive <> 'PERMISSIVE') $$,
@@ -149,10 +150,10 @@ select is_empty(
   'every public table has RLS on and a SELECT policy (no exceptions)');
 select is(
   (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')),
-  119, 'public has 119 tables (32 in 02_policy_shape, 87 here)');
+  120, 'public has 120 tables (32 in 02_policy_shape, 88 here)');
 select is(
-  (select count(*)::int from pg_policies where schemaname = 'public'), 357,
-  'public has 357 policies: 3 per table (96 in 02_policy_shape, 261 here)');
+  (select count(*)::int from pg_policies where schemaname = 'public'), 360,
+  'public has 360 policies: 3 per table (96 in 02_policy_shape, 264 here)');
 select is_empty(
   $$ with p as (
        select p.tablename || '.' || p.policyname as name,

@@ -118,15 +118,18 @@ export function DirectoryFilterForm({
   filters,
   departments,
   leavers,
+  page = "/people",
 }: {
   filters: DirectoryFilters;
   departments: Place[];
   leavers: boolean;
+  /** The page that shows what was found. */
+  page?: string;
 }) {
   const select = "w-full sm:w-44";
   return (
     <form
-      action="/people"
+      action={page}
       method="get"
       role="search"
       aria-label="Find people"

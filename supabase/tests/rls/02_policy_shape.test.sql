@@ -142,6 +142,7 @@ select is(
         'decisions.guard_decisions -> guard_decisions',
         'departments.guard_columns -> guard_columns',
         'departments.guard_lead_person_id -> guard_top_only_columns',
+        'handoffs.guard_handoff_studio_item -> guard_handoff_studio_item',
         'handoffs.guard_handoffs -> guard_handoffs',
         'hr_requests.guard_request_decisions -> guard_request_decisions',
         'imports.guard_columns -> guard_columns',
@@ -162,6 +163,7 @@ select is(
         'proposals.guard_columns -> guard_columns',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer',
         'proposals.guard_proposals -> guard_proposals',
+        'reviews.guard_studio_reviews -> guard_studio_reviews',
         'role_profiles.guard_columns -> guard_columns',
         'saved_views.guard_columns -> guard_columns',
         'seo_keywords.guard_columns -> guard_columns',
@@ -171,6 +173,7 @@ select is(
         'setup_requests.guard_request_decisions -> guard_request_decisions',
         'setup_requests.guard_setup_approver -> guard_setup_approver',
         'social_accounts.guard_columns -> guard_columns',
+        'studio_items.guard_studio_items -> guard_studio_items',
         'tasks.guard_tasks -> guard_tasks'],
   'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); P2-T06 invoices and payments (checked in triggers/billing)');
 select is_empty(

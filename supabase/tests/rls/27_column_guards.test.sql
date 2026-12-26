@@ -151,6 +151,7 @@ select is(
         'decisions.guard_decisions -> guard_decisions 23',
         'departments.guard_columns -> guard_columns 23',
         'departments.guard_lead_person_id -> guard_top_only_columns 23',
+        'handoffs.guard_handoff_studio_item -> guard_handoff_studio_item 23',
         'handoffs.guard_handoffs -> guard_handoffs 19',
         'hr_requests.guard_request_decisions -> guard_request_decisions 19',
         'imports.guard_columns -> guard_columns 23',
@@ -171,6 +172,7 @@ select is(
         'proposals.guard_columns -> guard_columns 23',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer 7',
         'proposals.guard_proposals -> guard_proposals 23',
+        'reviews.guard_studio_reviews -> guard_studio_reviews 23',
         'role_profiles.guard_columns -> guard_columns 23',
         'saved_views.guard_columns -> guard_columns 23',
         'seo_keywords.guard_columns -> guard_columns 23',
@@ -180,6 +182,7 @@ select is(
         'setup_requests.guard_request_decisions -> guard_request_decisions 19',
         'setup_requests.guard_setup_approver -> guard_setup_approver 7',
         'social_accounts.guard_columns -> guard_columns 23',
+        'studio_items.guard_studio_items -> guard_studio_items 23',
         'tasks.guard_tasks -> guard_tasks 23'],
   'the guard triggers (BEFORE ROW; 7 insert, 19 update, 24 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in)');
 select is(

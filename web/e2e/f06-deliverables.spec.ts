@@ -295,11 +295,16 @@ test.describe("F6 monthly deliverables", () => {
     await am
       .getByLabel("Department (required)")
       .selectOption({ label: "Social media" });
-    await expect(am.getByLabel("SOW line it delivers")).toHaveCount(0);
+    await expect(
+      am.getByLabel("SOW line it delivers").filter({ visible: true }),
+    ).toHaveCount(0);
     await am.getByLabel("Brand", { exact: true }).selectOption({
       label: BRAND.name,
     });
-    await am.getByLabel("SOW line it delivers").selectOption(STATICS);
+    await am
+      .getByLabel("SOW line it delivers")
+      .filter({ visible: true })
+      .selectOption(STATICS);
     await am
       .getByLabel("Assignee (required)")
       .selectOption({ label: WORKER.display });
@@ -308,8 +313,13 @@ test.describe("F6 monthly deliverables", () => {
     await expect(
       am.getByRole("heading", { level: 1, name: new RegExp(TITLE) }),
     ).toBeVisible();
-    await expect(am.getByLabel("SOW line it delivers")).toHaveValue(STATICS);
-    await am.getByLabel("SOW line it delivers").selectOption(REELS);
+    await expect(
+      am.getByLabel("SOW line it delivers").filter({ visible: true }),
+    ).toHaveValue(STATICS);
+    await am
+      .getByLabel("SOW line it delivers")
+      .filter({ visible: true })
+      .selectOption(REELS);
     await am.getByRole("button", { name: "Save SOW line" }).click();
     await expect(am.getByText("Saved.", { exact: true })).toBeVisible();
     await expectNoAxeViolations(am, "/tasks/[key] with a SOW line");

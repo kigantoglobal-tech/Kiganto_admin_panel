@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-117 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+121 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -103,7 +103,7 @@
 - **AI and Tech:** [`defects`](#defects), [`releases`](#releases), [`incidents`](#incidents), [`evaluations`](#evaluations)
 - **Insight:** [`competitors`](#competitors), [`competitor_snapshots`](#competitor-snapshots), [`recommendations`](#recommendations), [`budget_plans`](#budget-plans), [`client_reports`](#client-reports), [`client_report_deliveries`](#client-report-deliveries)
 - **Management:** [`decisions`](#decisions), [`kpi_definitions`](#kpi-definitions), [`kpi_targets`](#kpi-targets), [`kpi_measurements`](#kpi-measurements), [`performance_reviews`](#performance-reviews)
-- **Hiring:** [`requisitions`](#requisitions), [`candidates`](#candidates)
+- **Hiring:** [`requisitions`](#requisitions), [`requisition_events`](#requisition-events), [`candidates`](#candidates), [`candidate_stages`](#candidate-stages), [`interviews`](#interviews), [`interview_feedback`](#interview-feedback)
 - **People:** [`leave_requests`](#leave-requests), [`hr_requests`](#hr-requests), [`employee_onboarding_items`](#employee-onboarding-items), [`policy_acknowledgements`](#policy-acknowledgements), [`role_profiles`](#role-profiles), [`joiner_setups`](#joiner-setups), [`setup_requests`](#setup-requests), [`sheet_templates`](#sheet-templates), [`sheet_template_columns`](#sheet-template-columns), [`work_sheets`](#work-sheets), [`work_sheet_columns`](#work-sheet-columns), [`work_sheet_rows`](#work-sheet-rows), [`person_setup_steps`](#person-setup-steps)
 - **Collaboration:** [`threads`](#threads), [`thread_messages`](#thread-messages), [`thread_participants`](#thread-participants), [`message_reactions`](#message-reactions), [`notifications`](#notifications), [`notification_preferences`](#notification-preferences), [`person_settings`](#person-settings), [`push_subscriptions`](#push-subscriptions), [`alert_rules`](#alert-rules), [`alerts`](#alerts), [`alert_events`](#alert-events), [`access_requests`](#access-requests)
 - **Platform:** [`attachments`](#attachments), [`integration_connections`](#integration-connections), [`sync_runs`](#sync-runs), [`imports`](#imports), [`settings`](#settings), [`saved_views`](#saved-views), [`audit_log`](#audit-log)
@@ -1157,22 +1157,25 @@ Each brand's Meta ad account and Google Ads customer, connected through partner 
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
-| `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Portal Admin (IT) | Brand |
-| `platform` | enum ad_platform | required, imp | Team Lead (department head), Portal Admin (IT) | meta or google |
-| `external_id` | text | required, imp | Team Lead (department head), Portal Admin (IT) | The account number, digits only: no act_, no dashes |
+| `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head), Digital Marketing Head (Agency), Employee | Brand |
+| `platform` | enum ad_platform | required, imp | Team Lead (department head), Digital Marketing Head (Agency), Employee | meta or google |
+| `external_id` | text | required, imp | Team Lead (department head), Digital Marketing Head (Agency), Employee | The account number, digits only: no act_, no dashes |
 | `name` | text |  | Meta Marketing API / Graph API sync, Google Ads API sync | Account name |
-| `currency` | text | default `'INR'` | Meta Marketing API / Graph API sync, Google Ads API sync | Account currency |
+| `currency` | text | default `'INR'` | Team Lead (department head), Digital Marketing Head (Agency), Employee, Meta Marketing API / Graph API sync, Google Ads API sync | Account currency: entered with the account, then as the platform says |
+| `time_zone` | text | default `'Asia/Kolkata'` | Team Lead (department head), Digital Marketing Head (Agency), Employee, Meta Marketing API / Graph API sync, Google Ads API sync | The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically), Meta Marketing API / Graph API sync, Google Ads API sync | Health of the link |
-| `objective` | enum ad_objective | imp | Team Lead (department head) | Main objective |
+| `objective` | enum ad_objective | imp | Team Lead (department head), Digital Marketing Head (Agency) | Main objective |
 | `daily_cap` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Daily spend cap (paise); alerts at 85% and 100% |
-| `monthly_budget` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Approved monthly budget (paise) |
-| `roas_floor` | numeric(6,2) | imp | Team Lead (department head) | Alert when ROAS is under it (default 2.0) |
-| `cpl_target` | money (paise) | imp | Team Lead (department head) | Target cost per lead (paise) |
-| `cpa_target` | money (paise) | imp | Team Lead (department head) | Target cost per acquisition (paise) |
-| `owner_id` | uuid | imp, → `people` | Team Lead (department head) | Ads executive on it |
+| `monthly_budget` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there |
+| `roas_floor` | numeric(6,2) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Alert when ROAS is under it (default 2.0) |
+| `cpl_target` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Target cost per lead (paise) |
+| `cpa_target` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Target cost per acquisition (paise) |
+| `owner_id` | uuid | imp, → `people` | Team Lead (department head), Digital Marketing Head (Agency) | Ads executive on it |
 | `last_synced_at` | timestamptz |  | System (computed or set automatically) | Freshness |
 | `last_error` | text |  | System (computed or set automatically) | Last sync error |
 | `history_read_at` | timestamptz |  | System (computed or set automatically) | When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far |
+| `archived_at` | timestamptz |  | System (computed or set automatically) | When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts |
+| `archived_by` | uuid | → `people` | System (computed or set automatically) | Who archived it |
 
 ### ad_campaigns
 
@@ -1198,7 +1201,7 @@ Campaigns from the platforms plus planned launch dates.
 
 Daily metrics per account and campaign. Ratios are always sum over sum.
 
-- **Updated:** Hourly for today, daily backfill of 7 days
+- **Updated:** Hourly for today; every night the last 7 days again (Meta) or 31 (Google)
 - **Who can see it (RLS):** Same as the ad account.
 - **Unique:** (ad_account_id, date, campaign_id)
 
@@ -1217,6 +1220,7 @@ Daily metrics per account and campaign. Ratios are always sum over sum.
 | `purchases` | numeric | default `0` | Meta Marketing API / Graph API sync, Google Ads API sync | Purchases |
 | `revenue` | money (paise) | default `0` | Meta Marketing API / Graph API sync, Google Ads API sync | Attributed revenue (paise) |
 | `frequency` | numeric(6,2) |  | Meta Marketing API / Graph API sync | Meta frequency |
+| `search_impression_share` | numeric(5,4) |  | Google Ads API sync | Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged |
 | `synced_at` | timestamptz |  | System (computed or set automatically) | When pulled |
 
 ### ad_spend_intraday
@@ -1271,6 +1275,7 @@ Optimisation evidence: what was changed, why, and what happened.
 | `changed_by` | uuid | → `people` | System (computed or set automatically) | Who |
 | `change` | text | required | Employee, Team Lead (department head) | What changed |
 | `reason` | text | required | Employee, Team Lead (department head) | Why |
+| `expected_effect` | text |  | Employee, Team Lead (department head) | What it should do, and by when |
 | `result` | text |  | Employee, Team Lead (department head) | Result after 3-7 days |
 | `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 
@@ -1387,16 +1392,24 @@ Client websites tracked by SEO.
 
 - **Updated:** At onboarding
 - **Who can see it (RLS):** Brand visibility; SEO department.
+- **Unique:** (brand_id, domain)
+- **Unique where gsc_property is not null or ga4_property_id is not null:** (domain)
+- **Unique where gsc_property is not null:** (gsc_property)
+- **Unique where ga4_property_id is not null:** (ga4_property_id)
 - **Import template:** `templates/import/seo_sites.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head) | Brand |
-| `domain` | text | required, imp | Team Lead (department head) | example.com |
-| `gsc_property` | text | imp | Team Lead (department head), Portal Admin (IT) | Search Console property |
-| `ga4_property_id` | text | imp | Team Lead (department head), Portal Admin (IT) | GA4 property id |
+| `domain` | text | required, imp | Team Lead (department head) | example.com; its Google properties are on one site only |
+| `gsc_property` | text | imp | Team Lead (department head), Portal Admin (IT) | Search Console property of this website: sc-domain:example.com or https://www.example.com/ |
+| `ga4_property_id` | text | imp | Team Lead (department head), Portal Admin (IT) | GA4 property id, the number |
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | SEO executive |
-| `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Link health |
+| `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Both sources together: connected once each entered one was read, access_removed when one no longer lets us in |
+| `gsc_synced_at` | timestamptz |  | System (computed or set automatically) | Search Console was read up to this time; empty until the first read of this property |
+| `gsc_error` | text |  | System (computed or set automatically) | Last Search Console error, a short code |
+| `ga4_synced_at` | timestamptz |  | System (computed or set automatically) | Google Analytics was read up to this time; empty until the first read of this property |
+| `ga4_error` | text |  | System (computed or set automatically) | Last Google Analytics error, a short code |
 
 ### seo_metrics_daily
 
@@ -1430,10 +1443,11 @@ Target keywords and positions.
 | `site_id` | uuid | required, imp, → `seo_sites` | Employee, Team Lead (department head) | Site |
 | `keyword` | text | required, imp | Employee, Team Lead (department head) | Keyword |
 | `target_position` | int | required, imp, default `10` | Team Lead (department head) | Visible when at or above this |
-| `current_position` | numeric(6,2) |  | Google Search Console API sync, Employee | Latest position |
+| `current_position` | numeric(6,2) |  | Google Search Console API sync, Employee | Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it |
 | `url` | text | imp | Employee | Target page |
 | `priority` | boolean | imp, default `false` | Team Lead (department head) | Priority keyword |
-| `last_checked_on` | date |  | System (computed or set automatically) | Freshness |
+| `active` | boolean | required, default `true` | Team Lead (department head) | Tracked; a keyword is taken off the list, never deleted |
+| `last_checked_on` | date |  | System (computed or set automatically) | The last day the position is for, or was for when it is empty now |
 
 ### seo_issues
 
@@ -1451,8 +1465,9 @@ Technical issues agreed and fixed.
 | `agreed_for_month` | date |  | Team Lead (department head) | Month it was agreed (first day) |
 | `status` | enum seo_issue_status | default `'open'` | Employee, Team Lead (department head) | Lifecycle |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Who fixes it |
+| `due_on` | date |  | Team Lead (department head) | Fix by |
 | `found_on` | date |  | Employee | Found |
-| `fixed_on` | date |  | Employee | Fixed |
+| `fixed_on` | date |  | Employee | Fixed; only while the status is fixed |
 
 ## Influencers
 
@@ -1908,8 +1923,26 @@ Hiring requests, including those raised from capacity gaps.
 | `requested_by` | uuid | → `people` | System (computed or set automatically) | Requester |
 | `approved_by` | uuid | → `people` | Founder, Business Head | Approver |
 | `approved_at` | timestamptz |  | System (computed or set automatically) | When approved |
-| `status` | enum requisition_status | default `'draft'` | Talent Management, Business Head | Lifecycle |
+| `status` | enum requisition_status | default `'draft'` | Talent Management, Business Head | Lifecycle; draft waits for approval |
 | `first_shortlist_on` | date |  | System (computed or set automatically) | Time to shortlist |
+| `decision_note` | text |  | Founder, Business Head, Talent Management | Why it was declined, put on hold or cancelled |
+| `closed_at` | timestamptz |  | System (computed or set automatically) | When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30) |
+
+### requisition_events
+
+What happened to a requisition: who raised it, changed it, approved it and moved it.
+
+- **Updated:** Automatic
+- **Who can see it (RLS):** As the requisition. Written by a trigger only.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `requisition_id` | uuid | required, → `requisitions` | System (computed or set automatically) | Requisition |
+| `kind` | text | required | System (computed or set automatically) | raised, changed (role, department or reason), adjusted (skills or urgency), moved |
+| `at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
+| `person_id` | uuid | → `people` | System (computed or set automatically) | Who; empty for the system |
+| `to_status` | enum requisition_status |  | System (computed or set automatically) | The status it moved to |
+| `details` | text |  | System (computed or set automatically) | What it said before and after, or the reason given |
 
 ### candidates
 
@@ -1931,6 +1964,56 @@ Candidate pipeline.
 | `offer_accepted` | boolean |  | Talent Management, HR | Offer accepted |
 | `joining_on` | date |  | Talent Management, HR | Joining date |
 | `joined` | boolean |  | HR | Joined |
+| `consent_on` | date |  | Talent Management, Team Lead (department head) | When the candidate agreed that we keep their details (Q-30) |
+| `cleared_at` | timestamptz |  | System (computed or set automatically) | When the personal details were cleared (Q-30) |
+
+### candidate_stages
+
+Every stage a candidate moved to, forward and back.
+
+- **Updated:** Automatic, as candidates move
+- **Who can see it (RLS):** As the candidate. Written by the panel's functions only.
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `candidate_id` | uuid | required, → `candidates` | System (computed or set automatically) | Candidate |
+| `from_stage` | enum candidate_stage |  | System (computed or set automatically) | Before; empty when they were added |
+| `to_stage` | enum candidate_stage | required | System (computed or set automatically) | After |
+| `moved_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
+| `moved_by` | uuid | → `people` | System (computed or set automatically) | Who |
+| `note` | text | pii | Talent Management, Team Lead (department head), HR | Why (needed to reject, for a withdrawal and to move back) |
+
+### interviews
+
+An interview asked for, then booked as a meeting that never names the candidate.
+
+- **Updated:** When a candidate is accepted for interview
+- **Who can see it (RLS):** As the candidate. Written by the panel's functions only.
+- **Unique where meeting_id is not null:** (meeting_id)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `candidate_id` | uuid | required, → `candidates` | System (computed or set automatically) | Candidate |
+| `wanted_by` | date |  | Talent Management, Team Lead (department head) | The agreed date to hold it by |
+| `meeting_id` | uuid | → `meetings` | System (computed or set automatically) | The meeting; empty while it waits to be booked |
+| `cancelled_at` | timestamptz |  | System (computed or set automatically) | No longer needed before it was booked |
+
+### interview_feedback
+
+The interviewers of an interview and what each of them said.
+
+- **Updated:** After the interview
+- **Who can see it (RLS):** As the candidate; an interviewer reads the others' only after sending their own. Written by the panel's functions only.
+- **Unique:** (interview_id, person_id)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `interview_id` | uuid | required, → `interviews` | System (computed or set automatically) | Interview |
+| `person_id` | uuid | required, → `people` | System (computed or set automatically) | Interviewer |
+| `recommendation` | text | pii | Founder, Business Head, HR, Talent Management, Team Lead (department head) | strong_yes, yes, no, strong_no; empty until sent |
+| `notes` | text | pii | Founder, Business Head, HR, Talent Management, Team Lead (department head) | What they saw |
+| `sent_at` | timestamptz |  | System (computed or set automatically) | When it was sent; it does not change afterwards |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When they were taken off as an interviewer (kept, never deleted) |
 
 ## People
 
@@ -2520,6 +2603,7 @@ Every sync job run.
 | `rows_failed` | int |  | System (computed or set automatically) | Read but not usable |
 | `targets_total` | int |  | System (computed or set automatically) | Accounts, pages or sites to read |
 | `targets_failed` | int |  | System (computed or set automatically) | Of those, how many failed |
+| `operations` | int |  | System (computed or set automatically) | Requests that count against the provider's daily limit (Google Ads) |
 | `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
 | `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
 | `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |

@@ -908,7 +908,8 @@
   "name": "Shortlist quality",
   "formula": "Candidates accepted for interview / candidates submitted x 100.",
   "inputs": [
-   "candidates.stage"
+   "candidates.stage",
+   "candidate_stages.to_stage"
   ],
   "cadence": "month",
   "unit": "pct",
@@ -922,6 +923,7 @@
   "name": "Interview coordination",
   "formula": "Interviews scheduled by the agreed date / requested x 100.",
   "inputs": [
+   "interviews.wanted_by",
    "meetings.kind",
    "meetings.starts_at"
   ],

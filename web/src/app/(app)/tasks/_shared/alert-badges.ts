@@ -20,6 +20,8 @@ export async function loadAlertBadges(
     | "brand"
     | "meeting"
     | "opportunity"
+    | "ad_account"
+    | "ad_creative"
     | "client_report"
     | "monthly_deliverable"
     | "person"

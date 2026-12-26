@@ -17,6 +17,8 @@ describe("the brand's tabs", () => {
     expect(ids("client")).toEqual([
       "overview",
       "work",
+      "ads",
+      "seo",
       "competitors",
       "budget",
       "reports",

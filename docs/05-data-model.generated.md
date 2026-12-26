@@ -1328,16 +1328,23 @@ Client websites tracked by SEO.
 
 - **Updated:** At onboarding
 - **Who can see it (RLS):** Brand visibility; SEO department.
+- **Unique:** (domain)
+- **Unique where gsc_property is not null:** (gsc_property)
+- **Unique where ga4_property_id is not null:** (ga4_property_id)
 - **Import template:** `templates/import/seo_sites.csv`
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `brand_id` | uuid | required, imp, → `brands` | Team Lead (department head) | Brand |
-| `domain` | text | required, imp | Team Lead (department head) | example.com |
-| `gsc_property` | text | imp | Team Lead (department head), Portal Admin (IT) | Search Console property |
-| `ga4_property_id` | text | imp | Team Lead (department head), Portal Admin (IT) | GA4 property id |
+| `domain` | text | required, imp | Team Lead (department head) | example.com; one website is filed once |
+| `gsc_property` | text | imp | Team Lead (department head), Portal Admin (IT) | Search Console property of this website: sc-domain:example.com or https://www.example.com/ |
+| `ga4_property_id` | text | imp | Team Lead (department head), Portal Admin (IT) | GA4 property id, the number |
 | `owner_id` | uuid | imp, → `people` | Team Lead (department head) | SEO executive |
-| `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Link health |
+| `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Both sources together: connected once each entered one was read, access_removed when one no longer lets us in |
+| `gsc_synced_at` | timestamptz |  | System (computed or set automatically) | Search Console was read up to this time; empty until the first read of this property |
+| `gsc_error` | text |  | System (computed or set automatically) | Last Search Console error, a short code |
+| `ga4_synced_at` | timestamptz |  | System (computed or set automatically) | Google Analytics was read up to this time; empty until the first read of this property |
+| `ga4_error` | text |  | System (computed or set automatically) | Last Google Analytics error, a short code |
 
 ### seo_metrics_daily
 
@@ -1371,10 +1378,11 @@ Target keywords and positions.
 | `site_id` | uuid | required, imp, → `seo_sites` | Employee, Team Lead (department head) | Site |
 | `keyword` | text | required, imp | Employee, Team Lead (department head) | Keyword |
 | `target_position` | int | required, imp, default `10` | Team Lead (department head) | Visible when at or above this |
-| `current_position` | numeric(6,2) |  | Google Search Console API sync, Employee | Latest position |
+| `current_position` | numeric(6,2) |  | Google Search Console API sync, Employee | Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it |
 | `url` | text | imp | Employee | Target page |
 | `priority` | boolean | imp, default `false` | Team Lead (department head) | Priority keyword |
-| `last_checked_on` | date |  | System (computed or set automatically) | Freshness |
+| `active` | boolean | required, default `true` | Team Lead (department head) | Tracked; a keyword is taken off the list, never deleted |
+| `last_checked_on` | date |  | System (computed or set automatically) | The last day the position is for |
 
 ### seo_issues
 
@@ -1392,8 +1400,9 @@ Technical issues agreed and fixed.
 | `agreed_for_month` | date |  | Team Lead (department head) | Month it was agreed (first day) |
 | `status` | enum seo_issue_status | default `'open'` | Employee, Team Lead (department head) | Lifecycle |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Who fixes it |
+| `due_on` | date |  | Team Lead (department head) | Fix by |
 | `found_on` | date |  | Employee | Found |
-| `fixed_on` | date |  | Employee | Fixed |
+| `fixed_on` | date |  | Employee | Fixed; only while the status is fixed |
 
 ## Influencers
 

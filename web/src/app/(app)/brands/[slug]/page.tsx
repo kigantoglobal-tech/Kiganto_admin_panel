@@ -4,6 +4,8 @@ import {
   BrandBilling,
   showsBrandBilling,
 } from "@/app/(app)/billing/_components/BrandBilling";
+import { BrandSeo } from "@/app/(app)/agency/seo/_components/BrandSeo";
+import { seoAccess } from "@/app/(app)/agency/seo/_lib/model";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { BrandAlerts, BrandHeader } from "../_components/BrandHeader";
@@ -66,6 +68,8 @@ export default async function BrandPage({
     showsBrandBilling(me.role, brand.kind) && header.contracts !== "hidden"
       ? []
       : ["billing"];
+  // Sales Ops and Finance read brands but not the agency's work (docs/04 §3).
+  if (!seoAccess(me.role)) hidden.push("seo");
   const tab = pickTab(
     brand.kind,
     first(query.tab),
@@ -92,6 +96,9 @@ export default async function BrandPage({
       {/* P1-T26: the brand's AM, the Founder and the Business Head; others get the tasks they can read. */}
       {tab === "work" ? (
         <BrandWork brand={brand} fromParam={from} toParam={to} />
+      ) : null}
+      {tab === "seo" ? (
+        <BrandSeo brand={{ id: brand.id, name: brand.name }} />
       ) : null}
       {tab === "billing" ? (
         <BrandBilling

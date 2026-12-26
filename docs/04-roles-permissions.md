@@ -53,7 +53,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | SOW | R | R | S | S | R | — | — | S W | S W | S | — | — | R | — |
 | Invoices and payments | R | R | — | — | R | — | — | S, mark sent⁶ | — | — | — | — | RW | — |
 | Tasks and projects | R | RW | S W | S W | S | O | O | S W | S W | O W | — | — | — | — |
-| Content, ads, SEO, influencer, studio⁸ | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
+| Content, ads, SEO⁹, influencer, studio⁸ | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
 | Daily updates | R | R | S | S | S | O W | O W | O W, brand lines⁵ | S | O W | submitted or missing | O W | O W | — |
 | Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
 | People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
@@ -85,6 +85,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ⁶ 2026-12-25, coordinator's choice, told to the user (P2-T06 security review M-1): the Account Manager reads the invoices and payments of their own brands and marks an invoice sent. They may take "sent" back until the due date has passed (India time); after that only Finance does, because it would restart the unpaid alert (coordinator's decision, 2026-12-25, R-2). While it is not sent they may also correct its month, contract or brand. Adding an invoice, its amounts, voiding it or bringing it back, credit notes and payments are Finance's (`private.writes_billing()`). Before this the row said "S W".
 
 ⁸ User decisions, 2026-12-25 (P3-T08 round 2), Studio only. No read or write right is widened. (a) An item leaves internal review only when someone who has neither owned it since production started nor put in final files has approved its files as they are now: a Team Lead who works on an item needs another reviewer. The same people do not check its handover. The Business Head and the Founder may approve their own. New files, or going back to Changes, void the approval; from client review on only the lead changes the files, and nobody does once they are handed over. (b) The client's answer is recorded at client review by the brand's Account Manager, the Business Head, the Founder, or an active delegate who covers the Account Manager's approvals (F17), as far as the cover rules already allow it: only a reviewer who reads the brand's Studio items and did not work on this one. A cover gives no new read access: someone who covers approvals but does not read the brand cannot record it. It is optional before delivery, and the page says when it is missing. (c) The Account Manager and the Digital Marketing Head have the Studio menu link and see there what they could already read. The Business Head and the Founder get the writing itself with P2-T11: until then `can_edit_brand_work` and `can_review` decide as before.
+
+⁹ SEO (P3-T06), no reach changed. Within the W of this row, the columns the spec gives to the Team Lead (`@tl`) are not the Employee's, and the database refuses them: adding or changing a website and its Google properties, a keyword's target, priority and tracking, an issue's severity, priority, month, owner and due date. The Employee adds keywords and issues, sets the page a keyword should lead to, and an issue's text, status and days. The numbers and how a source was read are the sync's only. The Portal Admin sets up the two connections and sees no website (§1).
 
 ## 4. How RLS is written
 

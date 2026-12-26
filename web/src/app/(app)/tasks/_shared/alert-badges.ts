@@ -15,12 +15,7 @@ export interface AlertBadgeCount {
  */
 export async function loadAlertBadges(
   recordType:
-    | "task"
-    | "project"
-    | "brand"
-    | "meeting"
-    | "person"
-    | "studio_item",
+    "task" | "project" | "brand" | "meeting" | "person" | "studio_item",
   ids: readonly string[],
 ): Promise<Map<string, AlertBadgeCount>> {
   await requireMe();

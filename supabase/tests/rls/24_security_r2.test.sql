@@ -770,20 +770,20 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
   '0', 'M-3 (W1): HR cannot rewrite its own review');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on, score, status)
-        values (public.current_person_id(), 'R2', 'a0000000-0000-4000-8000-000000000002', '2027-06-30', 5.0, 'draft') $q$),
+        values (public.current_person_id(), '2025-Q2', 'a0000000-0000-4000-8000-000000000002', '2027-06-30', 5.0, 'draft') $q$),
   '42501', 'M-3 (W1): HR cannot create a review of itself');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on)
-        values ('a0000000-0000-4000-8000-000000000010', 'R2', 'a0000000-0000-4000-8000-000000000010', '2027-06-30') $q$),
+        values ('a0000000-0000-4000-8000-000000000010', '2025-Q2', 'a0000000-0000-4000-8000-000000000010', '2027-06-30') $q$),
   '42501', 'M-3: nobody is the reviewer of their own review');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ update public.performance_reviews set score = 4.0 where id = '24f00000-0000-4000-8000-000000000002' $q$),
   '42501', 'M-3: after submission HR does not change the score');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ update public.performance_reviews set score = 4.0 where id = '24f00000-0000-4000-8000-000000000002' $q$),
-  '1', 'M-3 control: after submission the reviewer (TL) changes the score');
+  '42501', 'M-3 (P4-T05): after submission the reviewer (TL) does not change the score either: a correction is a new version');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'draft' where id = '24f00000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 42501 42501 0 0 0'), 'M-3: after submission only the reviewer changes the status');
+  pg_temp.want('0 0 0 0 0 0 0 0 42501 42501 42501 0 0 0'), 'M-3 (P4-T05): after submission nobody takes the review back to draft');
 
 -- =====================================================================================================
 -- The coordinator's round 2 decisions on the QA report (orchestration/reports/P1-T04-qa.md, round 1

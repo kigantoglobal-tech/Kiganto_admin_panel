@@ -552,9 +552,9 @@ select is(
 -- =====================================================================================================
 -- 3. Performance reviews: completed_at and kpi_snapshot are the system's
 -- =====================================================================================================
-insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, status) values
-  ('27e30000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', '2027-H1', 'a0000000-0000-4000-8000-000000000009',
-   '2027-06-30', 'draft');
+insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, score, strengths, status) values
+  ('27e30000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', '2026-H1', 'a0000000-0000-4000-8000-000000000009',
+   '2027-06-30', 4.0, 'x', 'draft');
 select is(
   pg_temp.run_as('a0000000-0000-4000-8000-000000000009', $q$ update public.performance_reviews set kpi_snapshot = '{"EMP-01": 99}' where id = '27e30000-0000-4000-8000-000000000001' $q$)
   || ' ' || pg_temp.run_as('a0000000-0000-4000-8000-000000000011', $q$ update public.performance_reviews set kpi_snapshot = '{"EMP-01": 99}' where id = '27e30000-0000-4000-8000-000000000001' $q$)
@@ -568,8 +568,8 @@ insert into kept select 'PR1b', (select (completed_at = now())::text from public
 insert into kept select 'PR2', pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',
     $q$ update public.performance_reviews set status = 'draft' where id = '27e30000-0000-4000-8000-000000000001' $q$);
 select is((select v from kept where k = 'PR1') || ' ' || (select v from kept where k = 'PR1b') || ' ' || (select v from kept where k = 'PR2')
-  || ' ' || (select coalesce(completed_at::text, 'null') from public.performance_reviews where id = '27e30000-0000-4000-8000-000000000001'),
-  '1 true 1 null', 'P-15: the submission writes the database''s completion time (not the backdated one), taking it back to draft clears it');
+  || ' ' || (select (completed_at = now())::text from public.performance_reviews where id = '27e30000-0000-4000-8000-000000000001'),
+  '1 true 42501 true', 'P-15: the submission writes the database''s completion time (not the backdated one); it is not taken back to draft (P4-T05)');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
     $q$ insert into public.performance_reviews (person_id, cycle, reviewer_id, due_on, kpi_snapshot)
         values ('a0000000-0000-4000-8000-000000000010', '2027-H2', 'a0000000-0000-4000-8000-000000000009', '2027-12-31', '{"EMP-01": 1}') $q$)

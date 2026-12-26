@@ -8,7 +8,12 @@ import { ENUM_VALUES } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
 import type { BrandFormState } from "../../brands/actions";
 import { readsAdminConfig } from "../settings/_lib/settings";
-import { isSerious, type RuleValues, stepSchema } from "./_lib/rules";
+import {
+  isSerious,
+  type RuleValues,
+  savedText,
+  stepSchema,
+} from "./_lib/rules";
 
 /**
  * Changes one alert rule, as the signed-in person: RLS and guard_alert_rules
@@ -121,20 +126,8 @@ export async function saveRule(input: {
   }
   if (data.length === 1) {
     revalidatePath("/admin/alert-rules");
-    // In the order of ruleValues(), which the page compares with.
-    const { enabled, severity, params, escalation, manual_resolve } = data[0];
-    return {
-      saved: true,
-      stored: {
-        value: JSON.stringify({
-          enabled,
-          severity,
-          params,
-          escalation,
-          manual_resolve,
-        }),
-      },
-    };
+    const value = savedText(data[0]);
+    return { saved: true, ...(value === null ? {} : { stored: { value } }) };
   }
 
   // Nothing was written: the rule is another one by now, or it is not theirs to change.

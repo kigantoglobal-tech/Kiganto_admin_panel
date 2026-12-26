@@ -16,10 +16,13 @@ import {
   RULES,
   ruleValues,
   ruleWords,
+  savedText,
+  type Step,
   stepTime,
   TARGETS,
   toRuleDraft,
   toStepDrafts,
+  valuesText,
 } from "./_lib/rules";
 import { saveRule } from "./actions";
 
@@ -50,6 +53,10 @@ vi.mock("@/lib/supabase/server", () => ({
 }));
 
 const ROOT = resolve(__dirname, "../../../../../..");
+/** Read once, before the tests: all of them take a while on a busy machine. */
+const sql = readdirSync(join(ROOT, "supabase/migrations"))
+  .sort()
+  .map((file) => readFileSync(join(ROOT, "supabase/migrations", file), "utf8"));
 const RULE: AlertRule = {
   code: "task_overdue",
   name: "Task overdue",
@@ -101,7 +108,7 @@ describe("the words", () => {
     readFileSync(join(ROOT, "spec/alert_rules.json"), "utf8"),
   ) as { code: string; params: Record<string, unknown> }[];
 
-  // Not every rule of the spec: a later task may add one, which shows by its name.
+  // Not every rule of the spec: one that does not run yet shows by its name.
   it("a rule with words has them for all its thresholds", () => {
     const known = spec.filter((rule) => rule.code in RULES);
     expect(known.length).toBeGreaterThanOrEqual(45);
@@ -114,7 +121,7 @@ describe("the words", () => {
     ).toEqual([]);
   });
 
-  it("a rule of a later task shows by its name", () => {
+  it("a rule without words shows by its name", () => {
     const later = { code: "later_rule", name: "Later rule", first_also: [] };
     expect(ruleWords(later)).toMatchObject({
       area: "Other",
@@ -127,16 +134,119 @@ describe("the words", () => {
   });
 
   it("the people a step may name are the ones the database knows", () => {
-    const dir = join(ROOT, "supabase/migrations");
-    const lists = readdirSync(dir)
-      .sort()
-      .flatMap((file) => [
-        ...readFileSync(join(dir, file), "utf8").matchAll(
-          /function alerts\.targets_known\(\)[\s\S]*?select '\{([a-z_,]+)\}'/g,
-        ),
-      ]);
+    const lists = sql.flatMap((text) => [
+      ...text.matchAll(
+        /function alerts\.targets_known\(\)[\s\S]*?select '\{([a-z_,]+)\}'/g,
+      ),
+    ]);
     expect(Object.keys(TARGETS).sort()).toEqual(
       lists.at(-1)![1].split(",").sort(),
+    );
+  });
+});
+
+/**
+ * What the engine does, from the migrations: the last text of each registry
+ * and rule function, and the triggers on alerts that tell someone.
+ */
+describe("the running rules (review M-3)", () => {
+  const functions = new Map<string, string>();
+  for (const text of sql)
+    for (const [, name, body] of text.matchAll(
+      /create (?:or replace )?function alerts\.(\w+)\([\s\S]*?\$\$([\s\S]*?)\$\$/g,
+    ))
+      functions.set(name, body);
+  const running = [...functions]
+    .filter(([name]) => name.startsWith("registry_"))
+    .flatMap(([, body]) =>
+      [...body.matchAll(/\('([a-z_]+)', '(?:15m|hourly|daily)'/g)].map(
+        ([, code]) => code,
+      ),
+    );
+  /** Rules that name more than one person for the same thing, or have a trigger that does. */
+  const tellsMore = running.filter(
+    (code) =>
+      /union all/i.test(functions.get(`rule_${code}`) ?? "") ||
+      sql.some((text) =>
+        [
+          ...text.matchAll(
+            /on public\.alerts\s+for each row when \(new\.rule_code in \(([^)]*)\)/g,
+          ),
+        ].some(([, codes]) => codes.includes(`'${code}'`)),
+      ),
+  );
+  /** They tell more people at once, and `owner` names all of them. */
+  const ALL_AT_ONCE = ["ad_account_disconnected"];
+
+  it("reads them", () => {
+    expect(running.length).toBeGreaterThanOrEqual(42);
+    expect(new Set(running).size).toBe(running.length);
+    expect(running.filter((code) => !functions.has(`rule_${code}`))).toEqual(
+      [],
+    );
+  });
+
+  it.each(running)("%s has words of its own", (code) => {
+    expect(RULES).toHaveProperty(code);
+  });
+
+  it("each one that tells more people than its owner and its steps says so", () => {
+    expect(tellsMore.length).toBeGreaterThanOrEqual(6);
+    expect(
+      tellsMore.filter(
+        (code) => !RULES[code].also && !ALL_AT_ONCE.includes(code),
+      ),
+    ).toEqual([]);
+    expect(
+      Object.keys(RULES).filter(
+        (code) => RULES[code].also && !tellsMore.includes(code),
+      ),
+    ).toEqual([]);
+  });
+
+  const say = (code: string, ladder: Step[] = []) =>
+    previewSentence({ code, name: code, first_also: [] }, ladder);
+  const HEAD: Step = {
+    level: 1,
+    to: ["sales_head"],
+    after_working_days: 1,
+    owner_role: "account_manager",
+  };
+
+  it("names the people the rule itself tells", () => {
+    expect(say("ad_spend_cap")).toBe(
+      "The person who runs the ads is told at once, the Digital Marketing Head as soon as the high alert starts.",
+    );
+    expect(say("roas_below_floor")).toContain(
+      "the Digital Marketing Head on the second bad day in a row.",
+    );
+    expect(say("integration_stale")).toBe(
+      "The Portal Admin is told at once, the Digital Marketing Head after 1 working day, for ads data.",
+    );
+    expect(say("meeting_conflict")).toBe(
+      "The person and both organisers are told at once, the Head of Sales after 1 working day, for a client call.",
+    );
+    expect(say("onboarding_incomplete", [HEAD])).toBe(
+      "The Account Manager is told at once, the Head of Sales after 1 working day (only when the owner is the Account Manager), the Team Leads who deliver it after 1 working day.",
+    );
+    // Without a step there is no time for the Team Leads either.
+    expect(say("onboarding_incomplete")).toContain("and nobody else later");
+  });
+
+  it("the same step for two kinds of owner is said once", () => {
+    const step = (level: number, owner_role: string): Step => ({
+      level,
+      to: ["digital_marketing_head"],
+      after_working_days: 1,
+      owner_role,
+    });
+    expect(
+      say("ad_account_disconnected", [
+        step(1, "employee"),
+        step(2, "team_lead"),
+      ]),
+    ).toBe(
+      "The person who runs the ads, and the Portal Admin are told at once, the Digital Marketing Head after 1 working day (only when the owner is an employee or the Team Lead).",
     );
   });
 });
@@ -278,6 +388,35 @@ describe("saveRule", () => {
       ["eq", "code", "task_overdue"],
       ["filter", "params", "eq", '{"tl_after_days":3,"top_after_days":7}'],
     ]);
+  });
+
+  // Review M-4: the same steps in Postgres's order are the same steps.
+  it("hands back what the page will show, whatever the order of the parts", async () => {
+    const steps = [{ to: ["hr"], level: 1, after_hours: 4 }];
+    answers = [
+      {
+        data: [
+          {
+            params: seen.params,
+            severity: "low",
+            enabled: true,
+            manual_resolve: false,
+            escalation: steps,
+          },
+        ],
+        error: null,
+      },
+    ];
+    const state = await save({ severity: "low" });
+    const page = overviewSchema.parse({
+      ...RULE,
+      severity: "low",
+      escalation: steps,
+    });
+    expect(state.stored?.value).toBe(
+      valuesText(ruleValues({ ...RULE, ...page })),
+    );
+    expect(savedText({ enabled: "yes" })).toBeNull();
   });
 
   it("an empty escalation is compared as empty", async () => {

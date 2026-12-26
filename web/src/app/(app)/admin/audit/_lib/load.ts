@@ -10,7 +10,7 @@ import { isUuid } from "@/lib/deeplink";
 import { createClient } from "@/lib/supabase/server";
 import { readsAudit } from "./access";
 import { dayEnd, dayStart, NO_PERSON, PAGE_SIZE, type Search } from "./search";
-import { ENTRY_COLUMNS, type Entry, entrySchema } from "./words";
+import { ENTRY_COLUMNS, type Entry, headSchema, imagesSchema } from "./words";
 
 /**
  * Reads of /admin/audit, all as the signed-in person: the policy
@@ -49,8 +49,7 @@ export async function loadCoverage(): Promise<Coverage | null> {
   const me = await requireMe();
   const supabase = await reader(me);
   if (!supabase) return null;
-  // Not in the generated types until the coordinator regenerates them (P4-T11).
-  const { data, error } = await supabase.rpc("audit_coverage" as never);
+  const { data, error } = await supabase.rpc("audit_coverage");
   const rows = coverageSchema.safeParse(data);
   if (error || !rows.success) {
     warn("coverage", error);
@@ -117,10 +116,13 @@ export interface Candidate {
   label: string;
 }
 
+/** The most of a kind that search_records answers with. */
+export const PER_KIND = 10;
+
 export type Resolved =
   | { target: Target | null }
   /** Several records have that name: the person picks one. */
-  | { candidates: Candidate[] }
+  | { candidates: Candidate[]; more: boolean }
   | { nothing: true }
   | { failed: true };
 
@@ -154,7 +156,10 @@ export async function resolveRecord(search: Search): Promise<Resolved> {
 
   if (record.length < MIN_QUERY || record.length > MAX_QUERY)
     return { nothing: true };
-  const { data, error } = await supabase.rpc("search_records", { q: record });
+  const { data, error } = await supabase.rpc("search_records", {
+    p_query: record,
+    p_limit: PER_KIND,
+  });
   const rows = z.array(searchRowSchema).safeParse(data);
   if (error || !rows.success) {
     warn("search", error);
@@ -166,6 +171,10 @@ export async function resolveRecord(search: Search): Promise<Resolved> {
   if (found.length === 0) return { nothing: true };
   if (found.length === 1) return { target: { id: found[0].id } };
   return {
+    more: found.some(
+      (row) =>
+        found.filter((other) => other.kind === row.kind).length >= PER_KIND,
+    ),
     candidates: found.map((row) => ({
       id: row.id,
       kind: row.kind,
@@ -218,13 +227,32 @@ export async function loadEntries(
   }
 
   const { data, error } = await query;
-  const rows = z.array(entrySchema).safeParse(data);
+  const rows = z.array(headSchema).safeParse(data);
   if (error || !rows.success) {
     warn("read", error);
     return null;
   }
+  const heads = rows.data.slice(0, PAGE_SIZE);
+  if (heads.length === 0) return { entries: [], more: false };
+
+  // What the entries held, from the function that hides in old entries what is hidden today.
+  // Not in the generated types until the coordinator regenerates them (P4-T11 round 2).
+  const held = await supabase.rpc(
+    "audit_images" as never,
+    { p_ids: heads.map((head) => head.id) } as never,
+  );
+  const images = z.array(imagesSchema).safeParse(held.data);
+  if (held.error || !images.success) {
+    warn("images", held.error);
+    return null;
+  }
+  const byId = new Map(images.data.map((row) => [row.id, row]));
   return {
-    entries: rows.data.slice(0, PAGE_SIZE),
+    entries: heads.map((head) => ({
+      ...head,
+      before: byId.get(head.id)?.before ?? null,
+      after: byId.get(head.id)?.after ?? null,
+    })),
     more: rows.data.length > PAGE_SIZE,
   };
 }

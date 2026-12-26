@@ -32,7 +32,12 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const INPUT = { key: "digest_time", value: "08:30", seen: "09:00" };
+const INPUT = {
+  key: "digest_time",
+  value: "08:30",
+  seen: "09:00",
+  confirmed: false,
+};
 
 beforeEach(() => {
   calls.length = 0;
@@ -60,6 +65,20 @@ describe("saveSetting", () => {
       ["settings", "select", "value"],
     ]);
     expect(revalidatePath).toHaveBeenCalledWith("/admin/settings");
+  });
+
+  it("asks before it saves a time zone", async () => {
+    const zone = {
+      key: "timezone",
+      value: "Europe/London",
+      seen: "Asia/Kolkata",
+      confirmed: false,
+    };
+    await expect(saveSetting(zone)).resolves.toEqual({ confirm: true });
+    expect(calls).toEqual([]);
+    await expect(
+      saveSetting({ ...zone, confirmed: true }),
+    ).resolves.toMatchObject({ saved: true });
   });
 
   it("says that someone else was faster", async () => {
@@ -94,7 +113,7 @@ describe("saveSetting", () => {
     await expect(
       fails("22023", 'settings.timezone: must be a time zone name such as "x"'),
     ).resolves.toEqual({
-      error: "This must be the name of a time zone, such as Asia/Kolkata.",
+      error: "This must be the time zone of a place, such as Asia/Kolkata.",
     });
     const other = await fails("XX000", "relation settings is broken");
     expect(other.error).not.toContain("relation");

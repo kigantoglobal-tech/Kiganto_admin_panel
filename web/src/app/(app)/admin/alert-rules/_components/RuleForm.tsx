@@ -41,6 +41,7 @@ import {
   TIMINGS,
   toRuleDraft,
   toStepDrafts,
+  valuesText,
 } from "../_lib/rules";
 
 interface Row {
@@ -56,7 +57,7 @@ type Send = { values: RuleValues; confirmed: boolean } | { problem: string };
  */
 export function RuleForm({ rule }: { rule: AlertRule }) {
   const filled = useFilled<Row>(
-    { value: JSON.stringify(ruleValues(rule)) },
+    { value: valuesText(ruleValues(rule)) },
     "value",
   );
   const [state, save, pending] = useActionState<RuleState, Send>(

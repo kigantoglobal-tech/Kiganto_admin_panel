@@ -165,7 +165,7 @@ select is(pg_temp.matrix($q$ update public.settings set value = value
 select is(pg_temp.matrix('update public.settings set value = value'),
   pg_temp.want('25 25 0 0 0 0 0 0 0 0 0 0 0 4'), 'settings: Founder and BH change all 25 keys; the Portal Admin 4; nobody else any');
 select is(pg_temp.matrix($q$ update public.settings set key = 't04_renamed' where key = 'sheet_sync_minutes' $q$),
-  pg_temp.want('1 1 0 0 0 0 0 0 0 0 0 0 0 42501'), 'R2: the Portal Admin cannot turn its key into another key');
+  pg_temp.want('42501 42501 0 0 0 0 0 0 0 0 0 0 0 42501'), 'nobody renames a key (R2: the Portal Admin; P4-T11: the Founder and the Business Head)');
 select is(pg_temp.matrix($q$ insert into public.settings (key, value) values ('t04_new', '1') $q$),
   pg_temp.everyone('42501'), 'settings insert: nobody (keys are seeded)');
 

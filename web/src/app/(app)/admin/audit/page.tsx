@@ -19,6 +19,7 @@ import {
   loadEntries,
   loadKnown,
   loadPeople,
+  PER_KIND,
   type PersonOption,
   type Resolved,
   resolveRecord,
@@ -111,6 +112,7 @@ function Filters({
   return (
     <form
       method="get"
+      role="search"
       aria-label="Search the audit log"
       className="grid max-w-5xl gap-3 text-sm sm:grid-cols-2 lg:grid-cols-3"
     >
@@ -259,13 +261,20 @@ async function Results({
             </li>
           ))}
         </ul>
+        {resolved.more ? (
+          <p className="text-muted-foreground">
+            At most {PER_KIND} of each kind are shown, so there may be more. If
+            yours is missing, type more of its name, or its number.
+          </p>
+        ) : null}
       </section>
     );
   if ("nothing" in resolved)
     return (
       <EmptyState title="No such record">
-        Nothing you can open has this name or number. Try its number, a longer
-        name, or choose the table and the days instead.
+        The search knows brands, tasks, people and leads by name or number, and
+        settings and alert rules by key. For anything else, such as a project or
+        an invoice, choose its table and the days.
       </EmptyState>
     );
   const page =

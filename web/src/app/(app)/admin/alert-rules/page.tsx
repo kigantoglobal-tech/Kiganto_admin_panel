@@ -24,7 +24,6 @@ import {
 
 export const metadata: Metadata = { title: "Alert rules · Kiganto OS" };
 
-const CHANGES_SHOWN = 5;
 const link = "text-link underline underline-offset-4";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -58,7 +57,7 @@ export default async function AlertRulesPage({
 
   const [rules, history, params] = await Promise.all([
     loadRules(),
-    loadHistory("alert_rules", "code"),
+    loadHistory("alert_rules"),
     searchParams,
   ]);
   const canReadLog = readsAudit(me.role);
@@ -230,11 +229,11 @@ function RuleRow({
               </p>
             </div>
           )}
-          {canReadLog && changes ? (
+          {canReadLog && rule.changed_at ? (
             <div>
               <h3 className="font-medium">Earlier changes</h3>
               <ul className="mt-1 flex flex-col gap-1">
-                {changes.slice(0, CHANGES_SHOWN).map((change) => (
+                {(changes ?? []).map((change) => (
                   <li key={change.id} className="break-words">
                     <span className="text-muted-foreground">
                       {formatDateTime(change.at, { now })},{" "}
@@ -249,7 +248,7 @@ function RuleRow({
               <p className="mt-1">
                 <Link
                   href={`/admin/audit?table=alert_rules&record=${rule.code}`}
-                  aria-label={`All changes of ${rule.name} in the audit log`}
+                  aria-label={`All changes in the audit log: ${rule.name}`}
                   className={link}
                 >
                   All changes in the audit log

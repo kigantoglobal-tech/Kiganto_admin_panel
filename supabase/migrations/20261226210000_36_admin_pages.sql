@@ -11,6 +11,9 @@
 --   E. public.audit_coverage(): the tables in the log, and the columns it hides or does not record.
 --   F. Indexes for the audit page: by record, by person, by action, newest first.
 --   G. threads.default_due reads settings.remark_default_reply_by, as KPI BH-04 already does.
+--   Round 2 (review P4-T11): the shortest working day, the reminder a quarter of an hour before the cut-off, the last
+--      time a weekly summary may be due, real places as time zones, digits only, no renamed keys and rules (A, C);
+--      public.audit_images() hides in old entries what is hidden today (E); public.config_changes() (B).
 --
 -- Nobody gets a new right to change or read a record. Who may change a key or a rule stays with
 -- can_edit_setting, can_edit_alert_rule and guard_alert_rules; who reads the log stays with audit_log_select.
@@ -21,7 +24,8 @@
 -- One rule per key, read by the check below and by the page, so both know the same limits. Types:
 --   time (HH:MM), timezone, yes_no, text (max), code, number and money (whole, min to max; money in paise),
 --   weekday (1 Monday to 7 Sunday), choice (options),
---   group (fields; before: a time that must come before another; rising: numbers that never go down),
+--   group (fields; before: a time that must come before another, by at least min_hours; rising: numbers that never
+--   go down),
 --   list (max entries, unique: a field no two entries share, item: the rule of an entry).
 -- A key without a rule (added by a later task) keeps the shape of the value it has.
 -- TODO(user question, 2026-12-26): the limits are the builder's defaults.
@@ -35,7 +39,7 @@ create or replace function private.setting_rule(p_key text) returns jsonb
     when 'digest_time' then '{"type": "time"}'
     when 'weekly_summary_due' then '{"type": "group", "fields": [
       {"name": "weekday", "rule": {"type": "weekday"}}, {"name": "time", "rule": {"type": "time"}}]}'
-    when 'working_hours' then '{"type": "group", "before": ["start", "end"], "fields": [
+    when 'working_hours' then '{"type": "group", "before": ["start", "end"], "min_hours": 4, "fields": [
       {"name": "start", "rule": {"type": "time"}}, {"name": "end", "rule": {"type": "time"}}]}'
     when 'quiet_hours' then '{"type": "group", "fields": [
       {"name": "start", "rule": {"type": "time"}}, {"name": "end", "rule": {"type": "time"}}]}'
@@ -137,7 +141,7 @@ begin
         if (p_old #>> '{}')::numeric >= 0 and v_text::numeric < 0 then
           return p_what || ' cannot be below 0.';
         end if;
-        if (p_old #>> '{}') !~ '\.' and v_text::numeric <> trunc(v_text::numeric) then
+        if (p_old #>> '{}') !~ '\.' and v_text !~ '^-?[0-9]+$' then
           return p_what || ' must be a whole number.';
         end if;
       when 'object' then
@@ -168,8 +172,11 @@ begin
         return p_what || ' must be a time from 00:00 to 23:59, such as 19:00.';
       end if;
     when 'timezone' then
-      if jsonb_typeof(p_new) <> 'string' or not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = v_text) then
-        return p_what || ' must be the name of a time zone, such as Asia/Kolkata.';
+      -- A place, not one of the other names Postgres knows (Factory, posix/..., EST, Etc/GMT+12).
+      if jsonb_typeof(p_new) <> 'string'
+         or v_text !~ '^(Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific)/[A-Z][A-Za-z_/-]+$'
+         or not exists (select 1 from pg_catalog.pg_timezone_names z where z.name = v_text) then
+        return p_what || ' must be the time zone of a place, such as Asia/Kolkata.';
       end if;
     when 'yes_no' then
       if jsonb_typeof(p_new) <> 'boolean' then
@@ -190,13 +197,14 @@ begin
         return p_what || ' must be a day of the week, 1 (Monday) to 7 (Sunday).';
       end if;
     when 'number', 'money' then
-      if jsonb_typeof(p_new) <> 'number' or v_text::numeric <> trunc(v_text::numeric)
-         or v_text::numeric < v_min or v_text::numeric > v_max then
+      -- Digits only: 120.0 is a whole number too, but its readers cannot read it as one.
+      if jsonb_typeof(p_new) <> 'number' or v_text !~ '^[0-9]+$' or v_text::numeric < v_min or v_text::numeric > v_max then
         return format('%s must be a whole number from %s to %s%s.', p_what, trunc(v_min / v_unit), trunc(v_max / v_unit),
                       case when v_type = 'money' then ' rupees' else coalesce(' ' || (p_rule ->> 'unit'), '') end);
       end if;
     when 'choice' then
-      if jsonb_typeof(p_new) in ('object', 'array') or not (p_rule -> 'options') @> jsonb_build_array(p_new) then
+      if jsonb_typeof(p_new) in ('object', 'array') or not (p_rule -> 'options') @> jsonb_build_array(p_new)
+         or (jsonb_typeof(p_new) = 'number' and v_text !~ '^[0-9]+$') then
         return p_what || ' must be one of the choices offered.';
       end if;
     when 'group' then
@@ -224,6 +232,11 @@ begin
       if p_rule ? 'before' and (p_new ->> (p_rule #>> '{before,0}')) >= (p_new ->> (p_rule #>> '{before,1}')) then
         return format('%s must be before %s.', private.setting_label(p_rule #>> '{before,0}'),
                       lower(private.setting_label(p_rule #>> '{before,1}')));
+      end if;
+      if p_rule ? 'min_hours' and (p_new ->> (p_rule #>> '{before,1}'))::time - (p_new ->> (p_rule #>> '{before,0}'))::time
+                                  < make_interval(hours => (p_rule ->> 'min_hours')::int) then
+        return format('There must be at least %s hours from %s to %s. All reply times are counted in these hours, so a shorter day would move them by weeks.',
+                      p_rule ->> 'min_hours', p_new ->> (p_rule #>> '{before,0}'), p_new ->> (p_rule #>> '{before,1}'));
       end if;
       for v_part in select jsonb_array_elements_text(p_rule -> 'rising') loop
         if v_last > (p_new ->> v_part)::numeric then
@@ -261,18 +274,31 @@ declare
   v_reminder text;
   v_cutoff text;
 begin
-  if coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' or new.value = old.value then
+  if coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' then
+    return new;
+  end if;
+  -- The functions find a setting by its key: a renamed one is gone for them.
+  if new.key <> old.key then
+    raise exception using errcode = '42501', message = 'settings.key: a key is never renamed; it belongs to the release';
+  end if;
+  if new.value = old.value and new.value::text = old.value::text then
     return new;
   end if;
   v_problem := private.setting_problem(private.setting_rule(new.key), new.value, old.value);
+  -- The reminder job runs every quarter of an hour (14j_reminder_cron), so one run falls between the two times.
   if v_problem is null and new.key in ('daily_update_reminder', 'daily_update_cutoff') then
     v_reminder := case when new.key = 'daily_update_reminder' then new.value #>> '{}'
                        else (select s.value #>> '{}' from public.settings s where s.key = 'daily_update_reminder') end;
     v_cutoff := case when new.key = 'daily_update_cutoff' then new.value #>> '{}'
                      else (select s.value #>> '{}' from public.settings s where s.key = 'daily_update_cutoff') end;
-    if v_reminder >= v_cutoff then
-      v_problem := format('The reminder (%s) must be before the cut-off (%s). Change the other one first.', v_reminder, v_cutoff);
+    if v_reminder ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$' and v_cutoff ~ '^([01][0-9]|2[0-3]):[0-5][0-9]$'
+       and v_cutoff::time - v_reminder::time < interval '15 minutes' then
+      v_problem := format('The reminder (%s) must be at least 15 minutes before the cut-off (%s). Change the other one first.', v_reminder, v_cutoff);
     end if;
+  end if;
+  -- The rule weekly_summary_missing looks at the week that is running, every quarter of an hour.
+  if v_problem is null and new.key = 'weekly_summary_due' and new.value ->> 'weekday' = '7' and new.value ->> 'time' > '23:30' then
+    v_problem := 'On a Sunday the summary must be due by 23:30: the week ends at midnight, and a missing one would not be noticed.';
   end if;
   if v_problem is not null then
     raise exception using errcode = '22023', message = v_problem;
@@ -304,6 +330,7 @@ create or replace function private.last_changes(p_table text, p_key text)
   select distinct on (l.after ->> p_key) l.after ->> p_key, l.at, coalesce(p.display_name, p.full_name)
   from public.audit_log l left join public.people p on p.id = l.actor_id
   where l.table_name = p_table and l.action = 'update'
+    and (p_table <> 'settings' or l.before -> 'value' is distinct from l.after -> 'value')
   order by l.after ->> p_key, l.at desc, l.id desc;
 $$;
 comment on function private.last_changes(text, text) is
@@ -332,6 +359,25 @@ create or replace function public.settings_overview()
 $$;
 comment on function public.settings_overview() is
   'P4-T11, /admin/settings: every key with its value, what it may hold, whether the caller may change it, whether a database function reads it, and its last change. Founder, Business Head and Portal Admin only.';
+
+-- The newest five changes of each setting or alert rule, for whoever reads them in the audit log: it runs as the
+-- caller, so audit_log_select decides. Five of each, however often the others change.
+create or replace function public.config_changes(p_table text)
+  returns table (key text, id bigint, at timestamptz, changed_by text, before jsonb, after jsonb)
+  language sql stable security invoker set search_path = public, pg_temp as $$
+  select c.key, c.id, c.at, coalesce(p.display_name, p.full_name), c.before, c.after
+  from (select l.after ->> k.name as key, l.id, l.at, l.actor_id, l.before, l.after,
+               row_number() over (partition by l.after ->> k.name order by l.at desc, l.id desc) as n
+        from public.audit_log l
+        cross join (select case p_table when 'settings' then 'key' when 'alert_rules' then 'code' end as name) k
+        where l.table_name = p_table and p_table in ('settings', 'alert_rules') and l.action = 'update'
+          and (p_table <> 'settings' or l.before -> 'value' is distinct from l.after -> 'value')) c
+  left join public.people p on p.id = c.actor_id
+  where c.n <= 5
+  order by c.key, c.at desc, c.id desc;
+$$;
+comment on function public.config_changes(text) is
+  'P4-T11: the newest five changes of each setting (its value) or alert rule, from the audit log as the caller reads it.';
 
 -- =====================================================================================================
 -- C. Limits of the alert thresholds
@@ -401,6 +447,32 @@ begin
   return null;
 end $$;
 
+-- 08_alerts_engine's text, and the code, the name and the schedule stay with the release: the engine finds a rule by its
+-- code, so a renamed one would stop without a word. Above the Portal Admin this is the only check on them.
+create or replace function alerts.check_rule_values() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_problem text;
+begin
+  if coalesce(pg_catalog.current_setting('role', true), '') <> 'authenticated' then
+    return new;
+  end if;
+  if (new.code, new.name, new.schedule) is distinct from (old.code, old.name, old.schedule) then
+    raise exception using errcode = '42501',
+      message = 'alert_rules: the code, the name and the schedule of a rule belong to the release';
+  end if;
+  if new.params is distinct from old.params then
+    v_problem := alerts.params_problem(new.code, new.params);
+  end if;
+  if v_problem is null and new.escalation is distinct from old.escalation then
+    v_problem := alerts.ladder_problem(new.escalation);
+  end if;
+  if v_problem is not null then
+    raise exception using errcode = '22023', message = v_problem;
+  end if;
+  return new;
+end $$;
+
 -- =====================================================================================================
 -- D. The alert rules page
 -- =====================================================================================================
@@ -456,6 +528,53 @@ $$;
 comment on function public.audit_coverage() is
   'P4-T11, /admin/audit: the tables the caller reads in the audit log, the columns it hides or does not record, and the tables that are not in it. Names only; nothing for someone who does not read the log.';
 
+-- What the entries hold, with every column that is hidden today hidden, also in entries from before it was: the log is
+-- never rewritten, so an old entry still has the value. For the entries the caller may read (can_read_audit_content is
+-- the whole rule of audit_log_select). At most 200 at a time.
+create or replace function private.mask_as_today(p_table text, p_before jsonb, p_after jsonb, out o_before jsonb, out o_after jsonb)
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  v_table regclass := to_regclass(format('public.%I', p_table));
+  c text;
+  v_was jsonb;
+  v_is jsonb;
+begin
+  o_before := p_before;
+  o_after := p_after;
+  if v_table is null then
+    return;
+  end if;
+  foreach c in array coalesce((audit.trigger_args(v_table))[2:], '{}') loop
+    v_was := p_before -> c;
+    v_is := p_after -> c;
+    if v_was is not null and jsonb_typeof(v_was) <> 'null' then
+      o_before := jsonb_set(o_before, array[c], '"[masked]"');
+    end if;
+    -- "[masked, changed]" is what the trigger wrote; a value from before it hid the column is compared here.
+    if v_is is not null and jsonb_typeof(v_is) <> 'null' and v_is <> '"[masked, changed]"' then
+      o_after := jsonb_set(o_after, array[c],
+        case when p_before is not null and v_was is distinct from v_is then '"[masked, changed]"' else '"[masked]"' end::jsonb);
+    end if;
+  end loop;
+end $$;
+comment on function private.mask_as_today(text, jsonb, jsonb) is
+  'P4-T11: the images of an audit entry with the columns that are hidden today masked, as the audit trigger masks them.';
+
+create or replace function public.audit_images(p_ids bigint[])
+  returns table (id bigint, before jsonb, after jsonb)
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if cardinality(p_ids) > 200 then
+    raise exception using errcode = '22023', message = 'audit_images: at most 200 entries';
+  end if;
+  return query
+  select l.id, m.o_before, m.o_after
+  from public.audit_log l cross join lateral private.mask_as_today(l.table_name, l.before, l.after) m
+  where l.id = any (p_ids) and public.can_read_audit_content(l.id);
+end $$;
+comment on function public.audit_images(bigint[]) is
+  'P4-T11, /admin/audit: before and after of these entries, for whoever reads them, with everything that is hidden today hidden in old entries too.';
+
 -- =====================================================================================================
 -- F. Indexes
 -- =====================================================================================================
@@ -492,9 +611,11 @@ $$;
 -- =====================================================================================================
 revoke all on function private.setting_rule(text), private.setting_label(text),
   private.setting_problem(jsonb, jsonb, jsonb, text), private.check_setting_value(), private.reads_admin_config(),
-  private.last_changes(text, text) from public, anon, authenticated;
-revoke all on function alerts.param_limit(text), alerts.params_problem(text, jsonb)
+  private.last_changes(text, text), private.mask_as_today(text, jsonb, jsonb) from public, anon, authenticated;
+revoke all on function alerts.param_limit(text), alerts.params_problem(text, jsonb), alerts.check_rule_values()
   from public, anon, authenticated, service_role;
 revoke all on function threads.default_due(public.thread_type, uuid) from public, anon, authenticated;
-revoke all on function public.settings_overview(), public.alert_rules_state(), public.audit_coverage() from public, anon;
-grant execute on function public.settings_overview(), public.alert_rules_state(), public.audit_coverage() to authenticated;
+revoke all on function public.settings_overview(), public.alert_rules_state(), public.audit_coverage(),
+  public.audit_images(bigint[]), public.config_changes(text) from public, anon;
+grant execute on function public.settings_overview(), public.alert_rules_state(), public.audit_coverage(),
+  public.audit_images(bigint[]), public.config_changes(text) to authenticated;

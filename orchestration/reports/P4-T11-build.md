@@ -127,3 +127,85 @@ Single runs on this PC. `settings_overview` took 2.1 s at first and 69 ms after 
 ?? web/src/app/(app)/admin/audit/
 ?? web/src/app/(app)/admin/settings/
 ```
+
+---
+
+# Round 2 (2026-12-27)
+
+On head `e03826a`, nothing committed. Answers the review (`P4-T11-review.md`) and GitHub's run on that head: all 15,505 database tests and 165 browser tests passed, two tests of `f28-admin-pages.spec.ts` failed.
+
+**Types must be regenerated again:** two more RPCs, `audit_images` and `config_changes`, are called with `as never` until then. The three of round 1 are typed now.
+
+**Not run:** the browser. The e2e spec is changed and has not run since; GitHub does that. `kdb.sh all` and `pnpm build` were not run either.
+
+## Findings
+
+| # | Done |
+|---|---|
+| H-1 search | `search_records` gets `p_query` and `p_limit`. A unit test pins both and compares them with the function in the migrations. e2e71 searches a seeded task by its number. |
+| M-1 reminder | New migration `20261226211000_14j_reminder_cron.sql`: the job runs every 15 minutes all day. Only its two lines in `private.schedule_kiganto_jobs` are changed, in place. `send_update_reminders` is untouched. The reminder must be at least 15 minutes before the cut-off, so a run always falls between them. Test: 19:30 with a cut-off of 20:30, all 96 runs of a day: sent in one run, to nobody twice. |
+| M-2 office hours | At least 4 hours, with the reason in the refusal. |
+| M-3 sentence | The five rules have an `also` text; for onboarding it follows the time of the first step. It cannot come from the database: these people are named inside the rule functions and one trigger. So the test reads the engine from the migrations: every running rule needs its own words, and a rule whose function names several people, or that a trigger on `alerts` tells more people about, must say so. A new one without it fails. |
+| M-4 own save | The saved row goes through the same schema as the page's. Tested by saving, rendering again without a notice, and then with someone else's change, which is still noticed. |
+| L-1 renaming | A signed-in person cannot change the key of a setting, or the code, name or schedule of a rule (42501). The pin in `23_platform` follows. |
+| L-2 old entries | `public.audit_images` returns what entries held with every column that is hidden today masked. The page reads that, and no longer `before` and `after` from the table. See "Left open". |
+| L-3 weekly summary | On a Sunday 23:30 is the latest. The test shows the run at 23:30 finds the missing one. |
+| L-4 time zone | Asked once more, by the server too. Only places: no Factory, posix/, EST, UTC or Etc/. |
+| L-5 numbers | Digits only, also for choices, keys without a rule, and `30.0` over a stored `30`. |
+| L-6 words | The lead clocks, the times of the daily run, the joiner sheet that waits for its approver. |
+| L-7 history | `public.config_changes`: the newest five of each key, only changes of the value. The link to all changes stays. |
+| L-8 search | Says what it knows and what to do for the rest. It offers 10 of a kind and says that there may be more. |
+| Scrolling frames | None on these three pages. |
+
+## GitHub's three
+
+1. **Two fields of one name.** In the page as rendered in the web test, one field has that name. My reading: the second is the hidden copy that can be in the document while a page streams in, as `f-integrations.spec.ts` already notes. I could not confirm it without a browser. The spec now takes the visible card and finds the field by role. The old values are put back after every test, and a run that was broken off no longer leaves its own values as "the old ones".
+2. **Two search buttons.** The form is a landmark, `role="search"`, "Search the audit log", and the spec searches inside it.
+3. **Names that do not hold the visible text.** Both history links, on the settings page too, now read "All changes in the audit log: ...". `SaveFilled` had the same while it saves (shown "Saving", named "Save ..."); fixed for the brand forms too. I read every `aria-label` on the other admin pages: no other case. The web tests now run axe on the three pages, without colours and sizes, and check this rule by hand.
+
+## Changed outside the three pages
+
+`docs/02` (the reminder, the job table), `docs/03`, `docs/04` note ¹⁶; pins in `rls/23_platform` and `delivery/01_cron`; `brands/_components/Filled.tsx`; `alerts.check_rule_values` replaced (its text plus the check of L-1); new test helper `web/src/app/(app)/admin/axe-testing.ts`.
+
+## Left open
+
+- **L-2, outside the page:** the Founder can still read the old values straight from the `audit_log` table through the API, as before this task. Closing it means taking the columns `before` and `after` away from signed-in people, which the policy tests and other branches may rely on. A decision for the coordinator.
+- The defaults of round 1 are still to be confirmed; new ones are the 4 hours, the 15 minutes and 23:30 on a Sunday.
+
+## Commands and real output
+
+Private database `t411`, fresh, 122 migrations, removed afterwards:
+
+```
+kdb summary: files=99 tests=8388 failed_files=1
+FAIL rls/qa_p1t04b_probes.test.sql plan=36 ok=35 not_ok=1
+```
+
+**The one failure is not from this task, and it depends on the hour.** `rls/qa_p1t04b_probes` #8 (P4-T07's candidates) sets `consent_on` to `current_date + 1`, a UTC date, and expects "in the future"; `31_hiring` compares with today in India. From 18:30 to 24:00 UTC that is the same day. It ran at 18:40 UTC. This is read from the two texts; I did not run it again at another hour. GitHub fails in the same hours. Left alone, because it is another task's test: `+ 2` in its line 142 would do.
+
+All of `alerts/`, `rls/`, `delivery/`, `threads/`, `helpers/`, the audit files, `work_updates`, `t07_attach_and_config`, `people` and `kpis/02`. `45_admin_pages` has 91 tests (60 in round 1).
+
+Four mutants, in the private database only, each caught, then restored (91 of 91 pass):
+
+| Mutant | Fails |
+|---|---|
+| no shortest working day | 3 |
+| old values not masked in `before` | 1 |
+| `audit_images` answers everyone | 3 |
+| the name and schedule of a rule may change | 1 |
+
+Web:
+
+```
+pnpm typecheck       no errors
+pnpm lint            no errors
+pnpm format:check    All matched files use Prettier code style!
+clientserver.py      found 0
+vitest (admin, brands, lib, client-values, client-server)
+                     Test Files 70 passed (70), Tests 1293 passed (1293)
+python spec/spec.py  no change in git
+```
+
+In the first of these runs one new test timed out, because it read all migrations; it now reads the one file it needs. After that run typecheck was run again, and lint and format on the changed folders.
+
+`audit_images` for 50 entries took 29 ms on the small log of the seed.

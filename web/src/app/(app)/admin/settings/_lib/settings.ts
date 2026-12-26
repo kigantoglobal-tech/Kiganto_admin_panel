@@ -200,7 +200,7 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
   working_hours: {
     subject: "Working time",
     label: "Office hours",
-    meaning: "When a working day starts and ends.",
+    meaning: "When a working day starts and ends. It lasts at least 4 hours.",
     affects:
       "Every reply time that is counted in working hours or working days: client issues, defects, leads, remarks, HR requests and alert steps.",
   },
@@ -209,7 +209,8 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     label: "Daily update reminder",
     meaning:
       "When people who have not sent their daily update yet are reminded.",
-    affects: "The reminder of the same day. It must be before the cut-off.",
+    affects:
+      "The reminder of the same day. It goes out at a quarter of an hour, at least 15 minutes before the cut-off.",
   },
   daily_update_cutoff: {
     subject: "Updates and summaries",
@@ -221,7 +222,8 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
   weekly_summary_due: {
     subject: "Updates and summaries",
     label: "Weekly summary due",
-    meaning: "The day and time by which Team Leads send the weekly summary.",
+    meaning:
+      "The day and time by which Team Leads send the weekly summary. On a Sunday, 11:30 pm at the latest.",
     affects:
       "Whether a summary is late, and when the alert “Weekly summary missing” starts.",
   },
@@ -258,13 +260,15 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
     subject: "Sales",
     label: "Time to give a lead an owner",
     meaning: "How soon a new lead must have an owner.",
-    affects: "The clock on new leads and the KPI for lead routing.",
+    affects:
+      "The clock on every lead that has no owner yet, older ones included, and the KPI for lead routing.",
   },
   lead_first_response_sla_working_hours: {
     subject: "Sales",
     label: "Time to the first contact",
     meaning: "How soon a new lead must be contacted.",
-    affects: "The clock on new leads and the KPI for first response.",
+    affects:
+      "The clock on every lead that was not contacted yet, older ones included, and the KPI for first response.",
   },
   remark_default_reply_by: {
     subject: "Remarks and notifications",
@@ -368,6 +372,12 @@ export const KEYS: Readonly<Record<string, KeyWords>> = {
   },
 };
 
+/** Keys whose change moves so much that it is asked once more, with what it does. */
+export const ASK_FIRST: Readonly<Record<string, string>> = {
+  timezone:
+    "This moves every cut-off, due time, reminder and working hour in the company at once, and the day a KPI counts for. The panel goes on showing India time. Change the time zone?",
+};
+
 const PARTS: Readonly<Record<string, string>> = {
   weekday: "Day",
   min_monthly_per_category_paise: "A month, for each service (₹)",
@@ -463,7 +473,7 @@ export function limitText(rule: Rule): string {
     case "code":
       return "2 to 40 small letters, digits and underscores";
     case "timezone":
-      return "A time zone name such as Asia/Kolkata";
+      return "The time zone of a place, such as Asia/Kolkata";
     case "list":
       return `At most ${rule.max} entries`;
     default:

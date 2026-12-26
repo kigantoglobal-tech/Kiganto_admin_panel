@@ -8,8 +8,7 @@ import { rowToSetting, type Setting, settingSchema } from "./settings";
 export async function loadSettings(): Promise<Setting[] | null> {
   await requireMe();
   const supabase = await createClient();
-  // Not in the generated types until the coordinator regenerates them (P4-T11).
-  const { data, error } = await supabase.rpc("settings_overview" as never);
+  const { data, error } = await supabase.rpc("settings_overview");
   const rows = z.array(settingSchema).safeParse(data);
   if (error || !rows.success || rows.data.length === 0) {
     console.warn(`[settings] read: ${error?.code || "shape"}`);

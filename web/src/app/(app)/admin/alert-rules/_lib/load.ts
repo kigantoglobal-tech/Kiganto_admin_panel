@@ -9,8 +9,7 @@ export async function loadRules(): Promise<AlertRule[] | null> {
   const supabase = await createClient();
   const [overview, state] = await Promise.all([
     supabase.rpc("alert_rules_overview"),
-    // Not in the generated types until the coordinator regenerates them (P4-T11).
-    supabase.rpc("alert_rules_state" as never),
+    supabase.rpc("alert_rules_state"),
   ]);
   const rules = z.array(overviewSchema).safeParse(overview.data);
   const states = z.array(stateSchema).safeParse(state.data);

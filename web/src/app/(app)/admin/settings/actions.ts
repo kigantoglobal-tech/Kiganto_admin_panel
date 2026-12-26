@@ -6,7 +6,12 @@ import { MeUnavailableError } from "@/lib/auth/me";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import type { BrandFormState } from "../../brands/actions";
-import { type Json, jsonSchema, readsAdminConfig } from "./_lib/settings";
+import {
+  ASK_FIRST,
+  type Json,
+  jsonSchema,
+  readsAdminConfig,
+} from "./_lib/settings";
 
 /**
  * Changes one settings key, as the signed-in person: RLS decides who may, and
@@ -21,14 +26,19 @@ const inputSchema = z.object({
   key: z.string().regex(/^[a-z][a-z0-9_]{0,79}$/),
   value: jsonSchema,
   seen: jsonSchema,
+  confirmed: z.boolean(),
 });
 
-export type SettingState = BrandFormState;
+export type SettingState = BrandFormState & {
+  /** This key is asked about once more before it is saved. */
+  confirm?: boolean;
+};
 
 export async function saveSetting(input: {
   key: string;
   value: Json;
   seen: Json;
+  confirmed: boolean;
 }): Promise<SettingState> {
   try {
     const me = await requireMe();
@@ -40,7 +50,8 @@ export async function saveSetting(input: {
   }
   const parsed = inputSchema.safeParse(input);
   if (!parsed.success) return { error: "This value could not be read." };
-  const { key, value, seen } = parsed.data;
+  const { key, value, seen, confirmed } = parsed.data;
+  if (key in ASK_FIRST && !confirmed) return { confirm: true };
 
   const supabase = await createClient();
   const { data, error } = await supabase
@@ -56,7 +67,7 @@ export async function saveSetting(input: {
       return {
         // guard_settings speaks to developers; values_check to the person.
         error: error.message.startsWith("settings.")
-          ? "This must be the name of a time zone, such as Asia/Kolkata."
+          ? "This must be the time zone of a place, such as Asia/Kolkata."
           : error.message,
       };
     return {

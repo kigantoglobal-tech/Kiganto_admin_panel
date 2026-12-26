@@ -20,7 +20,6 @@ import {
 
 export const metadata: Metadata = { title: "Settings · Kiganto OS" };
 
-const CHANGES_SHOWN = 5;
 const link = "text-link underline underline-offset-4";
 
 /**
@@ -50,7 +49,7 @@ export default async function SettingsPage() {
   const [settings, holidays, history] = await Promise.all([
     loadSettings(),
     loadHolidays(new Date()),
-    loadHistory("settings", "key"),
+    loadHistory("settings"),
   ]);
   const canReadLog = readsAudit(me.role);
   const now = new Date();
@@ -186,8 +185,13 @@ function SettingCard({
           </div>
         )}
       </dl>
-      {canReadLog && changes ? (
-        <History row={row} changes={changes} label={words.label} now={now} />
+      {canReadLog && row.changed_at ? (
+        <History
+          row={row}
+          changes={changes ?? []}
+          label={words.label}
+          now={now}
+        />
       ) : null}
     </li>
   );
@@ -211,7 +215,7 @@ function History({
         Earlier changes
       </summary>
       <ul className="mt-2 flex flex-col gap-2">
-        {changes.slice(0, CHANGES_SHOWN).map((change) => (
+        {changes.map((change) => (
           <li key={change.id} className="break-words">
             <span className="text-muted-foreground">
               {formatDateTime(change.at, { now })},{" "}
@@ -227,7 +231,7 @@ function History({
       <p className="mt-2">
         <Link
           href={`/admin/audit?table=settings&record=${row.key}`}
-          aria-label={`All changes of ${label} in the audit log`}
+          aria-label={`All changes in the audit log: ${label}`}
           className={link}
         >
           All changes in the audit log

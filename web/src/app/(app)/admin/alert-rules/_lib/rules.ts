@@ -70,6 +70,33 @@ export const stateSchema = z.object({
 export type AlertRule = z.infer<typeof overviewSchema> &
   z.infer<typeof stateSchema>;
 
+const savedSchema = overviewSchema.pick({
+  enabled: true,
+  severity: true,
+  params: true,
+  escalation: true,
+  manual_resolve: true,
+});
+/**
+ * A row of alert_rules as text, to be compared with the page's. It goes
+ * through the same schema: Postgres orders the parts of a step in its own way,
+ * and the same steps in another order would look like someone else's change.
+ */
+export function savedText(row: unknown): string | null {
+  const parsed = savedSchema.safeParse(row);
+  return parsed.success ? valuesText(parsed.data) : null;
+}
+export function valuesText(values: RuleValues): string {
+  const { enabled, severity, params, escalation, manual_resolve } = values;
+  return JSON.stringify({
+    enabled,
+    severity,
+    params,
+    escalation,
+    manual_resolve,
+  });
+}
+
 /** What the form edits, and what "changed meanwhile" compares. */
 export interface RuleValues {
   enabled: boolean;
@@ -97,13 +124,22 @@ interface RuleWords {
   watches: string;
   /** Who the alert belongs to, at the start of a sentence. */
   owner: string;
+  /**
+   * Who the rule tells besides the owner and the steps, in its own function or
+   * trigger: "the Head of Sales after 1 working day, for a client call".
+   * rules.test.ts fails for a running rule that tells more people without it.
+   */
+  also?: string | ((ladder: readonly Step[]) => string | null);
   /** Its times or numbers are kept in /admin/settings under these keys. */
   settings?: string[];
   /** Where the rule changes something by itself. */
   note?: string;
 }
 
-/** A rule that is not here (added by a later task) shows under Other, with the name the database has. */
+/**
+ * A rule that is not here shows under Other, with the name the database has.
+ * One that runs must be here: rules.test.ts reads the running ones.
+ */
 export const RULES: Readonly<Record<string, RuleWords>> = {
   task_overdue: {
     area: "Work",
@@ -148,6 +184,7 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
     area: "Work",
     watches: "Someone is needed in two meetings at the same time.",
     owner: "The person and both organisers",
+    also: "the Head of Sales after 1 working day, for a client call",
   },
   remark_overdue: {
     area: "Remarks and requests",
@@ -216,6 +253,11 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
     watches:
       "An onboarding is taking too long, or the kickoff is near and items are open.",
     owner: "The Account Manager",
+    // Their own alert, on the brand, when the first step of the ladder is due.
+    also: (ladder) => {
+      const first = [...ladder].sort((a, b) => a.level - b.level)[0];
+      return first ? `the Team Leads who deliver it ${stepTime(first)}` : null;
+    },
   },
   invoice_not_sent: {
     area: "Billing",
@@ -248,13 +290,15 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
     area: "Advertising",
     watches: "Today's ad spend is close to the daily cap, or over it.",
     owner: "The person who runs the ads",
-    note: "It is high as soon as the spend is over the cap.",
+    also: "the Digital Marketing Head as soon as the high alert starts",
+    note: "It is high as soon as the spend reaches the second percentage.",
   },
   roas_below_floor: {
     area: "Advertising",
     watches:
       "Yesterday's ROAS of a sales campaign account was under its floor.",
     owner: "The person who runs the ads",
+    also: "the Digital Marketing Head on the second bad day in a row",
   },
   budget_pacing_off: {
     area: "Advertising",
@@ -281,6 +325,7 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
     area: "Platform",
     watches: "A connected source has not been read for too long.",
     owner: "The Portal Admin",
+    also: "the Digital Marketing Head after 1 working day, for ads data",
   },
   posts_behind_plan: {
     area: "Social media and Studio",
@@ -332,8 +377,9 @@ export const RULES: Readonly<Record<string, RuleWords>> = {
   },
   joiner_setup_stale: {
     area: "People",
-    watches: "A joiner sheet is still a draft shortly before the joining date.",
-    owner: "HR",
+    watches:
+      "A joiner sheet is still a draft, or waits for approval, shortly before the joining date.",
+    owner: "HR, or the approver when it waits for one,",
   },
   work_sheet_not_made: {
     area: "Google Sheets",
@@ -451,6 +497,10 @@ export function targetLabel(target: string): string {
   return TARGETS[target] ?? humanizeEnumValue(target);
 }
 
+/** Whose alert a step is for; "the Team Lead" there, "an employee" here. */
+const ownerLabel = (role: string) =>
+  role === "employee" ? "an employee" : targetLabel(role);
+
 const upper = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const count = (n: number, one: string) =>
   `${n.toLocaleString("en-IN")} ${n === 1 ? one : `${one}s`}`;
@@ -511,18 +561,29 @@ export function previewSentence(
 ): string {
   const first = [ruleWords(rule).owner, ...rule.first_also.map(targetLabel)];
   const several = first.length > 1 || / and /.test(first[0]);
-  const steps = [...ladder]
-    .sort((a, b) => a.level - b.level)
-    .map(
-      (step) =>
-        `${listText(step.to.map(targetLabel))} ${stepTime(step)}${
-          step.owner_role
-            ? ` (only when the owner is ${listText([targetLabel(step.owner_role)])})`
-            : ""
-        }`,
-    );
+  // Steps that differ only in whose alert it is are said once.
+  const steps: { text: string; roles: string[] }[] = [];
+  for (const step of [...ladder].sort((a, b) => a.level - b.level)) {
+    const text = `${listText(step.to.map(targetLabel))} ${stepTime(step)}`;
+    const same = steps.find((item) => item.text === text && item.roles.length);
+    if (same && step.owner_role) same.roles.push(step.owner_role);
+    else steps.push({ text, roles: step.owner_role ? [step.owner_role] : [] });
+  }
+  const words = ruleWords(rule);
+  const also =
+    typeof words.also === "function" ? words.also(ladder) : words.also;
+  const later = [
+    ...steps.map(
+      ({ text, roles }) =>
+        text +
+        (roles.length > 0
+          ? ` (only when the owner is ${roles.map(ownerLabel).join(" or ")})`
+          : ""),
+    ),
+    ...(also ? [also] : []),
+  ];
   return `${upper(listText(first))} ${several ? "are" : "is"} told at once${
-    steps.length > 0 ? `, ${steps.join(", ")}` : ", and nobody else later"
+    later.length > 0 ? `, ${later.join(", ")}` : ", and nobody else later"
   }.`;
 }
 
@@ -530,7 +591,7 @@ export function previewSentence(
 export function runText(bucket: string | null): string {
   if (bucket === "15m") return "Every 15 minutes";
   if (bucket === "hourly") return "Every hour";
-  if (bucket === "daily") return "Once a day";
+  if (bucket === "daily") return "Every day at 8:00, 9:00 and 10:00 am";
   return bucket ?? "Not yet";
 }
 

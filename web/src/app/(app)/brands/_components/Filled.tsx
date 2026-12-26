@@ -113,7 +113,7 @@ export function SaveFilled<T>({
       <Button
         type="submit"
         disabled={pending || filled.loading}
-        aria-label={ariaLabel}
+        aria-label={pending ? undefined : ariaLabel}
       >
         {pending ? "Saving" : label}
       </Button>

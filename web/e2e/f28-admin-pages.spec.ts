@@ -66,7 +66,11 @@ const RULE = "work_sheet_sync_failed";
 const PAGES = ["/admin/settings", "/admin/alert-rules", "/admin/audit"];
 const LONG = `E2E71-${"averylongwordwithoutaspace".repeat(12)}`;
 
-let before: { setting: string; rule: string };
+/** What the seed has: a run that was broken off may have left the values of this file. */
+const STANDARD = { setting: '"07:30"', rule: '{"runs": 3}' };
+const OURS = { setting: '"07:41"', rule: '{"runs": 17}' };
+
+let before = STANDARD;
 
 // ---------------------------------------------------------------- database
 
@@ -77,6 +81,15 @@ function makePerson(who: Person) {
      from public.business_units u where u.code = 'shared'
      on conflict (id) do update set employment_status = 'active', exit_on = null, auth_user_id = null;`,
     { ...who },
+  );
+}
+
+/** Puts the setting and the threshold back. Safe to call at any time, and more than once. */
+function putBack() {
+  localSql(
+    `update public.settings set value = :'setting'::jsonb where key = :'key' and value <> :'setting'::jsonb;
+     update public.alert_rules set params = :'rule'::jsonb where code = :'code' and params <> :'rule'::jsonb;`,
+    { ...before, key: SETTING, code: RULE },
   );
 }
 
@@ -137,6 +150,11 @@ async function signInAs(browser: Browser, who: Person): Promise<Page> {
   return page;
 }
 
+/** A card of these pages. While a page streams in, or after a link, a hidden copy can be in the document too. */
+function card(page: Page, selector: string) {
+  return page.locator(selector).filter({ visible: true });
+}
+
 async function fitsPhone(page: Page, where: string) {
   await page.setViewportSize({ width: 375, height: 812 });
   await expect
@@ -163,7 +181,7 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
 
   test.beforeAll(() => {
     for (const who of [FOUNDER, LEAD]) makePerson(who);
-    before = {
+    const now = {
       setting: localSql(
         `select value::text from public.settings where key = :'key';`,
         { key: SETTING },
@@ -173,14 +191,18 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
         { code: RULE },
       ),
     };
+    before = {
+      setting: now.setting === OURS.setting ? STANDARD.setting : now.setting,
+      rule: now.rule === OURS.rule ? STANDARD.rule : now.rule,
+    };
+    putBack();
   });
 
+  // After each test, also one that stopped half way: a retry starts from the same values.
+  test.afterEach(putBack);
+
   test.afterAll(() => {
-    localSql(
-      `update public.settings set value = :'setting'::jsonb where key = :'key';
-       update public.alert_rules set params = :'rule'::jsonb where code = :'code';`,
-      { ...before, key: SETTING, code: RULE },
-    );
+    putBack();
     for (const who of [FOUNDER, LEAD]) unlink(who);
     localSql(
       `update public.people set employment_status = 'exited' where id::text like 'e2e71000-%';`,
@@ -195,21 +217,23 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
 
     // A wrong value is refused by the database, with its reason, and stays in the field.
     await page.goto("/admin/settings");
-    const review = page.locator('li[data-setting="review_sla_working_days"]');
-    const days = review.getByLabel("Time to review submitted work", {
+    const review = card(page, 'li[data-setting="review_sla_working_days"]');
+    const days = review.getByRole("textbox", {
+      name: "Time to review submitted work",
       exact: true,
     });
     await days.fill("99");
-    await review.getByRole("button").click();
+    await review
+      .getByRole("button", { name: "Save Time to review submitted work" })
+      .click();
     await expect(review.getByRole("alert")).toHaveText(
       "The value must be a whole number from 1 to 20 working days.",
     );
     await expect(days).toHaveValue("99");
 
-    const report = page.locator(`li[data-setting="${SETTING}"]`);
-    await report
-      .getByLabel("Daily client report time", { exact: true })
-      .fill("07:41");
+    const report = card(page, `li[data-setting="${SETTING}"]`);
+    // A time field has no role to find it by.
+    await report.locator('input[type="time"]').fill("07:41");
     await report
       .getByRole("button", { name: "Save Daily client report time" })
       .click();
@@ -223,8 +247,10 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
     ).toBe("07:41");
 
     await page.goto(`/admin/alert-rules?rule=${RULE}`);
-    const rule = page.locator(`li[data-rule="${RULE}"]`);
-    await rule.getByLabel("Failed reads in a row").fill("17");
+    const rule = card(page, `li[data-rule="${RULE}"]`);
+    await rule
+      .getByRole("textbox", { name: "Failed reads in a row", exact: true })
+      .fill("17");
     await rule
       .getByRole("button", { name: "Save Google Sheet cannot be read" })
       .click();
@@ -234,10 +260,12 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
     await page.goto("/admin/settings");
     await report.getByText("Earlier changes").click();
     await report
-      .getByRole("link", { name: /All changes of Daily client report time/ })
+      .getByRole("link", {
+        name: "All changes in the audit log: Daily client report time",
+      })
       .click();
     await expect(page).toHaveURL(/\/admin\/audit\?/);
-    const newest = page.locator("li[data-entry]").first();
+    const newest = card(page, "li[data-entry]").first();
     await expect(newest).toContainText("E2E71 founder");
     await expect(newest).toContainText(
       "changed “Daily client report time” in Settings",
@@ -245,9 +273,15 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
     await expect(newest).toContainText("7:41 am");
 
     await page.goto("/admin/audit");
-    await page.getByLabel("Changed by").selectOption(FOUNDER.id);
-    await page.getByLabel("Table", { exact: true }).selectOption("alert_rules");
-    await page.getByRole("button", { name: "Search", exact: true }).click();
+    // The bar at the top has a button "Search" too.
+    const search = page.getByRole("search", { name: "Search the audit log" });
+    await search
+      .getByRole("combobox", { name: "Changed by", exact: true })
+      .selectOption(FOUNDER.id);
+    await search
+      .getByRole("combobox", { name: "Table", exact: true })
+      .selectOption("alert_rules");
+    await search.getByRole("button", { name: "Search", exact: true }).click();
     await expect(page).toHaveURL(/table=alert_rules/);
     await expect(newest).toContainText("Failed reads in a row: ");
     await expect(newest).toContainText("→ 17");
@@ -255,6 +289,24 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
       "href",
       `/admin/alert-rules?rule=${RULE}#${RULE}`,
     );
+
+    // A record by its number: a task of the seed, which the log has from the day it was added.
+    const [key = "", title = ""] = localSql(
+      `select t.key || '|' || t.title from public.tasks t
+       where t.title !~ '["|]' and exists (select 1 from public.audit_log l where l.table_name = 'tasks' and l.record_id = t.id)
+       order by t.created_at, t.key limit 1;`,
+    ).split("|");
+    expect(key).toMatch(/^KG-\d+$/);
+    await page.goto("/admin/audit");
+    await search
+      .getByRole("textbox", { name: "Record", exact: true })
+      .fill(key);
+    await search.getByRole("button", { name: "Search", exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`record=${key}`));
+    await expect(newest).toContainText(title);
+    await expect(
+      newest.getByRole("link", { name: `Open ${key} · ${title}` }),
+    ).toHaveAttribute("href", `/tasks/${key}`);
     await page.context().close();
   });
 
@@ -288,7 +340,9 @@ test.describe("P4-T11 settings, alert rules and the audit log", () => {
           .first(),
       ).toBeVisible();
       if (path.startsWith("/admin/audit"))
-        await expect(page.getByText(LONG).first()).toBeVisible();
+        await expect(
+          page.getByText(LONG).filter({ visible: true }).first(),
+        ).toBeVisible();
       await expectNoAxeViolations(page, path);
       await fitsPhone(page, path);
     }

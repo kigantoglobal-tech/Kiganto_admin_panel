@@ -16,7 +16,8 @@ import {
  */
 
 const image = z.record(z.string(), z.unknown()).nullable();
-export const entrySchema = z.object({
+/** An entry without what it held: that comes from audit_images, with today's hidden columns hidden. */
+export const headSchema = z.object({
   id: z.number(),
   at: z.string(),
   actor_id: z.string().nullable(),
@@ -24,14 +25,18 @@ export const entrySchema = z.object({
   action: z.string(),
   table_name: z.string().nullable(),
   record_id: z.string().nullable(),
-  before: image,
-  after: image,
   ip: z.unknown(),
 });
+export const imagesSchema = z.object({
+  id: z.number(),
+  before: image,
+  after: image,
+});
+export const entrySchema = headSchema.extend(imagesSchema.shape);
 export type Entry = z.infer<typeof entrySchema>;
 
 export const ENTRY_COLUMNS =
-  "id, at, actor_id, actor_role, action, table_name, record_id, before, after, ip";
+  "id, at, actor_id, actor_role, action, table_name, record_id, ip";
 
 /** What can happen, as the filter offers it. */
 export const ACTIONS: Readonly<Record<string, string>> = {

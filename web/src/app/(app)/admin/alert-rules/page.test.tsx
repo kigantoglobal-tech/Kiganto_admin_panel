@@ -9,6 +9,8 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { AppRole } from "@/lib/enums";
+import { axeFindings, namesWithoutTheirText } from "../axe-testing";
+import { savedText } from "./_lib/rules";
 import AlertRulesPage from "./page";
 
 const requireMe = vi.fn();
@@ -84,19 +86,23 @@ beforeEach(() => {
     },
     alert_rules_state: {
       data: [
-        state("task_blocked"),
+        state("task_blocked", {
+          changed_at: "2026-12-26T04:30:00Z",
+          changed_by: "Dev Test",
+        }),
         state("creative_fatigue", { open_count: 0 }),
       ],
       error: null,
     },
-    audit_log: {
+    config_changes: {
       data: [
         {
+          key: "task_blocked",
           id: 1,
           at: "2026-12-26T04:30:00Z",
           before: { code: "task_blocked", params: { days: 4 } },
           after: { code: "task_blocked", params: { days: 3 } },
-          actor: { display_name: null, full_name: "Dev Test" },
+          changed_by: "Dev Test",
         },
       ],
       error: null,
@@ -219,6 +225,66 @@ describe("/admin/alert-rules", () => {
         expect.objectContaining({ confirmed: true }),
       ),
     );
+  });
+
+  // Review M-4: Postgres orders the parts of a step in its own way.
+  it("after one's own save the form does not say that someone changed the rule", async () => {
+    const own = [{ level: 1, to: ["hr"], after_hours: 4 }];
+    const fromPostgres = (days: number) => ({
+      params: { days },
+      enabled: true,
+      severity: "high",
+      escalation: [{ to: ["hr"], level: 1, after_hours: 4 }],
+      manual_resolve: false,
+    });
+    const rules = (days: number) => [
+      overview("task_blocked", "Task blocked too long", {
+        ...fromPostgres(days),
+        escalation_in_force: own,
+      }),
+    ];
+    answers.alert_rules_overview.data = rules(3);
+    const view = await renderAs("founder");
+    saveRule.mockResolvedValue({
+      saved: true,
+      stored: { value: savedText(fromPostgres(5)) },
+    });
+    fireEvent.change(
+      row("task_blocked").getByLabelText("Days blocked before the alert"),
+      { target: { value: "5" } },
+    );
+    fireEvent.click(
+      row("task_blocked").getByRole("button", {
+        name: "Save Task blocked too long",
+      }),
+    );
+    await row("task_blocked").findByText(/^Saved\./);
+    answers.alert_rules_overview.data = rules(5);
+    view.rerender(await AlertRulesPage({ searchParams: Promise.resolve({}) }));
+    expect(
+      row("task_blocked").queryByText(/This was changed after/),
+    ).toBeNull();
+    // Someone else's change is still noticed.
+    answers.alert_rules_overview.data = rules(6);
+    view.rerender(await AlertRulesPage({ searchParams: Promise.resolve({}) }));
+    expect(
+      row("task_blocked").getByText(/This was changed after/),
+    ).toBeInTheDocument();
+  });
+
+  it("names hold what is shown, and axe agrees", async () => {
+    const { container } = await renderAs("founder");
+    container.querySelectorAll("details").forEach((item) => (item.open = true));
+    fireEvent.click(
+      row("task_blocked").getByLabelText("Use the standard steps of this rule"),
+    );
+    expect(
+      row("task_blocked").getByRole("link", {
+        name: "All changes in the audit log: Task blocked too long",
+      }),
+    ).toBeInTheDocument();
+    expect(namesWithoutTheirText(container)).toEqual([]);
+    expect(await axeFindings(container)).toEqual([]);
   });
 
   it("a threshold outside its limits is refused with the limits", async () => {

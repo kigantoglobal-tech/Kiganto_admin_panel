@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { type ReactElement, Suspense } from "react";
@@ -15,6 +15,7 @@ import {
   ownWords,
   valueInWords,
 } from "./_lib/words";
+import { axeFindings, namesWithoutTheirText } from "../axe-testing";
 import AuditPage from "./page";
 
 const requireMe = vi.fn();
@@ -26,9 +27,21 @@ let answers: Record<string, Answer>;
 /** Every read: the table and what was asked of it. */
 let reads: { table: string; calls: unknown[][] }[];
 const rpc = vi.fn((name: string, args?: unknown) => {
-  void args;
+  // The images come from their own function, for the entries that were read.
+  if (name === "audit_images") {
+    const { p_ids } = args as { p_ids: number[] };
+    return Promise.resolve(
+      images ?? {
+        data: ((answers.audit_log.data ?? []) as Entry[])
+          .filter((row) => p_ids.includes(row.id))
+          .map(({ id, before, after }) => ({ id, before, after })),
+        error: null,
+      },
+    );
+  }
   return Promise.resolve(answers[name]);
 });
+let images: Answer | null;
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc,
@@ -86,6 +99,7 @@ const entry = (id: number, more: Partial<Entry> = {}): Entry => ({
 
 beforeEach(() => {
   rpc.mockClear();
+  images = null;
   reads = [];
   answers = {
     audit_coverage: {
@@ -273,12 +287,104 @@ describe("/admin/audit", () => {
       "href",
       `/admin/audit?record=${GONE}`,
     );
+    expect(screen.queryByText(/there may be more/)).toBeNull();
     expect(log()).toEqual([]);
     cleanup();
     answers.search_records.data = [];
     await renderAs("founder", { record: "Nothing" });
     expect(screen.getByText("No such record")).toBeInTheDocument();
+    expect(
+      screen.getByText(/knows brands, tasks, people and leads/),
+    ).toBeInTheDocument();
     expect(log()).toEqual([]);
+  });
+
+  // Review H-1: the function takes p_query, and nothing but this test looks at the names.
+  it("a number or a name goes to search_records with the arguments it takes", async () => {
+    answers.search_records.data = [
+      {
+        kind: "task",
+        id: TASK,
+        ref: "KG-7",
+        label: "Statics",
+        detail: null,
+        status: "blocked",
+      },
+    ];
+    await renderAs("founder", { record: "KG-7" });
+    expect(rpc).toHaveBeenCalledWith("search_records", {
+      p_query: "KG-7",
+      p_limit: 10,
+    });
+    expect(log()).toContainEqual(["eq", "record_id", TASK]);
+    expect(item(5).getByText("Asha T.")).toBeInTheDocument();
+    // The names the function has in the database.
+    const dir = resolve(__dirname, "../../../../../../supabase/migrations");
+    const [, args] = readdirSync(dir)
+      .filter((file) => file.endsWith("_search_rpc.sql"))
+      .map((file) => readFileSync(resolve(dir, file), "utf8"))
+      .flatMap((text) => [
+        ...text.matchAll(/function public\.search_records\(([^)]*)\)/g),
+      ])
+      .at(0)!;
+    expect(args.match(/p_\w+/g)).toEqual(["p_query", "p_limit"]);
+  });
+
+  it("says that there may be more than the ten of a kind", async () => {
+    answers.search_records.data = Array.from({ length: 10 }, (_, n) => ({
+      kind: "person",
+      id: `a0000000-0000-4000-8000-0000000000${10 + n}`,
+      ref: `p${n}`,
+      label: `Person ${n}`,
+      detail: null,
+      status: null,
+    }));
+    await renderAs("founder", { record: "Person" });
+    expect(screen.getByText(/there may be more/)).toBeInTheDocument();
+  });
+
+  // Review L-2: the log is never rewritten, so only this function may bring what an entry held.
+  it("what an entry held comes from audit_images, not from the log itself", async () => {
+    await renderAs("founder");
+    const columns = String(log().find(([name]) => name === "select")?.[1]);
+    expect(columns).not.toMatch(/before|after/);
+    expect(rpc).toHaveBeenCalledWith("audit_images", { p_ids: [5] });
+    cleanup();
+    images = { data: null, error: { code: "57014" } };
+    await renderAs("founder");
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be read");
+  });
+
+  it("the check of names finds the label axe refused in the browser", () => {
+    const { container } = render(
+      <>
+        <a href="#x" aria-label="All changes of Office hours in the audit log">
+          All changes in the audit log
+        </a>
+        <button aria-label="Save Office hours">Save</button>
+      </>,
+    );
+    expect(namesWithoutTheirText(container)).toHaveLength(1);
+  });
+
+  it("the search is a named landmark with one button, names hold what is shown, and axe agrees", async () => {
+    const { container } = await renderAs("founder");
+    const form = within(
+      screen.getByRole("search", { name: "Search the audit log" }),
+    );
+    expect(form.getAllByRole("button", { name: "Search" })).toHaveLength(1);
+    for (const name of [
+      "Record",
+      "Changed by",
+      "Table",
+      "What happened",
+      "From day",
+      "To day",
+    ])
+      expect(form.getAllByLabelText(name)).toHaveLength(1);
+    container.querySelectorAll("details").forEach((part) => (part.open = true));
+    expect(namesWithoutTheirText(container)).toEqual([]);
+    expect(await axeFindings(container)).toEqual([]);
   });
 
   it("the Portal Admin's few tables are named, so their index serves the page", async () => {

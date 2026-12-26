@@ -20,6 +20,7 @@ import {
   toDraft,
   valueText,
 } from "./_lib/settings";
+import { axeFindings, namesWithoutTheirText } from "../axe-testing";
 import SettingsPage from "./page";
 
 const requireMe = vi.fn();
@@ -42,7 +43,10 @@ const from = vi.fn((table: string) => {
     chain[name] = () => chain;
   return chain;
 });
-const rpc = vi.fn((name: string) => Promise.resolve(answers[name]));
+const rpc = vi.fn((name: string, args?: unknown) => {
+  void args;
+  return Promise.resolve(answers[name]);
+});
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ from, rpc }),
 }));
@@ -120,14 +124,15 @@ beforeEach(() => {
   answers = {
     settings_overview: { data: ROWS, error: null },
     holidays: { data: [], error: null },
-    audit_log: {
+    config_changes: {
       data: [
         {
+          key: "digest_time",
           id: 7,
           at: "2026-12-26T04:30:00Z",
+          changed_by: "Asha T.",
           before: { key: "digest_time", value: "08:30" },
           after: { key: "digest_time", value: "09:00" },
-          actor: { display_name: "Asha T.", full_name: "Asha Test" },
         },
       ],
       error: null,
@@ -178,7 +183,7 @@ describe("/admin/settings", () => {
 
   it("the Business Head is not shown the log, only the last change", async () => {
     await renderAs("business_head");
-    expect(from).not.toHaveBeenCalledWith("audit_log");
+    expect(rpc.mock.calls.map(([name]) => name)).toEqual(["settings_overview"]);
     expect(card("digest_time").getByText(/, by Asha T\./)).toBeInTheDocument();
     expect(screen.queryByText("Earlier changes")).toBeNull();
   });
@@ -213,6 +218,7 @@ describe("/admin/settings", () => {
         key: "a_later_key",
         value: { at: "11:15", on: false, times: 3 },
         seen: { at: "10:00", on: true, times: 3 },
+        confirmed: false,
       }),
     );
   });
@@ -305,12 +311,60 @@ describe("/admin/settings", () => {
         key: "digest_time",
         value: "10:00",
         seen: "09:00",
+        confirmed: false,
       }),
     );
     fireEvent.click(
       digest.getByRole("button", { name: "Load the new values" }),
     );
     expect(digest.getByLabelText("Morning digest")).toHaveValue("08:00");
+  });
+
+  it("the time zone is asked about once more", async () => {
+    saveSetting
+      .mockResolvedValueOnce({ confirm: true })
+      .mockResolvedValueOnce({ saved: true });
+    await renderAs("founder");
+    const zone = card("timezone");
+    fireEvent.change(zone.getByLabelText("Time zone"), {
+      target: { value: "Europe/London" },
+    });
+    fireEvent.click(zone.getByRole("button", { name: "Save Time zone" }));
+    const question = await zone.findByRole("group", {
+      name: "Change Time zone?",
+    });
+    expect(question).toHaveTextContent("moves every cut-off");
+    fireEvent.click(zone.getByRole("button", { name: "Change it" }));
+    await waitFor(() =>
+      expect(saveSetting).toHaveBeenLastCalledWith(
+        expect.objectContaining({ value: "Europe/London", confirmed: true }),
+      ),
+    );
+  });
+
+  it("the way to all changes stays when no earlier change is at hand", async () => {
+    answers.config_changes.data = [];
+    await renderAs("founder");
+    expect(
+      card("digest_time").getByRole("link", {
+        name: "All changes in the audit log: Morning digest",
+        hidden: true,
+      }),
+    ).toHaveAttribute("href", "/admin/audit?table=settings&record=digest_time");
+  });
+
+  it("every field and button has one name of its own, and axe agrees", async () => {
+    const { container } = await renderAs("founder");
+    const review = card("review_sla_working_days");
+    expect(
+      review.getAllByLabelText("Time to review submitted work"),
+    ).toHaveLength(1);
+    expect(
+      review.getByRole("textbox", { name: "Time to review submitted work" }),
+    ).toBeInTheDocument();
+    container.querySelectorAll("details").forEach((item) => (item.open = true));
+    expect(namesWithoutTheirText(container)).toEqual([]);
+    expect(await axeFindings(container)).toEqual([]);
   });
 
   it("says when the settings cannot be read", async () => {

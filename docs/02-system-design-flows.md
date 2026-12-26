@@ -243,6 +243,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - each item is tagged with one of the 28 Studio categories (Q-17);
   - stages run `brief → scheduled → shoot_generate → edit → internal_review → client_review → changes → delivered`;
   - the brief must be ready before the shoot date;
+  - client review and delivery need an internal approval of the current files by someone who neither owned the item nor put in the files (04 §3, note 8);
+  - the client's answer is recorded by the Account Manager; it is optional before delivery, and the page says when it is missing;
   - handover means files named, organised and shared;
   - the board shows who updated an item last.
   - KPIs STU-01 to STU-06.

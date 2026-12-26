@@ -321,7 +321,7 @@ describe("navForRole", () => {
     }
   });
 
-  it("gives the Agency pages to the Digital Marketing Head but not Studio or AI and Tech", () => {
+  it("gives the Agency pages and Studio to the Digital Marketing Head but not AI and Tech", () => {
     const dmh = hrefs("digital_marketing_head");
     expect(dmh).toEqual(
       expect.arrayContaining([
@@ -329,9 +329,9 @@ describe("navForRole", () => {
         "/agency/ads",
         "/agency/seo",
         "/agency/influencers",
+        "/studio",
       ]),
     );
-    expect(dmh).not.toContain("/studio");
     expect(dmh).not.toContain("/tech");
   });
 
@@ -364,6 +364,7 @@ describe("navForRole", () => {
     expect(pages("account_manager", "seo")).toEqual([
       "/agency/content",
       "/agency/ads",
+      "/studio",
     ]);
   });
 

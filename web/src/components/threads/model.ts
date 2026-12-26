@@ -321,7 +321,7 @@ export function goToHref(
     case "content_item":
       return "/agency/content";
     case "studio_item":
-      return "/studio";
+      return key.recordId ? `/studio/${key.recordId}` : "/studio";
     case "project": {
       // P4-T08: a remark on a project's defect, release, incident or
       // evaluation is anchored to that row, which has its own page.

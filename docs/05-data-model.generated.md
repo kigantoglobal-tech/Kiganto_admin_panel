@@ -296,6 +296,7 @@ The 28 Studio production categories (list to be confirmed).
 |---|---|---|---|---|
 | `code` | text | required, unique, imp | Team Lead (department head) | e.g. product_photography |
 | `name` | text | required, imp | Team Lead (department head) | Display name |
+| `active` | boolean | required, default `true` | Team Lead (department head) | Offered on new items; false keeps the category on old items only (nothing is deleted) |
 
 ## Clients
 
@@ -963,6 +964,7 @@ Cross-department handoffs (e.g. Ads asks Studio for creatives).
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
 | `notes_complete` | boolean | default `false` | Employee | Handed over with notes, links and next action |
 | `decline_reason` | text |  | Team Lead (department head) | Why the receiving side declined; required when declined (docs/02 F9) |
+| `studio_item_id` | uuid | → `studio_items` | Team Lead (department head), Employee | Studio item handed over (from Studio only; same brand, delivered with its files; docs/02 F13) |
 
 ### reviews
 
@@ -982,6 +984,8 @@ Every review decision on a task, content item, studio item, milestone or creator
 | `note` | text |  | Team Lead (department head), Account Manager | Required for changes_requested |
 | `decided_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When it was submitted (turnaround) |
+| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item, written down for them) |
+| `files_url` | text |  | System (computed or set automatically) | The final files link a studio approval was given for; it must be the item's link at that moment |
 
 ### daily_updates
 
@@ -1525,16 +1529,20 @@ Every production item: shoot, photo, video, edit, design, UGC, AI creative.
 | `sow_item_id` | uuid | → `sow_items` | Team Lead (department head) | SOW line it delivers |
 | `brief_ready` | boolean | default `false` | Employee, Team Lead (department head) | Brief, shot list, product and resources ready |
 | `brief_ready_at` | timestamptz |  | System (computed or set automatically) | When |
-| `shot_list_url` | text |  | Employee | Shot list |
+| `shot_list_url` | text |  | Employee | Brief or shot list (https link) |
 | `shoot_date` | date | imp | Team Lead (department head) | Shoot date |
 | `location` | text |  | Team Lead (department head) | Location |
 | `due_on` | date | required, imp | Team Lead (department head) | Delivery due |
 | `delivered_on` | date |  | Employee | Delivered |
-| `asset_url` | text |  | Employee | Final files (Drive) |
+| `asset_url` | text |  | Employee | Final files (Drive, https link) |
 | `handover_ok` | boolean |  | Team Lead (department head) | Files named, organised and shared |
 | `rework` | boolean | default `false` | Team Lead (department head) | Needed rework from internal error |
 | `rework_reason` | text |  | Team Lead (department head) | Why |
 | `updated_by_name` | text | computed | System (computed or set automatically) | Last person who updated (shown on the board) |
+| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned it since production first started or put in final files; they do not review it or check its handover |
+| `handover_files_url` | text |  | System (computed or set automatically) | The files link the Team Lead saw when they checked it; it must be the item's link at that moment |
+| `approved_by_id` | uuid | → `people` | System (computed or set automatically) | Who approved the current work in internal review; empty again when it goes back or its files change |
+| `client_approved_at` | timestamptz |  | System (computed or set automatically) | When the client's approval of the current work was recorded; empty again when it goes back or its files change |
 
 ## AI and Tech
 
@@ -2397,16 +2405,18 @@ Files uploaded to Supabase Storage (growth plans, SOWs, proposals). Drive links 
 Company-level connections. Secrets live in Supabase Vault; only the reference is here.
 
 - **Updated:** Once per provider
-- **Who can see it (RLS):** Portal Admin, Founder.
+- **Who can see it (RLS):** Portal Admin; Founder and Business Head read.
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `provider` | enum provider | required | Portal Admin (IT) | Which system |
 | `account_ref` | text |  | Portal Admin (IT) | Business Manager id, MCC id, sender address |
 | `status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Health |
-| `scopes` | text[] |  | Portal Admin (IT) | Granted scopes |
-| `secret_ref` | text |  | Portal Admin (IT) | Vault secret name (never the secret) |
+| `scopes` | text[] |  | System (computed or set automatically) | Granted scopes |
+| `secret_ref` | text |  | Portal Admin (IT) | Vault secret name, integ_<provider> or integ_<provider>_... (never the secret) |
+| `token_expires_at` | timestamptz |  | Portal Admin (IT) | When the token stops working, if it does |
 | `connected_by` | uuid | → `people` | System (computed or set automatically) | Who |
+| `connected_at` | timestamptz |  | System (computed or set automatically) | When this secret name was set; lateness counts from here |
 | `last_ok_at` | timestamptz |  | System (computed or set automatically) | Last success |
 | `last_error` | text |  | System (computed or set automatically) | Last error |
 
@@ -2426,7 +2436,17 @@ Every sync job run.
 | `status` | enum run_status | required, default `'running'` | System (computed or set automatically) | Result |
 | `rows_in` | int |  | System (computed or set automatically) | Read |
 | `rows_upserted` | int |  | System (computed or set automatically) | Written |
-| `error` | text |  | System (computed or set automatically) | Error |
+| `rows_failed` | int |  | System (computed or set automatically) | Read but not usable |
+| `targets_total` | int |  | System (computed or set automatically) | Accounts, pages or sites to read |
+| `targets_failed` | int |  | System (computed or set automatically) | Of those, how many failed |
+| `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
+| `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
+| `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |
+| `resume` | jsonb |  | System (computed or set automatically) | Where the next run goes on (accounts, windows, pages); empty when complete. Nobody signed in reads it |
+| `has_more` | boolean | computed | System (computed or set automatically) | Something is left for the next run |
+| `up_to_date` | boolean |  | System (computed or set automatically) | False while an account is unread since the last good sync |
+| `complete_at` | timestamptz |  | System (computed or set automatically) | Every account was read up to this time |
+| `secret_ref` | text |  | System (computed or set automatically) | The Vault name the run started with. Nobody signed in reads it |
 
 ### imports
 

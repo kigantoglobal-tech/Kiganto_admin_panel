@@ -410,10 +410,12 @@ Client queries and complaints, for response and resolution SLAs.
 | `severity` | enum severity | imp, default `'medium'` | Account Manager | Drives the SLA |
 | `owner_id` | uuid | imp, → `people` | Account Manager | Who answers |
 | `department_id` | uuid | imp, → `departments` | Account Manager | Department responsible |
-| `due_at` | timestamptz |  | System (computed or set automatically) | raised_on + SLA for the severity (settings) |
-| `responded_at` | timestamptz |  | Account Manager, Team Lead (department head) | First answer to the client |
+| `due_at` | timestamptz |  | System (computed or set automatically) | raised_on (or reopened_at) + SLA for the severity (settings) |
+| `responded_at` | timestamptz |  | Account Manager, Team Lead (department head) | First answer to the client since it was raised or last reopened |
 | `resolved_at` | timestamptz |  | Account Manager, Team Lead (department head) | Closed |
 | `status` | enum issue_status | default `'open'` | Account Manager, Team Lead (department head) | open, responded, resolved |
+| `reopened_at` | timestamptz |  | System (computed or set automatically) | When it was last reopened; the response time starts again from here |
+| `earlier_rounds` | jsonb |  | System (computed or set automatically) | One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it |
 
 ## Catalogue
 
@@ -801,7 +803,13 @@ Any piece of delivery larger than a task: a retainer, campaign, website, AI agen
 | `next_milestone_id` | uuid | → `milestones` | System (computed or set automatically) | Earliest open milestone |
 | `value` | money (paise) | imp | Head of Sales, Account Manager, Business Head, Founder, Finance / accounts | Project value (paise) |
 | `approver_id` | uuid | → `people` | Team Lead (department head) | Internal approver of the proposal (AI and Tech) |
-| `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval |
+| `waiting_since` | timestamptz |  | System (computed or set automatically) | Entered awaiting_approval; empty once approved or returned |
+| `approval_owner_ids` | uuid[] |  | System (computed or set automatically) | Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech) |
+| `approval_asker_ids` | uuid[] |  | System (computed or set automatically) | Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech) |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Who approved the proposal (AI and Tech) |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Approved; empties when the proposal changes or goes back to drafting (AI and Tech) |
+| `proposal_version` | int | required, default `1` | System (computed or set automatically) | Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw |
+| `needs_approval` | boolean |  | System (computed or set automatically) | True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) |
 | `docs_complete` | boolean | default `false` | Team Lead (department head) | Architecture, runbook, configuration, handover notes done (AI and Tech) |
 | `description` | text | imp | Team Lead (department head) | Scope summary |
 
@@ -835,6 +843,7 @@ Dated, accepted checkpoints of a project.
 | `acceptance_criteria` | text | imp | Team Lead (department head) | How it is accepted |
 | `accepted_by` | uuid | → `people` | Team Lead (department head), Account Manager | Reviewer or client proxy |
 | `accepted_at` | timestamptz |  | System (computed or set automatically) | When accepted |
+| `accept_barred_ids` | uuid[] |  | System (computed or set automatically) | Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) |
 
 ### tasks
 
@@ -1554,7 +1563,7 @@ Bugs and defects with severity and age.
 | `status` | text | default `'open'` | Employee, Team Lead (department head) | open, fixed, closed |
 | `owner_id` | uuid | → `people` | Team Lead (department head) | Fixer |
 | `reported_on` | date | required | Employee, Team Lead (department head), Account Manager | Reported |
-| `due_on` | date |  | System (computed or set automatically) | reported_on + SLA by severity |
+| `due_on` | date |  | System (computed or set automatically) | reported_on + SLA by severity (settings.defect_sla_hours, working hours) |
 | `resolved_on` | date |  | Employee | Fixed |
 
 ### releases
@@ -1570,7 +1579,7 @@ Deployments, for release success and change failure rate.
 | `version` | text | required | Employee, Team Lead (department head) | Version |
 | `released_at` | timestamptz | required | Employee, Team Lead (department head) | When |
 | `rolled_back` | boolean | default `false` | Team Lead (department head) | Rolled back |
-| `caused_incident` | boolean | default `false` | Team Lead (department head) | Caused a production incident |
+| `caused_incident` | boolean | default `false` | System (computed or set automatically) | Caused a production incident: true while an incident names this release |
 | `notes` | text |  | Employee | What shipped |
 
 ### incidents

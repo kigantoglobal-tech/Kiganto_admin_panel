@@ -4189,7 +4189,7 @@
      "by": [
       "sys"
      ],
-     "desc": "raised_on + SLA for the severity (settings)",
+     "desc": "raised_on (or reopened_at) + SLA for the severity (settings)",
      "imp": false,
      "pii": false
     },
@@ -4204,7 +4204,7 @@
       "am",
       "tl"
      ],
-     "desc": "First answer to the client",
+     "desc": "First answer to the client since it was raised or last reopened",
      "imp": false,
      "pii": false
     },
@@ -4235,6 +4235,34 @@
       "tl"
      ],
      "desc": "open, responded, resolved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "reopened_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was last reopened; the response time starts again from here",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "earlier_rounds",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it",
      "imp": false,
      "pii": false
     },
@@ -8911,7 +8939,93 @@
      "by": [
       "sys"
      ],
-     "desc": "Entered awaiting_approval",
+     "desc": "Entered awaiting_approval; empty once approved or returned",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approval_owner_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approval_asker_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who approved the proposal (AI and Tech)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Approved; empties when the proposal changes or goes back to drafting (AI and Tech)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "proposal_version",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "needs_approval",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)",
      "imp": false,
      "pii": false
     },
@@ -9277,6 +9391,20 @@
       "sys"
      ],
      "desc": "When accepted",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "accept_barred_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who handed it in, or owned the project then or since; they do not accept it (AI and Tech)",
      "imp": false,
      "pii": false
     },
@@ -17430,7 +17558,7 @@
      "by": [
       "sys"
      ],
-     "desc": "reported_on + SLA by severity",
+     "desc": "reported_on + SLA by severity (settings.defect_sla_hours, working hours)",
      "imp": false,
      "pii": false
     },
@@ -17609,9 +17737,9 @@
      "fk": null,
      "default": "false",
      "by": [
-      "tl"
+      "sys"
      ],
-     "desc": "Caused a production incident",
+     "desc": "Caused a production incident: true while an incident names this release",
      "imp": false,
      "pii": false
     },

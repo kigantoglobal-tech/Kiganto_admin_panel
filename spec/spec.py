@@ -330,10 +330,12 @@ summary: text req imp @am -- What the client asked or complained about
 severity: enum:severity def:'medium' imp @am -- Drives the SLA
 owner_id: uuid fk:people imp @am -- Who answers
 department_id: uuid fk:departments imp @am -- Department responsible
-due_at: timestamptz @sys -- raised_on + SLA for the severity (settings)
-responded_at: timestamptz @am/tl -- First answer to the client
+due_at: timestamptz @sys -- raised_on (or reopened_at) + SLA for the severity (settings)
+responded_at: timestamptz @am/tl -- First answer to the client since it was raised or last reopened
 resolved_at: timestamptz @am/tl -- Closed
 status: enum:issue_status def:'open' @am/tl -- open, responded, resolved
+reopened_at: timestamptz @sys -- When it was last reopened; the response time starts again from here
+earlier_rounds: jsonb @sys -- One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it
 """, when="As clients raise things", rls="Same as the brand.")
 
 # ---------------- Catalogue and contracts ----------------
@@ -586,7 +588,13 @@ target_end_on: date imp @tl -- Target end
 next_milestone_id: uuid fk:milestones @sys -- Earliest open milestone
 value: money imp @sales_head/am/bh/founder/finance -- Project value (paise)
 approver_id: uuid fk:people @tl -- Internal approver of the proposal (AI and Tech)
-waiting_since: timestamptz @sys -- Entered awaiting_approval
+waiting_since: timestamptz @sys -- Entered awaiting_approval; empty once approved or returned
+approval_owner_ids: uuid[] @sys -- Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech)
+approval_asker_ids: uuid[] @sys -- Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech)
+approved_by: uuid fk:people @sys -- Who approved the proposal (AI and Tech)
+approved_at: timestamptz @sys -- Approved; empties when the proposal changes or goes back to drafting (AI and Tech)
+proposal_version: int req def:1 @sys -- Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw
+needs_approval: boolean @sys -- True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech)
 docs_complete: boolean def:false @tl -- Architecture, runbook, configuration, handover notes done (AI and Tech)
 description: text imp @tl -- Scope summary
 """, nk="code", when="When work is planned", rls="Brand visibility rules plus project_members; internal projects: unit and department.")
@@ -605,6 +613,7 @@ status: enum:milestone_status req def:'planned' @tl/emp -- Lifecycle
 acceptance_criteria: text imp @tl -- How it is accepted
 accepted_by: uuid fk:people @tl/am -- Reviewer or client proxy
 accepted_at: timestamptz @sys -- When accepted
+accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it (AI and Tech)
 """, when="At planning; on acceptance", rls="Same as the project.")
 
 T("tasks", "Work", "The operating backbone (blueprint section 5). Every change is logged in task_events.", """
@@ -1062,7 +1071,7 @@ severity: enum:severity req @tl -- Severity
 status: text def:'open' @emp/tl -- open, fixed, closed
 owner_id: uuid fk:people @tl -- Fixer
 reported_on: date req @emp/tl/am -- Reported
-due_on: date @sys -- reported_on + SLA by severity
+due_on: date @sys -- reported_on + SLA by severity (settings.defect_sla_hours, working hours)
 resolved_on: date @emp -- Fixed
 """, when="As found", rls="Same as the project.")
 
@@ -1071,7 +1080,7 @@ project_id: uuid req fk:projects @emp/tl -- Project
 version: text req @emp/tl -- Version
 released_at: timestamptz req @emp/tl -- When
 rolled_back: boolean def:false @tl -- Rolled back
-caused_incident: boolean def:false @tl -- Caused a production incident
+caused_incident: boolean def:false @sys -- Caused a production incident: true while an incident names this release
 notes: text @emp -- What shipped
 """, when="Every release", rls="Same as the project.")
 
@@ -1941,6 +1950,7 @@ NOTIFS = [
     ("task_submitted",      "normal",  1, "if_unread", 0, 1, "Work is waiting for your review"),
     ("task_returned",       "high",    1, "if_unread", 0, 0, "Your work came back with changes"),
     ("task_approved",       "low",     0, "none",      0, 1, "Your work was approved"),
+    ("issue_assigned",      "high",    1, "if_unread", 0, 0, "A client issue was assigned to you"),
     ("access_requested",    "normal",  1, "if_unread", 0, 1, "Someone asked for access"),
     ("access_decided",      "normal",  1, "if_unread", 0, 1, "Your access request was decided"),
     ("meeting_invite",      "normal",  1, "none",      0, 1, "You were added to a meeting"),
@@ -2367,6 +2377,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
     "client_daily_report_time": ("07:30", "Client daily report time, AM or PM to confirm (Q-10)"),
     "billing_rules": ({"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}, "Billing minimums (Q-15)"),
     "client_issue_sla_hours": ({"critical": 2, "high": 4, "medium": 9, "low": 18}, "Client issue response SLA in working hours (Q-13)"),
+    "defect_sla_hours": ({"critical": 9, "high": 18, "medium": 45, "low": 90}, "Time to fix a defect in working hours, by severity; a day is 9 (P4-T08 default, not confirmed)"),
     "review_sla_working_days": (1, "Review turnaround SLA"),
     "lead_routing_sla_working_hours": (2, "Lead assignment SLA"),
     "lead_first_response_sla_working_hours": (4, "First response SLA"),

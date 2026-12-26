@@ -114,6 +114,7 @@ insert into public.settings (key, value, description) values ('weekly_summary_du
 insert into public.settings (key, value, description) values ('client_daily_report_time', '"07:30"'::jsonb, 'Client daily report time, AM or PM to confirm (Q-10)') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('billing_rules', '{"min_monthly_per_category_paise": 3500000, "min_per_deed_paise": 10000000}'::jsonb, 'Billing minimums (Q-15)') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('client_issue_sla_hours', '{"critical": 2, "high": 4, "medium": 9, "low": 18}'::jsonb, 'Client issue response SLA in working hours (Q-13)') on conflict (key) do nothing;
+insert into public.settings (key, value, description) values ('defect_sla_hours', '{"critical": 9, "high": 18, "medium": 45, "low": 90}'::jsonb, 'Time to fix a defect in working hours, by severity; a day is 9 (P4-T08 default, not confirmed)') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('review_sla_working_days', '1'::jsonb, 'Review turnaround SLA') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('lead_routing_sla_working_hours', '2'::jsonb, 'Lead assignment SLA') on conflict (key) do nothing;
 insert into public.settings (key, value, description) values ('lead_first_response_sla_working_hours', '4'::jsonb, 'First response SLA') on conflict (key) do nothing;

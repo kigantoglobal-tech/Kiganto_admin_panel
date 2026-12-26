@@ -546,6 +546,8 @@ create table public.client_issues (
   responded_at timestamptz,
   resolved_at timestamptz,
   status public.issue_status default 'open',
+  reopened_at timestamptz,
+  earlier_rounds jsonb,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -561,10 +563,12 @@ comment on column public.client_issues.summary is 'What the client asked or comp
 comment on column public.client_issues.severity is 'Drives the SLA [filled by: am]';
 comment on column public.client_issues.owner_id is 'Who answers [filled by: am]';
 comment on column public.client_issues.department_id is 'Department responsible [filled by: am]';
-comment on column public.client_issues.due_at is 'raised_on + SLA for the severity (settings) [filled by: sys]';
-comment on column public.client_issues.responded_at is 'First answer to the client [filled by: am, tl]';
+comment on column public.client_issues.due_at is 'raised_on (or reopened_at) + SLA for the severity (settings) [filled by: sys]';
+comment on column public.client_issues.responded_at is 'First answer to the client since it was raised or last reopened [filled by: am, tl]';
 comment on column public.client_issues.resolved_at is 'Closed [filled by: am, tl]';
 comment on column public.client_issues.status is 'open, responded, resolved [filled by: am, tl]';
+comment on column public.client_issues.reopened_at is 'When it was last reopened; the response time starts again from here [filled by: sys]';
+comment on column public.client_issues.earlier_rounds is 'One entry per reopening: opened_at, due_at, responded_at, resolved_at, status before it [filled by: sys]';
 comment on column public.client_issues.created_at is 'Created [filled by: sys]';
 comment on column public.client_issues.created_by is 'Creator [filled by: sys]';
 comment on column public.client_issues.updated_at is 'Last change [filled by: sys]';
@@ -1190,6 +1194,12 @@ create table public.projects (
   value bigint,
   approver_id uuid,
   waiting_since timestamptz,
+  approval_owner_ids uuid[],
+  approval_asker_ids uuid[],
+  approved_by uuid,
+  approved_at timestamptz,
+  proposal_version int default 1 not null,
+  needs_approval boolean,
   docs_complete boolean default false,
   description text,
   created_at timestamptz default now() not null,
@@ -1215,7 +1225,13 @@ comment on column public.projects.target_end_on is 'Target end [filled by: tl]';
 comment on column public.projects.next_milestone_id is 'Earliest open milestone [filled by: sys]';
 comment on column public.projects.value is 'Project value (paise) [filled by: sales_head, am, bh, founder, finance]';
 comment on column public.projects.approver_id is 'Internal approver of the proposal (AI and Tech) [filled by: tl]';
-comment on column public.projects.waiting_since is 'Entered awaiting_approval [filled by: sys]';
+comment on column public.projects.waiting_since is 'Entered awaiting_approval; empty once approved or returned [filled by: sys]';
+comment on column public.projects.approval_owner_ids is 'Everyone who has owned it since its approval was first asked for; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approval_asker_ids is 'Who asked for the running approval, or changed the owner or the approver while it waits; they do not approve it (AI and Tech) [filled by: sys]';
+comment on column public.projects.approved_by is 'Who approved the proposal (AI and Tech) [filled by: sys]';
+comment on column public.projects.approved_at is 'Approved; empties when the proposal changes or goes back to drafting (AI and Tech) [filled by: sys]';
+comment on column public.projects.proposal_version is 'Goes up when the name, kind, brand, value or scope changes: an approval is for the version the approver saw [filled by: sys]';
+comment on column public.projects.needs_approval is 'True from proposal drafting until its first approval, then false; empty when it never had a proposal (AI and Tech) [filled by: sys]';
 comment on column public.projects.docs_complete is 'Architecture, runbook, configuration, handover notes done (AI and Tech) [filled by: tl]';
 comment on column public.projects.description is 'Scope summary [filled by: tl]';
 comment on column public.projects.created_at is 'Created [filled by: sys]';
@@ -1253,6 +1269,7 @@ create table public.milestones (
   acceptance_criteria text,
   accepted_by uuid,
   accepted_at timestamptz,
+  accept_barred_ids uuid[],
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1268,6 +1285,7 @@ comment on column public.milestones.status is 'Lifecycle [filled by: tl, emp]';
 comment on column public.milestones.acceptance_criteria is 'How it is accepted [filled by: tl]';
 comment on column public.milestones.accepted_by is 'Reviewer or client proxy [filled by: tl, am]';
 comment on column public.milestones.accepted_at is 'When accepted [filled by: sys]';
+comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) [filled by: sys]';
 comment on column public.milestones.created_at is 'Created [filled by: sys]';
 comment on column public.milestones.created_by is 'Creator [filled by: sys]';
 comment on column public.milestones.updated_at is 'Last change [filled by: sys]';
@@ -2444,7 +2462,7 @@ comment on column public.defects.severity is 'Severity [filled by: tl]';
 comment on column public.defects.status is 'open, fixed, closed [filled by: emp, tl]';
 comment on column public.defects.owner_id is 'Fixer [filled by: tl]';
 comment on column public.defects.reported_on is 'Reported [filled by: emp, tl, am]';
-comment on column public.defects.due_on is 'reported_on + SLA by severity [filled by: sys]';
+comment on column public.defects.due_on is 'reported_on + SLA by severity (settings.defect_sla_hours, working hours) [filled by: sys]';
 comment on column public.defects.resolved_on is 'Fixed [filled by: emp]';
 comment on column public.defects.created_at is 'Created [filled by: sys]';
 comment on column public.defects.created_by is 'Creator [filled by: sys]';
@@ -2471,7 +2489,7 @@ comment on column public.releases.project_id is 'Project [filled by: emp, tl]';
 comment on column public.releases.version is 'Version [filled by: emp, tl]';
 comment on column public.releases.released_at is 'When [filled by: emp, tl]';
 comment on column public.releases.rolled_back is 'Rolled back [filled by: tl]';
-comment on column public.releases.caused_incident is 'Caused a production incident [filled by: tl]';
+comment on column public.releases.caused_incident is 'Caused a production incident: true while an incident names this release [filled by: sys]';
 comment on column public.releases.notes is 'What shipped [filled by: emp]';
 comment on column public.releases.created_at is 'Created [filled by: sys]';
 comment on column public.releases.created_by is 'Creator [filled by: sys]';
@@ -4127,6 +4145,7 @@ alter table public.projects add foreign key (department_id) references public.de
 alter table public.projects add foreign key (owner_id) references public.people(id);
 alter table public.projects add foreign key (next_milestone_id) references public.milestones(id);
 alter table public.projects add foreign key (approver_id) references public.people(id);
+alter table public.projects add foreign key (approved_by) references public.people(id);
 alter table public.projects add foreign key (created_by) references public.people(id);
 alter table public.projects add foreign key (updated_by) references public.people(id);
 alter table public.project_members add foreign key (project_id) references public.projects(id);
@@ -4522,6 +4541,7 @@ create index on public.projects (department_id);
 create index on public.projects (owner_id);
 create index on public.projects (next_milestone_id);
 create index on public.projects (approver_id);
+create index on public.projects (approved_by);
 create index on public.project_members (project_id);
 create index on public.project_members (person_id);
 create index on public.milestones (project_id);

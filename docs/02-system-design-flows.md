@@ -259,7 +259,10 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 
 - **Trigger:** a client raises a query or complaint (call, email, WhatsApp, meeting).
 - The AM logs it with a severity. `due_at` comes from the SLA for that severity (`settings.client_issue_sla`, default critical 2 h, high 4 h, medium 1 working day, low 2 working days; Q-13).
-- It is responded to, then resolved.
+- It is responded to, then resolved. The person it is assigned to is told.
+- Reopening an answered issue starts a new response time from that moment; the times of the round before stay in its history.
+- Reopening a cancelled issue that was never answered undoes the cancelling: it keeps its due time, and its alert goes on where it was.
+- Once `due_at` has passed, changing the severity or the time it was raised cannot give the issue more time. The time it was raised is never later than when it was logged.
 - **Alerts:** `client_issue_sla`.
 - **KPIs:** AM-07, DMH-06, TL-07.
 
@@ -368,12 +371,19 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Projects** run `proposal_drafting → awaiting_approval → proposal_sent → planning → build → uat → live`, with milestones and acceptance.
 - **Internal approval** is required before a proposal is sent (`proposal_approval_waiting` after 3 days).
+  - This is the internal check of an AI or Tech project. Sales proposals are not approved.
+  - The approver is the Business Head, or a head or Team Lead who can open the project. Whoever covers the approver's approvals (F17) may decide.
+  - These never approve it, in any number of saves: whoever has owned the project since the approval was first asked for, whoever asked, and whoever changed its owner or approver while it waits. The Business Head is excepted (user decision). A change of owner or approver starts the wait again.
+  - The approval is for what the approver's page showed. If the name, kind, brand, value or scope changed meanwhile it is refused, and says only that the proposal changed, because not every approver may read the value (04 §6). The approver is told of a change while it waits.
+  - Approving is recorded with who and when; the proposal is then marked sent as a separate step. Returning it needs what to change, which becomes a remark to the owner. A change after the approval asks for it again.
+  - A project whose proposal was never approved comes back from a hold or a cancellation only to proposal drafting.
+- **Milestones** are accepted by the Team Lead side or the Account Manager, never by whoever handed the milestone in or has owned the project since then (the Business Head excepted).
 - **Tracking:**
-  - defects by severity with an SLA;
+  - defects by severity with an SLA: `due_on` is `reported_on` plus the severity's working hours (`settings.defect_sla_hours`: critical 9, high 18, medium 45, low 90, a default to confirm); open, fixed, then closed by the Team Lead;
   - releases (rolled back, or caused an incident);
   - incidents with time to restore;
   - AI evaluations against targets;
-  - `docs_complete` at each milestone.
+  - `docs_complete`, which the Team Lead confirms and checks again at each milestone.
 - **KPIs:** AI-01 to AI-06, TEC-01 to TEC-06.
 
 ---

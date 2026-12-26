@@ -74,6 +74,7 @@ In-app (bell, inbox, toast) is always on. `if_unread` sends email only if the it
 | `task_submitted` | normal | yes | if_unread | no | yes | Work is waiting for your review |
 | `task_returned` | high | yes | if_unread | no | no | Your work came back with changes |
 | `task_approved` | low | no | none | no | yes | Your work was approved |
+| `issue_assigned` | high | yes | if_unread | no | no | A client issue was assigned to you |
 | `access_requested` | normal | yes | if_unread | no | yes | Someone asked for access |
 | `access_decided` | normal | yes | if_unread | no | yes | Your access request was decided |
 | `meeting_invite` | normal | yes | none | no | yes | You were added to a meeting |

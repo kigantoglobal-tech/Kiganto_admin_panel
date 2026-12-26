@@ -330,8 +330,15 @@ export function goToHref(
       return "/agency/content";
     case "studio_item":
       return key.recordId ? `/studio/${key.recordId}` : "/studio";
-    case "project":
-      return "/projects";
+    case "project": {
+      // P4-T08: a remark on a project's defect, release, incident or
+      // evaluation is anchored to that row, which has its own page.
+      const row =
+        /^(defect|release|incident|evaluation):([0-9a-f-]{36})$/i.exec(
+          key.anchor ?? "",
+        );
+      return row ? `/tech/${row[1]}s/${row[2]}` : "/projects";
+    }
     case "meeting":
       return "/calendar";
     // P1-T15: an update's own remark leads to that update on /updates.

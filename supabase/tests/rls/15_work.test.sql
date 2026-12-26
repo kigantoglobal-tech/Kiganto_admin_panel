@@ -282,8 +282,8 @@ select is(pg_temp.matrix($q$ insert into public.milestones (project_id, name, du
   pg_temp.want('42501 1 1 42501 42501 42501 42501 1 1 42501 42501 42501 42501 42501'),
   'milestones insert (P1): the project''s writers');
 select is(pg_temp.matrix($q$ update public.milestones set name = 'Beta 2' where id = '15200000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 1 0 1 0 0 0 0 0 1 0 0 0 0'),
-  'milestones update (P2): Business Head, OH, and the member Employee (works on the project)');
+  pg_temp.want('0 1 0 1 0 0 0 0 0 42501 0 0 0 0'),
+  'milestones update (P2): Business Head, OH; the member Employee moves it along but does not rename it (P4-T08)');
 
 -- =====================================================================================================
 -- tasks: writes (the reads are above)

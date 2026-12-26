@@ -5687,6 +5687,16 @@ isOneToOne: false
 "joiner_sheet_review":
 { Args: { "p_setup_id": string }; Returns: Json
                            },
+"lead_duplicates":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "code": string,"company_name": string,"lead_id": string,"other_id": string,"reasons": (string)[],"stage": Database["public"]['Enums']["opp_stage"]
+            }[]
+                           },
+"lead_intake_facts":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "assign_due_at": string,"assign_minutes_left": number,"contact_due_at": string,"contact_minutes_left": number,"enquiry": string,"lead_id": string
+            }[]
+                           },
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
@@ -5703,6 +5713,14 @@ isOneToOne: false
                            },
 "meeting_respond":
 { Args: { "p_meeting_id": string,"p_response": Database["public"]['Enums']["rsvp"] }; Returns: undefined
+                           },
+"meta_leads_to_fetch":
+{ Args: Record<PropertyKey, never>; Returns: string[]
+                           },
+"meta_leads_waiting":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "oldest_at": string,"waiting": number
+            }[]
                            },
 "move_opportunity":
 { Args: { "p_lost_reason"?: string,"p_note"?: string,"p_nurture_until"?: string,"p_opportunity_id": string,"p_stage": Database["public"]['Enums']["opp_stage"] }; Returns: undefined
@@ -5730,6 +5748,12 @@ isOneToOne: false
 { Args: { "p_assignee_id"?: string,"p_decider_id"?: string,"p_department_id"?: string,"p_due_at"?: string,"p_kind": string,"p_message_id": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_required_by"?: string,"p_title"?: string }; Returns: {
               "created": boolean,"record_id": string,"record_key": string,"record_type": string
             }[]
+                           },
+"receive_meta_leads":
+{ Args: { "p_leads": Json }; Returns: string
+                           },
+"receive_website_lead":
+{ Args: { "p_body_hash": string,"p_delivery_id": string,"p_lead": Json }; Returns: string
                            },
 "request_access":
 { Args: { "p_reason": string,"p_scope_id": string,"p_scope_type": Database["public"]['Enums']["scope_type"] }; Returns: string
@@ -5784,6 +5808,9 @@ isOneToOne: false
                            },
 "start_thread":
 { Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
+                           },
+"store_meta_lead":
+{ Args: { "p_error": string,"p_lead": Json,"p_lead_id": string }; Returns: undefined
                            },
 "task_move":
 { Args: { "p_needed_from"?: string,"p_note"?: string,"p_score"?: number,"p_status": Database["public"]['Enums']["task_status"],"p_task_id": string }; Returns: {

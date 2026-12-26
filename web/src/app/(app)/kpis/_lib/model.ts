@@ -378,9 +378,15 @@ export function trendText(row: KpiRow): string | null {
 /**
  * Until when a finished-looking number can still change: some KPIs follow what
  * began in the period to the end of the next one (P4-T02, status:still_open).
+ * A row that knows its own last day says so (P4-T03, open_until as yyyymmdd).
  */
 export function openUntil(row: KpiRow): string | null {
   if (row.hidden || !row.period_end || !marked(row, "still_open")) return null;
+  const last = row.breakdown?.find((part) => part?.by === "open_until")?.num;
+  if (last && /^[0-9]{8}$/.test(String(last))) {
+    const day = String(last);
+    return `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}`;
+  }
   const next = asUtc(row.period_end);
   next.setUTCDate(next.getUTCDate() + 1);
   return periodOf(row.cadence, asDay(next)).end;
@@ -428,8 +434,9 @@ function keyLabel(key: string): string {
 }
 
 const isMark = (part: BreakdownPart) =>
-  part.by === "status" &&
-  ["not_calculated", "split_only", "still_open"].includes(part.key);
+  part.by === "open_until" ||
+  (part.by === "status" &&
+    ["not_calculated", "split_only", "still_open"].includes(part.key));
 
 /** One part of a row that is several numbers: "Engagement rate", "930 against 465". */
 function splitPart(part: BreakdownPart): { label: string; value: string } {

@@ -295,6 +295,16 @@ it("knows until when a cohort number can still change", () => {
   expect(stateOf(month)).toBe("measured");
   expect(breakdownGroups(month.breakdown)).toEqual([]);
   expect(openUntil({ ...month, breakdown: null })).toBeNull();
+  // P4-T03 names the day itself: ads can change for 32 days.
+  const ads = kpiRow({
+    ...month,
+    breakdown: [
+      { by: "status", key: "still_open", num: 1 },
+      { by: "open_until", key: "yyyymmdd", num: 20270101 },
+    ],
+  });
+  expect(openUntil(ads)).toBe("2027-01-01");
+  expect(breakdownGroups(ads.breakdown)).toEqual([]);
 });
 
 it("names the role a KPI of an earlier role belongs to", () => {

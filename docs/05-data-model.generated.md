@@ -457,7 +457,7 @@ The commercial agreement: retainer, project, performance or hybrid.
 | `renewal_on` | date |  | System (computed or set automatically) | end_on, or start_on + term_months |
 | `signed_on` | date | imp | Head of Sales | Deed signed |
 | `signed_deed_url` | text | imp | Head of Sales | Link to the signed deed |
-| `approved_by` | uuid | → `people` | Founder, Business Head | Not used since Q-15 (deal amounts are informed, not approved) |
+| `approved_by` | uuid | → `people` | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
 | `below_billing_rule` | boolean | computed | System (computed or set automatically) | True when under the per-category or per-deed minimum |
 
 ### contract_services
@@ -529,6 +529,7 @@ One line of deliverables per service per month.
 | `exclusions` | text | imp | Account Manager, Team Lead (department head) | What is not included |
 | `acceptance_criteria` | text | imp | Account Manager, Team Lead (department head) | How the client accepts it |
 | `goal_metric` | text | imp | Account Manager, Team Lead (department head) | Service goal, e.g. ROAS 2.5x or 40 qualified leads a month |
+| `archived_at` | timestamptz |  | Account Manager, Team Lead (department head) | Taken off the SOW before signing; the line counts nowhere |
 
 ### monthly_deliverables
 
@@ -668,8 +669,8 @@ Proposal versions with their price and follow-up.
 | `status` | enum proposal_status | required, default `'drafting'` | Account Manager, Sales executive, Business Head | Lifecycle |
 | `brief_sent_at` | timestamptz |  | Account Manager | Internal proposal brief sent to Team Leads (SLA) |
 | `prepared_by` | uuid | imp, → `people` | Account Manager, Sales executive | Commercial owner |
-| `approver_id` | uuid | → `people` | System (computed or set automatically) | Not used since Q-15 (deal amounts are informed, not approved) |
-| `approved_at` | timestamptz |  | Founder, Business Head, Head of Sales | Not used since Q-15 (deal amounts are informed, not approved) |
+| `approver_id` | uuid | → `people` | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
+| `approved_at` | timestamptz |  | System (computed or set automatically) | Not used (Q-15: deal amounts are informed, not approved) |
 | `value` | money (paise) | imp | Account Manager, Sales executive | Total value (paise) |
 | `monthly_value` | money (paise) | imp | Account Manager, Sales executive | Monthly part (paise) |
 | `term_months` | int | imp | Account Manager, Sales executive | Term |

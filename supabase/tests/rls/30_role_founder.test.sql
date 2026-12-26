@@ -630,8 +630,8 @@ select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.thread_messages'))
   '§8.5 Postgres Changes on thread_messages: the rows this role can select');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.message_reactions'))::text, '0',
   '§8.5 Postgres Changes on message_reactions: the rows this role can select');
-select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '4',
-  '§8.5 Postgres Changes on notifications: the rows this role can select [P2-T02: the amounts of the 4 fixture proposals, deal_amount]');
+select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications'))::text, '5',
+  '§8.5 Postgres Changes on notifications: the rows this role can select [P2-T02 deal_amount: the 4 fixture proposals, and contract K7, whose deal OPP-0004 has no proposal price]');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 from public.notifications where recipient_id is distinct from public.current_person_id()'))::text, '0',
   '§8.5 notifications of anyone else: none');
 select is((pg_temp.run_as(pg_temp.me(), 'select 1 where public.can_use_realtime_topic(''thread:07070000-0000-4000-8000-000000000001'')'))::text, '1',

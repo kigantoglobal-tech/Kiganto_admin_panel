@@ -13,9 +13,9 @@ alter table public.proposals
   add column below_billing_rule boolean;
 comment on column public.proposals.services is 'Service codes this version prices (from the deal unless named) [filled by: am, sales]';
 comment on column public.proposals.below_billing_rule is 'True when under the per-category or per-deed minimum; empty while there is no price [filled by: sys] [computed]';
-comment on column public.proposals.approver_id is 'Not used since Q-15 (deal amounts are informed, not approved) [filled by: sys]';
-comment on column public.proposals.approved_at is 'Not used since Q-15 (deal amounts are informed, not approved) [filled by: founder, bh, sales_head]';
-comment on column public.contracts.approved_by is 'Not used since Q-15 (deal amounts are informed, not approved) [filled by: founder, bh]';
+comment on column public.proposals.approver_id is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
+comment on column public.proposals.approved_at is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
+comment on column public.contracts.approved_by is 'Not used (Q-15: deal amounts are informed, not approved) [filled by: sys]';
 comment on table public.proposals is 'Proposal versions with their price and follow-up.';
 
 alter table public.sows
@@ -39,6 +39,31 @@ comment on column public.sows.approved_by is 'Business Head or Founder who appro
 comment on column public.sows.approved_at is 'Approved; empties when the price, file, services or dates change [filled by: sys]';
 -- SOW readers include Team Leads and employees (docs/04 section 3), who may not read prices (section 6). So sows
 -- holds no price: only the id of the proposal, whose value columns stay hidden from them.
+
+-- A line added by mistake is taken off with archived_at (security L-3; G-02: nothing is deleted).
+alter table public.sow_items add column archived_at timestamptz;
+comment on column public.sow_items.archived_at is 'Taken off the SOW before signing; the line counts nowhere [filled by: am, tl]';
+-- 02_rls_helpers' function: a line taken off no longer lets its Team Lead, unit or named owner see the SOW.
+create or replace function public.can_see_sow_row(p_sow_id uuid, p_brand_id uuid, p_opportunity_id uuid)
+  returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select me.role in ('founder', 'business_head', 'sales_head', 'finance')
+        or (p_brand_id is not null and me.role <> 'sales_ops' and public.can_see_brand(p_brand_id))
+        or (p_opportunity_id is not null and me.role = 'account_manager'
+            and exists (select 1 from public.opportunities o
+                        where o.id = p_opportunity_id and o.account_manager_id = me.id))
+        or exists (
+             select 1 from public.sow_items si
+             left join public.services sv on sv.id = si.service_id
+             where si.sow_id = p_sow_id and si.archived_at is null
+               and ((si.owner_person_id = me.id and me.role in ('team_lead', 'employee'))
+                    or si.owner_department_id = any (private.department_ids(me.role = 'team_lead'))
+                    or sv.department_id = any (private.department_ids(me.role = 'team_lead'))
+                    or sv.unit_id = any (private.unit_ids(me.role in ('digital_marketing_head', 'operations_head'))))
+               and me.role not in ('sales_exec', 'sales_ops'))
+    from private.me() me), false);
+$$;
 
 -- An amount is never negative.
 alter table public.proposals add constraint proposals_amounts_check

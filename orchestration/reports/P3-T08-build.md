@@ -68,3 +68,152 @@ Mutants, 4 of 4 caught: React's form reset let through; production offered befor
 2. Must client approval be recorded before an item is delivered? Built: no; the page says "Client approval is not recorded".
 3. Should Studio employees work on every brand's Studio items? Built: no, see limit 1.
 4. Should the Account Manager get a Studio link in the menu?
+
+---
+
+# Round 2 (2026-12-26): the security review
+
+From head dee597e. The interrupted attempt (`wip/p3-t08`) was read hunk by hunk; its sound parts were reused and tested here, and the gaps marked "new" below were added. Both changes are in `20261225180000_29_studio.sql`, which is still unmerged; `20261225181000` did not need a change. Not committed. The e2e spec is updated, typechecked and linted, **not run**.
+
+## Each finding
+
+| # | Closed by |
+|---|---|
+| H-1 | `guard_studio_items` refuses a change of `id`, and gives every signed-in insert a new id. |
+| H-2 | An employee does not change `asset_url` from client review on. New files void both approvals and the handover check. Nobody changes them while a handoff that was not declined carries the item. The form is hidden to match. New: an approval sent from a page that shows older files is refused (`actions.ts`; see Limits). |
+| M-1 | Client review and delivery need `approved_by_id`: an internal approval of the files as they are now, by someone who has not owned the item since production started (`worker_ids`). Going back, or new files, clears it. The same people do not tick the handover check. The Business Head and the Founder are exempt. The page names who can approve (`studio_item_reviewers`). |
+| M-2 | `brand_id` does not change. New: a handoff that carries an item keeps its brand and its from-department (the Business Head and the Operations Head could change them). |
+| M-3 | `private.lock_studio_item` locks the row before a review or a handoff reads the stage. |
+| L-1 | An employee's delivery is always dated today. |
+| L-2 | `can_record_client_answer`: the brand's Account Manager, whoever covers their approvals (F17), the Business Head, the Founder; always inside `can_review`. New: a cover who worked on the item does not. |
+| L-3 | `reviews.kind` (internal or client) is stored by the database, and `client_approved_at` counts only the current files. New: on any other record's review, `kind` stays internal whatever is sent. |
+| L-4 | Check constraint: `reviews.score` is 1 to 5. |
+
+Also: Studio is in the menu for the Account Manager and the Digital Marketing Head. "New item" shows for the Business Head and the Founder when `can_edit_brand_work` says yes (today it says no, so nothing changes until P2-T11). docs/02 F13, docs/04 note 6 and docs/09 updated.
+
+## Two real sessions (M-3)
+
+B starts 1.5 s after A and waits for A's commit.
+
+```
+deliver first, then the client answer
+  A: wrote
+  B (3.4s): ERROR:  reviews: the client's answer is recorded while the item is at client review
+  end: delivered files=https://drive.example/a ok=- reviews=0 handoffs=0
+client answer first, then deliver
+  A: wrote
+  B (3.5s): ERROR:  studio_items: this is not the next stage (docs/02 F13)
+  end: changes files=https://drive.example/a ok=- reviews=1 handoffs=0
+re-open first, then hand over
+  A: wrote
+  B (3.5s): ERROR:  handoffs: hand over a studio item once it is delivered and its files are checked
+  end: changes files=https://drive.example/a ok=- reviews=0 handoffs=0
+hand over first, then swap the files
+  A: wrote
+  B (3.5s): ERROR:  studio_items: these files are handed over; open the item again before changing them
+  end: delivered files=https://drive.example/a ok=true reviews=0 handoffs=1
+```
+
+(The "current transaction is aborted" lines after each error are left out.) With the lock taken out (mutant 1), races 1, 3 and 4 both write:
+
+```
+deliver first, then the client answer
+  end: delivered files=https://drive.example/a ok=- reviews=1 handoffs=0
+re-open first, then hand over
+  end: changes files=https://drive.example/a ok=- reviews=0 handoffs=1
+hand over first, then swap the files
+  end: delivered files=https://drive.example/swapped ok=- reviews=0 handoffs=1
+```
+
+pgTAP has one session, so there it only pins that the lock is taken.
+
+## Mutants, 4 of 4 caught
+
+1. No row lock: the races above.
+2. New files keep the approval: `ok=117 not_ok=9` in `triggers/studio_items`.
+3. A former owner may review: `ok=125 not_ok=1`.
+4. The id may change: `ok=122 not_ok=4`.
+
+M-2, L-1, L-2, L-3 and L-4 each have a test on the refused write or the stored value; no mutant was run for them (limit of 4).
+
+## Gates
+
+`triggers/studio_items` grew from 68 to 126 tests. One of them tries an approval as every person with a login and compares the result with the names the page shows. Private database, `rls/`, `alerts/`, `schema/`:
+
+```
+kdb summary: files=60 tests=9169 failed_files=0
+```
+
+Fresh `kdb.sh up` (75 migrations) of the final tree, then `all`:
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=110 tests=11792 failed_files=1
+```
+
+That one is the known gap of the stand-in database. A first `all` also failed `threads/01_shape` #24: my own lookup of who can approve called `threads.person_sees` directly, and only four functions may switch to another person's login. I did not widen that list; the lookup uses `threads.record_readers` again (read once: 115 ms for 14 people, 301 ms before that). The numbers above are from the run after that fix. The `rls/`, `alerts/`, `schema/` run, the mutants and the two-session runs are from before it; the fix touches only `studio_item_reviewers`.
+
+Web: typecheck, lint and format:check exit 0; all tests, then the build:
+
+```
+ Test Files  102 passed (102)
+      Tests  1502 passed (1502)
+✓ Compiled successfully in 11.8s
+build exit 0
+```
+
+`python spec/spec.py` again: no further diff.
+
+## Shared files touched
+
+- `spec/spec.py` and what it generates (docs/05, docs/06, `spec/schema.*`, `schema/00_spec_columns`, now 2516 tests): `studio_items.worker_ids`, `approved_by_id`, `client_approved_at`, `reviews.kind`.
+- `reviews` gets a column and two check constraints. A review with a score outside 1 to 5 would stop the migration.
+- `web/src/lib/nav.ts` and its test, `handoffs/[id]/page.tsx`, `tasks/_components/HandoffData.ts`, docs/02, docs/04, docs/09.
+
+**Types must be regenerated**: four new columns and two new functions (`can_record_client_answer`, `studio_item_reviewers`). The code compiles before that through marked casts.
+
+## Limits
+
+1. The Business Head and the Founder exception is in the guards, but `can_review` still refuses an owner and always refuses the Founder, and neither can own an item. P2-T11 has to open those; I widened nothing. Until then the Business Head answers for the client only on items whose owner is in their line, and the Founder not at all.
+2. The Team Lead can still open a delivered item again after it was handed over. The handoff page then says "opened again, so its files may change".
+3. A lead's new files on a delivered item need the handover check again, not a new internal approval. The page says the approval is not recorded.
+4. The check for an out-of-date page runs in the server action just before the approval is written. Files swapped in the milliseconds between are not caught, and direct table access skips it.
+5. An item already delivered or at client review when this migration runs shows its approvals as not recorded.
+
+6. The names of who can approve cost about 8 ms per person with a login (busy PC), on the page of an item at internal review without an approval. A set form for Studio in `private.readers_of` would remove that; it is shared code, so I left it.
+
+## Git status
+
+```
+ M docs/02-system-design-flows.md
+ M docs/04-roles-permissions.md
+ M docs/05-data-model.generated.md
+ M docs/06-role-data-sheets-and-kpis.generated.md
+ M docs/09-ui-ux-spec.md
+ M orchestration/reports/P3-T08-build.md
+ M spec/schema.json
+ M spec/schema.sql
+ M spec/spec.py
+ M supabase/migrations/20261225180000_29_studio.sql
+ M supabase/tests/schema/00_spec_columns.test.sql
+ M supabase/tests/triggers/studio_items.test.sql
+ M web/e2e/f13-studio.spec.ts
+ M web/src/app/(app)/handoffs/[id]/page.tsx
+ M web/src/app/(app)/studio/[id]/page.tsx
+ M web/src/app/(app)/studio/_components/ItemForms.test.tsx
+ M web/src/app/(app)/studio/_components/ItemForms.tsx
+ M web/src/app/(app)/studio/_lib/data.ts
+ M web/src/app/(app)/studio/_lib/errors.ts
+ M web/src/app/(app)/studio/_lib/model.ts
+ M web/src/app/(app)/studio/_lib/schema.ts
+ M web/src/app/(app)/studio/_lib/studio-lib.test.ts
+ M web/src/app/(app)/studio/actions.ts
+ M web/src/app/(app)/studio/new/page.tsx
+ M web/src/app/(app)/studio/page.test.tsx
+ M web/src/app/(app)/studio/page.tsx
+ M web/src/app/(app)/tasks/_components/HandoffData.ts
+ M web/src/lib/nav.test.ts
+ M web/src/lib/nav.ts
+?? web/src/app/(app)/studio/actions.test.ts
+```

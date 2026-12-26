@@ -957,6 +957,7 @@ Every review decision on a task, content item, studio item, milestone or creator
 | `note` | text |  | Team Lead (department head), Account Manager | Required for changes_requested |
 | `decided_at` | timestamptz | required, default `now()` | System (computed or set automatically) | When |
 | `submitted_at` | timestamptz |  | System (computed or set automatically) | When it was submitted (turnaround) |
+| `kind` | text | required, default `'internal'` | System (computed or set automatically) | internal, or client (the client's answer to a studio item, written down for them) |
 
 ### daily_updates
 
@@ -1489,6 +1490,9 @@ Every production item: shoot, photo, video, edit, design, UGC, AI creative.
 | `rework` | boolean | default `false` | Team Lead (department head) | Needed rework from internal error |
 | `rework_reason` | text |  | Team Lead (department head) | Why |
 | `updated_by_name` | text | computed | System (computed or set automatically) | Last person who updated (shown on the board) |
+| `worker_ids` | uuid[] |  | System (computed or set automatically) | Everyone who owned it since production first started; they do not review it or check its handover |
+| `approved_by_id` | uuid | → `people` | System (computed or set automatically) | Who approved the current work in internal review; empty again when it goes back or its files change |
+| `client_approved_at` | timestamptz |  | System (computed or set automatically) | When the client's approval of the current work was recorded; empty again when it goes back or its files change |
 
 ## AI and Tech
 

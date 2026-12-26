@@ -26,6 +26,7 @@ import {
   loadItem,
   loadItemHandoffs,
   loadOptions,
+  loadReviewers,
   loadReviews,
   loadRights,
   loadSowLines,
@@ -33,10 +34,12 @@ import {
 import {
   beforeProduction,
   briefMissing,
+  changesFiles,
   HTTPS_LINK,
   nextStages,
   studioAccess,
   withCurrent,
+  workedOn,
 } from "../_lib/model";
 
 export const metadata: Metadata = { title: "Studio item · Kiganto OS" };
@@ -120,23 +123,31 @@ export default async function StudioItemPage({
     loadAlertBadges("studio_item", [item.id]),
   ]);
   const lead = rights.write && me.role !== "employee";
-  const client = me.role === "account_manager";
-  const reviewsNow =
-    rights.review &&
-    item.stage === (client ? "client_review" : "internal_review");
+  const top = me.role === "business_head" || me.role === "founder";
+  const mine = !top && workedOn(item, me.person.id);
+  const client = item.stage === "client_review";
+  // The Account Manager answers for the client only; nobody reviews their own work.
+  const reviewsNow = client
+    ? rights.clientAnswer
+    : item.stage === "internal_review" &&
+      rights.review &&
+      me.role !== "account_manager" &&
+      !mine;
+  const needsApproval =
+    item.stage === "internal_review" && item.approved_by_id === null;
+  const handedOver =
+    handoffs?.some((handoff) => handoff.status !== "declined") ?? false;
   const handsOver =
     rights.write && item.stage === "delivered" && item.handover_ok === true;
-  const [options, sowLines] = await Promise.all([
+  const [options, sowLines, reviewers] = await Promise.all([
     lead || handsOver ? loadOptions() : null,
     lead ? loadSowLines(item.brand_id) : [],
+    needsApproval ? loadReviewers(item.id) : null,
   ]);
   const today = istToday();
   const missing = briefMissing(item);
   const moves = rights.write ? nextStages(item, lead) : [];
   const started = !beforeProduction(item.stage);
-  const clientApproved = reviews?.some(
-    (r) => r.client && r.decision === "approved",
-  );
 
   const facts: [string, React.ReactNode][] = [
     ["Brand", brandText(item.brand_id, item.brand?.name ?? null)],
@@ -244,6 +255,18 @@ export default async function StudioItemPage({
               Add the link to the final files to deliver it.
             </p>
           ) : null}
+          {needsApproval ? (
+            <p className="text-muted-foreground text-sm">
+              It goes to the client or is delivered once someone who did not
+              work on it approves these files.
+            </p>
+          ) : null}
+          {item.stage === "client_review" && item.approved_by_id === null ? (
+            <p className="text-muted-foreground text-sm">
+              These files need a new internal approval. Move the item to Changes
+              and back to internal review.
+            </p>
+          ) : null}
           <StageForm id={item.id} to={moves} />
         </Section>
       ) : null}
@@ -291,17 +314,36 @@ export default async function StudioItemPage({
                 ))}
               </ul>
             )}
-            {(item.stage === "client_review" || item.stage === "delivered") &&
-            !clientApproved ? (
-              <p className="text-muted-foreground text-sm">
-                Client approval is not recorded. The Account Manager records it
-                here while the item is at client review.
-              </p>
-            ) : null}
           </>
         )}
+        {needsApproval ? (
+          <p className="text-muted-foreground text-sm">
+            {reviewers === null
+              ? "Someone who did not work on this item approves it here."
+              : reviewers.length === 0
+                ? "Nobody else can approve this item yet. Ask the Account Manager to add another Team Lead to the brand."
+                : `Can approve it: ${reviewers.join(", ")}`}
+          </p>
+        ) : null}
+        {item.stage === "delivered" && item.approved_by_id === null ? (
+          <p className="text-muted-foreground text-sm">
+            Internal approval of these files is not recorded.
+          </p>
+        ) : null}
+        {(item.stage === "client_review" || item.stage === "delivered") &&
+        item.client_approved_at === null ? (
+          <p className="text-muted-foreground text-sm">
+            Client approval of these files is not recorded. The brand&apos;s
+            Account Manager records it here while the item is at client review.
+          </p>
+        ) : null}
         {reviewsNow ? (
-          <ReviewForm key={reviews?.length} id={item.id} client={client} />
+          <ReviewForm
+            key={reviews?.length}
+            id={item.id}
+            client={client}
+            assetUrl={item.asset_url}
+          />
         ) : null}
       </Section>
 
@@ -315,9 +357,24 @@ export default async function StudioItemPage({
             ? "The Team Lead checked that the files are named, organised and shared."
             : "The Team Lead has not checked the files yet."}
         </p>
-        {rights.write ? (
-          <FilesForm id={item.id} assetUrl={item.asset_url} />
-        ) : null}
+        {!rights.write ? null : changesFiles(item.stage, lead, handedOver) ? (
+          <>
+            {item.stage === "internal_review" ||
+            item.stage === "client_review" ||
+            item.stage === "delivered" ? (
+              <p className="text-muted-foreground text-sm">
+                A new link clears the approvals and the Team Lead&apos;s check
+                of these files.
+              </p>
+            ) : null}
+            <FilesForm id={item.id} assetUrl={item.asset_url} />
+          </>
+        ) : (
+          <p className="text-muted-foreground text-sm">
+            The files are fixed now. To replace them, the item goes back through
+            Changes.
+          </p>
+        )}
         {lead ? (
           <ChecksForm
             // Delivered adds two fields, so the form starts fresh with them.
@@ -325,6 +382,7 @@ export default async function StudioItemPage({
             id={item.id}
             delivered={item.stage === "delivered"}
             deliveredOn={item.delivered_on}
+            checksFiles={!mine}
             handoverOk={item.handover_ok === true}
             rework={item.rework === true}
             reworkReason={item.rework_reason}

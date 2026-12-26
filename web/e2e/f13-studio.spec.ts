@@ -340,23 +340,46 @@ test.describe("F13 Studio", () => {
     await move(worker, "Move to internal review", "internal_review");
     await expectNoAxeViolations(worker, "/studio/[id]");
 
-    // 4. The Team Lead approves; the employee sends it to the client.
-    await lead.reload();
-    const review = form(lead, "Internal review");
-    await review
-      .getByLabel("Decision", { exact: true })
-      .selectOption("approved");
-    await review
-      .getByRole("button", { name: "Record review", exact: true })
-      .click();
+    // 4. It does not go to the client before someone else approves: the page
+    // names the Team Lead. The Team Lead approves; the employee sends it.
     await expect(
-      lead.getByRole("list", { name: "Reviews" }).getByRole("listitem"),
-    ).toHaveCount(1);
-    await worker.reload();
+      worker.getByText(new RegExp(`^Can approve it: .*${LEAD.display}`)),
+    ).toBeVisible();
+    await expect(
+      worker.getByRole("button", { name: "Move to client review" }),
+    ).toHaveCount(0);
+    await expect(form(worker, "Internal review")).toHaveCount(0);
+    const approve = async (reviews: number) => {
+      await lead.reload();
+      const review = form(lead, "Internal review");
+      await review
+        .getByLabel("Decision", { exact: true })
+        .selectOption("approved");
+      await review
+        .getByRole("button", { name: "Record review", exact: true })
+        .click();
+      await expect(
+        lead.getByRole("list", { name: "Reviews" }).getByRole("listitem"),
+      ).toHaveCount(reviews);
+      await worker.reload();
+    };
+    await approve(1);
     await move(worker, "Move to client review", "client_review");
 
-    // 5. The Account Manager records a change, then, on the next round, the approval.
-    await am.goto(`/studio/${id}`);
+    // The files are fixed for the employee now.
+    await expect(files).toHaveCount(0);
+
+    // 5. The Account Manager finds it from the menu and records a change, then,
+    // after a new internal approval, the client's approval.
+    await am.goto("/studio");
+    await expect(
+      am
+        .getByRole("navigation", { name: "Main", exact: true })
+        .getByRole("link", { name: "Studio", exact: true }),
+    ).toBeVisible();
+    await expect(am.getByRole("link", { name: "New item" })).toHaveCount(0);
+    await am.getByRole("link", { name: TITLE, exact: true }).click();
+    await expect(am).toHaveURL(`/studio/${id}`);
     await expect(form(am, "Move to a stage")).toHaveCount(0);
     const answer = form(am, "Client answer");
     await answer
@@ -372,6 +395,7 @@ test.describe("F13 Studio", () => {
     await worker.reload();
     await expect(worker.getByText("E2E58 show the whole box")).toBeVisible();
     await move(worker, "Move to internal review", "internal_review");
+    await approve(3);
     await move(worker, "Move to client review", "client_review");
     await am.reload();
     await answer
@@ -382,7 +406,7 @@ test.describe("F13 Studio", () => {
       .click();
     await expect(
       am.getByRole("list", { name: "Reviews" }).getByRole("listitem"),
-    ).toHaveCount(3);
+    ).toHaveCount(4);
 
     // 6. Delivered today (IST), checked, and handed to the next team.
     await lead.reload();

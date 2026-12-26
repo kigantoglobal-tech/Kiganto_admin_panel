@@ -8,7 +8,7 @@ import type { Option } from "@/app/(app)/tasks/_components/BlockerForms";
 import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
-import type { StudioStage, StudioType } from "./model";
+import { filesStudioItems, type StudioStage, type StudioType } from "./model";
 
 /**
  * Studio reads, as the signed-in person (G-04, G-05): the studio policies
@@ -41,12 +41,17 @@ export interface StudioItem {
   rework_reason: string | null;
   updated_by_name: string | null;
   updated_at: string;
+  /** Everyone who owned it since production started. */
+  worker_ids: string[] | null;
+  /** The approvals of the files as they are now (the database clears them). */
+  approved_by_id: string | null;
+  client_approved_at: string | null;
 }
 
 const COLUMNS =
   "id, title, type, stage, brand_id, category_id, owner_id, sow_item_id, brief_ready, brief_ready_at, " +
   "shot_list_url, shoot_date, location, due_on, delivered_on, asset_url, handover_ok, rework, rework_reason, " +
-  "updated_by_name, updated_at, brand:brands(id, slug, name), category:studio_categories(id, name), " +
+  "updated_by_name, updated_at, worker_ids, approved_by_id, client_approved_at, brand:brands(id, slug, name), category:studio_categories(id, name), " +
   "sow_item:sow_items(id, deliverable), " +
   `owner:people!studio_items_owner_id_fkey(${PERSON_EMBED})`;
 
@@ -120,6 +125,8 @@ export interface ItemRights {
   write: boolean;
   /** Records a review decision. */
   review: boolean;
+  /** Records the client's answer: the brand's Account Manager, their cover, the Business Head. */
+  clientAnswer: boolean;
 }
 
 /** What this person may do to the item, as the database answers it (G-04). */
@@ -129,7 +136,7 @@ export async function loadRights(item: {
 }): Promise<ItemRights> {
   await requireMe();
   const supabase = await createClient();
-  const [write, review] = await Promise.all([
+  const [write, review, client] = await Promise.all([
     supabase.rpc("can_edit_brand_work", {
       p_brand_id: item.brand_id,
       p_department_code: "studio",
@@ -138,8 +145,53 @@ export async function loadRights(item: {
       p_record_type: "studio_item",
       p_record_id: item.id,
     }),
+    // Newer than the generated types (20261225180000).
+    supabase.rpc(
+      "can_record_client_answer" as "my_role",
+      { p_studio_item_id: item.id } as never,
+    ),
   ]);
-  return { write: write.data === true, review: review.data === true };
+  return {
+    write: write.data === true,
+    review: review.data === true,
+    clientAnswer: (client.data as unknown) === true,
+  };
+}
+
+/** Who can give the item its internal review: anyone who may, but did not work on it. */
+export async function loadReviewers(id: string): Promise<string[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc(
+    // Newer than the generated types (20261225180000).
+    "studio_item_reviewers" as "my_role",
+    { p_studio_item_id: id } as never,
+  );
+  const rows = data as unknown;
+  if (error || !Array.isArray(rows)) return null;
+  return (rows as { name: string }[]).map((row) => row.name);
+}
+
+/**
+ * Who sees New item: the roles of docs/04 §3, and the Business Head and the
+ * Founder as soon as the database lets them write Studio work (P2-T11).
+ */
+export async function canFile(): Promise<boolean> {
+  const me = await requireMe();
+  if (filesStudioItems(me.role)) return true;
+  if (me.role !== "business_head" && me.role !== "founder") return false;
+  const supabase = await createClient();
+  const brand = await supabase
+    .from("brands")
+    .select("id")
+    .limit(1)
+    .maybeSingle();
+  if (!brand.data) return false;
+  const { data } = await supabase.rpc("can_edit_brand_work", {
+    p_brand_id: brand.data.id,
+    p_department_code: "studio",
+  });
+  return data === true;
 }
 
 export interface StudioReview {
@@ -150,7 +202,7 @@ export interface StudioReview {
   note: string | null;
   decided_at: string | null;
   reviewer: PersonRef | null;
-  /** Recorded by an Account Manager: the client's answer. */
+  /** The client's answer, not the internal review (stored with the review). */
   client: boolean;
 }
 
@@ -160,7 +212,7 @@ export async function loadReviews(id: string): Promise<StudioReview[] | null> {
   const { data, error } = await supabase
     .from("reviews")
     .select(
-      `id, round, decision, score, note, decided_at, reviewer:people!reviews_reviewer_id_fkey(${PERSON_EMBED}, role)`,
+      `id, round, decision, score, note, decided_at, kind, reviewer:people!reviews_reviewer_id_fkey(${PERSON_EMBED})`,
     )
     .eq("record_type", "studio_item")
     .eq("record_id", id)
@@ -169,12 +221,13 @@ export async function loadReviews(id: string): Promise<StudioReview[] | null> {
   if (error || !data) return null;
   return (
     data as unknown as (Omit<StudioReview, "reviewer" | "client"> & {
-      reviewer: (PersonEmbed & { role: string }) | null;
+      reviewer: PersonEmbed | null;
+      kind: string;
     })[]
   ).map((row) => ({
     ...row,
     reviewer: person(row.reviewer),
-    client: row.reviewer?.role === "account_manager",
+    client: row.kind === "client",
   }));
 }
 

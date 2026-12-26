@@ -19,12 +19,13 @@ import { enumLabel, ENUM_VALUES, isEnumValue } from "@/lib/enums";
 import { StudioBoard } from "./_components/Board";
 import {
   BOARD_LIMIT,
+  canFile,
   DELIVERED_DAYS,
   loadBoard,
   loadOptions,
   type StudioFilters,
 } from "./_lib/data";
-import { filesStudioItems, studioAccess } from "./_lib/model";
+import { studioAccess } from "./_lib/model";
 
 export const metadata: Metadata = { title: "Studio · Kiganto OS" };
 
@@ -102,9 +103,10 @@ export default async function StudioPage({
   }
   const filters = readFilters(await searchParams);
   const today = istToday();
-  const [items, options] = await Promise.all([
+  const [items, options, files] = await Promise.all([
     loadBoard(filters, today),
     loadOptions(),
+    canFile(),
   ]);
   const alerts = items
     ? await loadAlertBadges(
@@ -112,7 +114,6 @@ export default async function StudioPage({
         items.map((item) => item.id),
       )
     : new Map();
-  const files = filesStudioItems(me.role);
   const filtered = Object.values(filters).some(Boolean);
 
   return (

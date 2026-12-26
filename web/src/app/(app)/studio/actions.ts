@@ -142,20 +142,28 @@ export async function saveChecks(
   await requireMe();
   const form = read(checkSchema, formData);
   if ("state" in form) return form.state;
-  const { id, delivered, delivered_on, handover_ok, rework, rework_reason } =
-    form.data;
+  const {
+    id,
+    delivered,
+    delivered_on,
+    checks_files,
+    handover_ok,
+    rework,
+    rework_reason,
+  } = form.data;
   return updateItem(
     id,
     {
       rework,
       rework_reason: rework ? rework_reason : null,
-      ...(delivered ? { delivered_on, handover_ok } : {}),
+      ...(delivered ? { delivered_on } : {}),
+      ...(delivered && checks_files ? { handover_ok } : {}),
     },
     form.values,
   );
 }
 
-/** The internal review, or the client's answer when the Account Manager records it. */
+/** The internal review, or at client review the client's answer: the database says which. */
 export async function recordReview(
   _previous: RegisterFormState,
   formData: FormData,
@@ -163,8 +171,21 @@ export async function recordReview(
   const me = await requireMe();
   const form = read(reviewSchema, formData);
   if ("state" in form) return form.state;
-  const { id, ...review } = form.data;
+  const { id, files, ...review } = form.data;
   const supabase = await createClient();
+  if (review.decision === "approved") {
+    const { data: now } = await supabase
+      .from("studio_items")
+      .select("asset_url")
+      .eq("id", id)
+      .maybeSingle();
+    if (now && (now.asset_url ?? "") !== files)
+      return {
+        error:
+          "The final files changed after you opened this page. Reload it and look at the new files first.",
+        values: form.values,
+      };
+  }
   const { error } = await supabase.from("reviews").insert({
     ...review,
     record_type: "studio_item",

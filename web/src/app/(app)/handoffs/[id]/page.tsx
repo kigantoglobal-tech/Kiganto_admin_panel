@@ -107,13 +107,17 @@ export default async function HandoffPage({
           [
             "Studio item",
             row.studio_item ? (
-              <Link
-                key="s"
-                href={`/studio/${row.studio_item.id}`}
-                className="text-link underline-offset-4 hover:underline"
-              >
-                {row.studio_item.title}
-              </Link>
+              <span key="s">
+                <Link
+                  href={`/studio/${row.studio_item.id}`}
+                  className="text-link underline-offset-4 hover:underline"
+                >
+                  {row.studio_item.title}
+                </Link>
+                {row.studio_item.stage === "delivered"
+                  ? null
+                  : " (opened again, so its files may change)"}
+              </span>
             ) : (
               "Linked, but its brand is not shared with you"
             ),

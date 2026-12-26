@@ -67,12 +67,48 @@ const KNOWN: readonly [RegExp, string][] = [
     "The client's answer is recorded while the item is at client review.",
   ],
   [
-    /recorded by the Account Manager/,
-    "The Account Manager records the client's answer.",
+    /recorded by the brand's Account Manager/,
+    "The brand's Account Manager records the client's answer.",
   ],
   [
     /reviewed while it is at internal review/,
     "An item is reviewed while it is at internal review.",
+  ],
+  [
+    /need an internal approval/,
+    "Someone who did not work on this item approves these files first, in internal review.",
+  ],
+  [
+    /someone who did not work on the item reviews it/,
+    "You worked on this item, so someone else reviews it.",
+  ],
+  [
+    /someone who did not work on the item checks/,
+    "You worked on this item, so someone else checks its files.",
+  ],
+  [
+    /no final files to approve/,
+    "Add the link to the final files before approving.",
+  ],
+  [
+    /files are fixed from client review on/,
+    "The files are fixed from client review on. Send the item back through Changes to replace them.",
+  ],
+  [
+    /these files are handed over/,
+    "These files are handed over. Move the item back to Changes before replacing them.",
+  ],
+  [
+    /save the new files first/,
+    "Save the new files link first, then check the files.",
+  ],
+  [
+    /stays on its brand/,
+    "An item stays on its brand. Cancel it and add it to the other brand.",
+  ],
+  [
+    /keeps its brand and leaves Studio/,
+    "This handoff carries a Studio item, so its brand and the team it comes from stay as they are.",
   ],
   [/say what to change/, "Say what to change."],
   [

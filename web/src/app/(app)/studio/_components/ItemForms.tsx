@@ -431,6 +431,7 @@ export function ChecksForm({
   id,
   delivered,
   deliveredOn,
+  checksFiles,
   handoverOk,
   rework,
   reworkReason,
@@ -438,6 +439,8 @@ export function ChecksForm({
   id: string;
   delivered: boolean;
   deliveredOn: string | null;
+  /** False for someone who worked on the item. */
+  checksFiles: boolean;
   handoverOk: boolean;
   rework: boolean;
   reworkReason: string | null;
@@ -462,15 +465,24 @@ export function ChecksForm({
               className={INPUT}
             />
           </Field>
-          <label className="flex items-center gap-2 text-sm">
-            <input
-              type="checkbox"
-              name="handover_ok"
-              defaultChecked={handoverOk}
-              className="size-4"
-            />
-            Files are named, organised and shared
-          </label>
+          {checksFiles ? (
+            <>
+              <input type="hidden" name="checks_files" value="1" />
+              <label className="flex items-center gap-2 text-sm">
+                <input
+                  type="checkbox"
+                  name="handover_ok"
+                  defaultChecked={handoverOk}
+                  className="size-4"
+                />
+                Files are named, organised and shared
+              </label>
+            </>
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              You worked on this item, so someone else checks its files.
+            </p>
+          )}
         </>
       ) : null}
       <label className="flex items-center gap-2 text-sm">
@@ -506,8 +518,17 @@ export function ChecksForm({
   );
 }
 
-/** The internal review, or the client's answer recorded by the Account Manager. */
-export function ReviewForm({ id, client }: { id: string; client: boolean }) {
+/** The internal review, or the client's answer written down for them. */
+export function ReviewForm({
+  id,
+  client,
+  assetUrl,
+}: {
+  id: string;
+  client: boolean;
+  /** The files on the page now: an approval is refused when they have changed since. */
+  assetUrl: string | null;
+}) {
   const { state, run, pending, errors, values } = useForm(recordReview);
   return (
     <ActionForm
@@ -515,6 +536,7 @@ export function ReviewForm({ id, client }: { id: string; client: boolean }) {
       label={client ? "Client answer" : "Internal review"}
     >
       <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="files" value={assetUrl ?? ""} />
       <Field
         id="studio-decision"
         label={client ? "What the client said" : "Decision"}

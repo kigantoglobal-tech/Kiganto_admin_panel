@@ -10,7 +10,8 @@
  * - docs/04 §3 lumps content, ads, SEO, influencer and studio into one row, so
  *   for those pages (and AI and Tech) the roles named in docs/09 §4 decide;
  *   Founder, Business Head, Operations Head and Head of Sales see every one of
- *   them in their reach, the Digital Marketing Head sees the Agency ones, and
+ *   them in their reach, the Digital Marketing Head sees the Agency ones and
+ *   Studio, the Account Manager sees Studio (user decision 2026-12-25), and
  *   team leads and employees see their own department's page;
  * - routes are the `web/src/app/(app)/` folders in FILE_STRUCTURE.md.
  */
@@ -297,7 +298,14 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
     label: "Studio",
     href: "/studio",
     icon: "Clapperboard",
-    roles: [...TOP, "operations_head", "sales_head"],
+    // The Account Manager records the client's answer there (P3-T08 round 2).
+    roles: [
+      ...TOP,
+      "digital_marketing_head",
+      "operations_head",
+      "sales_head",
+      "account_manager",
+    ],
     departments: ["studio"],
   },
   {

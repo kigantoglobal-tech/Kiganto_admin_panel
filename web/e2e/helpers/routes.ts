@@ -50,6 +50,11 @@ export const VISITS: Readonly<Record<string, readonly Visit[]>> = {
     { as: "employee" },
     { as: "portal_admin" },
   ],
+  "/home/[tile]": [
+    { as: "founder", path: "/home/approvals" },
+    { as: "founder", path: "/home/unit-revenue" },
+    { as: "employee", path: "/home/my-open" },
+  ],
   "/login": [{ as: "nobody" }],
   "/login/test": [{ as: "nobody" }],
   "/no-access": [{ as: "employee", noAccess: true }],

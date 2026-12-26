@@ -107,14 +107,14 @@ isOneToOne: false
                   ]
                 },"ad_accounts": {
                   Row: {
-                    "brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"cpa_target": number | null,"cpl_target": number | null,"created_at": string,"created_by": string | null,"currency": string | null,"daily_cap": number | null,"external_id": string,"id": string,"last_error": string | null,"last_synced_at": string | null,"monthly_budget": number | null,"name": string | null,"objective": Database["public"]['Enums']["ad_objective"] | null,"owner_id": string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor": number | null,"updated_at": string,"updated_by": string | null
+                    "brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"cpa_target": number | null,"cpl_target": number | null,"created_at": string,"created_by": string | null,"currency": string | null,"daily_cap": number | null,"external_id": string,"history_read_at": string | null,"id": string,"last_error": string | null,"last_synced_at": string | null,"monthly_budget": number | null,"name": string | null,"objective": Database["public"]['Enums']["ad_objective"] | null,"owner_id": string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor": number | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id": string,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id": string,"history_read_at"?: string | null,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform": Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id"?: string,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform"?: Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"cpa_target"?: number | null,"cpl_target"?: number | null,"created_at"?: string,"created_by"?: string | null,"currency"?: string | null,"daily_cap"?: number | null,"external_id"?: string,"history_read_at"?: string | null,"id"?: string,"last_error"?: string | null,"last_synced_at"?: string | null,"monthly_budget"?: number | null,"name"?: string | null,"objective"?: Database["public"]['Enums']["ad_objective"] | null,"owner_id"?: string | null,"platform"?: Database["public"]['Enums']["ad_platform"],"roas_floor"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5171,11 +5171,11 @@ isOneToOne: false
             }[]
                            },
 "ads_sync_done":
-{ Args: { "p_ad_account_id": string,"p_error"?: string,"p_read_to": string,"p_status"?: string }; Returns: undefined
+{ Args: { "p_ad_account_id": string,"p_error"?: string,"p_history_read"?: boolean,"p_read_to": string,"p_status"?: string }; Returns: undefined
                            },
 "ads_sync_targets":
 { Args: { "p_provider": string }; Returns: {
-              "ad_account_id": string,"external_id": string,"is_new": boolean,"objective": string
+              "ad_account_id": string,"awaited": boolean,"external_id": string,"is_new": boolean,"objective": string
             }[]
                            },
 "ads_sync_token_refused":

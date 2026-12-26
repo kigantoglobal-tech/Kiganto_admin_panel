@@ -62,7 +62,7 @@ create type public.report_kind as enum ('daily', 'weekly', 'monthly', 'quarterly
 create type public.decision_status as enum ('open', 'decided', 'deferred', 'cancelled');
 create type public.kpi_unit as enum ('pct', 'count', 'inr', 'days', 'hours', 'ratio', 'score');
 create type public.period_type as enum ('day', 'week', 'month', 'quarter', 'cycle');
-create type public.perf_review_status as enum ('draft', 'submitted', 'acknowledged');
+create type public.perf_review_status as enum ('draft', 'submitted', 'acknowledged', 'cancelled');
 create type public.requisition_status as enum ('draft', 'approved', 'open', 'on_hold', 'filled', 'cancelled');
 create type public.candidate_stage as enum ('sourced', 'screened', 'shortlisted', 'submitted', 'interview', 'offer', 'accepted', 'joined', 'rejected', 'withdrawn');
 create type public.leave_status as enum ('pending', 'approved', 'declined', 'cancelled');
@@ -2892,36 +2892,49 @@ create table public.performance_reviews (
   id uuid default gen_random_uuid() primary key,
   person_id uuid not null,
   cycle text not null,
+  version int default 1 not null,
+  replaces_id uuid,
+  correction_reason text,
   reviewer_id uuid not null,
   due_on date not null,
   kpi_snapshot jsonb,
   score numeric(3,1),
   strengths text,
   improvements text,
+  goals jsonb,
   status public.perf_review_status default 'draft',
   completed_at timestamptz,
+  person_comment text,
+  acknowledged_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
   updated_by uuid default current_person_id()
 );
 alter table public.performance_reviews enable row level security;
-comment on table public.performance_reviews is 'Review cycles built on the KPI snapshot.';
+comment on table public.performance_reviews is 'One review of a person for a period, with the KPI numbers as they were when it was shared. A correction is a new row, never an overwrite.';
 comment on column public.performance_reviews.id is 'Primary key [filled by: sys]';
 comment on column public.performance_reviews.person_id is 'Employee [filled by: hr]';
-comment on column public.performance_reviews.cycle is 'e.g. 2027-Q1 [filled by: hr]';
+comment on column public.performance_reviews.cycle is 'The period: a quarter such as 2027-Q1 (a half year, 2027-H1, is read too) [filled by: hr]';
+comment on column public.performance_reviews.version is '1, and one more for each correction [filled by: sys]';
+comment on column public.performance_reviews.replaces_id is 'The shared version this one corrects [filled by: sys]';
+comment on column public.performance_reviews.correction_reason is 'Why a shared review is corrected; the person reads it [filled by: tl]';
 comment on column public.performance_reviews.reviewer_id is 'Manager [filled by: hr]';
 comment on column public.performance_reviews.due_on is 'Due [filled by: hr]';
-comment on column public.performance_reviews.kpi_snapshot is 'KPI values at the time [filled by: sys]';
-comment on column public.performance_reviews.score is 'Overall [filled by: tl]';
-comment on column public.performance_reviews.strengths is 'Strengths [filled by: tl]';
-comment on column public.performance_reviews.improvements is 'Improvements [filled by: tl]';
-comment on column public.performance_reviews.status is 'draft, submitted, acknowledged [filled by: tl, emp]';
+comment on column public.performance_reviews.kpi_snapshot is 'Values, targets, weights and completeness, taken when the review is shared and never changed; read through performance_review_kpis() [filled by: sys]';
+comment on column public.performance_reviews.score is 'Overall, 1 to 5 in halves [filled by: tl]';
+comment on column public.performance_reviews.strengths is 'What went well [filled by: tl]';
+comment on column public.performance_reviews.improvements is 'What to improve [filled by: tl]';
+comment on column public.performance_reviews.goals is 'Goals for the next period: [{"goal", "due_on"}] [filled by: tl]';
+comment on column public.performance_reviews.status is 'draft, submitted (shared with the person), acknowledged, cancelled (a draft that is not needed) [filled by: tl, emp, hr]';
 comment on column public.performance_reviews.completed_at is 'When submitted [filled by: sys]';
+comment on column public.performance_reviews.person_comment is 'The person''s own words, given when they acknowledge [filled by: emp]';
+comment on column public.performance_reviews.acknowledged_at is 'When the person acknowledged it [filled by: sys]';
 comment on column public.performance_reviews.created_at is 'Created [filled by: sys]';
 comment on column public.performance_reviews.created_by is 'Creator [filled by: sys]';
 comment on column public.performance_reviews.updated_at is 'Last change [filled by: sys]';
 comment on column public.performance_reviews.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.performance_reviews (person_id, cycle, version) where status <> 'cancelled';
 
 create table public.requisitions (
   id uuid default gen_random_uuid() primary key,
@@ -4402,6 +4415,7 @@ alter table public.kpi_measurements add foreign key (kpi_code) references public
 alter table public.kpi_measurements add foreign key (created_by) references public.people(id);
 alter table public.kpi_measurements add foreign key (updated_by) references public.people(id);
 alter table public.performance_reviews add foreign key (person_id) references public.people(id);
+alter table public.performance_reviews add foreign key (replaces_id) references public.performance_reviews(id);
 alter table public.performance_reviews add foreign key (reviewer_id) references public.people(id);
 alter table public.performance_reviews add foreign key (created_by) references public.people(id);
 alter table public.performance_reviews add foreign key (updated_by) references public.people(id);
@@ -4719,6 +4733,7 @@ create index on public.decisions (brand_id);
 create index on public.kpi_targets (kpi_code);
 create index on public.kpi_measurements (kpi_code);
 create index on public.performance_reviews (person_id);
+create index on public.performance_reviews (replaces_id);
 create index on public.performance_reviews (reviewer_id);
 create index on public.requisitions (department_id);
 create index on public.requisitions (requested_by);

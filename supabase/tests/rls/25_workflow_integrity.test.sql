@@ -155,11 +155,11 @@ from (values
 -- Performance reviews: P1 the Employee, reviewer TL, draft; P2 the Employee, reviewer TL, submitted with
 -- a KPI snapshot; P3 Talent, reviewer HR (Talent's manager), draft.
 insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, kpi_snapshot, score, strengths, status, completed_at) values
-  ('25e30000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', '2027-H1', 'a0000000-0000-4000-8000-000000000009',
+  ('25e30000-0000-4000-8000-000000000001', 'a0000000-0000-4000-8000-000000000010', '2026-H1', 'a0000000-0000-4000-8000-000000000009',
    '2027-06-30', null, 2.0, 'W25-P1', 'draft', null),
   ('25e30000-0000-4000-8000-000000000002', 'a0000000-0000-4000-8000-000000000010', '2026-H2', 'a0000000-0000-4000-8000-000000000009',
    '2026-12-31', '{"EMP-01": 50}', 3.0, 'W25-P2', 'submitted', now() - interval '1 day'),
-  ('25e30000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000012', '2027-H1', 'a0000000-0000-4000-8000-000000000011',
+  ('25e30000-0000-4000-8000-000000000003', 'a0000000-0000-4000-8000-000000000012', '2026-H1', 'a0000000-0000-4000-8000-000000000011',
    '2027-06-30', null, null, 'W25-P3', 'draft', null);
 
 -- Handoffs, all requested by the TL from social media: HA and HB to performance ads (received by tl2,
@@ -372,7 +372,7 @@ select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'ack
   'R2-M2: P2 is acknowledged only by the Employee; not by its reviewer or HR');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ update public.performance_reviews set score = 3.5, improvements = 'W25 note' where id = '25e30000-0000-4000-8000-000000000002' $q$),
-  '1', 'R2-M2 control: after submission the stored reviewer still changes the score and comments (P1-T04 M-3)');
+  '42501', 'R2-M2 (P4-T05): after submission the stored reviewer does not change the score and comments: a correction is a new version');
 -- The legitimate flow, kept: the reviewer drafts and submits, the person reviewed acknowledges. P1 still
 -- has the TL as its reviewer (every run_as above was rolled back).
 select is(pg_temp.keep_as('a0000000-0000-4000-8000-000000000009',

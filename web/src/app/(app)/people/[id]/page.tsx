@@ -51,6 +51,7 @@ import {
   seesLeavers,
   weekdaysText,
 } from "../_lib/model";
+import { PersonReviews } from "./_components/ReviewTabs";
 
 export const metadata: Metadata = { title: "Person · Kiganto OS" };
 
@@ -129,13 +130,22 @@ export default async function PersonPage({
       show: reach.sees,
     },
     {
+      id: "reviews",
+      label: "Reviews",
+      href: `${base}?tab=reviews`,
+      // A reviewer who is not above the person any more still reads theirs (RLS).
+      show: reach.sees || reach.reviews,
+    },
+    {
       id: "private",
       label: "Private details",
       href: `${base}?tab=private`,
       show: isHr,
     },
   ];
-  const asked = one((await searchParams).tab);
+  const query = await searchParams;
+  const asked = one(query.tab);
+  const review = one(query.review) ?? null;
   const tab = tabs.find((t) => t.id === asked)?.id ?? "about";
   const alerts = isHr ? await loadAlertBadges("person", [person.id]) : null;
 
@@ -196,6 +206,11 @@ export default async function PersonPage({
             Leave is for the person, their managers and HR.
           </Refused>
         )
+      ) : tab === "reviews" ? (
+        <PersonReviews
+          person={person}
+          asked={review && UUID.test(review) ? review : null}
+        />
       ) : tab === "private" ? (
         isHr ? (
           <PrivateTab person={person} own={person.id === me.person.id} />

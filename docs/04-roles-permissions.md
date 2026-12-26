@@ -60,7 +60,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
 | People costs | R | R | — | — | — | — | — | — | — | — | RW¹ | — | RW | — |
 | KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | — |
-| Performance reviews | R | R | S | — | S | O | O | O | S W | O | RW | O | O | — |
+| Performance reviews¹⁶ | R | R | S | — | S | O | O | O | S W | O | RW | O | O | — |
 | Leave, HR requests | R | R | — | — | — | O | O | O | S decide | O | RW | O | O | — |
 | Hiring | R | RW | — | — | — | — | — | — | S W | — | R | RW | — | — |
 | Decisions | RW | RW | raise | raise | raise | — | — | raise | raise | — | — | — | — | — |
@@ -90,6 +90,20 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 ⁹ 2026-12-26, coordinator's choice, told to the user (P4-T01 review M-5): HR reads every scorecard except the KPIs made of money, because HR reads no deals, contracts or ad accounts. Money is a KPI in rupees (`kpi_definitions.unit = 'inr'`: FND-04, SAL-06, ADS-03, ADS-04) or a ratio of two amounts (ADS-02, ADS-05). The rule covers the number, its breakdown, its records and its target (`can_see_kpi`), and since P4-T04 the remarks on it: a remark on a KPI is read by whoever reads that KPI. Rates and counts stay: HR needs them for appraisals.
 
+¹⁶ Performance reviews (P4-T05). Who reads one is §6. Nobody starts, writes, shares, corrects or cancels a review of themselves, whatever their role.
+
+| State | Who reads it | What may happen |
+|---|---|---|
+| Draft | Its reviewer, the managers above the person, HR, the Founder, the Business Head | Its reviewer and HR write it, and a Team Lead above the person; only the reviewer shares it. HR changes the reviewer and the due day, and cancels it. The reviewer may drop a correction they opened |
+| Shared (`submitted`) | The same, and the person | The person acknowledges it with a comment. Nothing else changes, for anyone |
+| Acknowledged | The same | Nothing changes |
+| Cancelled | As a draft | Nothing changes; a new review for the period can be started |
+
+- A shared or acknowledged review is corrected with a new version, by its reviewer. When that reviewer has left or is not above the person any more, the manager of today who may review them can do it.
+- **Reviewer** can be a Digital Marketing Head, Head of Sales or Team Lead above the person, HR for its own reports, and (Q-43, its default) the Business Head and the Founder for whoever reports to them directly. A reviewer who is not above the person any more still reads what they were named on, with its KPI numbers.
+- **KPI numbers.** `kpi_snapshot` cannot be read from the table. `performance_review_kpis(id)` gives it to whoever reads the review; HR gets only the name of a KPI made of money (note 9).
+- **One place:** `private.runs_reviews()` says who starts, hands over and cancels reviews. It includes the Founder and the Business Head as soon as P2-T11 (note 15) is there.
+
 ## 4. How RLS is written
 
 ### Helper functions
@@ -108,6 +122,7 @@ All are `security definer` with `search_path = public` and `stable`. They live i
 | `can_see_record(record_type, record_id)` | Dispatcher used by threads, alerts, notifications, attachments |
 | `can_see_kpi_scope(scope_type, scope_id)`, `can_see_kpi(code, scope_type, scope_id)` | True if I may see that scorecard; and this KPI on it (HR: none made of money, §3 note 9) |
 | `kpi_scorecards()`, `kpi_scorecard(scope_type, scope_id, finished, code)` | What `/kpis` reads: the scorecards I may open and whether I set targets for them; one of them, where a KPI not shown to me comes without any figure |
+| `private.runs_reviews()`, `performance_review_facts(ids)` | Who starts and cancels performance reviews; and what I may do with each one I read (§3 note 16) |
 | `delegated_to_me(person_id, what)` | Active delegation from that person to me covering `what` |
 
 ### Policy pattern
@@ -162,7 +177,7 @@ Channels are created with `config: { private: true }`. Public channels are not u
 | Creator contact fields | Influencer department, DMH |
 | `people.work_phone` | Everyone signed in (needed for WhatsApp alerts); personal phone in `people_private` |
 | Daily update content | Author, line managers, Founder, BH. HR gets `submitted_at` and `is_late` only (view `daily_update_status`). The brand's AM gets only the lines logged to their brands (task, hours), never the text or the times (function `brand_work_lines`, §3 note 5) |
-| Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH |
+| Performance review | Employee after submit, reviewer, line managers, HR, Founder, BH. Its KPI numbers the same people, HR without money (§3 note 16). In the audit log its texts, score and numbers are masked for every reader |
 | `people_costs` | Founder, BH, Finance, HR (user decision 2026-12-23, §3 note 1) |
 | Who is away | The person's team (the same department, the others under the same manager, their direct manager, everyone below them) and HR, Founder, BH: the name and the days of approved leave, about a month back at most, never the kind or the reason (function `team_away`, P4-T06) |
 | On notice, on leave (`people.employment_status`) | On the People pages: HR, Founder, BH. Everyone else sees such a person as active (coordinator's decision, 2026-12-26, P4-T06 review S-4) |

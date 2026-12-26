@@ -781,9 +781,9 @@ select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000011',
   '42501', 'M-3: after submission HR does not change the score');
 select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000009',
     $q$ update public.performance_reviews set score = 4.0 where id = '24f00000-0000-4000-8000-000000000002' $q$),
-  '1', 'M-3 control: after submission the reviewer (TL) changes the score');
+  '42501', 'M-3 (P4-T05): after submission the reviewer (TL) does not change the score either: a correction is a new version');
 select is(pg_temp.matrix($q$ update public.performance_reviews set status = 'draft' where id = '24f00000-0000-4000-8000-000000000002' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 0 1 42501 42501 0 0 0'), 'M-3: after submission only the reviewer changes the status');
+  pg_temp.want('0 0 0 0 0 0 0 0 42501 42501 42501 0 0 0'), 'M-3 (P4-T05): after submission nobody takes the review back to draft');
 
 -- =====================================================================================================
 -- The coordinator's round 2 decisions on the QA report (orchestration/reports/P1-T04-qa.md, round 1

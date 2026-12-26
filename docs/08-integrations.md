@@ -19,7 +19,7 @@
 | Meta lead ads (`lead-intake`, optional) | app secret signature; page token with `leads_retrieval` | leads | — | on event | `opportunities` | 2 |
 | Kiganto CRM and Finance Invoice | API key or OAuth (Q-07, Q-08) | leads, invoices, payments | lead stage (optional) | 15 min | `opportunities`, `invoices`, `payments` | 2 |
 | Meta Marketing API | Business Manager **system user** token, partner access to client ad accounts | ad accounts, campaigns, ads, insights | — (phase 6: pause) | hourly; 7-day backfill nightly | `ad_accounts`, `ad_campaigns`, `ad_creatives`, `ad_metrics_daily`, `ad_spend_intraday` | 3 |
-| Google Ads API | OAuth refresh token of a Kiganto user with MCC access; `login-customer-id` = MCC id | customers, campaigns, metrics | — (phase 6: pause) | hourly; 7-day backfill nightly | same as Meta | 3 |
+| Google Ads API | service account (or refresh token of a Kiganto user) with MCC access; `login-customer-id` = MCC id | customers, campaigns, metrics | — (phase 6: pause) | hourly; 7-day backfill nightly | same as Meta | 3 |
 | Instagram and Facebook Pages (Graph API) | system user with page access | profile insights, media insights | — | daily | `social_accounts`, `social_metrics_daily`, `content_items` | 3 |
 | GA4 Data API | service account added as Viewer to each property | sessions, key events (organic) | — | daily | `seo_metrics_daily` | 3 |
 | Search Console API | service account added as user to each property | clicks, impressions, position, queries | — | daily (lags about 2 days) | `seo_metrics_daily`, `seo_keywords` | 3 |
@@ -67,17 +67,61 @@
 ### Google Ads API
 
 - **Access:**
-  - the developer token model ended on **9 September 2026**, and API access now belongs to the **Google Cloud project**, with access levels **Explorer** (2,880 operations a day), **Basic** (15,000 a day, needs an application including brand verification) and **Standard** (unlimited);
-  - for about 30 client accounts with hourly syncs, Explorer is too small. Apply for Basic (Q-23);
-  - sources: [access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), [developer update, Feb 2026](https://developers.google.com/ads/blog/posts/2026/02/an-update-on-google-ads-api-developer), [Explorer access](https://developers.google.com/ads/blog/posts/2025/10/explorer-access-is-now-available-for).
-- **Auth:**
-  - an OAuth refresh token of a Kiganto Google user who has access to the **MCC**;
-  - every request sends `login-customer-id` = MCC id;
-  - client accounts are linked under the MCC (the client accepts the link request).
-- **Queries:**
-  - GAQL `SELECT campaign.id, campaign.name, campaign.status, metrics.cost_micros, metrics.impressions, metrics.clicks, metrics.conversions, metrics.conversions_value FROM campaign WHERE segments.date DURING TODAY`;
-  - micros ÷ 10,000 = paise.
-- **Budget:** the operation count per sync is roughly accounts × queries. Batch with `SearchStream`, one query per account per hour.
+  - the developer token model ended on **9 September 2026**. API access belongs to the **Google Cloud project** of the key, with access levels **Explorer** (2,880 operations in 24 hours), **Basic** (15,000, needs brand verification first) and **Standard** (unlimited). No developer token is needed or sent;
+  - each query is one operation. Explorer is enough for about 10 accounts, Basic for all we expect. Apply for Basic (Q-23);
+  - sources: [access levels](https://developers.google.com/google-ads/api/docs/api-policy/access-levels), [developer tokens](https://developers.google.com/google-ads/api/docs/get-started/dev-token), [quotas](https://developers.google.com/google-ads/api/docs/best-practices/quotas).
+- **Auth:** a service account that is a user of the **MCC**, or the refresh token of a Kiganto Google user who has access to it. Every request sends `login-customer-id` = MCC id. Client accounts are linked under the MCC (the client accepts the link request).
+- **Built (P3-T03, TODO(Q-23)):** edge function `sync-google-ads`, API **v26** (current; Google ends it in November 2027: change `API_VERSION` in `google.ts` before that), with two jobs on the one Google Ads connection: `google_ads.spend.hourly` (:14 and :44; health, today's spend, today's metrics) and `google_ads.metrics.daily` (01:34 to 05:24 India time; the last 7 full days again and today, then the campaigns; 35 days back until a nightly read of the account was finished once). The mapping rules are at the top of `sync-google-ads/google.ts`.
+  - **Accounts:** only those the team entered in `ad_accounts`, by the customer id, **digits only** (`1234567890`; the database refuses dashes). An account that was never read stays `request_sent`, with the error code, until its link is accepted.
+  - **Money:** added up in micros, then rounded once to paise (10,000 micros = 1 paisa, half up). An account not in INR is not converted: it shows its currency and `currency_not_inr`, its money columns are empty, counts are kept, and there is no snapshot for the cap alert.
+  - **Results** are Google's `metrics.conversions`: the actions the account optimises for ("primary"). **Leads** are those in the categories lead form, phone call, message, imported lead, contact, quote and appointment. A qualified or converted lead is the same lead later on and is not added; an account that counts only those shows no number of leads. **Purchases** are the categories purchase and store sale, and **revenue** is the value of those only, never a value put on a lead. Sign-ups, page views and the like are in the results only.
+  - **Search impression share** is stored per day, for the account and per campaign, as Google gives it (0.0999 means "under 10%"). Show it per day; never average it. Empty where there is no Search campaign.
+  - **For the Ads pages:** a day on which nothing happened has no row; the campaign's "objective" is its type (`SEARCH`, `PERFORMANCE_MAX`); its status is in Meta's words (`ACTIVE`, `PAUSED`, `DELETED`); a budget shared by several campaigns is left empty; `launched_on` is empty for a campaign that began before we read it; frequency and single ads (`ad_creatives`) are not read. Google's change history is not read: the change log is written by the team.
+  - **Operations:** an account takes 4 in an hourly run and 5 in a nightly one. `sync_runs.operations` has the number of each run (`public.sync_run_operations`).
+- **What an error code means** (`last_error`, `sync_runs.error`). Google names its errors; the number is made from Google's own list, the error's group times 100 plus its value:
+
+| Code | Google's name | What to do |
+|---|---|---|
+| `google.1702` to `google.1725` (not 1708), `http_400`, `http_401`, `token_missing` | `OAUTH_TOKEN_REVOKED`, `NOT_ADS_USER` and the like; the key is refused or not one we know | make a new key and put it into Vault |
+| `google.902`, `google.911`, `google.1708` | `USER_PERMISSION_DENIED`, not linked under the MCC, customer not found | the client accepts the link request; check the customer id |
+| `google.924`, `google.908`, `google.928` | `CUSTOMER_NOT_ENABLED`, sign-up not finished, suspended | the client opens the account in Google Ads |
+| `google.116`, `google.559` | not Google's 10 digits; a manager account | enter the client account's own 10 digits |
+| `google.932`, `google.905`, `google.909`, `google.912`, `google.927`, `google.1726`, `google.1727`, `http_403` | the Google Cloud project has no approved access, its terms are not signed, or the API is off | Google Cloud console, Google Ads API, Overview |
+| `google.6603` | `INVALID_LOGIN_CUSTOMER_ID` | the MCC id on the connection is missing or wrong |
+| `google.1102` to `google.1106`, `rate_limited` | the daily limit or too many queries at once | nothing, or apply for the next access level |
+| `google.138` | this API version has ended | the developer changes the version |
+
+- **Setting it up** (production; TODO(Q-23): the MCC id, whether all client accounts are linked, and who makes the key). Steps 1 to 3 can start now; Google's checks can take weeks:
+  1. **Manager account.** Kiganto's Google Ads manager account (MCC) has a 10-digit id at the top of ads.google.com. In it: **Accounts**, **Sub-account settings**, plus, **Link existing account**, and enter each client's customer id. The client accepts in its own account: **Admin**, **Access and security**, **Managers**. We never ask for a client's password.
+  2. **Access level.** In Kiganto's Google Cloud project, enable the **Google Ads API**. On its Overview page, **Upgrade access level**: first **Explorer** (reviewed automatically), then **Basic**. Basic needs brand verification first: **Google Auth Platform**, **Branding** (company name, logo, home page and privacy page of a domain that is verified as ours). The page does not refresh by itself. No developer token is needed any more.
+  3. **Key.** TODO(Q-23), default: a **service account**, because it does not stop when a person leaves or changes a password. In the same project: **IAM and admin**, **Service accounts**, make "Kiganto OS ads", then **Keys**, **Add key**, JSON. In the MCC: **Admin**, **Access and security**, plus, enter the service account's address with **Read only** access; a second administrator may have to approve it. The whole key file goes into Supabase Vault as `integ_google_ads`, then the file is deleted; never into a chat, a mail or the panel.
+     Or a person's sign-in: an OAuth client in the same project and a refresh token with the scope `https://www.googleapis.com/auth/adwords`, stored under the same name as `{"client_id": "...", "client_secret": "...", "refresh_token": "..."}`. The consent screen must be "In production" (or internal), or the token ends after 7 days.
+  4. Panel, **Integrations**, Google Ads, **Set up**: the MCC id and the name `integ_google_ads`.
+  5. `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11), and `LIVE_CALLS` = `1`. This one switch also turns on email, push, WhatsApp, Google Calendar and Meta wherever their own keys are set: check those first.
+  6. Enter each client account on its brand, platform Google, the customer id without dashes. The page for this comes with P3-T04.
+- **To check on the first real connection** (the tests use hand-written answers, not recordings): that a number that is 0 is sent as 0 and not left out; one account's cost, conversions and value of 7 days against the Google Ads page; the categories of its conversion actions; what Google says for an account whose link is not accepted; the size of an answer for the biggest account (9 days must stay under 5 MB); the seconds a run takes.
+
+### GA4 and Search Console
+
+- **Built (P3-T06):** edge function `sync-seo`, two jobs on two connections: `gsc.search.daily` (02:03, 03:03 and 04:03 in India) and `ga4.organic.daily` (02:13, 03:13 and 04:13). Three times a night, so that many websites or a first read get through; a run goes on where the last one stopped. The mapping rules are at the top of `sync-seo/seo.ts`; the SQL is `public.seo_sync_*`.
+  - **Websites:** only those the team entered in `seo_sites` with a property. Others the service account can reach are never asked for.
+  - **Search Console** (API v3, `searchAnalytics.query`): clicks, impressions and average position per day, then the position of each tracked keyword over the last 7 days that have data. Only final days are asked for (`dataState: final`), which are 2 to 3 days old. Days are Pacific time.
+  - **Google Analytics** (Data API v1beta, `runReport`): `sessions` and `keyEvents` per day where the default channel group is "Organic Search". That includes Google's AI Overviews and AI Mode; visits from ChatGPT, Gemini and the like are Google's channel "AI Assistant" and are not counted. The running day is left out. Days are in the property's time zone.
+  - **Window:** the last 14 days again on every run, because Google still changes sessions for 2 days and key events for up to 12; back to the last read after an outage (90 days at most); 480 days for a property that was never read (Search Console keeps 16 months).
+  - **Missing stays missing:** neither source sends a row for a day with nothing in it. None is stored.
+  - **Access:** a property that is not shared marks that website only. An API that is not switched on, or a removed key, stops the run and the connection shows it. `integration_stale` tells the Portal Admin after 30 hours without a good read; there is no alert rule of its own for SEO, as docs/03 names none.
+  - **Limits:** far below Google's (Search Console 1,200 requests a minute; Google Analytics 200,000 tokens a day per property). Sources: [search analytics](https://developers.google.com/webmaster-tools/v1/searchanalytics/query), [its limits](https://developers.google.com/webmaster-tools/limits), [runReport](https://developers.google.com/analytics/devguides/reporting/data/v1/rest/v1beta/properties/runReport), [its quotas](https://developers.google.com/analytics/devguides/reporting/data/v1/quotas), [service accounts](https://developers.google.com/identity/protocols/oauth2/service-account).
+- **Setting it up** (once, about half an hour; then two steps per client):
+  1. Open [console.cloud.google.com](https://console.cloud.google.com) with the company account and choose the Kiganto project. Menu, **APIs & Services**, **Library**: search for **Google Search Console API** and press **Enable**; do the same for **Google Analytics Data API**.
+  2. Menu, **IAM & Admin**, **Service Accounts**, **Create service account**: name it `seo-reader`, press **Done**. It needs no role. Copy its address (it ends with `.iam.gserviceaccount.com`).
+  3. Open the service account, tab **Keys**, **Add key**, **Create new key**, **JSON**. A file is downloaded. Whoever has this file can read every client's numbers: do not mail it or put it in a chat.
+  4. Supabase, **Integrations**, **Vault**, **Add new secret**: name `integ_search_console`, secret: the whole text of that file. Once more with the name `integ_ga4` and the same text. Then delete the file from the computer and from its bin.
+  5. Panel, **Integrations**, **Search Console**, **Set up**: the service account's address and the name `integ_search_console`. The same for **Google Analytics** with `integ_ga4`.
+  6. `LIVE_CALLS` = `1`, `CRON_SECRET` and the two `kiganto_*` Vault secrets as for the other syncs (docs/11).
+  - **For each client, Search Console:** [search.google.com/search-console](https://search.google.com/search-console), choose the property, **Settings**, **Users and permissions**, **Add user**: the service account's address, permission **Restricted**. If the client owns the property, they do this.
+  - **For each client, Google Analytics:** [analytics.google.com](https://analytics.google.com), **Admin**, **Property access management**, **+**, **Add users**: the same address, role **Viewer**, without the notice by email. The property ID is under **Admin**, **Property details**, top right: a number, not the ID that starts with G-.
+  - **Panel, SEO, Add website:** the brand, the website, the property as Search Console writes it (`sc-domain:example.com`, or the full address with its closing `/`) and the property ID. The numbers are there the next morning; until then the page says "Not read yet", or "Google gives no access yet" when the address was not added.
+- **To check on the first real connection** (the tests use hand-written answers, not recordings): that both APIs answer the service account; 28 days of one website against Search Console (search type Web) and against the Google Analytics report "Traffic acquisition", row Organic Search; that a keyword's position matches Search Console with the filter "Query, exact"; which error a property that is not shared really gives.
 
 ### Google Calendar and Meet
 
@@ -253,6 +297,7 @@ What the runner does for every connector:
    - Rate limits: throw kind `rate_limit` with the provider's wait. Meta's are per ad account, and the runner then goes on with the others. When one account must be given up at once, throw kind `target`.
    - A refused token stops the run without `targetDone`: accounts that show their own `connection_status` have to be marked by the connector.
    - A new error code goes into `CODES` in `runner.ts` and into `private.sync_error_code`, in a new migration (`runner.test.ts` compares the two: point it at that migration). Provider error numbers need no entry: `graph.`, `google.`, `youtube.` or `linkedin.` and up to 6 digits.
+   - A provider with a daily limit on requests: count them and pass the run's total to `public.sync_run_operations(provider, total)`, as `sync-google-ads` does. `sync_runs.operations` keeps it.
 2. **Function `sync-<name>`:** `Deno.serve((req) => handleSync(req, "sync-<name>", [connectors], { store: createSyncStore(db), fetch, live: liveFromEnv(env), log, cronSecret }))`, with `verify_jwt = false` in `config.jsonc` as `dispatch` has.
 3. **Migration:** a function `private.sync_registry_<name>()` returning `(job, function_name, provider, cadence, cron, token)`: cadence `hourly` or `daily`, cron in UTC, token `vault`. Revoke execute on it from `public, anon, authenticated, service_role`. End with `select private.schedule_sync_jobs(true);`. Nothing else is needed for the schedule or for `integration_stale`.
    - **Two jobs on one connection** never run together: the second answers `busy` and does nothing until its next time. Give them different minutes (Meta ads and social share the Meta connection).

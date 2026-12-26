@@ -259,14 +259,14 @@ isOneToOne: false
                   ]
                 },"ad_metrics_daily": {
                   Row: {
-                    "ad_account_id": string,"campaign_id": string | null,"clicks": number | null,"date": string,"frequency": number | null,"id": number,"impressions": number | null,"leads": number | null,"purchases": number | null,"qualified_leads": number | null,"results": number | null,"revenue": number | null,"spend": number | null,"synced_at": string | null
+                    "ad_account_id": string,"campaign_id": string | null,"clicks": number | null,"date": string,"frequency": number | null,"id": number,"impressions": number | null,"leads": number | null,"purchases": number | null,"qualified_leads": number | null,"results": number | null,"revenue": number | null,"search_impression_share": number | null,"spend": number | null,"synced_at": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "ad_account_id": string,"campaign_id"?: string | null,"clicks"?: number | null,"date": string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"spend"?: number | null,"synced_at"?: string | null
+                    "ad_account_id": string,"campaign_id"?: string | null,"clicks"?: number | null,"date": string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"search_impression_share"?: number | null,"spend"?: number | null,"synced_at"?: string | null
                   }
                   Update: {
-                    "ad_account_id"?: string,"campaign_id"?: string | null,"clicks"?: number | null,"date"?: string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"spend"?: number | null,"synced_at"?: string | null
+                    "ad_account_id"?: string,"campaign_id"?: string | null,"clicks"?: number | null,"date"?: string,"frequency"?: number | null,"id"?: never,"impressions"?: number | null,"leads"?: number | null,"purchases"?: number | null,"qualified_leads"?: number | null,"results"?: number | null,"revenue"?: number | null,"search_impression_share"?: number | null,"spend"?: number | null,"synced_at"?: string | null
                   }
                   Relationships: [
                     {
@@ -3533,14 +3533,14 @@ isOneToOne: false
                   ]
                 },"seo_issues": {
                   Row: {
-                    "agreed_for_month": string | null,"created_at": string,"created_by": string | null,"fixed_on": string | null,"found_on": string | null,"id": string,"owner_id": string | null,"priority": boolean | null,"severity": Database["public"]['Enums']["severity"] | null,"site_id": string,"status": Database["public"]['Enums']["seo_issue_status"] | null,"title": string,"updated_at": string,"updated_by": string | null
+                    "agreed_for_month": string | null,"created_at": string,"created_by": string | null,"due_on": string | null,"fixed_on": string | null,"found_on": string | null,"id": string,"owner_id": string | null,"priority": boolean | null,"severity": Database["public"]['Enums']["severity"] | null,"site_id": string,"status": Database["public"]['Enums']["seo_issue_status"] | null,"title": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "agreed_for_month"?: string | null,"created_at"?: string,"created_by"?: string | null,"fixed_on"?: string | null,"found_on"?: string | null,"id"?: string,"owner_id"?: string | null,"priority"?: boolean | null,"severity"?: Database["public"]['Enums']["severity"] | null,"site_id": string,"status"?: Database["public"]['Enums']["seo_issue_status"] | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                    "agreed_for_month"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string | null,"fixed_on"?: string | null,"found_on"?: string | null,"id"?: string,"owner_id"?: string | null,"priority"?: boolean | null,"severity"?: Database["public"]['Enums']["severity"] | null,"site_id": string,"status"?: Database["public"]['Enums']["seo_issue_status"] | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "agreed_for_month"?: string | null,"created_at"?: string,"created_by"?: string | null,"fixed_on"?: string | null,"found_on"?: string | null,"id"?: string,"owner_id"?: string | null,"priority"?: boolean | null,"severity"?: Database["public"]['Enums']["severity"] | null,"site_id"?: string,"status"?: Database["public"]['Enums']["seo_issue_status"] | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "agreed_for_month"?: string | null,"created_at"?: string,"created_by"?: string | null,"due_on"?: string | null,"fixed_on"?: string | null,"found_on"?: string | null,"id"?: string,"owner_id"?: string | null,"priority"?: boolean | null,"severity"?: Database["public"]['Enums']["severity"] | null,"site_id"?: string,"status"?: Database["public"]['Enums']["seo_issue_status"] | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -3571,14 +3571,14 @@ isOneToOne: false
                   ]
                 },"seo_keywords": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"current_position": number | null,"id": string,"keyword": string,"last_checked_on": string | null,"priority": boolean | null,"site_id": string,"target_position": number,"updated_at": string,"updated_by": string | null,"url": string | null
+                    "active": boolean,"created_at": string,"created_by": string | null,"current_position": number | null,"id": string,"keyword": string,"last_checked_on": string | null,"priority": boolean | null,"site_id": string,"target_position": number,"updated_at": string,"updated_by": string | null,"url": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"current_position"?: number | null,"id"?: string,"keyword": string,"last_checked_on"?: string | null,"priority"?: boolean | null,"site_id": string,"target_position"?: number,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
+                    "active"?: boolean,"created_at"?: string,"created_by"?: string | null,"current_position"?: number | null,"id"?: string,"keyword": string,"last_checked_on"?: string | null,"priority"?: boolean | null,"site_id": string,"target_position"?: number,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"current_position"?: number | null,"id"?: string,"keyword"?: string,"last_checked_on"?: string | null,"priority"?: boolean | null,"site_id"?: string,"target_position"?: number,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
+                    "active"?: boolean,"created_at"?: string,"created_by"?: string | null,"current_position"?: number | null,"id"?: string,"keyword"?: string,"last_checked_on"?: string | null,"priority"?: boolean | null,"site_id"?: string,"target_position"?: number,"updated_at"?: string,"updated_by"?: string | null,"url"?: string | null
                   }
                   Relationships: [
                     {
@@ -3623,14 +3623,14 @@ isOneToOne: false
                   ]
                 },"seo_sites": {
                   Row: {
-                    "brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"created_at": string,"created_by": string | null,"domain": string,"ga4_property_id": string | null,"gsc_property": string | null,"id": string,"owner_id": string | null,"updated_at": string,"updated_by": string | null
+                    "brand_id": string,"connection_status": Database["public"]['Enums']["connection_status"] | null,"created_at": string,"created_by": string | null,"domain": string,"ga4_error": string | null,"ga4_property_id": string | null,"ga4_synced_at": string | null,"gsc_error": string | null,"gsc_property": string | null,"gsc_synced_at": string | null,"id": string,"owner_id": string | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"created_at"?: string,"created_by"?: string | null,"domain": string,"ga4_property_id"?: string | null,"gsc_property"?: string | null,"id"?: string,"owner_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id": string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"created_at"?: string,"created_by"?: string | null,"domain": string,"ga4_error"?: string | null,"ga4_property_id"?: string | null,"ga4_synced_at"?: string | null,"gsc_error"?: string | null,"gsc_property"?: string | null,"gsc_synced_at"?: string | null,"id"?: string,"owner_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"created_at"?: string,"created_by"?: string | null,"domain"?: string,"ga4_property_id"?: string | null,"gsc_property"?: string | null,"id"?: string,"owner_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "brand_id"?: string,"connection_status"?: Database["public"]['Enums']["connection_status"] | null,"created_at"?: string,"created_by"?: string | null,"domain"?: string,"ga4_error"?: string | null,"ga4_property_id"?: string | null,"ga4_synced_at"?: string | null,"gsc_error"?: string | null,"gsc_property"?: string | null,"gsc_synced_at"?: string | null,"id"?: string,"owner_id"?: string | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -4103,14 +4103,14 @@ isOneToOne: false
                   ]
                 },"sync_runs": {
                   Row: {
-                    "complete_at": string | null,"connection_id": string | null,"created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"has_more": boolean | null,"id": string,"job": string,"lease_until": string | null,"provider": Database["public"]['Enums']["provider"],"resume": Json | null,"rows_failed": number | null,"rows_in": number | null,"rows_upserted": number | null,"secret_ref": string | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"targets_failed": number | null,"targets_total": number | null,"up_to_date": boolean | null,"updated_at": string,"updated_by": string | null
+                    "complete_at": string | null,"connection_id": string | null,"created_at": string,"created_by": string | null,"error": string | null,"finished_at": string | null,"has_more": boolean | null,"id": string,"job": string,"lease_until": string | null,"operations": number | null,"provider": Database["public"]['Enums']["provider"],"resume": Json | null,"rows_failed": number | null,"rows_in": number | null,"rows_upserted": number | null,"secret_ref": string | null,"started_at": string,"status": Database["public"]['Enums']["run_status"],"targets_failed": number | null,"targets_total": number | null,"up_to_date": boolean | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job": string,"lease_until"?: string | null,"provider": Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job": string,"lease_until"?: string | null,"operations"?: number | null,"provider": Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job"?: string,"lease_until"?: string | null,"provider"?: Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
+                    "complete_at"?: string | null,"connection_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"error"?: string | null,"finished_at"?: string | null,"has_more"?: never,"id"?: string,"job"?: string,"lease_until"?: string | null,"operations"?: number | null,"provider"?: Database["public"]['Enums']["provider"],"resume"?: Json | null,"rows_failed"?: number | null,"rows_in"?: number | null,"rows_upserted"?: number | null,"secret_ref"?: string | null,"started_at"?: string,"status"?: Database["public"]['Enums']["run_status"],"targets_failed"?: number | null,"targets_total"?: number | null,"up_to_date"?: boolean | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -5258,6 +5258,9 @@ isOneToOne: false
 "ads_sync_write":
 { Args: { "p_ad_account_id": string,"p_rows": Json }; Returns: number
                            },
+"ads_sync_write_google":
+{ Args: { "p_ad_account_id": string,"p_rows": Json }; Returns: number
+                           },
 "alert_act":
 { Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_until"?: string }; Returns: {
               "ack_note": string | null,
@@ -5988,6 +5991,22 @@ isOneToOne: false
               "detail": string,"id": string,"kind": string,"label": string,"ref": string,"status": string
             }[]
                            },
+"seo_overview":
+{ Args: { "p_brand_id"?: string,"p_site_id"?: string }; Returns: {
+              "avg_position": number,"avg_position_before": number,"clicks": number,"clicks_before": number,"conversions": number,"conversions_before": number,"impressions": number,"impressions_before": number,"issues_open": number,"issues_overdue": number,"keywords": number,"keywords_at_target": number,"keywords_unknown": number,"search_days": number,"search_to": string,"sessions": number,"sessions_before": number,"site_id": string,"visits_days": number,"visits_to": string
+            }[]
+                           },
+"seo_sync_done":
+{ Args: { "p_error"?: string,"p_property": string,"p_provider": string,"p_read_to": string,"p_site_id": string }; Returns: undefined
+                           },
+"seo_sync_targets":
+{ Args: { "p_provider": string }; Returns: {
+              "is_new": boolean,"keywords": (string)[],"property": string,"site_id": string
+            }[]
+                           },
+"seo_sync_write":
+{ Args: { "p_property": string,"p_provider": string,"p_rows": Json,"p_site_id": string }; Returns: number
+                           },
 "set_brand_contact_archived":
 { Args: { "p_archived": boolean,"p_contact_id": string,"p_leave_none"?: boolean,"p_next_primary_id"?: string }; Returns: undefined
                            },
@@ -6035,6 +6054,9 @@ isOneToOne: false
                            },
 "sync_progress":
 { Args: { "p_counts": Json,"p_lease_seconds"?: number,"p_resume": Json,"p_run_id": string }; Returns: boolean
+                           },
+"sync_run_operations":
+{ Args: { "p_operations": number,"p_provider": string }; Returns: undefined
                            },
 "sync_secret":
 { Args: { "p_run_id": string }; Returns: string

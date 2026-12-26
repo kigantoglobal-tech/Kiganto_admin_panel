@@ -1885,6 +1885,7 @@ create table public.ad_metrics_daily (
   purchases numeric default 0,
   revenue bigint default 0,
   frequency numeric(6,2),
+  search_impression_share numeric(5,4),
   synced_at timestamptz,
   unique nulls not distinct (ad_account_id, date, campaign_id)
 );
@@ -1903,6 +1904,7 @@ comment on column public.ad_metrics_daily.qualified_leads is 'Leads marked quali
 comment on column public.ad_metrics_daily.purchases is 'Purchases [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_metrics_daily.revenue is 'Attributed revenue (paise) [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_metrics_daily.frequency is 'Meta frequency [filled by: integ.meta]';
+comment on column public.ad_metrics_daily.search_impression_share is 'Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged [filled by: integ.google_ads]';
 comment on column public.ad_metrics_daily.synced_at is 'When pulled [filled by: sys]';
 
 create table public.ad_spend_intraday (
@@ -2159,24 +2161,35 @@ create table public.seo_sites (
   ga4_property_id text,
   owner_id uuid,
   connection_status public.connection_status default 'request_sent',
+  gsc_synced_at timestamptz,
+  gsc_error text,
+  ga4_synced_at timestamptz,
+  ga4_error text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
-  updated_by uuid default current_person_id()
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (domain)
 );
 alter table public.seo_sites enable row level security;
 comment on table public.seo_sites is 'Client websites tracked by SEO.';
 comment on column public.seo_sites.id is 'Primary key [filled by: sys]';
 comment on column public.seo_sites.brand_id is 'Brand [filled by: tl]';
-comment on column public.seo_sites.domain is 'example.com [filled by: tl]';
-comment on column public.seo_sites.gsc_property is 'Search Console property [filled by: tl, admin]';
-comment on column public.seo_sites.ga4_property_id is 'GA4 property id [filled by: tl, admin]';
+comment on column public.seo_sites.domain is 'example.com; one website is filed once [filled by: tl]';
+comment on column public.seo_sites.gsc_property is 'Search Console property of this website: sc-domain:example.com or https://www.example.com/ [filled by: tl, admin]';
+comment on column public.seo_sites.ga4_property_id is 'GA4 property id, the number [filled by: tl, admin]';
 comment on column public.seo_sites.owner_id is 'SEO executive [filled by: tl]';
-comment on column public.seo_sites.connection_status is 'Link health [filled by: sys]';
+comment on column public.seo_sites.connection_status is 'Both sources together: connected once each entered one was read, access_removed when one no longer lets us in [filled by: sys]';
+comment on column public.seo_sites.gsc_synced_at is 'Search Console was read up to this time; empty until the first read of this property [filled by: sys]';
+comment on column public.seo_sites.gsc_error is 'Last Search Console error, a short code [filled by: sys]';
+comment on column public.seo_sites.ga4_synced_at is 'Google Analytics was read up to this time; empty until the first read of this property [filled by: sys]';
+comment on column public.seo_sites.ga4_error is 'Last Google Analytics error, a short code [filled by: sys]';
 comment on column public.seo_sites.created_at is 'Created [filled by: sys]';
 comment on column public.seo_sites.created_by is 'Creator [filled by: sys]';
 comment on column public.seo_sites.updated_at is 'Last change [filled by: sys]';
 comment on column public.seo_sites.updated_by is 'Last changed by [filled by: sys]';
+create unique index on public.seo_sites (gsc_property) where gsc_property is not null;
+create unique index on public.seo_sites (ga4_property_id) where ga4_property_id is not null;
 
 create table public.seo_metrics_daily (
   site_id uuid not null,
@@ -2206,6 +2219,7 @@ create table public.seo_keywords (
   current_position numeric(6,2),
   url text,
   priority boolean default false,
+  active boolean default true not null,
   last_checked_on date,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -2219,10 +2233,11 @@ comment on column public.seo_keywords.id is 'Primary key [filled by: sys]';
 comment on column public.seo_keywords.site_id is 'Site [filled by: emp, tl]';
 comment on column public.seo_keywords.keyword is 'Keyword [filled by: emp, tl]';
 comment on column public.seo_keywords.target_position is 'Visible when at or above this [filled by: tl]';
-comment on column public.seo_keywords.current_position is 'Latest position [filled by: integ.gsc, emp]';
+comment on column public.seo_keywords.current_position is 'Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it [filled by: integ.gsc, emp]';
 comment on column public.seo_keywords.url is 'Target page [filled by: emp]';
 comment on column public.seo_keywords.priority is 'Priority keyword [filled by: tl]';
-comment on column public.seo_keywords.last_checked_on is 'Freshness [filled by: sys]';
+comment on column public.seo_keywords.active is 'Tracked; a keyword is taken off the list, never deleted [filled by: tl]';
+comment on column public.seo_keywords.last_checked_on is 'The last day the position is for [filled by: sys]';
 comment on column public.seo_keywords.created_at is 'Created [filled by: sys]';
 comment on column public.seo_keywords.created_by is 'Creator [filled by: sys]';
 comment on column public.seo_keywords.updated_at is 'Last change [filled by: sys]';
@@ -2237,6 +2252,7 @@ create table public.seo_issues (
   agreed_for_month date,
   status public.seo_issue_status default 'open',
   owner_id uuid,
+  due_on date,
   found_on date,
   fixed_on date,
   created_at timestamptz default now() not null,
@@ -2254,8 +2270,9 @@ comment on column public.seo_issues.priority is 'Agreed priority for the month [
 comment on column public.seo_issues.agreed_for_month is 'Month it was agreed (first day) [filled by: tl]';
 comment on column public.seo_issues.status is 'Lifecycle [filled by: emp, tl]';
 comment on column public.seo_issues.owner_id is 'Who fixes it [filled by: tl]';
+comment on column public.seo_issues.due_on is 'Fix by [filled by: tl]';
 comment on column public.seo_issues.found_on is 'Found [filled by: emp]';
-comment on column public.seo_issues.fixed_on is 'Fixed [filled by: emp]';
+comment on column public.seo_issues.fixed_on is 'Fixed; only while the status is fixed [filled by: emp]';
 comment on column public.seo_issues.created_at is 'Created [filled by: sys]';
 comment on column public.seo_issues.created_by is 'Creator [filled by: sys]';
 comment on column public.seo_issues.updated_at is 'Last change [filled by: sys]';
@@ -3923,6 +3940,7 @@ create table public.sync_runs (
   rows_failed int,
   targets_total int,
   targets_failed int,
+  operations int,
   error text,
   connection_id uuid,
   lease_until timestamptz,
@@ -3949,6 +3967,7 @@ comment on column public.sync_runs.rows_upserted is 'Written [filled by: sys]';
 comment on column public.sync_runs.rows_failed is 'Read but not usable [filled by: sys]';
 comment on column public.sync_runs.targets_total is 'Accounts, pages or sites to read [filled by: sys]';
 comment on column public.sync_runs.targets_failed is 'Of those, how many failed [filled by: sys]';
+comment on column public.sync_runs.operations is 'Requests that count against the provider''s daily limit (Google Ads) [filled by: sys]';
 comment on column public.sync_runs.error is 'First error, a short code (never a provider''s text) [filled by: sys]';
 comment on column public.sync_runs.connection_id is 'The connection it ran for; one running run each [filled by: sys]';
 comment on column public.sync_runs.lease_until is 'A running run past this has died [filled by: sys]';

@@ -13699,6 +13699,20 @@
      "pii": false
     },
     {
+     "name": "search_impression_share",
+     "type": "numeric(5,4)",
+     "sql": "numeric(5,4)",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.google_ads"
+     ],
+     "desc": "Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "synced_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -15479,7 +15493,7 @@
      "by": [
       "tl"
      ],
-     "desc": "example.com",
+     "desc": "example.com; one website is filed once",
      "imp": true,
      "pii": false
     },
@@ -15496,7 +15510,7 @@
       "tl",
       "admin"
      ],
-     "desc": "Search Console property",
+     "desc": "Search Console property of this website: sc-domain:example.com or https://www.example.com/",
      "imp": true,
      "pii": false
     },
@@ -15513,7 +15527,7 @@
       "tl",
       "admin"
      ],
-     "desc": "GA4 property id",
+     "desc": "GA4 property id, the number",
      "imp": true,
      "pii": false
     },
@@ -15543,7 +15557,63 @@
      "by": [
       "sys"
      ],
-     "desc": "Link health",
+     "desc": "Both sources together: connected once each entered one was read, access_removed when one no longer lets us in",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gsc_synced_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Search Console was read up to this time; empty until the first read of this property",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gsc_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last Search Console error, a short code",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ga4_synced_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google Analytics was read up to this time; empty until the first read of this property",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ga4_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last Google Analytics error, a short code",
      "imp": false,
      "pii": false
     },
@@ -15608,7 +15678,26 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "domain"
+     ]
+    },
+    {
+     "kind": "where gsc_property is not null",
+     "columns": [
+      "gsc_property"
+     ]
+    },
+    {
+     "kind": "where ga4_property_id is not null",
+     "columns": [
+      "ga4_property_id"
+     ]
+    }
+   ]
   },
   {
    "name": "seo_metrics_daily",
@@ -15823,7 +15912,7 @@
       "integ.gsc",
       "emp"
      ],
-     "desc": "Latest position",
+     "desc": "Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it",
      "imp": false,
      "pii": false
     },
@@ -15860,6 +15949,22 @@
      "pii": false
     },
     {
+     "name": "active",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "true",
+     "by": [
+      "tl"
+     ],
+     "desc": "Tracked; a keyword is taken off the list, never deleted",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "last_checked_on",
      "type": "date",
      "sql": "date",
@@ -15869,7 +15974,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Freshness",
+     "desc": "The last day the position is for",
      "imp": false,
      "pii": false
     },
@@ -16075,6 +16180,20 @@
      "pii": false
     },
     {
+     "name": "due_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Fix by",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "found_on",
      "type": "date",
      "sql": "date",
@@ -16098,7 +16217,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Fixed",
+     "desc": "Fixed; only while the status is fixed",
      "imp": false,
      "pii": false
     },
@@ -27714,6 +27833,20 @@
       "sys"
      ],
      "desc": "Of those, how many failed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "operations",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Requests that count against the provider's daily limit (Google Ads)",
      "imp": false,
      "pii": false
     },

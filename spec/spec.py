@@ -850,6 +850,7 @@ qualified_leads: numeric @integ.crm -- Leads marked qualified in the client's CR
 purchases: numeric def:0 @integ.meta/integ.google_ads -- Purchases
 revenue: money def:0 @integ.meta/integ.google_ads -- Attributed revenue (paise)
 frequency: numeric(6,2) @integ.meta -- Meta frequency
+search_impression_share: numeric(5,4) @integ.google_ads -- Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged
 synced_at: timestamptz @sys -- When pulled
 """, bare=True, when="Hourly for today, daily backfill of 7 days", rls="Same as the ad account.")
 
@@ -952,11 +953,15 @@ active: boolean def:true @tl -- In use
 # ---------------- Agency: SEO ----------------
 T("seo_sites", "SEO", "Client websites tracked by SEO.", """
 brand_id: uuid req fk:brands imp @tl -- Brand
-domain: text req imp @tl -- example.com
-gsc_property: text imp @tl/admin -- Search Console property
-ga4_property_id: text imp @tl/admin -- GA4 property id
+domain: text req imp @tl -- example.com; one website is filed once
+gsc_property: text imp @tl/admin -- Search Console property of this website: sc-domain:example.com or https://www.example.com/
+ga4_property_id: text imp @tl/admin -- GA4 property id, the number
 owner_id: uuid fk:people imp @tl -- SEO executive
-connection_status: enum:connection_status def:'request_sent' @sys -- Link health
+connection_status: enum:connection_status def:'request_sent' @sys -- Both sources together: connected once each entered one was read, access_removed when one no longer lets us in
+gsc_synced_at: timestamptz @sys -- Search Console was read up to this time; empty until the first read of this property
+gsc_error: text @sys -- Last Search Console error, a short code
+ga4_synced_at: timestamptz @sys -- Google Analytics was read up to this time; empty until the first read of this property
+ga4_error: text @sys -- Last Google Analytics error, a short code
 """, when="At onboarding", rls="Brand visibility; SEO department.")
 
 T("seo_metrics_daily", "SEO", "Organic clicks, impressions, position, sessions and conversions.", """
@@ -973,10 +978,11 @@ T("seo_keywords", "SEO", "Target keywords and positions.", """
 site_id: uuid req fk:seo_sites imp @emp/tl -- Site
 keyword: text req imp @emp/tl -- Keyword
 target_position: int req def:10 imp @tl -- Visible when at or above this
-current_position: numeric(6,2) @integ.gsc/emp -- Latest position
+current_position: numeric(6,2) @integ.gsc/emp -- Latest position (1 is the best): the average of 7 days from Search Console; typed only on a site without it
 url: text imp @emp -- Target page
 priority: boolean def:false imp @tl -- Priority keyword
-last_checked_on: date @sys -- Freshness
+active: boolean req def:true @tl -- Tracked; a keyword is taken off the list, never deleted
+last_checked_on: date @sys -- The last day the position is for
 """, when="Monthly list; positions daily", rls="Same as the site.")
 
 T("seo_issues", "SEO", "Technical issues agreed and fixed.", """
@@ -987,8 +993,9 @@ priority: boolean def:false @tl -- Agreed priority for the month
 agreed_for_month: date @tl -- Month it was agreed (first day)
 status: enum:seo_issue_status def:'open' @emp/tl -- Lifecycle
 owner_id: uuid fk:people @tl -- Who fixes it
+due_on: date @tl -- Fix by
 found_on: date @emp -- Found
-fixed_on: date @emp -- Fixed
+fixed_on: date @emp -- Fixed; only while the status is fixed
 """, when="Audit monthly; fixes as done", rls="Same as the site.")
 
 # ---------------- Agency: influencer ----------------
@@ -1652,6 +1659,7 @@ rows_upserted: int @sys -- Written
 rows_failed: int @sys -- Read but not usable
 targets_total: int @sys -- Accounts, pages or sites to read
 targets_failed: int @sys -- Of those, how many failed
+operations: int @sys -- Requests that count against the provider's daily limit (Google Ads)
 error: text @sys -- First error, a short code (never a provider's text)
 connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
 lease_until: timestamptz @sys -- A running run past this has died
@@ -1729,6 +1737,8 @@ UNIQUES = {
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],
     "people_costs": [("unique", "person_id effective_from")],
+    "seo_sites": [("unique", "domain"), ("where gsc_property is not null", "gsc_property"),
+                  ("where ga4_property_id is not null", "ga4_property_id")],
     "seo_keywords": [("unique", "site_id keyword")],
     "creators": [("unique", "platform handle")],
     "campaign_creators": [("unique", "campaign_id creator_id")],

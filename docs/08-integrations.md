@@ -154,9 +154,15 @@ Built in P2-T09: edge function `lead-intake`. Leads live in the panel; `crm_lead
 
 No answer says whether a lead like it exists. The website should have its own protection against bots: a flood of false forms would use up the 30.
 
-**Meta lead ads (optional).** Callback address `.../functions/v1/lead-intake/meta`. Meta sends only an id, signed with the app secret; the panel keeps it. The lead itself is read from the Graph API only with `LIVE_CALLS=1` and `META_LEADS_ACCESS_TOKEN`. Until then `/sales` tells Sales Operations how many leads from Meta could not be read, and they look in Meta's Leads Centre. An outage at Meta answers 503, so Meta sends again. To check on the first real connection: the Graph version and field names (`lead-intake/meta.ts`); the tests follow the API reference and are not recorded.
+**Meta lead ads (optional).** Callback address `.../functions/v1/lead-intake/meta`. Meta sends only an id, signed with the app secret; the panel keeps it. The lead itself is read from the Graph API only with `LIVE_CALLS=1` and `META_LEADS_ACCESS_TOKEN`.
 
-**Duplicates** are found by email, phone (an Indian number in any spelling) and company name (without Pvt Ltd, LLP and the like). They are shown with the reason and never merged.
+- **Pages:** only leads of the pages in `META_LEADS_PAGE_IDS` are taken, so a client's page connected to the same app does not fill Kiganto's sales. Without the list the route is off. A log line "0 announced" means that a page's id is missing in it.
+- **A lead that cannot be read:** an outage, an expired token or a rate limit answers 503, so Meta sends again. After ten refusals of the lead itself, or after 90 days (Meta deletes it then), it is final. `/sales` shows Sales Operations how many wait and how many will not come. They add them by hand from Meta's Leads Centre and click "They are all added".
+- **To check on the first real connection:** the Graph version, field names and error codes (`lead-intake/meta.ts`). The tests follow the API reference and are not recorded.
+
+**Text** from both is made plain: no invisible characters, no half emoji. A company name needs a letter or a digit. A Meta form without a company gives "Company not given (contact name)".
+
+**Duplicates** are found by email, phone (an Indian number in any spelling) and company name (without Pvt Ltd, LLP and the like). A lead shows the three most alike, with the reason, and how many more there are. They are never merged.
 
 ### WhatsApp Cloud API
 

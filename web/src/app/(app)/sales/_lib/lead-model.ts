@@ -1,18 +1,29 @@
-import { type EnumValue, enumLabel } from "@/lib/enums";
+import type { EnumValue } from "@/lib/enums";
 import type { Stage } from "./stages";
 
 /** Lead intake and routing (P2-T09, docs/02 F2): what a lead's pages share, without the database. */
 
 export type DuplicateReason = "email" | "phone" | "company_name";
 
-/** A deal that looks like the lead. All but lead_id are null when the person may not see that deal. */
-export interface Duplicate {
+/** A deal that looks like the lead, and why. */
+export interface LikelyDeal {
+  code: string;
+  company_name: string;
+  stage: Stage;
+  reasons: DuplicateReason[];
+}
+
+/** public.lead_duplicates: always one row for a lead, so a missing row is "not looked up", never "none" (G-10). */
+export interface Duplicates {
   lead_id: string;
-  other_id: string | null;
-  code: string | null;
-  company_name: string | null;
-  stage: Stage | null;
-  reasons: DuplicateReason[] | null;
+  /** The three most alike. */
+  deals: LikelyDeal[];
+  /** How many there are that this person may see. */
+  visible: number;
+  /** There are more than were counted. */
+  capped: boolean;
+  /** There is one this person may not see. That is all they learn. */
+  hidden: boolean;
 }
 
 /** public.lead_intake_facts: the clocks count working time; minutes below 0 are late, null is done. */
@@ -54,8 +65,11 @@ const REASONS: Readonly<Record<DuplicateReason, string>> = {
 export const reasonsText = (reasons: readonly DuplicateReason[]) =>
   reasons.map((reason) => REASONS[reason]).join(", ");
 
-export function duplicateStage(duplicate: Duplicate): string {
-  return duplicate.stage ? enumLabel("opp_stage", duplicate.stage) : "";
+/** What the short list leaves out: "and 4 more". */
+export function moreText(found: Duplicates): string | null {
+  const more = found.visible - found.deals.length;
+  if (more <= 0) return null;
+  return found.capped ? `and at least ${more} more` : `and ${more} more`;
 }
 
 function duration(minutes: number): string {

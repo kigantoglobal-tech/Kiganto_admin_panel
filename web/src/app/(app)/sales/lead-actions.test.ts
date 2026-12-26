@@ -3,6 +3,7 @@ import { meFor } from "@/components/layout/testing";
 import { leadVersion } from "./_lib/lead-model";
 import {
   assignLead,
+  closeMetaLeads,
   disqualifyLead,
   markDuplicate,
   recordFirstContact,
@@ -18,6 +19,10 @@ let answers: { data?: unknown; error?: unknown }[] = [];
 let calls: [string, unknown[]][][] = [];
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
+    rpc: async (name: string, args: unknown) => {
+      calls.push([[name, [args]]]);
+      return { error: null, ...answers.shift() };
+    },
     from: () => {
       const steps: [string, unknown[]][] = [];
       calls.push(steps);
@@ -170,5 +175,25 @@ describe("disqualifying and first contact", () => {
     });
     answers = [{ data: [] }, { data: null }];
     expect(await recordFirstContact(REF)).toMatchObject({ ok: false });
+  });
+});
+
+describe("leads from Meta that were added by hand", () => {
+  it("closes what was on the page, and passes on a refusal", async () => {
+    const newest = "2027-01-04T05:00:00.123456+00:00";
+    expect(await closeMetaLeads(3, newest)).toMatchObject({ ok: true });
+    expect(calls).toEqual([
+      [["close_meta_leads", [{ p_count: 3, p_newest: newest }]]],
+    ]);
+    const message =
+      "The leads from Meta changed meanwhile. Look at the new number first.";
+    answers = [{ error: { code: "P0001", message } }];
+    expect(await closeMetaLeads(3, newest)).toEqual({
+      ok: false,
+      error: message,
+    });
+    expect(await closeMetaLeads(0, newest)).toMatchObject({ ok: false });
+    expect(await closeMetaLeads(1, "x")).toMatchObject({ ok: false });
+    expect(calls).toHaveLength(2);
   });
 });

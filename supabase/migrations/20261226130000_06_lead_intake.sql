@@ -33,13 +33,15 @@ create or replace function private.lead_phone_key(p_phone text) returns text
         from (select ltrim(regexp_replace(p_phone, '[^0-9]', '', 'g'), '0')) a(x)) b(d);
 $$;
 
--- "M/s. Demo Foods Pvt. Ltd." and "demo-foods" give the same key.
+-- "M/s. Demo Foods Pvt. Ltd.", "Demo Foods (P) Ltd" and "demo-foods" give the same key, "Dr Rao & Co." the key of "Dr Rao".
+-- A lone P is part of the name, or "S P Limited" would be "S Ltd". A lead without a company (private.add_lead) has none.
 create or replace function private.lead_company_key(p_name text) returns text
   language sql immutable parallel safe set search_path = pg_catalog, pg_temp as $$
   select nullif(replace(regexp_replace(
-           btrim(regexp_replace(regexp_replace(replace(lower(p_name), '&', ' and '), '^\s*m/s\M', ''),
+           btrim(regexp_replace(regexp_replace(replace(replace(lower(p_name), '(p)', ' pvt '), '&', ' and '), '^\s*m/s\M', ''),
                                 '[[:punct:][:space:]]+', ' ', 'g')),
-           '( (private|pvt|p|limited|ltd|llp|llc|inc|incorporated|corp|corporation|co|company|opc))+$', ''), ' ', ''), '');
+           '((?: and)? (private|pvt|limited|ltd|llp|llc|inc|incorporated|corp|corporation|co|company|opc))+$', ''), ' ', ''), '')
+  where p_name !~* '^company not given';
 $$;
 comment on function private.lead_email_key(text) is 'P2-T09: an email address for comparing leads.';
 comment on function private.lead_phone_key(text) is 'P2-T09: a phone number for comparing leads; an Indian number is its last ten digits, however it is written.';
@@ -67,6 +69,7 @@ declare
   v_routes boolean := coalesce(public.my_role()::text, '') in ('sales_ops', 'sales_head', 'business_head');
   v_new_owner boolean := new.owner_id is not null;
   v_new_duplicate boolean := new.duplicate_of is not null;
+  v_disqualified boolean := coalesce(new.qualification = 'disqualified', false);
   v_code text;
 begin
   if tg_op = 'UPDATE' then
@@ -77,12 +80,7 @@ begin
     end if;
     v_new_owner := v_new_owner and new.owner_id is distinct from old.owner_id;
     v_new_duplicate := v_new_duplicate and new.duplicate_of is distinct from old.duplicate_of;
-    -- docs/02 F2 step 4. A disqualified lead is closed as lost, so it leaves the open deals and deal_stuck.
-    if new.qualification = 'disqualified' and old.qualification is distinct from 'disqualified'
-       and (new.stage <> 'lost' or coalesce(new.lost_reason, '') !~ '[^[:space:]]') then
-      raise exception using errcode = 'P0001', detail = 'disqualify_reason',
-        message = 'To disqualify a lead, give the reason. The lead is then closed as lost.';
-    end if;
+    v_disqualified := v_disqualified and old.qualification is distinct from 'disqualified';
     -- Opened again: guard_opportunities clears the reason, so the lead is looked at anew.
     if old.stage = 'lost' and new.stage <> 'lost' and new.qualification = 'disqualified' then
       new.qualification := 'unqualified';
@@ -92,6 +90,12 @@ begin
         and (v_new_duplicate or (v_new_owner and coalesce(public.my_role()::text, '') = 'account_manager')) then
     raise exception using errcode = '42501',
       message = 'Sales Operations and the Head of Sales give a lead its owner and mark duplicates.';
+  end if;
+
+  -- docs/02 F2 step 4. A disqualified lead is closed as lost, so it leaves the open deals and deal_stuck.
+  if v_disqualified and (new.stage <> 'lost' or coalesce(new.lost_reason, '') !~ '[^[:space:]]') then
+    raise exception using errcode = 'P0001', detail = 'disqualify_reason',
+      message = 'To disqualify a lead, give the reason. The lead is then closed as lost.';
   end if;
 
   if v_signed_in and v_new_owner and not private.may_own_leads(new.owner_id) then
@@ -128,47 +132,62 @@ create trigger guard_leads before insert or update on public.opportunities
 -- =====================================================================================================
 -- C. Possible duplicates
 -- =====================================================================================================
--- The deals that look like this one, and why. A deal marked as a duplicate stands for the one it points to (other_id);
--- found_id is the row that matched.
-create or replace function private.lead_matches(p_id uuid)
-  returns table (other_id uuid, found_id uuid, reason text)
-  language sql stable security definer set search_path = public, pg_temp as $$
-  with me as (
-    select o.id, private.lead_email_key(o.contact_email::text) as email, private.lead_phone_key(o.contact_phone) as phone,
-           private.lead_company_key(o.company_name) as company
-    from public.opportunities o where o.id = p_id and o.duplicate_of is null
-  )
-  select coalesce(x.duplicate_of, x.id), x.id, r.reason
-  from me
-  join public.opportunities x
-    on private.lead_email_key(x.contact_email::text) = me.email
-    or private.lead_phone_key(x.contact_phone) = me.phone
-    or private.lead_company_key(x.company_name) = me.company
-  cross join lateral (values
-    ('email', private.lead_email_key(x.contact_email::text) = me.email),
-    ('phone', private.lead_phone_key(x.contact_phone) = me.phone),
-    ('company_name', private.lead_company_key(x.company_name) = me.company)) r(reason, hit)
-  where r.hit and coalesce(x.duplicate_of, x.id) <> me.id;
-$$;
-
+-- One row per lead, however many deals look like it (the Data API gives at most 1,000 rows): the three best deals with
+-- their reasons, how many the caller may see, and whether there is one the caller may not see.
+--   * Each key is looked up once for all leads that share it, and reads the 51 oldest deals. capped: there are more.
+--     It is said only when the caller may see all 51, so it tells nothing about hidden deals.
+--   * Access is checked once per deal. Who sees a deal's contacts also sees the deal (docs/04 §6).
+--   * A deal marked as a duplicate stands for the one it points to; the caller must see both.
 create or replace function public.lead_duplicates(p_ids uuid[])
-  returns table (lead_id uuid, other_id uuid, code text, company_name text, stage public.opp_stage, reasons text[])
+  returns table (lead_id uuid, deals jsonb, visible int, capped boolean, hidden boolean)
   language sql stable security definer set search_path = public, pg_temp as $$
-  with hits as (
-    select i.id, m.other_id, m.reason,
-           public.can_see_opportunity_contacts(m.other_id) and public.can_see_opportunity_contacts(m.found_id) as seen
-    from (select distinct x as id from unnest(p_ids[1:200]) x) i
-    cross join lateral private.lead_matches(i.id) m
-    where public.can_see_opportunity(i.id) and public.can_see_opportunity_contacts(i.id)
+  with mine as materialized (
+    select o.id, o.duplicate_of, private.lead_email_key(o.contact_email::text) as email,
+           private.lead_phone_key(o.contact_phone) as phone, private.lead_company_key(o.company_name) as company
+    from public.opportunities o
+    where o.id = any (p_ids[1:200]) and public.can_see_opportunity_contacts(o.id)
+  ), keys as materialized (
+    select m.id as lead_id, k.reason, k.key
+    from mine m cross join lateral (values ('email', m.email), ('phone', m.phone), ('company_name', m.company)) k(reason, key)
+    where k.key is not null and m.duplicate_of is null
+  ), found as materialized (
+    select k.reason, k.key, x.id, coalesce(x.duplicate_of, x.id) as other_id
+    from (select distinct reason, key from keys) k
+    cross join lateral (
+      (select o.id, o.duplicate_of from public.opportunities o
+       where k.reason = 'email' and private.lead_email_key(o.contact_email::text) = k.key order by o.created_at, o.id limit 51)
+      union all
+      (select o.id, o.duplicate_of from public.opportunities o
+       where k.reason = 'phone' and private.lead_phone_key(o.contact_phone) = k.key order by o.created_at, o.id limit 51)
+      union all
+      (select o.id, o.duplicate_of from public.opportunities o
+       where k.reason = 'company_name' and private.lead_company_key(o.company_name) = k.key order by o.created_at, o.id limit 51)) x
+  ), access as materialized (
+    select d.id, public.can_see_opportunity_contacts(d.id) as ok from (select f.id from found f union select f.other_id from found f) d
+  ), looked as materialized (
+    select f.*, a.ok and b.ok as ok, count(*) over (partition by f.reason, f.key) = 51 as more
+    from found f join access a on a.id = f.id join access b on b.id = f.other_id
+  ), hits as (
+    select k.lead_id, l.other_id, l.reason, l.ok from keys k join looked l using (reason, key) where l.other_id <> k.lead_id
+  ), best as (
+    select h.lead_id, h.reasons, o.code, o.company_name, o.stage,
+           row_number() over (partition by h.lead_id order by cardinality(h.reasons) desc, o.created_at, o.id) as place
+    from (select x.lead_id, x.other_id, array_agg(distinct x.reason order by x.reason) as reasons
+          from hits x where x.ok group by 1, 2) h
+    join public.opportunities o on o.id = h.other_id
   )
-  select h.id, o.id, o.code, o.company_name, o.stage, array_agg(distinct h.reason order by h.reason)
-  from hits h join public.opportunities o on o.id = h.other_id where h.seen
-  group by h.id, o.id, o.code, o.company_name, o.stage
-  union all
-  select distinct h.id, null::uuid, null::text, null::text, null::public.opp_stage, null::text[] from hits h where not h.seen;
+  select m.id,
+         coalesce((select jsonb_agg(jsonb_build_object('code', b.code, 'company_name', b.company_name, 'stage', b.stage,
+                                                       'reasons', b.reasons) order by b.place)
+                   from best b where b.lead_id = m.id and b.place <= 3), '[]'),
+         (select count(*)::int from best b where b.lead_id = m.id),
+         exists (select 1 from keys k join looked l using (reason, key) where k.lead_id = m.id
+                 group by l.reason, l.key having bool_and(l.ok and l.more)),
+         exists (select 1 from hits h where h.lead_id = m.id and not h.ok)
+  from mine m;
 $$;
 comment on function public.lead_duplicates(uuid[]) is
-  'P2-T09: possible duplicates (same email, phone or company_name) of deals the caller works on. A deal the caller may not see gives one empty row: that there is one, not which, how many or why. Nothing is merged or marked.';
+  'P2-T09: possible duplicates (same email, phone or company_name), one row for each lead the caller works on. Of a deal the caller may not see it says only that there is one (hidden): not which, how many or why. Nothing is merged or marked.';
 
 -- =====================================================================================================
 -- D. The clocks, and what the prospect wrote
@@ -193,7 +212,11 @@ create table private.lead_deliveries (
   -- Meta only: which form, and how fetching the lead went.
   form_id text,
   tries int not null default 0,
+  tried_at timestamptz,
   error text,
+  -- Someone added the lead by hand (close_meta_leads).
+  closed_at timestamptz,
+  closed_by uuid references public.people (id),
   primary key (source, delivery_id)
 );
 create unique index lead_deliveries_opportunity on private.lead_deliveries (opportunity_id) where opportunity_id is not null;
@@ -228,14 +251,44 @@ $$;
 comment on function public.lead_intake_facts(uuid[]) is
   'P2-T09 (docs/02 F2; KPIs SOP-01 and SAL-02): when an owner and the first contact are due, counted from the lead''s arrival in working time, the working minutes left (negative = late, null = done), and the prospect''s own text for those who see the lead''s contacts.';
 
--- How many leads Meta has announced that could not be read yet, for the people who route leads (G-10).
-create or replace function public.meta_leads_waiting() returns table (waiting int, oldest_at timestamptz)
+-- Final: Meta refused to give the lead ten times, or deleted it (it keeps a lead for 90 days). An outage at Meta does not
+-- use up a try.
+create or replace function private.meta_lead_lost(d private.lead_deliveries) returns boolean
+  language sql stable set search_path = public, pg_temp as $$
+  select d.tries >= 10 or d.received_at < now() - interval '90 days';
+$$;
+
+-- The leads Meta has announced that are not in the panel, for the people who route leads (G-10).
+create or replace function public.meta_leads_waiting() returns table (waiting int, lost int, newest_at timestamptz)
   language sql stable security definer set search_path = public, pg_temp as $$
-  select count(*)::int, min(d.received_at) from private.lead_deliveries d
-  where d.source = 'meta' and d.opportunity_id is null
+  select (count(*) filter (where not private.meta_lead_lost(d)))::int, (count(*) filter (where private.meta_lead_lost(d)))::int,
+         max(d.received_at)
+  from private.lead_deliveries d
+  where d.source = 'meta' and d.opportunity_id is null and d.closed_at is null
     and coalesce(public.my_role()::text, '') in ('founder', 'business_head', 'sales_head', 'sales_ops');
 $$;
-comment on function public.meta_leads_waiting() is 'P2-T09: Meta leads announced but not fetched yet. 0 for everyone who does not route or oversee leads.';
+comment on function public.meta_leads_waiting() is
+  'P2-T09: Meta leads announced but not in the panel: waiting to be fetched, or lost (never tried again). 0 for everyone who does not route or oversee leads.';
+
+-- "I added them by hand." Only the leads the person was shown: with another number of them nothing is closed.
+create or replace function public.close_meta_leads(p_count int, p_newest timestamptz) returns void
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  n int;
+begin
+  if coalesce(public.my_role()::text, '') not in ('sales_ops', 'sales_head', 'business_head') then
+    raise exception using errcode = '42501', message = 'Sales Operations and the Head of Sales look after the leads from Meta.';
+  end if;
+  update private.lead_deliveries set closed_at = now(), closed_by = public.current_person_id()
+  where source = 'meta' and opportunity_id is null and closed_at is null and received_at <= p_newest;
+  get diagnostics n = row_count;
+  if n = 0 or n is distinct from p_count then
+    raise exception using errcode = 'P0001', detail = 'meta_leads_changed',
+      message = 'The leads from Meta changed meanwhile. Look at the new number first.';
+  end if;
+end $$;
+comment on function public.close_meta_leads(int, timestamptz) is
+  'P2-T09: closes the announced Meta leads the caller was shown, because they were added by hand. A closed lead is not fetched any more.';
 
 -- One row per source, so the count also puts deliveries of one source in line.
 create or replace function private.lead_rate_ok(p_source text, p_max int, p_window interval) returns boolean
@@ -252,7 +305,9 @@ create or replace function private.add_lead(p_source public.lead_source, p_lead 
   language sql volatile security definer set search_path = public, pg_temp as $$
   insert into public.opportunities (company_name, contact_name, contact_email, contact_phone, source, source_detail, city,
                                     services_interested)
-  values (left(coalesce(nullif(p_lead ->> 'company_name', ''), nullif(p_lead ->> 'contact_name', ''), 'Company not given'), 200),
+  -- Without a company: the words lead_company_key knows, so such leads never look like the same company.
+  values (left(coalesce(nullif(p_lead ->> 'company_name', ''),
+                        'Company not given' || coalesce(' (' || nullif(p_lead ->> 'contact_name', '') || ')', '')), 200),
           left(nullif(p_lead ->> 'contact_name', ''), 200), left(nullif(p_lead ->> 'email', ''), 254),
           left(nullif(p_lead ->> 'phone', ''), 40), p_source, left(nullif(p_lead ->> 'source_detail', ''), 200),
           left(nullif(p_lead ->> 'city', ''), 120),
@@ -302,47 +357,52 @@ begin
 end $$;
 comment on function public.receive_meta_leads(jsonb) is 'P2-T09 lead-intake: keeps the ids of new Meta leads, each once. service_role only.';
 
+-- The one tried longest ago comes first, so a lead that fails never holds up the others.
 create or replace function public.meta_leads_to_fetch() returns setof text
   language sql stable security definer set search_path = public, pg_temp as $$
   select d.delivery_id from private.lead_deliveries d
-  where d.source = 'meta' and d.opportunity_id is null and d.tries < 10 order by d.tries, d.received_at limit 25;
+  where d.source = 'meta' and d.opportunity_id is null and d.closed_at is null and not private.meta_lead_lost(d)
+  order by d.tried_at nulls first, d.received_at limit 25;
 $$;
-comment on function public.meta_leads_to_fetch() is 'P2-T09 lead-intake: Meta leads still to fetch, ten tries each. service_role only.';
+comment on function public.meta_leads_to_fetch() is 'P2-T09 lead-intake: Meta leads still to fetch. service_role only.';
 
-create or replace function public.store_meta_lead(p_lead_id text, p_lead jsonb, p_error text) returns void
+create or replace function public.store_meta_lead(p_lead_id text, p_lead jsonb, p_error text, p_counts boolean) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   d private.lead_deliveries;
 begin
   select * into d from private.lead_deliveries x where x.source = 'meta' and x.delivery_id = p_lead_id for update;
-  if not found or d.opportunity_id is not null then
-    return;   -- fetched by another run meanwhile
+  if not found or d.opportunity_id is not null or d.closed_at is not null then
+    return;   -- fetched by another run, or added by hand, meanwhile
   end if;
   if p_lead is null then
-    update private.lead_deliveries set tries = tries + 1, error = left(p_error, 60) where source = 'meta' and delivery_id = p_lead_id;
+    update private.lead_deliveries set tries = tries + (case when p_counts then 1 else 0 end), tried_at = clock_timestamp(),
+           error = left(p_error, 60)
+    where source = 'meta' and delivery_id = p_lead_id;
     return;
   end if;
   update private.lead_deliveries set opportunity_id = private.add_lead('meta_ads', p_lead), error = null,
          enquiry = left(nullif(p_lead ->> 'message', ''), 4000)
   where source = 'meta' and delivery_id = p_lead_id;
 end $$;
-comment on function public.store_meta_lead(text, jsonb, text) is
-  'P2-T09 lead-intake: a fetched Meta lead becomes one deal; a refused fetch is counted with a short code. service_role only.';
+comment on function public.store_meta_lead(text, jsonb, text, boolean) is
+  'P2-T09 lead-intake: a fetched Meta lead becomes one deal; a failed fetch is noted with a short code, and p_counts uses up one of its ten tries. service_role only.';
 
 -- =====================================================================================================
 -- F. Grants
 -- =====================================================================================================
 revoke all on function private.lead_email_key(text), private.lead_phone_key(text), private.lead_company_key(text),
-  private.may_own_leads(uuid), private.guard_leads(), private.lead_matches(uuid), private.lead_sla_hours(text, numeric),
+  private.may_own_leads(uuid), private.guard_leads(), private.meta_lead_lost(private.lead_deliveries), private.lead_sla_hours(text, numeric),
   private.lead_rate_ok(text, int, interval), private.add_lead(public.lead_source, jsonb),
-  public.lead_duplicates(uuid[]), public.lead_intake_facts(uuid[]), public.meta_leads_waiting(),
+  public.lead_duplicates(uuid[]), public.lead_intake_facts(uuid[]), public.meta_leads_waiting(), public.close_meta_leads(int, timestamptz),
   public.receive_website_lead(uuid, text, jsonb), public.receive_meta_leads(jsonb), public.meta_leads_to_fetch(),
-  public.store_meta_lead(text, jsonb, text)
+  public.store_meta_lead(text, jsonb, text, boolean)
   from public, anon, authenticated, service_role;
 -- An index calls its functions as whoever writes the row, and the guard runs as the caller.
 grant execute on function private.lead_email_key(text), private.lead_phone_key(text), private.lead_company_key(text)
   to authenticated, service_role;
 grant execute on function private.may_own_leads(uuid) to authenticated;
-grant execute on function public.lead_duplicates(uuid[]), public.lead_intake_facts(uuid[]), public.meta_leads_waiting() to authenticated;
+grant execute on function public.lead_duplicates(uuid[]), public.lead_intake_facts(uuid[]), public.meta_leads_waiting(),
+  public.close_meta_leads(int, timestamptz) to authenticated;
 grant execute on function public.receive_website_lead(uuid, text, jsonb), public.receive_meta_leads(jsonb),
-  public.meta_leads_to_fetch(), public.store_meta_lead(text, jsonb, text) to service_role;
+  public.meta_leads_to_fetch(), public.store_meta_lead(text, jsonb, text, boolean) to service_role;

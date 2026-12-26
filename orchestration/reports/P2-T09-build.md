@@ -22,7 +22,7 @@ pages in a browser: the e2e spec is written, typechecked and linted, **not run**
 ## Rules added in the database
 
 - Only Sales Ops, the Head of Sales and the Business Head set the lead owner or mark a duplicate. Before, the deal's Account Manager could change the owner. The spec names Sales Ops and the Head of Sales.
-- A lead owner is a Sales executive or the Head of Sales who has access. Before, anyone could be named, and a lead given to someone else would be seen by nobody who works it. This also applies to `opportunities.csv`.
+- A lead owner is a Sales executive or the Head of Sales who has access. Before, anyone could be named, and a lead given to someone else would be seen by nobody who works it.
 - No duplicate of a duplicate, and not of itself.
 - Disqualifying needs a reason and closes the deal as lost. There is no other column for the reason. Opened again, the lead is "unqualified".
 
@@ -103,3 +103,53 @@ duplicates of each other: the second is refused.
 - Meta leads that wait are fetched with Meta's next delivery; no scheduled job does it. The Graph version and field names are not verified against the live API.
 - The limit is for the website as a whole, so a flood of false forms would hold up real ones. The website needs its own protection against bots.
 - The home page of Sales Ops does not show the queue (docs/04 §2).
+
+# Round 2
+
+After the combined review (FAIL: 1 High, 3 Medium, 7 Low), on `b417d7d`. Nothing is committed. The migration is changed in place.
+
+| Point | What changed | Test |
+|---|---|---|
+| H-1 | The F2 spec uses numbers that match (`+91 90000 39039`, `0-9000039039`). Read from step 2 to the end against pages and seeds: one more error found, step 7 expected a trailing space that `localSql` trims. | The spec's main SQL steps were run on kdb as Sales Ops and the owner: the reason is "company name, phone", the owner sees only that there is one. **The spec itself has not run.** |
+| M-1 | Text is cut at whole characters. A lead the database refuses uses up a try, and the run goes on. The lead tried longest ago comes first, so none blocks the others. | function, pgTAP |
+| M-2 | Half an emoji becomes U+FFFD instead of a 503 for ever. | function |
+| M-3 | `lead_duplicates` gives one row per lead: the three most alike, how many the caller may see, "or more" from 50, and `hidden`. Each key is looked up once, access is checked once per deal. The page says "and 33 more". A missing row reads "could not be looked up". | pgTAP with 100 alike leads, component |
+| L-1 | Accepted. One sentence in docs/04 §6. | |
+| L-2 | All format, private-use and ignorable characters go, also U+3164 and U+2800. The joiners stay where Indian scripts and emoji need them. A company needs a letter or a digit. | function |
+| L-3 | A new lead cannot be added as disqualified, by any writer. | pgTAP |
+| L-4 | A Meta lead without a company is "Company not given (name)" and has no company key. "S P Limited" is no longer "S Ltd"; "Dr Rao & Co." is "Dr Rao". Two companies both called "Test" still match. | pgTAP |
+| L-5 | `META_LEADS_PAGE_IDS`: only Kiganto's own pages; without it the route is off. A lead is final after ten refusals or 90 days. `/sales` shows how many wait and how many will not come; "They are all added" closes exactly the ones shown (`close_meta_leads`). | function, pgTAP, action, component |
+| L-6 | `rls/13`, `36` and `43` set the owner as the database owner, so the read rule itself is tested, in `rls/13` also for an Employee. The 10-second limit has a test. | |
+| L-7 | "four RPCs" in `index.ts`. The sentence about `opportunities.csv` above is taken out: no uploader may write those rows. | |
+
+Also: an expired token, a missing permission or a rate limit at Meta is told apart from a refused lead by the Graph error code, so it does not use up tries.
+
+**Time of `lead_duplicates` for 100 leads with the same company, email and phone** (kdb, PC in use): 263 ms and 203 ms; with 3,000 more such deals 362 ms.
+
+## Tests
+
+Fresh `kdb.sh up`: `triggers/lead_intake` (87, was 75), `triggers/sales`, `alerts/09_sales_rules`, `helpers/00_search_path`, all of `rls/` and `schema/`:
+
+```
+kdb summary: files=51 tests=8819 failed_files=0
+```
+
+`all` was not run, as agreed. The first attempt was stopped halfway from outside and is not counted; this is a complete new run on a new database.
+
+| Check | Result |
+|---|---|
+| Function tests (Node shim) | 20 of 20 (was 15); `tsc` on the function files exit 0 |
+| `pnpm typecheck`, `lint`, `format:check` | exit 0 each |
+| `vitest` on the sales folder | 8 files, 132 tests passed |
+| `python spec/spec.py` | no diff |
+| `pnpm build`, full web suite, e2e, Deno | not run |
+
+Mutants (2, both restored): one refused lead ends the Meta run, killed (1); "50 or more" is told to someone who may not see those deals, killed (1). For the other points I did not run
+the new tests against the old code.
+
+## For the merge
+
+- **Regenerate `web/src/types/database.ts`:** `lead_duplicates` and `meta_leads_waiting` have other columns, `store_meta_lead` has a fourth argument, `close_meta_leads` is new.
+- `H/tools/SALES_CHANGES.md` was read. This branch replaces none of the functions it names. `LeadForms` gives `RecordForm` no `base`, so the new clash handling there stays quiet and `Filled` does the work.
+- `linkscan.py` reports one link, `components/home/AdminHome.tsx:39`. It is not from this task and was not changed.
+- docs/11 has one more setting, `META_LEADS_PAGE_IDS`.

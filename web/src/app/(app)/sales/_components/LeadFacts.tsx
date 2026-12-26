@@ -1,7 +1,8 @@
 import Link from "next/link";
+import { enumLabel } from "@/lib/enums";
 import {
-  type Duplicate,
-  duplicateStage,
+  type Duplicates,
+  moreText,
   reasonsText,
   timeLeft,
 } from "../_lib/lead-model";
@@ -55,7 +56,7 @@ export function Enquiry({ text }: { text: string | null }) {
 export function PossibleDuplicates({
   duplicates,
 }: {
-  duplicates: Duplicate[] | null;
+  duplicates: Duplicates | null;
 }) {
   if (duplicates === null)
     return (
@@ -64,31 +65,32 @@ export function PossibleDuplicates({
         again.
       </p>
     );
-  if (duplicates.length === 0) return null;
-  const known = duplicates.filter((item) => item.code !== null);
-  const hidden = known.length < duplicates.length;
+  const { deals, hidden } = duplicates;
+  if (deals.length === 0 && !hidden) return null;
+  const more = moreText(duplicates);
   return (
     <div className="flex flex-col gap-1 text-sm" data-duplicates="">
       <p className="text-status-attention font-medium">Possible duplicate</p>
-      {known.length > 0 ? (
+      {deals.length > 0 ? (
         <ul className="flex flex-col gap-1">
-          {known.map((item) => (
-            <li key={item.code} className="wrap-anywhere">
+          {deals.map((deal) => (
+            <li key={deal.code} className="wrap-anywhere">
               <Link
-                href={dealHref(item.code ?? "")}
+                href={dealHref(deal.code)}
                 className="text-link underline underline-offset-4"
               >
-                {item.code}
+                {deal.code}
               </Link>{" "}
-              {item.company_name} · {duplicateStage(item)} ·{" "}
-              {reasonsText(item.reasons ?? [])}
+              {deal.company_name} · {enumLabel("opp_stage", deal.stage)} ·{" "}
+              {reasonsText(deal.reasons)}
             </li>
           ))}
+          {more ? <li>{more}</li> : null}
         </ul>
       ) : null}
       {hidden ? (
         <p>
-          {known.length > 0 ? "There is also a" : "There is a"} deal you cannot
+          {deals.length > 0 ? "There is also a" : "There is a"} deal you cannot
           see that may be the same. Ask Sales Operations.
         </p>
       ) : null}

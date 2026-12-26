@@ -156,7 +156,7 @@ The workflow's first step refuses to touch a database that does not say `staging
 The website form and Meta lead ads (P2-T09, [docs/08](08-integrations.md#lead-intake-website-form-and-meta-lead-ads)). Without these secrets the function refuses every caller; nothing else depends on it. Names only here; make each value as for `CRON_SECRET`, with a different value for each.
 
 1. **Website form:** `WEBSITE_LEAD_SECRET`. Give the same value to the website's server, through the password manager. The address is `https://<project reference>.supabase.co/functions/v1/lead-intake/website`.
-2. **Meta lead ads:** `META_APP_SECRET` (Meta app, **App settings**, **Basic**) and `META_LEADS_VERIFY_TOKEN`. In the Meta app, **Webhooks**, **Page**, field `leadgen`: callback address `https://<project reference>.supabase.co/functions/v1/lead-intake/meta` and the same verify token.
+2. **Meta lead ads:** `META_APP_SECRET` (Meta app, **App settings**, **Basic**), `META_LEADS_VERIFY_TOKEN`, and `META_LEADS_PAGE_IDS` = the ids of Kiganto's own Facebook pages, with commas between them (not a secret; no client pages). In the Meta app, **Webhooks**, **Page**, field `leadgen`: callback address `https://<project reference>.supabase.co/functions/v1/lead-intake/meta` and the same verify token.
 3. **Reading the Meta leads, production only:** `META_LEADS_ACCESS_TOKEN` (a page token with `leads_retrieval`) and `LIVE_CALLS` = `1`. `LIVE_CALLS` also turns on email, push and Google Calendar where their own secrets are set.
 
 ### 7. Vault secrets

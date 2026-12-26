@@ -4,7 +4,7 @@
 // reference and are not recorded: check the field names and GRAPH_VERSION on the first real connection.
 
 import { type FetchLike, fromStatus, SEND_TIMEOUT_MS } from "../_shared/http.ts";
-import { type Lead, oneLine, paragraphs } from "./text.ts";
+import { cut, type Lead, oneLine, paragraphs, readable } from "./text.ts";
 
 export const GRAPH_VERSION = "v24.0";
 
@@ -15,7 +15,10 @@ export interface MetaLeads {
 }
 
 /** Names from an ad form: a web address or a tag in one is taken out, because the lead itself must not be lost. */
-const name = (value: string, max: number) => oneLine(value.replace(/[<>]|[a-z]+:\/\/|www\./gi, " ")).slice(0, max) || null;
+const name = (value: string, max: number) => {
+  const plain = cut(oneLine(value.replace(/[<>]|[a-z]+:\/\/|www\./gi, " ")), max);
+  return readable(plain) ? plain : null;
+};
 
 export function mapMetaLead(raw: unknown): Lead {
   const data = (raw ?? {}) as { field_data?: unknown; campaign_name?: unknown };
@@ -23,7 +26,7 @@ export function mapMetaLead(raw: unknown): Lead {
   for (const field of Array.isArray(data.field_data) ? data.field_data.slice(0, 50) : []) {
     const { name: key, values } = (field ?? {}) as { name?: unknown; values?: unknown };
     if (typeof key === "string" && Array.isArray(values)) {
-      answers.set(oneLine(key).slice(0, 100), values.filter((value) => typeof value === "string").join(", ").slice(0, 1000));
+      answers.set(cut(oneLine(key), 100), cut(values.filter((value) => typeof value === "string").join(", "), 1000));
     }
   }
   const take = (...keys: string[]) => {
@@ -40,16 +43,28 @@ export function mapMetaLead(raw: unknown): Lead {
   const lead: Lead = {
     company_name: name(take("company_name"), 200),
     contact_name: name(full, 200),
-    email: oneLine(take("email", "work_email")).slice(0, 254) || null,
-    phone: oneLine(take("phone_number", "work_phone_number")).slice(0, 40) || null,
+    email: cut(oneLine(take("email", "work_email")), 254) || null,
+    phone: cut(oneLine(take("phone_number", "work_phone_number")), 40) || null,
     city: name(take("city"), 120),
     source_detail: typeof data.campaign_name === "string" ? name(data.campaign_name, 200) : null,
     message: null,
     services: [],
   };
   // The form's own questions, as the prospect answered them.
-  lead.message = paragraphs([...answers].map(([question, answer]) => `${question}: ${answer}`).join("\n")).slice(0, 2000) || null;
+  lead.message = cut(paragraphs([...answers].map(([question, answer]) => `${question}: ${answer}`).join("\n")), 2000) || null;
   return lead;
+}
+
+/**
+ * Graph error codes about the connection, not about the lead: token expired (190, 102), permission missing (10,
+ * 200), rate limits (4, 17, 32, 613). Until that is mended no lead uses up a try.
+ */
+const OUR_TROUBLE = new Set([4, 10, 17, 32, 102, 190, 200, 613]);
+
+/** The code only; the message can repeat the token. */
+async function graphErrorCode(res: Response): Promise<number | null> {
+  const body = (await res.json().catch(() => null)) as { error?: { code?: unknown } } | null;
+  return typeof body?.error?.code === "number" ? body.error.code : null;
 }
 
 export function metaLeadsFromEnv(env: (name: string) => string | undefined, fetchFn: FetchLike): MetaLeads | null {
@@ -65,8 +80,9 @@ export function metaLeadsFromEnv(env: (name: string) => string | undefined, fetc
         });
         const status = fromStatus(res.status);
         if (!status.ok) {
-          await res.body?.cancel().catch(() => {});
-          return { ok: false, retry: status.retry, detail: status.detail ?? "failed" };
+          const code = await graphErrorCode(res);
+          const ours = code !== null && OUR_TROUBLE.has(code);
+          return { ok: false, retry: status.retry || ours, detail: ours ? `meta_${code}` : (status.detail ?? "failed") };
         }
         return { ok: true, lead: mapMetaLead(await res.json()) };
       } catch (error) {

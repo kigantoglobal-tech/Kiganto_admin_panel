@@ -205,9 +205,9 @@ test.describe("F2 lead intake and routing", () => {
     request,
   }) => {
     test.setTimeout(180_000);
-    const first = addLead(1, FIRST, "+91 00000 39039", 30);
-    const again = addLead(2, AGAIN, "0-0000039039", 20);
-    const spam = addLead(3, SPAM, "0000039040", 10);
+    const first = addLead(1, FIRST, "+91 90000 39039", 30);
+    const again = addLead(2, AGAIN, "0-9000039039", 20);
+    const spam = addLead(3, SPAM, "9000039040", 10);
     const ops = await signIn(browser, request, OPS);
     const queue = ops.getByRole("region", { name: "Leads to assign" });
     const lead = (code: string) => queue.locator(`[data-lead="${code}"]`);
@@ -313,7 +313,8 @@ test.describe("F2 lead intake and routing", () => {
     await page.getByRole("button", { name: "Save the mark" }).click();
     await expect(page.getByText(/Marked as a duplicate of/)).toBeVisible();
     expect(field(again, "duplicate")).toBe(first);
-    expect(field(again, "stage")).toBe("lead unqualified ");
-    expect(field(first, "stage")).toBe("lead unqualified ");
+    // localSql trims the answer, so an empty reason leaves no space.
+    expect(field(again, "stage")).toBe("lead unqualified");
+    expect(field(first, "stage")).toBe("lead unqualified");
   });
 });

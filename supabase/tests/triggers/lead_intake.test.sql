@@ -8,7 +8,7 @@
 --   7  who may call what; deal_stuck
 -- Fictional rows only, in a rolled-back transaction.
 begin;
-select plan(75);
+select plan(87);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -80,6 +80,8 @@ select is(array[private.lead_phone_key('ext 12'), private.lead_phone_key(''), pr
 select is(array(select distinct private.lead_company_key(c) from unnest(array['Demo Foods Pvt. Ltd.', 'M/s Demo-Foods (P) Ltd',
     'DEMO FOODS PRIVATE LIMITED', 'demo foods llp', 'Demo  Foods']) c), array['demofoods'], 'company: Pvt Ltd, LLP, M/s, case and punctuation do not count');
 select is(private.lead_company_key('Salt & Pepper Co.'), private.lead_company_key('Salt and Pepper'), 'company: & is and');
+select ok(private.lead_company_key('S P Limited') <> private.lead_company_key('S Ltd'), 'company: a lone P is part of the name (L-4)');
+select is(private.lead_company_key('Dr Rao & Co.'), private.lead_company_key('Dr Rao'), 'company: & Co. does not count (L-4)');
 select is(array[private.lead_company_key('Company'), private.lead_company_key('Limited Edition'), private.lead_company_key(' - ')],
   array['company', 'limitededition', null], 'company: a name is never emptied, and no letters give no key');
 select is(private.lead_email_key(' Riya@Demo-Foods.TEST '), 'riya@demo-foods.test', 'email: case and spaces do not count');
@@ -134,38 +136,71 @@ select is((select count(*)::int from public.opportunities where source = 'meta_a
 select is(pg_temp.who_reads('select waiting from public.meta_leads_waiting()'), 'founder 2 | bh 2 | hos 2 | ops 2',
   'Meta: only those who route or oversee leads learn how many wait');
 set local role service_role;
-select lives_ok($q$ select public.store_meta_lead('700', '{"contact_name": "Kabir Sample", "phone": "9876543210", "message": "Ads please"}', null),
-                           public.store_meta_lead('700', '{"contact_name": "Kabir Sample"}', null),
-                           public.store_meta_lead('701', null, 'http_400'), public.store_meta_lead('no such id', '{}', null) $q$, 'Meta: results are stored');
+select lives_ok($q$ select public.store_meta_lead('700', '{"contact_name": "Kabir Sample", "phone": "9876543210", "message": "Ads please"}', null, false),
+                           public.store_meta_lead('700', '{"contact_name": "Kabir Sample"}', null, false),
+                           public.store_meta_lead('701', null, 'http_400', true), public.store_meta_lead('701', null, 'http_500', false),
+                           public.store_meta_lead('no such id', '{}', null, false),
+                           public.receive_meta_leads('[{"lead_id": "702"}]') $q$, 'Meta: results are stored');
+select is(array(select public.meta_leads_to_fetch()), array['702', '701'], 'Meta: a lead that failed waits behind one that was never tried (M-1)');
 reset role;
 select is((select string_agg(company_name || ' ' || source, ',') from public.opportunities where contact_name = 'Kabir Sample' and created_at = now()),
-  'Kabir Sample meta_ads', 'Meta: a lead fetched twice is one deal, and without a company it carries the contact''s name');
-select is((select row(tries, error, opportunity_id)::text from private.lead_deliveries where delivery_id = '701'), '(1,http_400,)', 'Meta: a refused lead is counted and still waits');
+  'Company not given (Kabir Sample) meta_ads', 'Meta: a lead fetched twice is one deal; without a company it says so');
+select is((select row(tries, error, opportunity_id)::text from private.lead_deliveries where delivery_id = '701'), '(1,http_500,)',
+  'Meta: a refusal uses up a try, an outage does not');
+create function pg_temp.meta() returns text language sql immutable as $$ select 'select waiting || '' '' || lost from public.meta_leads_waiting()' $$;
 update private.lead_deliveries set tries = 10 where delivery_id = '701';
-select is((select count(*)::int from public.meta_leads_to_fetch()), 0, 'Meta: after ten refusals it is not asked for again');
-select is(pg_temp.val('ops', 'select waiting from public.meta_leads_waiting()'), '1', 'Meta: but Sales Ops still sees that it is missing');
+select is(array(select public.meta_leads_to_fetch()), array['702'], 'Meta: after ten refusals it is not asked for again');
+select is(pg_temp.val('ops', pg_temp.meta()), '1 1', 'Meta: and Sales Ops sees one that waits and one that is lost (L-5)');
+update private.lead_deliveries set received_at = now() - interval '91 days' where delivery_id = '702';
+select is(pg_temp.val('ops', pg_temp.meta()), '0 2', 'Meta: after 90 days Meta has deleted the lead, so it is lost too (L-5)');
+select is(pg_temp.who_acts($q$ select public.close_meta_leads(2, now()) $q$, array['42501']), 'bh ok 1 | hos ok 1 | ops ok 1',
+  'Meta: Sales Ops, the Head of Sales and the Business Head close leads they added by hand');
+select is(pg_temp.act('ops', $q$ select public.close_meta_leads(1, now()) $q$), 'P0001 meta_leads_changed', 'Meta: only the number they were shown is closed');
+select is(pg_temp.act('ops', $q$ select public.close_meta_leads(2, now()) $q$) || ' ' || pg_temp.val('ops', pg_temp.meta()), 'ok 1 0 0', 'Meta: closed, and no longer listed');
+set local role service_role;
+do $$ begin perform public.store_meta_lead('702', '{"contact_name": "T209 Late"}', null, false); end $$;
+reset role;
+select is((select count(*)::int from public.opportunities where contact_name = 'T209 Late'), 0, 'Meta: a closed lead does not come in a second time');
 
 -- ---- 4. Possible duplicates -----------------------------------------------------------------------------------
 -- OPP-0002 belongs to the Sales executive, OPP-0005 to the Head of Sales (AM: the AM).
 update public.opportunities set contact_phone = '098765 11111' where code = 'OPP-0005';
 insert into public.opportunities (id, company_name, contact_email, contact_phone, source, owner_id) values
   ('c2090000-0000-4000-8000-000000000001', 'EXAMPLE ELECTRONICS PVT. LTD.', 'Kabir.Sample@EXAMPLE-elec.test', '+91 98765 11111', 'website', pg_temp.id('exec'));
-create function pg_temp.dups() returns text language sql immutable as $$
-  select $q$ select string_agg(coalesce(code || ' ' || array_to_string(reasons, '+'), 'hidden ' || (other_id is null and company_name is null
-              and stage is null and reasons is null)::text), ', ' order by code)
-            from public.lead_duplicates(array['c2090000-0000-4000-8000-000000000001'::uuid]) $q$ $$;
-select is(pg_temp.val('ops', pg_temp.dups()), 'OPP-0002 company_name+email, OPP-0005 phone', 'duplicates: found by company, email and phone, each with the reason');
-select is(pg_temp.val('exec', pg_temp.dups()), 'OPP-0002 company_name+email, hidden true',
+-- 'OPP-0002 email+phone, OPP-0005 phone (2)', then 'hidden' when there is a deal the reader may not see.
+create function pg_temp.dups_of(p_id text) returns text language sql immutable as $$
+  select format($q$ select concat_ws(', ', (select string_agg(d ->> 'code' || ' ' || replace(replace(d ->> 'reasons', '["', ''), '"]', ''), ', ' order by d ->> 'code')
+                                            from jsonb_array_elements(deals) d),
+                                     '(' || visible || case when capped then ' or more' else '' end || ')', case when hidden then 'hidden' end)
+                    from public.lead_duplicates(array[%L::uuid]) $q$, p_id) $$;
+create function pg_temp.dups() returns text language sql immutable as $$ select pg_temp.dups_of('c2090000-0000-4000-8000-000000000001') $$;
+select is(pg_temp.val('ops', pg_temp.dups()), 'OPP-0002 company_name", "email, OPP-0005 phone, (2)', 'duplicates: found by company, email and phone, each with the reason');
+select is(pg_temp.val('exec', pg_temp.dups()), 'OPP-0002 company_name", "email, (1), hidden',
   'duplicates: the Sales executive learns that another one exists, not which, whose or why');
 select is(pg_temp.who_reads(pg_temp.dups()),
-  'founder OPP-0002 company_name+email, OPP-0005 phone | bh OPP-0002 company_name+email, OPP-0005 phone | hos OPP-0002 company_name+email, OPP-0005 phone'
-  || ' | exec OPP-0002 company_name+email, hidden true | ops OPP-0002 company_name+email, OPP-0005 phone',
+  'founder OPP-0002 company_name", "email, OPP-0005 phone, (2) | bh OPP-0002 company_name", "email, OPP-0005 phone, (2) | hos OPP-0002 company_name", "email, OPP-0005 phone, (2) | exec OPP-0002 company_name", "email, (1), hidden | ops OPP-0002 company_name", "email, OPP-0005 phone, (2)',
   'duplicates: 14 roles; nothing for those who do not see the lead, nor for Finance, who does not see its contacts');
-update public.opportunities set contact_phone = '9876511111' where code in ('OPP-0004', 'OPP-0006');
-select is(pg_temp.val('exec', $q$ select count(*) from public.lead_duplicates(array['c2090000-0000-4000-8000-000000000001'::uuid]) where code is null $q$), '1',
-  'duplicates: one line for hidden deals, so they are not counted out');
-update public.opportunities set contact_phone = null where code in ('OPP-0004', 'OPP-0006');
+insert into public.opportunities (company_name, contact_phone, source) values ('T209 Hidden One', '9876511111', 'other'), ('T209 Hidden Two', '9876511111', 'other');
+select is(pg_temp.val('exec', pg_temp.dups()), 'OPP-0002 company_name", "email, (1), hidden', 'duplicates: more hidden deals read the same, so they are not counted out');
+update public.opportunities set contact_phone = null where company_name like 'T209 Hidden%';
 select is(pg_temp.val('ops', $q$ select count(*) from public.lead_duplicates(array[]::uuid[]) $q$), '0', 'duplicates: nothing asked, nothing said');
+
+-- M-3: a hundred leads that look alike.
+insert into public.opportunities (company_name, contact_phone, source, created_at)
+select 'T209 Alike', '90000 20909', 'website', now() - make_interval(mins => n) from generate_series(1, 100) n;
+create function pg_temp.alike(p text) returns text language sql stable as $$
+  select format($q$ select %s from public.lead_duplicates(%L::uuid[]) $q$, p, (select array_agg(id) from public.opportunities where company_name = 'T209 Alike')) $$;
+select is(pg_temp.val('ops', pg_temp.alike($q$ row(count(*), min(visible), bool_and(capped), bool_and(jsonb_array_length(deals) = 3), bool_or(hidden)) $q$)),
+  '(100,50,t,t,f)', 'duplicates: one line per lead, three deals and that there are 50 or more');
+update public.opportunities set owner_id = pg_temp.id('exec') where company_name = 'T209 Alike' and created_at > now() - interval '3 minutes 30 seconds';
+select is(pg_temp.val('exec', pg_temp.alike($q$ row(count(*), max(visible), bool_or(capped), bool_and(hidden)) $q$)), '(3,0,f,t)',
+  'duplicates: a Sales executive is not told that there are many hidden ones');
+-- L-4: leads without a company.
+insert into public.opportunities (id, company_name, contact_name, source) values
+  ('c2090000-0000-4000-8000-000000000008', 'Company not given', null, 'meta_ads'), ('c2090000-0000-4000-8000-000000000009', 'Company not given (Riya Sample)', null, 'meta_ads'),
+  ('c2090000-0000-4000-8000-000000000010', 'Company not given (Riya Sample)', null, 'meta_ads');
+select is(pg_temp.val('ops', pg_temp.dups_of('c2090000-0000-4000-8000-000000000008')) || pg_temp.val('ops', pg_temp.dups_of('c2090000-0000-4000-8000-000000000010')),
+  '(0)(0)', 'duplicates: leads without a company are not the same company');
 
 -- ---- 5. Marking, owner, disqualifying ----------------------------------------------------------------------
 create function pg_temp.set_sql(p_id text, p_set text) returns text language sql immutable as $$
@@ -188,12 +223,12 @@ select is(pg_temp.act('ops', pg_temp.set_sql(pg_temp.of('OPP-0003'), 'duplicate_
   'mark a duplicate: only of the deal that counts');
 select is((select row(stage, company_name, owner_id is not null)::text from public.opportunities where id = 'c2090000-0000-4000-8000-000000000001'),
   '(lead,"EXAMPLE ELECTRONICS PVT. LTD.",t)', 'mark a duplicate: the lead itself stays as it was');
-select is(pg_temp.val('ops', pg_temp.dups()), null, 'a marked lead is not asked about again');
+select is(pg_temp.val('ops', pg_temp.dups()), '(0)', 'a marked lead is not asked about again');
 insert into public.opportunities (id, company_name, contact_phone, source) values
   ('c2090000-0000-4000-8000-000000000002', 'T209 Third', '98765 11111', 'website');
 update public.opportunities set contact_phone = null where code = 'OPP-0005';
-select is(pg_temp.val('ops', $q$ select string_agg(code || ' ' || array_to_string(reasons, '+'), ',') from public.lead_duplicates(array['c2090000-0000-4000-8000-000000000002'::uuid]) $q$),
-  'OPP-0002 phone', 'a lead that looks like a marked duplicate points to the deal that counts');
+select is(pg_temp.val('ops', pg_temp.dups_of('c2090000-0000-4000-8000-000000000002')),
+  'OPP-0002 phone, (1)', 'a lead that looks like a marked duplicate points to the deal that counts');
 select is(pg_temp.act('ops', pg_temp.set_sql('c2090000-0000-4000-8000-000000000001', 'duplicate_of = null')), 'ok 1', 'the mark can be taken off');
 
 select is(pg_temp.who_acts(pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'owner_id = ' || quote_literal(pg_temp.id('exec'))), array['ok 0']),
@@ -212,6 +247,8 @@ select is((select owner_assigned_at from public.opportunities where id = 'c20900
 select is(pg_temp.act('ops', pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'qualification = ''disqualified''')), 'P0001 disqualify_reason', 'disqualify: not without closing it');
 select is(pg_temp.act('ops', pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'qualification = ''disqualified'', stage = ''lost'', lost_reason = '' ''')),
   'P0001 disqualify_reason', 'disqualify: not without a reason');
+select is(pg_temp.act('ops', 'insert into public.opportunities (company_name, source, qualification) values (''T209 New'', ''other'', ''disqualified'')'),
+  'P0001 disqualify_reason', 'disqualify: nor can a new lead be added that way (L-3)');
 select is(pg_temp.who_acts(pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'qualification = ''disqualified'', stage = ''lost'', lost_reason = ''Not a business'''), array['ok 0']),
   'bh ok 1 | hos ok 1 | exec ok 1 | ops ok 1', 'disqualify: those who write the lead, its owner included (docs/02 F2 step 4)');
 select is(pg_temp.act('exec', pg_temp.set_sql('c2090000-0000-4000-8000-000000000002', 'qualification = ''disqualified'', stage = ''lost'', lost_reason = ''Not a business''')), 'ok 1', 'disqualify: with a reason');
@@ -246,12 +283,12 @@ select is(pg_temp.who_reads(pg_temp.facts($q$ coalesce(enquiry, 'no text') $q$))
 -- ---- 7. Who may call what -----------------------------------------------------------------------------------
 select is(array(select r || ' ' || f::regprocedure from unnest(array['anon', 'authenticated', 'service_role']) r cross join unnest(array[
       'public.lead_duplicates(uuid[])', 'public.lead_intake_facts(uuid[])', 'public.meta_leads_waiting()', 'public.receive_website_lead(uuid,text,jsonb)',
-      'public.receive_meta_leads(jsonb)', 'public.meta_leads_to_fetch()', 'public.store_meta_lead(text,jsonb,text)', 'private.lead_matches(uuid)',
+      'public.receive_meta_leads(jsonb)', 'public.meta_leads_to_fetch()', 'public.store_meta_lead(text,jsonb,text,boolean)', 'public.close_meta_leads(int,timestamptz)', 'private.meta_lead_lost(private.lead_deliveries)',
       'private.add_lead(public.lead_source,jsonb)', 'private.lead_rate_ok(text,int,interval)']) f
     where has_function_privilege(r, f::regprocedure, 'EXECUTE') order by 1),
-  array['authenticated lead_duplicates(uuid[])', 'authenticated lead_intake_facts(uuid[])', 'authenticated meta_leads_waiting()',
+  array['authenticated close_meta_leads(integer,timestamp with time zone)', 'authenticated lead_duplicates(uuid[])', 'authenticated lead_intake_facts(uuid[])', 'authenticated meta_leads_waiting()',
         'service_role meta_leads_to_fetch()', 'service_role receive_meta_leads(jsonb)', 'service_role receive_website_lead(uuid,text,jsonb)',
-        'service_role store_meta_lead(text,jsonb,text)'], 'people read, the edge function writes, and nobody else calls anything');
+        'service_role store_meta_lead(text,jsonb,text,boolean)'], 'people read, the edge function writes, and nobody else calls anything');
 select is((select count(*)::int from unnest(array['anon', 'authenticated', 'service_role']) r cross join unnest(array['private.lead_deliveries', 'private.lead_rate']) t
            where has_table_privilege(r, t, 'SELECT,INSERT,UPDATE,DELETE')), 0, 'no role reads or writes the two tables directly');
 update public.opportunities set stage_entered_at = now() - interval '30 days' where id in ('c2090000-0000-4000-8000-000000000001', 'c2090000-0000-4000-8000-000000000002');

@@ -4,9 +4,14 @@ import { ThreadBadge } from "@/components/threads/ThreadBadge";
 import { enumLabel } from "@/lib/enums";
 import { formatDateTime } from "@/lib/format";
 import { leadVersion } from "../_lib/lead-model";
-import { ROUTING_LIMIT, type Routing, type RoutingLead } from "../_lib/leads";
+import {
+  type MetaLeads,
+  ROUTING_LIMIT,
+  type Routing,
+  type RoutingLead,
+} from "../_lib/leads";
 import { Enquiry, PossibleDuplicates, TimeLeft } from "./LeadFacts";
-import { LeadForms, LeadNotices } from "./LeadForms";
+import { LeadForms, LeadNotices, MetaAdded } from "./LeadForms";
 import { dealHref } from "./Pipeline";
 
 /** One fact about a lead, as plain text: an email or a web address in it is not a link. */
@@ -93,9 +98,7 @@ function Lead({
           dealRef={{ id: lead.id, code: lead.code }}
           version={leadVersion(lead)}
           owners={routing.owners}
-          suggested={
-            lead.duplicates?.find((item) => item.code !== null)?.code ?? ""
-          }
+          suggested={lead.duplicates?.deals[0]?.code ?? ""}
           routes
         />
       ) : null}
@@ -103,13 +106,43 @@ function Lead({
   );
 }
 
-function metaText(waiting: number | null): string | null {
-  if (waiting === null)
-    return "Whether leads from Meta are waiting is not known. Reload the page to try again.";
-  if (waiting === 0) return null;
-  return `${
-    waiting === 1 ? "1 lead" : `${waiting} leads`
-  } from Meta could not be read yet. Look in Meta's Leads Centre until the connection works.`;
+const leadsFromMeta = (count: number) =>
+  count === 1 ? "1 lead from Meta" : `${count} leads from Meta`;
+
+/** Leads Meta announced that are not in the panel: they are missing here, so somebody has to know (G-10). */
+function FromMeta({
+  meta,
+  canRoute,
+}: {
+  meta: MetaLeads | null;
+  canRoute: boolean;
+}) {
+  if (meta === null)
+    return (
+      <p className="text-status-attention text-sm">
+        Whether leads from Meta are waiting is not known. Reload the page to try
+        again.
+      </p>
+    );
+  const { waiting, lost, newest_at } = meta;
+  if (waiting + lost === 0) return null;
+  return (
+    <div className="flex flex-col items-start gap-2 text-sm" data-meta-leads="">
+      <p className="text-status-attention">
+        {waiting > 0
+          ? `${leadsFromMeta(waiting)} could not be read yet. `
+          : null}
+        {lost > 0
+          ? `${leadsFromMeta(lost)} could not be read and will not come by ${lost === 1 ? "itself" : "themselves"}. `
+          : null}
+        Look in Meta&apos;s Leads Centre and add what is missing here as a new
+        lead.
+      </p>
+      {canRoute && newest_at ? (
+        <MetaAdded count={waiting + lost} newest={newest_at} />
+      ) : null}
+    </div>
+  );
 }
 
 /** Leads nobody owns, oldest first (docs/02 F2 step 2; docs/04: lead routing). */
@@ -122,7 +155,6 @@ export function RoutingQueue({
   canRoute: boolean;
   now: Date;
 }) {
-  const meta = routing ? metaText(routing.metaWaiting) : null;
   return (
     <section
       id="routing"
@@ -136,9 +168,7 @@ export function RoutingQueue({
         <ErrorState description="The leads could not be loaded. Try again in a moment." />
       ) : (
         <LeadNotices>
-          {meta ? (
-            <p className="text-status-attention text-sm">{meta}</p>
-          ) : null}
+          <FromMeta meta={routing.meta} canRoute={canRoute} />
           {routing.cut ? (
             <p role="status" className="text-status-attention text-sm">
               Showing the {ROUTING_LIMIT} oldest leads. There are more.

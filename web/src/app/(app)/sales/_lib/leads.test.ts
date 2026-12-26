@@ -41,11 +41,11 @@ describe("the routing queue", () => {
     answers.opportunities_public = {
       data: [{ id: "l1" }, { id: "l2" }],
     };
-    answers.lead_duplicates = { data: [{ lead_id: "l2", code: "OPP-0002" }] };
+    answers.lead_duplicates = { data: [{ lead_id: "l2", visible: 1 }] };
     answers.lead_intake_facts = {
       data: [{ lead_id: "l1", enquiry: "Hello" }],
     };
-    answers.meta_leads_waiting = { data: [{ waiting: 2 }] };
+    answers.meta_leads_waiting = { data: [{ waiting: 2, lost: 1 }] };
     const routing = await loadRouting();
     const steps = calls.opportunities_public;
     expect(steps).toContainEqual(["is", ["owner_id", null]]);
@@ -60,10 +60,10 @@ describe("the routing queue", () => {
       ["created_at", { ascending: true }],
     ]);
     expect(routing?.leads).toMatchObject([
-      { id: "l1", facts: { enquiry: "Hello" }, duplicates: [] },
-      { id: "l2", facts: null, duplicates: [{ code: "OPP-0002" }] },
+      { id: "l1", facts: { enquiry: "Hello" }, duplicates: null },
+      { id: "l2", facts: null, duplicates: { visible: 1 } },
     ]);
-    expect(routing?.metaWaiting).toBe(2);
+    expect(routing?.meta).toEqual({ waiting: 2, lost: 1 });
   });
   it("tells apart no duplicates and not looked up", async () => {
     answers.opportunities_public = { data: [{ id: "l1" }] };
@@ -71,7 +71,7 @@ describe("the routing queue", () => {
     answers.meta_leads_waiting = { error: { code: "57014" } };
     const routing = await loadRouting();
     expect(routing?.leads[0].duplicates).toBeNull();
-    expect(routing?.metaWaiting).toBeNull();
+    expect(routing?.meta).toBeNull();
     expect((await loadLeadChecks("l1", null)).duplicates).toBeNull();
   });
   it.each(APP_ROLES)(

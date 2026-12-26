@@ -13,7 +13,13 @@ import { FilledNotice, useFilled } from "../../brands/_components/Filled";
 import type { Option } from "../_lib/data";
 import type { Saved, Values } from "../_lib/errors";
 import type { DealRef } from "../actions";
-import { assignLead, disqualifyLead, markDuplicate } from "../lead-actions";
+import {
+  assignLead,
+  closeMetaLeads,
+  disqualifyLead,
+  markDuplicate,
+} from "../lead-actions";
+import { ActionButton } from "./ActionButton";
 import { RecordForm } from "./RecordForm";
 
 const Notice = createContext<((text: string) => void) | null>(null);
@@ -41,6 +47,29 @@ export function LeadNotices({ children }: { children: ReactNode }) {
       </p>
       {children}
     </Notice>
+  );
+}
+
+/** "I added them by hand": the count and time are the ones on the page, so nothing unseen is closed. */
+export function MetaAdded({
+  count,
+  newest,
+}: {
+  count: number;
+  newest: string;
+}) {
+  const say = useContext(Notice);
+  return (
+    <ActionButton
+      label="They are all added"
+      name="They are all added: stop listing these leads from Meta"
+      action={async () => {
+        const result = await closeMetaLeads(count, newest);
+        // The button goes with the line above it.
+        if (result.ok && result.message) say?.(result.message);
+        return result;
+      }}
+    />
   );
 }
 

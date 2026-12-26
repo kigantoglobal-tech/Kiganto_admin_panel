@@ -22,7 +22,9 @@ vi.mock("../_lib/leads", () => ({ ROUTING_LIMIT: 100 }));
 const assignLead = vi.fn();
 const markDuplicate = vi.fn();
 const disqualifyLead = vi.fn();
+const closeMetaLeads = vi.fn();
 vi.mock("../lead-actions", () => ({
+  closeMetaLeads: (...args: unknown[]) => closeMetaLeads(...args),
   assignLead: (...args: unknown[]) => assignLead(...args),
   markDuplicate: (...args: unknown[]) => markDuplicate(...args),
   disqualifyLead: (...args: unknown[]) => disqualifyLead(...args),
@@ -53,23 +55,27 @@ const LEAD: RoutingLead = {
     contact_due_at: "2027-01-04T09:00:00Z",
     contact_minutes_left: 180,
   },
-  duplicates: [
-    {
-      lead_id: "l1",
-      other_id: "o2",
-      code: "OPP-0002",
-      company_name: "Demo Foods",
-      stage: "contacted",
-      reasons: ["email", "phone"],
-    },
-  ],
+  duplicates: {
+    lead_id: "l1",
+    deals: [
+      {
+        code: "OPP-0002",
+        company_name: "Demo Foods",
+        stage: "contacted",
+        reasons: ["email", "phone"],
+      },
+    ],
+    visible: 1,
+    capped: false,
+    hidden: false,
+  },
 };
 const ROUTING: Routing = {
   leads: [LEAD],
   cut: false,
   owners: [{ value: "e1", label: "Farhan T." }],
   services: [{ code: "social_media", name: "Social media management" }],
-  metaWaiting: 0,
+  meta: { waiting: 0, lost: 0, newest_at: null },
 };
 const show = (change: Partial<Routing> = {}, canRoute = true) => (
   <RoutingQueue
@@ -80,7 +86,13 @@ const show = (change: Partial<Routing> = {}, canRoute = true) => (
 );
 
 beforeEach(() => {
-  for (const mock of [assignLead, markDuplicate, disqualifyLead, refresh])
+  for (const mock of [
+    assignLead,
+    markDuplicate,
+    disqualifyLead,
+    closeMetaLeads,
+    refresh,
+  ])
     mock.mockReset();
 });
 afterEach(cleanup);
@@ -109,13 +121,12 @@ describe("a lead to assign", () => {
   it("says only that a hidden deal exists", () => {
     const hidden = {
       lead_id: "l1",
-      other_id: null,
-      code: null,
-      company_name: null,
-      stage: null,
-      reasons: null,
+      deals: [],
+      visible: 0,
+      capped: false,
+      hidden: true,
     };
-    render(show({ leads: [{ ...LEAD, duplicates: [hidden] }] }));
+    render(show({ leads: [{ ...LEAD, duplicates: hidden }] }));
     expect(screen.getByText(/There is a deal you cannot see/)).toBeTruthy();
     expect(screen.queryByText(/same/i, { selector: "li" })).toBeNull();
   });
@@ -123,19 +134,69 @@ describe("a lead to assign", () => {
     render(
       show({
         leads: [{ ...LEAD, facts: null, duplicates: null }],
-        metaWaiting: 1,
+        meta: null,
       }),
     );
     expect(screen.getByText("Time to assign: not known")).toBeTruthy();
     expect(screen.getByText(/duplicates could not be looked up/)).toBeTruthy();
     expect(
-      screen.getByText(/1 lead from Meta could not be read yet/),
+      screen.getByText(/Whether leads from Meta are waiting is not known/),
     ).toBeTruthy();
   });
   it("gives the Founder no buttons", () => {
     render(show({}, false));
     expect(screen.queryByRole("form")).toBeNull();
     expect(screen.queryByRole("button", { name: "Disqualify" })).toBeNull();
+  });
+});
+
+describe("many look-alikes and leads from Meta", () => {
+  it("says how many deals the short list leaves out (M-3)", () => {
+    const many = { ...LEAD.duplicates!, visible: 34 };
+    const { rerender } = render(
+      show({ leads: [{ ...LEAD, duplicates: many }] }),
+    );
+    expect(screen.getByText("and 33 more")).toBeTruthy();
+    rerender(
+      show({
+        leads: [
+          { ...LEAD, duplicates: { ...many, visible: 50, capped: true } },
+        ],
+      }),
+    );
+    expect(screen.getByText("and at least 49 more")).toBeTruthy();
+  });
+  it("tells waiting from lost, and closes only what is on the page (L-5)", async () => {
+    const meta = {
+      waiting: 1,
+      lost: 2,
+      newest_at: "2027-01-04T05:00:00+00:00",
+    };
+    closeMetaLeads.mockResolvedValue({ ok: true, message: "Done." });
+    const view = render(show({ meta }));
+    const box = view.container.querySelector("[data-meta-leads]")!;
+    expect(box.textContent).toContain(
+      "1 lead from Meta could not be read yet.",
+    );
+    expect(box.textContent).toContain(
+      "2 leads from Meta could not be read and will not come by themselves.",
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: /^They are all added/ }),
+    );
+    await waitFor(() =>
+      expect(closeMetaLeads).toHaveBeenCalledWith(3, meta.newest_at),
+    );
+    await waitFor(() =>
+      expect(
+        view.container.querySelector("[data-lead-notice]")?.textContent,
+      ).toBe("Done."),
+    );
+    cleanup();
+    render(show({ meta }, false));
+    expect(
+      screen.queryByRole("button", { name: /^They are all added/ }),
+    ).toBeNull();
   });
 });
 

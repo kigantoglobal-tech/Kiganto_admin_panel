@@ -37,7 +37,10 @@ export function LeadSection({
     !open &&
     !deal.duplicate_of &&
     !facts?.enquiry &&
-    duplicates?.length === 0
+    // Finance gets no answer about duplicates, so nothing is missing there.
+    (duplicates
+      ? duplicates.deals.length === 0 && !duplicates.hidden
+      : !access.seesContacts)
   )
     return null;
   const version = leadVersion(deal);
@@ -120,7 +123,7 @@ export function LeadSection({
           dealRef={dealRef}
           version={version}
           owners={null}
-          suggested={duplicates?.find((item) => item.code !== null)?.code ?? ""}
+          suggested={duplicates?.deals[0]?.code ?? ""}
           routes={access.assignOwner}
         />
       ) : null}

@@ -208,3 +208,28 @@ export async function recordFirstContact(ref: DealRef): Promise<Saved> {
     ? done(ref, "The first contact is already recorded.")
     : { ok: false, error: NOT_YOURS };
 }
+
+/** Meta leads that were added by hand are no longer listed or fetched (public.close_meta_leads). */
+export async function closeMetaLeads(
+  count: number,
+  newest: string,
+): Promise<Saved> {
+  await requireMe();
+  const seen = z
+    .object({
+      count: z.int().positive(),
+      newest: z.iso.datetime({ offset: true }),
+    })
+    .safeParse({ count, newest });
+  if (!seen.success) return { ok: false, error: NOT_YOURS };
+  const db = await createClient();
+  const { error } = await db.rpc("close_meta_leads", {
+    p_count: count,
+    p_newest: newest,
+  });
+  // Also after a refusal: the page then shows the new number.
+  revalidatePath("/sales");
+  return error
+    ? { ok: false, error: salesErrorMessage(error) }
+    : { ok: true, message: "The leads from Meta are no longer listed." };
+}

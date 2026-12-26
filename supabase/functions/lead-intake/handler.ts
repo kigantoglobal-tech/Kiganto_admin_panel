@@ -15,7 +15,7 @@
 
 import { json, MIN_SECRET_LENGTH, sameSecret } from "../_shared/auth.ts";
 import type { MetaLeads } from "./meta.ts";
-import { type Lead, oneLine, paragraphs } from "./text.ts";
+import { type Lead, oneLine, paragraphs, readable } from "./text.ts";
 
 export const SIGNATURE_HEADER = "x-kiganto-signature";
 export const META_SIGNATURE_HEADER = "x-hub-signature-256";
@@ -37,12 +37,15 @@ export interface Deps {
   websiteSecret: string | undefined;
   metaAppSecret: string | undefined;
   metaVerifyToken: string | undefined;
+  /** Kiganto's own Facebook pages. The app may also be connected to client pages; their leads are not ours. */
+  metaPageIds: string[];
   /** Null until Meta is connected: then the ids are only kept. */
   meta: MetaLeads | null;
   receiveWebsite(deliveryId: string, bodyHash: string, lead: Lead): Promise<"created" | "repeat" | "reused" | "limited">;
   receiveMeta(leads: MetaLeadId[]): Promise<"ok" | "limited">;
   metaToFetch(): Promise<string[]>;
-  storeMeta(leadId: string, lead: Lead | null, error: string | null): Promise<void>;
+  /** `counts`: the lead was refused, which uses up one of its tries. An outage does not. */
+  storeMeta(leadId: string, lead: Lead | null, error: string | null, counts: boolean): Promise<void>;
   nowMs(): number;
   /** Fixed codes only: never a field's value, a header or an id. */
   log(line: string): void;
@@ -126,7 +129,7 @@ export function websiteLead(body: Record<string, unknown>): { deliveryId: string
   const name = (value: string) => !NOT_A_NAME.test(value);
   const deliveryId = text("delivery_id", 36, (value) => UUID.test(value)) ?? "";
   const lead: Lead = {
-    company_name: text("company_name", 200, (value) => value !== "" && name(value)),
+    company_name: text("company_name", 200, (value) => readable(value) && name(value)),
     contact_name: text("contact_name", 200, name),
     email: text("email", 254, (value) => value === "" || EMAIL.test(value)),
     phone: text("phone", 40, (value) => value === "" || (PHONE.test(value) && value.replace(/[^0-9]/g, "").length >= 7)),
@@ -145,20 +148,23 @@ export function websiteLead(body: Record<string, unknown>): { deliveryId: string
   return wrong.length > 0 ? { wrong } : { deliveryId: deliveryId.toLowerCase(), lead };
 }
 
-/** The lead ids in a Meta webhook. Anything that is not a lead form entry is left out. */
-export function metaLeadIds(body: Record<string, unknown>): MetaLeadId[] {
+/** The lead ids in a Meta webhook. Anything that is not a lead form entry of one of our pages is left out. */
+export function metaLeadIds(body: Record<string, unknown>, pages: readonly string[]): MetaLeadId[] {
   const id = (value: unknown) =>
     typeof value === "string" && /^[0-9]{1,40}$/.test(value) ? value : Number.isSafeInteger(value) && Number(value) > 0 ? String(value) : null;
   const list = (value: unknown): Record<string, unknown>[] =>
     Array.isArray(value) ? value.filter((item) => typeof item === "object" && item !== null) : [];
   if (body.object !== "page") return [];
   return list(body.entry)
-    .flatMap((entry) => list(entry.changes))
-    .filter((change) => change.field === "leadgen" && typeof change.value === "object" && change.value !== null)
-    .flatMap((change) => {
+    .flatMap((entry) => list(entry.changes).map((change) => ({ change, entryPage: id(entry.id) })))
+    .filter(({ change }) => change.field === "leadgen" && typeof change.value === "object" && change.value !== null)
+    .flatMap(({ change, entryPage }) => {
       const value = change.value as Record<string, unknown>;
       const lead = id(value.leadgen_id);
-      return lead ? [{ lead_id: lead, form_id: id(value.form_id) }] : [];
+      // Both name the page; when they differ, neither is believed.
+      const page = value.page_id === undefined ? entryPage : id(value.page_id);
+      const ours = page !== null && pages.includes(page) && (entryPage === null || entryPage === page);
+      return lead && ours ? [{ lead_id: lead, form_id: id(value.form_id) }] : [];
     });
 }
 
@@ -214,7 +220,8 @@ async function meta(req: Request, deps: Deps): Promise<Response> {
   if (req.method === "GET") return await metaHandshake(req, deps);
   if (req.method !== "POST") return json(405, { error: "method_not_allowed" }, { Allow: "GET, POST" });
   const given = /^sha256=([0-9a-f]{64})$/.exec(req.headers.get(META_SIGNATURE_HEADER)?.trim() ?? "");
-  if (!set(deps.metaAppSecret) || given === null) return unauthorized();
+  if (deps.metaPageIds.length === 0) deps.log("[lead-intake] meta refused: page_ids_not_set");
+  if (!set(deps.metaAppSecret) || deps.metaPageIds.length === 0 || given === null) return unauthorized();
   const body = await readBody(req, MAX_META_BYTES);
   if (body === null) return tooLarge();
   if (!(await sameSecret(given[1], await hmacHex(deps.metaAppSecret, body)))) {
@@ -223,7 +230,7 @@ async function meta(req: Request, deps: Deps): Promise<Response> {
   }
   const value = parse(body);
   if (value === null) return json(400, { error: "not_json" });
-  const ids = metaLeadIds(value);
+  const ids = metaLeadIds(value, deps.metaPageIds);
   if (ids.length > 0 && (await deps.receiveMeta(ids)) === "limited") {
     deps.log("[lead-intake] meta limited");
     return limited();
@@ -242,12 +249,22 @@ async function fetchMetaLeads(client: MetaLeads, deps: Deps): Promise<number> {
   for (const id of waiting) {
     if (deps.nowMs() >= until) return again + 1;
     const result = await client.fetchLead(id);
-    if (result.ok) await deps.storeMeta(id, result.lead, null);
-    else {
-      deps.log(`[lead-intake] meta fetch failed: ${result.detail}`);
-      // Only a refusal uses up one of the lead's tries; an outage does not.
-      if (result.retry) again += 1;
-      else await deps.storeMeta(id, null, result.detail);
+    let error = result.ok ? null : result.detail;
+    let counts = !result.ok && !result.retry;
+    if (result.ok) {
+      try {
+        await deps.storeMeta(id, result.lead, null, false);
+      } catch {
+        // One lead the database does not take must not hold up the others. If the database itself is away, noting
+        // it below fails too and ends the run.
+        error = "not_stored";
+        counts = true;
+      }
+    }
+    if (error !== null) {
+      deps.log(`[lead-intake] meta lead not read: ${error}`);
+      await deps.storeMeta(id, null, error, counts);
+      if (!counts) again += 1;
     }
   }
   return again;

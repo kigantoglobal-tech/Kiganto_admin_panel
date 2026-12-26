@@ -4,9 +4,10 @@
 //
 // Secrets, by name only (G-06): SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY (provided by Supabase),
 // WEBSITE_LEAD_SECRET (shared with the website's server), and for Meta META_APP_SECRET, META_LEADS_VERIFY_TOKEN,
-// and META_LEADS_ACCESS_TOKEN with LIVE_CALLS=1. A route whose secret is not set refuses every caller.
+// META_LEADS_PAGE_IDS (Kiganto's own page ids, with commas), and META_LEADS_ACCESS_TOKEN with LIVE_CALLS=1. A route
+// whose settings are missing refuses every caller.
 //
-// The service role is used for five RPCs and nothing else; no table is read or written here.
+// The service role is used for four RPCs and nothing else; no table is read or written here.
 
 import { createClient } from "@supabase/supabase-js";
 import { json } from "../_shared/auth.ts";
@@ -44,6 +45,7 @@ Deno.serve((req) => {
     websiteSecret: Deno.env.get("WEBSITE_LEAD_SECRET"),
     metaAppSecret: Deno.env.get("META_APP_SECRET"),
     metaVerifyToken: Deno.env.get("META_LEADS_VERIFY_TOKEN"),
+    metaPageIds: (Deno.env.get("META_LEADS_PAGE_IDS") ?? "").split(",").map((id) => id.trim()).filter((id) => /^[0-9]+$/.test(id)),
     meta,
     receiveWebsite: async (deliveryId, bodyHash, lead) =>
       (await rpc("receive_website_lead", { p_delivery_id: deliveryId, p_body_hash: bodyHash, p_lead: lead })) as Awaited<
@@ -51,8 +53,8 @@ Deno.serve((req) => {
       >,
     receiveMeta: async (leads) => (await rpc("receive_meta_leads", { p_leads: leads })) as "ok" | "limited",
     metaToFetch: async () => (await rpc("meta_leads_to_fetch")) as string[],
-    storeMeta: async (leadId, lead, error) => {
-      await rpc("store_meta_lead", { p_lead_id: leadId, p_lead: lead, p_error: error });
+    storeMeta: async (leadId, lead, error, counts) => {
+      await rpc("store_meta_lead", { p_lead_id: leadId, p_lead: lead, p_error: error, p_counts: counts });
     },
     nowMs: () => Date.now(),
     log: (line) => console.log(line),

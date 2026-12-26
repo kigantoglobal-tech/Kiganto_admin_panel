@@ -4,7 +4,7 @@
 --   onboarding_items
 -- Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(60);
+select plan(62);
 
 -- ---- sign-in -----------------------------------------------------------------------------------------
 -- The seeded people have auth_user_id null. Inside this transaction each one is linked to a fictional
@@ -272,6 +272,14 @@ select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update publi
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.opportunities set owner_id = 'a0000000-0000-4000-8000-000000000014' where code = 'OPP-0006' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.opportunities'),
   'P0001 then 0', 'H1 (round 3, QA D5): ... and not the opportunity row itself');
+-- P2-T09: the write above is refused, so the read rule is tested on a deal that has such an owner all the same.
+update public.opportunities set owner_id = 'a0000000-0000-4000-8000-000000000014' where code = 'OPP-0006';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000014', 'select 1 from public.opportunities')
+          || pg_temp.run_as('a0000000-0000-4000-8000-000000000014', 'select 1 from public.opportunities_public where contact_email is not null'), '00',
+  'H1: a deal owned by the Portal Admin all the same: neither the row nor the contact (owner counts for a Sales executive only)');
+update public.opportunities set owner_id = 'a0000000-0000-4000-8000-000000000010' where code = 'OPP-0006';
+select is(pg_temp.run_as('a0000000-0000-4000-8000-000000000010', 'select 1 from public.opportunities'), '0', 'H1: ... nor for an Employee');
+update public.opportunities set owner_id = 'a0000000-0000-4000-8000-000000000006' where code = 'OPP-0006';
 select is(pg_temp.steer('a0000000-0000-4000-8000-000000000007', $q$ update public.proposals set prepared_by = 'a0000000-0000-4000-8000-000000000014' where id = '76300000-0000-4000-8000-000000000001' $q$,
                         'a0000000-0000-4000-8000-000000000014', 'select 1 from public.proposals_public'),
   '42501 then 0', 'H1: Sales Ops names the Portal Admin preparer of P1: no proposal row (preparer counts for a Team Lead, AM or Sales executive only) (the write itself is refused since P1-T04b: 42501)');

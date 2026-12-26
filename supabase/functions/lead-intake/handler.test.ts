@@ -8,6 +8,7 @@ import {
   hmacHex,
   MAX_WEBSITE_BYTES,
   META_FETCH_MAX,
+  META_FETCH_MS,
   META_SIGNATURE_HEADER,
   SIGNATURE_HEADER,
   signedBytes,
@@ -42,6 +43,7 @@ function setup(over: Partial<Deps> = {}) {
     websiteSecret: SECRET,
     metaAppSecret: APP_SECRET,
     metaVerifyToken: VERIFY,
+    metaPageIds: ["800"],
     meta: null,
     // As public.receive_website_lead: one lead per delivery id, 30 in a window.
     receiveWebsite: (id, hash, lead) => {
@@ -58,8 +60,8 @@ function setup(over: Partial<Deps> = {}) {
       return Promise.resolve("ok");
     },
     metaToFetch: () => Promise.resolve(waiting.slice(0, META_FETCH_MAX)),
-    storeMeta: (id, lead, error) => {
-      calls.stored.push([id, lead?.company_name ?? null, error]);
+    storeMeta: (id, lead, error, counts) => {
+      calls.stored.push([id, lead?.company_name ?? null, error, counts]);
       return Promise.resolve();
     },
     nowMs: () => NOW_S * 1000,
@@ -259,8 +261,9 @@ Deno.test("Meta, connected: leads are fetched; an outage asks Meta to send again
   };
   const s = setup({ meta: { fetchLead: (id) => Promise.resolve(results[id]) } });
   assertEquals((await handle(await metaRequest(webhook(change("700"), change("701"))), s.deps)).status, 200);
-  assertEquals(s.calls.stored, [["700", "Demo Foods evil.test", null], ["701", null, "http_400"]]);
+  assertEquals(s.calls.stored, [["700", "Demo Foods evil.test", null, false], ["701", null, "http_400", true]]);
   assertEquals((await handle(await metaRequest(webhook(change("702"))), s.deps)).status, 503);
+  assertEquals(s.calls.stored.at(-1), ["702", null, "http_500", false]);
 });
 
 Deno.test("Meta: the answers of a form become a lead", () => {
@@ -289,5 +292,65 @@ Deno.test("Meta: no call without LIVE_CALLS and a token; the token goes in a hea
   })!;
   assertEquals((await client.fetchLead("700")).ok, true);
   assertEquals(await client.fetchLead("700"), { ok: false, retry: true, detail: "http_429" });
+  asked.length = 1;
+  const refused = (body: unknown) =>
+    metaLeadsFromEnv(env({ LIVE_CALLS: "1", META_LEADS_ACCESS_TOKEN: "fictional" }), () => Promise.resolve(new Response(JSON.stringify(body), { status: 400 })))!.fetchLead("700");
+  assertEquals(await refused({ error: { code: 190, message: "Token fictional has expired" } }), { ok: false, retry: true, detail: "meta_190" });
+  assertEquals(await refused({ error: { code: 100 } }), { ok: false, retry: false, detail: "http_400" });
   assertEquals(asked[0], ["https://graph.facebook.com/v24.0/700?fields=field_data,campaign_name", { Authorization: "Bearer fictional" }]);
+});
+
+Deno.test("M-1: a lead the database does not take is counted, and the ones behind it are stored", async () => {
+  const s = setup({ meta: { fetchLead: () => Promise.resolve({ ok: true, lead: mapMetaLead(GRAPH) }) } });
+  const store = s.deps.storeMeta;
+  s.deps.storeMeta = (id, lead, error, counts) => id === "700" && lead ? Promise.reject(new Error("22P02")) : store(id, lead, error, counts);
+  assertEquals((await handle(await metaRequest(webhook(change("700"), change("701"))), s.deps)).status, 200);
+  assertEquals(s.calls.stored, [["700", null, "not_stored", true], ["701", "Demo Foods evil.test", null, false]]);
+  // The database is away: nothing can be noted, so Meta is asked to send again.
+  s.deps.storeMeta = () => Promise.reject(new Error("57P01"));
+  assertEquals((await handle(await metaRequest(webhook(change("702"))), s.deps)).status, 503);
+});
+
+Deno.test("M-1, M-2: text cut in the middle of an emoji is still text", async () => {
+  const lead = mapMetaLead({ field_data: [{ name: "Notes?", values: [`${"x".repeat(999)}\u{1f600}`] }, { name: "company_name", values: [`${"y".repeat(199)}\u{1f600}`] }] });
+  assertEquals([lead.message?.length, lead.message?.isWellFormed()], [1007, true]);
+  assertEquals([lead.company_name?.length, lead.company_name?.isWellFormed()], [199, true]);
+  const s = setup();
+  // JSON.stringify writes half an emoji as \ud83d, as a website that cuts by length does.
+  assertEquals((await handle(await websiteRequest({ ...FORM, company_name: "Demo \ud83d", message: "Hi \ude00\ud83d" }), s.deps)).status, 202);
+  assertEquals([s.calls.website[0][1].company_name, s.calls.website[0][1].message], ["Demo \ufffd", "Hi \ufffd\ufffd"]);
+});
+
+Deno.test("L-2: invisible characters go, a name needs a letter or digit, and Indian scripts and emoji keep their joiners", () => {
+  const read = (company_name: string) => {
+    const result = websiteLead({ ...FORM, company_name });
+    return "wrong" in result ? result.wrong : result.lead.company_name;
+  };
+  assertEquals(read("De\u061cm\u180eo\u3164 \u2800Fo\ufff9o\u{e0041}ds\u200d"), "Demo Foods");
+  for (const nothing of ["\u3164", "\u2800\u061c", "\u200d", "---"]) assertEquals(read(nothing), ["company_name"]);
+  assertEquals(read("\u0915\u094d\u200d\u0937 \u{1f468}\u200d\u{1f469}"), "\u0915\u094d\u200d\u0937 \u{1f468}\u200d\u{1f469}");
+  assertEquals(mapMetaLead({ field_data: [{ name: "company_name", values: ["\u3164"] }] }).company_name, null);
+});
+
+Deno.test("L-5: only Kiganto's own pages count, and without the list the route is off", async () => {
+  const s = setup();
+  const other = { ...change("700"), value: { leadgen_id: "700", page_id: "801" } };
+  const unnamed = { field: "leadgen", value: { leadgen_id: "701" } };
+  assertEquals((await handle(await metaRequest(webhook(other, unnamed)), s.deps)).status, 200);
+  assertEquals(s.calls.meta, [[{ lead_id: "701", form_id: null }]]);
+  await handle(await metaRequest({ object: "page", entry: [{ id: "801", changes: [change("702")] }] }), s.deps);
+  assertEquals(s.calls.meta.length, 1);
+  const off = setup({ metaPageIds: [] });
+  assertEquals(await answer(await handle(await metaRequest(webhook(change("700"))), off.deps)), REFUSED);
+  assertEquals(off.calls.logs, ["[lead-intake] meta refused: page_ids_not_set"]);
+});
+
+Deno.test("L-6: after ten seconds the rest waits for Meta's next delivery", async () => {
+  let now = NOW_S * 1000;
+  const s = setup({
+    nowMs: () => now,
+    meta: { fetchLead: () => ((now += META_FETCH_MS / 2), Promise.resolve({ ok: true, lead: mapMetaLead(GRAPH) })) },
+  });
+  assertEquals((await handle(await metaRequest(webhook(change("700"), change("701"), change("702"))), s.deps)).status, 503);
+  assertEquals(s.calls.stored.length, 2);
 });

@@ -18,6 +18,13 @@ vi.mock("./_lib/data", () => ({
 }));
 const loadRouting = vi.fn();
 const loadLeadChecks = vi.fn();
+const NONE = {
+  lead_id: "l1",
+  deals: [],
+  visible: 0,
+  capped: false,
+  hidden: false,
+};
 vi.mock("./_lib/leads", () => ({
   ROUTING_LIMIT: 100,
   loadRouting: () => loadRouting(),
@@ -31,6 +38,7 @@ vi.mock("./lead-actions", () => {
     unmarkDuplicate: action,
     disqualifyLead: action,
     recordFirstContact: action,
+    closeMetaLeads: action,
   };
 });
 vi.mock("./actions", () => {
@@ -209,11 +217,11 @@ beforeEach(() => {
     cut: false,
     owners: [],
     services: [],
-    metaWaiting: 0,
+    meta: { waiting: 0, lost: 0, newest_at: null },
   });
   loadLeadChecks
     .mockReset()
-    .mockResolvedValue({ facts: null, duplicates: [], original: null });
+    .mockResolvedValue({ facts: null, duplicates: NONE, original: null });
   loadPlannedCalls.mockResolvedValue({ calls: [], names: {} });
   loadPipeline.mockResolvedValue({
     rows: [ROW],
@@ -510,6 +518,18 @@ describe("lead intake (P2-T09)", () => {
     contact_minutes_left: null,
   };
 
+  it("a later deal has no empty Lead section for Finance, but says when a lookup failed", async () => {
+    loadLeadChecks.mockResolvedValue({
+      facts: null,
+      duplicates: null,
+      original: null,
+    });
+    await showDeal("finance");
+    expect(screen.queryByRole("region", { name: "Lead" })).toBeNull();
+    cleanup();
+    await showDeal("sales_ops");
+    expect(screen.getByText(/duplicates could not be looked up/)).toBeTruthy();
+  });
   it("the owner records the first contact and disqualifies, but marks no duplicate", async () => {
     await showDeal("sales_exec", lead("sales_exec"));
     const section = screen.getByRole("region", { name: "Lead" });
@@ -524,7 +544,11 @@ describe("lead intake (P2-T09)", () => {
     ).toBeNull();
   });
   it("says whether the first contact was in time, and links nothing the prospect wrote", async () => {
-    loadLeadChecks.mockResolvedValue({ facts, duplicates: [], original: null });
+    loadLeadChecks.mockResolvedValue({
+      facts,
+      duplicates: NONE,
+      original: null,
+    });
     await showDeal(
       "sales_ops",
       lead("sales_ops", { first_contacted_at: "2027-01-04T09:30:00Z" }),
@@ -545,7 +569,7 @@ describe("lead intake (P2-T09)", () => {
     cleanup();
     loadLeadChecks.mockResolvedValue({
       facts: null,
-      duplicates: [],
+      duplicates: NONE,
       original: { code: "OPP-0002", company_name: "Demo" },
     });
     await showDeal("sales_ops", lead("sales_ops", marked));

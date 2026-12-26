@@ -3,7 +3,7 @@ import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
 import { salesAccess } from "./access";
 import type { Option } from "./data";
-import type { Duplicate, LeadFacts, LeadState } from "./lead-model";
+import type { Duplicates, LeadFacts, LeadState } from "./lead-model";
 
 /**
  * Lead reads, as the signed-in person (G-04): the queue comes through RLS and
@@ -27,7 +27,16 @@ export interface RoutingLead extends LeadState {
   created_at: string;
   facts: LeadFacts | null;
   /** Null when they could not be looked up. */
-  duplicates: Duplicate[] | null;
+  duplicates: Duplicates | null;
+}
+
+/** Leads Meta announced that are not in the panel. */
+export interface MetaLeads {
+  /** Will be asked for again. */
+  waiting: number;
+  /** Refused too often, or deleted by Meta: they never come by themselves. */
+  lost: number;
+  newest_at: string | null;
 }
 
 export interface Routing {
@@ -35,8 +44,8 @@ export interface Routing {
   cut: boolean;
   owners: Option[];
   services: { code: string; name: string }[];
-  /** Leads Meta announced that could not be read yet; null when that is not known. */
-  metaWaiting: number | null;
+  /** Null when that is not known. */
+  meta: MetaLeads | null;
 }
 
 type Db = Awaited<ReturnType<typeof createClient>>;
@@ -49,13 +58,14 @@ async function check(db: Db, ids: string[]) {
   const of = <T extends { lead_id: string }>(
     result: { data: unknown; error: unknown },
     id: string,
-  ): T[] | null =>
+  ): T | null =>
     result.error
       ? null
-      : ((result.data ?? []) as T[]).filter((row) => row.lead_id === id);
+      : (((result.data ?? []) as T[]).find((row) => row.lead_id === id) ??
+        null);
   return (id: string) => ({
-    facts: of<LeadFacts>(facts, id)?.[0] ?? null,
-    duplicates: of<Duplicate>(duplicates, id),
+    facts: of<LeadFacts>(facts, id),
+    duplicates: of<Duplicates>(duplicates, id),
   });
 }
 
@@ -103,13 +113,13 @@ export async function loadRouting(): Promise<Routing | null> {
       label: person.display_name || person.full_name,
     })),
     services: services.data ?? [],
-    metaWaiting: meta.error ? null : Number(meta.data?.[0]?.waiting ?? 0),
+    meta: meta.error ? null : ((meta.data?.[0] ?? null) as MetaLeads | null),
   };
 }
 
 export interface LeadChecks {
   facts: LeadFacts | null;
-  duplicates: Duplicate[] | null;
+  duplicates: Duplicates | null;
   /** The deal this one is marked as a duplicate of; null when it is not marked, or not theirs to see. */
   original: { code: string; company_name: string } | null;
 }

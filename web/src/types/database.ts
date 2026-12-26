@@ -5134,6 +5134,20 @@ isOneToOne: false
               "approver_name": string,"grant_ends_at": string,"has_access": boolean,"label": string,"open_requests": number,"pending_request_id": string,"pending_since": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"]
             }[]
                            },
+"ads_sync_done":
+{ Args: { "p_ad_account_id": string,"p_error"?: string,"p_read_to": string,"p_status"?: string }; Returns: undefined
+                           },
+"ads_sync_targets":
+{ Args: { "p_provider": string }; Returns: {
+              "ad_account_id": string,"external_id": string,"is_new": boolean,"objective": string
+            }[]
+                           },
+"ads_sync_token_refused":
+{ Args: { "p_error": string,"p_provider": string }; Returns: undefined
+                           },
+"ads_sync_write":
+{ Args: { "p_ad_account_id": string,"p_rows": Json }; Returns: number
+                           },
 "alert_act":
 { Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_until"?: string }; Returns: {
               "ack_note": string | null,

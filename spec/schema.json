@@ -23980,6 +23980,156 @@
    ]
   },
   {
+   "name": "handovers",
+   "module": "People",
+   "purpose": "Who took over what from whom (docs/02 F24): one row per kind of record and receiver in one hand-over. Each record keeps its own history as well.",
+   "nk": null,
+   "when": "Written with each hand-over on the Handover page",
+   "rls": "Whoever may hand over the person's work: their managers up the line, HR, Founder, Business Head. Nobody writes it by hand.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Whose work it was",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "to_person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who took it over; empty when a cover was only ended",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The kind of record: task, brand, report, deal and so on",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "record_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The records that moved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
    "name": "threads",
    "module": "Collaboration",
    "purpose": "A remark thread on any record, page element or page. Slack-style; never deleted.",

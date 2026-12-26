@@ -354,12 +354,19 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 ### F24. Handover
 
-- **When someone leaves or a brand changes hands:**
-  - their open tasks, threads they own, alerts and brand memberships are listed on one **Handover** page;
-  - the Team Lead reassigns each in bulk;
-  - `brand_members.to_date` is set, never deleted.
+- **When someone leaves, changes team, is away for long, or a brand changes hands:** everything they hold is on one **Handover** page (`/handover?person=`), by kind: departments and units they lead, people reporting to them, brands as Account Manager, brand and project teams, projects, deals and calls, client issues, onboarding items and SOW lines, Studio items, creator campaigns, content, ad and social accounts, SEO sites and issues, defects, tasks, reviews and approvals waiting with them, blockers, decisions, joiner items, candidates, remarks, alerts and covers. Leave requests, task templates and joiner approvals are listed with what they follow. Releases, incidents and task templates name no person, so there is nothing of theirs to move.
+- **Who:** the person's managers up the line, HR, the Business Head and the Founder; never the person themself, never the Portal Admin. When someone changed teams, the Team Lead or head of the department their open tasks are in opens it too, for what they can open. A record the reader cannot open is counted, not named. Each kind says who moves it.
+- **Moving:** tick, choose one or several people, check, hand over.
+  - Every record goes through the rules of a single change: who may move it, who may receive it, nobody reviews or approves their own work. Someone who has left receives nothing.
+  - The check runs the same moves and undoes them.
+  - A kind moves as a whole or not at all, with the reason beside each record that stands in the way; the other kinds still move.
+  - Two people moving the same record: the second is told it has moved.
+  - `brand_members.to_date` is set, never deleted, and the receiver's own membership starts that day.
+  - Each receiver gets one message for all of it. Each record keeps its history, and `handovers` keeps who took over what, shown on the page.
 - The new person reads the brand's **History** tab (F7) and its `notes`.
-- **Exit:** set `employment_status = exited` with `exit_on`. Access ends that day (F1).
+- **Last working day and exit** (Admin, People and roles): the Founder, the Business Head or HR sets `exit_on` (an active person becomes "on notice"); access ends by itself after that day (F1). "They have already left" sets `employment_status = exited`: signed out at once, account closed. Either can be taken back; an old session never comes back with it.
+  - Open work never blocks an exit, because access must be able to end at once. The page says what is still with the person and asks to confirm it, their manager is asked to hand it over by that day, and Handover lists first who can no longer sign in and still holds something. There is no alert for it (docs/03 names none).
+  - The last Founder and the last Portal Admin who can sign in cannot be removed.
 
 ### F25. Bringing existing sheets in
 
@@ -409,7 +416,8 @@ Specified in full in [`03-remarks-alerts-notifications.md`](03-remarks-alerts-no
 
 - **Role or department change:** the same function runs again.
   - Access moves at once.
-  - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager.
+  - The old role's open work (tasks, remarks they own, alerts, brands) is listed on the Handover page (F24) for the manager; when the manager changes too, the one before is asked as well.
+  - Who leads a department or a unit hands that over first. What an Operations Head oversees (`access_grants` for units and departments) ends with the role.
   - The new role's steps are added, and the person gets `role_changed`.
   - KPI history stays with the old role up to the change date.
 - **Leaving:** F24 and F1. Status `exited` ends access that day.

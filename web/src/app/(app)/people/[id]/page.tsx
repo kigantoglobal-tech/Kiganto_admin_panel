@@ -265,6 +265,8 @@ async function AboutTab({
     ]);
   const isHr = me.role === "hr";
   const own = person.id === me.person.id;
+  // Who opens /admin/people-roles to change people (docs/04 §7).
+  const changes = isHr || TOP.includes(me.role);
   const canEdit =
     isHr &&
     !own &&
@@ -320,15 +322,32 @@ async function AboutTab({
               : "HR does not change the Founder's or the Business Head's record."}
         </p>
       ) : null}
-      {(isHr || TOP.includes(me.role)) &&
-      !own &&
-      person.employment_status !== "exited" ? (
+      {!own && (changes || reach.manages) ? (
         <Card id="about-move" title="Changing role, or leaving">
           <p className="max-w-prose text-sm">
-            This cannot be done in the panel yet. Open work, remarks and brands
-            have to move to someone else first, and the page for that is still
-            to come.
+            Hand over the open work first: tasks, remarks and brands move to
+            someone else, and access follows the role at once.
           </p>
+          <ul className="flex flex-wrap gap-x-4 gap-y-1 text-sm">
+            <li>
+              <Link
+                href={`/handover?person=${person.id}`}
+                className="text-link underline underline-offset-4"
+              >
+                Hand over their work
+              </Link>
+            </li>
+            {changes ? (
+              <li>
+                <Link
+                  href={`/admin/people-roles?person=${person.id}`}
+                  className="text-link underline underline-offset-4"
+                >
+                  Role, manager and last day
+                </Link>
+              </li>
+            ) : null}
+          </ul>
         </Card>
       ) : null}
     </>

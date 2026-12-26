@@ -174,7 +174,7 @@ create temp view t05b_actor_tables as
                   and a.attname in ('created_at', 'created_by', 'updated_at', 'updated_by'));
 select is((select count(*)::int || ' tables, ' || count(*) filter (where args = 'created_at\000created_by\000updated_at\000updated_by\000') || ' with all four'
            from t05b_actor_tables),
-  '100 tables, 100 with all four', '100 public tables have the stamped columns, each all four of them');
+  '101 tables, 101 with all four', '101 public tables have the stamped columns, each all four of them');
 select is(
   array(select x.t from t05b_actor_tables x
         where not exists (select 1 from pg_trigger tg join pg_proc p on p.oid = tg.tgfoid
@@ -366,9 +366,9 @@ select is(
         order by p.oid::regprocedure::text collate "C"),
   array['auth_hooks.before_user_created(jsonb)', 'auth_hooks.drop_email(jsonb)', 'auth_hooks.end_sessions(uuid,boolean)', 'auth_hooks.end_sessions_on_exit()',
         'auth_hooks.guard_new_user()', 'auth_hooks.guard_user_update()', 'auth_hooks.is_password_account(jsonb,text)',
-        'auth_hooks.is_test_address(text)', 'auth_hooks.link_person_from_identity()', 'auth_hooks.person_has_access(uuid)',
+        'auth_hooks.is_test_address(text)', 'auth_hooks.lift_exit_ban(uuid)', 'auth_hooks.link_person_from_identity()', 'auth_hooks.person_has_access(uuid)',
         'auth_hooks.record_sign_in()', 'auth_hooks.refusal()', 'auth_hooks.test_domain()', 'auth_hooks.test_sign_in_enabled()'],
-  'the 14 auth_hooks functions (a new one must revoke EXECUTE from PUBLIC itself, then be listed here; P1-T23 added drop_email)');
+  'the 15 auth_hooks functions (a new one must revoke EXECUTE from PUBLIC itself, then be listed here; P1-T23 added drop_email, P4-T09 lift_exit_ban)');
 select is_empty($$ select * from pg_temp.auth_hooks_public_exec() $$,
   'no auth_hooks function is executable by PUBLIC (every one has an explicit ACL without PUBLIC)');
 select is(

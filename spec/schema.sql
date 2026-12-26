@@ -3387,6 +3387,29 @@ comment on column public.person_setup_steps.created_by is 'Creator [filled by: s
 comment on column public.person_setup_steps.updated_at is 'Last change [filled by: sys]';
 comment on column public.person_setup_steps.updated_by is 'Last changed by [filled by: sys]';
 
+create table public.handovers (
+  id uuid default gen_random_uuid() primary key,
+  person_id uuid not null,
+  to_person_id uuid,
+  kind text not null,
+  record_ids uuid[] not null,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.handovers enable row level security;
+comment on table public.handovers is 'Who took over what from whom (docs/02 F24): one row per kind of record and receiver in one hand-over. Each record keeps its own history as well.';
+comment on column public.handovers.id is 'Primary key [filled by: sys]';
+comment on column public.handovers.person_id is 'Whose work it was [filled by: sys]';
+comment on column public.handovers.to_person_id is 'Who took it over; empty when a cover was only ended [filled by: sys]';
+comment on column public.handovers.kind is 'The kind of record: task, brand, report, deal and so on [filled by: sys]';
+comment on column public.handovers.record_ids is 'The records that moved [filled by: sys]';
+comment on column public.handovers.created_at is 'Created [filled by: sys]';
+comment on column public.handovers.created_by is 'Creator [filled by: sys]';
+comment on column public.handovers.updated_at is 'Last change [filled by: sys]';
+comment on column public.handovers.updated_by is 'Last changed by [filled by: sys]';
+
 create table public.threads (
   id uuid default gen_random_uuid() primary key,
   record_type text not null,
@@ -4404,6 +4427,10 @@ alter table public.work_sheet_rows add foreign key (updated_by) references publi
 alter table public.person_setup_steps add foreign key (person_id) references public.people(id);
 alter table public.person_setup_steps add foreign key (created_by) references public.people(id);
 alter table public.person_setup_steps add foreign key (updated_by) references public.people(id);
+alter table public.handovers add foreign key (person_id) references public.people(id);
+alter table public.handovers add foreign key (to_person_id) references public.people(id);
+alter table public.handovers add foreign key (created_by) references public.people(id);
+alter table public.handovers add foreign key (updated_by) references public.people(id);
 alter table public.threads add foreign key (brand_id) references public.brands(id);
 alter table public.threads add foreign key (department_id) references public.departments(id);
 alter table public.threads add foreign key (assignee_id) references public.people(id);
@@ -4684,6 +4711,8 @@ create index on public.work_sheet_rows (person_id);
 create index on public.work_sheet_rows (brand_id);
 create index on public.work_sheet_rows (daily_update_id);
 create index on public.person_setup_steps (person_id);
+create index on public.handovers (person_id);
+create index on public.handovers (to_person_id);
 create index on public.threads (brand_id);
 create index on public.threads (department_id);
 create index on public.threads (assignee_id);

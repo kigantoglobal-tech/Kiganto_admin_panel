@@ -14,7 +14,13 @@ const ids = (kind: string, all?: boolean) =>
 
 describe("the brand's tabs", () => {
   it("shows the built ones, in docs/09 order", () => {
-    expect(ids("client")).toEqual(["overview", "work", "links", "history"]);
+    expect(ids("client")).toEqual([
+      "overview",
+      "work",
+      "billing",
+      "links",
+      "history",
+    ]);
   });
 
   it("never has a Billing tab for an internal brand, even once it is built (Q-14)", () => {
@@ -30,6 +36,12 @@ describe("the brand's tabs", () => {
     expect(pickTab("client", undefined, false)).toBe("overview");
     expect(pickTab("client", "nope", false)).toBe("overview");
     expect(pickTab("internal", "billing", false)).toBe("overview");
+    expect(pickTab("client", "billing", false)).toBe("billing");
+    // Billing is left out for a role that does not read it (docs/04), by link too.
+    expect(pickTab("client", "billing", false, ["billing"])).toBe("overview");
+    expect(
+      brandTabs("client", false, ["billing"]).map((t) => t.id),
+    ).not.toContain("billing");
   });
 });
 

@@ -549,6 +549,10 @@ amount: money req imp @finance/integ.crm -- Paise
 received_on: date req imp @finance/integ.crm -- Date
 method: enum:payment_method imp @finance -- How
 reference: text imp @finance -- UTR or receipt number
+tds: money imp @finance/integ.crm -- Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received
+cancelled_at: timestamptz @sys -- When it was cancelled; a cancelled payment counts nowhere
+cancelled_by: uuid fk:people @sys -- Who cancelled it
+cancel_reason: text @finance -- Why; writing it cancels the payment (payments are never deleted)
 """, when="When money arrives", rls="Same as invoices.")
 
 # ---------------- Work ----------------
@@ -736,6 +740,9 @@ gcal_event_id: text @integ.calendar -- Calendar event id
 agenda: text @am/tl -- Agenda
 outcome: text @am/tl -- Outcome
 status: text def:'scheduled' @am/tl -- scheduled, done, cancelled
+conflict_reason: text @am/tl/emp -- Why it was saved although a required person was busy
+gcal_synced_at: timestamptz @integ.calendar -- When the calendar event last matched this meeting; empty while a change waits
+gcal_error: text @integ.calendar -- Why Google Calendar refused it (a short code)
 """, when="When booked", rls="Participants; organiser; Head of Sales for client calls; managers of participants; Founder, Business Head.")
 
 T("meeting_participants", "Work", "Who is in a meeting (for conflicts).", """
@@ -744,7 +751,17 @@ person_id: uuid fk:people @am/tl/integ.calendar -- Internal person
 external_email: citext pii @am/integ.calendar -- Client or candidate
 response: enum:rsvp def:'needs_action' @integ.calendar -- RSVP
 required: boolean def:true @am/tl -- Required attendee
+removed_at: timestamptz @sys -- When they were taken off the meeting (kept, never deleted)
+gcal_response: enum:rsvp @integ.calendar -- The last answer seen in Google Calendar; the newer of the two answers wins
 """, when="When booked", rls="Same as the meeting.")
+
+T("calendar_busy", "Work", "Busy times read from people's Google Calendars, for conflicts: the time only, never the title or the guests.", """
+person_id: uuid req fk:people @integ.calendar -- Whose calendar
+gcal_event_id: text req @integ.calendar -- Calendar event id
+starts_at: timestamptz req @integ.calendar -- Busy from
+ends_at: timestamptz req @integ.calendar -- Busy until
+cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, never deleted)
+""", when="Calendar sync, every 15 min", rls="The person. Others only learn that they are busy, through the conflict check. Only the sync writes.")
 
 # ---------------- Agency: performance ads ----------------
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
@@ -1658,6 +1675,7 @@ UNIQUES = {
     "brand_members": [("where to_date is null", "brand_id person_id department_id")],
     "contract_services": [("unique", "contract_id service_id")],
     "meeting_participants": [("unique", "meeting_id person_id external_email")],
+    "calendar_busy": [("unique", "person_id gcal_event_id")],
     "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],
     "saved_views": [("unique", "person_id page_key name")],
     "person_setup_steps": [("unique", "person_id step_code")],

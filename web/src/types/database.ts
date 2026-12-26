@@ -797,6 +797,38 @@ isOneToOne: false
       referencedColumns: ["id"]
     }
                   ]
+                },"calendar_busy": {
+                  Row: {
+                    "cleared_at": string | null,"created_at": string,"created_by": string | null,"ends_at": string,"gcal_event_id": string,"id": string,"person_id": string,"starts_at": string,"updated_at": string,"updated_by": string | null
+                  }
+                  ComputedFields: never
+                  Insert: {
+                    "cleared_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"gcal_event_id": string,"id"?: string,"person_id": string,"starts_at": string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Update: {
+                    "cleared_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"gcal_event_id"?: string,"id"?: string,"person_id"?: string,"starts_at"?: string,"updated_at"?: string,"updated_by"?: string | null
+                  }
+                  Relationships: [
+                    {
+      foreignKeyName: "calendar_busy_created_by_fkey"
+      columns: ["created_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calendar_busy_person_id_fkey"
+      columns: ["person_id"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "calendar_busy_updated_by_fkey"
+      columns: ["updated_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    }
+                  ]
                 },"calls": {
                   Row: {
                     "brand_id": string | null,"created_at": string,"created_by": string | null,"decisions": string | null,"held_at": string | null,"id": string,"kind": Database["public"]['Enums']["call_kind"],"meeting_id": string | null,"next_action": string | null,"next_follow_up_at": string | null,"notes": Json | null,"notes_complete": boolean | null,"notes_submitted_at": string | null,"opportunity_id": string | null,"owner_id": string | null,"scheduled_at": string,"status": Database["public"]['Enums']["call_status"],"updated_at": string,"updated_by": string | null
@@ -2243,14 +2275,14 @@ isOneToOne: false
                   ]
                 },"meeting_participants": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"external_email": string | null,"id": string,"meeting_id": string,"person_id": string | null,"required": boolean | null,"response": Database["public"]['Enums']["rsvp"] | null,"updated_at": string,"updated_by": string | null
+                    "created_at": string,"created_by": string | null,"external_email": string | null,"gcal_response": Database["public"]['Enums']["rsvp"] | null,"id": string,"meeting_id": string,"person_id": string | null,"removed_at": string | null,"required": boolean | null,"response": Database["public"]['Enums']["rsvp"] | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"id"?: string,"meeting_id": string,"person_id"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"gcal_response"?: Database["public"]['Enums']["rsvp"] | null,"id"?: string,"meeting_id": string,"person_id"?: string | null,"removed_at"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"id"?: string,"meeting_id"?: string,"person_id"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
+                    "created_at"?: string,"created_by"?: string | null,"external_email"?: string | null,"gcal_response"?: Database["public"]['Enums']["rsvp"] | null,"id"?: string,"meeting_id"?: string,"person_id"?: string | null,"removed_at"?: string | null,"required"?: boolean | null,"response"?: Database["public"]['Enums']["rsvp"] | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -2281,14 +2313,14 @@ isOneToOne: false
                   ]
                 },"meetings": {
                   Row: {
-                    "agenda": string | null,"brand_id": string | null,"created_at": string,"created_by": string | null,"ends_at": string,"gcal_event_id": string | null,"id": string,"kind": Database["public"]['Enums']["meeting_kind"],"location": string | null,"meet_url": string | null,"opportunity_id": string | null,"organizer_id": string | null,"outcome": string | null,"project_id": string | null,"starts_at": string,"status": string | null,"title": string,"updated_at": string,"updated_by": string | null
+                    "agenda": string | null,"brand_id": string | null,"conflict_reason": string | null,"created_at": string,"created_by": string | null,"ends_at": string,"gcal_error": string | null,"gcal_event_id": string | null,"gcal_synced_at": string | null,"id": string,"kind": Database["public"]['Enums']["meeting_kind"],"location": string | null,"meet_url": string | null,"opportunity_id": string | null,"organizer_id": string | null,"outcome": string | null,"project_id": string | null,"starts_at": string,"status": string | null,"title": string,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "agenda"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"gcal_event_id"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["meeting_kind"],"location"?: string | null,"meet_url"?: string | null,"opportunity_id"?: string | null,"organizer_id"?: string | null,"outcome"?: string | null,"project_id"?: string | null,"starts_at": string,"status"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
+                    "agenda"?: string | null,"brand_id"?: string | null,"conflict_reason"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at": string,"gcal_error"?: string | null,"gcal_event_id"?: string | null,"gcal_synced_at"?: string | null,"id"?: string,"kind": Database["public"]['Enums']["meeting_kind"],"location"?: string | null,"meet_url"?: string | null,"opportunity_id"?: string | null,"organizer_id"?: string | null,"outcome"?: string | null,"project_id"?: string | null,"starts_at": string,"status"?: string | null,"title": string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "agenda"?: string | null,"brand_id"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"gcal_event_id"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["meeting_kind"],"location"?: string | null,"meet_url"?: string | null,"opportunity_id"?: string | null,"organizer_id"?: string | null,"outcome"?: string | null,"project_id"?: string | null,"starts_at"?: string,"status"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
+                    "agenda"?: string | null,"brand_id"?: string | null,"conflict_reason"?: string | null,"created_at"?: string,"created_by"?: string | null,"ends_at"?: string,"gcal_error"?: string | null,"gcal_event_id"?: string | null,"gcal_synced_at"?: string | null,"id"?: string,"kind"?: Database["public"]['Enums']["meeting_kind"],"location"?: string | null,"meet_url"?: string | null,"opportunity_id"?: string | null,"organizer_id"?: string | null,"outcome"?: string | null,"project_id"?: string | null,"starts_at"?: string,"status"?: string | null,"title"?: string,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
@@ -2683,17 +2715,23 @@ isOneToOne: false
                   ]
                 },"payments": {
                   Row: {
-                    "amount": number,"created_at": string,"created_by": string | null,"id": string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference": string | null,"updated_at": string,"updated_by": string | null
+                    "amount": number,"cancel_reason": string | null,"cancelled_at": string | null,"cancelled_by": string | null,"created_at": string,"created_by": string | null,"id": string,"invoice_id": string,"method": Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference": string | null,"tds": number | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Insert: {
-                    "amount": number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id": string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "amount": number,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id": string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on": string,"reference"?: string | null,"tds"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Update: {
-                    "amount"?: number,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id"?: string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on"?: string,"reference"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "amount"?: number,"cancel_reason"?: string | null,"cancelled_at"?: string | null,"cancelled_by"?: string | null,"created_at"?: string,"created_by"?: string | null,"id"?: string,"invoice_id"?: string,"method"?: Database["public"]['Enums']["payment_method"] | null,"received_on"?: string,"reference"?: string | null,"tds"?: number | null,"updated_at"?: string,"updated_by"?: string | null
                   }
                   Relationships: [
                     {
+      foreignKeyName: "payments_cancelled_by_fkey"
+      columns: ["cancelled_by"]
+isOneToOne: false
+      referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
       foreignKeyName: "payments_created_by_fkey"
       columns: ["created_by"]
 isOneToOne: false
@@ -4786,7 +4824,7 @@ isOneToOne: false
                   ]
                 },"meeting_participants_public": {
                   Row: {
-                    "created_at": string,"created_by": string | null,"external_email": string | null,"id": string,"meeting_id": string,"person_id": string | null,"required": boolean | null,"response": Database["public"]['Enums']["rsvp"] | null,"updated_at": string,"updated_by": string | null
+                    "created_at": string,"created_by": string | null,"external_email": string | null,"id": string,"meeting_id": string,"person_id": string | null,"removed_at": string | null,"required": boolean | null,"response": Database["public"]['Enums']["rsvp"] | null,"updated_at": string,"updated_by": string | null
                   }
                   ComputedFields: never
                   Relationships: [
@@ -5127,6 +5165,20 @@ isOneToOne: false
 { Args: { "p_brand_id": string,"p_from": string,"p_to": string }; Returns: {
               "day": string,"hours": number,"line_id": string,"on_brand": boolean,"person_id": string,"person_name": string,"status": string,"task_hidden": boolean,"task_id": string,"task_key": string,"task_title": string
             }[]
+                           },
+"calendar_finish":
+{ Args: { "p_done"?: number,"p_error": string,"p_full": boolean,"p_items"?: number,"p_status": Database["public"]['Enums']["run_status"] }; Returns: undefined
+                           },
+"calendar_report":
+{ Args: { "p_results": Json }; Returns: Json
+                           },
+"calendar_status":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "connected": boolean,"last_ok_at": string
+            }[]
+                           },
+"calendar_work":
+{ Args: { "p_live": boolean }; Returns: Json
                            },
 "can_approve_campaign_creator":
 { Args: { "p_campaign_id": string }; Returns: boolean
@@ -5567,6 +5619,11 @@ isOneToOne: false
 "in_line_of":
 { Args: { "p_person_id": string }; Returns: boolean
                            },
+"invoices_to_send":
+{ Args: { "p_month"?: string }; Returns: {
+              "brand_id": string,"contract_id": string,"due_by": string,"invoice_id": string,"month": string
+            }[]
+                           },
 "is_my_upload":
 { Args: { "p_owner_id": string }; Returns: boolean
                            },
@@ -5601,6 +5658,14 @@ isOneToOne: false
                            },
 "me":
 { Args: Record<PropertyKey, never>; Returns: Json
+                           },
+"meeting_conflicts":
+{ Args: { "p_ends_at": string,"p_meeting_id"?: string,"p_person_ids": (string)[],"p_starts_at": string }; Returns: {
+              "busy_from": string,"busy_to": string,"meeting_id": string,"person_id": string,"title": string
+            }[]
+                           },
+"meeting_respond":
+{ Args: { "p_meeting_id": string,"p_response": Database["public"]['Enums']["rsvp"] }; Returns: undefined
                            },
 "my_department_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
@@ -5637,6 +5702,9 @@ isOneToOne: false
                            },
 "save_joiner_private":
 { Args: { "p_private": Json,"p_setup_id": string }; Returns: string
+                           },
+"save_meeting":
+{ Args: { "p_conflict_reason"?: string,"p_details": Json,"p_guests"?: (string)[],"p_meeting_id": string,"p_people"?: Json,"p_seen"?: Json }; Returns: Json
                            },
 "search_records":
 { Args: { "p_limit"?: number,"p_query": string }; Returns: {

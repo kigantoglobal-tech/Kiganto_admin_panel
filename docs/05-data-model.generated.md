@@ -2,7 +2,7 @@
 
 # Data model (Supabase Postgres)
 
-113 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
+114 tables, 74 enums. Every table has row level security on. Unless marked otherwise, each table also has `id` (uuid, primary key), `created_at`, `created_by`, `updated_at` and `updated_by`, filled by the system.
 
 **Conventions.** Money is `bigint` paise (columns typed `money` below; the CSV templates use rupees with an `_inr` suffix and the importer converts). Times are `timestamptz` stored in UTC and shown in Asia/Kolkata. Dates that belong to a working day (`work_date`, `period_month`) are IST dates. Nothing is hard-deleted: records are cancelled, ended or archived, and the audit log keeps before and after values. People are linked by id, never by name.
 
@@ -94,7 +94,7 @@
 - **Catalogue:** [`services`](#services), [`contracts`](#contracts), [`contract_services`](#contract-services), [`sows`](#sows), [`sow_items`](#sow-items), [`monthly_deliverables`](#monthly-deliverables)
 - **Sales:** [`opportunities`](#opportunities), [`opportunity_stage_history`](#opportunity-stage-history), [`calls`](#calls), [`growth_plans`](#growth-plans), [`proposals`](#proposals), [`proposal_follow_ups`](#proposal-follow-ups), [`onboarding_items`](#onboarding-items)
 - **Billing:** [`invoices`](#invoices), [`payments`](#payments)
-- **Work:** [`projects`](#projects), [`project_members`](#project-members), [`milestones`](#milestones), [`tasks`](#tasks), [`task_events`](#task-events), [`task_templates`](#task-templates), [`blockers`](#blockers), [`handoffs`](#handoffs), [`reviews`](#reviews), [`daily_updates`](#daily-updates), [`daily_update_items`](#daily-update-items), [`department_summaries`](#department-summaries), [`meetings`](#meetings), [`meeting_participants`](#meeting-participants)
+- **Work:** [`projects`](#projects), [`project_members`](#project-members), [`milestones`](#milestones), [`tasks`](#tasks), [`task_events`](#task-events), [`task_templates`](#task-templates), [`blockers`](#blockers), [`handoffs`](#handoffs), [`reviews`](#reviews), [`daily_updates`](#daily-updates), [`daily_update_items`](#daily-update-items), [`department_summaries`](#department-summaries), [`meetings`](#meetings), [`meeting_participants`](#meeting-participants), [`calendar_busy`](#calendar-busy)
 - **Performance ads:** [`ad_accounts`](#ad-accounts), [`ad_campaigns`](#ad-campaigns), [`ad_metrics_daily`](#ad-metrics-daily), [`ad_spend_intraday`](#ad-spend-intraday), [`ad_creatives`](#ad-creatives), [`ad_change_log`](#ad-change-log), [`tracking_checks`](#tracking-checks)
 - **Social media:** [`social_accounts`](#social-accounts), [`social_metrics_daily`](#social-metrics-daily), [`content_items`](#content-items), [`qc_templates`](#qc-templates)
 - **SEO:** [`seo_sites`](#seo-sites), [`seo_metrics_daily`](#seo-metrics-daily), [`seo_keywords`](#seo-keywords), [`seo_issues`](#seo-issues)
@@ -755,6 +755,10 @@ Money received against an invoice. References only; never bank or card numbers.
 | `received_on` | date | required, imp | Finance / accounts, Kiganto CRM / Finance Invoice sync | Date |
 | `method` | enum payment_method | imp | Finance / accounts | How |
 | `reference` | text | imp | Finance / accounts | UTR or receipt number |
+| `tds` | money (paise) | imp | Finance / accounts, Kiganto CRM / Finance Invoice sync | Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received |
+| `cancelled_at` | timestamptz |  | System (computed or set automatically) | When it was cancelled; a cancelled payment counts nowhere |
+| `cancelled_by` | uuid | → `people` | System (computed or set automatically) | Who cancelled it |
+| `cancel_reason` | text |  | Finance / accounts | Why; writing it cancels the payment (payments are never deleted) |
 
 ## Work
 
@@ -1040,6 +1044,9 @@ Every meeting with time, people and a Meet link; synced with Google Calendar.
 | `agenda` | text |  | Account Manager, Team Lead (department head) | Agenda |
 | `outcome` | text |  | Account Manager, Team Lead (department head) | Outcome |
 | `status` | text | default `'scheduled'` | Account Manager, Team Lead (department head) | scheduled, done, cancelled |
+| `conflict_reason` | text |  | Account Manager, Team Lead (department head), Employee | Why it was saved although a required person was busy |
+| `gcal_synced_at` | timestamptz |  | Google Calendar sync | When the calendar event last matched this meeting; empty while a change waits |
+| `gcal_error` | text |  | Google Calendar sync | Why Google Calendar refused it (a short code) |
 
 ### meeting_participants
 
@@ -1056,6 +1063,24 @@ Who is in a meeting (for conflicts).
 | `external_email` | citext | pii | Account Manager, Google Calendar sync | Client or candidate |
 | `response` | enum rsvp | default `'needs_action'` | Google Calendar sync | RSVP |
 | `required` | boolean | default `true` | Account Manager, Team Lead (department head) | Required attendee |
+| `removed_at` | timestamptz |  | System (computed or set automatically) | When they were taken off the meeting (kept, never deleted) |
+| `gcal_response` | enum rsvp |  | Google Calendar sync | The last answer seen in Google Calendar; the newer of the two answers wins |
+
+### calendar_busy
+
+Busy times read from people's Google Calendars, for conflicts: the time only, never the title or the guests.
+
+- **Updated:** Calendar sync, every 15 min
+- **Who can see it (RLS):** The person. Others only learn that they are busy, through the conflict check. Only the sync writes.
+- **Unique:** (person_id, gcal_event_id)
+
+| Column | Type | Rules | Who fills it | Meaning |
+|---|---|---|---|---|
+| `person_id` | uuid | required, → `people` | Google Calendar sync | Whose calendar |
+| `gcal_event_id` | text | required | Google Calendar sync | Calendar event id |
+| `starts_at` | timestamptz | required | Google Calendar sync | Busy from |
+| `ends_at` | timestamptz | required | Google Calendar sync | Busy until |
+| `cleared_at` | timestamptz |  | Google Calendar sync | When it left their calendar (kept, never deleted) |
 
 ## Performance ads
 

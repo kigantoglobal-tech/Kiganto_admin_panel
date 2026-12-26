@@ -148,12 +148,14 @@ select is(
         'imports.guard_columns -> guard_columns',
         'imports.guard_imports -> guard_imports',
         'invoices.guard_columns -> guard_columns',
+        'invoices.guard_invoices -> guard_invoices',
         'leave_requests.guard_request_decisions -> guard_request_decisions',
         'meeting_participants.guard_columns -> guard_columns',
         'meetings.guard_columns -> guard_columns',
         'monthly_deliverables.guard_columns -> guard_columns',
         'opportunities.guard_account_manager -> guard_account_manager',
         'payments.guard_columns -> guard_columns',
+        'payments.guard_payments -> guard_payments',
         'people.guard_people -> guard_people',
         'people.guard_people_self -> guard_people_self',
         'performance_reviews.guard_performance_reviews -> guard_performance_reviews',
@@ -172,7 +174,7 @@ select is(
         'social_accounts.guard_columns -> guard_columns',
         'studio_items.guard_studio_items -> guard_studio_items',
         'tasks.guard_tasks -> guard_tasks'],
-  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards)');
+  'the guard triggers exist: unit head, department lead, people, service department and unit; alert rules and performance reviews (P1-T04 round 2, QA D-6 and M-3; checked in 03_policy_shape_t04); tasks and handoffs (P1-T04m round 2, L-3 and L-2; checked in 25_workflow_integrity); the P1-T04b column guards (pinned with their trigger types and the column table in 27_column_guards); P2-T06 invoices and payments (checked in triggers/billing)');
 select is_empty(
   $$ select p.oid::regprocedure::text from pg_proc p
      where p.pronamespace = 'private'::regnamespace and p.proname in ('guard_top_only_columns', 'guard_people')

@@ -448,7 +448,7 @@ test.describe("F7: working a brand", () => {
       await page.setViewportSize(viewport);
       for (const path of [
         "/brands",
-        ...["overview", "work", "links", "history"].map(
+        ...["overview", "work", "billing", "links", "history"].map(
           (tab) => `/brands/${CLIENT.slug}?tab=${tab}`,
         ),
       ]) {

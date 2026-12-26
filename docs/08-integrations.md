@@ -66,11 +66,28 @@
 
 - **Creating a meeting:** `events.insert` with `conferenceData.createRequest` (type `hangoutsMeet`) and `conferenceDataVersion=1`. The returned `hangoutLink` goes into `meetings.meet_url`.
 - **Conflicts:**
-  - `freebusy.query` for the required participants before saving;
-  - a sync of their events every 15 minutes, plus `events.watch` push channels if domain-wide delegation is approved.
+  - before saving, `meeting_conflicts()` checks the required participants' meetings in the panel and their Google busy times (`calendar_busy`);
+  - a sync every 15 minutes reads those busy times: `events.list` with a `fields` mask, so times only and never a title or a guest. They can be up to 15 minutes old and reach 14 days ahead: a meeting further ahead is checked against the panel's meetings only (the page says so). `events.watch` push channels are not built;
+  - for a meeting the person may not see, and for every Google time, the check says only "busy": inside the window asked about, nothing before now, no single appointments, one row for a window over 24 hours, and nothing for a window that starts more than 90 days ahead. The person double-booked and the organisers hear of any clash within 15 minutes through the alert.
 - **Option (Q-20):**
   - **domain-wide delegation** (one service account acting for each user; simplest, needs a Workspace admin); or
   - **per-user OAuth consent** (each person connects their calendar once).
+- **Built (P2-T08, TODO(Q-20): option A):** edge function `sync-calendar`. Until it is set up, meetings are saved in the panel, `/calendar` says that Google Calendar is not connected, and there is no Meet link.
+- **What is sent:** every event is `visibility: private`, because no meeting in the panel is open to the whole company; guests cannot invite others, and with an outside guest the guest list is hidden. The event is read before it is changed: answers given in Google since the last sync are kept, and guests are emailed only when something they would notice changes.
+- **Limits:**
+  - an answer given in the panel reaches Google with the next change to that meeting;
+  - Google gives one change time for a whole event, so when a person answered in both places between two syncs, the later one is a best guess;
+  - changes saved within 5 seconds of another one may wait for the next 15-minute run;
+  - an event deleted in Google for good (404) is marked on the meeting and not read again until the meeting changes;
+  - the Google answers in the tests follow the API reference and are not recorded. To check on the first real connection: cancelling by `status: cancelled`, whether Google resets answers sent with a new event, and whether an unchanged event reads back as it was sent.
+- **What the key can reach (choose with Q-20):**
+  - **A, domain-wide delegation (built):** whoever holds the key can read and change **every** calendar in the company, titles and guests included, also of people who are not in the panel. The panel asks for times only and opens only the calendars of people who have signed in with a company address, but Google does not enforce that. If chosen: one service account used for nothing else, a new key every year, and someone who watches the Admin console log. Staff should be told that the panel reads their busy times.
+  - **B, each person connects their own calendar:** a leaked token reaches one person's calendar, and each person can disconnect. It needs a consent screen, a stored token per person (Vault) and a reminder to those who have not connected; until then their Google times are not checked. In the code only `accessToken()` in `_shared/gcal.ts` and the connect page change.
+- **Setting it up** (needs a Workspace super admin; production first, as staging has only fictional people):
+  1. Google Cloud project: enable the **Google Calendar API**; create a service account; create one JSON key for it.
+  2. Google Admin console, **Security**, **API controls**, **Domain-wide delegation**: add the service account's client ID with the one scope `https://www.googleapis.com/auth/calendar.events`.
+  3. Supabase, **Edge Functions**, **Secrets**: `GOOGLE_CALENDAR_SA_EMAIL` (the key file's `client_email`), `GOOGLE_CALENDAR_SA_KEY` (its `private_key`) and `LIVE_CALLS` = `1`. `LIVE_CALLS` also turns on email and push where their own secrets are set. Then delete the key file.
+  4. `CRON_SECRET` and the Vault secrets `kiganto_functions_url` and `kiganto_cron_secret` as in docs/11 steps 6 and 7. The page shows "connected" after the first good run.
 
 ### Google Sheets: one sheet per person (F28, parked)
 

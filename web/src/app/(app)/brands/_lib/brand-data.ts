@@ -131,7 +131,7 @@ export interface BrandRecord {
   id: string;
   slug: string;
   name: string;
-  kind: string;
+  kind: EnumValue<"brand_kind">;
   status: EnumValue<"brand_status">;
   health: EnumValue<"health"> | null;
   health_reason: string | null;

@@ -1118,6 +1118,10 @@ create table public.payments (
   received_on date not null,
   method public.payment_method,
   reference text,
+  tds bigint,
+  cancelled_at timestamptz,
+  cancelled_by uuid,
+  cancel_reason text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1131,6 +1135,10 @@ comment on column public.payments.amount is 'Paise [filled by: finance, integ.cr
 comment on column public.payments.received_on is 'Date [filled by: finance, integ.crm]';
 comment on column public.payments.method is 'How [filled by: finance]';
 comment on column public.payments.reference is 'UTR or receipt number [filled by: finance]';
+comment on column public.payments.tds is 'Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received [filled by: finance, integ.crm]';
+comment on column public.payments.cancelled_at is 'When it was cancelled; a cancelled payment counts nowhere [filled by: sys]';
+comment on column public.payments.cancelled_by is 'Who cancelled it [filled by: sys]';
+comment on column public.payments.cancel_reason is 'Why; writing it cancels the payment (payments are never deleted) [filled by: finance]';
 comment on column public.payments.created_at is 'Created [filled by: sys]';
 comment on column public.payments.created_by is 'Creator [filled by: sys]';
 comment on column public.payments.updated_at is 'Last change [filled by: sys]';
@@ -1600,6 +1608,9 @@ create table public.meetings (
   agenda text,
   outcome text,
   status text default 'scheduled',
+  conflict_reason text,
+  gcal_synced_at timestamptz,
+  gcal_error text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1622,6 +1633,9 @@ comment on column public.meetings.gcal_event_id is 'Calendar event id [filled by
 comment on column public.meetings.agenda is 'Agenda [filled by: am, tl]';
 comment on column public.meetings.outcome is 'Outcome [filled by: am, tl]';
 comment on column public.meetings.status is 'scheduled, done, cancelled [filled by: am, tl]';
+comment on column public.meetings.conflict_reason is 'Why it was saved although a required person was busy [filled by: am, tl, emp]';
+comment on column public.meetings.gcal_synced_at is 'When the calendar event last matched this meeting; empty while a change waits [filled by: integ.calendar]';
+comment on column public.meetings.gcal_error is 'Why Google Calendar refused it (a short code) [filled by: integ.calendar]';
 comment on column public.meetings.created_at is 'Created [filled by: sys]';
 comment on column public.meetings.created_by is 'Creator [filled by: sys]';
 comment on column public.meetings.updated_at is 'Last change [filled by: sys]';
@@ -1634,6 +1648,8 @@ create table public.meeting_participants (
   external_email citext,
   response public.rsvp default 'needs_action',
   required boolean default true,
+  removed_at timestamptz,
+  gcal_response public.rsvp,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1648,10 +1664,38 @@ comment on column public.meeting_participants.person_id is 'Internal person [fil
 comment on column public.meeting_participants.external_email is 'Client or candidate [filled by: am, integ.calendar] [restricted personal data]';
 comment on column public.meeting_participants.response is 'RSVP [filled by: integ.calendar]';
 comment on column public.meeting_participants.required is 'Required attendee [filled by: am, tl]';
+comment on column public.meeting_participants.removed_at is 'When they were taken off the meeting (kept, never deleted) [filled by: sys]';
+comment on column public.meeting_participants.gcal_response is 'The last answer seen in Google Calendar; the newer of the two answers wins [filled by: integ.calendar]';
 comment on column public.meeting_participants.created_at is 'Created [filled by: sys]';
 comment on column public.meeting_participants.created_by is 'Creator [filled by: sys]';
 comment on column public.meeting_participants.updated_at is 'Last change [filled by: sys]';
 comment on column public.meeting_participants.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.calendar_busy (
+  id uuid default gen_random_uuid() primary key,
+  person_id uuid not null,
+  gcal_event_id text not null,
+  starts_at timestamptz not null,
+  ends_at timestamptz not null,
+  cleared_at timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (person_id, gcal_event_id)
+);
+alter table public.calendar_busy enable row level security;
+comment on table public.calendar_busy is 'Busy times read from people''s Google Calendars, for conflicts: the time only, never the title or the guests.';
+comment on column public.calendar_busy.id is 'Primary key [filled by: sys]';
+comment on column public.calendar_busy.person_id is 'Whose calendar [filled by: integ.calendar]';
+comment on column public.calendar_busy.gcal_event_id is 'Calendar event id [filled by: integ.calendar]';
+comment on column public.calendar_busy.starts_at is 'Busy from [filled by: integ.calendar]';
+comment on column public.calendar_busy.ends_at is 'Busy until [filled by: integ.calendar]';
+comment on column public.calendar_busy.cleared_at is 'When it left their calendar (kept, never deleted) [filled by: integ.calendar]';
+comment on column public.calendar_busy.created_at is 'Created [filled by: sys]';
+comment on column public.calendar_busy.created_by is 'Creator [filled by: sys]';
+comment on column public.calendar_busy.updated_at is 'Last change [filled by: sys]';
+comment on column public.calendar_busy.updated_by is 'Last changed by [filled by: sys]';
 
 create table public.ad_accounts (
   id uuid default gen_random_uuid() primary key,
@@ -4004,6 +4048,7 @@ alter table public.invoices add foreign key (sent_by) references public.people(i
 alter table public.invoices add foreign key (created_by) references public.people(id);
 alter table public.invoices add foreign key (updated_by) references public.people(id);
 alter table public.payments add foreign key (invoice_id) references public.invoices(id);
+alter table public.payments add foreign key (cancelled_by) references public.people(id);
 alter table public.payments add foreign key (created_by) references public.people(id);
 alter table public.payments add foreign key (updated_by) references public.people(id);
 alter table public.projects add foreign key (brand_id) references public.brands(id);
@@ -4084,6 +4129,9 @@ alter table public.meeting_participants add foreign key (meeting_id) references 
 alter table public.meeting_participants add foreign key (person_id) references public.people(id);
 alter table public.meeting_participants add foreign key (created_by) references public.people(id);
 alter table public.meeting_participants add foreign key (updated_by) references public.people(id);
+alter table public.calendar_busy add foreign key (person_id) references public.people(id);
+alter table public.calendar_busy add foreign key (created_by) references public.people(id);
+alter table public.calendar_busy add foreign key (updated_by) references public.people(id);
 alter table public.ad_accounts add foreign key (brand_id) references public.brands(id);
 alter table public.ad_accounts add foreign key (owner_id) references public.people(id);
 alter table public.ad_accounts add foreign key (created_by) references public.people(id);
@@ -4391,6 +4439,7 @@ create index on public.invoices (brand_id);
 create index on public.invoices (contract_id);
 create index on public.invoices (sent_by);
 create index on public.payments (invoice_id);
+create index on public.payments (cancelled_by);
 create index on public.projects (brand_id);
 create index on public.projects (unit_id);
 create index on public.projects (department_id);
@@ -4441,6 +4490,7 @@ create index on public.meetings (opportunity_id);
 create index on public.meetings (project_id);
 create index on public.meeting_participants (meeting_id);
 create index on public.meeting_participants (person_id);
+create index on public.calendar_busy (person_id);
 create index on public.ad_accounts (brand_id);
 create index on public.ad_accounts (owner_id);
 create index on public.ad_campaigns (ad_account_id);

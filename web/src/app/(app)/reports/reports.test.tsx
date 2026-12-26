@@ -432,6 +432,19 @@ describe("the summary box", () => {
     expect(box().value).toBe("Text 2");
   });
 
+  it("shows the newer text when an approval is refused because of it", async () => {
+    render(editor("Old"));
+    press.mockResolvedValueOnce({ error: "Nothing was approved." } as never);
+    save.mockResolvedValueOnce({ saved: false, newer: "Theirs" });
+    fireEvent.click(screen.getByRole("button", { name: "Approve" }));
+    expect(await screen.findByText("Theirs")).toBeTruthy();
+    expect(save).toHaveBeenCalledWith({ id: ID, summary: "Old", was: "Old" });
+    expect(state()).toBe("unsaved");
+    expect(button("Approve")).toHaveProperty("disabled", true);
+    fireEvent.click(screen.getByRole("button", { name: "Use the newer text" }));
+    expect(box().value).toBe("Theirs");
+  });
+
   it("approves the text and the numbers that are on the page", async () => {
     render(
       editor("Leads grew.\nNext: a reel", "2026-12-02T00:41:00.123456+00:00"),

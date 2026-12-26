@@ -56,7 +56,7 @@ begin
   select min(d.sent_at), string_agg(distinct d.channel, ', ') into v_sent_at, v_channel
   from public.client_report_deliveries d where d.report_id = r.id and d.state = 'sent';
   select coalesce(bool_or(d.state in ('waiting', 'sending')), false), coalesce(bool_or(d.state = 'sent'), false),
-         case when bool_or(d.state = 'failed') then 'failed' when bool_or(d.state = 'provider_off') then 'sending_off'
+         case when bool_or(d.state = 'failed' and d.detail = 'no_answer') then 'no_answer' when bool_or(d.state = 'failed') then 'failed' when bool_or(d.state = 'provider_off') then 'sending_off'
               when bool_or(d.detail = 'too_late') then 'too_late' else 'no_contact' end
   into v_open, v_sent, v_note
   from public.client_report_deliveries d where d.report_id = r.id and d.revision = r.revision;
@@ -73,19 +73,23 @@ begin
          case when r.status not in ('sending', 'sent', 'not_sent') then r.status_note when v_open or v_sent then null else v_note end);
 end $$;
 
--- One message per contact and channel that does not have it yet; those that were given up get another try.
+-- One message per contact and channel that does not have it yet; those that were given up get another try. Not to an
+-- address that this revision went to already, or is on its way to, whichever contact it was then.
 -- Answers how many wait.
 create function private.queue_client_report(p_report_id uuid, p_at timestamptz) returns int
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   n int;
 begin
-  insert into public.client_report_deliveries as d (report_id, brand_id, contact_id, channel, revision, state, next_at)
-  select r.id, r.brand_id, x.contact_id, x.channel, r.revision, 'waiting', p_at
+  insert into public.client_report_deliveries as d (report_id, brand_id, contact_id, channel, revision, state, next_at, address_key)
+  select r.id, r.brand_id, x.contact_id, x.channel, r.revision, 'waiting', p_at, x.address_key
   from public.client_reports r cross join lateral private.report_recipients(r.brand_id, r.kind) x
   where r.id = p_report_id
+    and not exists (select 1 from public.client_report_deliveries o
+                    where o.report_id = r.id and o.revision = r.revision and o.channel = x.channel and o.address_key = x.address_key
+                      and o.state in ('waiting', 'sending', 'sent'))
   on conflict (report_id, revision, contact_id, channel) do update
-  set state = 'waiting', attempts = 0, next_at = excluded.next_at, detail = null, provider = null, message_key = null, sent_at = null, updated_at = now()
+  set state = 'waiting', attempts = 0, next_at = excluded.next_at, address_key = excluded.address_key, detail = null, provider = null, message_key = null, sent_at = null, updated_at = now()
   where d.state in ('failed', 'skipped', 'provider_off');
   get diagnostics n = row_count;
   return n;
@@ -128,7 +132,7 @@ begin
     from public.brands b
     where private.brand_gets_reports(b.id, 'daily')
       and exists (select 1 from private.report_recipients(b.id, 'daily'))
-      and exists (select 1 from public.ad_accounts a where a.brand_id = b.id and a.last_synced_at is not null)
+      and exists (select 1 from private.report_ad_accounts(b.id) a where a.was_read)
     order by b.id
     on conflict (brand_id, kind, service_code, period_start) do nothing;
   end if;
@@ -350,11 +354,14 @@ begin
   end if;
   update public.client_reports x
   set status = 'draft', status_note = null, approved_by = null, approved_at = null,
-      revision = r.revision + case when r.sent_at is not null and r.status <> 'approved' then 1 else 0 end
+      -- Also when nobody knows whether it arrived: the client may have it.
+      revision = r.revision + case when r.status <> 'approved'
+        and (r.sent_at is not null or exists (select 1 from public.client_report_deliveries d
+                                              where d.report_id = r.id and d.revision = r.revision and d.detail = 'no_answer')) then 1 else 0 end
   where x.id = r.id;
 end $$;
 comment on function public.reopen_client_report(uuid) is
-  'P3-T09: makes a monthly report a draft again, to correct it (can_send_client_report). One that reached a client goes out next time as a corrected report.';
+  'P3-T09: makes a monthly report a draft again, to correct it (can_send_client_report). One that reached a client, or may have, goes out next time as a corrected report.';
 
 -- Who it goes to, or would, for the people who can open the brand: names and channels, never an address.
 create function public.client_report_recipients(p_brand_id uuid, p_kind public.report_kind)
@@ -389,10 +396,21 @@ begin
         where d.state = 'waiting' and d.next_at <= p_now and r.status = 'sending' and d.revision = r.revision
           and (r.kind <> 'daily' or p_now < private.daily_report_closes(r.due_at))
         order by d.next_at, d.id limit p_limit) x;
-  -- Archived, taken off the list, a STOP, no address any more, or a brand that left since the report was queued.
+  -- Archived, taken off the list, moved to another brand, a STOP, no address any more, or a brand that left since the
+  -- report was queued.
   update public.client_report_deliveries d set state = 'skipped', detail = 'no_longer_receives', next_at = null, updated_at = now()
   from public.client_reports r
-  where d.id = any (v_due) and r.id = d.report_id and private.report_address(d.contact_id, r.kind, d.channel) is null;
+  where d.id = any (v_due) and r.id = d.report_id and private.report_address(d.contact_id, d.brand_id, r.kind, d.channel) is null;
+  -- The address was corrected meanwhile: to one that has it already, it does not go again.
+  update public.client_report_deliveries d set address_key = private.address_key(private.report_address(d.contact_id, d.brand_id, r.kind, d.channel)), updated_at = now()
+  from public.client_reports r
+  where d.id = any (v_due) and d.state = 'waiting' and r.id = d.report_id
+    and d.address_key is distinct from private.address_key(private.report_address(d.contact_id, d.brand_id, r.kind, d.channel));
+  update public.client_report_deliveries d set state = 'skipped', detail = 'same_address', next_at = null, updated_at = now()
+  where d.id = any (v_due) and d.state = 'waiting'
+    and exists (select 1 from public.client_report_deliveries o
+                where o.report_id = d.report_id and o.revision = d.revision and o.channel = d.channel and o.address_key = d.address_key
+                  and (o.state in ('sending', 'sent') or (o.state = 'waiting' and o.id < d.id)));
   update public.client_report_deliveries d set state = 'provider_off', detail = 'not_live', next_at = null, updated_at = now()
   where d.id = any (v_due) and d.state = 'waiting' and d.channel <> all (coalesce(p_channels, '{}'));
   update public.client_report_deliveries d set state = 'sending', attempts = d.attempts + 1, next_at = p_now + delivery.lease(), updated_at = now()
@@ -401,7 +419,8 @@ begin
     perform private.settle_client_report(v_report);
   end loop;
   return query
-    select d.id, d.attempts, d.channel, private.report_address(d.contact_id, r.kind, d.channel), c.name, r.kind::text, r.revision, r.data, r.summary
+    select d.id, d.attempts, d.channel, private.report_address(d.contact_id, d.brand_id, r.kind, d.channel), c.name, r.kind::text, r.revision, r.data,
+           case when r.kind <> 'daily' then r.summary end
     from public.client_report_deliveries d join public.client_reports r on r.id = d.report_id join public.brand_contacts c on c.id = d.contact_id
     where d.id = any (v_due) and d.state = 'sending'
     order by d.id;
@@ -505,35 +524,74 @@ end $$;
 comment on function public.whatsapp_delivery_updates(jsonb) is
   'P3-T09: WhatsApp''s delivered, read and failed for messages of client reports. Unknown ids do nothing. service_role only.';
 
--- p_stops: [{number (digits), at (unix seconds)}]. Turns WhatsApp off for every contact with that number, on every
--- brand. A STOP from before the consent (a repeat) does nothing, and neither does a number nobody has.
+-- p_stops, p_starts: [{number (digits), at (unix seconds)}]. Both belong to the number. A number no contact has, or ever
+-- had, is not ours and is ignored. Repeats and late arrivals do no harm: the later of the two words counts.
+--   STOP   WhatsApp is off for every contact with that number, on every brand, also for one that is typed in later.
+--   START  takes it back. Contacts that the STOP had switched off are on again, with this as their consent; one that a
+--          person switched off, or that never agreed, is not.
+create function private.whatsapp_word(p_words jsonb, p_word text) returns table (number text, at timestamptz)
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+begin
+  if p_words is null or jsonb_typeof(p_words) <> 'array' or jsonb_array_length(p_words) > 1000 then
+    raise exception using errcode = '22023', message = 'whatsapp: an array of at most 1000 is needed';
+  end if;
+  perform private.lock_client_reports();
+  return query
+    with w as (
+      select u ->> 'number' as n, max(least(to_timestamp((u ->> 'at')::double precision), now())) as t
+      from jsonb_array_elements(p_words) u
+      where u ->> 'number' ~ '^[1-9][0-9]{7,14}$' and u ->> 'at' ~ '^[0-9]{1,11}$' group by 1
+    ), ours as (
+      select w.n, w.t from w
+      where exists (select 1 from public.brand_contacts c where private.whatsapp_number(c.phone) = w.n)
+         or exists (select 1 from public.whatsapp_stops s where s.number_key = private.address_key(w.n))
+    ), kept as (
+      insert into public.whatsapp_stops as s (number_key, stopped_at, started_at)
+      select private.address_key(o.n), case when p_word = 'stop' then o.t end, case when p_word = 'start' then o.t end from ours o
+      on conflict (number_key) do update
+      set stopped_at = greatest(s.stopped_at, excluded.stopped_at), started_at = greatest(s.started_at, excluded.started_at), updated_at = now()
+      returning s.number_key
+    )
+    select o.n, o.t from ours o join kept k on k.number_key = private.address_key(o.n);
+end $$;
+
 create function public.whatsapp_stop(p_stops jsonb) returns int
+  language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  n int := (select count(*) from private.whatsapp_word(p_stops, 'stop'));
+begin
+  update public.brand_contacts c set whatsapp_opt_in = false, updated_at = now()
+  where c.whatsapp_opt_in and private.whatsapp_number(c.phone) in (select u ->> 'number' from jsonb_array_elements(p_stops) u)
+    and private.whatsapp_stopped_at(c.phone) is not null and not private.whatsapp_consent_counts(c.phone, c.whatsapp_opt_in_at);
+  return n;
+end $$;
+comment on function public.whatsapp_stop(jsonb) is
+  'P3-T09: a STOP belongs to the number: nothing goes there on WhatsApp, on any brand, until a START or a newer consent. Returns the numbers that were ours. service_role only.';
+
+create function public.whatsapp_start(p_starts jsonb) returns int
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
 declare
   n int;
 begin
-  if p_stops is null or jsonb_typeof(p_stops) <> 'array' or jsonb_array_length(p_stops) > 1000 then
-    raise exception using errcode = '22023', message = 'whatsapp_stop: an array of at most 1000 is needed';
-  end if;
-  update public.brand_contacts c
-  set whatsapp_opt_in = false, whatsapp_opted_out_at = s.at, updated_at = now()
-  from (select u ->> 'number' as number, max(least(to_timestamp((u ->> 'at')::double precision), now())) as at
-        from jsonb_array_elements(p_stops) u
-        where u ->> 'number' ~ '^[1-9][0-9]{7,14}$' and u ->> 'at' ~ '^[0-9]{1,11}$' group by 1) s
-  -- A date of consent is only as fine as WhatsApp's seconds.
-  where c.whatsapp_opt_in and private.whatsapp_number(c.phone) = s.number
-    and coalesce(date_trunc('second', c.whatsapp_opt_in_at) <= s.at, true);
-  get diagnostics n = row_count;
+  with w as materialized (select * from private.whatsapp_word(p_starts, 'start'))
+  select count(*) into n from w;
+  -- The STOP left the date of the old consent; a person who unticks the box empties it.
+  update public.brand_contacts c set whatsapp_opt_in = true, whatsapp_opt_in_at = s.started_at, updated_at = now()
+  from public.whatsapp_stops s
+  where private.whatsapp_number(c.phone) in (select u ->> 'number' from jsonb_array_elements(p_starts) u)
+    and s.number_key = private.address_key(private.whatsapp_number(c.phone)) and s.started_at > s.stopped_at
+    and not coalesce(c.whatsapp_opt_in, false) and c.whatsapp_opt_in_at < s.started_at and c.archived_at is null;
   return n;
 end $$;
-comment on function public.whatsapp_stop(jsonb) is
-  'P3-T09: records a STOP: every contact with this number gets nothing on WhatsApp until newer consent is recorded. service_role only.';
+comment on function public.whatsapp_start(jsonb) is
+  'P3-T09: a START takes the number''s STOP back, and switches the contacts on again that the STOP had switched off. Returns the numbers that were ours. service_role only.';
 
 -- ---- who may call what --------------------------------------------------------------------------------
 revoke all on function private.lock_client_reports(), private.daily_report_closes(timestamptz), private.report_send_time(timestamptz),
   private.settle_client_report(uuid), private.queue_client_report(uuid, timestamptz), private.give_up_lost_reports(timestamptz),
   private.client_reports_tick(timestamptz), private.monthly_reports_tick(timestamptz), private.client_report_for(uuid, boolean),
-  private.claim_client_reports(text[], int, timestamptz), private.record_client_reports(jsonb, timestamptz)
+  private.claim_client_reports(text[], int, timestamptz), private.record_client_reports(jsonb, timestamptz),
+  private.whatsapp_word(jsonb, text)
   from public, anon, authenticated, service_role;
 revoke all on function public.can_write_client_report(uuid), public.can_send_client_report(uuid),
   public.save_client_report_summary(uuid, text, text), public.refresh_client_report(uuid),
@@ -546,8 +604,8 @@ grant execute on function public.can_write_client_report(uuid), public.can_send_
   public.client_report_recipients(uuid, public.report_kind)
   to authenticated;
 revoke all on function public.client_report_claim(text[], int), public.client_report_result(jsonb),
-  public.whatsapp_delivery_updates(jsonb), public.whatsapp_stop(jsonb)
+  public.whatsapp_delivery_updates(jsonb), public.whatsapp_stop(jsonb), public.whatsapp_start(jsonb)
   from public, anon, authenticated;
 grant execute on function public.client_report_claim(text[], int), public.client_report_result(jsonb),
-  public.whatsapp_delivery_updates(jsonb), public.whatsapp_stop(jsonb)
+  public.whatsapp_delivery_updates(jsonb), public.whatsapp_stop(jsonb), public.whatsapp_start(jsonb)
   to service_role;

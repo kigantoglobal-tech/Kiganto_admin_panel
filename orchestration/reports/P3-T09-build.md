@@ -122,3 +122,80 @@ Everything about WhatsApp's answers (written by hand from the reference): the ac
 - Weekly and quarterly reports (in the enum, not in F15).
 - A contact marked for the daily report within 2 hours after its time gets the first one the same morning, and it counts as late in the KPI.
 - LOG.md and BUILD_PLAN.md are the coordinator's.
+
+# Round 2
+
+Answers `P3-T09-review.md` (FAIL: 7 Medium, 10 Low) and the browser failure of the first CI run. Started from 25c723d. The unmerged migrations were changed in place. Nothing committed. Where round 1 above says something else (label e2e58, `whatsapp_opted_out_at`, the table counts), this part holds.
+
+## The browser failure: a label used twice
+
+`f13-studio.spec.ts` (P3-T08) already used the label e2e58 and the same ids. Its person `...0001` is a Team Lead, and my set-up kept that role, so the brand was refused. The order was right (people first, then the brand). This spec has its own label now, **e2e53** (free in every worktree), and sets the role again when the person is already there. The whole set-up and clean-up SQL ran twice in a row, then every SQL step of the tests, on the private database. I read the rest of the spec against the changed pages again: the STOP words, the fixture's first nightly read and a last read that is late enough in any time zone were changed.
+
+## What was fixed
+
+| Point | Fix | Test that fails without it |
+|---|---|---|
+| **S-1** | `private.report_address` takes the report's brand too; a contact of another brand has no address there, and the checks "internal" and "left" are on the report's brand | `client_reports`: "does not get the report of brand 1" (also a mutant) |
+| **S-2** | A signed-in person writes a summary only on a draft that is not a daily report; a daily report is handed out without a text whatever is in the row | "a Team Lead writes nothing on a daily report that waits", "handed out without a text" |
+| **S-3** | New table `whatsapp_stops`: one row per number, by a hash. A STOP holds on every brand, for contacts typed in later and after the number was typed over, until START or a newer consent (for that contact). START switches on again what the STOP had switched off, not what a person had. Every contact with the number shows "Said STOP on WhatsApp on ..." | 17 tests in `client_reports`, `BrandPages.test.tsx`, webhook test "START is only the plain word" |
+| **S-4** | Each message keeps a hash of its address; an address that this revision went to, or is on its way to, is left out, also through another contact and when an address is corrected meanwhile | "not to the same address through another contact", "an address that has it does not get it again" |
+| **S-5** | 502 and 504 are "no answer" for Gmail, every server error is for WhatsApp, unless it says "later" with its own number. Resend is still retried | `daily-client-report`: "a gateway's 502 or 504 is no answer, except with Resend", the refusals table |
+| **S-6** | A message of at most 6 words that begins with stop or unsubscribe, "do not send ..." and the Hindi phrases count. So does "Stop the campaign today": nobody reads these replies, and a STOP too many is seen on the contact | webhook test with the review's seven examples |
+| **S-7** | A changed number with the old date of consent is refused, in words that say what to do; the same number written another way is not a change | "a new number was never asked", `brand.test.ts` |
+| **S-8** | The revision also goes up when a message ended in "no answer" | "this one goes out as corrected" |
+| **Q-1** | The total of `deliverables.standing`, with the correction; a line whose plan was taken back is left out; never the reason | "12 of 12 reels" and the two after it |
+| **Q-2** | `private.ad_day_ends(day, zone)`: a day counts as read when the account was read after its end in `ad_accounts.time_zone`. Unknown zone: 24 hours after it was over in India | four tests with Los Angeles (also a mutant) |
+| **Q-3** | Goals of every version whose `deliverables.period` touches the month | "the goals of the version that was in force that month" |
+| **Q-4** | The earliest day with numbers; else "One of the ad accounts has numbers only from ..." | "only one account starts later" |
+| **Q-5** | A section's note goes with its numbers into the WhatsApp text | "the WhatsApp text says what the numbers leave out" |
+| **Q-6** | An archived account (P3-T04) counts nowhere and holds up nothing. While access is lost, the alert and the page say so and what to do | "named as lost", "archived, it holds up nothing" |
+| **Q-7** | Own words for "did not come in time", "it is not known whether it arrived", lost access and an unknown time zone | `alerts/11`, 3 tests |
+| **Q-8** | A refused approval asks for the newer text at once, and the box shows both | `reports.test.tsx`: "shows the newer text when an approval is refused because of it" |
+| **Q-9** | docs/08: payment method, our own account in API setup, how to see that the webhook is connected | none, words only |
+
+**Also found:** an account whose first nightly read was not finished said "No ads ran on this day", because only the hourly job had read it. It counts as "not connected yet" until `history_read_at` is set.
+
+## Decisions
+
+- **`time_zone` and `archived_at` are read through the row** (`to_jsonb(a) ->> 'time_zone'`, in one helper, `private.report_ad_accounts`), because P3-T04 is not on this branch: the migration works before and after that merge. Without the column no account's zone is known, so on this branch alone no daily report is ready in the morning. **Merge P3-T04 first.**
+- **An account in the west makes its report late every day**, and the alert comes every day at 07:45: in Los Angeles the day ends at 13:30 in India. A report time per brand would solve it; the user may want to know.
+- **START** needs the plain word ("start", "unstop", "शुरू करो"). When the Account Manager saved the contact with the box unticked in between, START takes the STOP back, but the box has to be ticked again.
+- `whatsapp_stops` keeps numbers only of contacts we have or had. A hash of a phone number can be tried out by whoever has the database, so nobody signed in reads the table.
+
+## Results
+
+**Database** (`alerts/ rls/ schema/ delivery/ integrations/ imports/ helpers/` and the client, brand, deliverables, onboarding, competitors and audit files):
+
+```
+kdb summary: files=96 tests=11676 failed_files=15
+```
+
+All 15 count the rows of the seed. I had left my browser fixtures (4 people, 1 brand) in that database. The same 15 on a clean one, with my two files:
+
+```
+ok triggers/client_reports.test.sql plan=150 ok=150 not_ok=0 errors=0
+ok alerts/11_client_report_rule.test.sql plan=23 ok=23 not_ok=0 errors=0
+kdb summary: files=17 tests=4689 failed_files=0
+```
+
+With P3-T04 (2432b57) and my migrations together, in a scratch folder: my two files, `triggers/ads`, `alerts/09_ads_rules`, `integrations/03`, `04` and `triggers/brand_edit`:
+
+```
+kdb kdb-t309 ready: 115 migrations
+kdb summary: files=7 tests=692 failed_files=0
+```
+
+**Mutants** (2, caught, 2 failures each): a contact of another brand still has an address; every ad account's day ends in India.
+
+**Functions** (Node shim): `daily-client-report` 12, `whatsapp-webhook` 7, `_shared` 79, `dispatch` 13, `digest` 6, `sync-meta` 22 passed, 0 failed; strict `tsc` clean.
+
+**Web:** typecheck, lint and format clean; affected tests `Test Files 32 passed (32)`, `Tests 433 passed (433)`; `clientserver.py` 0, `linkscan.py` 0. **Spec:** regenerating gives no diff.
+
+**Types must be regenerated:** a new table, `address_key` on `client_report_deliveries`, the function `whatsapp_start`, `whatsapp_stopped_at` on the view `brand_contacts_public`, and `whatsapp_opted_out_at` is gone.
+
+**Pins changed:** 116 to 117 tables, 348 to 351 policies, 105 to 106 audited, 102 to 103 stamped.
+
+## Not done
+
+- The browser tests, `kdb.sh all` and `pnpm build` were not run, as told.
+- The coordinator's pins for the next merge (P3-T04's rules and tables) are not in this branch.

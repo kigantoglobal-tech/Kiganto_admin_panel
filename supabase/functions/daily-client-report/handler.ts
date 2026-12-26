@@ -10,8 +10,9 @@
 //   2. send    email through the provider of config.ts; WhatsApp with the approved template daily_report.
 //   3. report  public.client_report_result([one result]) after each message, so that a run that dies loses at most
 //              the ones it was sending, and WhatsApp's delivery status finds its message.
-// A timeout or a lost connection means nobody knows whether the message went out. Only Resend can tell a repeat (its
-// idempotency key), so only there it is tried again; elsewhere it is "no_answer", for a person to decide.
+// A timeout, a lost connection or a gateway's 502 or 504 means nobody knows whether the message went out. Only Resend can
+// tell a repeat (its idempotency key), so only there it is tried again; elsewhere it is "no_answer", for a person to
+// decide.
 //
 // WhatsApp's token is in Vault (integ_whatsapp) and is read through the integration framework (P3-T01): a sync_runs
 // row that holds the connection's lock. So each run that sends on WhatsApp is recorded, and a refused token shows on
@@ -28,6 +29,9 @@ import { type ReportData, reportEmail, reportParams } from "./render.ts";
 
 /** The one template this function sends (docs/08). TODO(Q-27). */
 export const TEMPLATE = { name: "daily_report", language: "en" } as const;
+
+/** Nobody knows whether the service took the message (_shared/http.ts). */
+const UNKNOWN = new Set(["timeout", "network", "http_502", "http_504"]);
 
 /** One row of public.client_report_claim(). */
 export interface ClaimedReport {
@@ -184,7 +188,7 @@ async function sendOne(item: ClaimedReport, email: EmailProvider | null, line: L
       corrected: item.revision > 1,
     });
     const r = await email.send({ to: item.address, ...mail, idempotencyKey: `client-report-${item.delivery_id}` });
-    const unknown = !r.ok && (r.detail === "timeout" || r.detail === "network") && email.name !== "resend";
+    const unknown = !r.ok && UNKNOWN.has(r.detail ?? "") && email.name !== "resend";
     return {
       ...base,
       ok: r.ok,

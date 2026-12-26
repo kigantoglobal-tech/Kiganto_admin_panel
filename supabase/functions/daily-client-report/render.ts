@@ -114,7 +114,8 @@ export const RESULTS_MAX = 650;
 
 /**
  * The parameters of the template daily_report (docs/08): {{1}} contact, {{2}} brand, {{3}} day, {{4}} the results,
- * {{5}} the Account Manager. Whole lines only: what does not fit is left out, never cut in the middle of a number.
+ * {{5}} the Account Manager. Whole lines only: what does not fit is left out, never cut in the middle of a number. A
+ * section's note always goes with its numbers: it says what they leave out.
  */
 export function reportParams(input: { data: ReportData; contactName: string }): string[] {
   const { data } = input;
@@ -125,13 +126,14 @@ export function reportParams(input: { data: ReportData; contactName: string }): 
       ? section.rows.map((r) => `${r.label} ${r.text}`)
       : [(section.note ?? "Not available").replace(/\.$/, "")];
     const start = `${section.title}: `;
+    const note = section.rows.length > 0 && section.note ? ` ${section.note}` : "";
     let said = start;
     for (const part of parts) {
       const next = said === start ? said + part : `${said}, ${part}`;
-      if (results.length + next.length + 2 > RESULTS_MAX) break;
+      if (results.length + next.length + note.length + 2 > RESULTS_MAX) break;
       said = next;
     }
-    if (said !== start) results += `${results ? " " : ""}${said}.`;
+    if (said !== start) results += `${results ? " " : ""}${said}.${note}`;
   }
   return [input.contactName, data.brand, data.period, results || "Not available", data.manager?.name ?? "Kiganto"];
 }

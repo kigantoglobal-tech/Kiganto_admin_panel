@@ -144,6 +144,14 @@ const KNOWN: readonly [RegExp, string][] = [
     "The brand needs a day-to-day contact. Tick that box on another contact first.",
   ],
   [
+    /agreement to WhatsApp messages was for the old number/,
+    'The agreement to WhatsApp messages was for the old number. Untick "Agreed to WhatsApp messages" and save. Tick it again once they agree for the new number.',
+  ],
+  [
+    /said STOP on WhatsApp after that consent/,
+    "This number said STOP on WhatsApp after that agreement. Ask them again before you tick it.",
+  ],
+  [
     /This is archived/,
     "This has been archived. Reload the page; it can be brought back from History.",
   ],

@@ -33,6 +33,7 @@ Deno.serve((req) => {
     verifyToken: Deno.env.get("WHATSAPP_VERIFY_TOKEN"),
     updates: (rows) => call("whatsapp_delivery_updates", { p_updates: rows }),
     stops: (rows) => call("whatsapp_stop", { p_stops: rows }),
+    starts: (rows) => call("whatsapp_start", { p_starts: rows }),
     log: (line) => console.log(line),
   });
 });

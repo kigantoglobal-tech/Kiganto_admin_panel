@@ -86,6 +86,16 @@ describe("a refused write", () => {
     expect(text("42501", "row-level security for table x")).toBe(
       "You cannot make this change on this brand.",
     );
+    // P3-T09: consent to WhatsApp belongs to a number.
+    expect(
+      text(
+        "22023",
+        "The agreement to WhatsApp messages was for the old number",
+      ),
+    ).toContain("once they agree for the new number");
+    expect(
+      text("22023", "This number said STOP on WhatsApp after that consent"),
+    ).toContain("Ask them again");
     expect(
       text("23514", 'violates check constraint "brand_links_https_only"'),
     ).toContain("https address");

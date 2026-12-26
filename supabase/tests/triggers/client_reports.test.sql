@@ -2,7 +2,9 @@
 -- once-only sending, and what the WhatsApp webhook records. Fictional fixtures, rolled back; nothing is sent.
 -- The report day is Wed 10 Mar 2027, 07:30 IST (02:00 UTC), about Tue 9 Mar.
 begin;
-select plan(103);
+select plan(150);
+-- P3-T04's columns, when this branch does not have them yet.
+alter table public.ad_accounts add column if not exists time_zone text default 'Asia/Kolkata', add column if not exists archived_at timestamptz;
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -83,14 +85,14 @@ insert into public.brand_contacts (id, brand_id, name, email, phone, is_primary,
   (pg_temp.x(6), pg_temp.b(4), 'Esha Fixture', 'esha@client.test', null, true, true, false, null),
   (pg_temp.x(7), pg_temp.x(90), 'Own Fixture', 'own@client.test', null, true, true, false, null),
   (pg_temp.x(8), pg_temp.x(91), 'Left Fixture', 'left@client.test', null, true, true, false, null);
-insert into public.ad_accounts (id, brand_id, platform, external_id, currency, connection_status, objective, last_synced_at) values
-  (pg_temp.x(11), pg_temp.b(1), 'meta', '5800000011', 'INR', 'connected', 'leads', '2027-03-09 23:40+05:30'),
-  (pg_temp.x(12), pg_temp.b(1), 'google', '5800000012', 'INR', 'connected', 'sales', '2027-03-09 20:00+05:30'),
-  (pg_temp.x(13), pg_temp.b(2), 'meta', '5800000013', 'USD', 'connected', 'leads', '2027-03-10 01:00+05:30'),
-  (pg_temp.x(14), pg_temp.b(4), 'meta', '5800000014', 'INR', 'connected', 'sales', '2027-03-10 01:00+05:30'),
-  (pg_temp.x(15), pg_temp.b(4), 'meta', '5800000015', 'INR', 'request_sent', 'sales', null),
-  (pg_temp.x(16), pg_temp.x(90), 'meta', '5800000016', 'INR', 'connected', 'sales', '2027-03-10 01:00+05:30'),
-  (pg_temp.x(17), pg_temp.x(91), 'meta', '5800000017', 'INR', 'connected', 'sales', '2027-03-10 01:00+05:30');
+insert into public.ad_accounts (id, brand_id, platform, external_id, currency, connection_status, objective, last_synced_at, history_read_at) values
+  (pg_temp.x(11), pg_temp.b(1), 'meta', '5800000011', 'INR', 'connected', 'leads', '2027-03-09 23:40+05:30', '2027-02-01'),
+  (pg_temp.x(12), pg_temp.b(1), 'google', '5800000012', 'INR', 'connected', 'sales', '2027-03-09 20:00+05:30', '2027-02-01'),
+  (pg_temp.x(13), pg_temp.b(2), 'meta', '5800000013', 'USD', 'connected', 'leads', '2027-03-10 01:00+05:30', '2027-02-01'),
+  (pg_temp.x(14), pg_temp.b(4), 'meta', '5800000014', 'INR', 'connected', 'sales', '2027-03-10 01:00+05:30', '2027-02-01'),
+  (pg_temp.x(15), pg_temp.b(4), 'meta', '5800000015', 'INR', 'request_sent', 'sales', null, null),
+  (pg_temp.x(16), pg_temp.x(90), 'meta', '5800000016', 'INR', 'connected', 'sales', '2027-03-10 01:00+05:30', '2027-02-01'),
+  (pg_temp.x(17), pg_temp.x(91), 'meta', '5800000017', 'INR', 'connected', 'sales', '2027-03-10 01:00+05:30', '2027-02-01');
 insert into public.ad_campaigns (id, ad_account_id, external_id, name) values (pg_temp.x(21), pg_temp.x(11), '21', 'A campaign');
 insert into public.ad_metrics_daily (ad_account_id, campaign_id, date, spend, impressions, clicks, results, leads, purchases, revenue) values
   (pg_temp.x(11), null, '2027-03-09', 12500050, 250000, 3100, 40, 40, 0, 0),
@@ -176,7 +178,7 @@ select is(private.record_client_reports((select jsonb_agg(jsonb_build_object('de
 select is(private.client_reports_tick('2027-03-10 08:22+05:30'), 0, 'the next job has nothing left to send');
 select is((pg_temp.report(4)).status::text, 'sending', 'the message nobody answered for is still held');
 select is((select count(*)::int from private.claim_client_reports('{email,whatsapp}', 20, '2027-03-10 08:24+05:30')), 0, 'after its lease it is not sent again by itself');
-select is(pg_temp.sends(4) || ' ' || (pg_temp.report(4)).status || ' ' || (pg_temp.report(4)).status_note, '06 email failed no_answer not_sent failed', 'nobody knows whether it went out: failed, for a person to decide');
+select is(pg_temp.sends(4) || ' ' || (pg_temp.report(4)).status || ' ' || (pg_temp.report(4)).status_note, '06 email failed no_answer not_sent no_answer', 'nobody knows whether it went out: failed, for a person to decide');
 
 -- A refusal that is worth trying again waits like the other sends, four tries in all.
 update public.client_reports set status = 'sending' where id = (pg_temp.report(4)).id;
@@ -220,17 +222,18 @@ update public.client_report_deliveries set state = 'failed' where channel = 'ema
 select is(public.whatsapp_delivery_updates('[{"id": "wamid.fixture1", "status": "failed", "at": "1804646400", "code": "131026"}]'), 1, 'WhatsApp could not deliver it');
 select is(pg_temp.sends(1) || ' ' || (pg_temp.report(1)).status || ' ' || coalesce((pg_temp.report(1)).sent_at::text, 'no time'),
   '01 email failed, 01 whatsapp failed graph.131026, 03 email skipped no_longer_receives not_sent no time', 'nobody has it, so the report is not sent');
-select is(public.whatsapp_stop('[{"number": "919876543210", "at": "1700000000"}, {"number": "919999999999", "at": "1700000000"}]'), 0, 'a STOP from before the consent, or from a stranger, does nothing');
+select is(public.whatsapp_stop('[{"number": "919876543210", "at": "1700000000"}, {"number": "919999999999", "at": "1700000000"}]'), 1, 'two STOPs, one from a stranger');
+select is(private.report_address(pg_temp.x(1), pg_temp.b(1), 'daily', 'whatsapp'), '919876543210', 'one from before the consent does nothing');
 update public.brand_contacts set whatsapp_opt_in_at = now() - interval '1 day' where id = pg_temp.x(1);
 select is(public.whatsapp_stop(jsonb_build_array(jsonb_build_object('number', '919876543210', 'at', floor(extract(epoch from now()))::text))), 1, 'a STOP');
-select ok((select not whatsapp_opt_in and whatsapp_opted_out_at is not null from public.brand_contacts where id = pg_temp.x(1)), 'is recorded with its time');
-select is(private.report_address(pg_temp.x(1), 'daily', 'whatsapp'), null, 'and WhatsApp is closed for them');
-select is(private.report_address(pg_temp.x(1), 'daily', 'email'), 'asha@client.test', 'email is not');
+select ok((select not whatsapp_opt_in from public.brand_contacts where id = pg_temp.x(1)) and private.whatsapp_stopped_at('098765 43210') is not null, 'is recorded for the number, with its time');
+select is(private.report_address(pg_temp.x(1), pg_temp.b(1), 'daily', 'whatsapp'), null, 'and WhatsApp is closed for them');
+select is(private.report_address(pg_temp.x(1), pg_temp.b(1), 'daily', 'email'), 'asha@client.test', 'email is not');
 select is(pg_temp.act(8, format('update public.brand_contacts set whatsapp_opt_in = true, whatsapp_opt_in_at = %L where id = %L', now() - interval '2 days', pg_temp.x(1))),
-  '22023: This contact replied STOP on WhatsApp after that consent', 'an older consent does not undo it');
-select is(pg_temp.act(8, format('update public.brand_contacts set whatsapp_opted_out_at = null where id = %L', pg_temp.x(1))), '42501: brand_contacts: a STOP on WhatsApp is recorded by the system only', 'nor does a person take it away');
+  '22023: This number said STOP on WhatsApp after that consent', 'an older consent does not undo it');
+select is(pg_temp.each('update public.whatsapp_stops set stopped_at = null'), array_to_string(array_fill('42501'::text, array[14]), ' '), 'nor does a person take it away');
 select is(pg_temp.act(8, format('update public.brand_contacts set whatsapp_opt_in = true, whatsapp_opt_in_at = now() + interval ''1 minute'' where id = %L', pg_temp.x(1))), 'done 1', 'new consent can be recorded');
-select is(private.report_address(pg_temp.x(1), 'daily', 'whatsapp'), '919876543210', 'and counts');
+select is(private.report_address(pg_temp.x(1), pg_temp.b(1), 'daily', 'whatsapp'), '919876543210', 'and counts');
 
 -- ---- the monthly report --------------------------------------------------------------------------------------------
 update public.brands set client_since = '2026-01-01' where id = pg_temp.b(1);
@@ -287,6 +290,153 @@ select is(pg_temp.act(8, 'select public.reopen_client_report((select id from m))
 select is((select status || ' ' || revision || ' ' || (sent_at is not null) || ' ' || (approved_at is null) from public.client_reports where id = (select id from m)), 'draft 2 true true',
   'a draft again, as revision 2; that it was sent on time stays');
 
+-- ---- round 2 ----------------------------------------------------------------------------------------------------
+-- S-8: nobody knows whether revision 2 arrived; corrected again it is a new revision.
+update public.client_reports set status = 'not_sent', approved_at = now() where id = (select id from m);
+insert into public.client_report_deliveries (report_id, brand_id, contact_id, channel, revision, state, detail)
+select id, pg_temp.b(1), pg_temp.x(1), 'email', 2, 'failed', 'no_answer' from m;
+update public.client_report_deliveries set sent_at = null, state = 'failed' where report_id = (select id from m) and revision = 1;
+select private.settle_client_report((select id from m));
+select is((select status || ' ' || status_note || ' ' || (sent_at is null) from public.client_reports where id = (select id from m)), 'not_sent no_answer true', 'the report says that nobody knows');
+select is(pg_temp.act(8, 'select public.reopen_client_report((select id from m))'), '', 'corrected');
+select is((select revision from public.client_reports where id = (select id from m)), 3, 'S-8: the client may have the last one, so this one goes out as corrected');
+
+-- S-4: Asha (01) has it by email; Office (02) shares her address and becomes the day-to-day contact.
+update public.client_reports set status = 'sending' where id = (select id from m);
+update public.brand_contacts set archived_at = null where id = pg_temp.x(3);
+select is(private.queue_client_report((select id from m), now()), 2, 'S-4: two addresses wait');
+update public.client_report_deliveries set state = 'sent', sent_at = now() where report_id = (select id from m) and revision = 3 and contact_id = pg_temp.x(1);
+update public.client_report_deliveries set state = 'failed' where report_id = (select id from m) and revision = 3 and contact_id = pg_temp.x(3);
+update public.brand_contacts set is_primary = id = pg_temp.x(2) where id in (pg_temp.x(1), pg_temp.x(2));
+select is(private.queue_client_report((select id from m), now()), 1, 'sent again: only to the one who does not have it, not to the same address through another contact');
+select is((select string_agg(right(contact_id::text, 2) || ' ' || state, ', ' order by contact_id) from public.client_report_deliveries where report_id = (select id from m) and revision = 3), '01 sent, 03 waiting', 'one message per address');
+-- Its address is corrected meanwhile, to one that has the report.
+update public.brand_contacts set email = 'ASHA@client.test' where id = pg_temp.x(3);
+create temp table none as select * from private.claim_client_reports('{email}', 50, now() + interval '1 day');
+select is((select count(*)::int from none where contact_name = 'Bala Fixture'), 0, 'an address that has it does not get it again');
+select is((select detail from public.client_report_deliveries where report_id = (select id from m) and revision = 3 and contact_id = pg_temp.x(3)), 'same_address', 'and the row says why');
+update public.brand_contacts set email = 'bala@client.test' where id = pg_temp.x(3);
+
+-- S-1: queued for a contact who is then moved to another brand.
+update public.client_reports set status = 'sending' where id = (select id from m);
+update public.client_report_deliveries set state = 'waiting', next_at = now(), detail = null where report_id = (select id from m) and revision = 3 and contact_id = pg_temp.x(3);
+update public.brand_contacts set brand_id = pg_temp.b(2) where id = pg_temp.x(3);
+select is(private.report_address(pg_temp.x(3), pg_temp.b(2), 'daily', 'email'), 'bala@client.test', 'S-1: a contact of brand 2 now');
+create temp table moved as select * from private.claim_client_reports('{email}', 50, now() + interval '1 day');
+select is((select count(*)::int from moved where contact_name = 'Bala Fixture'), 0, 'does not get the report of brand 1');
+select is((select state || ' ' || detail from public.client_report_deliveries where report_id = (select id from m) and revision = 3 and contact_id = pg_temp.x(3)), 'skipped no_longer_receives', 'and the row says so');
+update public.brand_contacts set brand_id = pg_temp.b(1) where id = pg_temp.x(3);
+
+-- S-2: nobody writes on a daily report, and it never carries a text.
+insert into public.client_reports (id, brand_id, kind, service_code, period_start, period_end, due_at, status) values
+  (pg_temp.x(64), pg_temp.b(1), 'daily', 'ads', '2027-03-02', '2027-03-02', now(), 'waiting'),
+  (pg_temp.x(65), pg_temp.b(1), 'monthly', 'all', '2026-11-01', '2026-11-30', now(), 'approved');
+select is(pg_temp.act(9, format('update public.client_reports set summary = ''Free text'' where id = %L', pg_temp.x(64))), '42501: client_reports: a summary is written only on a draft, and never on a daily report', 'S-2: a Team Lead writes nothing on a daily report that waits');
+select is(pg_temp.act(8, format('update public.client_reports set summary = ''Free text'' where id = %L', pg_temp.x(65))), '42501: client_reports: a summary is written only on a draft, and never on a daily report', 'nor anyone on one that was approved');
+update public.client_reports set summary = 'Free text', status = 'sending', data = '{}' where id = pg_temp.x(64);
+update public.client_reports set due_at = now() - interval '1 minute' where id = pg_temp.x(64);
+insert into public.client_report_deliveries (report_id, brand_id, contact_id, channel, state, next_at) values (pg_temp.x(64), pg_temp.b(1), pg_temp.x(1), 'email', 'waiting', now());
+create temp table daily as select * from private.claim_client_reports('{email}', 50, now());
+select is((select count(*) || ' ' || count(summary) from daily where kind = 'daily'), '1 0', 'and a daily one is handed out without a text, whatever is in the row');
+update public.client_reports set status = 'draft' where id in (pg_temp.x(64), pg_temp.x(65));
+update public.client_reports set status = 'draft' where id = (select id from m);
+
+-- S-3 and S-7: a STOP belongs to the number. 71 on brand 1 agreed, 72 on brand 2 never ticked, 73 typed in later.
+insert into public.brand_contacts (id, brand_id, name, phone, receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at) values
+  (pg_temp.x(71), pg_temp.b(1), 'Ela Fixture', '+91 90000 00071', true, true, now() - interval '60 days'),
+  (pg_temp.x(72), pg_temp.b(2), 'Ela Fixture', '90000 00071', true, false, null);
+create function pg_temp.word(w text, number text, back interval) returns int language plpgsql as $$
+declare n int;
+begin
+  execute format('select public.whatsapp_%s(%L)', w, jsonb_build_array(jsonb_build_object('number', number, 'at', floor(extract(epoch from now() - back))::text))) into n;
+  return n;
+end $$;
+create function pg_temp.said(p int, c int) returns text language plpgsql as $$
+declare r text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', pg_temp.p(p), 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  execute format('select case when whatsapp_stopped_at is null then ''no'' else ''stop'' end from public.brand_contacts_public where id = %L', pg_temp.x(c)) into r;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return r;
+end $$;
+select is(pg_temp.word('stop', '919000000071', '10 days'), 1, 'S-3: a STOP, once for the number');
+select is(pg_temp.said(8, 71) || ' ' || pg_temp.said(8, 72), 'stop stop', 'every contact with the number says so, also the one on another brand that was never ticked');
+select is(coalesce(pg_temp.said(3, 71), 'nothing') || ' ' || pg_temp.said(10, 71), 'nothing stop', 'to whoever reads the contact, and to nobody else');
+select is(pg_temp.act(8, format('update public.brand_contacts set whatsapp_opt_in = true, whatsapp_opt_in_at = now() - interval ''30 days'' where id = %L', pg_temp.x(72))),
+  '22023: This number said STOP on WhatsApp after that consent', 'a consent from before the STOP is refused on the other brand');
+select is(pg_temp.act(8, format('insert into public.brand_contacts (id, brand_id, name, phone, whatsapp_opt_in, whatsapp_opt_in_at) values (%L, %L, ''Again'', ''090000-00071'', true, now() - interval ''30 days'')', pg_temp.x(73), pg_temp.b(1))),
+  '22023: This number said STOP on WhatsApp after that consent', 'and on a contact that is typed in again');
+insert into public.brand_contacts (id, brand_id, name, phone, receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at) values
+  (pg_temp.x(73), pg_temp.b(1), 'Again', '090000-00071', true, true, now() - interval '30 days');
+select is(private.report_address(pg_temp.x(73), pg_temp.b(1), 'daily', 'whatsapp'), null, 'even an import that brings one gets nothing sent');
+select is(pg_temp.act(8, format('update public.brand_contacts set whatsapp_opt_in = true, whatsapp_opt_in_at = now() where id = %L', pg_temp.x(72))), 'done 1', 'a consent dated after it counts, for that contact');
+select is(private.report_address(pg_temp.x(72), pg_temp.b(2), 'daily', 'whatsapp') || ' ' || pg_temp.said(8, 72) || ' ' || pg_temp.said(8, 71), '919000000071 no stop', 'the others stay closed');
+-- The number is typed over: the STOP is not lost with it.
+update public.brand_contacts set phone = '90000 00099' where id in (pg_temp.x(71), pg_temp.x(72), pg_temp.x(73));
+select ok(private.whatsapp_stopped_at('9000000071') is not null, 'the STOP outlives the contacts that had the number');
+update public.brand_contacts set phone = '90000 00071', whatsapp_opt_in = id = pg_temp.x(72) where id in (pg_temp.x(71), pg_temp.x(72), pg_temp.x(73));
+update public.brand_contacts set whatsapp_opt_in = false, whatsapp_opt_in_at = null where id = pg_temp.x(73);
+select is(pg_temp.word('start', '919000000071', '11 days'), 1, 'a START from before the STOP, that comes late');
+select ok(private.whatsapp_stopped_at('9000000071') is not null, 'changes nothing');
+select is(pg_temp.word('start', '919000000071', '5 days'), 1, 'START');
+select ok((select whatsapp_opt_in and whatsapp_opt_in_at < now() - interval '4 days' from public.brand_contacts where id = pg_temp.x(71)), 'switches on what the STOP had switched off, with this as the consent');
+select ok((select not whatsapp_opt_in from public.brand_contacts where id = pg_temp.x(73)), 'not a contact that a person switched off');
+select is(pg_temp.said(8, 71) || ' ' || private.report_address(pg_temp.x(71), pg_temp.b(1), 'daily', 'whatsapp'), 'no 919000000071', 'and the number is open again');
+select is(pg_temp.word('stop', '919111111111', '1 day') || ' ' || (select count(*) from public.whatsapp_stops where number_key = private.address_key('919111111111')), '0 0', 'a stranger''s STOP is not kept');
+select is(pg_temp.each('select 1 from public.whatsapp_stops'), '0 0 0 0 0 0 0 0 0 0 0 0 0 0', 'nobody reads the list of numbers');
+select is(pg_temp.act(8, format('update public.brand_contacts set phone = ''90000 00072'' where id = %L', pg_temp.x(71))), '22023: The agreement to WhatsApp messages was for the old number', 'S-7: a new number was never asked');
+select is(pg_temp.act(8, format('update public.brand_contacts set phone = ''+91-90000-00071'' where id = %L', pg_temp.x(71))), 'done 1', 'the same number written another way is the same');
+select is(pg_temp.act(8, format('update public.brand_contacts set phone = ''90000 00072'', whatsapp_opt_in_at = now() where id = %L', pg_temp.x(71))), 'done 1', 'with a new date of consent it is taken');
+
+-- Q-2: an account's day ends in its own time zone. Tue 9 Mar 2027 in Los Angeles ends Wed 10 Mar 13:30 in India.
+select is(private.ad_day_ends('2027-03-09', 'America/Los_Angeles') at time zone 'Asia/Kolkata', '2027-03-10 13:30'::timestamp, 'Q-2: the end of a day in Los Angeles');
+select is(private.ad_day_ends('2027-03-09', null) at time zone 'Asia/Kolkata', '2027-03-11 00:00'::timestamp, 'a time zone we do not know: 24 hours after the day was over in India');
+insert into public.brands (id, slug, name, kind, status, account_manager_id) values (pg_temp.x(95), 'fixture-west', 'Fixture West', 'client', 'active', pg_temp.p(8));
+insert into public.ad_accounts (id, brand_id, platform, external_id, currency, connection_status, objective, last_synced_at, history_read_at, time_zone) values
+  (pg_temp.x(18), pg_temp.x(95), 'meta', '5800000018', 'INR', 'connected', 'leads', '2027-03-10 07:10+05:30', '2027-02-01', 'America/Los_Angeles');
+insert into public.ad_metrics_daily (ad_account_id, date, spend, impressions, clicks, results, leads) values (pg_temp.x(18), '2027-03-09', 500000, 100, 10, 5, 5);
+select is(private.daily_report(pg_temp.x(95), '2027-03-09') ->> 'note', 'meta_late', 'read at 07:10 in India, its day is not over: the report waits');
+update public.ad_accounts set last_synced_at = '2027-03-10 13:31+05:30' where id = pg_temp.x(18);
+select is(pg_temp.line(private.daily_report(pg_temp.x(95), '2027-03-09') -> 'data', 'meta', 'Spend'), '₹5,000', 'read after 13:30 it is ready');
+create function pg_temp.lost(c text) returns text language plpgsql as $$
+begin
+  update public.ad_accounts set last_synced_at = '2027-03-01', connection_status = c::public.connection_status where id = pg_temp.x(18);
+  return private.daily_report(pg_temp.x(95), '2027-03-09') ->> 'note';
+end $$;
+select is(pg_temp.lost('token_expired') || ' ' || pg_temp.lost('access_removed'), 'meta_late meta_lost', 'Q-6: an account we lost is named as lost');
+insert into public.ad_accounts (id, brand_id, platform, external_id, currency, connection_status, last_synced_at, history_read_at, time_zone) values
+  (pg_temp.x(19), pg_temp.x(95), 'meta', '5800000019', 'INR', 'connected', '2027-03-10 13:31+05:30', '2027-02-01', 'Asia/Kolkata');
+update public.ad_accounts set archived_at = now() where id = pg_temp.x(18);
+select is(pg_temp.note(private.daily_report(pg_temp.x(95), '2027-03-09') -> 'data', 'meta'), 'No ads ran on this day.', 'archived, it holds up nothing and counts nowhere');
+update public.ad_accounts set history_read_at = null where id = pg_temp.x(19);
+select is(private.daily_report(pg_temp.x(95), '2027-03-09') ->> 'note', 'ads_late', 'an account whose first nightly read is not finished has no "no ads" yet');
+
+-- Q-1, Q-3 and Q-4: the monthly report of February 2026 for brand 6. Version 1 was in force until the 20th.
+insert into public.sows (id, brand_id, version, status, start_on, signed_on) values
+  (pg_temp.x(80), pg_temp.b(6), 91, 'superseded', '2026-01-01', '2026-01-01'), (pg_temp.x(81), pg_temp.b(6), 92, 'signed', '2026-03-10', '2026-03-05');
+insert into public.sow_items (id, sow_id, service_id, deliverable, quantity_per_month, unit, goal_metric)
+select x.id, x.sow, (select id from public.services order by code limit 1), x.d, x.q, 'reels', x.g
+from (values (pg_temp.x(82), pg_temp.x(80), 'Reels', 12, 'ROAS 2.5x'), (pg_temp.x(83), pg_temp.x(80), 'Taken back', 5, null),
+             (pg_temp.x(84), pg_temp.x(80), 'Not counted', 5, null), (pg_temp.x(85), pg_temp.x(81), 'New reels', 9, 'ROAS 9x')) as x(id, sow, d, q, g);
+delete from public.monthly_deliverables where brand_id = pg_temp.b(6) and month = '2026-02-01';
+insert into public.monthly_deliverables (brand_id, sow_item_id, month, planned_qty) values
+  (pg_temp.b(6), pg_temp.x(82), '2026-02-01', 12), (pg_temp.b(6), pg_temp.x(83), '2026-02-01', 0), (pg_temp.b(6), pg_temp.x(84), '2026-02-01', 5);
+update public.monthly_deliverables set delivered_qty = 8, correction_qty = 4, correction_note = 'Internal words' where sow_item_id = pg_temp.x(82);
+update public.monthly_deliverables set delivered_qty = 0 where sow_item_id = pg_temp.x(83);
+update public.monthly_deliverables set delivered_qty = null where sow_item_id = pg_temp.x(84);
+insert into public.ad_accounts (id, brand_id, platform, external_id, currency, last_synced_at, history_read_at, time_zone) values
+  (pg_temp.x(24), pg_temp.b(6), 'google', '5800000024', 'INR', '2026-04-01', '2026-02-01', 'Asia/Kolkata'), (pg_temp.x(25), pg_temp.b(6), 'google', '5800000025', 'INR', '2026-04-01', '2026-02-01', 'Asia/Kolkata');
+insert into public.ad_metrics_daily (ad_account_id, date, spend, impressions, clicks) values (pg_temp.x(24), '2026-02-01', 100, 1, 1), (pg_temp.x(25), '2026-02-05', 100, 1, 1);
+create temp table feb as select private.monthly_report(pg_temp.b(6), '2026-02-01') as d;
+select is(pg_temp.line((select d from feb), 'deliverables', 'Reels'), '12 of 12 reels', 'Q-1: the count with the Team Lead''s correction, as on the brand page');
+select is((select string_agg(r ->> 'label' || ': ' || (r ->> 'text'), ', ' order by r ->> 'label') from feb, jsonb_array_elements(d -> 'sections') s, jsonb_array_elements(s -> 'rows') r
+           where s ->> 'key' = 'deliverables' and r ->> 'label' in ('Taken back', 'Not counted')), 'Not counted: Not available', 'a line whose plan was taken back is left out, and what was not counted is not 0');
+select ok((select d::text from feb) !~ 'Internal words', 'and the reason for the correction stays inside');
+select is((select string_agg(r ->> 'text', ', ') from feb, jsonb_array_elements(d -> 'sections') s, jsonb_array_elements(s -> 'rows') r where s ->> 'key' = 'goals'), 'ROAS 2.5x', 'Q-3: the goals of the version that was in force that month');
+select is(pg_temp.note((select d from feb), 'google'), 'One of the ad accounts has numbers only from 5 February.', 'Q-4: the sum has numbers from the 1st; only one account starts later');
+
 -- ---- the job and the service functions ------------------------------------------------------------------------------
 delete from vault.secrets where name in ('kiganto_functions_url', 'kiganto_cron_secret');
 update public.client_report_deliveries set state = 'skipped' where state in ('waiting', 'sending');
@@ -304,10 +454,10 @@ select ok((select q.headers ->> 'x-cron-signature' = private.cron_signature('fix
              and position('fixture-cron-secret' in q.headers::text) = 0 from net.http_request_queue q where q.id = (select id from req)),
   'signed for this function, without the secret');
 select is(array(select f || ' ' || r from unnest(array['public.client_report_claim(text[], int)', 'public.client_report_result(jsonb)',
-                  'public.whatsapp_delivery_updates(jsonb)', 'public.whatsapp_stop(jsonb)']) f cross join unnest(array['anon', 'authenticated', 'service_role']) r
+                  'public.whatsapp_delivery_updates(jsonb)', 'public.whatsapp_stop(jsonb)', 'public.whatsapp_start(jsonb)']) f cross join unnest(array['anon', 'authenticated', 'service_role']) r
                 where has_function_privilege(r, f, 'EXECUTE') and r <> 'service_role'), '{}'::text[], 'sending and the webhook''s functions: the service role only');
 select is((select count(*)::int from pg_proc p where p.pronamespace = 'private'::regnamespace
-           and p.proname ~ '(client_report|monthly_report|daily_report|report_address|report_recipients|whatsapp|ads_period|ads_sections)'
+           and p.proname ~ '(client_report|monthly_report|daily_report|report_address|report_recipients|report_ad_accounts|whatsapp_stopped_at|whatsapp_word|ads_period|ads_sections)'
            and (has_function_privilege('authenticated', p.oid, 'EXECUTE') or has_function_privilege('anon', p.oid, 'EXECUTE') or has_function_privilege('service_role', p.oid, 'EXECUTE'))), 0,
   'the building blocks: the owner only');
 

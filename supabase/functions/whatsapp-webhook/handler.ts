@@ -5,8 +5,9 @@
 //
 // Two things are read, and each goes to one narrow function (service_role only):
 //   statuses  delivered, read or failed, of a message we sent: public.whatsapp_delivery_updates
-//   messages  a STOP: public.whatsapp_stop turns WhatsApp off for every contact with that number. A number nobody
-//             has is ignored. Any other message is dropped: its text is not stored, logged or shown to anyone.
+//   messages  a STOP: public.whatsapp_stop turns WhatsApp off for that number on every brand. A START, also for a
+//             number: public.whatsapp_start takes the STOP back. A number nobody has is ignored. Any other message is
+//             dropped: its text is not stored, logged or shown to anyone.
 // Answers 200 when all was handled, also when nothing was ours; 500 when the database did not answer, so that Meta
 // sends it again (both functions may run twice). This function calls nobody, so it does not depend on LIVE_CALLS.
 //
@@ -36,6 +37,7 @@ export interface Deps {
   verifyToken: string | undefined;
   updates(rows: StatusUpdate[]): Promise<number>;
   stops(rows: Stop[]): Promise<number>;
+  starts(rows: Stop[]): Promise<number>;
   log(line: string): void;
 }
 
@@ -72,15 +74,30 @@ async function readBody(req: Request): Promise<Uint8Array<ArrayBuffer> | null> {
   return all;
 }
 
+const plain = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{M}]+/gu, " ").trim();
+
 const STOPS = new Set([
-  "stop", "stop all", "stopall", "stop it", "stop this", "stop messages", "stop sending", "stop sending messages",
-  "unsubscribe", "opt out", "optout", "cancel", "end", "quit", "band karo", "band karein", "बंद", "बंद करो", "बंद करें", "रोकें",
+  "opt out", "optout", "opt me out", "cancel", "end", "quit", "stopall", "remove me", "do not send", "dont send", "don t send",
+  "no more messages", "not interested", "band karo", "band kar do", "band karein", "band kijiye", "mat bhejo",
+  "बंद", "बंद करो", "बंद करें", "बंद कर दो", "रोकें", "नहीं चाहिए", "मत भेजो",
 ]);
-/** The whole message is a request to stop, in English or Hindi. "Stop the summer campaign" is not. */
+/**
+ * A request to stop, in English or Hindi: a short message that begins with stop or unsubscribe, or one of the phrases.
+ * "Stop the campaign today" counts too. Nobody reads these replies, so a STOP too many, which the Account Manager sees
+ * on the contact, is better than one that is missed.
+ */
 export function isStop(text: string): boolean {
-  if (text.length > 60) return false;
-  const words = text.toLowerCase().replace(/[^\p{L}\p{M}]+/gu, " ").trim();
-  return STOPS.has(words.replace(/^(please|pls) | (please|pls)$/g, ""));
+  if (text.length > 100) return false;
+  const words = plain(text).replace(/^(please|pls|kindly) | (please|pls|now)$/g, "");
+  if (STOPS.has(words)) return true;
+  if (/^(do not|dont|don t) (send|message|text)\b/.test(words) && words.split(" ").length <= 8) return true;
+  return /^(stop|unsubscribe)( |$)/.test(words) && words.split(" ").length <= 6;
+}
+
+/** Only the plain word: what switches sending on again has to be meant. */
+const STARTS = new Set(["start", "start again", "unstop", "subscribe", "शुरू", "शुरू करो", "शुरू करें", "shuru karo"]);
+export function isStart(text: string): boolean {
+  return text.length <= 60 && STARTS.has(plain(text));
 }
 
 type Json = Record<string, unknown>;
@@ -90,11 +107,12 @@ const object = (value: unknown): Json => (typeof value === "object" && value !==
 const isTime = (value: unknown): value is string => typeof value === "string" && /^\d{1,11}$/.test(value);
 
 /** What of a payload is ours to act on. Anything that does not look as documented is left out. */
-export function readPayload(payload: unknown): { updates: StatusUpdate[]; stops: Stop[] } {
+export function readPayload(payload: unknown): { updates: StatusUpdate[]; stops: Stop[]; starts: Stop[] } {
   const updates: StatusUpdate[] = [];
   const stops: Stop[] = [];
+  const starts: Stop[] = [];
   const root = object(payload);
-  if (root.object !== "whatsapp_business_account") return { updates, stops };
+  if (root.object !== "whatsapp_business_account") return { updates, stops, starts };
   for (const change of list(root.entry).flatMap((e) => list(e.changes))) {
     if (change.field !== "messages") continue;
     const value = object(change.value);
@@ -111,11 +129,13 @@ export function readPayload(payload: unknown): { updates: StatusUpdate[]; stops:
     for (const m of list(value.messages)) {
       if (typeof m.from !== "string" || !/^[1-9]\d{7,14}$/.test(m.from) || !isTime(m.timestamp)) continue;
       // Typed, or a quick reply button of the template.
-      const said = [object(m.text).body, object(m.button).payload, object(m.button).text];
-      if (said.some((t) => typeof t === "string" && isStop(t))) stops.push({ number: m.from, at: m.timestamp });
+      const said = [object(m.text).body, object(m.button).payload, object(m.button).text]
+        .filter((t): t is string => typeof t === "string");
+      if (said.some(isStop)) stops.push({ number: m.from, at: m.timestamp });
+      else if (said.some(isStart)) starts.push({ number: m.from, at: m.timestamp });
     }
   }
-  return { updates, stops };
+  return { updates, stops, starts };
 }
 
 export async function handle(req: Request, deps: Deps): Promise<Response> {
@@ -134,15 +154,16 @@ export async function handle(req: Request, deps: Deps): Promise<Response> {
   } catch {
     return json(400, { error: "bad_json" });
   }
-  const { updates, stops } = readPayload(payload);
+  const { updates, stops, starts } = readPayload(payload);
   try {
     let known = 0;
     let stopped = 0;
-    // A STOP first: it has to count even when the rest fails.
+    // A STOP first: it has to count even when the rest fails. Which of the two words came last, the database works out.
     for (let i = 0; i < stops.length; i += BATCH) stopped += await deps.stops(stops.slice(i, i + BATCH));
+    for (let i = 0; i < starts.length; i += BATCH) await deps.starts(starts.slice(i, i + BATCH));
     for (let i = 0; i < updates.length; i += BATCH) known += await deps.updates(updates.slice(i, i + BATCH));
-    if (updates.length + stops.length > 0) {
-      deps.log(`[whatsapp-webhook] updates=${updates.length} known=${known} stops=${stops.length} stopped=${stopped}`);
+    if (updates.length + stops.length + starts.length > 0) {
+      deps.log(`[whatsapp-webhook] updates=${updates.length} known=${known} stops=${stops.length} ours=${stopped} starts=${starts.length}`);
     }
     return json(200, { ok: true });
   } catch {

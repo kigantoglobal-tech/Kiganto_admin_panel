@@ -54,46 +54,54 @@ export function SummaryEditor({
   /** What the timer calls: the save below. */
   const next = useRef<() => void>(() => {});
 
-  const save = useCallback(async () => {
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = null;
-    if (saving.current || stopped.current || latest.current === stored.current)
-      return;
-    saving.current = true;
-    const sending = latest.current;
-    setSay({ kind: "saving" });
-    let again = false;
-    try {
-      const answer = await saveSummary({
-        id,
-        summary: sending,
-        was: stored.current,
-      });
-      if (answer.saved) {
-        stored.current = sending;
-        again = latest.current !== sending;
-        setSay({ kind: again ? "unsaved" : "saved" });
-      } else if ("newer" in answer) {
-        stopped.current = true;
-        setNewer(answer.newer);
-        setSay({ kind: "unsaved" });
-      } else {
-        stopped.current = answer.final;
-        again = !answer.final;
-        setSay({ kind: "error", text: answer.error, final: answer.final });
+  /** `ask`: also when nothing was typed, to hear whether the text is still the one here. */
+  const save = useCallback(
+    async (ask = false) => {
+      if (timer.current) clearTimeout(timer.current);
+      timer.current = null;
+      if (
+        saving.current ||
+        stopped.current ||
+        (!ask && latest.current === stored.current)
+      )
+        return;
+      saving.current = true;
+      const sending = latest.current;
+      setSay({ kind: "saving" });
+      let again = false;
+      try {
+        const answer = await saveSummary({
+          id,
+          summary: sending,
+          was: stored.current,
+        });
+        if (answer.saved) {
+          stored.current = sending;
+          again = latest.current !== sending;
+          setSay({ kind: again ? "unsaved" : "saved" });
+        } else if ("newer" in answer) {
+          stopped.current = true;
+          setNewer(answer.newer);
+          setSay({ kind: "unsaved" });
+        } else {
+          stopped.current = answer.final;
+          again = !answer.final;
+          setSay({ kind: "error", text: answer.error, final: answer.final });
+        }
+      } catch {
+        again = true;
+        setSay({
+          kind: "error",
+          text: "The text is not saved yet. Trying again.",
+          final: false,
+        });
       }
-    } catch {
-      again = true;
-      setSay({
-        kind: "error",
-        text: "The text is not saved yet. Trying again.",
-        final: false,
-      });
-    }
-    saving.current = false;
-    if (again)
-      timer.current ??= setTimeout(() => next.current(), SAVE_AFTER_MS);
-  }, [id]);
+      saving.current = false;
+      if (again)
+        timer.current ??= setTimeout(() => next.current(), SAVE_AFTER_MS);
+    },
+    [id],
+  );
 
   const type = (value: string) => {
     latest.current = value;
@@ -210,6 +218,7 @@ export function SummaryEditor({
           id={id}
           seen={seen}
           text={text}
+          onRefused={() => void save(true)}
           ready={say.kind === "saved" && text.trim() !== "" && seen !== null}
         />
       ) : null}
@@ -222,14 +231,21 @@ function ApproveForm({
   seen,
   text,
   ready,
+  onRefused,
 }: {
   id: string;
   seen: string | null;
   text: string;
   ready: boolean;
+  /** Someone may have changed the text meanwhile: the box then shows it. */
+  onRefused: () => void;
 }) {
   const [state, action, pending] = useActionState<ReportState, FormData>(
-    approveReport,
+    async (previous, data) => {
+      const next = await approveReport(previous, data);
+      if (next.error) onRefused();
+      return next;
+    },
     {},
   );
   return (

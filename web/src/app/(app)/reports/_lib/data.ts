@@ -193,7 +193,7 @@ export async function loadDailySetup(brandId: string): Promise<DailySetup> {
       .from("ad_accounts")
       .select("id")
       .eq("brand_id", brandId)
-      .not("last_synced_at", "is", null)
+      .not("history_read_at", "is", null)
       .limit(1),
   ]);
   const value: unknown = time.data?.value;

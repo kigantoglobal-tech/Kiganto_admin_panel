@@ -1,7 +1,7 @@
 -- P3-T09: client_report_not_sent (20261226202000): raise, dedupe, clear, escalate, and no client in the text (docs/02 F15,
 -- docs/03 §5). The daily report is due Wed 10 Mar 2027 07:30 IST, the monthly one Fri 5 Mar 18:30 IST.
 begin;
-select plan(20);
+select plan(23);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$ select ('a0000000-0000-4000-8000-' || lpad(n::text, 12, '0'))::uuid $$;
@@ -65,6 +65,15 @@ select is((pg_temp.live(1)).id, null, 'sent: it clears by itself');
 update public.client_reports set sent_at = null, status = 'not_sent', status_note = 'sending_off' where id = pg_temp.x(1);
 select pg_temp.run('2027-03-10 10:30+05:30');
 select is((pg_temp.live(1)).detail, 'Due 10 Mar 07:30. Sending is switched off.', 'WhatsApp took it back and nobody has it: a new alert');
+update public.client_reports set status_note = 'meta_late' where id = pg_temp.x(1);
+select is((select h.detail from alerts.rule_client_report_not_sent('2027-03-10 21:30+05:30') h where h.record_id = pg_temp.x(1)),
+  'Due 10 Mar 07:30. It was not sent, because the numbers from Meta did not come in time.', 'given up in the evening: it does not wait any more');
+update public.client_reports set status_note = 'no_answer' where id = pg_temp.x(1);
+select is((select h.detail from alerts.rule_client_report_not_sent('2027-03-10 10:31+05:30') h where h.record_id = pg_temp.x(1)),
+  'Due 10 Mar 07:30. It is not known whether it arrived: the service did not answer. Open the report and decide.', 'no answer is not "could not be delivered"');
+update public.client_reports set status_note = 'meta_lost', status = 'waiting' where id = pg_temp.x(1);
+select is((select h.detail from alerts.rule_client_report_not_sent('2027-03-10 10:31+05:30') h where h.record_id = pg_temp.x(1)),
+  'Due 10 Mar 07:30. We lost access to an ad account on Meta. Ask for access again, or archive the account.', 'a lost account says what to do');
 select pg_temp.run('2027-03-11 07:30+05:30');
 select is((pg_temp.live(1)).id, null, 'the next day its time is over; that day''s report has its own');
 

@@ -3559,20 +3559,6 @@
      "pii": false
     },
     {
-     "name": "whatsapp_opted_out_at",
-     "type": "timestamptz",
-     "sql": "timestamptz",
-     "flags": [],
-     "fk": null,
-     "default": null,
-     "by": [
-      "sys"
-     ],
-     "desc": "When they last replied STOP on WhatsApp. Nothing goes there until newer consent is recorded",
-     "imp": false,
-     "pii": false
-    },
-    {
      "name": "archived_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -3597,6 +3583,139 @@
       "sys"
      ],
      "desc": "Who archived it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
+   "name": "whatsapp_stops",
+   "module": "Clients",
+   "purpose": "Phone numbers whose owner said STOP on WhatsApp. It belongs to the number, on every brand, also when a contact with it is added later.",
+   "nk": null,
+   "when": "When a contact says STOP or START",
+   "rls": "Nobody reads the table: the brand page shows the STOP on each contact with that number. Written only by the WhatsApp webhook.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "number_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req",
+      "uniq"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of the number as WhatsApp writes it; the number itself is not kept here",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "stopped_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Their last STOP",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "started_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Their last START; later than the STOP, it takes it back",
      "imp": false,
      "pii": false
     },
@@ -19528,7 +19647,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Why it waits or was not sent, a short code (meta_late, build_failed, no_contact, sending_off, failed)",
+     "desc": "Why it waits or was not sent, a short code (meta_late, meta_lost, zone_unknown, build_failed, no_contact, sending_off, no_answer, failed)",
      "imp": false,
      "pii": false
     },
@@ -19825,6 +19944,20 @@
       "sys"
      ],
      "desc": "Earliest next look, or until when the run that is sending holds it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "address_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of the address or number it goes to, so that one address gets a report once",
      "imp": false,
      "pii": false
     },

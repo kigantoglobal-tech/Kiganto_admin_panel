@@ -30,11 +30,18 @@ create function alerts.rule_client_report_not_sent(p_now timestamptz default now
          'Due ' || alerts.at_text(r.due_at) || '. ' || case
            when r.kind = 'monthly' and r.status = 'draft' then 'It is still a draft.'
            when r.kind = 'monthly' and r.status = 'approved' then 'It is approved but not sent.'
+           when r.status_note in ('meta_late', 'google_late') and r.status = 'not_sent' then
+             'It was not sent, because the numbers from ' || case r.status_note when 'meta_late' then 'Meta' else 'Google Ads' end || ' did not come in time.'
            when r.status_note = 'meta_late' then 'It waits for the numbers from Meta.'
            when r.status_note = 'google_late' then 'It waits for the numbers from Google Ads.'
+           when r.status_note in ('meta_lost', 'google_lost') then
+             'We lost access to an ad account on ' || case r.status_note when 'meta_lost' then 'Meta' else 'Google Ads' end || '. Ask for access again, or archive the account.'
+           when r.status_note = 'zone_unknown' then 'The time zone of an ad account is not known yet, so nobody can say when its day is over.'
            when r.status_note = 'build_failed' then 'Its numbers could not be put together. Tell IT.'
+           when r.status_note = 'too_late' then 'It was not sent in time, and its day is over.'
            when r.status_note = 'sending_off' then 'Sending is switched off.'
            when r.status_note = 'no_contact' then 'No contact has an address it can go to.'
+           when r.status_note = 'no_answer' then 'It is not known whether it arrived: the service did not answer. Open the report and decide.'
            when r.status_note = 'failed' then 'It could not be delivered to anyone.'
            else 'It has not gone out yet.' end,
          '/reports/' || r.id, null::text, r.brand_id, null::uuid

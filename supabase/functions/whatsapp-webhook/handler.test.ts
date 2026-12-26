@@ -1,7 +1,7 @@
 // deno test (from supabase/functions/whatsapp-webhook). No network (G-12): the payloads are written by hand after Meta's
 // reference, with made-up numbers and ids. The SQL is tested in supabase/tests/triggers/client_reports.test.sql.
 import { assert, assertEquals } from "@std/assert";
-import { bodySignature, type Deps, handle, isStop, MAX_BODY, type StatusUpdate, type Stop } from "./handler.ts";
+import { bodySignature, type Deps, handle, isStart, isStop, MAX_BODY, type StatusUpdate, type Stop } from "./handler.ts";
 
 const APP_SECRET = "fixture-app-secret-0000000000000"; // made up, not a credential
 const VERIFY = "fixture-verify-token-000000000000000"; // made up, not a credential
@@ -11,16 +11,18 @@ const encoder = new TextEncoder();
 function setup(over: Partial<Deps> = {}) {
   const updates: StatusUpdate[][] = [];
   const stops: Stop[][] = [];
+  const starts: Stop[][] = [];
   const lines: string[] = [];
   const deps: Deps = {
     appSecret: APP_SECRET,
     verifyToken: VERIFY,
     updates: (rows) => (updates.push(rows), Promise.resolve(rows.length)),
     stops: (rows) => (stops.push(rows), Promise.resolve(rows.length)),
+    starts: (rows) => (starts.push(rows), Promise.resolve(rows.length)),
     log: (line) => lines.push(line),
     ...over,
   };
-  return { deps, updates, stops, lines };
+  return { deps, updates, stops, starts, lines };
 }
 const payload = (value: unknown, field = "messages") => ({ object: "whatsapp_business_account", entry: [{ id: "1", changes: [{ field, value }] }] });
 const text = (from: string, body: string) => ({ from, id: "wamid.in", timestamp: "1804646400", type: "text", text: { body } });
@@ -90,12 +92,13 @@ Deno.test("delivery states: only what we use, and an error only as its number", 
     { id: "wamid.3", status: "failed", at: "1804646400", code: "131026" },
     { id: "wamid.4", status: "failed", at: "1804646400" },
   ]]);
-  assertEquals(lines, ["[whatsapp-webhook] updates=4 known=4 stops=0 stopped=0"]);
+  assertEquals(lines, ["[whatsapp-webhook] updates=4 known=4 stops=0 ours=0 starts=0"]);
 });
 
 Deno.test("STOP in the ways people write it; anything else is dropped without a trace", async () => {
-  for (const said of ["STOP", " stop. ", "Stop!!", "Please stop", "stop please", "UNSUBSCRIBE", "opt-out", "Opt out", "बंद करो", "band karo"]) assert(isStop(said), said);
-  for (const said of ["Stop the summer campaign today", "don't stop", "Thanks", "", "unstoppable", "stop ".repeat(30)]) assert(!isStop(said), said);
+  for (const said of ["STOP", " stop. ", "Stop!!", "Please stop", "stop please", "UNSUBSCRIBE", "opt-out", "Opt out", "बंद करो", "band karo",
+    "Stop sending me messages", "stop now", "STOP STOP", "unsubscribe me", "do not send", "Don't send me any more messages", "band kar do", "नहीं चाहिए"]) assert(isStop(said), said);
+  for (const said of ["Could we stop the summer campaign today", "Stop the summer campaign for the shoes and start one for bags", "don't stop", "Thanks", "", "unstoppable", "stop ".repeat(30)]) assert(!isStop(said), said);
   const { deps, stops, lines } = setup();
   const res = await handle(await post(JSON.stringify(payload({
     messages: [
@@ -115,4 +118,15 @@ Deno.test("when the database does not answer, Meta is asked to send it again", a
   const { deps, updates, lines } = setup({ stops: () => Promise.reject(new Error("whatsapp_stop failed (57014)")) });
   const res = await handle(await post(JSON.stringify(payload({ messages: [text("919876543210", "stop")], statuses: [] }))), deps);
   assertEquals([res.status, updates.length, lines], [500, 0, ["[whatsapp-webhook] failed (database)"]]);
+});
+
+Deno.test("START is only the plain word, and goes with its time", async () => {
+  for (const said of ["START", " start. ", "Start again", "unstop", "शुरू करो"]) assert(isStart(said) && !isStop(said), said);
+  for (const said of ["Start the campaign on Monday", "please restart", "stop", ""]) assert(!isStart(said), said);
+  const { deps, stops, starts } = setup();
+  await handle(await post(JSON.stringify(payload({
+    messages: [text("919876543210", "STOP"), { ...text("919876543210", "Start"), timestamp: "1804646460" }, text("919876543211", "start the ads")],
+  }))), deps);
+  assertEquals(stops, [[{ number: "919876543210", at: "1804646400" }]]);
+  assertEquals(starts, [[{ number: "919876543210", at: "1804646460" }]]);
 });

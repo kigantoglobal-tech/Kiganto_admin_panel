@@ -70,8 +70,9 @@ export function templateText(text: string, max = 900): string {
 const LATER = new Set([4, 80007, 130429, 131056, 131016]);
 
 /**
- * One phone number of the WhatsApp Cloud API. An error is graph.<number>, never the provider's text. A timeout or a
- * lost connection is not retried: the message may have gone out, and WhatsApp cannot tell a repeat.
+ * One phone number of the WhatsApp Cloud API. An error is graph.<number>, never the provider's text. A timeout, a lost
+ * connection or a server error is "no_answer" and not retried: the message may have gone out, and WhatsApp cannot tell a
+ * repeat. Only its own "later" numbers say that it did not.
  */
 export function createCloudSender(config: { phoneNumberId: string; token: Secret; fetch: FetchLike }): TemplateSender {
   const url = `https://graph.facebook.com/${GRAPH_VERSION}/${encodeURIComponent(config.phoneNumberId)}/messages`;
@@ -107,8 +108,10 @@ export function createCloudSender(config: { phoneNumberId: string; token: Secret
         return { ok: true, retry: false, detail: null, ...(typeof id === "string" && id !== "" ? { messageId: id } : {}) };
       }
       const code = Number(body?.error?.code);
+      if (LATER.has(code)) return { ok: false, retry: true, detail: `graph.${code}` };
+      if (status >= 500) return { ok: false, retry: false, detail: "no_answer" };
       if (!Number.isInteger(code) || code < 1 || code > 999_999) return fromStatus(status);
-      return { ok: false, retry: LATER.has(code) || status >= 500, detail: `graph.${code}`, tokenRefused: code === 190 };
+      return { ok: false, retry: false, detail: `graph.${code}`, tokenRefused: code === 190 };
     },
   };
 }

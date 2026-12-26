@@ -24,8 +24,8 @@ import {
 // (local only), NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY, KIGANTO_TEST_SIGN_IN=on,
 // E2E_TEST_PASSWORD, E2E_DATABASE_URL (local only), E2E_PSQL (optional).
 //
-// Fixtures of this file: four people (ids e2e58000-...) and one brand. Every
-// id, slug, email, name and identity starts with "e2e58", and only those are
+// Fixtures of this file: four people (ids e2e53000-...) and one brand. Every
+// id, slug, email, name and identity starts with "e2e53", and only those are
 // cleaned up. Brands and people named in the append-only audit_log stay (G-02).
 // The reports are made here for this brand only, never by the two jobs' opening
 // step, which would open reports of every brand in the shared database.
@@ -53,8 +53,8 @@ const person = (
   department: string,
   name: string,
 ) => ({
-  person: `e2e58000-0000-4000-8000-00000000000${n}`,
-  email: `e2e58.${key}@kigantoglobal.test`,
+  person: `e2e53000-0000-4000-8000-00000000000${n}`,
+  email: `e2e53.${key}@kigantoglobal.test`,
   role,
   department,
   name,
@@ -64,38 +64,38 @@ const AM = person(
   "am",
   "account_manager",
   "account_management",
-  "E2E58 Account Manager",
+  "E2E53 Account Manager",
 );
 const LEAD = person(
   2,
   "lead",
   "team_lead",
   "performance_ads",
-  "E2E58 Team Lead",
+  "E2E53 Team Lead",
 );
 const WORKER = person(
   3,
   "worker",
   "employee",
   "performance_ads",
-  "E2E58 Worker",
+  "E2E53 Worker",
 );
 const OUTSIDER = person(
   4,
   "outsider",
   "employee",
   "performance_ads",
-  "E2E58 Outsider",
+  "E2E53 Outsider",
 );
 const PEOPLE = [AM, LEAD, WORKER, OUTSIDER];
 
-const id = (n: string) => `e2e58000-0000-4000-8000-0000000000${n}`;
+const id = (n: string) => `e2e53000-0000-4000-8000-0000000000${n}`;
 const BRAND = id("b1");
 const ACCOUNT = id("a1");
 const [AGREED, NOT_AGREED] = [id("c1"), id("c2")];
 const [DAILY, MONTHLY] = [id("d1"), id("d2")];
-const LONG_NAME = `E2E58${"w".repeat(60)}`;
-const TAB = "/brands/e2e58-foods?tab=reports";
+const LONG_NAME = `E2E53${"w".repeat(60)}`;
+const TAB = "/brands/e2e53-foods?tab=reports";
 
 const all = { brand: BRAND };
 
@@ -103,7 +103,7 @@ function removeData() {
   localSql(
     `delete from public.alert_events where alert_id in (select id from public.alerts where brand_id = :'brand'::uuid);
      delete from public.notifications where alert_id in (select id from public.alerts where brand_id = :'brand'::uuid)
-       or recipient_id::text like 'e2e58000-%';
+       or recipient_id::text like 'e2e53000-%';
      delete from public.alerts where brand_id = :'brand'::uuid;
      delete from public.client_report_deliveries where brand_id = :'brand'::uuid;
      delete from public.client_reports where brand_id = :'brand'::uuid;
@@ -111,8 +111,9 @@ function removeData() {
      delete from public.ad_creatives where ad_account_id in (select id from public.ad_accounts where brand_id = :'brand'::uuid);
      delete from public.ad_accounts where brand_id = :'brand'::uuid;
      delete from public.brand_contacts where brand_id = :'brand'::uuid;
-     delete from public.person_setup_steps where person_id::text like 'e2e58000-%';
-     delete from public.employee_onboarding_items where person_id::text like 'e2e58000-%';
+     delete from public.whatsapp_stops where number_key = encode(sha256('919876505301'), 'hex');
+     delete from public.person_setup_steps where person_id::text like 'e2e53000-%';
+     delete from public.employee_onboarding_items where person_id::text like 'e2e53000-%';
      delete from public.brand_members where brand_id = :'brand'::uuid;`,
     all,
   );
@@ -121,7 +122,7 @@ function removeData() {
 function unlink(who: (typeof PEOPLE)[number]) {
   localSql(
     `update public.people set auth_user_id = null, first_sign_in_at = null where id = :'person';
-     delete from auth.identities where provider_id like 'e2e58-%'
+     delete from auth.identities where provider_id like 'e2e53-%'
        and user_id in (select id from auth.users where lower(email) = :'email');
      delete from auth.users where lower(email) = :'email';`,
     { person: who.person, email: who.email },
@@ -134,26 +135,27 @@ function addFixtures() {
       `insert into public.people (id, work_email, full_name, display_name, role, unit_id, department_id, employment_status)
        select :'person', :'email', :'name', :'name', :'role'::public.app_role, d.unit_id, d.id, 'active'
        from public.departments d where d.code = :'department'
-       on conflict (id) do update set employment_status = 'active', exit_on = null, auth_user_id = null;`,
+       on conflict (id) do update set role = excluded.role, unit_id = excluded.unit_id, department_id = excluded.department_id,
+         employment_status = 'active', exit_on = null, auth_user_id = null;`,
       who,
     );
   localSql(
     `insert into public.brands (id, slug, name, kind, status, account_manager_id, health)
-     values (:'brand', 'e2e58-foods', 'E2E58 Foods', 'client', 'active', :'am'::uuid, null)
-     on conflict (id) do nothing;
+     values (:'brand', 'e2e53-foods', 'E2E53 Foods', 'client', 'active', :'am'::uuid, null)
+     on conflict (id) do update set account_manager_id = excluded.account_manager_id, status = 'active';
      insert into public.brand_members (brand_id, person_id, role_on_brand, department_id)
      select :'brand', p.id, 'executor', p.department_id from public.people p
      where p.id in (:'lead'::uuid, :'worker'::uuid);
      insert into public.brand_contacts (id, brand_id, name, email, phone, is_primary, receives_daily_report, whatsapp_opt_in, whatsapp_opt_in_at)
-     values (:'agreed', :'brand', 'E2E58 Agreed', 'e2e58.agreed@client.test', '98765 05801', true, true, true, now() - interval '30 days'),
-            (:'other', :'brand', 'E2E58 Not agreed', 'e2e58.other@client.test', '98765 05802', false, true, false, null);
-     insert into public.ad_accounts (id, brand_id, platform, external_id, currency, connection_status, objective, last_synced_at)
-     values (:'account', :'brand', 'meta', '580000000058', 'INR', 'connected', 'leads', now() - interval '3 days');
+     values (:'agreed', :'brand', 'E2E53 Agreed', 'e2e53.agreed@client.test', '98765 05301', true, true, true, now() - interval '30 days'),
+            (:'other', :'brand', 'E2E53 Not agreed', 'e2e53.other@client.test', '98765 05302', false, true, false, null);
+     insert into public.ad_accounts (id, brand_id, platform, external_id, currency, connection_status, objective, last_synced_at, history_read_at)
+     values (:'account', :'brand', 'meta', '530000000053', 'INR', 'connected', 'leads', now() - interval '3 days', now() - interval '30 days');
      insert into public.ad_metrics_daily (ad_account_id, campaign_id, date, spend, impressions, clicks, results, leads, purchases, revenue)
      select :'account', null, d, 100000, 1000, 10, 2, 2, 0, 0
      from generate_series((date_trunc('month', private.today()) - interval '2 months')::date, private.today() - 1, '1 day') d;
      insert into public.ad_creatives (ad_account_id, external_ad_id, name, spend_28d, results_28d)
-     values (:'account', '58', 'E2E58 summer reel', 500000, 12);`,
+     values (:'account', '58', 'E2E53 summer reel', 500000, 12);`,
     {
       brand: BRAND,
       am: AM.person,
@@ -219,8 +221,8 @@ async function signIn(
   expect(user).toMatch(UUID);
   localSql(
     `insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
-     values ('e2e58-' || :'user', :'user'::uuid,
-             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e58-' || :'user',
+     values ('e2e53-' || :'user', :'user'::uuid,
+             jsonb_build_object('iss', 'https://accounts.google.com', 'sub', 'e2e53-' || :'user',
                                 'email', :'email', 'email_verified', true),
              'google', now(), now(), now());`,
     { user, email: who.email },
@@ -272,14 +274,17 @@ test.describe("F15: client reports", () => {
     await page.goto(`/reports/${DAILY}`);
     await expect(status(page)).toHaveAttribute("data-report-status", "waiting");
     await expect(
-      page.getByText(/the numbers from Meta are late/),
+      page.getByText(
+        /numbers from Meta are late|time zone of an ad account is not known/,
+      ),
     ).toBeVisible();
     await expect(page.locator("[data-client-report]")).toHaveCount(0);
   });
 
   test("the numbers come: with sending off, the page shows what would have been sent, and to whom", async () => {
+    // Read after the day was over, in whatever time zone the account has.
     localSql(
-      `update public.ad_accounts set last_synced_at = now() where id = :'account';`,
+      `update public.ad_accounts set last_synced_at = now() + interval '2 days' where id = :'account';`,
       { account: ACCOUNT },
     );
     dailyJob();
@@ -299,7 +304,7 @@ test.describe("F15: client reports", () => {
     const report = page.locator("[data-client-report]");
     await expect(report).toContainText("₹1,000");
     await expect(report).toContainText("Cost per lead");
-    await expect(report).toContainText("E2E58 summer reel");
+    await expect(report).toContainText("E2E53 summer reel");
     // One line each: email for both, WhatsApp only for the one who agreed.
     const messages = page.getByRole("list", { name: "Messages" });
     await expect(messages.locator("li")).toHaveCount(3);
@@ -308,7 +313,7 @@ test.describe("F15: client reports", () => {
     ).toHaveCount(1);
     await expect(
       messages.locator("li").filter({ hasText: "WhatsApp" }),
-    ).toContainText("E2E58 Agreed");
+    ).toContainText("E2E53 Agreed");
     await expect(
       messages.locator('[data-delivery="provider_off"]'),
     ).toHaveCount(3);
@@ -316,7 +321,7 @@ test.describe("F15: client reports", () => {
 
   test("a STOP closes WhatsApp, and the brand page says so", async () => {
     localSql(
-      `select public.whatsapp_stop(jsonb_build_array(jsonb_build_object('number', '919876505801', 'at', floor(extract(epoch from now()))::text)));`,
+      `select public.whatsapp_stop(jsonb_build_array(jsonb_build_object('number', '919876505301', 'at', floor(extract(epoch from now()))::text)));`,
       {},
     );
     const { page } = am;
@@ -326,8 +331,8 @@ test.describe("F15: client reports", () => {
     });
     await expect(contacts.locator("li")).toHaveCount(2);
     await expect(contacts).not.toContainText("WhatsApp");
-    await page.goto("/brands/e2e58-foods");
-    await expect(page.getByText(/Replied STOP on WhatsApp/)).toBeVisible();
+    await page.goto("/brands/e2e53-foods");
+    await expect(page.getByText(/Said STOP on WhatsApp on/)).toBeVisible();
   });
 
   test("the summary saves by itself, and an old page does not write over it", async () => {
@@ -351,7 +356,7 @@ test.describe("F15: client reports", () => {
     await expect(page.locator("[data-client-report]")).toContainText(
       "Meta Ads",
     );
-    await box(page).pressSequentially("E2E58 leads grew.");
+    await box(page).pressSequentially("E2E53 leads grew.");
     // Without leaving the field: within 5 seconds, and what the server needs.
     await expect(saveState(page)).toHaveAttribute(
       "data-summary-state",
@@ -364,14 +369,14 @@ test.describe("F15: client reports", () => {
       localSql(`select summary from public.client_reports where id = :'id';`, {
         id: MONTHLY,
       }),
-    ).toBe("E2E58 leads grew.");
+    ).toBe("E2E53 leads grew.");
 
-    await box(lead.page).fill("E2E58 old page");
+    await box(lead.page).fill("E2E53 old page");
     const newer = lead.page.getByRole("region", { name: "The newer text" });
-    await expect(newer).toContainText("E2E58 leads grew.");
-    await expect(box(lead.page)).toHaveValue("E2E58 old page");
+    await expect(newer).toContainText("E2E53 leads grew.");
+    await expect(box(lead.page)).toHaveValue("E2E53 old page");
     await press(lead.page, "Use the newer text");
-    await expect(box(lead.page)).toHaveValue("E2E58 leads grew.");
+    await expect(box(lead.page)).toHaveValue("E2E53 leads grew.");
   });
 
   test("approving fixes the numbers; the report goes out once, and can be corrected", async () => {
@@ -404,7 +409,7 @@ test.describe("F15: client reports", () => {
          select count(*) || ' ' || coalesce(string_agg(distinct channel, ','), '-') || ' ' || coalesce(min(contact_name), '-') from got;`,
         {},
       );
-    expect(run()).toBe("2 email E2E58 Agreed");
+    expect(run()).toBe("2 email E2E53 Agreed");
     expect(run()).toBe("0 - -");
     localSql(
       `select private.record_client_reports((select jsonb_agg(jsonb_build_object('delivery_id', id, 'attempt', attempts, 'ok', true, 'provider', 'gmail'))
@@ -421,7 +426,7 @@ test.describe("F15: client reports", () => {
 
     await press(page, "Correct this report");
     await expect(status(page)).toHaveAttribute("data-report-status", "draft");
-    await expect(box(page)).toHaveValue("E2E58 leads grew.");
+    await expect(box(page)).toHaveValue("E2E53 leads grew.");
     await expect(
       page.getByText(/goes out as a corrected report/),
     ).toBeVisible();
@@ -450,14 +455,14 @@ test.describe("F15: client reports", () => {
     await expect(
       outsider.page.getByText(/This report does not exist/),
     ).toBeVisible();
-    await expect(outsider.page.getByText("E2E58 Foods")).toHaveCount(0);
+    await expect(outsider.page.getByText("E2E53 Foods")).toHaveCount(0);
   });
 
   test("the pages pass axe and fit, at desktop and 375 px, also with one very long word", async () => {
     test.setTimeout(120_000);
     localSql(
       `update public.ad_creatives set name = :'name' where ad_account_id = :'account';
-       insert into public.brand_contacts (brand_id, name, email, receives_daily_report) values (:'brand', :'name', 'e2e58.long@client.test', true);
+       insert into public.brand_contacts (brand_id, name, email, receives_daily_report) values (:'brand', :'name', 'e2e53.long@client.test', true);
        update public.client_reports set summary = :'name' where id = :'monthly';
        update public.client_reports set status = 'draft', data = private.daily_report(brand_id, period_start) -> 'data' where id = :'daily';
        update public.client_reports set status = 'not_sent' where id = :'daily';`,

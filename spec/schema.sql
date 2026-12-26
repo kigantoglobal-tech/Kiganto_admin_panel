@@ -449,7 +449,6 @@ create table public.brand_contacts (
   receives_daily_report boolean default false,
   whatsapp_opt_in boolean default false,
   whatsapp_opt_in_at timestamptz,
-  whatsapp_opted_out_at timestamptz,
   archived_at timestamptz,
   archived_by uuid,
   created_at timestamptz default now() not null,
@@ -472,13 +471,33 @@ comment on column public.brand_contacts.is_approver is 'Approves creatives [fill
 comment on column public.brand_contacts.receives_daily_report is 'Gets the 7:30 report [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in is 'Agreed to WhatsApp messages (record when) [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in_at is 'When consent was given [filled by: am]';
-comment on column public.brand_contacts.whatsapp_opted_out_at is 'When they last replied STOP on WhatsApp. Nothing goes there until newer consent is recorded [filled by: sys]';
 comment on column public.brand_contacts.archived_at is 'When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out [filled by: sys]';
 comment on column public.brand_contacts.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.brand_contacts.created_at is 'Created [filled by: sys]';
 comment on column public.brand_contacts.created_by is 'Creator [filled by: sys]';
 comment on column public.brand_contacts.updated_at is 'Last change [filled by: sys]';
 comment on column public.brand_contacts.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.whatsapp_stops (
+  id uuid default gen_random_uuid() primary key,
+  number_key text not null unique,
+  stopped_at timestamptz,
+  started_at timestamptz,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id()
+);
+alter table public.whatsapp_stops enable row level security;
+comment on table public.whatsapp_stops is 'Phone numbers whose owner said STOP on WhatsApp. It belongs to the number, on every brand, also when a contact with it is added later.';
+comment on column public.whatsapp_stops.id is 'Primary key [filled by: sys]';
+comment on column public.whatsapp_stops.number_key is 'SHA-256 of the number as WhatsApp writes it; the number itself is not kept here [filled by: sys]';
+comment on column public.whatsapp_stops.stopped_at is 'Their last STOP [filled by: sys]';
+comment on column public.whatsapp_stops.started_at is 'Their last START; later than the STOP, it takes it back [filled by: sys]';
+comment on column public.whatsapp_stops.created_at is 'Created [filled by: sys]';
+comment on column public.whatsapp_stops.created_by is 'Creator [filled by: sys]';
+comment on column public.whatsapp_stops.updated_at is 'Last change [filled by: sys]';
+comment on column public.whatsapp_stops.updated_by is 'Last changed by [filled by: sys]';
 
 create table public.brand_members (
   id uuid default gen_random_uuid() primary key,
@@ -2755,7 +2774,7 @@ comment on column public.client_reports.channel is 'email, whatsapp: how it reac
 comment on column public.client_reports.file_url is 'Report file. Not used: the whole report is in the email [filled by: sys]';
 comment on column public.client_reports.summary is 'Interpretation and actions (monthly). Written while the report is a draft [filled by: am, tl]';
 comment on column public.client_reports.status is 'Daily: waiting (for the numbers), sending, sent or not_sent. Monthly: draft, approved (numbers and text fixed), sending, sent or not_sent. Only functions change it [filled by: sys, am, dmh]';
-comment on column public.client_reports.status_note is 'Why it waits or was not sent, a short code (meta_late, build_failed, no_contact, sending_off, failed) [filled by: sys]';
+comment on column public.client_reports.status_note is 'Why it waits or was not sent, a short code (meta_late, meta_lost, zone_unknown, build_failed, no_contact, sending_off, no_answer, failed) [filled by: sys]';
 comment on column public.client_reports.data is 'The numbers as the client reads them. Fixed when the report is approved (monthly) or goes out (daily) [filled by: sys]';
 comment on column public.client_reports.data_at is 'When the numbers were put together [filled by: sys]';
 comment on column public.client_reports.approved_by is 'Who approved the monthly report [filled by: sys]';
@@ -2776,6 +2795,7 @@ create table public.client_report_deliveries (
   state public.delivery_state default 'waiting' not null,
   attempts int default 0 not null,
   next_at timestamptz,
+  address_key text,
   detail text,
   provider text,
   message_key text,
@@ -2799,6 +2819,7 @@ comment on column public.client_report_deliveries.revision is 'The report''s rev
 comment on column public.client_report_deliveries.state is 'waiting, sending, sent, skipped, failed or provider_off (sending was switched off; the row says what would have been sent) [filled by: sys]';
 comment on column public.client_report_deliveries.attempts is 'Tries so far [filled by: sys]';
 comment on column public.client_report_deliveries.next_at is 'Earliest next look, or until when the run that is sending holds it [filled by: sys]';
+comment on column public.client_report_deliveries.address_key is 'SHA-256 of the address or number it goes to, so that one address gets a report once [filled by: sys]';
 comment on column public.client_report_deliveries.detail is 'Why it was skipped or failed; a short code, never personal data [filled by: sys]';
 comment on column public.client_report_deliveries.provider is 'The service that took it: gmail, resend or whatsapp_cloud [filled by: sys]';
 comment on column public.client_report_deliveries.message_key is 'SHA-256 of WhatsApp''s message id (the id itself holds the number), to match its delivery status [filled by: sys]';
@@ -4161,6 +4182,8 @@ alter table public.brand_contacts add foreign key (brand_id) references public.b
 alter table public.brand_contacts add foreign key (archived_by) references public.people(id);
 alter table public.brand_contacts add foreign key (created_by) references public.people(id);
 alter table public.brand_contacts add foreign key (updated_by) references public.people(id);
+alter table public.whatsapp_stops add foreign key (created_by) references public.people(id);
+alter table public.whatsapp_stops add foreign key (updated_by) references public.people(id);
 alter table public.brand_members add foreign key (brand_id) references public.brands(id);
 alter table public.brand_members add foreign key (person_id) references public.people(id);
 alter table public.brand_members add foreign key (department_id) references public.departments(id);

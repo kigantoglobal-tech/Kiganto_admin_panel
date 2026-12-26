@@ -158,6 +158,20 @@ Deno.test("a message nobody answered for is not tried again, except where the se
   assertEquals([busy.results[0].retry, busy.results[0].detail], [true, "http_429"]);
 });
 
+Deno.test("a gateway's 502 or 504 is no answer, except with Resend", async () => {
+  for (const [name, status, retry, detail] of [
+    ["gmail", 502, false, "no_answer"],
+    ["gmail", 504, false, "no_answer"],
+    ["gmail", 503, true, "http_503"],
+    ["resend", 502, true, "http_502"],
+    ["resend", 504, true, "http_504"],
+  ] as const) {
+    const s = store([item("a")]);
+    await runReports(deps(s, { email: { name, send: () => Promise.resolve({ ok: false, retry: true, detail: `http_${status}` }) } }));
+    assertEquals([name, status, s.results[0].retry, s.results[0].detail], [name, status, retry, detail]);
+  }
+});
+
 Deno.test("WhatsApp: the approved template only, the token in the header only, one recorded run", async () => {
   const w = whatsApp([accepted("wamid.1"), accepted("wamid.2")]);
   const s = store([wa("a"), wa("b")]);
@@ -192,8 +206,12 @@ Deno.test("WhatsApp's refusals: later, for good, and a refused token stops the r
   for (const [answer, retry, detail] of [
     [refused(130429), true, "graph.130429"],
     [refused(131026), false, "graph.131026"],
-    [refused(131000, 500), true, "graph.131000"],
-    [() => new Response("oops", { status: 503 }), true, "http_503"],
+    // A server error: the message may have gone out, so nobody repeats it by itself.
+    [refused(131000, 500), false, "no_answer"],
+    [refused(131016, 500), true, "graph.131016"],
+    [() => new Response("oops", { status: 502 }), false, "no_answer"],
+    [() => new Response("oops", { status: 504 }), false, "no_answer"],
+    [() => new Response("slow down", { status: 429 }), true, "http_429"],
     [() => Promise.reject(new TypeError("fetch failed")), false, "no_answer"],
   ] as [() => Response | Promise<Response>, boolean, string][]) {
     const s = store([wa("a")]);
@@ -232,6 +250,14 @@ Deno.test("the email: the same words, escaped, no link, nothing about the panel"
   assert(mail.text.includes("Hello Dev Bcc: x@evil.example,"));
   assertEquals(reportEmail({ data, summary: null, contactName: "Dev", corrected: true }).subject.slice(0, 11), "Corrected: ");
   assert(!reportEmail({ data, summary: "  \n ", contactName: "Dev", corrected: false }).text.includes("What this means"));
+});
+
+Deno.test("the WhatsApp text says what the numbers leave out", () => {
+  const note = "Another ad account is not connected yet, so it is not counted here.";
+  const rows = Array.from({ length: 80 }, (_, i) => ({ label: `Line ${i}`, text: "₹1,25,001" }));
+  const said = (r: typeof rows) => reportParams({ data: { ...data, sections: [{ key: "meta", title: "Meta Ads", rows: r, note }] }, contactName: "Dev" })[3];
+  assertEquals(said(rows.slice(0, 1)), `Meta Ads: Line 0 ₹1,25,001. ${note}`);
+  assert(said(rows).length <= RESULTS_MAX && said(rows).endsWith(`₹1,25,001. ${note}`));
 });
 
 Deno.test("the WhatsApp text leaves whole lines out, and never cuts a number", () => {

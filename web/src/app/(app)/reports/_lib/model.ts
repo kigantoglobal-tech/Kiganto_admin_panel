@@ -93,6 +93,10 @@ const REASONS: Record<string, string> = {
   meta_late: "the numbers from Meta are late",
   google_late: "the numbers from Google Ads are late",
   ads_late: "no ad account was read",
+  meta_lost: "we lost access to an ad account on Meta",
+  google_lost: "we lost access to an ad account on Google Ads",
+  zone_unknown: "the time zone of an ad account is not known yet",
+  no_answer: "it is not known whether it arrived",
   build_failed: "its numbers could not be put together",
   no_contact: "no contact can get it",
   sending_off: "sending is switched off",
@@ -132,6 +136,7 @@ export function statusWords(
 const DETAILS: Record<string, string> = {
   no_answer: "No answer came, so it may or may not have arrived",
   no_longer_receives: "No longer gets this report",
+  same_address: "This address has it already",
   not_live: "Sending is switched off, so nothing left the panel",
   too_late: "Its day was over",
   token_missing: "WhatsApp is not connected",

@@ -10,6 +10,7 @@ import {
   noPlanText,
   periodText,
   type SowPeriod,
+  undatedText,
 } from "./DeliverablesModel";
 
 const row = (part: Partial<DeliverableRow> = {}): DeliverableRow => ({
@@ -33,6 +34,8 @@ const row = (part: Partial<DeliverableRow> = {}): DeliverableRow => ({
   expected_qty: 6.5,
   behind: false,
   can_correct: false,
+  was_paused: false,
+  undated: 0,
   ...part,
 });
 
@@ -54,6 +57,15 @@ describe("texts", () => {
       "5 delivered, no quantity in the SOW",
     );
   });
+  it("a count that is not there is not shown as nothing (G-10)", () => {
+    expect(deliveredText(row({ delivered_qty: null }))).toBe("Not counted yet");
+    expect(lineStatus(row({ delivered_qty: null }), false)).toBeNull();
+  });
+  it("says that finished work without a date is not counted", () => {
+    expect(undatedText(0)).toBeNull();
+    expect(undatedText(1)).toMatch(/^1 finished piece .* has no date/);
+    expect(undatedText(3)).toMatch(/^3 finished pieces .* have no date/);
+  });
   it("signs a correction and names the month", () => {
     expect(correctionText(2)).toBe("+2");
     expect(correctionText(-1)).toBe("−1");
@@ -74,6 +86,7 @@ describe("lineStatus", () => {
     );
     expect(lineStatus(row({ planned_qty: null }), false)).toBeNull();
     expect(lineStatus(row({ planned_qty: 0 }), false)).toBeNull();
+    expect(lineStatus(row({ expected_qty: 0 }), false)).toBeNull();
   });
 });
 
@@ -87,11 +100,15 @@ describe("periodText", () => {
       { to_day: "2026-12-12" },
       "This SOW ran until Sat 12 Dec; it ended or a newer one replaced it.",
     ],
-    [{ to_day: "2026-12-28" }, "This SOW ends on Mon 28 Dec."],
+    [{ to_day: "2026-12-28" }, "This SOW runs until Mon 28 Dec."],
     [{ to_day: "2027-03-31" }, null],
     [
       { from_day: "2026-12-02", to_day: "2026-12-12" },
       "This SOW ran from Wed 2 Dec to Sat 12 Dec.",
+    ],
+    [
+      { from_day: "2026-12-02", to_day: "2026-12-28" },
+      "This SOW runs from Wed 2 Dec to Mon 28 Dec.",
     ],
   ] as const)("%o", (part, text) => {
     expect(
@@ -127,6 +144,11 @@ describe("noPlanText", () => {
     expect(say([sow({ end_on: "2026-11-30" })]).text).toContain("ended on");
     expect(say([sow({ start_on: "2027-01-04" })]).text).toContain("starts on");
     expect(say([sow({})]).title).toBe("This month is not open yet");
+  });
+  it("a brand on notice has months until its last day", () => {
+    const said = say([sow({})], { status: "notice" });
+    expect(said.text).toContain("after its last day");
+    expect(said.text).not.toContain("marked");
   });
 });
 

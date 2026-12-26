@@ -316,8 +316,8 @@ test.describe("F6 monthly deliverables", () => {
 
     // 4. Published, delivered, closed: each counts once, on its line.
     localSql(
-      `insert into public.content_items (id, brand_id, format, title, planned_publish_at, owner_id, status, published_at, sow_item_id)
-       values (:'post'::uuid, :'brand'::uuid, 'reel', 'E2E34 post', now(), :'worker'::uuid, 'published', now(), :'reels'::uuid);
+      `insert into public.content_items (id, brand_id, format, title, planned_publish_at, owner_id, status, published_at, qc_passed_by, qc_passed_at, sow_item_id)
+       values (:'post'::uuid, :'brand'::uuid, 'reel', 'E2E34 post', now(), :'worker'::uuid, 'published', now(), :'lead'::uuid, now(), :'reels'::uuid);
        insert into public.studio_items (id, brand_id, type, title, owner_id, due_on, stage, delivered_on, sow_item_id)
        values (:'video'::uuid, :'brand'::uuid, 'video', 'E2E34 video', :'worker'::uuid, current_date, 'delivered',
                work.local_date(now()), :'reels'::uuid);
@@ -327,6 +327,7 @@ test.describe("F6 monthly deliverables", () => {
         video: VIDEO,
         brand: BRAND.id,
         worker: WORKER.person,
+        lead: LEAD.person,
         reels: REELS,
         title: TITLE,
       },

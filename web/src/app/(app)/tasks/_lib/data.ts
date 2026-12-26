@@ -288,16 +288,18 @@ export interface SowLineOption extends Option {
 
 /**
  * The SOW lines work can name, of one brand or of every brand whose SOW the
- * person can see (public.sow_lines_to_link). Empty when they could not be
- * read: the link is optional and the form still works.
+ * person can see (public.sow_lines_to_link). Null when they could not be
+ * read: the forms say so, and still work.
  */
-export async function loadSowLines(brandId?: string): Promise<SowLineOption[]> {
+export async function loadSowLines(
+  brandId?: string,
+): Promise<SowLineOption[] | null> {
   await requireMe();
   const supabase = await createClient();
   const { data, error } = await supabase.rpc("sow_lines_to_link", {
     p_brand_id: brandId ?? null,
   });
-  if (error || !Array.isArray(data)) return [];
+  if (error || !Array.isArray(data)) return null;
   return (
     data as {
       id: string;

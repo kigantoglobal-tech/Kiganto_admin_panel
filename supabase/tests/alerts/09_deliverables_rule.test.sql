@@ -3,7 +3,7 @@
 -- Manager and the delivery head; clears when delivery or a correction catches up, or the month ends.
 -- Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(24);
+select plan(27);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 -- People by role (seed): 01 founder, 02 bh, 03 dmh, 04 oh, 05 hos, 07 ops, 08 am, 09 tl (social media), 10 emp.
@@ -81,11 +81,20 @@ update public.monthly_deliverables set delivered_qty = 14.4 where id = pg_temp.x
 update public.monthly_deliverables set delivered_qty = 3 where id = pg_temp.x(4);
 select is(pg_temp.run('2027-02-22 10:15') || ' ' || pg_temp.live(), '0 raised, 2 cleared ', 'and so does delivery');
 select is((select distinct state || ' ' || resolution_note from public.alerts where rule_code = 'deliverables_behind'),
-  'auto_resolved Cleared: delivery caught up, the month ended, or the SOW is no longer in force.', 'with the rule''s note');
+  'auto_resolved Cleared: delivery caught up, the month ended, or the SOW no longer runs.', 'with the rule''s note');
 update public.monthly_deliverables set delivered_qty = 0 where id in (pg_temp.x(1), pg_temp.x(7));
 select is(pg_temp.run('2027-02-26 10:00') || ' ' || pg_temp.live(), '3 raised, 0 cleared 1:09 2:09 7:09', 'behind again is a new episode; the version that came on the 11th is asked for its own days');
 update public.sows set end_on = '2027-02-25' where id = pg_temp.x(104);
 select is(pg_temp.run('2027-02-26 10:15') || ' ' || pg_temp.live(), '0 raised, 1 cleared 1:09 2:09', 'a SOW that ended is not chased');
+-- On notice: the alert goes on, for the days until the brand's last day.
+update public.brands set status = 'notice' where id = pg_temp.b(1);
+select is(pg_temp.run('2027-02-26 10:20') || ' ' || pg_temp.live(), '0 raised, 0 cleared 1:09 2:09', 'setting the brand on notice clears nothing');
+insert into public.contracts (id, brand_id, pricing_model, status, start_on, end_on) values (pg_temp.x(300), pg_temp.b(1), 'retainer', 'active', '2026-01-01', '2027-02-26');
+select is(pg_temp.run('2027-02-26 10:25') || ' ' || pg_temp.live() || ', ' || pg_temp.run('2027-02-27 10:00') || ' ' || pg_temp.live(),
+  '0 raised, 0 cleared 1:09 2:09, 0 raised, 2 cleared ', 'on its last day still; after it nothing is chased');
+delete from public.contracts where id = pg_temp.x(300);
+update public.brands set status = 'active' where id = pg_temp.b(1);
+select is(pg_temp.run('2027-02-26 10:28') || ' ' || pg_temp.live(), '2 raised, 0 cleared 1:09 2:09', 'active again');
 select is(pg_temp.run('2027-03-01 08:00') || ' ' || pg_temp.live(), '0 raised, 2 cleared ', 'the month ended');
 update public.alert_rules set params = '{"pct": 100}' where code = 'deliverables_behind';
 select is(pg_temp.run('2027-02-26 10:30'), '0 raised, 0 cleared', 'the percentage is the rule''s setting');

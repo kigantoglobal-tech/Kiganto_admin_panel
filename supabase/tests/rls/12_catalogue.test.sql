@@ -102,8 +102,8 @@ from (values
 join public.services s on s.code = v.code
 join public.departments d on d.code = v.dept;
 insert into public.monthly_deliverables (id, brand_id, sow_item_id, month, planned_qty) values
-  ('75200000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000001', '2026-12-01', 12),
-  ('75200000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000002', '2026-12-01', 2);
+  ('75200000-0000-4000-8000-000000000001', 'b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000001', date_trunc('month', now())::date, 12),
+  ('75200000-0000-4000-8000-000000000002', 'b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000002', date_trunc('month', now())::date, 2);
 
 -- ---- reads -------------------------------------------------------------------------------------------
 select is(pg_temp.matrix('select 1 from public.services'),
@@ -198,11 +198,11 @@ select is(pg_temp.matrix($q$ update public.sow_items set quantity_per_month = 3 
   'sow_items update (the Studio line): the AM, not the social media Team Lead');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set correction_qty = 10, correction_note = 'T03', note = 'T03'
                              where id = '75200000-0000-4000-8000-000000000001' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'monthly_deliverables update (the social media line): the line''s Team Lead corrects the count beside it (P2-T04) and fills the note; the SOW''s AM passes RLS but not the column guard (P1-T04b round 3, QA D-4)');
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 1 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'monthly_deliverables update (the social media line): the line''s Team Lead corrects the count beside it (P2-T04) and fills the note; the SOW''s AM changes no row (P2-T04: the policy is the Team Lead''s alone)');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set correction_qty = 1, correction_note = 'T03' where id = '75200000-0000-4000-8000-000000000002' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'monthly_deliverables update (the Studio line): not the social media Team Lead (RLS); the SOW''s AM not the correction (P1-T04b round 3, QA D-4)');
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 0 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'monthly_deliverables update (the Studio line): not the social media Team Lead (RLS); nor the SOW''s AM');
 select is(pg_temp.matrix($q$ insert into public.monthly_deliverables (brand_id, sow_item_id, month)
                              values ('b0000000-0000-4000-8000-000000000001', '75100000-0000-4000-8000-000000000001', '2027-01-01') returning id $q$),
   pg_temp.everyone('42501'), 'monthly_deliverables insert: nobody signed in (the monthly job writes them)');
@@ -365,11 +365,11 @@ select is(pg_temp.matrix($q$ insert into public.sows (opportunity_id, contract_i
 
 -- ---- M1: a monthly deliverable keeps the brand of its SOW line ----------------------------------------
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set brand_id = 'b0000000-0000-4000-8000-000000000005' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
-  'M1 (security B1): moving deliverables to placeholder-fitness with no WHERE clause: refused to the AM and the Team Lead');
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'M1 (security B1): moving deliverables to placeholder-fitness with no WHERE clause: refused to the Team Lead, and nobody else has a row to move');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set brand_id = 'b0000000-0000-4000-8000-000000000005'
                              where id = '75200000-0000-4000-8000-000000000001' $q$),
-  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 42501 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
+  'founder 0 | bh 0 | dmh 0 | oh 0 | hos 0 | exec 0 | ops 0 | am 0 | tl 42501 | emp 0 | hr 0 | talent 0 | fin 0 | admin 0',
   'M1 (security H5c): the same with a WHERE clause: refused');
 
 -- ---- an exited person sees nothing (docs/04 §8 item 7) ------------------------------------------------

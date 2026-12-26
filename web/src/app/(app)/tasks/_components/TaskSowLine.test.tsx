@@ -103,3 +103,24 @@ it("a new task offers the lines of the chosen brand only", async () => {
   fireEvent.change(brand(), { target: { value: "b3" } });
   expect(screen.queryByLabelText("SOW line it delivers")).toBeNull();
 });
+
+it("a new task says when the lines could not be loaded, once a brand is chosen", () => {
+  render(
+    <NewTaskForm
+      options={{
+        departments: [],
+        people: [],
+        brands: [{ id: "b1", label: "Demo Foods" }],
+      }}
+      sowLines={null}
+      meId="p1"
+      defaultDue="2027-01-04T18:30"
+      defaultDepartment={null}
+    />,
+  );
+  expect(screen.queryByRole("status")).toBeNull();
+  fireEvent.change(screen.getByLabelText("Brand"), { target: { value: "b1" } });
+  expect(screen.getByRole("status")).toHaveTextContent(
+    "The SOW lines could not be loaded.",
+  );
+});

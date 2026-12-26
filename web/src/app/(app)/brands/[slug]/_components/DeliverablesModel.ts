@@ -17,7 +17,7 @@ export interface DeliverableRow {
   deliverable: string;
   unit: string | null;
   department: string | null;
-  /** The days this SOW version is in force; no last day: open-ended. */
+  /** The days this SOW version runs, to the brand's last day at most; no last day: open-ended. */
   from_day: string | null;
   to_day: string | null;
   in_force: boolean;
@@ -34,6 +34,10 @@ export interface DeliverableRow {
   expected_qty: number | null;
   behind: boolean;
   can_correct: boolean;
+  /** The brand was paused on a day of this month; paused days are not due. */
+  was_paused: boolean;
+  /** Finished work of the line without a date: it counts in no month. */
+  undated: number;
 }
 
 export interface SowPeriod {
@@ -52,6 +56,7 @@ export function deliveredTotal(row: DeliverableRow): number {
 }
 
 export function deliveredText(row: DeliverableRow): string {
+  if (row.delivered_qty === null) return "Not counted yet";
   const done = qty(deliveredTotal(row));
   if (row.planned_qty === null)
     return `${done} delivered, no quantity in the SOW`;
@@ -89,12 +94,22 @@ export function periodText(row: DeliverableRow, today: string): string | null {
       : null;
   if (from && from > today) return `This SOW starts on ${formatDate(from)}.`;
   if (from && to)
-    return `This SOW ran from ${formatDate(from)} to ${formatDate(to)}.`;
+    return to < today
+      ? `This SOW ran from ${formatDate(from)} to ${formatDate(to)}.`
+      : `This SOW runs from ${formatDate(from)} to ${formatDate(to)}.`;
   if (from) return `This SOW runs since ${formatDate(from)}.`;
   if (to && to < today)
     return `This SOW ran until ${formatDate(to)}; it ended or a newer one replaced it.`;
-  if (to) return `This SOW ends on ${formatDate(to)}.`;
+  if (to) return `This SOW runs until ${formatDate(to)}.`;
   return null;
+}
+
+/** Finished work that names no date counts in no month; said, so that someone adds it (G-10). */
+export function undatedText(count: number): string | null {
+  if (count === 0) return null;
+  return count === 1
+    ? "1 finished piece of work on this line has no date, so it is not counted. Add the date it was published, delivered or closed."
+    : `${count} finished pieces of work on this line have no date, so they are not counted. Add the dates they were published, delivered or closed.`;
 }
 
 export function lineStatus(
@@ -102,11 +117,12 @@ export function lineStatus(
   isCurrent: boolean,
 ): { text: string; tone: Tone } | null {
   if (row.behind) return { text: "Behind", tone: "attention" };
-  if (row.planned_qty === null || row.planned_qty === 0) return null;
+  if (!row.planned_qty || row.delivered_qty === null) return null;
   const done = deliveredTotal(row);
   if (done >= row.planned_qty) return { text: "Done", tone: "ok" };
   if (isCurrent) return null;
   const due = row.expected_qty ?? row.planned_qty;
+  if (due === 0) return null; // no day of it was due
   return done >= due
     ? { text: "Done for its days", tone: "ok" }
     : { text: `${qty(due - done)} short`, tone: "attention" };
@@ -130,7 +146,7 @@ export function noPlanText(
           text: "What is planned and delivered each month shows here once the client has signed the SOW.",
         };
   const title = "Nothing is planned this month";
-  if (brand.status !== "active" && brand.status !== "onboarding")
+  if (brand.status === "paused" || brand.status === "churned")
     return {
       title,
       text: `The brand is marked ${enumLabel("brand_status", brand.status).toLowerCase()}, so no month is opened for it.`,
@@ -146,6 +162,11 @@ export function noPlanText(
   const starts = running.map((s) => s.start_on ?? s.signed_on ?? "").sort();
   if (starts[0] > today)
     return { title, text: `The SOW starts on ${formatDate(starts[0])}.` };
+  if (brand.status === "notice")
+    return {
+      title,
+      text: "The brand is on notice. No month is opened after its last day; until then the lines of the signed SOW are added overnight.",
+    };
   return {
     title: "This month is not open yet",
     text: "The lines of the signed SOW are added overnight.",

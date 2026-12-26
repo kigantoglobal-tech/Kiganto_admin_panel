@@ -15,7 +15,7 @@ create function alerts.registry_catalogue()
     ('deliverables_behind', 'daily', '{}'::text[],
      '[{"level": 1, "to": ["account_manager"], "after_working_days": 1},
        {"level": 2, "to": ["delivery_head"], "after_working_days": 3}]'::jsonb,
-     'Cleared: delivery caught up, the month ended, or the SOW is no longer in force.');
+     'Cleared: delivery caught up, the month ended, or the SOW no longer runs.');
 $$;
 comment on function alerts.registry_catalogue() is
   'The SOW deliverables rule (P2-T04): code, run bucket, first responders besides the owner, default escalation ladder, clear note.';

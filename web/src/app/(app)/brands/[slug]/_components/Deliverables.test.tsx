@@ -56,6 +56,8 @@ const line = (part: Partial<DeliverableRow>): DeliverableRow => ({
   expected_qty: 9,
   behind: false,
   can_correct: false,
+  was_paused: false,
+  undated: 0,
   ...part,
 });
 const ok = (
@@ -155,6 +157,37 @@ describe("This month", () => {
     ).toHaveLength(1);
     expect(screen.getByTestId("focus")).toHaveTextContent("line-l9");
     expect(document.querySelector("details")).toHaveAttribute("open");
+  });
+
+  it("says what is not counted and which days are not due", async () => {
+    await open(ok({ current: [line({ undated: 2, was_paused: true })] }));
+    expect(screen.getByRole("listitem")).toHaveTextContent(
+      /2 finished pieces of work on this line have no date.*paused for part of this month/,
+    );
+  });
+
+  it("puts each line one level under its heading", async () => {
+    await open(
+      ok({
+        current: [line({})],
+        earlier: [
+          {
+            month: "2026-11-01",
+            rows: [line({ id: "m2", month: "2026-11-01" })],
+          },
+        ],
+      }),
+      "l1",
+    );
+    const levels = [...document.querySelectorAll("h2, h3, h4")].map(
+      (h) => `${h.tagName} ${h.textContent}`,
+    );
+    expect(levels).toEqual([
+      "H2 This month",
+      "H3 Reels",
+      "H3 Earlier months",
+      "H4 Reels",
+    ]);
   });
 
   it("says when the line in a link is not here", async () => {

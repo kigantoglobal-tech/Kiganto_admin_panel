@@ -82,16 +82,13 @@ export async function correctDeliverable(
   const supabase = await createClient();
   // Only over the values the person saw. The count changes meanwhile, so the
   // row's updated_at would refuse a save for no reason.
-  let query = supabase.from("monthly_deliverables").update(fields).eq("id", id);
-  (["correction_qty", "correction_note", "note"] as const).forEach(
-    (column, i) => {
-      const was = seen[i];
-      query = was === null ? query.is(column, null) : query.eq(column, was);
-    },
-  );
-  const { data, error } = await query.select(
-    "id, correction_qty, correction_note, note",
-  );
+  const { data, error } = await supabase.rpc("correct_deliverable", {
+    p_id: id,
+    p_correction_qty: fields.correction_qty,
+    p_correction_note: fields.correction_note,
+    p_note: fields.note,
+    p_seen: seen,
+  });
   if (error) return { error: deliverablesErrorMessage(error), values };
   if (!data?.length)
     return {

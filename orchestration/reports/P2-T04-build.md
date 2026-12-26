@@ -169,3 +169,71 @@ My first try at this probe showed no row at all: tasks closed by a job had no cl
 ?? web/src/app/(app)/tasks/_components/TaskSowLine.tsx
 ?? web/src/app/(app)/tasks/actions.test.ts
 ```
+
+# Round 2 (after the combined review)
+
+Started from b40c32c. The two migrations were changed in place. Where round 1 above says otherwise, this section wins:
+several posts from one studio item, brands on notice, who can correct, and the note on `column_guard_rules()`.
+
+| Point | What was done | Test that covers it |
+|---|---|---|
+| S-1 | New `can_correct_deliverable(line, brand, month)`: the lead of the line's own department, else of its service's. Used by the update policy and by `can_correct`. The Account Manager now gets 0 rows instead of 42501. | `deliverables` "S-1": two leads, three lines |
+| S-2 | `can_link_sow_item` needs a signed (or replaced) SOW; the brand page compares the row's brand with the SOW's. | "S-2", twice |
+| Q-1 | `service_role` may execute `can_link_sow_item`. | "Q-1": 4 plain writes, and another brand's line refused |
+| Q-2 | A version that is not in force on any day of this month loses its plan; the page leaves out a line with no plan and nothing done. | section 7, both cases |
+| Q-3 | As decided: per studio item the greater of 1 and its posts, earliest dates first. Saving locks the line, not the month, because a post can change in which month its item counts. | section 3, six checks |
+| S-4 | A correction only for this month and the one before; the page offers no other. | "S-4" |
+| Q-4 | Work taken back loses its time; finished again it counts in the month it was finished again. P3-T05 does the same for posts. | "taken back and finished again" |
+| Q-5 | The line says how many finished pieces have no date and are not counted. | "finished work without a date", 2 web tests |
+| Q-6 | Paused days are not due. A small private table `deliverables.brand_stops` keeps them from the day a brand is marked; the page says so. Pauses from before this migration are not known. | section 7, "Q-6" |
+| Q-7 | "runs from ... to" and "runs until" while a period is not over. | `DeliverablesModel.test` |
+| Q-8 | Both task forms say when the lines could not be loaded. | `TaskSowLine.test` (New task); the sentence on the task page has no test |
+| Q-9 | This month's lines are `h3`, earlier ones `h4`; a missing count reads "Not counted yet". | `Deliverables.test`, `DeliverablesModel.test` |
+| Q-10 | Saved through `correct_deliverable()`, so the long texts are in the body, not in the address. | `deliverables` (Hindi text), `DeliverablesActions.test` |
+| Notice | Months and alerts go on until the last day, which also caps what is due. | sections 1 and 7, and 3 checks in the alert file |
+| Guard list | `private.column_guard_rules()` is changed in place (P3-T02's do-block); it stops if a line is not found. No other shared function is replaced. | `rls/27`, and the trial merge below |
+| S-3, `AdminHome.tsx` | left, as told | |
+
+F6 in `docs/02` says all of this.
+
+**My reading of "last day", please confirm.** Running means `active` or `paused`. If one running contract has no end, there is no last
+day. If none runs any more, the latest end of the *ended* contracts counts: otherwise marking the contract as ended would open
+the months again. A term in months without an end date does not count as an end.
+
+## Output
+
+```
+kdb (fresh, final migrations), 72 files: rls/, alerts/, schema/, triggers of deliverables, sales, tasks, brands,
+client issues and audit, and delivery/01_cron:
+  kdb summary: files=72 tests=10335 failed_files=0
+  triggers/deliverables 100 of 100 (was 68), alerts/09_deliverables_rule 27 of 27 (was 24)
+python spec/spec.py: no diff
+pnpm typecheck, lint, format:check: pass
+vitest, brands and tasks and client-values: Test Files 27 passed (27)   Tests 297 passed (297)
+linkscan.py: 1, src/components/home/AdminHome.tsx (not mine)
+```
+
+| Mutant | Result |
+|---|---|
+| The latest dates of a studio item's group count, not the earliest | killed (3) |
+| The correction uses `can_edit_sow_item` again | killed (1) |
+
+Two sessions, one delivering a studio item with last month's date, the other publishing its post: 1 last month, none this month.
+
+**Trial merge** in a scratch copy: P3-T05's tree (influencer, Studio, content) plus every migration of mine, in order, 96
+migrations. `column_guard_rules()` keeps the lines of the others. `studio_items` 163, `content_items` 140, `influencers` 95 and my alert
+file 27 all pass; `deliverables` had 1 of 100 wrong: with P3-T05 the Account Manager no longer edits posts. That check now
+holds in both cases (run again on my tree, not on the trial merge).
+The newest sales round, onboarding, competitors and P3-T02 were not in this trial.
+
+## Tests of others that changed
+
+`rls/12`, `rls/29`, `rls/37`: the Account Manager's 42501 became 0 rows (11 results), and the fixtures' month is now the running one,
+because a fixed December would have failed from February on. `rls/17_studio`: its SOW is signed. The post fixtures
+of `deliverables` and of the browser test carry a passed QC, which P3-T05's gate will ask for.
+
+## Not done
+
+- The browser test was changed (one insert) but still never run. Nobody has looked at the pages in a browser.
+- `kdb.sh all` and the build were not run this round, as told.
+- **Types must be regenerated**: `brand_deliverables` has two more columns; `can_correct_deliverable` and `correct_deliverable` are new.

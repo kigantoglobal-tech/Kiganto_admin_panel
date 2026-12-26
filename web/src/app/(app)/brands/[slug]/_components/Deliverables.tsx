@@ -23,6 +23,7 @@ import {
   noPlanText,
   periodText,
   qty,
+  undatedText,
 } from "./DeliverablesModel";
 import { IssueFocus } from "./IssuesForms";
 
@@ -176,6 +177,9 @@ function Line({
   const isCurrent = row.month === load.month;
   const status = lineStatus(row, isCurrent);
   const period = periodText(row, load.today);
+  const undated = undatedText(row.undated);
+  // Under "Earlier months" (h3) one level lower than under "This month" (h2).
+  const Name = isCurrent ? "h3" : "h4";
   const anchor = `sow_item:${row.sow_item_id}`;
   const name = `${row.deliverable}, ${monthName(row.month)}`;
   return (
@@ -198,9 +202,9 @@ function Line({
       )}
     >
       <div className="flex flex-wrap items-start gap-2">
-        <h4 className="min-w-0 flex-1 basis-48 font-medium break-words">
+        <Name className="min-w-0 flex-1 basis-48 font-medium break-words">
           {row.deliverable}
-        </h4>
+        </Name>
         {status ? (
           <span
             data-line-status=""
@@ -232,7 +236,9 @@ function Line({
       </p>
       <dl className="text-muted-foreground flex flex-wrap gap-x-6 gap-y-1">
         <Fact label="Counted from linked work">
-          {qty(row.delivered_qty ?? 0)}
+          {row.delivered_qty === null
+            ? "Not counted yet"
+            : qty(row.delivered_qty)}
         </Fact>
         <Fact label="Correction">
           {row.correction_qty === null
@@ -256,7 +262,13 @@ function Line({
           Why it is behind: {row.note}
         </p>
       ) : null}
+      {undated ? <p data-undated="">{undated}</p> : null}
       {period ? <p className="text-muted-foreground">{period}</p> : null}
+      {row.was_paused ? (
+        <p className="text-muted-foreground">
+          The brand was paused for part of this month. Those days are not due.
+        </p>
+      ) : null}
       {row.can_correct ? (
         <Disclosure label="Correct the count">
           <CorrectionForm current={correctionValues(row)} name={name} />

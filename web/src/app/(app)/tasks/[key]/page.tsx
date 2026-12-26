@@ -288,7 +288,12 @@ export default async function TaskPage({ params }: { params: Params }) {
                 : "No, changes were requested"}
           </Fact>
         </dl>
-        {sowLines.length > 0 || (mayLink && task.sow_item_id) ? (
+        {sowLines === null ? (
+          <p className="text-muted-foreground mt-4 text-sm">
+            The SOW lines could not be loaded, so the task cannot be linked just
+            now. Reload the page in a moment.
+          </p>
+        ) : sowLines.length > 0 || (mayLink && task.sow_item_id) ? (
           <div className="mt-4">
             <TaskSowLine
               task={{ id: task.id, sow_item_id: task.sow_item_id }}

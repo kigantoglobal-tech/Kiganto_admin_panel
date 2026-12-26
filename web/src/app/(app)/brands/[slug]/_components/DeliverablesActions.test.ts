@@ -1,33 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const calls: { row?: unknown; where: unknown[][] }[] = [];
+const calls: { name: string; args: Record<string, unknown> }[] = [];
 let result: { data: unknown; error: unknown };
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
-    from: (table: string) => {
-      const call: (typeof calls)[number] = { where: [["from", table]] };
-      calls.push(call);
-      const query = {
-        update: (row: unknown) => {
-          call.row = row;
-          return query;
-        },
-        eq: (column: string, value: unknown) => {
-          call.where.push(["eq", column, value]);
-          return query;
-        },
-        is: (column: string, value: unknown) => {
-          call.where.push(["is", column, value]);
-          return query;
-        },
-        select: () => query,
-        then: (resolve: (value: unknown) => unknown) =>
-          Promise.resolve(result).then(resolve),
-      };
-      return query;
+    rpc: async (name: string, args: Record<string, unknown>) => {
+      calls.push({ name, args });
+      return result;
     },
   }),
 }));
@@ -68,16 +50,17 @@ describe("correctDeliverable", () => {
       seen: JSON.stringify([-1, "Old", null]),
     });
     expect(requireMe).toHaveBeenCalled();
+    // In the body, not in the address: both texts can be long (Q-10).
     expect(calls).toEqual([
       {
-        row: { correction_qty: 2, correction_note: "By hand", note: null },
-        where: [
-          ["from", "monthly_deliverables"],
-          ["eq", "id", ID],
-          ["eq", "correction_qty", -1],
-          ["eq", "correction_note", "Old"],
-          ["is", "note", null],
-        ],
+        name: "correct_deliverable",
+        args: {
+          p_id: ID,
+          p_correction_qty: 2,
+          p_correction_note: "By hand",
+          p_note: null,
+          p_seen: [-1, "Old", null],
+        },
       },
     ]);
     expect(state).toEqual({
@@ -93,7 +76,7 @@ describe("correctDeliverable", () => {
   });
   it.each(["0", ""])("%j takes the correction off", async (correction_qty) => {
     await send({ correction_qty });
-    expect(calls[0].row).toMatchObject({ correction_qty: null });
+    expect(calls[0].args).toMatchObject({ p_correction_qty: null });
   });
   it("needs a reason with a number, and a number with a reason", async () => {
     expect((await send({ correction_qty: "2" })).fields).toEqual({

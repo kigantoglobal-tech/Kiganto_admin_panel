@@ -385,11 +385,11 @@ insert into public.sow_items (id, sow_id, service_id, deliverable, quantity_per_
 select '29e80000-0000-4000-8000-000000000004', '29e80000-0000-4000-8000-000000000003', s.id, 'Instagram posts', 12, pg_temp.dept('social_media')
 from public.services s where s.code = 'social_media';
 insert into public.monthly_deliverables (id, brand_id, sow_item_id, month, planned_qty) values
-  ('29e80000-0000-4000-8000-000000000005', 'b0000000-0000-4000-8000-000000000001', '29e80000-0000-4000-8000-000000000004', '2026-12-01', 12);
+  ('29e80000-0000-4000-8000-000000000005', 'b0000000-0000-4000-8000-000000000001', '29e80000-0000-4000-8000-000000000004', date_trunc('month', now())::date, 12);
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set correction_qty = 11, correction_note = 'One post moved (fictional)', note = 'Late (fictional)' where id = '29e80000-0000-4000-8000-000000000005' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 42501 1 0 0 0 0 0'), 'D-4: the line''s TL corrects the count beside it (P2-T04) and fills the note; the SOW''s AM does not (spec @tl)');
+  pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'D-4: the line''s TL corrects the count beside it (P2-T04) and fills the note; the SOW''s AM does not (spec @tl)');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set planned_qty = 6 where id = '29e80000-0000-4000-8000-000000000005' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 42501 42501 0 0 0 0 0'), 'D-4: nobody types the planned quantity (the monthly job''s, from the SOW line)');
+  pg_temp.want('0 0 0 0 0 0 0 0 42501 0 0 0 0 0'), 'D-4: nobody types the planned quantity (the monthly job''s, from the SOW line)');
 -- role_profiles.home_page (spec @admin). A value of the P1-T19 home_page check (home/<layout>).
 select is(pg_temp.matrix($q$ update public.role_profiles set home_page = 'home/employee_alt' where role = 'employee' $q$),
   pg_temp.want('42501 42501 0 0 0 0 0 0 0 0 42501 0 0 1'), 'D-4: the Portal Admin writes home_page (spec @admin, policy aligned); the other writers do not');

@@ -9,8 +9,8 @@ import { createTask, type FormState } from "../actions";
 
 export interface NewTaskFormProps {
   options: FormOptions;
-  /** Lines of the signed SOWs the person can see, of every brand (P2-T04). */
-  sowLines?: SowLineOption[];
+  /** Lines of the signed SOWs the person can see, of every brand (P2-T04); null: not loaded. */
+  sowLines?: SowLineOption[] | null;
   meId: string;
   /** The default due time, as an IST datetime-local value. */
   defaultDue: string;
@@ -64,7 +64,7 @@ export function NewTaskForm({
   const values = state.values ?? {};
   // Only which lines are offered: the form itself sends the brand.
   const [brandId, setBrandId] = useState("");
-  const lines = sowLines.filter((line) => line.brandId === brandId);
+  const lines = (sowLines ?? []).filter((line) => line.brandId === brandId);
   const errors = state.fields ?? {};
   const described = (name: string) =>
     errors[name]
@@ -138,6 +138,12 @@ export function NewTaskForm({
             ))}
           </FormSelect>
         </Field>
+        {sowLines === null && brandId ? (
+          <p role="status" className="text-muted-foreground text-sm">
+            The SOW lines could not be loaded. File the task without one; its
+            approver can link it later, on its page.
+          </p>
+        ) : null}
         {lines.length > 0 ? (
           <Field
             name="sow_item_id"

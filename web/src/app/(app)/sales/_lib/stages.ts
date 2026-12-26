@@ -135,6 +135,17 @@ export function nextStepFor(message: string): NextStep | undefined {
       ? { label: `Choose ${first[1]}`, stage: value }
       : undefined;
   }
+  // P2-T05: the onboarding gates (their sentences may name an item, a SOW or a contract too).
+  if (/onboarding checklist|Link the deal to/.test(message))
+    return { label: "Go to onboarding", href: "#onboarding" };
+  if (
+    /^(Name the|The) Account Manager of this deal|^Check the company name/.test(
+      message,
+    )
+  )
+    return { label: "Go to details", href: "#details" };
+  if (/^No contract recorded/.test(message))
+    return { label: "Go to contract", href: "#contracts" };
   if (/\bC[12]\b/.test(message))
     return { label: "Go to calls", href: "#calls" };
   if (/growth plan/i.test(message))

@@ -32,6 +32,11 @@ export interface Window {
 /** One thing to read: an ad account, a page, a site. Its id is ours (the row's uuid) and gives the order. */
 export interface Target {
   id: string;
+  /**
+   * It was never read, and we may not have been given access yet. A run in which every target is like that, and
+   * is refused for want of access, says there is nothing to read; it is not a failed sync.
+   */
+  awaited?: boolean;
 }
 
 export interface Page<Raw> {
@@ -114,6 +119,13 @@ export interface Connector<T extends Target = Target, Raw = unknown, Row = unkno
    * included. The token goes nowhere else: any other address is refused before the request.
    */
   hosts: readonly string[];
+  /**
+   * True: a run first goes on with what the last one left open, one turn each, and only then asks those who were
+   * not asked yet. For a connector whose accounts together need more than one run: otherwise every run opens more
+   * of them than it ends, and the time up to which everyone was read falls behind. A slow account still takes at
+   * most half of the time. Without it: those who were not asked yet come first.
+   */
+  openFirst?: boolean;
   /** Alert rules that read this data: run as soon as the run ends (alert_rules.code). */
   alertRules?: string[];
   /**

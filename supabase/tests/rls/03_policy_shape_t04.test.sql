@@ -56,7 +56,7 @@ insert into t04_tables values
 select is(
   array(select module || ' ' || count(*) from t04_tables group by module order by module),
   '{"agency 19","collab 12","insight 5","management 5","people 16","platform 7","studio 1","tech 4","work 15"}'::text[],
-  'the 82 P1-T04 tables, calendar_busy (P2-T08) and handovers (P4-T09) by module (P1-T03 has the other 31 of the 115)');
+  'the 82 P1-T04 tables, calendar_busy (P2-T08) and handovers (P4-T09) by module (02_policy_shape has the other 32 of the 116)');
 
 -- =====================================================================================================
 -- Helpers
@@ -150,10 +150,10 @@ select is_empty(
   'every public table has RLS on and a SELECT policy (no exceptions)');
 select is(
   (select count(*)::int from pg_class c where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')),
-  115, 'public has 115 tables (31 in P1-T03, 84 here)');
+  116, 'public has 116 tables (32 in 02_policy_shape, 84 here)');
 select is(
-  (select count(*)::int from pg_policies where schemaname = 'public'), 345,
-  'public has 345 policies: 3 per table (93 from P1-T03, 252 here)');
+  (select count(*)::int from pg_policies where schemaname = 'public'), 348,
+  'public has 348 policies: 3 per table (96 in 02_policy_shape, 252 here)');
 select is_empty(
   $$ with p as (
        select p.tablename || '.' || p.policyname as name,
@@ -304,7 +304,7 @@ select results_eq(
 -- =====================================================================================================
 -- Hidden and personal-data columns (BUILD_PLAN P1-T04 criteria)
 -- =====================================================================================================
--- The complete list of public columns authenticated cannot SELECT: P1-T03's 19 and P1-T04's 15.
+-- The complete list of public columns authenticated cannot SELECT: P1-T03's 19, P1-T04's 15 and those added since.
 select is(
   array(select c.relname || '.' || a.attname
         from pg_attribute a join pg_class c on c.oid = a.attrelid
@@ -315,13 +315,13 @@ select is(
         'contract_services.one_time_fee', 'contracts.monthly_fee', 'contracts.one_time_fee', 'contracts.performance_terms',
         'creators.contact_email', 'creators.contact_phone', 'daily_updates.blocker', 'daily_updates.completed',
         'daily_updates.dept_fields', 'daily_updates.in_progress', 'daily_updates.next_step', 'daily_updates.no_blocker',
-        'daily_updates.pending', 'hr_requests.summary', 'joiner_setups.draft', 'leave_requests.reason',
-        'meeting_participants.external_email', 'opportunities.contact_email', 'opportunities.contact_phone',
+        'daily_updates.pending', 'hr_requests.summary', 'joiner_setups.draft', 'kpi_measurements.source_record_ids',
+        'leave_requests.reason', 'meeting_participants.external_email', 'opportunities.contact_email', 'opportunities.contact_phone',
         'people.auth_user_id', 'people_costs.monthly_cost', 'people_private.date_of_birth',
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
         'people_private.personal_phone', 'projects.value', 'proposals.below_billing_rule', 'proposals.monthly_value',
         'proposals.value', 'sync_runs.resume', 'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
-  'hidden columns: exactly these 38 are not selectable by authenticated (projects.value added by P1-T14 round 2, proposals.below_billing_rule by P2-T02)');
+  'hidden columns: exactly these 39 are not selectable by authenticated (projects.value added by P1-T14 round 2, kpi_measurements.source_record_ids by P4-T01)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid

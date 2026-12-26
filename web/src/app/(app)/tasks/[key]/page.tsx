@@ -9,12 +9,15 @@ import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel, isEnumValue } from "@/lib/enums";
 import { formatDateTime, MISSING, MISSING_LABEL } from "@/lib/format";
 import { TaskActions } from "../_components/TaskActions";
+import { TaskSowLine } from "../_components/TaskSowLine";
 import { EFFORT_LABEL, taskLabel } from "../_components/TaskList";
 import { brandText, tasksAccess } from "../_lib/access";
 import {
   loadFormOptions,
   loadPeopleNames,
+  loadSowLines,
   loadTask,
+  mayEditTask,
   type TaskEventRow,
 } from "../_lib/data";
 import { availableMoves, isOpenStatus } from "../_lib/moves";
@@ -145,6 +148,13 @@ export default async function TaskPage({ params }: { params: Params }) {
           isReviewer: access === "work" && task.reviewer_id === me.person.id,
           role: me.role,
         });
+  // The approvers link it, never its assignee (guard_tasks, P2-T04).
+  const mayLink =
+    access === "work" &&
+    !isAssignee &&
+    task.brand_id !== null &&
+    (await mayEditTask(task.id));
+  const sowLines = mayLink ? await loadSowLines(task.brand_id ?? "") : [];
   const overdue =
     isOpenStatus(task.status) &&
     new Date(task.due_at).getTime() < now.getTime();
@@ -246,6 +256,10 @@ export default async function TaskPage({ params }: { params: Params }) {
               "No project"
             )}
           </Fact>
+          <Fact label="SOW line">
+            {task.sow_item?.deliverable ??
+              (task.sow_item_id ? "Hidden from you" : "Not linked")}
+          </Fact>
           <Fact label="Source">
             {task.source ? enumLabel("task_source", task.source) : MISSING}
           </Fact>
@@ -274,6 +288,19 @@ export default async function TaskPage({ params }: { params: Params }) {
                 : "No, changes were requested"}
           </Fact>
         </dl>
+        {sowLines === null ? (
+          <p className="text-muted-foreground mt-4 text-sm">
+            The SOW lines could not be loaded, so the task cannot be linked just
+            now. Reload the page in a moment.
+          </p>
+        ) : sowLines.length > 0 || (mayLink && task.sow_item_id) ? (
+          <div className="mt-4">
+            <TaskSowLine
+              task={{ id: task.id, sow_item_id: task.sow_item_id }}
+              lines={sowLines}
+            />
+          </div>
+        ) : null}
         {task.description ? (
           <div className="mt-4">
             <h3 className="text-muted-foreground text-xs">Expected outcome</h3>

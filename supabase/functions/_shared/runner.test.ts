@@ -270,6 +270,43 @@ Deno.test("many accounts that need more than one turn: those without room begin 
   assertEquals(new Set(f.done.filter((d) => d.outcome.ok).map((d) => d.target)).size, 15);
 });
 
+Deno.test("openFirst: more work than one run ends sooner, and a slow account still takes half of the time only", async () => {
+  // Eight accounts of 2 pages, 9 s a page: about 150 s of work, a run every 10 minutes.
+  const many = Array.from({ length: 8 }, (_, i) => ({ id: `f5000000-0000-4000-8000-00000000001${i}`, channel: `c${i}` }));
+  const read = async (openFirst: boolean, endless: boolean) => {
+    const w = world();
+    const f = createFixtureConnector({ targets: many });
+    f.connector.openFirst = openFirst;
+    const net = fixtureFetch((c, p) => {
+      w.clock.t += 9_000;
+      const n = Number(p.slice(1) || 1);
+      return { status: 200, body: { data: [], paging: n < 2 || (endless && c === "c0") ? { after: `p${n + 1}` } : {} } };
+    });
+    let runs = 0;
+    for (; runs < 12 && !w.runs.some((r) => r.finish?.upToDate); runs += 1) {
+      w.clock.t = T0 + runs * 600_000;
+      await runConnector(f.connector, w.deps(net.fetch));
+    }
+    return { runs, calls: net.calls, done: new Set(f.done.map((d) => d.target)).size };
+  };
+  const { runs, calls } = await read(true, false);
+  assertEquals([runs, new Set(calls.slice(0, 16)).size], [4, 16], "every page once, before anything is read a second time");
+  assert(runs < (await read(false, false)).runs, "without it the same work takes longer");
+  assertEquals((await read(true, true)).done, 7, "the seven others are read although one never ends");
+});
+
+Deno.test("accounts that await access: nothing to read; with one that worked before, or another fault, a failed run", async () => {
+  const awaited = TARGETS.map((t) => ({ ...t, awaited: true }));
+  const run = async (targets: typeof awaited, status: (channel: string) => number) => {
+    const w = world();
+    const [out] = await runConnector(createFixtureConnector({ targets }).connector, w.deps(fixtureFetch((c) => ({ status: status(c) })).fetch));
+    return [out.state, out.error, w.runs[0].finish?.upToDate, w.runs[0].finish?.completeAt];
+  };
+  assertEquals(await run(awaited, () => 403), ["partial", "no_accounts", true, null]);
+  assertEquals((await run(awaited, (c) => (c === "beta" ? 404 : 403)))[0], "failed");
+  assertEquals((await run(awaited.map((t) => ({ ...t, awaited: t.id !== BETA })), () => 403))[0], "failed");
+});
+
 Deno.test("after an outage: every day since each account was last read, in one run", async () => {
   const w = world();
   const f = createFixtureConnector();

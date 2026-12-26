@@ -782,6 +782,10 @@ create table public.monthly_deliverables (
   month date not null,
   planned_qty numeric,
   delivered_qty numeric,
+  correction_qty numeric,
+  correction_note text,
+  corrected_by uuid,
+  corrected_at timestamptz,
   note text,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -790,13 +794,17 @@ create table public.monthly_deliverables (
   unique nulls not distinct (sow_item_id, month)
 );
 alter table public.monthly_deliverables enable row level security;
-comment on table public.monthly_deliverables is 'Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.';
+comment on table public.monthly_deliverables is 'Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead''s correction is a separate number.';
 comment on column public.monthly_deliverables.id is 'Primary key [filled by: sys]';
 comment on column public.monthly_deliverables.brand_id is 'Brand [filled by: sys]';
 comment on column public.monthly_deliverables.sow_item_id is 'SOW line [filled by: sys]';
 comment on column public.monthly_deliverables.month is 'First day of the month [filled by: sys]';
-comment on column public.monthly_deliverables.planned_qty is 'From the SOW line [filled by: sys]';
-comment on column public.monthly_deliverables.delivered_qty is 'Counted from content, studio and task records; Team Lead corrects [filled by: sys, tl]';
+comment on column public.monthly_deliverables.planned_qty is 'From the SOW line; 0 when the line is not planned this month [filled by: sys]';
+comment on column public.monthly_deliverables.delivered_qty is 'Counted from linked work: content published, studio items delivered, tasks closed [filled by: sys]';
+comment on column public.monthly_deliverables.correction_qty is 'The Team Lead''s correction, added to the count; can be negative [filled by: tl]';
+comment on column public.monthly_deliverables.correction_note is 'Why the count is corrected; required with a correction [filled by: tl]';
+comment on column public.monthly_deliverables.corrected_by is 'Who corrected it [filled by: sys]';
+comment on column public.monthly_deliverables.corrected_at is 'When [filled by: sys]';
 comment on column public.monthly_deliverables.note is 'Why it is behind [filled by: tl]';
 comment on column public.monthly_deliverables.created_at is 'Created [filled by: sys]';
 comment on column public.monthly_deliverables.created_by is 'Creator [filled by: sys]';
@@ -1062,6 +1070,7 @@ comment on column public.proposal_follow_ups.updated_by is 'Last changed by [fil
 create table public.onboarding_items (
   id uuid default gen_random_uuid() primary key,
   brand_id uuid not null,
+  opportunity_id uuid,
   item_code text not null,
   label text not null,
   owner_id uuid,
@@ -1074,24 +1083,57 @@ create table public.onboarding_items (
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
   updated_by uuid default current_person_id(),
-  unique nulls not distinct (brand_id, item_code)
+  unique nulls not distinct (brand_id, opportunity_id, item_code)
 );
 alter table public.onboarding_items enable row level security;
 comment on table public.onboarding_items is 'Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.';
 comment on column public.onboarding_items.id is 'Primary key [filled by: sys]';
 comment on column public.onboarding_items.brand_id is 'Brand [filled by: sys]';
+comment on column public.onboarding_items.opportunity_id is 'The deal this onboarding belongs to; a second deal of the brand has its own checklist [filled by: sys]';
 comment on column public.onboarding_items.item_code is 'signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review [filled by: sys]';
 comment on column public.onboarding_items.label is 'Checklist text [filled by: sys]';
 comment on column public.onboarding_items.owner_id is 'Who does it [filled by: am]';
 comment on column public.onboarding_items.due_on is 'Due [filled by: am]';
 comment on column public.onboarding_items.status is 'pending, done, not_applicable [filled by: am, tl]';
 comment on column public.onboarding_items.na_reason is 'Required for not_applicable [filled by: am]';
-comment on column public.onboarding_items.done_by is 'Who ticked it [filled by: sys]';
+comment on column public.onboarding_items.done_by is 'Who closed it (done or not applicable); empty when the panel read it from the records [filled by: sys]';
 comment on column public.onboarding_items.done_at is 'When [filled by: sys]';
 comment on column public.onboarding_items.created_at is 'Created [filled by: sys]';
 comment on column public.onboarding_items.created_by is 'Creator [filled by: sys]';
 comment on column public.onboarding_items.updated_at is 'Last change [filled by: sys]';
 comment on column public.onboarding_items.updated_by is 'Last changed by [filled by: sys]';
+
+create table public.platform_access (
+  id uuid default gen_random_uuid() primary key,
+  brand_id uuid not null,
+  platform text not null,
+  status text default 'not_requested' not null,
+  not_needed_reason text,
+  requested_at timestamptz,
+  requested_by uuid,
+  connected_at timestamptz,
+  connected_by uuid,
+  created_at timestamptz default now() not null,
+  created_by uuid default current_person_id(),
+  updated_at timestamptz default now() not null,
+  updated_by uuid default current_person_id(),
+  unique nulls not distinct (brand_id, platform)
+);
+alter table public.platform_access enable row level security;
+comment on table public.platform_access is 'Access to the client''s accounts, one row per platform: partner or manager access only, never a password (G-07).';
+comment on column public.platform_access.id is 'Primary key [filled by: sys]';
+comment on column public.platform_access.brand_id is 'Brand [filled by: sys, am]';
+comment on column public.platform_access.platform is 'meta_business, google_ads, google_analytics, search_console, youtube, linkedin [filled by: sys, am]';
+comment on column public.platform_access.status is 'not_requested, request_sent, connected, not_needed [filled by: am]';
+comment on column public.platform_access.not_needed_reason is 'Required for not_needed [filled by: am]';
+comment on column public.platform_access.requested_at is 'When the request was sent [filled by: sys]';
+comment on column public.platform_access.requested_by is 'Who sent it [filled by: sys]';
+comment on column public.platform_access.connected_at is 'When the access was confirmed [filled by: sys]';
+comment on column public.platform_access.connected_by is 'Who confirmed it [filled by: sys]';
+comment on column public.platform_access.created_at is 'Created [filled by: sys]';
+comment on column public.platform_access.created_by is 'Creator [filled by: sys]';
+comment on column public.platform_access.updated_at is 'Last change [filled by: sys]';
+comment on column public.platform_access.updated_by is 'Last changed by [filled by: sys]';
 
 create table public.invoices (
   id uuid default gen_random_uuid() primary key,
@@ -1285,7 +1327,7 @@ comment on column public.milestones.status is 'Lifecycle [filled by: tl, emp]';
 comment on column public.milestones.acceptance_criteria is 'How it is accepted [filled by: tl]';
 comment on column public.milestones.accepted_by is 'Reviewer or client proxy [filled by: tl, am]';
 comment on column public.milestones.accepted_at is 'When accepted [filled by: sys]';
-comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it (AI and Tech) [filled by: sys]';
+comment on column public.milestones.accept_barred_ids is 'Who handed it in, or owned the project then or since; they do not accept it [filled by: sys]';
 comment on column public.milestones.created_at is 'Created [filled by: sys]';
 comment on column public.milestones.created_by is 'Creator [filled by: sys]';
 comment on column public.milestones.updated_at is 'Last change [filled by: sys]';
@@ -1300,6 +1342,7 @@ create table public.tasks (
   brand_id uuid,
   project_id uuid,
   milestone_id uuid,
+  sow_item_id uuid,
   unit_id uuid,
   department_id uuid not null,
   assigned_by uuid not null,
@@ -1339,6 +1382,7 @@ comment on column public.tasks.acceptance_criteria is 'How it will be checked [f
 comment on column public.tasks.brand_id is 'Brand [filled by: tl, am]';
 comment on column public.tasks.project_id is 'Project [filled by: tl]';
 comment on column public.tasks.milestone_id is 'Milestone [filled by: tl]';
+comment on column public.tasks.sow_item_id is 'SOW line it delivers [filled by: tl, am]';
 comment on column public.tasks.unit_id is 'From department [filled by: sys]';
 comment on column public.tasks.department_id is 'Where the work belongs [filled by: tl]';
 comment on column public.tasks.assigned_by is 'Creator or delegator [filled by: sys]';
@@ -1762,6 +1806,7 @@ create table public.ad_accounts (
   owner_id uuid,
   last_synced_at timestamptz,
   last_error text,
+  history_read_at timestamptz,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -1773,7 +1818,7 @@ comment on table public.ad_accounts is 'Each brand''s Meta ad account and Google
 comment on column public.ad_accounts.id is 'Primary key [filled by: sys]';
 comment on column public.ad_accounts.brand_id is 'Brand [filled by: tl, admin]';
 comment on column public.ad_accounts.platform is 'meta or google [filled by: tl, admin]';
-comment on column public.ad_accounts.external_id is 'act_... or customer id without dashes [filled by: tl, admin]';
+comment on column public.ad_accounts.external_id is 'The account number, digits only: no act_, no dashes [filled by: tl, admin]';
 comment on column public.ad_accounts.name is 'Account name [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_accounts.currency is 'Account currency [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_accounts.connection_status is 'Health of the link [filled by: sys, integ.meta, integ.google_ads]';
@@ -1786,6 +1831,7 @@ comment on column public.ad_accounts.cpa_target is 'Target cost per acquisition 
 comment on column public.ad_accounts.owner_id is 'Ads executive on it [filled by: tl]';
 comment on column public.ad_accounts.last_synced_at is 'Freshness [filled by: sys]';
 comment on column public.ad_accounts.last_error is 'Last sync error [filled by: sys]';
+comment on column public.ad_accounts.history_read_at is 'When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far [filled by: sys]';
 comment on column public.ad_accounts.created_at is 'Created [filled by: sys]';
 comment on column public.ad_accounts.created_by is 'Creator [filled by: sys]';
 comment on column public.ad_accounts.updated_at is 'Last change [filled by: sys]';
@@ -2039,6 +2085,7 @@ create table public.content_items (
   owner_id uuid not null,
   designer_id uuid,
   studio_item_id uuid,
+  sow_item_id uuid,
   qc_checklist jsonb,
   qc_passed_by uuid,
   qc_passed_at timestamptz,
@@ -2066,6 +2113,7 @@ comment on column public.content_items.status is 'Lifecycle [filled by: emp, tl,
 comment on column public.content_items.owner_id is 'Social executive [filled by: tl]';
 comment on column public.content_items.designer_id is 'Designer or editor [filled by: tl]';
 comment on column public.content_items.studio_item_id is 'Studio asset used [filled by: emp]';
+comment on column public.content_items.sow_item_id is 'SOW line it delivers [filled by: emp, tl]';
 comment on column public.content_items.qc_checklist is 'Kiganto QC checklist answers [filled by: emp, tl]';
 comment on column public.content_items.qc_passed_by is 'QC reviewer [filled by: tl]';
 comment on column public.content_items.qc_passed_at is 'When QC passed (required before scheduling) [filled by: sys]';
@@ -2809,6 +2857,7 @@ create table public.kpi_measurements (
   target_value numeric,
   source_record_ids uuid[],
   data_complete boolean,
+  breakdown jsonb,
   computed_at timestamptz default now() not null,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
@@ -2830,6 +2879,7 @@ comment on column public.kpi_measurements.actual_value is 'Value [filled by: sys
 comment on column public.kpi_measurements.target_value is 'Target in force [filled by: sys]';
 comment on column public.kpi_measurements.source_record_ids is 'Records counted [filled by: sys]';
 comment on column public.kpi_measurements.data_complete is 'False when inputs were missing or stale [filled by: sys]';
+comment on column public.kpi_measurements.breakdown is 'The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed [filled by: sys]';
 comment on column public.kpi_measurements.computed_at is 'When [filled by: sys]';
 comment on column public.kpi_measurements.created_at is 'Created [filled by: sys]';
 comment on column public.kpi_measurements.created_by is 'Creator [filled by: sys]';
@@ -4116,6 +4166,7 @@ alter table public.sow_items add foreign key (created_by) references public.peop
 alter table public.sow_items add foreign key (updated_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (brand_id) references public.brands(id);
 alter table public.monthly_deliverables add foreign key (sow_item_id) references public.sow_items(id);
+alter table public.monthly_deliverables add foreign key (corrected_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (created_by) references public.people(id);
 alter table public.monthly_deliverables add foreign key (updated_by) references public.people(id);
 alter table public.opportunities add foreign key (sector_id) references public.sectors(id);
@@ -4149,10 +4200,16 @@ alter table public.proposal_follow_ups add foreign key (proposal_id) references 
 alter table public.proposal_follow_ups add foreign key (created_by) references public.people(id);
 alter table public.proposal_follow_ups add foreign key (updated_by) references public.people(id);
 alter table public.onboarding_items add foreign key (brand_id) references public.brands(id);
+alter table public.onboarding_items add foreign key (opportunity_id) references public.opportunities(id);
 alter table public.onboarding_items add foreign key (owner_id) references public.people(id);
 alter table public.onboarding_items add foreign key (done_by) references public.people(id);
 alter table public.onboarding_items add foreign key (created_by) references public.people(id);
 alter table public.onboarding_items add foreign key (updated_by) references public.people(id);
+alter table public.platform_access add foreign key (brand_id) references public.brands(id);
+alter table public.platform_access add foreign key (requested_by) references public.people(id);
+alter table public.platform_access add foreign key (connected_by) references public.people(id);
+alter table public.platform_access add foreign key (created_by) references public.people(id);
+alter table public.platform_access add foreign key (updated_by) references public.people(id);
 alter table public.invoices add foreign key (brand_id) references public.brands(id);
 alter table public.invoices add foreign key (contract_id) references public.contracts(id);
 alter table public.invoices add foreign key (sent_by) references public.people(id);
@@ -4182,6 +4239,7 @@ alter table public.milestones add foreign key (updated_by) references public.peo
 alter table public.tasks add foreign key (brand_id) references public.brands(id);
 alter table public.tasks add foreign key (project_id) references public.projects(id);
 alter table public.tasks add foreign key (milestone_id) references public.milestones(id);
+alter table public.tasks add foreign key (sow_item_id) references public.sow_items(id);
 alter table public.tasks add foreign key (unit_id) references public.business_units(id);
 alter table public.tasks add foreign key (department_id) references public.departments(id);
 alter table public.tasks add foreign key (assigned_by) references public.people(id);
@@ -4277,6 +4335,7 @@ alter table public.content_items add foreign key (social_account_id) references 
 alter table public.content_items add foreign key (owner_id) references public.people(id);
 alter table public.content_items add foreign key (designer_id) references public.people(id);
 alter table public.content_items add foreign key (studio_item_id) references public.studio_items(id);
+alter table public.content_items add foreign key (sow_item_id) references public.sow_items(id);
 alter table public.content_items add foreign key (qc_passed_by) references public.people(id);
 alter table public.content_items add foreign key (created_by) references public.people(id);
 alter table public.content_items add foreign key (updated_by) references public.people(id);
@@ -4536,6 +4595,7 @@ create index on public.sow_items (owner_department_id);
 create index on public.sow_items (owner_person_id);
 create index on public.monthly_deliverables (brand_id);
 create index on public.monthly_deliverables (sow_item_id);
+create index on public.monthly_deliverables (corrected_by);
 create index on public.opportunities (sector_id);
 create index on public.opportunities (owner_id);
 create index on public.opportunities (account_manager_id);
@@ -4555,8 +4615,12 @@ create index on public.proposals (prepared_by);
 create index on public.proposals (approver_id);
 create index on public.proposal_follow_ups (proposal_id);
 create index on public.onboarding_items (brand_id);
+create index on public.onboarding_items (opportunity_id);
 create index on public.onboarding_items (owner_id);
 create index on public.onboarding_items (done_by);
+create index on public.platform_access (brand_id);
+create index on public.platform_access (requested_by);
+create index on public.platform_access (connected_by);
 create index on public.invoices (brand_id);
 create index on public.invoices (contract_id);
 create index on public.invoices (sent_by);
@@ -4576,6 +4640,7 @@ create index on public.milestones (accepted_by);
 create index on public.tasks (brand_id);
 create index on public.tasks (project_id);
 create index on public.tasks (milestone_id);
+create index on public.tasks (sow_item_id);
 create index on public.tasks (unit_id);
 create index on public.tasks (department_id);
 create index on public.tasks (assigned_by);
@@ -4635,6 +4700,7 @@ create index on public.content_items (social_account_id);
 create index on public.content_items (owner_id);
 create index on public.content_items (designer_id);
 create index on public.content_items (studio_item_id);
+create index on public.content_items (sow_item_id);
 create index on public.content_items (qc_passed_by);
 create index on public.seo_sites (brand_id);
 create index on public.seo_sites (owner_id);

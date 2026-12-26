@@ -416,12 +416,16 @@ goal_metric: text imp @am/tl -- Service goal, e.g. ROAS 2.5x or 40 qualified lea
 archived_at: timestamptz @am/tl -- Taken off the SOW before signing; the line counts nowhere
 """, when="With the SOW", rls="Same as sows.")
 
-T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.", """
+T("monthly_deliverables", "Catalogue", "Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead's correction is a separate number.", """
 brand_id: uuid req fk:brands @sys -- Brand
 sow_item_id: uuid req fk:sow_items @sys -- SOW line
 month: date req @sys -- First day of the month
-planned_qty: numeric @sys -- From the SOW line
-delivered_qty: numeric @sys/tl -- Counted from content, studio and task records; Team Lead corrects
+planned_qty: numeric @sys -- From the SOW line; 0 when the line is not planned this month
+delivered_qty: numeric @sys -- Counted from linked work: content published, studio items delivered, tasks closed
+correction_qty: numeric @tl -- The Team Lead's correction, added to the count; can be negative
+correction_note: text @tl -- Why the count is corrected; required with a correction
+corrected_by: uuid fk:people @sys -- Who corrected it
+corrected_at: timestamptz @sys -- When
 note: text @tl -- Why it is behind
 """, when="Created on the 1st; updated as work is delivered", rls="Same as the brand.")
 
@@ -528,15 +532,27 @@ next_follow_up_on: date @am/sales -- Next chase
 
 T("onboarding_items", "Sales", "Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.", """
 brand_id: uuid req fk:brands @sys -- Brand
+opportunity_id: uuid fk:opportunities @sys -- The deal this onboarding belongs to; a second deal of the brand has its own checklist
 item_code: text req @sys -- signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review
 label: text req @sys -- Checklist text
 owner_id: uuid fk:people @am -- Who does it
 due_on: date @am -- Due
 status: enum:checklist_status req def:'pending' @am/tl -- pending, done, not_applicable
 na_reason: text @am -- Required for not_applicable
-done_by: uuid fk:people @sys -- Who ticked it
+done_by: uuid fk:people @sys -- Who closed it (done or not applicable); empty when the panel read it from the records
 done_at: timestamptz @sys -- When
 """, when="During onboarding", rls="Same as the brand.")
+
+T("platform_access", "Sales", "Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).", """
+brand_id: uuid req fk:brands @sys/am -- Brand
+platform: text req @sys/am -- meta_business, google_ads, google_analytics, search_console, youtube, linkedin
+status: text req def:'not_requested' @am -- not_requested, request_sent, connected, not_needed
+not_needed_reason: text @am -- Required for not_needed
+requested_at: timestamptz @sys -- When the request was sent
+requested_by: uuid fk:people @sys -- Who sent it
+connected_at: timestamptz @sys -- When the access was confirmed
+connected_by: uuid fk:people @sys -- Who confirmed it
+""", when="During onboarding; when access is lost", rls="Same as the brand.")
 
 # ---------------- Billing ----------------
 T("invoices", "Billing", "Pro forma and monthly invoices. If Finance Invoice (in Kiganto CRM) issues them, this is a synced copy.", """
@@ -613,7 +629,7 @@ status: enum:milestone_status req def:'planned' @tl/emp -- Lifecycle
 acceptance_criteria: text imp @tl -- How it is accepted
 accepted_by: uuid fk:people @tl/am -- Reviewer or client proxy
 accepted_at: timestamptz @sys -- When accepted
-accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it (AI and Tech)
+accept_barred_ids: uuid[] @sys -- Who handed it in, or owned the project then or since; they do not accept it
 """, when="At planning; on acceptance", rls="Same as the project.")
 
 T("tasks", "Work", "The operating backbone (blueprint section 5). Every change is logged in task_events.", """
@@ -624,6 +640,7 @@ acceptance_criteria: text imp @tl -- How it will be checked
 brand_id: uuid fk:brands imp @tl/am -- Brand
 project_id: uuid fk:projects imp @tl -- Project
 milestone_id: uuid fk:milestones @tl -- Milestone
+sow_item_id: uuid fk:sow_items @tl/am -- SOW line it delivers
 unit_id: uuid fk:business_units @sys -- From department
 department_id: uuid req fk:departments imp @tl -- Where the work belongs
 assigned_by: uuid req fk:people @sys -- Creator or delegator
@@ -791,7 +808,7 @@ cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, ne
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
 brand_id: uuid req fk:brands imp @tl/admin -- Brand
 platform: enum:ad_platform req imp @tl/admin -- meta or google
-external_id: text req imp @tl/admin -- act_... or customer id without dashes
+external_id: text req imp @tl/admin -- The account number, digits only: no act_, no dashes
 name: text @integ.meta/integ.google_ads -- Account name
 currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
 connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
@@ -804,6 +821,7 @@ cpa_target: money imp @tl -- Target cost per acquisition (paise)
 owner_id: uuid fk:people imp @tl -- Ads executive on it
 last_synced_at: timestamptz @sys -- Freshness
 last_error: text @sys -- Last sync error
+history_read_at: timestamptz @sys -- When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far
 """, when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
 
 T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """
@@ -912,6 +930,7 @@ status: enum:content_status req def:'idea' @emp/tl/am -- Lifecycle
 owner_id: uuid req fk:people imp @tl -- Social executive
 designer_id: uuid fk:people imp @tl -- Designer or editor
 studio_item_id: uuid fk:studio_items @emp -- Studio asset used
+sow_item_id: uuid fk:sow_items @emp/tl -- SOW line it delivers
 qc_checklist: jsonb @emp/tl -- Kiganto QC checklist answers
 qc_passed_by: uuid fk:people @tl -- QC reviewer
 qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling)
@@ -1192,7 +1211,7 @@ period_type: enum:period_type req imp @founder/bh/tl -- Period
 target_value: numeric req imp @founder/bh/tl -- Target
 baseline_value: numeric imp @founder/bh/tl -- Baseline
 effective_from: date req imp @founder/bh/tl -- From
-""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all.")
+""", when="Quarterly", rls="Person reads own; managers read their teams; Founder, Business Head, HR read all, HR none made of money (unit inr, ADS-02, ADS-05).")
 
 T("kpi_measurements", "Management", "Computed KPI values with the source record ids, so every number can be traced.", """
 kpi_code: text req fk:kpi_definitions @sys -- KPI
@@ -1206,8 +1225,9 @@ actual_value: numeric @sys -- Value
 target_value: numeric @sys -- Target in force
 source_record_ids: uuid[] @sys -- Records counted
 data_complete: boolean @sys -- False when inputs were missing or stale
+breakdown: jsonb @sys -- The number split up: [{"by", "key", "num", "den", "unit"}], fixed keys only, no names; {"by": "status", "key": "not_calculated"} when the last run failed
 computed_at: timestamptz req def:now() @sys -- When
-""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets.")
+""", when="Nightly 01:00 IST; weekly and monthly roll-ups", rls="Same as kpi_targets. source_record_ids is read only through kpi_measurement_records().")
 
 T("performance_reviews", "Management", "Review cycles built on the KPI snapshot.", """
 person_id: uuid req fk:people @hr -- Employee
@@ -1706,7 +1726,8 @@ UNIQUES = {
     "kpi_measurements": [("unique", "kpi_code subject_type subject_id period_start period_end")],
     "kpi_targets": [("unique", "kpi_code scope_type scope_id period_type effective_from")],
     "alerts": [("where state in ('open','acknowledged','snoozed')", "dedupe_key")],
-    "onboarding_items": [("unique", "brand_id item_code")],
+    "onboarding_items": [("unique", "brand_id opportunity_id item_code")],
+    "platform_access": [("unique", "brand_id platform")],
     "invoices": [("where kind = 'tax_invoice' and status <> 'void'", "brand_id contract_id period_month")],
     "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],
@@ -1923,7 +1944,7 @@ A("posts_behind_plan","Social media","Posts behind plan","Published to date belo
 A("qc_skipped","Social media","Published without QC","A content item reached scheduled or published without qc_passed_at.","Social Team Lead","Digital Marketing Head","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
 A("studio_item_late","Studio","Studio item late","Past due_on and not delivered.","Studio owner","Studio Team Lead after 1 day; Operations Head after 3.","medium","Daily 09:00","Delivered or date moved.","studio_items.due_on studio_items.delivered_on studio_items.stage")
-A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager and Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty",{"pct":20})
+A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager, then Digital Marketing Head or Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty monthly_deliverables.correction_qty",{"pct":20})
 A("meeting_conflict","Work","Meeting conflict","A person is a required participant in two overlapping meetings.","The person and both organisers","Head of Sales for client calls.","high","On create or change","One meeting moves or the person declines.","meetings.starts_at meetings.ends_at meeting_participants.person_id meeting_participants.required")
 A("access_request_pending","Collaboration","Access request waiting","Access request pending more than 24 hours.","Team Lead (or delegate)","Business Head","low","Hourly","Decided.","access_requests.status access_requests.created_at",{"hours":24})
 A("joining_documents_due","People","Joining documents due","New joiner's documents not complete 48 hours after joining.","HR","Business Head","medium","Daily 10:00","documents_complete true.","people_private.documents_complete people_private.documents_due_on")

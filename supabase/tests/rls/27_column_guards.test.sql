@@ -173,7 +173,9 @@ select is(
         'meeting_participants.guard_columns -> guard_columns 23',
         'meetings.guard_columns -> guard_columns 23',
         'monthly_deliverables.guard_columns -> guard_columns 23',
+        'onboarding_items.guard_onboarding_items -> guard_deal_onboarding_items 23',
         'opportunities.guard_account_manager -> guard_account_manager 23',
+        'opportunities.guard_leads -> guard_leads 23',
         'opportunities.guard_opportunities -> guard_opportunities 23',
         'payments.guard_columns -> guard_columns 23',
         'payments.guard_payments -> guard_payments 23',
@@ -181,6 +183,7 @@ select is(
         'people.guard_people_self -> guard_people_self 19',
         'people_private.guard_people_private -> guard_people_private 23',
         'performance_reviews.guard_performance_reviews -> guard_performance_reviews 19',
+        'platform_access.guard_platform_access -> guard_platform_access 23',
         'policy_acknowledgements.guard_policy_acknowledgements -> guard_policy_acknowledgements 23',
         'proposal_follow_ups.guard_proposal_follow_ups -> guard_proposal_follow_ups 23',
         'proposals.guard_columns -> guard_columns 23',
@@ -205,7 +208,7 @@ select is(
   array(select g.table_name || ' ' || g.kind || ' ' || coalesce(g.role, '-') || ' ' || array_to_string(g.columns, ',')
         from private.column_guard_rules() g order by 1),
   array['ad_accounts frozen - name,currency,connection_status',
-        'ad_accounts system - last_synced_at,last_error',
+        'ad_accounts system - last_synced_at,last_error,history_read_at',
         'ad_campaigns only * planned_launch_on,priority',
         'ad_campaigns roles team_lead priority',
         'ad_creatives only * studio_item_id',
@@ -239,8 +242,8 @@ select is(
         'meeting_participants frozen - response',
         'meetings frozen - organizer_id',
         'meetings system - gcal_event_id,meet_url',
-        'monthly_deliverables roles team_lead delivered_qty,note',
-        'monthly_deliverables system - brand_id,sow_item_id,month,planned_qty',
+        'monthly_deliverables roles team_lead correction_qty,correction_note,note',
+        'monthly_deliverables system - brand_id,sow_item_id,month,planned_qty,delivered_qty,corrected_by,corrected_at',
         'payments writers finance *',
         'proposals frozen - prepared_by',
         'proposals system - approved_at,approver_id',
@@ -255,7 +258,7 @@ select is(
         'setup_requests system - joiner_setup_id',
         'social_accounts frozen - external_id,connection_status',
         'social_accounts system - last_synced_at'],
-  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh)');
+  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P2-T04: the count of monthly_deliverables the system''s, its correction the Team Lead''s)');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
      where col <> '*'
@@ -269,7 +272,7 @@ select is_empty(
                          'guard_proposal_preparer', 'guard_people', 'guard_people_self', 'guard_top_only_columns',
                          'guard_request_decisions', 'guard_setup_approver', 'guard_imports', 'guard_settings', 'guard_daily_updates',
                          'guard_proposals', 'guard_contracts', 'guard_decisions', 'guard_stamp_health', 'guard_stamp_stage',
-                         'guard_content_items', 'guard_calls', 'guard_contract_services', 'guard_growth_plans', 'guard_opportunities',
+                         'guard_content_items', 'guard_calls', 'guard_contract_services', 'guard_growth_plans', 'guard_opportunities', 'guard_leads',
                          'guard_proposal_follow_ups', 'guard_sows', 'guard_sow_items', 'guard_creators', 'guard_creator_outreach',
                           'guard_influencer_campaigns', 'guard_creator_stage', 'column_guard_rules')
        and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']

@@ -5328,7 +5328,7 @@ isOneToOne: false
                            },
 "brand_deliverables":
 { Args: { "p_brand_id": string,"p_months"?: number }; Returns: {
-              "behind": boolean,"can_correct": boolean,"corrected_at": string,"corrected_by_name": string,"correction_note": string,"correction_qty": number,"deliverable": string,"delivered_qty": number,"department": string,"expected_qty": number,"from_day": string,"id": string,"in_force": boolean,"month": string,"note": string,"planned_qty": number,"service": string,"sow_item_id": string,"sow_version": number,"to_day": string,"unit": string
+              "behind": boolean,"can_correct": boolean,"corrected_at": string,"corrected_by_name": string,"correction_note": string,"correction_qty": number,"deliverable": string,"delivered_qty": number,"department": string,"expected_qty": number,"from_day": string,"id": string,"in_force": boolean,"month": string,"note": string,"planned_qty": number,"service": string,"sow_item_id": string,"sow_version": number,"to_day": string,"undated": number,"unit": string,"was_paused": boolean
             }[]
                            },
 "brand_work_lines":
@@ -5358,6 +5358,9 @@ isOneToOne: false
                            },
 "can_attach_to_thread":
 { Args: { "p_path": string,"p_thread_id": string }; Returns: boolean
+                           },
+"can_correct_deliverable":
+{ Args: { "p_brand_id": string,"p_month": string,"p_sow_item_id": string }; Returns: boolean
                            },
 "can_decide_access_request":
 { Args: { "p_person_id": string }; Returns: boolean
@@ -5726,6 +5729,11 @@ isOneToOne: false
                            },
 "close_meta_leads":
 { Args: { "p_count": number,"p_newest": string }; Returns: undefined
+                           },
+"correct_deliverable":
+{ Args: { "p_correction_note": string,"p_correction_qty": number,"p_id": string,"p_note": string,"p_seen": Json }; Returns: {
+              "correction_note": string,"correction_qty": number,"id": string,"note": string
+            }[]
                            },
 "create_joiner":
 { Args: { "p_private"?: Json,"p_setup_id": string }; Returns: string

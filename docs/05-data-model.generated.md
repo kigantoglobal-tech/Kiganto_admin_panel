@@ -540,7 +540,7 @@ One line of deliverables per service per month.
 
 ### monthly_deliverables
 
-Planned vs delivered per SOW line per month. delivered_qty is counted from linked work where possible.
+Planned vs delivered per SOW line per month. delivered_qty is counted from linked work; the Team Lead's correction is a separate number.
 
 - **Updated:** Created on the 1st; updated as work is delivered
 - **Who can see it (RLS):** Same as the brand.
@@ -551,8 +551,12 @@ Planned vs delivered per SOW line per month. delivered_qty is counted from linke
 | `brand_id` | uuid | required, → `brands` | System (computed or set automatically) | Brand |
 | `sow_item_id` | uuid | required, → `sow_items` | System (computed or set automatically) | SOW line |
 | `month` | date | required | System (computed or set automatically) | First day of the month |
-| `planned_qty` | numeric |  | System (computed or set automatically) | From the SOW line |
-| `delivered_qty` | numeric |  | System (computed or set automatically), Team Lead (department head) | Counted from content, studio and task records; Team Lead corrects |
+| `planned_qty` | numeric |  | System (computed or set automatically) | From the SOW line; 0 when the line is not planned this month |
+| `delivered_qty` | numeric |  | System (computed or set automatically) | Counted from linked work: content published, studio items delivered, tasks closed |
+| `correction_qty` | numeric |  | Team Lead (department head) | The Team Lead's correction, added to the count; can be negative |
+| `correction_note` | text |  | Team Lead (department head) | Why the count is corrected; required with a correction |
+| `corrected_by` | uuid | → `people` | System (computed or set automatically) | Who corrected it |
+| `corrected_at` | timestamptz |  | System (computed or set automatically) | When |
 | `note` | text |  | Team Lead (department head) | Why it is behind |
 
 ## Sales
@@ -882,6 +886,7 @@ The operating backbone (blueprint section 5). Every change is logged in task_eve
 | `brand_id` | uuid | imp, → `brands` | Team Lead (department head), Account Manager | Brand |
 | `project_id` | uuid | imp, → `projects` | Team Lead (department head) | Project |
 | `milestone_id` | uuid | → `milestones` | Team Lead (department head) | Milestone |
+| `sow_item_id` | uuid | → `sow_items` | Team Lead (department head), Account Manager | SOW line it delivers |
 | `unit_id` | uuid | → `business_units` | System (computed or set automatically) | From department |
 | `department_id` | uuid | required, imp, → `departments` | Team Lead (department head) | Where the work belongs |
 | `assigned_by` | uuid | required, → `people` | System (computed or set automatically) | Creator or delegator |
@@ -1335,6 +1340,7 @@ Content calendar: every post, reel, story, blog page; QC before publishing.
 | `owner_id` | uuid | required, imp, → `people` | Team Lead (department head) | Social executive |
 | `designer_id` | uuid | imp, → `people` | Team Lead (department head) | Designer or editor |
 | `studio_item_id` | uuid | → `studio_items` | Employee | Studio asset used |
+| `sow_item_id` | uuid | → `sow_items` | Employee, Team Lead (department head) | SOW line it delivers |
 | `qc_checklist` | jsonb |  | Employee, Team Lead (department head) | Kiganto QC checklist answers |
 | `qc_passed_by` | uuid | → `people` | Team Lead (department head) | QC reviewer |
 | `qc_passed_at` | timestamptz |  | System (computed or set automatically) | When QC passed (required before scheduling) |

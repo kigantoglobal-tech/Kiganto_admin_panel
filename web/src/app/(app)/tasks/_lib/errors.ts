@@ -63,6 +63,10 @@ const KNOWN: readonly [RegExp, string][] = [
     "The Founder reads tasks only, so the Founder cannot be a task's reviewer.",
   ],
   [/the Founder reads tasks only/, "The Founder reads tasks only."],
+  [
+    /SOW line cannot be used/,
+    "Choose a line of this brand's SOW, or leave the SOW line empty.",
+  ],
   [/tasks_deliverable_url_http/, "Add a full link, starting with https://"],
 ];
 

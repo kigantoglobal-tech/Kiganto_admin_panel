@@ -74,7 +74,7 @@
 1. Go to [console.cloud.google.com](https://console.cloud.google.com) and sign in with the Google Workspace admin account.
 2. Open the project picker, click **New project**, name it `kiganto-os`, then **Create**.
 3. Open **Google Auth Platform**, then **Get started**.
-4. Enter app name `Kiganto OS` and a company group email for support. Choose **Audience: Internal**, then **Create**.
+4. Enter app name `Kiganto OS` and a company group email for support. Choose **Audience: Internal**, then **Create**. It must stay Internal: External would open this sign-in screen to every Google account. The Google Ads API needs an External project, so it gets one of its own later (docs/08, Google Ads API, step 2).
 5. Open **Clients**, then **Create client**. Choose **Web application**:
     1. Name: `Kiganto OS local`.
     2. Authorised redirect URI: `http://127.0.0.1:54321/auth/v1/callback`.

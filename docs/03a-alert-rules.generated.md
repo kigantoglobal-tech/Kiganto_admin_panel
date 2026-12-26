@@ -40,7 +40,7 @@
 | `qc_skipped` | Published without QC | A content item reached scheduled or published without qc_passed_at. | Social Team Lead | Digital Marketing Head | high | On change | QC recorded after the fact with a reason. |
 | `client_report_not_sent` | Client report not sent | Daily report not sent 15 minutes after due_at, or monthly report past due. | Account Manager | Digital Marketing Head | high | Every 15 min | Sent. |
 | `studio_item_late` | Studio item late | Past due_on and not delivered. | Studio owner | Studio Team Lead after 1 day; Operations Head after 3. | medium | Daily 09:00 | Delivered or date moved. |
-| `deliverables_behind` | SOW deliverables behind | delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th. | Owning Team Lead | Account Manager and Operations Head. | medium | Daily 10:00 | Back within 20%. |
+| `deliverables_behind` | SOW deliverables behind | delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th. | Owning Team Lead | Account Manager, then Digital Marketing Head or Operations Head. | medium | Daily 10:00 | Back within 20%. |
 | `meeting_conflict` | Meeting conflict | A person is a required participant in two overlapping meetings. | The person and both organisers | Head of Sales for client calls. | high | On create or change | One meeting moves or the person declines. |
 | `access_request_pending` | Access request waiting | Access request pending more than 24 hours. | Team Lead (or delegate) | Business Head | low | Hourly | Decided. |
 | `joining_documents_due` | Joining documents due | New joiner's documents not complete 48 hours after joining. | HR | Business Head | medium | Daily 10:00 | documents_complete true. |

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import type { BrandFormState } from "@/app/(app)/brands/actions";
 import { requireMe } from "@/lib/auth/require-me";
 import { createClient } from "@/lib/supabase/server";
 import { taskErrorMessage } from "./_lib/errors";
@@ -9,6 +10,7 @@ import {
   istLocalToIso,
   moveSchema,
   newTaskSchema,
+  sowLineSchema,
   type MoveInput,
 } from "./_lib/schema";
 
@@ -75,6 +77,8 @@ export async function createTask(
       assignee_id: input.assignee_id,
       reviewer_id: input.reviewer_id,
       brand_id: input.brand_id,
+      // Without a brand there is no SOW, whatever the form still held.
+      sow_item_id: input.brand_id ? input.sow_item_id : null,
       priority: input.priority,
       effort: input.effort,
       due_at: istLocalToIso(input.due) ?? "",
@@ -92,6 +96,43 @@ export async function createTask(
   }
   revalidatePath("/tasks");
   redirect(`/tasks/${encodeURIComponent(data.key)}`);
+}
+
+/** Which SOW line the task delivers (P2-T04). Saved only over the line the person saw. */
+export async function linkTaskToSowLine(
+  _previous: BrandFormState,
+  formData: FormData,
+): Promise<BrandFormState> {
+  await requireMe();
+  const values: Record<string, string> = {};
+  for (const [name, value] of formData.entries())
+    if (typeof value === "string" && !name.startsWith("$"))
+      values[name] = value;
+  const parsed = sowLineSchema.safeParse(values);
+  if (!parsed.success)
+    return { fields: fieldErrors(parsed.error.issues), values };
+  const { task_id, sow_item_id, seen } = parsed.data;
+  const supabase = await createClient();
+  const query = supabase
+    .from("tasks")
+    .update({ sow_item_id })
+    .eq("id", task_id);
+  const { data, error } = await (
+    seen === null
+      ? query.is("sow_item_id", null)
+      : query.eq("sow_item_id", seen)
+  ).select("id, sow_item_id");
+  if (error) return { error: taskErrorMessage(error), values };
+  if (!data?.length)
+    return {
+      error:
+        "Nothing was changed. Someone else changed the SOW line, or you can no longer change this task. Load the new values.",
+      stale: true,
+      values,
+    };
+  revalidatePath("/tasks", "layout");
+  revalidatePath("/brands/[slug]", "page");
+  return { saved: true, stored: { sow_item_id: data[0].sow_item_id } };
 }
 
 export type MoveResult =

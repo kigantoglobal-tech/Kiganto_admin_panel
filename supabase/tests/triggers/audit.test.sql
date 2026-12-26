@@ -37,8 +37,8 @@ select is(
         where t.tgname in ('audit_row_change', 'audit_truncate') and c.relname = any (audit.excluded_tables())
         order by 1),
   '{}'::text[], 'no excluded table has an audit trigger');
-select is((select count(*)::int from pg_trigger t where t.tgname = 'audit_row_change'), 104,
-  '104 of the 115 tables are audited');
+select is((select count(*)::int from pg_trigger t where t.tgname = 'audit_row_change'), 108,
+  '108 of the 119 tables are audited');
 -- tgtype 29 = row (1) + insert (4) + delete (8) + update (16), after.
 select is(
   array(select t.tgrelid::regclass::text from pg_trigger t where t.tgname = 'audit_row_change' and t.tgtype <> 29 order by 1),
@@ -62,9 +62,9 @@ select is(
 -- columns the audit readers may not read (people.auth_user_id, people_private.documents_due_on).
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
-  array['integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
+  array['candidates.name', 'candidates.source', 'integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
         'people_private.documents_due_on', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
-  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id and people_private.documents_due_on');
+  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_due_on candidates.name and candidates.source (P4-T07)');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s
         where not exists (select 1 from pg_attribute a
@@ -80,12 +80,12 @@ select is(
         where c.relnamespace = 'public'::regnamespace and a.attnum > 0 and not a.attisdropped
           and col_description(a.attrelid, a.attnum) like '%[restricted personal data]%'
         order by 1),
-  array['brand_contacts.email', 'brand_contacts.phone', 'candidates.email', 'creators.contact_email',
-        'creators.contact_phone', 'hr_requests.summary', 'leave_requests.reason',
+  array['brand_contacts.email', 'brand_contacts.phone', 'candidate_stages.note', 'candidates.email', 'creators.contact_email',
+        'creators.contact_phone', 'hr_requests.summary', 'interview_feedback.notes', 'interview_feedback.recommendation', 'leave_requests.reason',
         'meeting_participants.external_email', 'opportunities.contact_email', 'opportunities.contact_phone',
         'people_costs.monthly_cost', 'people_private.date_of_birth', 'people_private.emergency_contact',
         'people_private.personal_email', 'people_private.personal_phone'],
-  'the pii columns marked in the database are the spec''s 15');
+  'the pii columns marked in the database are the spec''s 18');
 
 -- ---- insert, update, delete with masking --------------------------------------------------------------------
 select pg_temp.sign_in('a0000000-0000-4000-8000-000000000008');  -- Account Manager

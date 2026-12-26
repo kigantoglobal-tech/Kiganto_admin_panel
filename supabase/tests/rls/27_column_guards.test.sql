@@ -141,6 +141,7 @@ select is(
         'calls.guard_calls -> guard_calls 23',
         'campaign_creators.guard_columns -> guard_columns 23',
         'campaign_creators.guard_creator_stage -> guard_creator_stage 23',
+        'candidates.guard_candidates -> guard_candidates 23',
         'candidates.guard_columns -> guard_columns 23',
         'candidates.guard_stamp_stage -> guard_stamp_stage 23',
         'competitor_snapshots.guard_columns -> guard_columns 23',
@@ -171,7 +172,9 @@ select is(
         'leave_requests.guard_leave_requests -> guard_leave_requests 23',
     'leave_requests.guard_request_decisions -> guard_request_decisions 19',
         'meeting_participants.guard_columns -> guard_columns 23',
+        'meeting_participants.guard_interview_guests -> guard_interview_guests 23',
         'meetings.guard_columns -> guard_columns 23',
+        'meetings.guard_interview_meetings -> guard_interview_meetings 19',
         'monthly_deliverables.guard_columns -> guard_columns 23',
         'onboarding_items.guard_onboarding_items -> guard_deal_onboarding_items 23',
         'opportunities.guard_account_manager -> guard_account_manager 23',
@@ -189,6 +192,7 @@ select is(
         'proposals.guard_columns -> guard_columns 23',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer 7',
         'proposals.guard_proposals -> guard_proposals 23',
+        'requisitions.guard_requisitions -> guard_requisitions 23',
         'reviews.guard_studio_reviews -> guard_studio_reviews 23',
         'role_profiles.guard_columns -> guard_columns 23',
         'saved_views.guard_columns -> guard_columns 23',
@@ -244,8 +248,8 @@ select is(
         'meeting_participants frozen - response',
         'meetings frozen - organizer_id',
         'meetings system - gcal_event_id,meet_url',
-        'monthly_deliverables roles team_lead delivered_qty,note',
-        'monthly_deliverables system - brand_id,sow_item_id,month,planned_qty',
+        'monthly_deliverables roles team_lead correction_qty,correction_note,note',
+        'monthly_deliverables system - brand_id,sow_item_id,month,planned_qty,delivered_qty,corrected_by,corrected_at',
         'payments writers finance *',
         'proposals frozen - prepared_by',
         'proposals system - approved_at,approver_id',
@@ -260,7 +264,7 @@ select is(
         'setup_requests system - joiner_setup_id',
         'social_accounts frozen - external_id,connection_status',
         'social_accounts system - last_synced_at'],
-  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P3-T04: the limits, objective and owner of an ad account the Team Lead''s and the Digital Marketing Head''s)');
+  'private.column_guard_rules(): the column table, pinned (P1-T07: ad_campaigns.priority the Team Lead''s; seo_keywords.current_position typed by hand too, spec @integ.gsc/emp; P1-T20: role_profiles.default_kpi_codes the Founder''s and the Business Head''s, spec @founder/bh; P2-T04: the count of monthly_deliverables the system''s, its correction the Team Lead''s; P3-T04: the limits, objective and owner of an ad account the Team Lead''s and the Digital Marketing Head''s)');
 select is_empty(
   $$ select c.table_name || '.' || col from private.column_guard_rules() c, unnest(c.columns) col
      where col <> '*'

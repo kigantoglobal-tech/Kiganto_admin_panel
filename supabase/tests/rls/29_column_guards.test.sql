@@ -325,8 +325,9 @@ insert into public.candidates (id, requisition_id, name, email) values
   ('29e70000-0000-4000-8000-000000000002', '29e70000-0000-4000-8000-000000000001', 'Candidate R3', 'cand.r3@kigantoglobal.test');
 select is(pg_temp.matrix($q$ update public.candidates set stage_at = '2020-01-01' where id = '29e70000-0000-4000-8000-000000000002' $q$),
   pg_temp.want('0 42501 0 0 0 0 0 0 42501 0 42501 42501 0 0'), 'O-1: nobody types candidates.stage_at');
+update public.requisitions set status = 'open' where id = '29e70000-0000-4000-8000-000000000001';
 insert into kept select 'ST', pg_temp.keep_as('a0000000-0000-4000-8000-000000000012',
-  $q$ update public.candidates set stage = 'screened' where id = '29e70000-0000-4000-8000-000000000002' $q$);
+  $q$ select public.move_candidate('29e70000-0000-4000-8000-000000000002', 'sourced', 'screened') $q$);
 select is((select v from kept where k = 'ST') || ' ' || (select (stage_at = now())::text from public.candidates where id = '29e70000-0000-4000-8000-000000000002'),
   '1 true', 'O-1: Talent''s stage move stamps stage_at');
 insert into public.social_accounts (id, brand_id, platform, handle) values
@@ -385,11 +386,11 @@ insert into public.sow_items (id, sow_id, service_id, deliverable, quantity_per_
 select '29e80000-0000-4000-8000-000000000004', '29e80000-0000-4000-8000-000000000003', s.id, 'Instagram posts', 12, pg_temp.dept('social_media')
 from public.services s where s.code = 'social_media';
 insert into public.monthly_deliverables (id, brand_id, sow_item_id, month, planned_qty) values
-  ('29e80000-0000-4000-8000-000000000005', 'b0000000-0000-4000-8000-000000000001', '29e80000-0000-4000-8000-000000000004', '2026-12-01', 12);
-select is(pg_temp.matrix($q$ update public.monthly_deliverables set delivered_qty = 11, note = 'One post moved (fictional)' where id = '29e80000-0000-4000-8000-000000000005' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 42501 1 0 0 0 0 0'), 'D-4: the line''s TL corrects delivered_qty and the note; the SOW''s AM does not (spec @sys/tl, @tl)');
+  ('29e80000-0000-4000-8000-000000000005', 'b0000000-0000-4000-8000-000000000001', '29e80000-0000-4000-8000-000000000004', date_trunc('month', now())::date, 12);
+select is(pg_temp.matrix($q$ update public.monthly_deliverables set correction_qty = 11, correction_note = 'One post moved (fictional)', note = 'Late (fictional)' where id = '29e80000-0000-4000-8000-000000000005' $q$),
+  pg_temp.want('0 0 0 0 0 0 0 0 1 0 0 0 0 0'), 'D-4: the line''s TL corrects the count beside it (P2-T04) and fills the note; the SOW''s AM does not (spec @tl)');
 select is(pg_temp.matrix($q$ update public.monthly_deliverables set planned_qty = 6 where id = '29e80000-0000-4000-8000-000000000005' $q$),
-  pg_temp.want('0 0 0 0 0 0 0 42501 42501 0 0 0 0 0'), 'D-4: nobody types the planned quantity (the monthly job''s, from the SOW line)');
+  pg_temp.want('0 0 0 0 0 0 0 0 42501 0 0 0 0 0'), 'D-4: nobody types the planned quantity (the monthly job''s, from the SOW line)');
 -- role_profiles.home_page (spec @admin). A value of the P1-T19 home_page check (home/<layout>).
 select is(pg_temp.matrix($q$ update public.role_profiles set home_page = 'home/employee_alt' where role = 'employee' $q$),
   pg_temp.want('42501 42501 0 0 0 0 0 0 0 0 42501 0 0 1'), 'D-4: the Portal Admin writes home_page (spec @admin, policy aligned); the other writers do not');

@@ -81,7 +81,7 @@ insert into public.influencer_campaigns (id, brand_id, name, owner_id, status) v
 insert into public.content_items (id, brand_id, format, title, planned_publish_at, owner_id, designer_id) values
   (pg_temp.h(270), pg_temp.h(100), 'post', 'T409 post', now() + interval '5 days', pg_temp.h(1), null),
   (pg_temp.h(280), pg_temp.h(100), 'reel', 'T409 reel', now() + interval '5 days', pg_temp.h(3), pg_temp.h(1));
-insert into public.ad_accounts (id, brand_id, platform, external_id, name, owner_id) values (pg_temp.h(290), pg_temp.h(100), 'meta', 't409', 'T409 ads', pg_temp.h(1));
+insert into public.ad_accounts (id, brand_id, platform, external_id, name, owner_id) values (pg_temp.h(290), pg_temp.h(100), 'meta', '409409', 'T409 ads', pg_temp.h(1));
 insert into public.social_accounts (id, brand_id, platform, handle, owner_id) values (pg_temp.h(300), pg_temp.h(100), 'instagram', 't409.brand', pg_temp.h(1));
 insert into public.seo_sites (id, brand_id, domain, owner_id) values (pg_temp.h(310), pg_temp.h(100), 't409.example', pg_temp.h(1));
 insert into public.seo_issues (id, site_id, title, owner_id) values (pg_temp.h(320), pg_temp.h(310), 'T409 broken links', pg_temp.h(1));

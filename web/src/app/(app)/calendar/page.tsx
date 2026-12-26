@@ -1,0 +1,132 @@
+import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import type { Metadata } from "next";
+import Link from "next/link";
+import { one, type SearchParams } from "@/app/(app)/decisions/_lib/registers";
+import { FilterLink } from "@/app/(app)/tasks/_components/BlockerHandoffNav";
+import { loadAlertBadges } from "@/app/(app)/tasks/_shared/alert-badges";
+import {
+  addDays,
+  isIsoDay,
+  istToday,
+  mondayOf,
+} from "@/app/(app)/updates/_lib/dates";
+import { ErrorState } from "@/components/data/ErrorState";
+import { buttonVariants } from "@/components/ui/button";
+import { requireMe } from "@/lib/auth/require-me";
+import { formatDate } from "@/lib/format";
+import { GoogleNotice, WeekAgenda } from "./_components/WeekAgenda";
+import {
+  type CalendarView,
+  loadCalendarStatus,
+  loadWeek,
+  MEETING_LIMIT,
+  VIEW_LABEL,
+  viewsFor,
+} from "./_lib/data";
+
+export const metadata: Metadata = { title: "Calendar · Kiganto OS" };
+
+function href(view: CalendarView, week: string, thisWeek: string) {
+  const params = new URLSearchParams();
+  if (view !== "mine") params.set("view", view);
+  if (week !== thisWeek) params.set("week", week);
+  const q = params.toString();
+  return q ? `/calendar?${q}` : "/calendar";
+}
+
+/** /calendar (docs/02 F16, docs/09 §4): one week of meetings, in India time. RLS decides every row. */
+export default async function CalendarPage({
+  searchParams,
+}: {
+  searchParams: SearchParams;
+}) {
+  const me = await requireMe();
+  const params = await searchParams;
+  const views = viewsFor(me);
+  const view = views.find((v) => v === one(params.view)) ?? "mine";
+  const today = istToday();
+  const thisWeek = mondayOf(today);
+  const asked = one(params.week);
+  const week = isIsoDay(asked) ? mondayOf(asked) : thisWeek;
+  const [rows, status] = await Promise.all([
+    loadWeek(view, week),
+    loadCalendarStatus(),
+  ]);
+  const alerts = await loadAlertBadges(
+    "meeting",
+    (rows ?? []).map((r) => r.id),
+  );
+  const day = (value: string) => formatDate(`${value}T12:00:00+05:30`);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-2xl font-semibold">Calendar</h1>
+        <Link href="/calendar/new" className={buttonVariants()}>
+          <Plus aria-hidden="true" />
+          New meeting
+        </Link>
+      </div>
+      <GoogleNotice status={status} />
+      {views.length > 1 ? (
+        <nav aria-label="Which meetings" className="flex flex-wrap gap-2">
+          {views.map((v) => (
+            <FilterLink
+              key={v}
+              href={href(v, week, thisWeek)}
+              active={v === view}
+            >
+              {VIEW_LABEL[v]}
+            </FilterLink>
+          ))}
+        </nav>
+      ) : null}
+      <nav aria-label="Week" className="flex flex-wrap items-center gap-2">
+        <Link
+          href={href(view, addDays(week, -7), thisWeek)}
+          aria-label="Previous week"
+          className={buttonVariants({ variant: "outline", size: "icon" })}
+        >
+          <ChevronLeft aria-hidden="true" />
+        </Link>
+        <Link
+          href={href(view, addDays(week, 7), thisWeek)}
+          aria-label="Next week"
+          className={buttonVariants({ variant: "outline", size: "icon" })}
+        >
+          <ChevronRight aria-hidden="true" />
+        </Link>
+        <span className="text-sm font-medium">
+          {day(week)} to {day(addDays(week, 6))}
+        </span>
+        {week !== thisWeek ? (
+          <Link
+            href={href(view, thisWeek, thisWeek)}
+            className="text-link text-sm underline-offset-4 hover:underline"
+          >
+            This week
+          </Link>
+        ) : null}
+      </nav>
+      {rows === null ? (
+        <ErrorState description="The meetings could not be loaded. Try again in a moment." />
+      ) : (
+        <>
+          {rows.length >= MEETING_LIMIT ? (
+            <p role="status" className="text-muted-foreground text-sm">
+              Not every meeting of this week fits here: only the first{" "}
+              {MEETING_LIMIT} are shown.
+            </p>
+          ) : null}
+          <WeekAgenda
+            week={week}
+            today={today}
+            rows={rows}
+            alerts={alerts}
+            status={status}
+          />
+        </>
+      )}
+    </div>
+  );
+}

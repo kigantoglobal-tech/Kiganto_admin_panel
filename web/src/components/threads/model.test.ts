@@ -114,6 +114,9 @@ describe("conversation keys", () => {
     expect(goToHref(brand, "Demo Foods", { slug: "demo-foods" })).toBe(
       "/brands/demo-foods",
     );
+    expect(goToHref({ ...brand, recordType: "invoice" }, "INV-1")).toBe(
+      `/billing/${brand.recordId}`,
+    );
     expect(goToHref({ ...brand, recordType: "task" }, "KG-1001 · Plan")).toBe(
       "/tasks/KG-1001",
     );

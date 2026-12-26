@@ -8441,6 +8441,65 @@
      "pii": false
     },
     {
+     "name": "tds",
+     "type": "money",
+     "sql": "bigint",
+     "flags": [
+      "imp"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "finance",
+      "integ.crm"
+     ],
+     "desc": "Tax the client withheld (TDS), in paise; counts towards settling the invoice, never as money received",
+     "imp": true,
+     "pii": false
+    },
+    {
+     "name": "cancelled_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was cancelled; a cancelled payment counts nowhere",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cancelled_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who cancelled it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cancel_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "finance"
+     ],
+     "desc": "Why; writing it cancels the payment (payments are never deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -11817,6 +11876,50 @@
      "pii": false
     },
     {
+     "name": "conflict_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "am",
+      "tl",
+      "emp"
+     ],
+     "desc": "Why it was saved although a required person was busy",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gcal_synced_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "When the calendar event last matched this meeting; empty while a change waits",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gcal_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "Why Google Calendar refused it (a short code)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -11983,6 +12086,34 @@
      "pii": false
     },
     {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When they were taken off the meeting (kept, never deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gcal_response",
+     "type": "enum:rsvp",
+     "sql": "rsvp",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "The last answer seen in Google Calendar; the newer of the two answers wins",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -12050,6 +12181,180 @@
       "meeting_id",
       "person_id",
       "external_email"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "calendar_busy",
+   "module": "Work",
+   "purpose": "Busy times read from people's Google Calendars, for conflicts: the time only, never the title or the guests.",
+   "nk": null,
+   "when": "Calendar sync, every 15 min",
+   "rls": "The person. Others only learn that they are busy, through the conflict check. Only the sync writes.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "Whose calendar",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gcal_event_id",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "Calendar event id",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "starts_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "Busy from",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ends_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "Busy until",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cleared_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.calendar"
+     ],
+     "desc": "When it left their calendar (kept, never deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "person_id",
+      "gcal_event_id"
      ]
     }
    ]

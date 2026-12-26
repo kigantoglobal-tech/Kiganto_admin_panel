@@ -1,0 +1,272 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { istToday, UUID } from "@/app/(app)/decisions/_lib/registers";
+import { ErrorState } from "@/components/data/ErrorState";
+import { NoAccess } from "@/components/data/NoAccess";
+import { StatusChip } from "@/components/data/StatusChip";
+import { keyId } from "@/components/threads/model";
+import { requireMe } from "@/lib/auth/require-me";
+import { enumLabel } from "@/lib/enums";
+import { formatDate, formatRupees, toRupeesString } from "@/lib/format";
+import {
+  CancelPaymentForm,
+  EditInvoiceForm,
+  EditPaymentForm,
+  MarkNotSentForm,
+  MarkSentForm,
+  PaymentForm,
+  VoidInvoiceForm,
+} from "../_components/InvoiceForms";
+import {
+  BalanceText,
+  DueDate,
+  InvoiceBadges,
+} from "../_components/InvoiceTable";
+import { BillingNoAccess } from "../_components/parts";
+import { PaymentTable } from "../_components/PaymentTable";
+import { billingAccess, canMarkSent, canUndoSent } from "../_lib/access";
+import { loadBillingAlerts, loadInvoice } from "../_lib/data";
+import {
+  amountDue,
+  balance,
+  invoiceName,
+  isUnsent,
+  livePayments,
+  monthText,
+  received,
+  tdsWithheld,
+} from "../_lib/model";
+
+export const metadata: Metadata = { title: "Invoice · Kiganto OS" };
+
+function Card({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="bg-card flex flex-col gap-3 rounded-xl border p-4">
+      <h2 className="text-base font-semibold">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
+/**
+ * /billing/[id]: one invoice, its payments and what the person may do with
+ * it. An invoice RLS does not return shows the same panel as one that does
+ * not exist.
+ */
+export default async function InvoicePage({
+  params,
+}: {
+  params: Promise<{ id: string }>;
+}) {
+  const me = await requireMe();
+  const access = billingAccess(me.role);
+  if (access === "none") return <BillingNoAccess />;
+  const { id } = await params;
+  const row = UUID.test(id) ? await loadInvoice(id) : null;
+  if (row === "error")
+    return (
+      <ErrorState description="The invoice could not be loaded. Try again in a moment." />
+    );
+  if (row === null)
+    return (
+      <NoAccess
+        actions={
+          <Link
+            href="/billing"
+            className="text-link text-sm font-medium underline underline-offset-4"
+          >
+            Back to billing
+          </Link>
+        }
+      >
+        This invoice does not exist, or it belongs to a brand you do not manage.
+      </NoAccess>
+    );
+  const today = istToday();
+  const alerts = await loadBillingAlerts("invoice", [row.id]);
+  const money = (value: number | null, missing: string) =>
+    formatRupees(value, { paise: "always", missing });
+  const left = balance(row);
+  const live = livePayments(row.payments);
+  const facts: [string, ReactNode][] = [
+    ["Kind", enumLabel("invoice_kind", row.kind)],
+    ["Month billed", monthText(row.period_month)],
+    [
+      "Contract",
+      row.contract ? (row.contract.number ?? "No number") : "No contract",
+    ],
+    ["Issued", formatDate(row.issued_on, { missing: "Not recorded" })],
+    ["Due", <DueDate key="due" row={row} today={today} />],
+    [
+      "Sent",
+      row.sent_on
+        ? `${formatDate(row.sent_on)}${row.sent_by ? `, marked by ${row.sent_by}` : ""}`
+        : isUnsent(row)
+          ? "Not sent"
+          : "Not recorded",
+    ],
+    ["Paid", formatDate(row.paid_on, { missing: "Not fully paid" })],
+    ["Amount before GST", money(row.amount, "Not recorded")],
+    ["GST", money(row.gst, "Not recorded")],
+    ["Total with GST", money(amountDue(row), "data incomplete")],
+    [
+      "Received",
+      live.length === 0 ? "None recorded" : money(received(row), ""),
+    ],
+    [
+      "TDS withheld",
+      tdsWithheld(row) > 0 ? money(tdsWithheld(row), "") : "None",
+    ],
+    ["Balance", <BalanceText key="balance" row={row} />],
+    [
+      "Entered through",
+      row.source === "finance_invoice" ? "Finance Invoice" : "The panel",
+    ],
+  ];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <header
+        className="bg-card flex flex-wrap items-center gap-3 rounded-xl border p-4"
+        data-remark-anchor={keyId({
+          recordType: "invoice",
+          recordId: row.id,
+          pageKey: null,
+          anchor: null,
+        })}
+      >
+        <div className="min-w-0 flex-1">
+          <Link
+            href="/billing"
+            className="text-link text-sm underline-offset-4 hover:underline"
+          >
+            Back to billing
+          </Link>
+          <h1 className="mt-1 text-2xl font-semibold">{invoiceName(row)}</h1>
+          <p className="text-muted-foreground text-sm">
+            <Link
+              href={`/brands/${row.brand.slug}`}
+              className="underline-offset-4 hover:underline"
+            >
+              {row.brand.name}
+            </Link>
+          </p>
+        </div>
+        <StatusChip enumName="invoice_status" value={row.status} />
+        <InvoiceBadges row={row} alert={alerts.get(row.id)} />
+      </header>
+
+      <Card title="Details">
+        <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {facts.map(([label, value]) => (
+            <div key={label}>
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="tabular-nums">{value}</dd>
+            </div>
+          ))}
+        </dl>
+        {row.pdf_url?.startsWith("https://") ? (
+          <p>
+            <a
+              href={row.pdf_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-link text-sm font-medium underline underline-offset-4"
+            >
+              Open the PDF (new tab)
+            </a>
+          </p>
+        ) : null}
+      </Card>
+
+      {canMarkSent(access) && isUnsent(row) ? (
+        <Card title="Mark sent">
+          <MarkSentForm id={row.id} today={today} />
+        </Card>
+      ) : null}
+      {canMarkSent(access) && row.status === "sent" ? (
+        <Card title="Marked sent by mistake?">
+          {canUndoSent(access, row, today) ? (
+            <MarkNotSentForm id={row.id} />
+          ) : (
+            <p className="text-muted-foreground text-sm">
+              The due date has passed, so only Finance can undo this.
+            </p>
+          )}
+        </Card>
+      ) : null}
+
+      <Card title="Payments received">
+        {row.payments.length === 0 ? (
+          <p className="text-muted-foreground text-sm">No payment recorded.</p>
+        ) : (
+          <PaymentTable
+            rows={row.payments}
+            caption={`Payments on ${invoiceName(row)}`}
+          />
+        )}
+        {access === "write"
+          ? live.map((p) => (
+              <details
+                key={p.id}
+                className="text-sm"
+                data-correct-payment={p.id}
+              >
+                <summary className="text-link cursor-pointer font-medium">
+                  Correct or cancel {money(p.amount, "")} of{" "}
+                  {formatDate(p.received_on)}
+                </summary>
+                <div className="mt-3 flex flex-col gap-6">
+                  <EditPaymentForm
+                    id={p.id}
+                    today={today}
+                    start={{
+                      amount: toRupeesString(p.amount),
+                      tds: p.tds === null ? "" : toRupeesString(p.tds),
+                      received_on: p.received_on,
+                      method: p.method ?? "",
+                      reference: p.reference ?? "",
+                    }}
+                  />
+                  <CancelPaymentForm id={p.id} />
+                </div>
+              </details>
+            ))
+          : null}
+        {access === "write" &&
+        row.kind !== "credit_note" &&
+        row.status !== "void" &&
+        row.status !== "paid" ? (
+          <PaymentForm
+            id={row.id}
+            today={today}
+            left={left !== null && left > 0 ? toRupeesString(left) : ""}
+          />
+        ) : null}
+      </Card>
+
+      {access === "write" && row.status !== "void" ? (
+        <Card title="Edit">
+          <EditInvoiceForm
+            id={row.id}
+            start={{
+              number: row.number ?? "",
+              period_month: row.period_month?.slice(0, 7) ?? "",
+              issued_on: row.issued_on ?? "",
+              due_on: row.due_on ?? "",
+              amount: toRupeesString(row.amount),
+              gst: row.gst === null ? "" : toRupeesString(row.gst),
+              pdf_url: row.pdf_url ?? "",
+            }}
+          />
+        </Card>
+      ) : null}
+      {access === "write" && (isUnsent(row) || row.status === "sent") ? (
+        <Card title="Void">
+          <VoidInvoiceForm id={row.id} />
+        </Card>
+      ) : null}
+    </div>
+  );
+}

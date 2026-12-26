@@ -4,7 +4,7 @@
 -- role is 16_agency; here every role meets the new rules, with an Influencer Team Lead and Employee added,
 -- because the seed has nobody in that department.
 begin;
-select plan(81);
+select plan(95);
 
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
@@ -249,6 +249,106 @@ select is(
 select ok((select p.prosecdef and p.proconfig = array['search_path=public, pg_temp']
                   and not has_function_privilege('authenticated', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
            from pg_proc p where p.oid = 'private.stamp_last_outreach()'::regprocedure), 'stamp_last_outreach: definer, fixed search path, callable by nobody');
+
+-- =====================================================================================================
+-- 9. Round 2 (review S-1, S-3, L-3): every move, by whom, and nobody comes back around a refusal
+-- =====================================================================================================
+-- Another creator of the open campaign, put at a status by the table owner with all that the status rests on.
+insert into public.campaign_creators (id, campaign_id, creator_id) values (pg_temp.id(3, 2), pg_temp.id(2, 1), pg_temp.id(1, 2));
+create function pg_temp.put(st public.creator_status) returns void language sql as $$
+  update public.campaign_creators
+  set status = st, fee = 1500000, due_on = work.local_date(now()), deliverables = '2 reels',
+      received_on = case when st in ('content_received', 'approved', 'live', 'paid') then work.local_date(now()) end,
+      approved = case when st in ('approved', 'live', 'paid') then true end,
+      live_url = case when st in ('live', 'paid') then 'https://social.example/p/9' end
+  where id = pg_temp.id(3, 2);
+$$;
+create function pg_temp.c2(p int, sets text, keep boolean default true) returns text language sql as $$
+  select pg_temp.act(pg_temp.p(p), format('update public.campaign_creators set %s where id = %L', sets, pg_temp.id(3, 2)), keep);
+$$;
+-- Every other status tried from every status: what goes through, one line per status. The writer sends what the
+-- step needs (approval, link); the Account Manager sends the status alone.
+create function pg_temp.moves(p int, evidence boolean) returns text language plpgsql as $$
+declare
+  a public.creator_status;
+  b public.creator_status;
+  res text := '';
+  line text;
+begin
+  foreach a in array enum_range(null::public.creator_status) loop
+    perform pg_temp.put(a);
+    line := '';
+    foreach b in array enum_range(null::public.creator_status) loop
+      if a <> b and pg_temp.c2(p, format('status = %L', b)
+           || case when evidence and b = 'approved' then ', approved = true' else '' end
+           || case when evidence and b = 'live' then ', live_url = ''https://social.example/p/9''' else '' end, false) = '1' then
+        line := line || ' ' || b;
+      end if;
+    end loop;
+    if line <> '' then
+      res := res || a || ':' || line || '; ';
+    end if;
+  end loop;
+  return res;
+end $$;
+select is(pg_temp.moves(71, true),
+  'shortlisted: submitted cancelled; submitted: shortlisted accepted rejected cancelled; accepted: submitted contracted cancelled; '
+  || 'rejected: shortlisted submitted; contracted: content_due cancelled; content_due: content_received cancelled; '
+  || 'content_received: content_due approved cancelled; approved: content_received live cancelled; live: paid; paid: live; cancelled: shortlisted; ',
+  'the Team Lead: exactly these of the 110 moves');
+select is(pg_temp.moves(8, false), 'submitted: accepted rejected; accepted: submitted; rejected: submitted; ',
+  'the Account Manager: the client''s answer and taking it back, none of the other 106');
+do $$ begin perform pg_temp.put('content_due'); end $$;
+select is(pg_temp.c2(71, 'status = ''content_received'', received_on = work.local_date(now()) + 1'),
+  '22023: campaign_creators.received_on: the content came today or earlier', 'the Team Lead gives no received day in the future either');
+
+update public.people set employment_status = 'exited' where id = pg_temp.p(12);
+select is(pg_temp.act(pg_temp.p(71), format('update public.influencer_campaigns set owner_id = %L where id = %L', pg_temp.p(12), pg_temp.id(2, 1))),
+  '22023: influencer_campaigns.owner_id: the owner is a person who works here', 'a person who left is not made the owner');
+
+-- S-1: the two checks of joining, again on the way back.
+create function pg_temp.back(rows text) returns text language plpgsql as $$
+declare
+  a public.creator_status;
+  b public.creator_status;
+  res text := '';
+begin
+  for a, b in select split_part(r, '>', 1)::public.creator_status, split_part(r, '>', 2)::public.creator_status
+              from unnest(string_to_array(rows, ' ')) r loop
+    perform pg_temp.put(a);
+    res := res || a || '>' || b || ' ' || pg_temp.c2(72, format('status = %L', b), false) || '; ';
+  end loop;
+  return res;
+end $$;
+update public.creators set status = 'do_not_use' where id = pg_temp.id(1, 2);
+select is(pg_temp.back('cancelled>shortlisted rejected>shortlisted rejected>submitted submitted>accepted submitted>rejected submitted>cancelled'),
+  'cancelled>shortlisted 22023; rejected>shortlisted 22023; rejected>submitted 22023; submitted>accepted 22023; submitted>rejected 1; submitted>cancelled 1; ',
+  'marked do not use: no way back in and not accepted; rejecting and cancelling still work');
+do $$ begin perform pg_temp.put('submitted'); end $$;
+select is(pg_temp.c2(8, 'status = ''accepted'''), '22023: campaign_creators: this creator is marked do not use', 'nor does the Account Manager accept one');
+update public.creators set status = 'active' where id = pg_temp.id(1, 2);
+update public.influencer_campaigns set status = 'cancelled' where id = pg_temp.id(2, 1);
+select is(pg_temp.back('cancelled>shortlisted rejected>submitted submitted>accepted submitted>cancelled live>paid'),
+  'cancelled>shortlisted 22023; rejected>submitted 22023; submitted>accepted 22023; submitted>cancelled 1; live>paid 1; ',
+  'a campaign that is over: nobody comes back; cancelling and paying still work');
+do $$ begin perform pg_temp.put('submitted'); end $$;
+select is(pg_temp.c2(8, 'status = ''rejected'''), '22023: campaign_creators: this campaign is over; open it again first', 'and it takes no client answer');
+update public.influencer_campaigns set status = 'live' where id = pg_temp.id(2, 1);
+
+-- L-3: the approval is of these deliverables.
+create function pg_temp.c2row() returns text language sql stable as $$
+  select status || ' ' || coalesce(approved::text, 'none') || ' ' || deliverables from public.campaign_creators where id = pg_temp.id(3, 2);
+$$;
+do $$ begin perform pg_temp.put('approved'); end $$;
+select is(pg_temp.c2(72, 'usage_rights_until = ''2027-06-30'''), 'done 1', 'control: another change on approved content');
+select is(pg_temp.c2row(), 'approved true 2 reels', 'keeps the approval');
+select is(pg_temp.c2(72, 'deliverables = ''1 story'''), 'done 1', 'the Employee rewrites what they post after the approval');
+select is(pg_temp.c2row(), 'content_received none 1 story', 'the approval falls and the content is to be approved again');
+do $$ begin perform pg_temp.put('approved'); end $$;
+select is(left(pg_temp.c2(72, 'deliverables = ''1 story'', status = ''live'', live_url = ''https://social.example/p/9'''), 5), '22023', 'and it does not go live with a rewrite in the same save');
+do $$ begin perform pg_temp.put('live'); end $$;
+select is(pg_temp.c2(71, 'deliverables = ''1 story'''), '22023: campaign_creators.deliverables: what they post stays as approved from live on; save a change before marking it live',
+  'once live, what they post stays as approved');
 
 select * from finish();
 rollback;

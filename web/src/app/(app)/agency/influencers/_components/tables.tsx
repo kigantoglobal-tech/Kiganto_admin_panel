@@ -36,7 +36,14 @@ import {
 
 const BASE = "/agency/influencers";
 
-export function CreatorTable({ rows }: { rows: CreatorRow[] }) {
+export function CreatorTable({
+  rows,
+  remarks,
+}: {
+  rows: CreatorRow[];
+  /** The person reads the Creators page's remarks. */
+  remarks: boolean;
+}) {
   return (
     <TableFrame
       caption="Creators"
@@ -51,7 +58,7 @@ export function CreatorTable({ rows }: { rows: CreatorRow[] }) {
         "Brands",
         "#Score",
         "Last contact",
-        "[Remarks]",
+        ...(remarks ? ["[Remarks]"] : []),
       ]}
     >
       {rows.map((row) => {
@@ -106,9 +113,11 @@ export function CreatorTable({ rows }: { rows: CreatorRow[] }) {
             <td className={`${TD} whitespace-nowrap`}>
               {formatDate(row.last_outreach_at, { missing: "Not contacted" })}
             </td>
-            <td className={TD}>
-              <CreatorBadge id={row.id} name={row.name} />
-            </td>
+            {remarks ? (
+              <td className={TD}>
+                <CreatorBadge id={row.id} name={row.name} />
+              </td>
+            ) : null}
           </tr>
         );
       })}
@@ -165,9 +174,12 @@ export function aboutText(row: OutreachRow): string {
 export function OutreachTable({
   rows,
   today,
+  remarks,
 }: {
   rows: OutreachRow[];
   today: string;
+  /** The person reads the Creators page's remarks. */
+  remarks: boolean;
 }) {
   return (
     <TableFrame
@@ -179,7 +191,7 @@ export function OutreachTable({
         "By",
         "Stage",
         "Outcome",
-        "[Remarks]",
+        ...(remarks ? ["[Remarks]"] : []),
       ]}
     >
       {rows.map((row) => (
@@ -208,11 +220,13 @@ export function OutreachTable({
             <OutreachStageText row={row} today={today} />
           </td>
           <td className={TD}>{row.outcome ?? "None yet"}</td>
-          <td className={TD}>
-            {row.creator ? (
-              <CreatorBadge id={row.creator.id} name={row.creator.name} />
-            ) : null}
-          </td>
+          {remarks ? (
+            <td className={TD}>
+              {row.creator ? (
+                <CreatorBadge id={row.creator.id} name={row.creator.name} />
+              ) : null}
+            </td>
+          ) : null}
         </tr>
       ))}
     </TableFrame>

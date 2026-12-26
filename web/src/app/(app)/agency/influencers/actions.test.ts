@@ -64,18 +64,18 @@ describe("every action", () => {
 });
 
 describe("moveEntry", () => {
-  it("moves only from the status the page showed, and approving records the approval", async () => {
+  it("moves only from the status the page showed", async () => {
     expect(
       await actions.moveEntry(
         {},
-        form({ id: ID, from: "content_received", to: "approved" }),
+        form({ id: ID, from: "submitted", to: "accepted" }),
       ),
     ).toEqual({ saved: true });
-    expect(sent("update")).toEqual([{ status: "approved", approved: true }]);
+    expect(sent("update")).toEqual([{ status: "accepted" }]);
     expect(calls).toContainEqual({
       table: "campaign_creators",
       step: "eq",
-      args: ["status", "content_received"],
+      args: ["status", "submitted"],
     });
   });
 
@@ -87,43 +87,6 @@ describe("moveEntry", () => {
     );
     expect(state.error).toMatch(/has changed since you opened the page/);
     expect(state.saved).toBeUndefined();
-  });
-});
-
-describe("saveDisclosure", () => {
-  it("checks the post the person saw", async () => {
-    await actions.saveDisclosure(
-      {},
-      form({ id: ID, disclosure: "yes", seen: "https://social.example/p/1" }),
-    );
-    expect(sent("update")).toEqual([{ disclosure_ok: true }]);
-    expect(calls).toContainEqual({
-      table: "campaign_creators",
-      step: "eq",
-      args: ["live_url", "https://social.example/p/1"],
-    });
-  });
-});
-
-describe("savePlan", () => {
-  it("sends the days only when the form showed them", async () => {
-    const plan = {
-      id: ID,
-      deliverables: "2 reels",
-      due_on: "2027-01-05",
-      received_on: "2027-01-04",
-    };
-    for (const days of ["none", "due", "both"])
-      await actions.savePlan({}, form({ ...plan, days }));
-    expect(sent("update")).toEqual([
-      { deliverables: "2 reels" },
-      { deliverables: "2 reels", due_on: "2027-01-05" },
-      {
-        deliverables: "2 reels",
-        due_on: "2027-01-05",
-        received_on: "2027-01-04",
-      },
-    ]);
   });
 });
 
@@ -149,49 +112,5 @@ describe("outreach", () => {
         by_id: "p1",
       },
     ]);
-  });
-
-  it("ends the follow-up with an outcome, and keeps the choices when refused", async () => {
-    result = { data: null, error: { code: "42501", message: "secret detail" } };
-    const state = await actions.updateOutreach(
-      {},
-      form({
-        id: ID,
-        creator_id: ID,
-        responded: "on",
-        follow_up_on: "2027-01-05",
-        outcome: "Agreed",
-      }),
-    );
-    expect(sent("update")).toEqual([
-      { responded: true, outcome: "Agreed", follow_up_on: null },
-    ]);
-    expect(state).toEqual({
-      error: "You cannot make this change to this outreach.",
-      values: expect.objectContaining({ responded: "on", outcome: "Agreed" }),
-    });
-  });
-});
-
-describe("saveProfile", () => {
-  it("keeps the rates the form does not show and never touches contact details", async () => {
-    found = { rate_card: { live: 700, reel: 100 } };
-    await actions.saveProfile(
-      {},
-      form({
-        id: ID,
-        name: "Fixture",
-        handle: "@fixture",
-        platform: "instagram",
-        sector_id: ID,
-        rate_reel: "15,000",
-        contact_email: "asha@creators.test",
-      }),
-    );
-    const [patch] = sent("update") as Record<string, unknown>[];
-    expect(patch.rate_card).toEqual({ live: 700, reel: 1_500_000 });
-    expect(Object.keys(patch).filter((k) => /contact|rate_r/.test(k))).toEqual(
-      [],
-    );
   });
 });

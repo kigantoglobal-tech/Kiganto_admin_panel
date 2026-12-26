@@ -14,6 +14,7 @@ import {
   type EntryRights,
   filesCampaigns,
   type OutreachFilter,
+  type PoolRights,
   REACH_BANDS,
   type ReachBand,
   RIGHTS_SOON_DAYS,
@@ -31,27 +32,23 @@ import {
 
 export const LIST_LIMIT = 300;
 
-export interface PoolRights {
-  /** Reads the outreach log. */
-  outreach: boolean;
-  /** Adds and edits creators, logs outreach. */
-  edit: boolean;
-  /** Sees contact details. */
-  contacts: boolean;
-}
-
-export async function loadPoolRights(): Promise<PoolRights> {
+/** null: the database could not say, which is not a no. */
+export async function loadPoolRights(): Promise<PoolRights | null> {
   await requireMe();
   const supabase = await createClient();
-  const [outreach, edit, contacts] = await Promise.all([
+  const [outreach, edit, contacts, remarks] = await Promise.all([
     supabase.rpc("can_see_influencer_pool"),
     supabase.rpc("can_edit_influencer_pool"),
     supabase.rpc("can_see_creator_contacts"),
+    supabase.rpc("can_see_page", { p_page_key: "creators" }),
   ]);
+  if (outreach.error || edit.error || contacts.error || remarks.error)
+    return null;
   return {
     outreach: outreach.data === true,
     edit: edit.data === true,
     contacts: contacts.data === true,
+    remarks: remarks.data === true,
   };
 }
 
@@ -192,8 +189,6 @@ const OUTREACH =
   "id, at, channel, responded, responded_at, outcome, follow_up_on, brand_id, campaign_id, " +
   "creator:creators(id, name), brand:brands(name), campaign:influencer_campaigns(id, name), " +
   `by:people!creator_outreach_by_id_fkey(${PERSON_EMBED})`;
-// follow_up_on is newer than the generated types (20261225170000).
-const FOLLOW_UP = "follow_up_on" as "responded_at";
 
 type RawOutreach = Omit<OutreachRow, "by"> & { by: PersonEmbed | null };
 
@@ -204,18 +199,18 @@ export async function loadOutreach(
   await requireMe();
   const supabase = await createClient();
   let query = supabase.from("creator_outreach").select(OUTREACH);
-  let order: "at" | typeof FOLLOW_UP = "at";
+  let order: "at" | "follow_up_on" = "at";
   if ("creator" in scope) query = query.eq("creator_id", scope.creator);
   else if (scope.filter === "closed") query = query.not("outcome", "is", null);
   else if (scope.filter !== "all") {
     query = query.is("outcome", null);
     if (scope.filter === "due") {
-      query = query.lte(FOLLOW_UP, today);
-      order = FOLLOW_UP;
+      query = query.lte("follow_up_on", today);
+      order = "follow_up_on";
     } else query = query.eq("responded", scope.filter === "replied");
   }
   const { data, error } = await query
-    .order(order, { ascending: order === FOLLOW_UP })
+    .order(order, { ascending: order === "follow_up_on" })
     .limit(LIST_LIMIT);
   if (error || !data) return null;
   return (data as unknown as RawOutreach[]).map((row) => ({
@@ -224,8 +219,38 @@ export async function loadOutreach(
   }));
 }
 
+/**
+ * The contacts in this creator's log that the person may still change: one
+ * about a brand they are not on is refused (creator_outreach_update). null:
+ * the database could not say.
+ */
+export async function loadChangeable(
+  creatorId: string,
+  rows: readonly Pick<OutreachRow, "id" | "brand_id" | "campaign_id">[],
+): Promise<string[] | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const about = (row: (typeof rows)[number]) =>
+    `${row.brand_id ?? ""}|${row.campaign_id ?? ""}`;
+  const subjects = new Map(rows.map((row) => [about(row), row]));
+  const answers = await Promise.all(
+    [...subjects].map(async ([key, row]) => {
+      const { data, error } = await supabase.rpc("can_link_outreach", {
+        p_creator_id: creatorId,
+        // null is what the function takes for "no brand"; the types say string.
+        p_brand_id: row.brand_id as string,
+        p_campaign_id: row.campaign_id as string,
+      });
+      return { key, may: data === true, failed: error !== null };
+    }),
+  );
+  if (answers.some((a) => a.failed)) return null;
+  const may = new Set(answers.filter((a) => a.may).map((a) => a.key));
+  return rows.filter((row) => may.has(about(row))).map((row) => row.id);
+}
+
 /** What an outreach can be about: open campaigns, then brands (values as logOutreachSchema reads them). */
-export async function loadAboutOptions(): Promise<Option[]> {
+export async function loadAboutOptions(): Promise<Option[] | null> {
   await requireMe();
   const supabase = await createClient();
   const [campaigns, brands] = await Promise.all([
@@ -237,6 +262,7 @@ export async function loadAboutOptions(): Promise<Option[]> {
       .limit(500),
     supabase.from("brands").select("id, name").order("name").limit(1000),
   ]);
+  if (campaigns.error || brands.error) return null;
   const rows = (campaigns.data ?? []) as unknown as {
     id: string;
     name: string;
@@ -310,16 +336,17 @@ export async function loadCampaign(
   return { ...row, owner: person(row.owner) };
 }
 
-/** What this person may do on the campaign, as the database answers it (G-04). */
+/** What this person may do on the campaign, as the database answers it (G-04). null: it could not say. */
 export async function loadCampaignRights(
   campaignId: string,
-): Promise<EntryRights> {
+): Promise<EntryRights | null> {
   const me = await requireMe();
   const supabase = await createClient();
   const [write, client] = await Promise.all([
     supabase.rpc("can_edit_influencer_campaign", { p_campaign_id: campaignId }),
     supabase.rpc("can_approve_campaign_creator", { p_campaign_id: campaignId }),
   ]);
+  if (write.error || client.error) return null;
   const writes = write.data === true;
   return {
     write: writes,
@@ -389,6 +416,7 @@ export interface Entry {
     name: string;
     handle: string;
     platform: SocialPlatform;
+    status: string | null;
   } | null;
   status: CreatorStatus;
   fee: number | null;
@@ -408,7 +436,7 @@ export interface Entry {
 
 const ENTRY =
   "id, campaign_id, creator_id, status, fee, deliverables, due_on, received_on, live_url, disclosure_ok, approved, " +
-  "usage_rights_until, rights_doc_url, reach, engagements, clicks, leads, creator:creators(id, name, handle, platform)";
+  "usage_rights_until, rights_doc_url, reach, engagements, clicks, leads, creator:creators(id, name, handle, platform, status)";
 
 export async function loadEntries(campaignId: string): Promise<Entry[] | null> {
   await requireMe();

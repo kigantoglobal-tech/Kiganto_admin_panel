@@ -35,6 +35,32 @@ export interface EntryRights {
   lead: boolean;
 }
 
+export const NO_RIGHTS: EntryRights = {
+  write: false,
+  client: false,
+  teamLead: false,
+  lead: false,
+};
+
+export interface PoolRights {
+  /** Reads the outreach log. */
+  outreach: boolean;
+  /** Adds and edits creators, logs outreach. */
+  edit: boolean;
+  /** Sees contact details. */
+  contacts: boolean;
+  /** Reads the Creators page's remarks, where a creator's remarks live. */
+  remarks: boolean;
+}
+
+/** What is shown while the rights are not known: nothing may be done. */
+export const NO_POOL: PoolRights = {
+  outreach: false,
+  edit: false,
+  contacts: false,
+  remarks: false,
+};
+
 export interface Move {
   to: CreatorStatus;
   label: string;
@@ -69,7 +95,18 @@ export interface EntryState {
   status: CreatorStatus;
   fee: number | null;
   due_on: string | null;
+  /** The campaign is planned or live. */
+  open: boolean;
+  /** The creator is marked do not use. */
+  blocked: boolean;
 }
+
+/** The moves that put a creator forward: not in a campaign that is over, nor of one marked do not use. */
+const FORWARD: readonly CreatorStatus[] = [
+  "shortlisted",
+  "submitted",
+  "accepted",
+];
 
 /** The buttons for this person now, and what the next step still needs. "live" has its own form (it takes the link). */
 export function movesFor(
@@ -80,9 +117,21 @@ export function movesFor(
     to,
     label: BACK_LABELS[`${entry.status}>${to}`] ?? MOVE_LABELS[to],
   });
-  const next = NEXT[entry.status];
+  if (!rights.write && !rights.client) return { moves: [], needs: [] };
+  const needs: string[] = [];
+  const next = NEXT[entry.status].filter((to) => {
+    if (!entry.open && (FORWARD.includes(to) || to === "rejected")) {
+      needs[0] = "This campaign is over. Open it again to go on.";
+      return false;
+    }
+    if (entry.blocked && FORWARD.includes(to)) {
+      needs[0] =
+        "This creator is marked do not use, so they cannot be put forward.";
+      return false;
+    }
+    return true;
+  });
   if (!rights.write) {
-    if (!rights.client) return { moves: [], needs: [] };
     const answers = next.filter(
       (to) =>
         (entry.status === "submitted" &&
@@ -90,9 +139,11 @@ export function movesFor(
         ((entry.status === "accepted" || entry.status === "rejected") &&
           to === "submitted"),
     );
-    return { moves: answers.map(label), needs: [] };
+    const answering = ["submitted", "accepted", "rejected"].includes(
+      entry.status,
+    );
+    return { moves: answers.map(label), needs: answering ? needs : [] };
   }
-  const needs: string[] = [];
   const moves = next.filter((to) => {
     if (to === "live") return false;
     if (to === "contracted" && entry.fee === null) {

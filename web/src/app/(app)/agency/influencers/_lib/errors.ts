@@ -64,6 +64,10 @@ const KNOWN: readonly [RegExp, string][] = [
     /Team Lead agrees the fee and approves/,
     "Only the Team Lead sets the fee, approves the content and confirms the disclosure.",
   ],
+  [
+    /stays as approved from live on/,
+    "The post is live, so what they post stays as approved.",
+  ],
   [/link to the live post/, "Add the link to the live post."],
   [
     /come once the post is live/,

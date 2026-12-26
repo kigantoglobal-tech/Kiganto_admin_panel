@@ -4,12 +4,7 @@ import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
-import {
-  formatDate,
-  formatDateTime,
-  formatRupees,
-  toRupeesString,
-} from "@/lib/format";
+import { formatDate, formatDateTime, formatRupees } from "@/lib/format";
 import {
   AssessmentForm,
   ContactForm,
@@ -25,6 +20,7 @@ import {
   NotAvailable,
   OutLink,
   pageAnchor,
+  RightsUnknown,
   Section,
   TextChip,
 } from "../../_components/parts";
@@ -35,10 +31,10 @@ import {
 } from "../../_components/tables";
 import {
   type Contact,
-  type Creator,
   loadAboutOptions,
   loadContact,
   loadCreator,
+  loadChangeable,
   loadCreatorEntries,
   loadOutreach,
   loadPoolRights,
@@ -48,15 +44,19 @@ import {
 import {
   countText,
   influencerAccess,
+  NO_POOL,
   RATE_FORMATS,
   rateCard,
   withCurrent,
 } from "../../_lib/model";
+import {
+  assessStart,
+  contactStart,
+  outreachStart,
+  profileStart,
+} from "../../_lib/start";
 
 export const metadata: Metadata = { title: "Creator · Kiganto OS" };
-
-const text = (value: string | number | null) =>
-  value === null ? "" : String(value);
 
 function rateText(value: unknown): string {
   const card = Object.entries(rateCard(value));
@@ -67,28 +67,6 @@ function rateText(value: unknown): string {
       return `${label} ${formatRupees(paise)}`;
     })
     .join(", ");
-}
-
-function profileStart(creator: Creator): Record<string, string> {
-  const card = rateCard(creator.rate_card);
-  return {
-    name: creator.name,
-    handle: creator.handle,
-    platform: creator.platform,
-    profile_url: text(creator.profile_url),
-    sector_id: creator.sector_id,
-    categories: (creator.categories ?? []).join(", "),
-    city: text(creator.city),
-    followers: text(creator.followers),
-    avg_views: text(creator.avg_views),
-    engagement_rate: text(creator.engagement_rate),
-    ...Object.fromEntries(
-      RATE_FORMATS.map((f) => [
-        `rate_${f.id}`,
-        card[f.id] === undefined ? "" : toRupeesString(card[f.id]),
-      ]),
-    ),
-  };
 }
 
 /** Contact details, only for the roles the database shows them to (docs/04 §6). */
@@ -119,14 +97,13 @@ function ContactFacts({ contact }: { contact: Contact }) {
 
 function OutreachItem({
   row,
-  creatorId,
   today,
   edits,
 }: {
   row: OutreachRow;
-  creatorId: string;
   today: string;
-  edits: boolean;
+  /** "no": the contact is about a brand this person is not on (the database refuses). */
+  edits: "yes" | "no" | "never";
 }) {
   return (
     <li data-outreach={row.id} className="flex flex-col gap-2 p-3 text-sm">
@@ -150,7 +127,13 @@ function OutreachItem({
         </p>
       ) : null}
       {row.outcome ? <p>Outcome: {row.outcome}</p> : null}
-      {edits ? (
+      {edits === "no" ? (
+        <p className="text-muted-foreground text-xs">
+          This contact is about a brand you are not on, so you cannot change it.
+          Ask someone on that brand.
+        </p>
+      ) : null}
+      {edits === "yes" ? (
         <details>
           <summary className="text-link w-fit cursor-pointer text-sm">
             Record a reply, follow-up or outcome
@@ -158,13 +141,8 @@ function OutreachItem({
           <div className="mt-3">
             <UpdateOutreachForm
               id={row.id}
-              creatorId={creatorId}
               label={formatDateTime(row.at)}
-              responded={row.responded === true}
-              start={{
-                follow_up_on: text(row.follow_up_on),
-                outcome: text(row.outcome),
-              }}
+              start={outreachStart(row)}
             />
           </div>
         </details>
@@ -191,7 +169,8 @@ export default async function CreatorPage({
   if (!creator) return <NotAvailable what="creator" />;
 
   const today = istToday();
-  const rights = await loadPoolRights();
+  const known = await loadPoolRights();
+  const rights = known ?? NO_POOL;
   const [contact, entries, outreach, sectors, about] = await Promise.all([
     loadContact(id),
     loadCreatorEntries(id),
@@ -199,6 +178,9 @@ export default async function CreatorPage({
     rights.edit ? loadSectors() : null,
     rights.edit ? loadAboutOptions() : [],
   ]);
+
+  const changeable =
+    rights.edit && outreach ? await loadChangeable(id, outreach) : [];
 
   return (
     <div className="flex flex-col gap-8" data-remark-anchor={pageAnchor(id)}>
@@ -212,9 +194,12 @@ export default async function CreatorPage({
             {creator.status === "do_not_use" ? (
               <TextChip tone="critical">Do not use</TextChip>
             ) : null}
-            <CreatorBadge id={id} name={creator.name} />
+            {rights.remarks ? (
+              <CreatorBadge id={id} name={creator.name} />
+            ) : null}
           </div>
         </div>
+        {known ? null : <RightsUnknown />}
         <Facts
           rows={[
             ["Handle", creator.handle],
@@ -277,14 +262,7 @@ export default async function CreatorPage({
                   Change contact details
                 </summary>
                 <div className="mt-3">
-                  <ContactForm
-                    id={id}
-                    start={{
-                      contact_email: text(contact.contact_email),
-                      contact_phone: text(contact.contact_phone),
-                      manager_name: text(contact.manager_name),
-                    }}
-                  />
+                  <ContactForm id={id} start={contactStart(contact)} />
                 </div>
               </details>
             ) : null}
@@ -327,17 +305,32 @@ export default async function CreatorPage({
                 <OutreachItem
                   key={row.id}
                   row={row}
-                  creatorId={id}
                   today={today}
-                  edits={rights.edit}
+                  edits={
+                    !rights.edit || changeable === null
+                      ? "never"
+                      : changeable.includes(row.id)
+                        ? "yes"
+                        : "no"
+                  }
                 />
               ))}
             </ul>
           )}
+          {changeable === null ? (
+            <p role="alert" className="text-sm">
+              Which contacts you may change could not be checked. Reload the
+              page to try again.
+            </p>
+          ) : null}
           {rights.edit ? (
             <>
               <h3 className="text-base font-semibold">Log a new contact</h3>
-              <LogOutreachForm creatorId={id} about={about} />
+              {about ? (
+                <LogOutreachForm creatorId={id} about={about} />
+              ) : (
+                <ErrorState description="The form could not be loaded. Try again in a moment." />
+              )}
             </>
           ) : null}
         </Section>
@@ -364,13 +357,7 @@ export default async function CreatorPage({
       ) : null}
       {rights.edit && me.role !== "employee" ? (
         <Section id="creator-assess" title="Score and use">
-          <AssessmentForm
-            id={id}
-            start={{
-              internal_score: text(creator.internal_score),
-              status: creator.status ?? "active",
-            }}
-          />
+          <AssessmentForm id={id} start={assessStart(creator)} />
         </Section>
       ) : null}
     </div>

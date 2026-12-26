@@ -219,11 +219,32 @@ comment on function private.creator_next_statuses(public.creator_status) is
 revoke all on function private.creator_next_statuses(public.creator_status) from public, anon;
 grant execute on function private.creator_next_statuses(public.creator_status) to authenticated;
 
+-- May this creator be put forward in this campaign now: the campaign is not over, and the creator is not marked
+-- do not use. Asked when they join, and again on every move at the client's end of the pipeline, so nobody comes
+-- back from cancelled or rejected around it. A rejection only needs the campaign.
+create or replace function private.check_creator_usable(p_campaign_id uuid, p_creator_id uuid) returns void
+  language plpgsql stable security invoker set search_path = public, pg_temp as $$
+begin
+  if not exists (select 1 from public.influencer_campaigns c
+                 where c.id = p_campaign_id and c.status in ('planning', 'live')) then
+    raise exception using errcode = '22023', message = 'campaign_creators: this campaign is over; open it again first';
+  end if;
+  if exists (select 1 from public.creators c where c.id = p_creator_id and c.status = 'do_not_use') then
+    raise exception using errcode = '22023', message = 'campaign_creators: this creator is marked do not use';
+  end if;
+end $$;
+comment on function private.check_creator_usable(uuid, uuid) is
+  'P3-T07: refuses a creator marked do not use (p_creator_id null: not asked), and any creator in a campaign that is done or cancelled.';
+revoke all on function private.check_creator_usable(uuid, uuid) from public, anon;
+grant execute on function private.check_creator_usable(uuid, uuid) to authenticated;
+
 -- What each status rests on, so the campaign KPIs (INF-01, 03, 04, 05) count facts:
 --   contracted and later  the agreed fee (0 when nothing is paid)
 --   content_due and later the day the content is due
 --   content_received      the day it came: today, or an earlier day the lead side gives
---   approved              the Team Lead's approval of this content; it falls when the content goes back
+--   approved              the Team Lead's approval of this content; it falls when the content goes back, and
+--                         when what they post is rewritten (the content is then to be approved again). Once the
+--                         post is live, what they post stays as approved
 --   live                  the link to the post; the disclosure is checked on that post and falls with the link
 -- The brand's Account Manager fills only the status (spec), and only the client's answer: accepted, rejected,
 -- or back to submitted. Until now the policy let them change every column but the fee and the checks; the
@@ -252,13 +273,7 @@ begin
        or num_nonnulls(new.reach, new.engagements, new.clicks, new.leads) > 0 then
       raise exception using errcode = '22023', message = 'campaign_creators: a creator joins a campaign on the shortlist';
     end if;
-    if not exists (select 1 from public.influencer_campaigns c
-                   where c.id = new.campaign_id and c.status in ('planning', 'live')) then
-      raise exception using errcode = '22023', message = 'campaign_creators: this campaign is over; open it again first';
-    end if;
-    if exists (select 1 from public.creators c where c.id = new.creator_id and c.status = 'do_not_use') then
-      raise exception using errcode = '22023', message = 'campaign_creators: this creator is marked do not use';
-    end if;
+    perform private.check_creator_usable(new.campaign_id, new.creator_id);
     new.id := gen_random_uuid();
     return new;
   end if;
@@ -268,6 +283,9 @@ begin
       message = 'campaign_creators: the campaign and the creator do not change; cancel this one and add the other';
   end if;
   v_moved := new.status is distinct from old.status;
+  if v_moved and new.status in ('shortlisted', 'submitted', 'accepted', 'rejected') then
+    perform private.check_creator_usable(new.campaign_id, case when new.status <> 'rejected' then new.creator_id end);
+  end if;
   if not public.can_edit_influencer_campaign(old.campaign_id) then
     if to_jsonb(new) - '{status,updated_at,updated_by}'::text[] is distinct from to_jsonb(old) - '{status,updated_at,updated_by}'::text[]
        or (v_moved and (old.status, new.status) not in (('submitted', 'accepted'), ('submitted', 'rejected'),
@@ -279,6 +297,20 @@ begin
   end if;
   if v_moved and new.status <> all (private.creator_next_statuses(old.status)) then
     raise exception using errcode = '22023', message = 'campaign_creators.status: this is not the next step (docs/02 F13)';
+  end if;
+
+  -- The approval was of these deliverables. The approval falls with them, whoever changes them.
+  if new.deliverables is distinct from old.deliverables then
+    if v_live then
+      raise exception using errcode = '22023',
+        message = 'campaign_creators.deliverables: what they post stays as approved from live on; save a change before marking it live';
+    end if;
+    if new.status = 'approved' and old.status = 'approved' then
+      new.status := 'content_received';
+      v_moved := true;
+    elsif new.approved is not distinct from old.approved then
+      new.approved := null;
+    end if;
   end if;
 
   -- The fee.

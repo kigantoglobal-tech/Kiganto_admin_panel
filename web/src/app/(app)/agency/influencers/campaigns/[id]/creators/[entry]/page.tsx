@@ -6,7 +6,7 @@ import { ErrorState } from "@/components/data/ErrorState";
 import { StatusChip } from "@/components/data/StatusChip";
 import { requireMe } from "@/lib/auth/require-me";
 import { enumLabel } from "@/lib/enums";
-import { formatDate, formatRupees, toRupeesString } from "@/lib/format";
+import { formatDate, formatRupees } from "@/lib/format";
 import {
   DisclosureForm,
   FeeForm,
@@ -25,7 +25,9 @@ import {
   NotAvailable,
   OutLink,
   RightsText,
+  RightsUnknown,
   Section,
+  TextChip,
 } from "../../../../_components/parts";
 import { EntryDue } from "../../../../_components/tables";
 import {
@@ -34,19 +36,26 @@ import {
   loadEntry,
 } from "../../../../_lib/data";
 import {
+  campaignIsOpen,
   contentIsIn,
   countText,
   influencerAccess,
   isLive,
   movesFor,
   needsRights,
+  NO_RIGHTS,
 } from "../../../../_lib/model";
+import {
+  checkStart,
+  feeStart,
+  planStart,
+  resultsStart,
+  rightsStart,
+} from "../../../../_lib/start";
 
 export const metadata: Metadata = {
   title: "Creator in a campaign · Kiganto OS",
 };
-
-const count = (value: number | null) => (value === null ? "" : String(value));
 
 /**
  * One creator in one campaign, from the shortlist to paid (docs/02 F13): the
@@ -71,12 +80,20 @@ export default async function CampaignCreatorPage({
       <ErrorState description="This creator could not be loaded. Try again in a moment." />
     );
   if (!campaign || !entry) return <NotAvailable what="campaign" />;
-  const rights = await loadCampaignRights(id);
+  const known = await loadCampaignRights(id);
+  const rights = known ?? NO_RIGHTS;
   const today = istToday();
   const name = entry.creator?.name ?? "Creator hidden";
   const contentIn = contentIsIn(entry.status);
   const live = isLive(entry.status);
-  const { moves, needs } = movesFor(entry, rights);
+  const { moves, needs } = movesFor(
+    {
+      ...entry,
+      open: campaignIsOpen(campaign.status),
+      blocked: entry.creator?.status === "do_not_use",
+    },
+    rights,
+  );
 
   return (
     <div
@@ -95,9 +112,13 @@ export default async function CampaignCreatorPage({
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <h1 className="text-2xl font-semibold">{name}</h1>
             <StatusChip enumName="creator_status" value={entry.status} />
+            {entry.creator?.status === "do_not_use" ? (
+              <TextChip tone="critical">Do not use</TextChip>
+            ) : null}
             <CampaignBadge campaign={campaign} entry={{ id: entry.id, name }} />
           </div>
         </div>
+        {known ? null : <RightsUnknown />}
         <Facts
           rows={[
             ["Campaign", campaign.name],
@@ -181,13 +202,18 @@ export default async function CampaignCreatorPage({
         />
       </div>
 
-      {rights.write || moves.length > 0 ? (
+      {rights.write || moves.length > 0 || needs.length > 0 ? (
         <Section
           id="entry-step"
           title={rights.write ? "Next step" : "The client's answer"}
         >
           {moves.length > 0 ? (
-            <MoveForm id={entry.id} from={entry.status} moves={moves} />
+            <MoveForm
+              id={entry.id}
+              from={entry.status}
+              deliverables={entry.deliverables ?? ""}
+              moves={moves}
+            />
           ) : null}
           {needs.length > 0 ? (
             <ul
@@ -207,16 +233,25 @@ export default async function CampaignCreatorPage({
 
       {rights.write && entry.status !== "cancelled" ? (
         <Section id="entry-plan" title="Deliverables and dates">
-          <PlanForm
-            key={contentIn ? "in" : "out"}
-            id={entry.id}
-            days={contentIn ? (rights.lead ? "both" : "none") : "due"}
-            start={{
-              deliverables: entry.deliverables ?? "",
-              due_on: entry.due_on ?? "",
-              received_on: entry.received_on ?? "",
-            }}
-          />
+          {live ? (
+            <p className="text-muted-foreground text-sm">
+              The post is live, so what they post stays as approved.
+            </p>
+          ) : null}
+          {live && !rights.lead ? null : (
+            <PlanForm
+              id={entry.id}
+              days={contentIn ? (rights.lead ? "both" : "none") : "due"}
+              stage={
+                live
+                  ? "live"
+                  : entry.status === "approved"
+                    ? "approved"
+                    : "open"
+              }
+              start={planStart(entry)}
+            />
+          )}
           {contentIn && !rights.lead ? (
             <p className="text-muted-foreground text-sm">
               The content is in. The Team Lead corrects the due and received
@@ -233,41 +268,20 @@ export default async function CampaignCreatorPage({
               The fee is paid. Choose Not paid yet to correct it.
             </p>
           ) : (
-            <FeeForm
-              id={entry.id}
-              start={{
-                fee: entry.fee === null ? "" : toRupeesString(entry.fee),
-              }}
-            />
+            <FeeForm id={entry.id} start={feeStart(entry)} />
           )}
         </Section>
       ) : null}
 
       {rights.write && live ? (
         <Section id="entry-results" title="Live post and results">
-          <ResultsForm
-            id={entry.id}
-            start={{
-              live_url: entry.live_url ?? "",
-              reach: count(entry.reach),
-              engagements: count(entry.engagements),
-              clicks: count(entry.clicks),
-              leads: count(entry.leads),
-            }}
-          />
+          <ResultsForm id={entry.id} start={resultsStart(entry)} />
           {rights.teamLead && entry.live_url ? (
             <DisclosureForm
               key={entry.live_url}
               id={entry.id}
               liveUrl={entry.live_url}
-              start={{
-                disclosure:
-                  entry.disclosure_ok === null
-                    ? ""
-                    : entry.disclosure_ok
-                      ? "yes"
-                      : "no",
-              }}
+              start={checkStart(entry)}
             />
           ) : null}
         </Section>
@@ -276,13 +290,7 @@ export default async function CampaignCreatorPage({
       {rights.write &&
       (needsRights(entry.status) || entry.status === "accepted") ? (
         <Section id="entry-rights" title="Usage rights">
-          <RightsForm
-            id={entry.id}
-            start={{
-              usage_rights_until: entry.usage_rights_until ?? "",
-              rights_doc_url: entry.rights_doc_url ?? "",
-            }}
-          />
+          <RightsForm id={entry.id} start={rightsStart(entry)} />
         </Section>
       ) : null}
     </div>

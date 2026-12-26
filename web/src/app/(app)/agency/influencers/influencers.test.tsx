@@ -16,6 +16,7 @@ import NewCampaignPage from "./campaigns/new/page";
 import CreatorPage from "./creators/[id]/page";
 import NewCreatorPage from "./creators/new/page";
 import InfluencersPage from "./page";
+import { RightsForm } from "./_components/forms";
 
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
@@ -37,16 +38,20 @@ const data = vi.hoisted(() => ({
   loadCreatorEntries: vi.fn(),
   loadRights: vi.fn(),
   loadCreatorChoices: vi.fn(),
+  loadChangeable: vi.fn(),
 }));
 vi.mock("./_lib/data", () => ({ ...data, LIST_LIMIT: 300 }));
 const server = vi.hoisted(() => ({
   sent: [] as Record<string, string>[],
   fields: {} as Record<string, string>,
+  /** What the next saves answer instead of a refusal. */
+  answer: null as null | ((values: Record<string, string>) => object),
 }));
 vi.mock("./actions", () => {
   const refuse = async (_previous: object, form: FormData) => {
     const values = Object.fromEntries(form) as Record<string, string>;
     server.sent.push(values);
+    if (server.answer) return server.answer(values);
     return { error: "Refused", values, fields: server.fields };
   };
   return Object.fromEntries(
@@ -123,6 +128,7 @@ const ENTRY: Entry = {
     name: "Fixture creator",
     handle: "@fixture",
     platform: "instagram",
+    status: "active",
   },
   status: "submitted",
   fee: null,
@@ -140,12 +146,32 @@ const ENTRY: Entry = {
   leads: null,
 };
 const RIGHTS = { write: false, client: false, teamLead: false, lead: false };
-const POOL = { outreach: true, edit: true, contacts: true };
-const NO_POOL = { outreach: false, edit: false, contacts: false };
+const POOL = { outreach: true, edit: true, contacts: true, remarks: true };
+const NO_POOL = {
+  outreach: false,
+  edit: false,
+  contacts: false,
+  remarks: false,
+};
 const CONTACT = {
   contact_email: "fixture@creators.test",
   contact_phone: "0000071001",
   manager_name: null,
+};
+const CONTACTED = {
+  id: "o1",
+  at: "2026-12-24T10:00:00Z",
+  channel: "email",
+  responded: false,
+  responded_at: null,
+  outcome: null,
+  follow_up_on: "2020-01-06",
+  creator: { id: ID, name: CREATOR.name },
+  brand_id: null,
+  brand: null,
+  campaign_id: null,
+  campaign: null,
+  by: null,
 };
 const NO_ACCESS = "You do not have access to this";
 
@@ -155,6 +181,7 @@ beforeEach(() => {
   for (const load of Object.values(data)) load.mockReset();
   server.sent.length = 0;
   server.fields = {};
+  server.answer = null;
   data.loadPoolRights.mockResolvedValue(POOL);
   data.canFileCampaigns.mockResolvedValue(true);
   data.loadSectors.mockResolvedValue([
@@ -166,6 +193,9 @@ beforeEach(() => {
   data.loadCreatorChoices.mockResolvedValue([]);
   data.loadCreatorEntries.mockResolvedValue([]);
   data.loadOutreach.mockResolvedValue([]);
+  data.loadChangeable.mockImplementation(async (_id, rows) =>
+    (rows as { id: string }[]).map((row) => row.id),
+  );
 });
 afterEach(cleanup);
 
@@ -412,11 +442,11 @@ describe("a creator in a campaign", () => {
     await open(live, { write: true });
     expect(forms()).toEqual([
       "Next step",
-      "Deliverables and dates",
       "Live post and results",
       "Usage rights",
     ]);
     expect(screen.queryByLabelText("Content due")).toBeNull();
+    expect(screen.getByText(/stays as approved/)).toBeVisible();
     cleanup();
     await open(live, { write: true, lead: true, teamLead: true });
     expect(forms()).toContain("Agreed fee");
@@ -429,7 +459,7 @@ describe("a creator in a campaign", () => {
     fireEvent.click(screen.getByRole("button", { name: "Client rejected" }));
     await screen.findByText("Refused");
     expect(server.sent).toEqual([
-      { id: ENTRY_ID, from: "submitted", to: "rejected" },
+      { id: ENTRY_ID, from: "submitted", to: "rejected", deliverables: "" },
     ]);
   });
 });
@@ -499,23 +529,7 @@ describe("a refused save keeps what the person chose", () => {
   it("on a contact, tick box included", async () => {
     data.loadCreator.mockResolvedValue(CREATOR);
     data.loadContact.mockResolvedValue("hidden");
-    data.loadOutreach.mockResolvedValue([
-      {
-        id: "o1",
-        at: "2026-12-24T10:00:00Z",
-        channel: "email",
-        responded: false,
-        responded_at: null,
-        outcome: null,
-        follow_up_on: "2020-01-06",
-        creator: { id: ID, name: CREATOR.name },
-        brand_id: null,
-        brand: null,
-        campaign_id: null,
-        campaign: null,
-        by: null,
-      },
-    ]);
+    data.loadOutreach.mockResolvedValue([CONTACTED]);
     render(await CreatorPage({ params: Promise.resolve({ id: ID }) }));
     expect(screen.getByText(/^Follow up .*, due$/)).toBeVisible();
     // The form sits in a closed <details>: open it as a person would.
@@ -536,5 +550,215 @@ describe("the forms to add", () => {
     render(await NewCampaignPage());
     expect(screen.getAllByRole("heading", { name: NO_ACCESS })).toHaveLength(2);
     expect(screen.queryByRole("form")).toBeNull();
+  });
+});
+
+describe("what the person may not do here", () => {
+  const creator = async () =>
+    render(await CreatorPage({ params: Promise.resolve({ id: ID }) }));
+
+  it("offers no reply form on a contact about a brand they are not on, and says why (L-1)", async () => {
+    data.loadCreator.mockResolvedValue(CREATOR);
+    data.loadContact.mockResolvedValue("hidden");
+    data.loadOutreach.mockResolvedValue([
+      CONTACTED,
+      { ...CONTACTED, id: "o2", brand_id: BRAND },
+    ]);
+    data.loadChangeable.mockResolvedValue(["o1"]);
+    await creator();
+    const items = within(
+      screen.getByRole("list", { name: "Outreach log" }),
+    ).getAllByRole("listitem");
+    expect(items.map((li) => li.querySelectorAll("form").length)).toEqual([
+      1, 0,
+    ]);
+    expect(
+      within(items[1]).getByText(/about a brand you are not on/),
+    ).toBeVisible();
+  });
+
+  it("shows a creator's badge only to who reads that conversation (L-2)", async () => {
+    data.loadCreator.mockResolvedValue(CREATOR);
+    data.loadContact.mockResolvedValue("hidden");
+    data.loadCreators.mockResolvedValue([{ ...CREATOR, campaigns: [] }]);
+    const badge = () =>
+      screen.queryByRole("button", { name: "Remarks on Fixture creator" });
+    for (const remarks of [true, false]) {
+      data.loadPoolRights.mockResolvedValue({ ...NO_POOL, remarks });
+      await creator();
+      expect(badge() !== null).toBe(remarks);
+      cleanup();
+      await list({ tab: "creators" });
+      expect(badge() !== null).toBe(remarks);
+      cleanup();
+    }
+  });
+
+  it("does not take a database error for a no (L-4)", async () => {
+    data.loadPoolRights.mockResolvedValue(null);
+    await list();
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be loaded");
+    cleanup();
+    data.loadCreator.mockResolvedValue(CREATOR);
+    data.loadContact.mockResolvedValue("hidden");
+    await creator();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "What you may do here could not be checked",
+    );
+    cleanup();
+    data.loadPoolRights.mockResolvedValue(POOL);
+    data.loadAboutOptions.mockResolvedValue(null);
+    await creator();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "The form could not be loaded",
+    );
+    cleanup();
+    data.loadCampaign.mockResolvedValue(CAMPAIGN);
+    data.loadEntries.mockResolvedValue([]);
+    data.loadEntry.mockResolvedValue(ENTRY);
+    data.loadCampaignRights.mockResolvedValue(null);
+    render(
+      await CampaignPage({ params: Promise.resolve({ id: CAMPAIGN_ID }) }),
+    );
+    render(
+      await EntryPage({
+        params: Promise.resolve({ id: CAMPAIGN_ID, entry: ENTRY_ID }),
+      }),
+    );
+    expect(screen.getAllByText(/could not be checked/)).toHaveLength(2);
+    expect(screen.queryByRole("form")).toBeNull();
+  });
+
+  it("marks a creator not to be used in the campaign too (S-1)", async () => {
+    data.loadCampaign.mockResolvedValue(CAMPAIGN);
+    data.loadCampaignRights.mockResolvedValue({ ...RIGHTS, write: true });
+    data.loadEntry.mockResolvedValue({
+      ...ENTRY,
+      status: "cancelled",
+      creator: { ...ENTRY.creator, status: "do_not_use" },
+    });
+    render(
+      await EntryPage({
+        params: Promise.resolve({ id: CAMPAIGN_ID, entry: ENTRY_ID }),
+      }),
+    );
+    expect(screen.getByText("Do not use")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: "Put back on the shortlist" }),
+    ).toBeNull();
+    expect(screen.getByText(/they cannot be put forward/)).toBeVisible();
+  });
+});
+
+describe("every table", () => {
+  it("keeps its read-out text inside the scrolling frame, or a phone scrolls sideways (M-2)", async () => {
+    const entry = { ...ENTRY, status: "live", campaign: CAMPAIGN };
+    data.loadCreators.mockResolvedValue([{ ...CREATOR, campaigns: [] }]);
+    data.loadOutreach.mockResolvedValue([CONTACTED]);
+    data.loadCampaigns.mockResolvedValue([{ ...CAMPAIGN, creators: [] }]);
+    data.loadRights.mockResolvedValue([entry]);
+    data.loadCreator.mockResolvedValue(CREATOR);
+    data.loadContact.mockResolvedValue("hidden");
+    data.loadCreatorEntries.mockResolvedValue([entry]);
+    data.loadCampaign.mockResolvedValue(CAMPAIGN);
+    data.loadCampaignRights.mockResolvedValue(RIGHTS);
+    data.loadEntries.mockResolvedValue([entry]);
+    for (const tab of ["creators", "outreach", "campaigns", "rights"])
+      await list({ tab });
+    render(await CreatorPage({ params: Promise.resolve({ id: ID }) }));
+    render(
+      await CampaignPage({ params: Promise.resolve({ id: CAMPAIGN_ID }) }),
+    );
+    const tables = screen.getAllByRole("table");
+    expect(tables).toHaveLength(6);
+    for (const table of tables) {
+      expect(table.querySelector(".sr-only")).not.toBeNull();
+      expect(table.parentElement).toHaveClass("relative", "overflow-x-auto");
+    }
+  });
+});
+
+describe("an open form when the page brings a newer row (M-1)", () => {
+  const start = (until: string, link = "") => ({
+    usage_rights_until: until,
+    rights_doc_url: link,
+  });
+  const until = () => screen.getByLabelText("Rights end on");
+  const link = () => screen.getByLabelText("Link to the signed agreement");
+  const press = (name: string) =>
+    fireEvent.click(screen.getByRole("button", { name }));
+  const MINE = "https://drive.example/mine";
+
+  it("follows the page while nothing is typed", async () => {
+    const page = render(<RightsForm id={ID} start={start("2027-06-30")} />);
+    page.rerender(<RightsForm id={ID} start={start("2027-01-10")} />);
+    expect(until()).toHaveValue("2027-01-10");
+    expect(screen.queryByRole("button", { name: /Load/ })).toBeNull();
+    press("Save rights");
+    await waitFor(() => expect(server.sent).toHaveLength(1));
+    expect(server.sent[0]).toMatchObject({
+      usage_rights_until: "2027-01-10",
+      "was:usage_rights_until": "2027-01-10",
+    });
+  });
+
+  it("sends what it was opened with once something is typed, not what the page shows now", async () => {
+    const page = render(<RightsForm id={ID} start={start("2027-06-30")} />);
+    fireEvent.change(link(), { target: { value: MINE } });
+    page.rerender(<RightsForm id={ID} start={start("2027-01-10")} />);
+    expect(until()).toHaveValue("2027-06-30");
+    expect(link()).toHaveValue(MINE);
+    expect(
+      screen.getByText(/This was changed after you opened the form/),
+    ).toBeVisible();
+    press("Save rights");
+    await screen.findByText("Refused");
+    expect(server.sent[0]).toEqual({
+      id: ID,
+      usage_rights_until: "2027-06-30",
+      "was:usage_rights_until": "2027-06-30",
+      rights_doc_url: MINE,
+      "was:rights_doc_url": "",
+    });
+    // The refusal keeps the text; loading replaces both, the fields and what they were opened with.
+    expect(link()).toHaveValue(MINE);
+    press("Load the new values");
+    expect(screen.getByText("The new values are loaded.")).toHaveFocus();
+    expect(until()).toHaveValue("2027-01-10");
+    expect(link()).toHaveValue("");
+    expect(screen.queryByText("Refused")).toBeNull();
+    press("Save rights");
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(server.sent[1]["was:usage_rights_until"]).toBe("2027-01-10");
+  });
+
+  it("offers the row the save was refused over, before the page has it", async () => {
+    server.answer = (values) => ({
+      error: "Somebody changed this",
+      stale: true,
+      latest: start("2027-01-10", "https://drive.example/theirs"),
+      values,
+    });
+    render(<RightsForm id={ID} start={start("2027-06-30")} />);
+    fireEvent.change(link(), { target: { value: MINE } });
+    press("Save rights");
+    await screen.findByText("Somebody changed this");
+    expect(link()).toHaveValue(MINE);
+    press("Load the new values");
+    expect(link()).toHaveValue("https://drive.example/theirs");
+  });
+
+  it("goes on from its own save, though the page still shows the row from before", async () => {
+    server.answer = () => ({ saved: true, stored: start("2027-06-30", MINE) });
+    const page = render(<RightsForm id={ID} start={start("2027-06-30")} />);
+    fireEvent.change(link(), { target: { value: MINE } });
+    press("Save rights");
+    await screen.findByText("Saved.");
+    expect(link()).toHaveValue(MINE);
+    page.rerender(<RightsForm id={ID} start={start("2027-06-30", MINE)} />);
+    expect(screen.getByText("Saved.")).toBeVisible();
+    press("Save rights");
+    await waitFor(() => expect(server.sent).toHaveLength(2));
+    expect(server.sent[1]["was:rights_doc_url"]).toBe(MINE);
   });
 });

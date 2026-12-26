@@ -71,6 +71,13 @@ export default async function InfluencersPage({
     canFileCampaigns(),
     searchParams,
   ]);
+  if (!rights)
+    return (
+      <div className="flex flex-col gap-5">
+        <h1 className="text-2xl font-semibold">Influencers</h1>
+        <Failed what="influencer lists" />
+      </div>
+    );
   const tabs = TABS.filter((t) => t.id !== "outreach" || rights.outreach);
   const first = rights.outreach ? "creators" : "campaigns";
   const tab = tabs.find((t) => t.id === one(params.tab))?.id ?? first;
@@ -115,9 +122,14 @@ export default async function InfluencersPage({
           filters={readFilters(params)}
           edits={rights.edit}
           all={rights.outreach}
+          remarks={rights.remarks}
         />
       ) : tab === "outreach" ? (
-        <Outreach state={one(params.state)} today={today} />
+        <Outreach
+          state={one(params.state)}
+          today={today}
+          remarks={rights.remarks}
+        />
       ) : tab === "campaigns" ? (
         <Campaigns status={one(params.status)} files={files} />
       ) : (
@@ -225,11 +237,13 @@ async function Creators({
   filters,
   edits,
   all,
+  remarks,
 }: {
   filters: CreatorFilters;
   edits: boolean;
   /** Reads the whole creator database, not only the creators in their brands' campaigns. */
   all: boolean;
+  remarks: boolean;
 }) {
   const [rows, sectors] = await Promise.all([
     loadCreators(filters),
@@ -304,7 +318,7 @@ async function Creators({
         </EmptyState>
       ) : (
         <Rows count={rows.length}>
-          <CreatorTable rows={rows} />
+          <CreatorTable rows={rows} remarks={remarks} />
         </Rows>
       )}
     </>
@@ -314,9 +328,11 @@ async function Creators({
 async function Outreach({
   state,
   today,
+  remarks,
 }: {
   state: string | undefined;
   today: string;
+  remarks: boolean;
 }) {
   const filter = OUTREACH_FILTERS.find((f) => f.id === state)?.id ?? "all";
   const rows = await loadOutreach({ filter }, today);
@@ -346,7 +362,7 @@ async function Outreach({
         </EmptyState>
       ) : (
         <Rows count={rows.length}>
-          <OutreachTable rows={rows} today={today} />
+          <OutreachTable rows={rows} today={today} remarks={remarks} />
         </Rows>
       )}
     </>

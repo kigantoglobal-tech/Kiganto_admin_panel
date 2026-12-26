@@ -177,6 +177,16 @@ export function RightsText({
   return <TextChip tone={RIGHTS_TONE[state]}>{words}</TextChip>;
 }
 
+/** Shown when the database could not say what the person may do: not the same as "nothing". */
+export function RightsUnknown() {
+  return (
+    <p role="alert" className="text-sm">
+      What you may do here could not be checked, so the forms are not shown.
+      Reload the page to try again.
+    </p>
+  );
+}
+
 type BrandRef = { id: string; slug: string; name: string } | null;
 
 /**
@@ -269,7 +279,9 @@ export function TableFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="overflow-x-auto rounded-xl border">
+    // relative: the text that is only read out must stay inside the scrolling frame,
+    // or it widens the page on a phone.
+    <div className="relative overflow-x-auto rounded-xl border">
       <table className="w-full text-[13px]" aria-label={caption}>
         <thead className="bg-muted/40 text-muted-foreground text-left">
           <tr>

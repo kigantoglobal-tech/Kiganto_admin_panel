@@ -4,7 +4,7 @@ import { brandText } from "@/app/(app)/tasks/_lib/access";
 import { EmptyState } from "@/components/data/EmptyState";
 import { ErrorState } from "@/components/data/ErrorState";
 import { requireMe } from "@/lib/auth/require-me";
-import { formatDate, formatRupees, toRupeesString } from "@/lib/format";
+import { formatDate, formatRupees } from "@/lib/format";
 import { AddCreatorForm, CampaignForm } from "../../_components/forms";
 import {
   BackLink,
@@ -13,6 +13,7 @@ import {
   CampaignChip,
   Facts,
   NotAvailable,
+  RightsUnknown,
   Section,
 } from "../../_components/parts";
 import { EntryTable } from "../../_components/tables";
@@ -27,8 +28,10 @@ import {
   campaignIsOpen,
   feeTotal,
   influencerAccess,
+  NO_RIGHTS,
   withCurrent,
 } from "../../_lib/model";
+import { campaignStart } from "../../_lib/start";
 
 export const metadata: Metadata = { title: "Campaign · Kiganto OS" };
 
@@ -57,10 +60,11 @@ export default async function CampaignPage({
       <ErrorState description="The campaign could not be loaded. Try again in a moment." />
     );
   if (!campaign) return <NotAvailable what="campaign" />;
-  const [entries, rights] = await Promise.all([
+  const [entries, known] = await Promise.all([
     loadEntries(id),
     loadCampaignRights(id),
   ]);
+  const rights = known ?? NO_RIGHTS;
   const open = campaignIsOpen(campaign.status);
   const [options, creators] = await Promise.all([
     rights.write ? loadCampaignOptions() : null,
@@ -89,6 +93,7 @@ export default async function CampaignPage({
             <CampaignBadge campaign={campaign} />
           </div>
         </div>
+        {known ? null : <RightsUnknown />}
         <Facts
           rows={[
             [
@@ -167,18 +172,7 @@ export default async function CampaignPage({
                   label: campaign.owner.name,
                 },
               )}
-              start={{
-                name: campaign.name,
-                objective: campaign.objective ?? "",
-                budget:
-                  campaign.budget === null
-                    ? ""
-                    : toRupeesString(campaign.budget),
-                start_on: campaign.start_on ?? "",
-                end_on: campaign.end_on ?? "",
-                owner_id: campaign.owner_id ?? "",
-                status: campaign.status ?? "planning",
-              }}
+              start={campaignStart(campaign)}
             />
           ) : (
             <ErrorState description="The form could not be loaded. Try again in a moment." />

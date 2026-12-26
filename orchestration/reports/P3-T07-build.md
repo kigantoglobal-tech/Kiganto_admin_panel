@@ -77,3 +77,55 @@ Mutants, 4 of 4 caught: the approval kept after content goes back; the Account M
 2. Creator fees, rate cards and budgets: docs/04 §6 does not list them as hidden, so everyone who reads the campaign or the creator sees them, Employees included. Is that wanted?
 3. Should the Account Manager get an Influencers link in the menu, as for Studio?
 4. An Employee may also record the client's answer and mark a creator paid (the spec lets Employees fill the status). Keep it?
+
+# Round 2 (after the combined review: FAIL, M-1 and M-2)
+
+From af0d932. Not committed. The migration was changed in place (unmerged). The e2e spec is updated, typechecked and linted, **not run**. The pages were not opened in a browser, so the 375 px fix is not measured here.
+
+| Point | What was done | Test that fails without it |
+|---|---|---|
+| M-1 | All nine saves go through `_lib/save.ts`. Each form keeps the values it was opened with beside its fields and sends both. Only changed fields are written, only while their stored values still match. Otherwise nothing is saved, what was typed stays, and "Load the new values" fills the form again. | `saves.test.ts`: four cases per save (another field changed, same field changed, the row moving between read and write, nothing changed), the review's five cases among them. `influencers.test.tsx`: an open form given a newer row |
+| M-2 | `relative` on the one table frame that all six tables use | every table's frame is checked |
+| S-1 | The two checks of joining run again on every move to shortlisted, submitted or accepted (rejected: the campaign only). A campaign that is over takes no client answer. The mark shows on the creator's page in the campaign. | pgTAP and web |
+| S-2 | Name, handle, city and campaign name refuse email addresses and phone numbers (web form only, as proposed) | `influencer-lib.test.ts` |
+| S-3 | All 110 moves pinned for the Team Lead and for the Account Manager; an owner who left; a received day in the future | pgTAP |
+| L-1 | No reply form on a contact about a brand the person is not on; the page says why | web |
+| L-2 | A creator's remark badge shows only to people who read the Creators page's remarks | web |
+| L-3 | Changing the deliverables of approved content moves it back to Content received, without the approval. The form says so first. Once live, the deliverables are fixed for everyone. | pgTAP |
+| L-4 | A database error in the rights or choices is shown as an error, not as "no" | web |
+| Menu | The Account Manager has an Influencers link; the DMH had one already. No access was widened. | `nav.test.ts` |
+
+Also changed:
+- An untouched form follows the page; only a form with something typed waits and shows the notice.
+- The disclosure check saves the same way. Approving is refused when the deliverables are no longer those the page showed.
+- A follow-up day is also refused when somebody closed that contact meanwhile.
+
+`Filled.tsx` (P2-T10): the wording and the "Load the new values" idea were reused, not the file. It compares the whole row by one version; here several forms edit one row, so the comparison is per field (`useFields` in `_components/forms.tsx`).
+
+## Gates (pasted output)
+
+Fresh `kdb.sh up`, then `all`. The one failure is `auth/session_check` #10, the known gap of the stand-in database. `triggers/influencers` has 95 tests.
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+kdb summary: files=114 tests=12021 failed_files=1
+```
+
+Web: typecheck, lint, format:check, test and build exit 0. The first full run failed one test (`require-me.test.ts`: `saveChanged` did not call `requireMe()` itself). It now does, and everything was run again:
+
+```
+ Test Files  112 passed (112)
+      Tests  1689 passed (1689)
+```
+
+`python spec/spec.py`: no diff. Mutants, 2 of 2 caught: the checks of S-1 off (database); the "opened with" value taken from the page as it is now (web).
+
+**Types need no regeneration**: round 2 adds no column and no public function.
+
+Shared files touched in this round: `web/src/lib/nav.ts` and `nav.test.ts`. P3-T08 changes the line after mine in `nav.test.ts`.
+
+## Not done
+
+- S-2 in the database: a direct API call can still store a phone number in a name.
+- `creator` as its own remark record type (the review puts it later).
+- The e2e spec has a new step with two people on one form; CI will be its first run.

@@ -5,6 +5,7 @@ vi.mock("@/lib/auth/require-me", () => ({
 }));
 const calls: [string, ...unknown[]][] = [];
 let allowed: { data: unknown; error: unknown };
+let broken: unknown = null;
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
     rpc: async (name: string) => {
@@ -13,7 +14,7 @@ vi.mock("@/lib/supabase/server", () => ({
     },
     from: (table: string) => {
       calls.push(["from", table]);
-      const answer = { data: [], error: null };
+      const answer = { data: [], error: broken };
       const query: Record<string, unknown> = {
         then: (done: (value: unknown) => void) => done(answer),
         maybeSingle: async () => ({
@@ -21,7 +22,16 @@ vi.mock("@/lib/supabase/server", () => ({
           error: null,
         }),
       };
-      for (const step of ["select", "eq", "is", "gte", "lt", "order", "limit"])
+      for (const step of [
+        "select",
+        "eq",
+        "in",
+        "is",
+        "gte",
+        "lt",
+        "order",
+        "limit",
+      ])
         query[step] = (...args: unknown[]) => {
           calls.push([step, ...args]);
           return query;
@@ -31,11 +41,19 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { loadContact, loadCreators } = await import("./data");
+const {
+  loadAboutOptions,
+  loadCampaignRights,
+  loadChangeable,
+  loadContact,
+  loadCreators,
+  loadPoolRights,
+} = await import("./data");
 const ID = "e2e57000-0000-4000-8000-000000000001";
 
 beforeEach(() => {
   calls.length = 0;
+  broken = null;
 });
 
 describe("loadContact (docs/04 §6)", () => {
@@ -71,5 +89,27 @@ describe("loadCreators", () => {
     expect(String(calls.find((c) => c[0] === "select")?.[1])).not.toMatch(
       /contact|manager/,
     );
+  });
+});
+
+describe("rights and choices", () => {
+  const about = { brand_id: null, campaign_id: null };
+
+  it("are unknown, not refused, when the database fails (L-4)", async () => {
+    allowed = { data: null, error: { code: "x" } };
+    broken = { code: "x" };
+    expect(await loadPoolRights()).toBeNull();
+    expect(await loadCampaignRights(ID)).toBeNull();
+    expect(await loadChangeable(ID, [{ id: "o1", ...about }])).toBeNull();
+    expect(await loadAboutOptions()).toBeNull();
+  });
+
+  it("are asked once per subject of the log", async () => {
+    allowed = { data: true, error: null };
+    const rows = ["o1", "o2"].map((id) => ({ id, ...about }));
+    expect(await loadChangeable(ID, rows)).toEqual(["o1", "o2"]);
+    expect(calls).toEqual([["rpc", "can_link_outreach"]]);
+    allowed = { data: false, error: null };
+    expect(await loadChangeable(ID, rows)).toEqual([]);
   });
 });

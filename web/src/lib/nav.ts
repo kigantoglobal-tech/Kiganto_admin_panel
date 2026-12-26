@@ -282,11 +282,13 @@ const NAV: readonly (LinkSpec | GroupSpec)[] = [
         label: "Influencers",
         href: "/agency/influencers",
         icon: "Star",
+        // The Account Manager records the client's answer there (P3-T07 round 2).
         roles: [
           ...TOP,
           "digital_marketing_head",
           "operations_head",
           "sales_head",
+          "account_manager",
         ],
         departments: ["influencer"],
       },

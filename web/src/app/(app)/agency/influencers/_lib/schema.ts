@@ -26,17 +26,17 @@ const text = (max: number) =>
     .default("")
     .transform(blank);
 /** Text more people read than may read contact details (docs/04 §6). */
+const NO_CONTACT =
+  "Leave out email addresses and phone numbers. They go in the contact details.";
 const openText = (max: number) =>
-  text(max).refine(
-    (v) => v === null || !holdsContact(v),
-    "Leave out email addresses and phone numbers. They go in the contact details.",
-  );
+  text(max).refine((v) => v === null || !holdsContact(v), NO_CONTACT);
 const required = (words: string, max: number) =>
   z
     .string()
     .trim()
     .min(1, words)
-    .max(max, `At most ${max.toLocaleString("en-IN")} characters.`);
+    .max(max, `At most ${max.toLocaleString("en-IN")} characters.`)
+    .refine((v) => !holdsContact(v), NO_CONTACT);
 const link = text(2000).refine(
   (v) => v === null || HTTPS_LINK.test(v),
   "Add a full link, starting with https://, with no password in it.",
@@ -112,7 +112,7 @@ const profile = {
     ];
     return tags.length > 0 ? tags : null;
   }),
-  city: text(80),
+  city: openText(80),
   followers: count,
   avg_views: count,
   engagement_rate: decimal(0, 100, 2, "Enter a percent from 0 to 100."),
@@ -133,7 +133,7 @@ const contact = {
   manager_name: openText(120),
 };
 
-type Rates = Record<
+export type Rates = Record<
   `rate_${(typeof RATE_FORMATS)[number]["id"]}`,
   number | null
 >;
@@ -184,7 +184,6 @@ export const logOutreachSchema = z.object({
 });
 export const updateOutreachSchema = z.object({
   id,
-  creator_id: id,
   responded: z
     .literal("on")
     .optional()
@@ -237,6 +236,8 @@ export const moveSchema = z.object({
   id,
   from: z.enum(ENUM_VALUES.creator_status),
   to: z.enum(ENUM_VALUES.creator_status),
+  // What the page said they post, so an approval is of what the person saw.
+  deliverables: z.string().max(4000).default(""),
 });
 export const goLiveSchema = z.object({
   id,
@@ -246,8 +247,6 @@ export const planSchema = z.object({
   id,
   deliverables: openText(1000),
   due_on: optionalDay,
-  // "1" when the form shows the days content was due and came (not to an Employee once it is in).
-  days: z.enum(["due", "both", "none"]),
   received_on: optionalDay,
 });
 export const feeSchema = z.object({ id, fee: rupees });

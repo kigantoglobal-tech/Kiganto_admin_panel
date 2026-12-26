@@ -34,19 +34,18 @@ const NOBODY: EntryRights = {
 const EMPLOYEE = { ...NOBODY, write: true };
 const TEAM_LEAD = { ...EMPLOYEE, teamLead: true, lead: true };
 const AM = { ...NOBODY, client: true };
+/** An open campaign and a creator in use, with nothing agreed yet. */
+const USABLE = { fee: null, due_on: null, open: true, blocked: false };
 const to = (
   status: Parameters<typeof movesFor>[0]["status"],
   rights: EntryRights,
-  facts: { fee?: number | null; due_on?: string | null } = {},
-) =>
-  movesFor({ status, fee: null, due_on: null, ...facts }, rights).moves.map(
-    (m) => m.to,
-  );
+  facts: Partial<Parameters<typeof movesFor>[0]> = {},
+) => movesFor({ ...USABLE, status, ...facts }, rights).moves.map((m) => m.to);
 
 describe("the pipeline (docs/02 F13)", () => {
   it("offers a reader nothing at any status", () => {
     for (const status of ENUM_VALUES.creator_status)
-      expect(movesFor({ status, fee: 0, due_on: null }, NOBODY)).toEqual({
+      expect(movesFor({ ...USABLE, status, fee: 0 }, NOBODY)).toEqual({
         moves: [],
         needs: [],
       });
@@ -64,8 +63,7 @@ describe("the pipeline (docs/02 F13)", () => {
   it("holds a step back until what it rests on is there, and says what", () => {
     expect(to("accepted", TEAM_LEAD)).not.toContain("contracted");
     expect(
-      movesFor({ status: "accepted", fee: null, due_on: null }, TEAM_LEAD)
-        .needs,
+      movesFor({ ...USABLE, status: "accepted" }, TEAM_LEAD).needs,
     ).toEqual(["The Team Lead agrees the fee before the contract."]);
     // A fee of 0 is an agreed fee, not a missing one.
     expect(to("accepted", EMPLOYEE, { fee: 0 })).toContain("contracted");
@@ -82,6 +80,33 @@ describe("the pipeline (docs/02 F13)", () => {
       "content_received",
       "cancelled",
     ]);
+  });
+});
+
+describe("who may be put forward (review S-1)", () => {
+  it("offers no way back in, and no acceptance, for a creator marked do not use", () => {
+    const blocked = { fee: 0, blocked: true };
+    expect(to("cancelled", TEAM_LEAD, blocked)).toEqual([]);
+    expect(to("rejected", TEAM_LEAD, blocked)).toEqual([]);
+    expect(to("submitted", TEAM_LEAD, blocked)).toEqual([
+      "rejected",
+      "cancelled",
+    ]);
+    expect(to("submitted", AM, blocked)).toEqual(["rejected"]);
+    expect(
+      movesFor({ ...USABLE, status: "cancelled", blocked: true }, EMPLOYEE)
+        .needs,
+    ).toEqual([
+      "This creator is marked do not use, so they cannot be put forward.",
+    ]);
+  });
+
+  it("takes no client answer and nobody back once the campaign is over", () => {
+    const over = { fee: 0, open: false };
+    expect(to("submitted", AM, over)).toEqual([]);
+    expect(to("cancelled", EMPLOYEE, over)).toEqual([]);
+    expect(to("submitted", EMPLOYEE, over)).toEqual(["cancelled"]);
+    expect(to("live", EMPLOYEE, over)).toEqual(["paid"]);
   });
 });
 
@@ -125,7 +150,6 @@ describe("outreach", () => {
       expect(holdsContact(words), words).toBe(false);
     const parsed = updateOutreachSchema.safeParse({
       id: ID,
-      creator_id: ID,
       outcome: "call 0000071001",
     });
     expect(parsed.success).toBe(false);
@@ -219,6 +243,20 @@ describe("creators and campaigns", () => {
         newCreatorSchema.safeParse({ ...creator, handle }).success,
         handle,
       ).toBe(false);
+  });
+
+  it("takes no phone number or email address in what everybody reads (review S-2)", () => {
+    const words = "Riya 00000 43210 riya@mail.test";
+    for (const field of ["name", "city", "handle"])
+      for (const value of [words, "0000043210", "riya@mail.test"])
+        expect(
+          newCreatorSchema.safeParse({ ...creator, [field]: value }).success,
+          `${field}: ${value}`,
+        ).toBe(false);
+    const campaign = (name: string) =>
+      newCampaignSchema.safeParse({ brand_id: ID, name }).success;
+    expect(campaign("Launch, call 0000043210")).toBe(false);
+    expect(campaign("Launch 2027, 10 Jan to 12 Feb")).toBe(true);
   });
 
   it("allows only plain https links (G-07)", () => {

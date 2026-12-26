@@ -415,7 +415,12 @@ test.describe("F13 Influencers", () => {
     // reads the creator, and never sees the contact details.
     await worker.goto(entryPath);
     await step(worker, "Submit to the client", "submitted");
-    await am.goto(BASE);
+    await am.goto("/");
+    await am
+      .getByRole("navigation", { name: "Main", exact: true })
+      .getByRole("link", { name: "Influencers", exact: true })
+      .click();
+    await expect(am).toHaveURL(BASE);
     await expect(am.getByRole("link", { name: "Outreach" })).toHaveCount(0);
     await am.getByRole("link", { name: CAMPAIGN, exact: true }).click();
     await expect(am).toHaveURL(campaignPath);
@@ -484,6 +489,21 @@ test.describe("F13 Influencers", () => {
       .getByLabel("Link to the signed agreement", { exact: true })
       .fill("https://drive.example/e2e57-agreement");
     await save(rights, "Save rights");
+
+    // The Team Lead's page is from before that: a save over the new end date is
+    // refused, what was typed stays, and the new values can be loaded.
+    const old = form(lead, "Usage rights");
+    const oldEnd = old.getByLabel("Rights end on", { exact: true });
+    await oldEnd.fill(today);
+    await old.getByRole("button", { name: "Save rights", exact: true }).click();
+    await expect(old.getByRole("alert")).toContainText(
+      "Somebody changed this since you opened the form",
+    );
+    await expect(oldEnd).toHaveValue(today);
+    await old
+      .getByRole("button", { name: "Load the new values", exact: true })
+      .click();
+    await expect(oldEnd).toHaveValue(soon);
     await worker.goto(`${BASE}?tab=rights&state=soon`);
     await expect(
       worker

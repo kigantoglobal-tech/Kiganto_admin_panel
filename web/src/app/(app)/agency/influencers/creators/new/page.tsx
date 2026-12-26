@@ -11,8 +11,9 @@ export const metadata: Metadata = { title: "New creator · Kiganto OS" };
 /** A creator for the database (docs/02 F13): typed in by a person, never collected from a site (G-12). */
 export default async function NewCreatorPage() {
   await requireMe();
-  const { edit } = await loadPoolRights();
-  const sectors = edit ? await loadSectors() : undefined;
+  const rights = await loadPoolRights();
+  const sectors =
+    rights && !rights.edit ? undefined : rights ? await loadSectors() : null;
   return (
     <div className="flex flex-col gap-5">
       <div>

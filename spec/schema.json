@@ -2918,7 +2918,7 @@
       "am",
       "sales_head"
      ],
-     "desc": "URL key, e.g. urban-threads",
+     "desc": "URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work",
      "imp": true,
      "pii": false
     },
@@ -3541,6 +3541,34 @@
      "pii": false
     },
     {
+     "name": "archived_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who archived it",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -3900,6 +3928,34 @@
      ],
      "desc": "https address only",
      "imp": true,
+     "pii": false
+    },
+    {
+     "name": "archived_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the link was archived (kept, never deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who archived it",
+     "imp": false,
      "pii": false
     },
     {

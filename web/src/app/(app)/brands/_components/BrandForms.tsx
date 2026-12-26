@@ -1,17 +1,13 @@
 "use client";
 
-import {
-  type ComponentProps,
-  type ReactNode,
-  useActionState,
-  useState,
-} from "react";
+import { type ReactNode, useActionState, useState } from "react";
 import {
   Field,
   FormMessage,
   INPUT,
   type Option,
 } from "@/app/(app)/tasks/_components/BlockerForms";
+import { FormSelect } from "@/components/forms/FormSelect";
 import { Button } from "@/components/ui/button";
 import { ENUM_VALUES, enumLabel, type EnumValue } from "@/lib/enums";
 import {
@@ -49,17 +45,6 @@ export function Disclosure({
       <div className="mt-3">{children}</div>
     </details>
   );
-}
-
-/**
- * A dropdown that shows `defaultValue` after every save. React resets a form
- * once its action is done, and a plain select then goes back to the value it
- * was first shown with, so the next save would store that one unnoticed. A
- * new default (what was chosen in a refused save, or what was stored) makes
- * a new select instead.
- */
-function Select(props: ComponentProps<"select"> & { defaultValue: string }) {
-  return <select key={props.defaultValue} {...props} />;
 }
 
 function Save({ pending, label }: { pending: boolean; label: string }) {
@@ -116,7 +101,7 @@ export function HealthForm({
         <Field
           id="health-reason"
           label="Reason"
-          hint="Everyone who can open the brand reads this."
+          hint="Everyone who can open the brand reads this, later in History too."
           error={state.fields?.reason}
         >
           <textarea
@@ -156,9 +141,12 @@ const CONTACT_TICKS = [
 export function ContactForm({
   brandId,
   contact,
+  startsPrimary = false,
 }: {
   brandId: string;
   contact?: BrandContact;
+  /** Tick "Day-to-day contact" on a new contact: the brand has none yet. */
+  startsPrimary?: boolean;
 }) {
   const [state, action, pending] = useForm(saveContact);
   const key = contact?.id ?? "new";
@@ -204,7 +192,13 @@ export function ContactForm({
             <input
               type="checkbox"
               name={name}
-              defaultChecked={v ? v[name] === "on" : contact?.[name] === true}
+              defaultChecked={
+                v
+                  ? v[name] === "on"
+                  : contact
+                    ? contact[name] === true
+                    : startsPrimary && name === "is_primary"
+              }
             />
             {label}
           </label>
@@ -246,7 +240,7 @@ export function MemberForm({
         hint="They join for their own department."
         error={f.person_id}
       >
-        <Select
+        <FormSelect
           id="member-person"
           name="person_id"
           required
@@ -259,10 +253,10 @@ export function MemberForm({
               {p.label}
             </option>
           ))}
-        </Select>
+        </FormSelect>
       </Field>
       <Field id="member-role" label="Role on the brand" error={f.role_on_brand}>
-        <Select
+        <FormSelect
           id="member-role"
           name="role_on_brand"
           required
@@ -274,7 +268,7 @@ export function MemberForm({
               {enumLabel("member_role", role)}
             </option>
           ))}
-        </Select>
+        </FormSelect>
       </Field>
       <Field id="member-from" label="From" error={f.from_date}>
         <input
@@ -330,6 +324,8 @@ export function EndMemberForm({
           name="to_date"
           required
           min={from}
+          // A last day that has passed stays in the past (the database holds it).
+          max={ended && ended < today ? today : undefined}
           defaultValue={
             state.values?.to_date ?? ended ?? (from > today ? from : today)
           }
@@ -366,7 +362,7 @@ export function LinkForm({
       <input type="hidden" name="brand_id" value={brandId} />
       {link ? <input type="hidden" name="id" value={link.id} /> : null}
       <Field id={`link-${key}-kind`} label="Platform" error={f.kind}>
-        <Select
+        <FormSelect
           id={`link-${key}-kind`}
           name="kind"
           required
@@ -378,7 +374,7 @@ export function LinkForm({
               {enumLabel("link_kind", kind)}
             </option>
           ))}
-        </Select>
+        </FormSelect>
       </Field>
       <Field id={`link-${key}-label`} label="Name (optional)" error={f.label}>
         <input

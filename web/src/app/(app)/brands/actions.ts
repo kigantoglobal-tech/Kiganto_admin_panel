@@ -11,7 +11,8 @@ import { brandErrorMessage, isHttpsAddress } from "./_lib/brand";
 /**
  * Brand writes (docs/02 F7), as the signed-in person: the policies on brands,
  * brand_contacts, brand_members and brand_links decide (docs/04 §3). Nothing
- * is deleted (G-02): a membership ends with to_date.
+ * is deleted (G-02): a membership ends with to_date, a contact or link is
+ * archived.
  */
 
 export interface BrandFormState {
@@ -19,6 +20,8 @@ export interface BrandFormState {
   fields?: Record<string, string>;
   values?: Record<string, string>;
   saved?: boolean;
+  /** The brand that was just added. */
+  created?: { slug: string; name: string };
 }
 
 const id = z.string().refine(isUuid, "Choose from the list.");
@@ -46,6 +49,26 @@ const healthSchema = z
     path: ["reason"],
     message: "Say why the brand is amber or red.",
   });
+
+const brandFields = {
+  name: z.string().trim().min(1, "Enter the brand's name.").max(200),
+  client_since: z
+    .union([z.literal(""), day], "Pick a date.")
+    .transform((value) => value || null),
+  notes: optional(10000),
+};
+const newBrandSchema = z.object({
+  ...brandFields,
+  account_manager_id: id,
+  kind: z.enum(ENUM_VALUES.brand_kind, "Choose client or internal."),
+});
+/** Without account_manager_id: the form of someone who does not set it. */
+const brandSchema = z.object({
+  ...brandFields,
+  id,
+  seen: z.string().min(1),
+  account_manager_id: id.optional(),
+});
 
 const contactSchema = z.object({
   name: z.string().trim().min(1, "Enter a name.").max(200),
@@ -115,6 +138,105 @@ function outcome(
   if (result.error) return { error: brandErrorMessage(result.error), values };
   if (!result.data?.length)
     return { error: brandErrorMessage({ code: "42501" }), values };
+  revalidatePath("/brands", "layout");
+  return { saved: true };
+}
+
+/** Adds a brand. The database refuses who may not, and makes the address from the name. */
+export async function createBrand(
+  _previous: BrandFormState,
+  formData: FormData,
+): Promise<BrandFormState> {
+  await requireMe();
+  const values = read(formData);
+  const parsed = newBrandSchema.safeParse(values);
+  if (!parsed.success) return invalid(parsed.error, values);
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("brands")
+    // No health: nobody has reviewed it yet (G-10). An empty slug: the database fills it.
+    .insert({ ...parsed.data, slug: "", health: null })
+    .select("slug, name")
+    .single();
+  if (error) return { error: brandErrorMessage(error), values };
+  revalidatePath("/brands", "layout");
+  return {
+    saved: true,
+    created: { slug: data.slug as string, name: data.name as string },
+  };
+}
+
+/** Changes the brand's own fields, but only while it is still the brand the person was shown. */
+export async function saveBrand(
+  _previous: BrandFormState,
+  formData: FormData,
+): Promise<BrandFormState> {
+  await requireMe();
+  const values = read(formData);
+  const parsed = brandSchema.safeParse(values);
+  if (!parsed.success) return invalid(parsed.error, values);
+  const { id: brandId, seen, ...fields } = parsed.data;
+  const supabase = await createClient();
+  const result = await supabase
+    .from("brands")
+    .update(fields)
+    .eq("id", brandId)
+    .eq("updated_at", seen)
+    .select("id");
+  if (!result.error && !result.data?.length)
+    return {
+      error:
+        "Nothing was changed. Someone else changed this brand while this form was open, or you cannot change it. Copy what you typed, reload the page and try again.",
+      values,
+    };
+  return outcome(result, values);
+}
+
+/** Archives a contact, or brings it back (public.set_brand_contact_archived). Never a delete (G-02). */
+export async function setContactArchived(
+  _previous: BrandFormState,
+  formData: FormData,
+): Promise<BrandFormState> {
+  await requireMe();
+  const values = read(formData);
+  const parsed = z
+    .object({
+      id,
+      archived: z.enum(["true", "false"]),
+      next_primary: id.optional(),
+      leave_none: tick,
+    })
+    .safeParse(values);
+  if (!parsed.success) return invalid(parsed.error, values);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_brand_contact_archived", {
+    p_contact_id: parsed.data.id,
+    p_archived: parsed.data.archived === "true",
+    p_next_primary_id: parsed.data.next_primary ?? null,
+    p_leave_none: parsed.data.leave_none,
+  });
+  if (error) return { error: brandErrorMessage(error), values };
+  revalidatePath("/brands", "layout");
+  return { saved: true };
+}
+
+/** Archives a link, or brings it back. */
+export async function setLinkArchived(
+  _previous: BrandFormState,
+  formData: FormData,
+): Promise<BrandFormState> {
+  await requireMe();
+  const values = read(formData);
+  const parsed = z
+    .object({ id, archived: z.enum(["true", "false"]) })
+    .safeParse(values);
+  if (!parsed.success) return invalid(parsed.error, values);
+  const supabase = await createClient();
+  const { error } = await supabase.rpc("set_brand_link_archived", {
+    p_link_id: parsed.data.id,
+    p_archived: parsed.data.archived === "true",
+  });
+  if (error) return { error: brandErrorMessage(error), values };
   revalidatePath("/brands", "layout");
   return { saved: true };
 }

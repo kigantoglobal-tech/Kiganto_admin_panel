@@ -101,7 +101,9 @@ export default async function BrandPage({
       {tab === "links" ? (
         <BrandLinks me={me} brand={brand} mayEdit={mayEdit} />
       ) : null}
-      {tab === "history" ? <BrandHistory me={me} brand={brand} /> : null}
+      {tab === "history" ? (
+        <BrandHistory me={me} brand={brand} mayEdit={mayEdit} />
+      ) : null}
     </div>
   );
 }

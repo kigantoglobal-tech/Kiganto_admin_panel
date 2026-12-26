@@ -8,6 +8,7 @@ import {
   HISTORY_LIMIT,
   loadHistory,
 } from "../_lib/brand-data";
+import { BringBackForm } from "./BrandEditForms";
 import { HISTORY_LABEL, type HistoryRows } from "../_lib/history";
 import { Panel } from "./BrandParts";
 
@@ -18,26 +19,39 @@ const SOURCE: Readonly<Record<keyof HistoryRows, string>> = {
   sows: "SOW versions",
   members: "member changes",
   alerts: "alerts",
+  changes: "health, Account Manager, contact and link changes",
 };
 
 /** The handover record (docs/02 F7): everything on the brand this person can open, newest first. */
 export async function BrandHistory({
   me,
   brand,
+  mayEdit,
 }: {
   me: Me;
   brand: { id: string; slug: string };
+  mayEdit: boolean;
 }) {
-  return <HistoryList history={await loadHistory(me, brand)} />;
+  return (
+    <HistoryList history={await loadHistory(me, brand)} mayEdit={mayEdit} />
+  );
 }
 
-export function HistoryList({ history }: { history: Loaded }) {
+export function HistoryList({
+  history,
+  mayEdit = false,
+}: {
+  history: Loaded;
+  /** Whether to offer to bring an archived contact or link back. */
+  mayEdit?: boolean;
+}) {
   const { events, failed, cut } = history;
   return (
     <Panel id="brand-history" title="History">
       <p className="text-muted-foreground text-sm">
-        Remarks, decisions, stage changes, SOW versions, member changes and
-        alerts, newest first. You see the ones you can open.
+        Remarks, decisions, stage changes, SOW versions, alerts, and changes of
+        health, Account Manager, members, contacts and links, newest first. You
+        see the ones you can open.
       </p>
       {failed.length > 0 ? (
         <p role="alert" className="text-status-critical text-sm">
@@ -83,6 +97,9 @@ export function HistoryList({ history }: { history: Loaded }) {
                 <p className="text-muted-foreground whitespace-pre-wrap">
                   {event.detail}
                 </p>
+              ) : null}
+              {mayEdit && event.archived ? (
+                <BringBackForm {...event.archived} />
               ) : null}
             </li>
           ))}

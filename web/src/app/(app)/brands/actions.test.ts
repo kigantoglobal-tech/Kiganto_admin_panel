@@ -28,6 +28,7 @@ vi.mock("@/lib/supabase/server", () => ({
           return query;
         };
       query.maybeSingle = async () => ({ data: before, error: null });
+      query.single = async () => result;
       query.then = (resolve: (v: unknown) => unknown) =>
         Promise.resolve(result).then(resolve);
       return query;
@@ -35,8 +36,17 @@ vi.mock("@/lib/supabase/server", () => ({
   }),
 }));
 
-const { addMember, endMember, reviewHealth, saveContact, saveLink } =
-  await import("./actions");
+const {
+  addMember,
+  createBrand,
+  endMember,
+  reviewHealth,
+  saveBrand,
+  saveContact,
+  saveLink,
+  setContactArchived,
+  setLinkArchived,
+} = await import("./actions");
 
 const ID = "b0000000-0000-4000-8000-000000000001";
 const form = (values: Record<string, string>) => {
@@ -85,6 +95,152 @@ describe("reviewHealth", () => {
       p_reason: "Late payments",
     });
     expect(requireMe).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("createBrand", () => {
+  const typed = {
+    name: " T10 Snacks ",
+    account_manager_id: ID,
+    kind: "client",
+    client_since: "",
+    notes: " ",
+  };
+  it("leaves the address to the database and the health not reviewed", async () => {
+    result = { data: { slug: "t10-snacks", name: "T10 Snacks" }, error: null };
+    expect(await createBrand({}, form(typed))).toEqual({
+      saved: true,
+      created: { slug: "t10-snacks", name: "T10 Snacks" },
+    });
+    expect(writes).toEqual([
+      [
+        "brands",
+        "insert",
+        {
+          name: "T10 Snacks",
+          account_manager_id: ID,
+          kind: "client",
+          client_since: null,
+          notes: null,
+          slug: "",
+          health: null,
+        },
+      ],
+    ]);
+    expect(requireMe).toHaveBeenCalledTimes(1);
+  });
+
+  it("asks for a name and an Account Manager, and keeps what was typed", async () => {
+    const state = await createBrand(
+      {},
+      form({ ...typed, name: " ", account_manager_id: "", notes: "Kept" }),
+    );
+    expect(Object.keys(state.fields ?? {}).sort()).toEqual([
+      "account_manager_id",
+      "name",
+    ]);
+    expect(state.values?.notes).toBe("Kept");
+    expect(writes).toEqual([]);
+  });
+
+  it("passes the database's refusal on in plain words", async () => {
+    result = {
+      data: null,
+      error: {
+        code: "22023",
+        message: "There is already a brand with this name",
+      },
+    };
+    const state = await createBrand({}, form(typed));
+    expect(state.error).toContain("already a brand with this name");
+    expect(state.values?.kind).toBe("client");
+  });
+});
+
+describe("saveBrand", () => {
+  const typed = {
+    id: ID,
+    seen: "2026-03-01T05:00:00.123456+00:00",
+    name: "T10 Snacks",
+    client_since: "2026-01-05",
+    notes: "Read me",
+  };
+  it("sends the Account Manager only when the form has one, and never a slug", async () => {
+    expect(await saveBrand({}, form(typed))).toEqual({ saved: true });
+    expect(writes[0][2]).toEqual({
+      name: "T10 Snacks",
+      client_since: "2026-01-05",
+      notes: "Read me",
+    });
+    await saveBrand({}, form({ ...typed, account_manager_id: ID, slug: "x" }));
+    expect(writes[1][2]).toMatchObject({ account_manager_id: ID });
+    expect(writes[1][2]).not.toHaveProperty("slug");
+  });
+
+  it("saves only over the brand the person was shown", async () => {
+    result = { data: [], error: null };
+    const state = await saveBrand({}, form(typed));
+    expect(filters).toContainEqual(["eq", "updated_at", typed.seen]);
+    expect(state.error).toMatch(/^Nothing was changed\./);
+    expect(state.values?.notes).toBe("Read me");
+  });
+});
+
+describe("archiving", () => {
+  beforeEach(() => {
+    result = { data: null, error: null };
+  });
+  it("sends the successor and the confirmation of a contact", async () => {
+    expect(
+      await setContactArchived(
+        {},
+        form({ id: ID, archived: "true", next_primary: ID }),
+      ),
+    ).toEqual({ saved: true });
+    await setContactArchived(
+      {},
+      form({ id: ID, archived: "true", leave_none: "on" }),
+    );
+    await setContactArchived({}, form({ id: ID, archived: "false" }));
+    expect(rpc.mock.calls.map((c) => c[1])).toEqual([
+      {
+        p_contact_id: ID,
+        p_archived: true,
+        p_next_primary_id: ID,
+        p_leave_none: false,
+      },
+      {
+        p_contact_id: ID,
+        p_archived: true,
+        p_next_primary_id: null,
+        p_leave_none: true,
+      },
+      {
+        p_contact_id: ID,
+        p_archived: false,
+        p_next_primary_id: null,
+        p_leave_none: false,
+      },
+    ]);
+  });
+
+  it("asks who takes over when the choice was left empty", async () => {
+    const state = await setContactArchived(
+      {},
+      form({ id: ID, archived: "true", next_primary: "" }),
+    );
+    expect(state.fields?.next_primary).toBe("Choose from the list.");
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
+  it("archives a link and brings it back, and never writes the table", async () => {
+    await setLinkArchived({}, form({ id: ID, archived: "true" }));
+    await setLinkArchived({}, form({ id: ID, archived: "false" }));
+    expect(rpc.mock.calls).toEqual([
+      ["set_brand_link_archived", { p_link_id: ID, p_archived: true }],
+      ["set_brand_link_archived", { p_link_id: ID, p_archived: false }],
+    ]);
+    expect(writes).toEqual([]);
   });
 });
 

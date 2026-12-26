@@ -113,8 +113,42 @@ export function assignsInArea(role: AppRole): boolean {
   return AREA_ROLES.includes(role);
 }
 
+/** Who adds a brand and sets its Account Manager (docs/04 §3; brands_insert and guard_account_manager decide). */
+export function setsAccountManager(role: AppRole): boolean {
+  return ["founder", "business_head", "sales_head"].includes(role);
+}
+
 /** Plain words for a refused brand write. Only the database's own fixed messages are matched (G-06). */
 const KNOWN: readonly [RegExp, string][] = [
+  [
+    /There is already a brand with this name/,
+    "There is already a brand with this name. Open it from the list, or give this one a name that tells them apart.",
+  ],
+  [/Give the brand a name/, "Enter the brand's name."],
+  [
+    /The Account Manager has left|names only an Account Manager/,
+    "This person cannot be the Account Manager. Choose someone from the list.",
+  ],
+  [
+    /Choose who becomes the day-to-day contact/,
+    "Choose who becomes the day-to-day contact. If the list is not shown, reload the page.",
+  ],
+  [
+    /This is the only contact/,
+    "This is the only contact now. Reload the page, then confirm that the brand will have none.",
+  ],
+  [
+    /Choose another day-to-day contact first/,
+    "The brand needs a day-to-day contact. Tick that box on another contact first.",
+  ],
+  [
+    /This is archived/,
+    "This has been archived. Reload the page; it can be brought back from History.",
+  ],
+  [
+    /A last day that has passed/,
+    "A last day that has passed can only be moved to today or earlier. If they are back on the brand, add them again.",
+  ],
   [
     /No live contract line of your unit or department/,
     "No live contract line of your unit or department on this brand yet. Ask the Business Head to add this person, or add the contract first.",

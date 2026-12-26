@@ -25,6 +25,9 @@ vi.mock("@/app/(app)/billing/_components/BrandBilling", async () => ({
   ).showsBrandBilling,
   BrandBilling: () => <p>Billing panel</p>,
 }));
+vi.mock("@/app/(app)/agency/seo/_components/BrandSeo", () => ({
+  BrandSeo: () => <p>SEO panel</p>,
+}));
 vi.mock("../_components/BrandOverview", () => ({
   BrandOverview: () => <p>Overview panel</p>,
 }));
@@ -92,5 +95,33 @@ describe("the Billing tab of a brand", () => {
     await open("team_lead", []);
     expect(screen.queryByRole("link", { name: "Billing" })).toBeNull();
     expect(screen.getByText("Overview panel")).toBeTruthy();
+  });
+});
+
+describe("the SEO tab", () => {
+  it("opens for who reads the agency's work, and is left out for Finance and Sales Ops", async () => {
+    mocks.loadBrandHeader.mockResolvedValue({
+      services: [],
+      contracts: "hidden",
+      alerts: [],
+    });
+    const page = async (role: AppRole) => {
+      mocks.requireMe.mockResolvedValue(meFor(role));
+      render(
+        await BrandPage({
+          params: Promise.resolve({ slug: "demo-foods" }),
+          searchParams: Promise.resolve({ tab: "seo" }),
+        }),
+      );
+    };
+    await page("account_manager");
+    expect(screen.getByText("SEO panel")).toBeVisible();
+    for (const role of ["finance", "sales_ops"] as const) {
+      cleanup();
+      await page(role);
+      expect(screen.queryByText("SEO panel")).toBeNull();
+      expect(screen.queryByRole("link", { name: "SEO" })).toBeNull();
+      expect(screen.getByText("Overview panel")).toBeVisible();
+    }
   });
 });

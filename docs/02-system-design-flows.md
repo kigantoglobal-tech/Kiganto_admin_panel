@@ -258,7 +258,12 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 - **SEO:**
   - Search Console and GA4 sync daily (Search Console lags about 2 days);
   - a keyword list with target positions;
-  - technical issues agreed for the month and closed.
+  - technical issues agreed for the month and closed, each with an owner, a status and a due date.
+  - **Built (P3-T06):** `/agency/seo` (websites, keywords, issues) and the SEO tab of a brand.
+    - Every number is for the 28 days up to the last day that has data, with that date beside it, and is compared with the 28 days before once the history is long enough. A day without data is missing, never 0 ("24 of 28 days have data"). The position is weighted by impressions; 1 is the top, so 3 after 8 is shown as better.
+    - A website is filed once, and its Search Console property must be its own (or that of a part of it, such as `www.`): one service account reads every client, so a wrong property would show another client's numbers. Changing a property empties the last 16 months of that source, and the sync reads them again.
+    - A keyword's position is Search Console's average of the last 7 days that have data; it is typed by hand only on a website without Search Console. A keyword is taken off the list, never deleted.
+    - An issue has its fixed day exactly while its status is fixed.
   - KPIs SEO-01 to SEO-06.
 - **Influencer:**
   - a creator database across the 28 sectors (Q-16), with an outreach log;

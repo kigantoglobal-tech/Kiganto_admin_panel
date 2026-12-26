@@ -20,8 +20,8 @@
 // Tokens, keys, titles, addresses and response bodies are never logged or returned: failures are short
 // codes only. Pure module: no Deno globals, the fetch is passed in.
 
-import { decode, encode } from "./base64url.ts";
 import { GOOGLE_TOKEN_URL, TOKEN_EXPIRY_MARGIN_S } from "./gmail.ts";
+import { assertionBody, signAssertion } from "./google_sa.ts";
 import { type FetchLike, fromStatus, SEND_TIMEOUT_MS } from "./http.ts";
 
 export const GCAL_EVENTS_URL = "https://www.googleapis.com/calendar/v3/calendars/primary/events";
@@ -227,31 +227,6 @@ function stateOf(body: Json, fallbackId: string): EventState {
 export function createCalendarClient(config: CalendarConfig): CalendarClient {
   const now = config.nowMs ?? (() => Date.now());
   const tokens = new Map<string, { token: string; expiresAtMs: number }>();
-  let key: Promise<CryptoKey> | null = null;
-
-  function signingKey(): Promise<CryptoKey> {
-    const base64 = config.privateKeyPem.replace(/\\n/g, "\n").replace(/-----[^-]+-----/g, "").replace(/\s+/g, "");
-    key ??= (async () =>
-      await crypto.subtle.importKey(
-        "pkcs8",
-        decode(base64) as Uint8Array<ArrayBuffer>,
-        { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
-        false,
-        ["sign"],
-      ))();
-    return key;
-  }
-
-  async function assertion(as: string): Promise<string> {
-    const text = new TextEncoder();
-    const iat = Math.floor(now() / 1000);
-    const part = (value: unknown) => encode(text.encode(JSON.stringify(value)));
-    const unsigned = `${part({ alg: "RS256", typ: "JWT" })}.${
-      part({ iss: config.serviceAccountEmail, sub: as, scope: GCAL_SCOPE, aud: GOOGLE_TOKEN_URL, iat, exp: iat + 3600 })
-    }`;
-    const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", await signingKey(), text.encode(unsigned));
-    return `${unsigned}.${encode(new Uint8Array(signature))}`;
-  }
 
   async function http(url: string, init: RequestInit): Promise<{ status: number; body: Json } | Failure> {
     try {
@@ -274,14 +249,14 @@ export function createCalendarClient(config: CalendarConfig): CalendarClient {
     if (cached && now() < cached.expiresAtMs) return { token: cached.token };
     let jwt: string;
     try {
-      jwt = await assertion(as);
+      jwt = await signAssertion({ email: config.serviceAccountEmail, privateKeyPem: config.privateKeyPem }, GCAL_SCOPE, now(), as);
     } catch {
       return { ok: false, retry: true, detail: "token_bad_key" };
     }
     const res = await http(GOOGLE_TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: jwt }).toString(),
+      body: assertionBody(jwt),
     });
     if (!("status" in res)) return res;
     if (res.status === 200 && typeof res.body?.access_token === "string" && res.body.access_token) {

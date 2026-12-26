@@ -86,8 +86,9 @@ $$;
 -- Quieter runs: the seeded tasks are closed, so only this file's records raise task alerts.
 update public.tasks set status = 'closed' where key like 'KG-10__';
 
-select is((select array_agg(table_name || '.' || column_name order by 1, 2) from audit.ignored_columns()),
-          '{alerts.last_seen_at,thread_participants.last_read_at}'::text[], 'pin: the only columns whose change alone is not audited are alerts.last_seen_at and thread_participants.last_read_at (P1-T04q)');
+select is((select array_agg(table_name || '.' || column_name order by table_name || '.' || column_name) from audit.ignored_columns()),
+          '{alerts.last_seen_at,client_reports.data,client_reports.data_at,client_reports.summary,client_reports.updated_at,client_reports.updated_by,thread_participants.last_read_at}'::text[],
+          'pin: the only columns whose change alone is not audited are alerts.last_seen_at, thread_participants.last_read_at (P1-T04q) and the text and numbers of a draft client report (P3-T09)');
 select is((select prosecdef from pg_proc where oid = 'audit.ignored_columns()'::regprocedure), false,
           'audit.ignored_columns is not security definer (audit schema rule, rls/05_audit)');
 select is((select prosecdef from pg_proc where oid = 'audit.log_row_change()'::regprocedure), true,

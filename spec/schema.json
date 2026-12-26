@@ -3650,6 +3650,139 @@
    "keys": []
   },
   {
+   "name": "whatsapp_stops",
+   "module": "Clients",
+   "purpose": "Phone numbers whose owner said STOP on WhatsApp. It belongs to the number, on every brand, also when a contact with it is added later.",
+   "nk": null,
+   "when": "When a contact says STOP or START",
+   "rls": "Nobody reads the table: the brand page shows the STOP on each contact with that number. Written only by the WhatsApp webhook.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "number_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req",
+      "uniq"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of the number as WhatsApp writes it; the number itself is not kept here",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "stopped_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Their last STOP",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "started_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Their last START; later than the STOP, it takes it back",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
    "name": "brand_members",
    "module": "Clients",
    "purpose": "Who works on which brand, with history kept (to_date set, never deleted).",
@@ -11440,7 +11573,7 @@
      "by": [
       "sys"
      ],
-     "desc": "internal, or client (the client's answer to a studio item, written down for them)",
+     "desc": "internal, or client (the client's answer to a studio item or a post, written down for them)",
      "imp": false,
      "pii": false
     },
@@ -11455,6 +11588,20 @@
       "sys"
      ],
      "desc": "The final files link a studio approval was given for; it must be the item's link at that moment",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "content_version",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The version of the post a content review was given for; it must be the post's version at that moment",
      "imp": false,
      "pii": false
     },
@@ -12942,7 +13089,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "Brand",
      "imp": true,
@@ -12960,7 +13108,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "meta or google",
      "imp": true,
@@ -12978,7 +13127,8 @@
      "default": null,
      "by": [
       "tl",
-      "admin"
+      "dmh",
+      "emp"
      ],
      "desc": "The account number, digits only: no act_, no dashes",
      "imp": true,
@@ -13007,10 +13157,31 @@
      "fk": null,
      "default": "'INR'",
      "by": [
+      "tl",
+      "dmh",
+      "emp",
       "integ.meta",
       "integ.google_ads"
      ],
-     "desc": "Account currency",
+     "desc": "Account currency: entered with the account, then as the platform says",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "time_zone",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": "'Asia/Kolkata'",
+     "by": [
+      "tl",
+      "dmh",
+      "emp",
+      "integ.meta",
+      "integ.google_ads"
+     ],
+     "desc": "The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says",
      "imp": false,
      "pii": false
     },
@@ -13040,7 +13211,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Main objective",
      "imp": true,
@@ -13076,7 +13248,7 @@
       "tl",
       "dmh"
      ],
-     "desc": "Approved monthly budget (paise)",
+     "desc": "Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there",
      "imp": true,
      "pii": false
     },
@@ -13090,7 +13262,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Alert when ROAS is under it (default 2.0)",
      "imp": true,
@@ -13106,7 +13279,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Target cost per lead (paise)",
      "imp": true,
@@ -13122,7 +13296,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Target cost per acquisition (paise)",
      "imp": true,
@@ -13138,7 +13313,8 @@
      "fk": "people",
      "default": null,
      "by": [
-      "tl"
+      "tl",
+      "dmh"
      ],
      "desc": "Ads executive on it",
      "imp": true,
@@ -13183,6 +13359,34 @@
       "sys"
      ],
      "desc": "When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "archived_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who archived it",
      "imp": false,
      "pii": false
     },
@@ -13496,7 +13700,7 @@
    "module": "Performance ads",
    "purpose": "Daily metrics per account and campaign. Ratios are always sum over sum.",
    "nk": null,
-   "when": "Hourly for today, daily backfill of 7 days",
+   "when": "Hourly for today; every night the last 7 days again (Meta) or 31 (Google)",
    "rls": "Same as the ad account.",
    "bare": true,
    "columns": [
@@ -13695,6 +13899,20 @@
       "integ.meta"
      ],
      "desc": "Meta frequency",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "search_impression_share",
+     "type": "numeric(5,4)",
+     "sql": "numeric(5,4)",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.google_ads"
+     ],
+     "desc": "Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged",
      "imp": false,
      "pii": false
     },
@@ -14190,6 +14408,21 @@
      "pii": false
     },
     {
+     "name": "expected_effect",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp",
+      "tl"
+     ],
+     "desc": "What it should do, and by when",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "result",
      "type": "text",
      "sql": "text",
@@ -14570,7 +14803,7 @@
       "integ.youtube",
       "integ.linkedin"
      ],
-     "desc": "Platform id",
+     "desc": "Platform id, found by the sync from the handle",
      "imp": false,
      "pii": false
     },
@@ -14631,6 +14864,20 @@
       "sys"
      ],
      "desc": "Freshness",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "last_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last sync error",
      "imp": false,
      "pii": false
     },
@@ -14746,7 +14993,7 @@
       "integ.youtube",
       "integ.linkedin"
      ],
-     "desc": "Day",
+     "desc": "Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC)",
      "imp": false,
      "pii": false
     },
@@ -15087,10 +15334,9 @@
      "fk": null,
      "default": null,
      "by": [
-      "emp",
       "tl"
      ],
-     "desc": "Kiganto QC checklist answers",
+     "desc": "The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]}",
      "imp": false,
      "pii": false
     },
@@ -15104,7 +15350,7 @@
      "by": [
       "tl"
      ],
-     "desc": "QC reviewer",
+     "desc": "QC reviewer (never someone who worked on the post)",
      "imp": false,
      "pii": false
     },
@@ -15118,7 +15364,7 @@
      "by": [
       "sys"
      ],
-     "desc": "When QC passed (required before scheduling)",
+     "desc": "When QC passed (required before scheduling; empty again when the post changes)",
      "imp": false,
      "pii": false
     },
@@ -15188,7 +15434,8 @@
      "fk": null,
      "default": null,
      "by": [
-      "integ.meta"
+      "integ.meta",
+      "integ.linkedin"
      ],
      "desc": "Post reach",
      "imp": false,
@@ -15202,9 +15449,102 @@
      "fk": null,
      "default": null,
      "by": [
-      "integ.meta"
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
      ],
      "desc": "Post engagements",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "asset_url",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "emp",
+      "tl"
+     ],
+     "desc": "Final creative (https link), when it is not a Studio item",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "content_version",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "worker_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Everyone who owned or designed it in production or changed what goes out; they do not pass its QC",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "qc_late_reason",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Why QC was recorded after the post was scheduled or went out",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "views",
+     "type": "bigint",
+     "sql": "bigint",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
+     ],
+     "desc": "Post views",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "external_post_id",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "integ.meta",
+      "integ.youtube",
+      "integ.linkedin"
+     ],
+     "desc": "The platform's id of the post, found by the sync from its link",
      "imp": false,
      "pii": false
     },
@@ -15479,7 +15819,7 @@
      "by": [
       "tl"
      ],
-     "desc": "example.com",
+     "desc": "example.com; its Google properties are on one site only",
      "imp": true,
      "pii": false
     },
@@ -15496,7 +15836,7 @@
       "tl",
       "admin"
      ],
-     "desc": "Search Console property",
+     "desc": "Search Console property of this website: sc-domain:example.com or https://www.example.com/",
      "imp": true,
      "pii": false
     },
@@ -15513,7 +15853,7 @@
       "tl",
       "admin"
      ],
-     "desc": "GA4 property id",
+     "desc": "GA4 property id, the number",
      "imp": true,
      "pii": false
     },
@@ -15543,7 +15883,63 @@
      "by": [
       "sys"
      ],
-     "desc": "Link health",
+     "desc": "Both sources together: connected once each entered one was read, access_removed when one no longer lets us in",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gsc_synced_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Search Console was read up to this time; empty until the first read of this property",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "gsc_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last Search Console error, a short code",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ga4_synced_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Google Analytics was read up to this time; empty until the first read of this property",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "ga4_error",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Last Google Analytics error, a short code",
      "imp": false,
      "pii": false
     },
@@ -15608,7 +16004,33 @@
      "pii": false
     }
    ],
-   "keys": []
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "brand_id",
+      "domain"
+     ]
+    },
+    {
+     "kind": "where gsc_property is not null or ga4_property_id is not null",
+     "columns": [
+      "domain"
+     ]
+    },
+    {
+     "kind": "where gsc_property is not null",
+     "columns": [
+      "gsc_property"
+     ]
+    },
+    {
+     "kind": "where ga4_property_id is not null",
+     "columns": [
+      "ga4_property_id"
+     ]
+    }
+   ]
   },
   {
    "name": "seo_metrics_daily",
@@ -15823,7 +16245,7 @@
       "integ.gsc",
       "emp"
      ],
-     "desc": "Latest position",
+     "desc": "Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it",
      "imp": false,
      "pii": false
     },
@@ -15860,6 +16282,22 @@
      "pii": false
     },
     {
+     "name": "active",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "true",
+     "by": [
+      "tl"
+     ],
+     "desc": "Tracked; a keyword is taken off the list, never deleted",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "last_checked_on",
      "type": "date",
      "sql": "date",
@@ -15869,7 +16307,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Freshness",
+     "desc": "The last day the position is for, or was for when it is empty now",
      "imp": false,
      "pii": false
     },
@@ -16075,6 +16513,20 @@
      "pii": false
     },
     {
+     "name": "due_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "tl"
+     ],
+     "desc": "Fix by",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "found_on",
      "type": "date",
      "sql": "date",
@@ -16098,7 +16550,7 @@
      "by": [
       "emp"
      ],
-     "desc": "Fixed",
+     "desc": "Fixed; only while the status is fixed",
      "imp": false,
      "pii": false
     },
@@ -19453,7 +19905,7 @@
      "by": [
       "sys"
      ],
-     "desc": "email, whatsapp",
+     "desc": "email, whatsapp: how it reached the client",
      "imp": false,
      "pii": false
     },
@@ -19467,7 +19919,7 @@
      "by": [
       "sys"
      ],
-     "desc": "Report file",
+     "desc": "Report file. Not used: the whole report is in the email",
      "imp": false,
      "pii": false
     },
@@ -19482,7 +19934,111 @@
       "am",
       "tl"
      ],
-     "desc": "Interpretation and actions (monthly)",
+     "desc": "Interpretation and actions (monthly). Written while the report is a draft",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'draft'",
+     "by": [
+      "sys",
+      "am",
+      "dmh"
+     ],
+     "desc": "Daily: waiting (for the numbers), sending, sent or not_sent. Monthly: draft, approved (numbers and text fixed), sending, sent or not_sent. Only functions change it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "status_note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it waits or was not sent, a short code (meta_late, meta_lost, zone_unknown, build_failed, no_contact, sending_off, no_answer, failed)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "data",
+     "type": "jsonb",
+     "sql": "jsonb",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The numbers as the client reads them. Fixed when the report is approved (monthly) or goes out (daily)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "data_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the numbers were put together",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who approved the monthly report",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "approved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was approved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "revision",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "Goes up when a sent report is corrected",
      "imp": false,
      "pii": false
     },
@@ -19555,6 +20111,334 @@
       "kind",
       "service_code",
       "period_start"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "client_report_deliveries",
+   "module": "Insight",
+   "purpose": "Each contact a client report goes to, per channel, and what became of it. No address, number, message or message id is kept here.",
+   "nk": null,
+   "when": "With each client report",
+   "rls": "Brand visibility. Written only by the sending functions.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "report_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "client_reports",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Report",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "brand_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "brands",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Brand",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "contact_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "brand_contacts",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Contact",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "channel",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "email or whatsapp",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "revision",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "1",
+     "by": [
+      "sys"
+     ],
+     "desc": "The report's revision it carries",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "state",
+     "type": "enum:delivery_state",
+     "sql": "delivery_state",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "'waiting'",
+     "by": [
+      "sys"
+     ],
+     "desc": "waiting, sending, sent, skipped, failed or provider_off (sending was switched off; the row says what would have been sent)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "attempts",
+     "type": "int",
+     "sql": "int",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "0",
+     "by": [
+      "sys"
+     ],
+     "desc": "Tries so far",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "next_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Earliest next look, or until when the run that is sending holds it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "address_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of the address or number it goes to, so that one address gets a report once",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "detail",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Why it was skipped or failed; a short code, never personal data",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "provider",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The service that took it: gmail, resend or whatsapp_cloud",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "message_key",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "sent_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Handed to the service",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "delivered_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "WhatsApp says it arrived",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "read_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "WhatsApp says it was read",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "report_id",
+      "revision",
+      "contact_id",
+      "channel"
+     ]
+    },
+    {
+     "kind": "where message_key is not null",
+     "columns": [
+      "message_key"
      ]
     }
    ]
@@ -20934,7 +21818,7 @@
       "talent",
       "bh"
      ],
-     "desc": "Lifecycle",
+     "desc": "Lifecycle; draft waits for approval",
      "imp": false,
      "pii": false
     },
@@ -20949,6 +21833,214 @@
       "sys"
      ],
      "desc": "Time to shortlist",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "decision_note",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "talent"
+     ],
+     "desc": "Why it was declined, put on hold or cancelled",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "closed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
+   "name": "requisition_events",
+   "module": "Hiring",
+   "purpose": "What happened to a requisition: who raised it, changed it, approved it and moved it.",
+   "nk": null,
+   "when": "Automatic",
+   "rls": "As the requisition. Written by a trigger only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "requisition_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "requisitions",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Requisition",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "raised, changed (role, department or reason), adjusted (skills or urgency), moved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "When",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who; empty for the system",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "to_status",
+     "type": "enum:requisition_status",
+     "sql": "requisition_status",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The status it moved to",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "details",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "What it said before and after, or the reason given",
      "imp": false,
      "pii": false
     },
@@ -21205,6 +22297,35 @@
      "pii": false
     },
     {
+     "name": "consent_on",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "talent",
+      "tl"
+     ],
+     "desc": "When the candidate agreed that we keep their details (Q-30)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cleared_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When the personal details were cleared (Q-30)",
+     "imp": false,
+     "pii": false
+    },
+    {
      "name": "created_at",
      "type": "timestamptz",
      "sql": "timestamptz",
@@ -21266,6 +22387,538 @@
     }
    ],
    "keys": []
+  },
+  {
+   "name": "candidate_stages",
+   "module": "Hiring",
+   "purpose": "Every stage a candidate moved to, forward and back.",
+   "nk": null,
+   "when": "Automatic, as candidates move",
+   "rls": "As the candidate. Written by the panel's functions only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "candidate_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "candidates",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Candidate",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "from_stage",
+     "type": "enum:candidate_stage",
+     "sql": "candidate_stage",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Before; empty when they were added",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "to_stage",
+     "type": "enum:candidate_stage",
+     "sql": "candidate_stage",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "After",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "moved_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "When",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "moved_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "note",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "pii"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "talent",
+      "tl",
+      "hr"
+     ],
+     "desc": "Why (needed to reject, for a withdrawal and to move back)",
+     "imp": false,
+     "pii": true
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
+  },
+  {
+   "name": "interviews",
+   "module": "Hiring",
+   "purpose": "An interview asked for, then booked as a meeting that never names the candidate.",
+   "nk": null,
+   "when": "When a candidate is accepted for interview",
+   "rls": "As the candidate. Written by the panel's functions only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "candidate_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "candidates",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Candidate",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "wanted_by",
+     "type": "date",
+     "sql": "date",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "talent",
+      "tl"
+     ],
+     "desc": "The agreed date to hold it by",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "meeting_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "meetings",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The meeting; empty while it waits to be booked",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "cancelled_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "No longer needed before it was booked",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "where meeting_id is not null",
+     "columns": [
+      "meeting_id"
+     ]
+    }
+   ]
+  },
+  {
+   "name": "interview_feedback",
+   "module": "Hiring",
+   "purpose": "The interviewers of an interview and what each of them said.",
+   "nk": null,
+   "when": "After the interview",
+   "rls": "As the candidate; an interviewer reads the others' only after sending their own. Written by the panel's functions only.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "interview_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "interviews",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Interview",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Interviewer",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "recommendation",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "pii"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "hr",
+      "talent",
+      "tl"
+     ],
+     "desc": "strong_yes, yes, no, strong_no; empty until sent",
+     "imp": false,
+     "pii": true
+    },
+    {
+     "name": "notes",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "pii"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "founder",
+      "bh",
+      "hr",
+      "talent",
+      "tl"
+     ],
+     "desc": "What they saw",
+     "imp": false,
+     "pii": true
+    },
+    {
+     "name": "sent_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When it was sent; it does not change afterwards",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "removed_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When they were taken off as an interviewer (kept, never deleted)",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": [
+    {
+     "kind": "unique",
+     "columns": [
+      "interview_id",
+      "person_id"
+     ]
+    }
+   ]
   },
   {
    "name": "leave_requests",
@@ -24322,6 +25975,156 @@
      ]
     }
    ]
+  },
+  {
+   "name": "handovers",
+   "module": "People",
+   "purpose": "Who took over what from whom (docs/02 F24): one row per kind of record and receiver in one hand-over. Each record keeps its own history as well.",
+   "nk": null,
+   "when": "Written with each hand-over on the Handover page",
+   "rls": "Whoever may hand over the person's work: their managers up the line, HR, Founder, Business Head. Nobody writes it by hand.",
+   "bare": false,
+   "columns": [
+    {
+     "name": "id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "pk"
+     ],
+     "fk": null,
+     "default": "gen_random_uuid()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Primary key",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [
+      "req"
+     ],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Whose work it was",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "to_person_id",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Who took it over; empty when a cover was only ended",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "kind",
+     "type": "text",
+     "sql": "text",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The kind of record: task, brand, report, deal and so on",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "record_ids",
+     "type": "uuid[]",
+     "sql": "uuid[]",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The records that moved",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Created",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "created_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Creator",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [
+      "req"
+     ],
+     "fk": null,
+     "default": "now()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last change",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "updated_by",
+     "type": "uuid",
+     "sql": "uuid",
+     "flags": [],
+     "fk": "people",
+     "default": "current_person_id()",
+     "by": [
+      "sys"
+     ],
+     "desc": "Last changed by",
+     "imp": false,
+     "pii": false
+    }
+   ],
+   "keys": []
   },
   {
    "name": "threads",
@@ -27714,6 +29517,20 @@
       "sys"
      ],
      "desc": "Of those, how many failed",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "operations",
+     "type": "int",
+     "sql": "int",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Requests that count against the provider's daily limit (Google Ads)",
      "imp": false,
      "pii": false
     },

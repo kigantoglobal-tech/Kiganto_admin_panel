@@ -184,7 +184,7 @@ A remark opens as a **chat in the middle of the screen**, over a light backdrop.
   - `record_id` = whose scorecard it is: the person, or the department or unit for those scorecards;
   - `anchor = 'kpi:<code>'`;
   - `page_key` = the page the scorecard sits on.
-- **Owner and visibility.** The owner defaults to the person whose KPI it is, or the department lead for a department scorecard. Visibility follows the scorecard: the person, their managers up the line, HR, Founder and Business Head.
+- **Owner and visibility.** The owner defaults to the person whose KPI it is, or the department lead for a department scorecard. Visibility follows the scorecard: the person, their managers up the line, HR, Founder and Business Head. HR reads no remark on a KPI made of money, as it reads no such KPI (04 §3 note 9).
 - **One conversation everywhere.** The same KPI has the same conversation wherever its tile appears: on the person's own Overview, and on the Performance page when their manager opens their scorecard.
 
 ### Remarks list (top bar)
@@ -226,7 +226,7 @@ Deep links are for arriving from outside the panel: an email, a push notificatio
 Every thread and alert has a URL that opens the page and the item:
 
 ```
-/kpis/person/<id>?thread=8f2c…            → the scorecard, the KPI tile outlined, its chat open
+/kpis/<code>/person/<id>?thread=8f2c…     → that KPI on that scorecard, its chat open (also department, unit)
 /ads?alert=1a9e…                          → Ads page, the account row outlined, alert window open
 /tasks/KG-1091?thread=…&msg=…             → the task, the chat scrolled to that message
 ```
@@ -350,7 +350,7 @@ stateDiagram-v2
 | Inbox, Alerts tab | Everything I own or that was escalated to me |
 | Founder and Business Head home | Counts by unit and severity, oldest first |
 
-The full rule list (42 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
+The full rule list (46 rules) with owner, escalation, schedule and auto-clear condition is generated in [`03a-alert-rules.generated.md`](03a-alert-rules.generated.md) from `spec/spec.py`.
 
 ### How the engine runs
 
@@ -365,7 +365,13 @@ The full rule list (42 rules) with owner, escalation, schedule and auto-clear co
   3. auto-resolves the ones gone;
   4. applies escalation;
   5. calls `notify()` for each new or escalated alert.
-- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the source is stale, the rule is skipped and `integration_stale` fires instead.
+- **Rules that depend on synced data** (ads, social, SEO) run after the sync job that feeds them, so an alert is never raised on stale data. If the source is stale, the rule is skipped and `integration_stale` fires instead. Skipped means that nothing new is raised; an alert that is open already stays while the last figures that were read still say so, because "not read" is not "back to normal".
+- **The ads rules** (P3-T04) look at accounts that were read at least once, are not archived, and whose brand has not left; the rules about money only at accounts in rupees.
+  - They go by the last read of the account itself, not by the whole source: one account that cannot be read says nothing about the others, and must not silence their alerts. Only `creative_fatigue` also waits for the source.
+  - `ad_spend_cap` opens at 85%, for each account and day of the account. At 100% another alert takes its place, so there is one alert at a time; its owner and the Digital Marketing Head are told at once. While an account is not read, 100% still takes the place of an open 85%, because a day's spend does not go down again.
+  - `roas_below_floor` opens after one bad day. After two in a row another alert takes its place, and the Digital Marketing Head is told. A day that was not read does not count.
+  - `ad_account_disconnected` reads the account's status, not its figures, so a stale source does not silence it: a refused token is what makes the source stale. The Portal Admin gets one alert for each connection, with a count and no brand.
+  - `creative_fatigue` goes to the ads owner, then to their Team Lead. Studio gets the replacement brief as a handoff (F9), with the brand and a page its people can open.
 
 ---
 

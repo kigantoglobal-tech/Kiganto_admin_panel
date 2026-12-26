@@ -87,6 +87,8 @@ export async function axeViolations(page: Page): Promise<AxeFinding[]> {
  * line "axe incomplete"), so the report can list it.
  */
 export async function expectNoAxeViolations(page: Page, where: string) {
+  // Scrolled, any control can be half under the bar at the top and then reads as too small to touch.
+  await page.evaluate(() => window.scrollTo(0, 0));
   // A colour that is still fading reads as too little contrast.
   await page.evaluate(() =>
     Promise.all(

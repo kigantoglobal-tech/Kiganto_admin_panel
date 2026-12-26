@@ -390,14 +390,14 @@ select is(
      and has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('public', p.oid, 'EXECUTE')),
-  '{visible_brands,visible_opportunities,visible_projects,visible_tasks}'::text[],
-  'the 4 visible-id sets: invoker (the parent''s own select policy applies), stable, search_path set; authenticated only');
+  '{visible_brands,visible_opportunities,visible_projects,visible_seo_sites,visible_tasks}'::text[],
+  'the 5 visible-id sets: invoker (the parent''s own select policy applies), stable, search_path set; authenticated only');
 select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.visible_'
      and qual !~ '(can_see_brand|can_see_task|can_see_project|can_see_opportunity)\('),
-  '{brand_contacts,brand_links,brand_members,budget_plans,calls,client_issues,client_reports,competitors,defects,evaluations,growth_plans,incidents,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,platform_access,project_members,proposals,recommendations,releases,task_events}'::text[],
-  'the 22 child tables of brands, tasks, projects and opportunities read the parent''s visible ids and call no per-row lookup');
+  '{brand_contacts,brand_links,brand_members,budget_plans,calls,client_issues,client_report_deliveries,client_reports,competitors,defects,evaluations,growth_plans,incidents,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,platform_access,project_members,proposals,recommendations,releases,seo_issues,seo_keywords,seo_metrics_daily,task_events}'::text[],
+  'the 26 child tables of brands, tasks, projects, opportunities and SEO sites (P3-T06) read the parent''s visible ids and call no per-row lookup');
 -- Child rows (fictional) under every fixture parent and 5 of the hidden brands and tasks.
 create temp table t90_brands on commit drop as
 select id from public.brands where slug not like 'zzh-%' or slug in ('zzh-1', 'zzh-2', 'zzh-3', 'zzh-4', 'zzh-5');
@@ -738,8 +738,9 @@ select ok(
           and not has_function_privilege('anon', p.oid, 'EXECUTE') and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
    from pg_proc p where p.oid = 'audit.ignored_columns()'::regprocedure)
   and (select array_agg(z.c order by z.c) from (select table_name || '.' || column_name c from audit.ignored_columns()) z)
-      = array['alerts.last_seen_at', 'thread_participants.last_read_at']::text[],
-  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at and thread_participants.last_read_at');
+      = array['alerts.last_seen_at', 'client_reports.data', 'client_reports.data_at', 'client_reports.summary', 'client_reports.updated_at',
+              'client_reports.updated_by', 'thread_participants.last_read_at']::text[],
+  'audit.ignored_columns(): immutable, invoker, search_path set, owner only; alerts.last_seen_at, thread_participants.last_read_at and a draft client report (P3-T09)');
 create temp table t90_tp on commit drop as
 select th.id thread_id from public.threads th where th.record_type = 'task' order by th.id limit 1;
 insert into public.thread_participants (thread_id, person_id, role)
@@ -858,7 +859,7 @@ select is_empty(
   ('public.can_see_page(text)', '41617912e3267650b1ceeb01ec825161'),
   ('public.can_see_project_row(uuid, uuid, uuid, uuid, uuid)', 'c89f25a9ba3d5a0486f274f963e6942c'),
   ('public.can_see_task_row(uuid, uuid, uuid, uuid, uuid, uuid)', '541f8c4098a2a4009e1fa4dd0b43363b'),
-  ('public.can_see_thread_record(text, uuid, text)', '3f5839bca138bbca719ae511eb20fe24'),
+  ('public.can_see_thread_record(text, uuid, text)', 'a8dfe9f0931b62a8d0bfd9c2c6d7e223'),
   ('public.current_person_id()', '8d85178b71e63f43963346d5c6250d15'),
   ('public.in_line_of(uuid)', '8ccc6c952590c533440683d50cd38761'),
   -- P3-T01 round 2: the Business Head reads integration_connection; no copy has a set form of that type
@@ -907,7 +908,7 @@ select is_empty(
   'reach rules and their set-form copies unchanged (md5): on a change, update private.readers_of / the *_holders / readable_record_ids to match, then this pin');
 -- I-2. private.visible_* are invoker: run as the owner (who bypasses RLS) they return every id. So they
 -- may appear only in select policies, which run as the querying role: no definer function and no view
--- (views run as their owner) may call them, and none of the 21 child tables may force RLS (a definer
+-- (views run as their owner) may call them, and none of the 23 child tables may force RLS (a definer
 -- function reading a child table would then evaluate their policy as the owner). Allowed definer callers:
 -- none.
 select is_empty(

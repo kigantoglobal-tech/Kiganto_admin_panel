@@ -69,8 +69,8 @@ select is(
   array(select c.relname || ':' || array_to_string(string_to_array(rtrim(encode(t.tgargs, 'escape'), '\000'), '\000'), ',')
         from pg_trigger t join pg_class c on c.oid = t.tgrelid
         where t.tgname = 'audit_row_change' and t.tgnargs > 1 order by 1),
-  array['brand_contacts:id,email,phone', 'candidates:id,email', 'creators:id,contact_email,contact_phone',
-        'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'joiner_setups:id,draft', 'leave_requests:id,reason',
+  array['brand_contacts:id,email,phone', 'candidate_stages:id,note', 'candidates:id,email,name,source', 'creators:id,contact_email,contact_phone',
+        'hr_requests:id,summary', 'integration_connections:id,secret_ref', 'interview_feedback:id,recommendation,notes', 'joiner_setups:id,draft', 'leave_requests:id,reason',
         'meeting_participants:id,external_email', 'opportunities:id,contact_email,contact_phone',
         'people:id,auth_user_id', 'people_costs:id,monthly_cost',
         'people_private:person_id,personal_email,personal_phone,date_of_birth,emergency_contact,documents_due_on',
@@ -108,6 +108,7 @@ update public.push_subscriptions set auth = 'qaleak2-auth', user_agent = 'QA vis
 update public.brand_contacts set phone = null where id = 'e3000000-0000-4000-8000-000000000001';
 select is((select after -> 'phone' from public.audit_log order by id desc limit 1), 'null'::jsonb, 'a pii value set to null shows as null');
 delete from public.brand_contacts where id = 'e3000000-0000-4000-8000-000000000001';
+delete from public.candidate_stages where candidate_id = 'e3000000-0000-4000-8000-000000000002';  -- P4-T07: its history
 delete from public.candidates where id = 'e3000000-0000-4000-8000-000000000002';
 delete from public.creators where id = 'e3000000-0000-4000-8000-000000000003';
 delete from public.hr_requests where id = 'e3000000-0000-4000-8000-000000000004';

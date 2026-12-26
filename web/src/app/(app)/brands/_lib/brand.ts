@@ -26,14 +26,14 @@ export interface BrandTab {
 const TABS: readonly (BrandTab & { built: boolean; clientOnly?: boolean })[] = [
   { id: "overview", label: "Overview", built: true },
   { id: "work", label: "Work", built: true },
-  { id: "content", label: "Content", built: false }, // P3
-  { id: "ads", label: "Ads", built: false }, // P3
-  { id: "seo", label: "SEO", built: false }, // P3
+  { id: "content", label: "Content", built: true },
+  { id: "ads", label: "Ads", built: true }, // P3-T04
+  { id: "seo", label: "SEO", built: true },
   { id: "influencers", label: "Influencers", built: false }, // P3
   { id: "studio", label: "Studio", built: false }, // P3
   { id: "competitors", label: "Competitors", built: true }, // P3-T10
   { id: "budget", label: "Budget plan", built: true }, // P3-T10
-  { id: "reports", label: "Reports", built: false }, // P3
+  { id: "reports", label: "Reports", built: true, clientOnly: true }, // P3-T09
   { id: "billing", label: "Billing", built: true, clientOnly: true },
   { id: "links", label: "Files and links", built: true },
   { id: "history", label: "History", built: true },
@@ -142,6 +142,14 @@ const KNOWN: readonly [RegExp, string][] = [
   [
     /Choose another day-to-day contact first/,
     "The brand needs a day-to-day contact. Tick that box on another contact first.",
+  ],
+  [
+    /agreement to WhatsApp messages was for the old number/,
+    'The agreement to WhatsApp messages was for the old number. Untick "Agreed to WhatsApp messages" and save. Tick it again once they agree for the new number.',
+  ],
+  [
+    /said STOP on WhatsApp after that consent/,
+    "This number said STOP on WhatsApp after that agreement. Ask them again before you tick it.",
   ],
   [
     /This is archived/,

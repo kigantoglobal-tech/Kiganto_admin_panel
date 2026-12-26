@@ -9,6 +9,7 @@
 #   docs/03a-alert-rules.generated.md
 #   docs/05-data-model.generated.md
 #   docs/06-role-data-sheets-and-kpis.generated.md
+#   web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json
 #   templates/import/*.csv and templates/import/README.md
 #
 # It also checks the spec: every foreign key points at a real table, every KPI and
@@ -303,6 +304,12 @@ whatsapp_opt_in_at: timestamptz @am -- When consent was given
 archived_at: timestamptz @sys -- When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out
 archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; when people change", rls="Same as the brand. Phone and email hidden from employees who are only observers.")
+
+T("whatsapp_stops", "Clients", "Phone numbers whose owner said STOP on WhatsApp. It belongs to the number, on every brand, also when a contact with it is added later.", """
+number_key: text req uniq @sys -- SHA-256 of the number as WhatsApp writes it; the number itself is not kept here
+stopped_at: timestamptz @sys -- Their last STOP
+started_at: timestamptz @sys -- Their last START; later than the STOP, it takes it back
+""", when="When a contact says STOP or START", rls="Nobody reads the table: the brand page shows the STOP on each contact with that number. Written only by the WhatsApp webhook.")
 
 T("brand_members", "Clients", "Who works on which brand, with history kept (to_date set, never deleted).", """
 brand_id: uuid req fk:brands imp @am/tl -- Brand
@@ -727,8 +734,9 @@ score: int @tl -- Optional 1-5 quality score
 note: text @tl/am -- Required for changes_requested
 decided_at: timestamptz req def:now() @sys -- When
 submitted_at: timestamptz @sys -- When it was submitted (turnaround)
-kind: text req def:'internal' @sys -- internal, or client (the client's answer to a studio item, written down for them)
+kind: text req def:'internal' @sys -- internal, or client (the client's answer to a studio item or a post, written down for them)
 files_url: text @sys -- The final files link a studio approval was given for; it must be the item's link at that moment
+content_version: int @sys -- The version of the post a content review was given for; it must be the post's version at that moment
 """, when="Every review", rls="Same as the reviewed record.")
 
 T("daily_updates", "Work", "Five-field end-of-day update (blueprint 5.4). Missing shows as missing, never as no work.", """
@@ -806,22 +814,25 @@ cleared_at: timestamptz @integ.calendar -- When it left their calendar (kept, ne
 
 # ---------------- Agency: performance ads ----------------
 T("ad_accounts", "Performance ads", "Each brand's Meta ad account and Google Ads customer, connected through partner or manager access.", """
-brand_id: uuid req fk:brands imp @tl/admin -- Brand
-platform: enum:ad_platform req imp @tl/admin -- meta or google
-external_id: text req imp @tl/admin -- The account number, digits only: no act_, no dashes
+brand_id: uuid req fk:brands imp @tl/dmh/emp -- Brand
+platform: enum:ad_platform req imp @tl/dmh/emp -- meta or google
+external_id: text req imp @tl/dmh/emp -- The account number, digits only: no act_, no dashes
 name: text @integ.meta/integ.google_ads -- Account name
-currency: text def:'INR' @integ.meta/integ.google_ads -- Account currency
+currency: text def:'INR' @tl/dmh/emp/integ.meta/integ.google_ads -- Account currency: entered with the account, then as the platform says
+time_zone: text def:'Asia/Kolkata' @tl/dmh/emp/integ.meta/integ.google_ads -- The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says
 connection_status: enum:connection_status def:'request_sent' @sys/integ.meta/integ.google_ads -- Health of the link
-objective: enum:ad_objective imp @tl -- Main objective
+objective: enum:ad_objective imp @tl/dmh -- Main objective
 daily_cap: money imp @tl/dmh -- Daily spend cap (paise); alerts at 85% and 100%
-monthly_budget: money imp @tl/dmh -- Approved monthly budget (paise)
-roas_floor: numeric(6,2) imp @tl -- Alert when ROAS is under it (default 2.0)
-cpl_target: money imp @tl -- Target cost per lead (paise)
-cpa_target: money imp @tl -- Target cost per acquisition (paise)
-owner_id: uuid fk:people imp @tl -- Ads executive on it
+monthly_budget: money imp @tl/dmh -- Approved monthly budget (paise); empty: the platform's share of the brand's approved budget plan, when the brand has one account there
+roas_floor: numeric(6,2) imp @tl/dmh -- Alert when ROAS is under it (default 2.0)
+cpl_target: money imp @tl/dmh -- Target cost per lead (paise)
+cpa_target: money imp @tl/dmh -- Target cost per acquisition (paise)
+owner_id: uuid fk:people imp @tl/dmh -- Ads executive on it
 last_synced_at: timestamptz @sys -- Freshness
 last_error: text @sys -- Last sync error
 history_read_at: timestamptz @sys -- When the first nightly read, which goes back 35 days, was finished; empty: the next one goes back as far
+archived_at: timestamptz @sys -- When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts
+archived_by: uuid fk:people @sys -- Who archived it
 """, when="At onboarding; caps when budgets change", rls="Brand visibility; Performance Ads department; Digital Marketing Head.")
 
 T("ad_campaigns", "Performance ads", "Campaigns from the platforms plus planned launch dates.", """
@@ -850,8 +861,9 @@ qualified_leads: numeric @integ.crm -- Leads marked qualified in the client's CR
 purchases: numeric def:0 @integ.meta/integ.google_ads -- Purchases
 revenue: money def:0 @integ.meta/integ.google_ads -- Attributed revenue (paise)
 frequency: numeric(6,2) @integ.meta -- Meta frequency
+search_impression_share: numeric(5,4) @integ.google_ads -- Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged
 synced_at: timestamptz @sys -- When pulled
-""", bare=True, when="Hourly for today, daily backfill of 7 days", rls="Same as the ad account.")
+""", bare=True, when="Hourly for today; every night the last 7 days again (Meta) or 31 (Google)", rls="Same as the ad account.")
 
 T("ad_spend_intraday", "Performance ads", "Today's spend snapshots for cap alerts.", """
 ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
@@ -881,6 +893,7 @@ campaign_id: uuid fk:ad_campaigns @emp/tl -- Campaign
 changed_by: uuid fk:people @sys -- Who
 change: text req @emp/tl -- What changed
 reason: text req @emp/tl -- Why
+expected_effect: text @emp/tl -- What it should do, and by when
 result: text @emp/tl -- Result after 3-7 days
 at: timestamptz req def:now() @sys -- When
 """, when="Every optimisation", rls="Same as the ad account.")
@@ -900,16 +913,17 @@ T("social_accounts", "Social media", "Each brand's social profiles.", """
 brand_id: uuid req fk:brands imp @tl/admin -- Brand
 platform: enum:social_platform req imp @tl/admin -- Platform
 handle: text req imp @tl/admin -- @handle or channel
-external_id: text @integ.meta/integ.youtube/integ.linkedin -- Platform id
+external_id: text @integ.meta/integ.youtube/integ.linkedin -- Platform id, found by the sync from the handle
 connection_status: enum:connection_status def:'request_sent' @sys -- Link health
 posts_per_month_target: int imp @tl -- Planned posts a month (from SOW)
 owner_id: uuid fk:people imp @tl -- Social executive
 last_synced_at: timestamptz @sys -- Freshness
+last_error: text @sys -- Last sync error
 """, when="At onboarding", rls="Brand visibility; Social Media department.")
 
 T("social_metrics_daily", "Social media", "Daily profile metrics; baselines are trailing 90-day medians.", """
 social_account_id: uuid req fk:social_accounts @integ.meta/integ.youtube/integ.linkedin -- Account
-date: date req @integ.meta/integ.youtube/integ.linkedin -- Day
+date: date req @integ.meta/integ.youtube/integ.linkedin -- Day, as the platform counts days (Meta and YouTube: Pacific time; LinkedIn: UTC)
 followers: bigint @integ.meta/integ.youtube/integ.linkedin -- Followers
 reach: bigint @integ.meta/integ.youtube/integ.linkedin -- Accounts reached
 impressions: bigint @integ.meta/integ.youtube/integ.linkedin -- Impressions or views
@@ -931,15 +945,21 @@ owner_id: uuid req fk:people imp @tl -- Social executive
 designer_id: uuid fk:people imp @tl -- Designer or editor
 studio_item_id: uuid fk:studio_items @emp -- Studio asset used
 sow_item_id: uuid fk:sow_items @emp/tl -- SOW line it delivers
-qc_checklist: jsonb @emp/tl -- Kiganto QC checklist answers
-qc_passed_by: uuid fk:people @tl -- QC reviewer
-qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling)
+qc_checklist: jsonb @tl -- The answered QC checklist, stored with the pass: {template_id, name, version, items: [{code, question, required, answer}]}
+qc_passed_by: uuid fk:people @tl -- QC reviewer (never someone who worked on the post)
+qc_passed_at: timestamptz @sys -- When QC passed (required before scheduling; empty again when the post changes)
 client_approved_at: timestamptz @am -- Client approval
 published_at: timestamptz @integ.meta/emp -- Actually published
 published_url: text @integ.meta/emp -- Live link
 publish_correct: boolean def:true @tl -- False if wrong copy, asset, tag or time went out
-reach: bigint @integ.meta -- Post reach
-engagements: bigint @integ.meta -- Post engagements
+reach: bigint @integ.meta/integ.linkedin -- Post reach
+engagements: bigint @integ.meta/integ.youtube/integ.linkedin -- Post engagements
+asset_url: text @emp/tl -- Final creative (https link), when it is not a Studio item
+content_version: int req def:1 @sys -- Goes up when what goes out changes (format, caption, account, creative); QC and reviews are for one version
+worker_ids: uuid[] @sys -- Everyone who owned or designed it in production or changed what goes out; they do not pass its QC
+qc_late_reason: text @tl -- Why QC was recorded after the post was scheduled or went out
+views: bigint @integ.meta/integ.youtube/integ.linkedin -- Post views
+external_post_id: text @integ.meta/integ.youtube/integ.linkedin -- The platform's id of the post, found by the sync from its link
 """, when="Planning weekly; status daily", rls="Brand visibility; Social Media department; Studio for linked items.")
 
 T("qc_templates", "Social media", "The Kiganto QC checklist and editing SOP as checklists.", """
@@ -952,11 +972,15 @@ active: boolean def:true @tl -- In use
 # ---------------- Agency: SEO ----------------
 T("seo_sites", "SEO", "Client websites tracked by SEO.", """
 brand_id: uuid req fk:brands imp @tl -- Brand
-domain: text req imp @tl -- example.com
-gsc_property: text imp @tl/admin -- Search Console property
-ga4_property_id: text imp @tl/admin -- GA4 property id
+domain: text req imp @tl -- example.com; its Google properties are on one site only
+gsc_property: text imp @tl/admin -- Search Console property of this website: sc-domain:example.com or https://www.example.com/
+ga4_property_id: text imp @tl/admin -- GA4 property id, the number
 owner_id: uuid fk:people imp @tl -- SEO executive
-connection_status: enum:connection_status def:'request_sent' @sys -- Link health
+connection_status: enum:connection_status def:'request_sent' @sys -- Both sources together: connected once each entered one was read, access_removed when one no longer lets us in
+gsc_synced_at: timestamptz @sys -- Search Console was read up to this time; empty until the first read of this property
+gsc_error: text @sys -- Last Search Console error, a short code
+ga4_synced_at: timestamptz @sys -- Google Analytics was read up to this time; empty until the first read of this property
+ga4_error: text @sys -- Last Google Analytics error, a short code
 """, when="At onboarding", rls="Brand visibility; SEO department.")
 
 T("seo_metrics_daily", "SEO", "Organic clicks, impressions, position, sessions and conversions.", """
@@ -973,10 +997,11 @@ T("seo_keywords", "SEO", "Target keywords and positions.", """
 site_id: uuid req fk:seo_sites imp @emp/tl -- Site
 keyword: text req imp @emp/tl -- Keyword
 target_position: int req def:10 imp @tl -- Visible when at or above this
-current_position: numeric(6,2) @integ.gsc/emp -- Latest position
+current_position: numeric(6,2) @integ.gsc/emp -- Latest position (1 is the best): the average of 7 days from Search Console; empty when it was not found lately; typed only on a site without it
 url: text imp @emp -- Target page
 priority: boolean def:false imp @tl -- Priority keyword
-last_checked_on: date @sys -- Freshness
+active: boolean req def:true @tl -- Tracked; a keyword is taken off the list, never deleted
+last_checked_on: date @sys -- The last day the position is for, or was for when it is empty now
 """, when="Monthly list; positions daily", rls="Same as the site.")
 
 T("seo_issues", "SEO", "Technical issues agreed and fixed.", """
@@ -987,8 +1012,9 @@ priority: boolean def:false @tl -- Agreed priority for the month
 agreed_for_month: date @tl -- Month it was agreed (first day)
 status: enum:seo_issue_status def:'open' @emp/tl -- Lifecycle
 owner_id: uuid fk:people @tl -- Who fixes it
+due_on: date @tl -- Fix by
 found_on: date @emp -- Found
-fixed_on: date @emp -- Fixed
+fixed_on: date @emp -- Fixed; only while the status is fixed
 """, when="Audit monthly; fixes as done", rls="Same as the site.")
 
 # ---------------- Agency: influencer ----------------
@@ -1169,10 +1195,35 @@ period_start: date req @sys -- From
 period_end: date req @sys -- To
 due_at: timestamptz req @sys -- Due (daily: 07:30 IST, to confirm)
 sent_at: timestamptz @sys/am -- Sent
-channel: text @sys -- email, whatsapp
-file_url: text @sys -- Report file
-summary: text @am/tl -- Interpretation and actions (monthly)
+channel: text @sys -- email, whatsapp: how it reached the client
+file_url: text @sys -- Report file. Not used: the whole report is in the email
+summary: text @am/tl -- Interpretation and actions (monthly). Written while the report is a draft
+status: text req def:'draft' @sys/am/dmh -- Daily: waiting (for the numbers), sending, sent or not_sent. Monthly: draft, approved (numbers and text fixed), sending, sent or not_sent. Only functions change it
+status_note: text @sys -- Why it waits or was not sent, a short code (meta_late, meta_lost, zone_unknown, build_failed, no_contact, sending_off, no_answer, failed)
+data: jsonb @sys -- The numbers as the client reads them. Fixed when the report is approved (monthly) or goes out (daily)
+data_at: timestamptz @sys -- When the numbers were put together
+approved_by: uuid fk:people @sys -- Who approved the monthly report
+approved_at: timestamptz @sys -- When it was approved
+revision: int req def:1 @sys -- Goes up when a sent report is corrected
 """, when="Daily job; monthly by the Account Manager", rls="Brand visibility.")
+
+T("client_report_deliveries", "Insight", "Each contact a client report goes to, per channel, and what became of it. No address, number, message or message id is kept here.", """
+report_id: uuid req fk:client_reports @sys -- Report
+brand_id: uuid req fk:brands @sys -- Brand
+contact_id: uuid req fk:brand_contacts @sys -- Contact
+channel: text req @sys -- email or whatsapp
+revision: int req def:1 @sys -- The report's revision it carries
+state: enum:delivery_state req def:'waiting' @sys -- waiting, sending, sent, skipped, failed or provider_off (sending was switched off; the row says what would have been sent)
+attempts: int req def:0 @sys -- Tries so far
+next_at: timestamptz @sys -- Earliest next look, or until when the run that is sending holds it
+address_key: text @sys -- SHA-256 of the address or number it goes to, so that one address gets a report once
+detail: text @sys -- Why it was skipped or failed; a short code, never personal data
+provider: text @sys -- The service that took it: gmail, resend or whatsapp_cloud
+message_key: text @sys -- SHA-256 of WhatsApp's message id (the id itself holds the number), to match its delivery status
+sent_at: timestamptz @sys -- Handed to the service
+delivered_at: timestamptz @sys -- WhatsApp says it arrived
+read_at: timestamptz @sys -- WhatsApp says it was read
+""", when="With each client report", rls="Brand visibility. Written only by the sending functions.")
 
 # ---------------- Management ----------------
 T("decisions", "Management", "Decision register: what is waiting for the Founder or Business Head.", """
@@ -1252,9 +1303,20 @@ reason: text imp @tl -- e.g. load 140% of capacity for 4 weeks
 requested_by: uuid fk:people @sys -- Requester
 approved_by: uuid fk:people @founder/bh -- Approver
 approved_at: timestamptz @sys -- When approved
-status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle
+status: enum:requisition_status def:'draft' @talent/bh -- Lifecycle; draft waits for approval
 first_shortlist_on: date @sys -- Time to shortlist
+decision_note: text @founder/bh/talent -- Why it was declined, put on hold or cancelled
+closed_at: timestamptz @sys -- When it was filled or cancelled; candidates not hired are cleared 12 months later (Q-30)
 """, when="When a role is needed", rls="Talent, HR, the department's Team Lead, Founder, Business Head.")
+
+T("requisition_events", "Hiring", "What happened to a requisition: who raised it, changed it, approved it and moved it.", """
+requisition_id: uuid req fk:requisitions @sys -- Requisition
+kind: text req @sys -- raised, changed (role, department or reason), adjusted (skills or urgency), moved
+at: timestamptz req def:now() @sys -- When
+person_id: uuid fk:people @sys -- Who; empty for the system
+to_status: enum:requisition_status @sys -- The status it moved to
+details: text @sys -- What it said before and after, or the reason given
+""", when="Automatic", rls="As the requisition. Written by a trigger only.")
 
 T("candidates", "Hiring", "Candidate pipeline.", """
 requisition_id: uuid req fk:requisitions @talent -- Requisition
@@ -1268,7 +1330,34 @@ offer_issued_on: date @talent/hr -- Offer issued
 offer_accepted: boolean @talent/hr -- Offer accepted
 joining_on: date @talent/hr -- Joining date
 joined: boolean @hr -- Joined
+consent_on: date @talent/tl -- When the candidate agreed that we keep their details (Q-30)
+cleared_at: timestamptz @sys -- When the personal details were cleared (Q-30)
 """, when="As candidates move", rls="Talent, HR, hiring Team Lead, Founder, Business Head.")
+
+T("candidate_stages", "Hiring", "Every stage a candidate moved to, forward and back.", """
+candidate_id: uuid req fk:candidates @sys -- Candidate
+from_stage: enum:candidate_stage @sys -- Before; empty when they were added
+to_stage: enum:candidate_stage req @sys -- After
+moved_at: timestamptz req def:now() @sys -- When
+moved_by: uuid fk:people @sys -- Who
+note: text pii @talent/tl/hr -- Why (needed to reject, for a withdrawal and to move back)
+""", when="Automatic, as candidates move", rls="As the candidate. Written by the panel's functions only.")
+
+T("interviews", "Hiring", "An interview asked for, then booked as a meeting that never names the candidate.", """
+candidate_id: uuid req fk:candidates @sys -- Candidate
+wanted_by: date @talent/tl -- The agreed date to hold it by
+meeting_id: uuid fk:meetings @sys -- The meeting; empty while it waits to be booked
+cancelled_at: timestamptz @sys -- No longer needed before it was booked
+""", when="When a candidate is accepted for interview", rls="As the candidate. Written by the panel's functions only.")
+
+T("interview_feedback", "Hiring", "The interviewers of an interview and what each of them said.", """
+interview_id: uuid req fk:interviews @sys -- Interview
+person_id: uuid req fk:people @sys -- Interviewer
+recommendation: text pii @founder/bh/hr/talent/tl -- strong_yes, yes, no, strong_no; empty until sent
+notes: text pii @founder/bh/hr/talent/tl -- What they saw
+sent_at: timestamptz @sys -- When it was sent; it does not change afterwards
+removed_at: timestamptz @sys -- When they were taken off as an interviewer (kept, never deleted)
+""", when="After the interview", rls="As the candidate; an interviewer reads the others' only after sending their own. Written by the panel's functions only.")
 
 T("leave_requests", "People", "Leave requests and decisions (until HRMS takes over).", """
 person_id: uuid req fk:people @emp -- Employee
@@ -1434,6 +1523,13 @@ due_on: date @sys -- From the role profile, in working days from first sign-in
 done_at: timestamptz @emp/sys -- Done (by the person or ticked automatically)
 skipped_reason: text @emp -- Reason when an optional step is skipped
 """, when="Created on add or role change; ticked as done", rls="The person, their managers up the line, HR.")
+
+T("handovers", "People", "Who took over what from whom (docs/02 F24): one row per kind of record and receiver in one hand-over. Each record keeps its own history as well.", """
+person_id: uuid req fk:people @sys -- Whose work it was
+to_person_id: uuid fk:people @sys -- Who took it over; empty when a cover was only ended
+kind: text req @sys -- The kind of record: task, brand, report, deal and so on
+record_ids: uuid[] req @sys -- The records that moved
+""", when="Written with each hand-over on the Handover page", rls="Whoever may hand over the person's work: their managers up the line, HR, Founder, Business Head. Nobody writes it by hand.")
 
 # ---------------- Collaboration: remarks, notifications, alerts ----------------
 T("threads", "Collaboration", "A remark thread on any record, page element or page. Slack-style; never deleted.", """
@@ -1652,6 +1748,7 @@ rows_upserted: int @sys -- Written
 rows_failed: int @sys -- Read but not usable
 targets_total: int @sys -- Accounts, pages or sites to read
 targets_failed: int @sys -- Of those, how many failed
+operations: int @sys -- Requests that count against the provider's daily limit (Google Ads)
 error: text @sys -- First error, a short code (never a provider's text)
 connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
 lease_until: timestamptz @sys -- A running run past this has died
@@ -1725,10 +1822,14 @@ UNIQUES = {
     "competitor_snapshots": [("unique", "competitor_id captured_on")],
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],
+    "client_report_deliveries": [("unique", "report_id revision contact_id channel"), ("where message_key is not null", "message_key")],
     "sows": [("unique", "opportunity_id version")],
     "proposals": [("unique", "opportunity_id version")],
     "growth_plans": [("unique", "opportunity_id version")],
     "people_costs": [("unique", "person_id effective_from")],
+    "seo_sites": [("unique", "brand_id domain"),
+                  ("where gsc_property is not null or ga4_property_id is not null", "domain"), ("where gsc_property is not null", "gsc_property"),
+                  ("where ga4_property_id is not null", "ga4_property_id")],
     "seo_keywords": [("unique", "site_id keyword")],
     "creators": [("unique", "platform handle")],
     "campaign_creators": [("unique", "campaign_id creator_id")],
@@ -1740,6 +1841,8 @@ UNIQUES = {
     "contract_services": [("unique", "contract_id service_id")],
     "meeting_participants": [("unique", "meeting_id person_id external_email")],
     "calendar_busy": [("unique", "person_id gcal_event_id")],
+    "interviews": [("where meeting_id is not null", "meeting_id")],
+    "interview_feedback": [("unique", "interview_id person_id")],
     "access_requests": [("where status = 'pending'", "person_id scope_type scope_id")],
     "saved_views": [("unique", "person_id page_key name")],
     "person_setup_steps": [("unique", "person_id step_code")],
@@ -1825,8 +1928,8 @@ K("AM-10","account_manager","SOW signed on time","SOWs signed within 3 days of p
 # Talent (4.7)
 K("TAL-01","talent","Requisition intake completeness","Open requisitions with role, skills, urgency, owner and approval / open x 100.","requisitions.role_title requisitions.skills requisitions.urgency requisitions.approved_by","week")
 K("TAL-02","talent","Time to shortlist","Days from approval to first shortlist (median).","requisitions.approved_at requisitions.first_shortlist_on","cycle","days","down")
-K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage","month")
-K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","meetings.kind meetings.starts_at","week")
+K("TAL-03","talent","Shortlist quality","Candidates accepted for interview / candidates submitted x 100.","candidates.stage candidate_stages.to_stage","month")
+K("TAL-04","talent","Interview coordination","Interviews scheduled by the agreed date / requested x 100.","interviews.wanted_by meetings.kind meetings.starts_at","week")
 K("TAL-05","talent","Offer acceptance","Offers accepted / offers issued x 100.","candidates.offer_issued_on candidates.offer_accepted","month")
 K("TAL-06","talent","Joining completion","Joined / accepted offers x 100.","candidates.offer_accepted candidates.joined","month")
 # Team Lead common (4.8)
@@ -1931,10 +2034,11 @@ A("ad_spend_cap","Performance ads","Ad spend near or over cap","Today's spend at
 A("roas_below_floor","Performance ads","ROAS below floor","Yesterday's ROAS under roas_floor on a sales-objective account with spend over 2,000 rupees.","Ads owner","Digital Marketing Head after 2 days in a row.","medium","Daily 08:00","ROAS back above the floor.","ad_metrics_daily.revenue ad_metrics_daily.spend ad_accounts.roas_floor ad_accounts.objective",{"min_spend_rupees":2000})
 A("budget_pacing_off","Performance ads","Budget pacing off","Month-to-date spend outside 80-110% of pace after day 5.","Ads owner","Digital Marketing Head","medium","Daily 08:00","Back inside the band.","ad_metrics_daily.spend ad_accounts.monthly_budget",{"low_pct":80,"high_pct":110})
 A("ad_account_disconnected","Performance ads","Ad account disconnected","connection_status is token_expired, access_removed, payment_issue or disconnected.","Ads owner and Portal Admin","Digital Marketing Head","high","On sync","Status back to connected.","ad_accounts.connection_status")
-A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Studio Team Lead (replacement brief).","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
+A("creative_fatigue","Performance ads","Creative fatigued","Frequency above 3.5 in 7 days and CTR down more than 30% week on week.","Ads owner","Performance Ads Team Lead. Studio gets the replacement brief as a handoff.","low","Daily 08:00","Ad paused or replaced.","ad_creatives.fatigued ad_creatives.status")
+A("tracking_check_due","Performance ads","Tracking check due","An account with a priority campaign that is running has had no tracking check for 7 days.","Ads owner","Performance Ads Team Lead","medium","Daily 08:00","A tracking check is recorded, or no priority campaign is running.","tracking_checks.checked_on ad_campaigns.priority ad_campaigns.status",{"days":7})
 A("integration_stale","Platform","Data out of date","Hourly sources older than 3 hours, daily sources older than 30 hours.","Portal Admin","Digital Marketing Head for ads data.","high","Every 15 min","A successful sync.","sync_runs.finished_at sync_runs.status ad_accounts.last_synced_at")
-A("posts_behind_plan","Social media","Posts behind plan","Published to date below planned to date for the month by 2 or more.","Social owner","Social Team Lead, then Digital Marketing Head.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at social_accounts.posts_per_month_target",{"gap":2})
-A("qc_skipped","Social media","Published without QC","A content item reached scheduled or published without qc_passed_at.","Social Team Lead","Digital Marketing Head","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status")
+A("posts_behind_plan","Social media","Posts behind plan","Per account and month: posts that went out below those planned until yesterday by 2 or more. Planned: the calendar, or the monthly plan since the account was entered if that is higher. The month before counts for 7 more days.","Social owner","Social Team Lead after 1 day; Digital Marketing Head after 3.","medium","Daily 10:00","Back on plan.","content_items.status content_items.planned_publish_at content_items.published_at social_accounts.posts_per_month_target",{"gap":2})
+A("qc_skipped","Social media","Published without QC","A post is live, scheduled or published without a passed QC.","Social Team Lead","Digital Marketing Head after 1 day","high","On change","QC recorded after the fact with a reason.","content_items.qc_passed_at content_items.status content_items.published_at")
 A("client_report_not_sent","Insight","Client report not sent","Daily report not sent 15 minutes after due_at, or monthly report past due.","Account Manager","Digital Marketing Head","high","Every 15 min","Sent.","client_reports.due_at client_reports.sent_at")
 A("studio_item_late","Studio","Studio item late","Past due_on and not delivered.","Studio owner","Studio Team Lead after 1 day; Operations Head after 3.","medium","Daily 09:00","Delivered or date moved.","studio_items.due_on studio_items.delivered_on studio_items.stage")
 A("deliverables_behind","Catalogue","SOW deliverables behind","delivered_qty below the month's pro-rated planned_qty by more than 20% after the 15th.","Owning Team Lead","Account Manager, then Digital Marketing Head or Operations Head.","medium","Daily 10:00","Back within 20%.","monthly_deliverables.planned_qty monthly_deliverables.delivered_qty monthly_deliverables.correction_qty",{"pct":20})
@@ -2178,6 +2282,18 @@ def write_sheets_and_kpis():
     with open(os.path.join(ROOT, "docs/06-role-data-sheets-and-kpis.generated.md"), "w", encoding="utf8", newline="\n") as f:
         f.write("".join(L))
 
+def write_kpi_inputs():
+    """web/.../kpis/_lib/kpi-inputs.generated.json: for /kpis/<code>, the columns each KPI reads, what each one means
+    and who fills it, as docs/06 says it. The web pin test (kpi-inputs.test.ts) compares it with spec/*.json."""
+    colmap = {f"{t['name']}.{c['name']}": c for t in TABLES for c in t["columns"]}
+    used = sorted({i for k in KPIS for i in k["inputs"]})
+    data = {"generated_by": "spec/spec.py. Do not edit by hand.",
+            "columns": {i: {"meaning": colmap[i]["desc"], "filled_by": [filler_name(b) for b in colmap[i]["by"]]} for i in used},
+            "kpis": {k["code"]: k["inputs"] for k in KPIS}}
+    with open(os.path.join(ROOT, "web/src/app/(app)/kpis/_lib/kpi-inputs.generated.json"), "w", encoding="utf8", newline="\n") as f:
+        json.dump(data, f, indent=1, ensure_ascii=False)
+        f.write("\n")
+
 def write_alerts_doc():
     L = [GEN_NOTE, "# Alert rules\n\n",
          f"{len(ALERTS)} rules. Each runs in the database on its schedule, opens one alert per episode (deduplicated), names an owner, escalates on time and clears itself when the condition is gone. Thresholds live in `alert_rules.params` and can be changed by the Founder or Business Head without a release.\n\n",
@@ -2390,6 +2506,21 @@ STUDIO_CATEGORIES = [  # code, name
 ]
 assert len(STUDIO_CATEGORIES) == 28 and len({c for c, _ in STUDIO_CATEGORIES}) == 28
 
+# TODO(Q-21): a general 10-point checklist, until Kiganto's own QC checklist and editing SOP are shared. Seeded once,
+# only while no checklist for posts exists, so what a Team Lead writes at /agency/content/checklists stays.
+QC_CHECKLIST = [  # code, question, required (required: the answer must be yes; else "does not apply" is fine too)
+    ("spelling", "Spelling and grammar are right in the caption and on the creative", True),
+    ("brief", "It says and shows what the brief asks for", True),
+    ("brand_look", "Logo, colours and fonts follow the brand's guidelines", True),
+    ("size", "Size and length suit the platform and the format", True),
+    ("safe_area", "On a phone nothing important is cut off or covered", True),
+    ("claims", "Prices, offers and claims are correct and approved", False),
+    ("rights", "We may use the music, the photos and the people in it", True),
+    ("links", "Links, tags, mentions and hashtags are right", False),
+    ("subtitles", "The video can be followed without sound", False),
+    ("account", "It is set for the right account", True),
+]
+
 SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders until QUESTIONS.md is answered.
     "timezone": ("Asia/Kolkata", "Display time zone"),
     "daily_update_cutoff": ("19:00", "Daily update cut-off (Q-11)"),
@@ -2424,6 +2555,7 @@ SETTINGS = {  # key: (value, description). Values marked Q-xx are placeholders u
         "Tools offered in the New joiner panel; each becomes a joiner checklist item for its owner (Q-41)"),
     "people_requests_in_panel": ({"leave": True, "hr_requests": True}, "Whether leave and HR requests are asked for in the panel; set one to false when HRMS takes it over (Q-09)"),
     "hr_request_sla_working_hours": (18, "HR request response time in working hours, 18 = 2 working days (placeholder, Q-09)"),
+    "leave_request_sla_working_hours": (18, "Time to decide a leave request in working hours, 18 = 2 working days (KPI HR-03; default, Q-09)"),
     "sheet_sync_minutes": (15, "How often each person's Google Sheet is read (F28)"),
     "people_sheets_folder": ("Shared drive / People sheets", "Where new Google Sheets are made; set by Portal Admin (Q-42)"),
     "page_owners": ({"ads": "department_lead", "content": "department_lead", "seo": "department_lead", "creators": "department_lead",
@@ -2545,6 +2677,9 @@ def write_reference_sql():
     L.append("-- TODO(Q-17): draft list, to be confirmed. Never overwrites a name changed in the panel.\n")
     for code, name in STUDIO_CATEGORIES:
         L.append(f"insert into public.studio_categories (code, name) values ({q(code)}, {q(name)}) on conflict (code) do nothing;\n")
+    L.append("-- TODO(Q-21): a general checklist, only while there is none for posts.\n")
+    items = json.dumps([{"code": c, "question": t, "required": need} for c, t, need in QC_CHECKLIST])
+    L.append(f"insert into public.qc_templates (name, applies_to, items) select 'General post checklist', 'content_item', {q(items)}::jsonb where not exists (select 1 from public.qc_templates where applies_to = 'content_item');\n")
     L.append("\n")
     for k, (v, desc) in SETTINGS.items():
         L.append(f"insert into public.settings (key, value, description) values ({q(k)}, {q(json.dumps(v))}::jsonb, {q(desc)}) on conflict (key) do nothing;\n")
@@ -2718,6 +2853,6 @@ if __name__ == "__main__":
             if not c["by"]: problems.append(f"{t['name']}.{c['name']}: nobody fills it")
     if problems:
         print("SPEC CHECK FAILED:"); [print(" -", p) for p in problems]; sys.exit(1)
-    write_json(); write_data_model(); write_sheets_and_kpis(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
+    write_json(); write_data_model(); write_sheets_and_kpis(); write_kpi_inputs(); write_alerts_doc(); write_sql(); write_reference_sql(); write_notification_kinds_sql(); write_push_endpoint(); nt = write_pgtap(); n = write_templates()
     ncols = sum(len(t["columns"]) for t in TABLES)
     print(f"ok: {len(TABLES)} tables, {ncols} columns, {len(ENUMS)} enums, {len(KPIS)} KPIs, {len(ALERTS)} alert rules, {len(NOTIFS)} notification kinds, {n} import templates, {nt} schema tests")

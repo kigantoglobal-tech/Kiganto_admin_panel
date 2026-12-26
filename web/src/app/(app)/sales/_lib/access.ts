@@ -27,6 +27,8 @@ export interface SalesAccess {
    * (spec proposals.value) and cannot read it back (docs/04 §6).
    */
   writesPrices: boolean;
+  /** Records when the brief went to the Team Leads (KPI AM-04): the Account Manager. */
+  writesBrief: boolean;
   seesContracts: boolean;
   editsContracts: boolean;
   seesSow: boolean;
@@ -56,6 +58,7 @@ export function salesAccess(role: AppRole): SalesAccess {
     seesContacts: edit || role === "founder",
     seesPrices: prices,
     writesPrices: edit && (prices || role === "sales_exec"),
+    writesBrief: role === "account_manager",
     seesContracts: prices,
     editsContracts: lead,
     seesSow: prices,

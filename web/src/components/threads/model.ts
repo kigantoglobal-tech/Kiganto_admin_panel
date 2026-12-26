@@ -238,6 +238,7 @@ const RECORD_NOUNS: Readonly<Record<string, string>> = {
   studio_item: "studio item",
   project: "project",
   meeting: "meeting",
+  client_report: "client report",
   person: "person",
   kpi: "KPI",
   alert: "alert",
@@ -324,12 +325,17 @@ export function goToHref(
       return "/sales";
     case "invoice":
       return key.recordId ? `/billing/${key.recordId}` : "/billing";
+    // P3-T04: its page also has its campaigns and change log entries (row:<id>).
     case "ad_account":
-      return "/agency/ads";
+      return key.recordId ? `/agency/ads/${key.recordId}` : "/agency/ads";
     case "content_item":
-      return "/agency/content";
+      return key.recordId
+        ? `/agency/content/${key.recordId}`
+        : "/agency/content";
     case "studio_item":
       return key.recordId ? `/studio/${key.recordId}` : "/studio";
+    case "client_report":
+      return key.recordId ? `/reports/${key.recordId}` : "/reports";
     case "project": {
       // P4-T08: a remark on a project's defect, release, incident or
       // evaluation is anchored to that row, which has its own page.

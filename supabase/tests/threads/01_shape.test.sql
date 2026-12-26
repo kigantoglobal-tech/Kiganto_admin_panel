@@ -81,10 +81,10 @@ select is(
      and not has_function_privilege('public', p.oid, 'EXECUTE') and not has_function_privilege('anon', p.oid, 'EXECUTE')
      and not has_function_privilege('authenticated', p.oid, 'EXECUTE')
      and not has_function_privilege('service_role', p.oid, 'EXECUTE')),
-  22, 'schema threads: 22 functions, search_path set, executable only by the owner (notify, auto_resolve, workers; the draft''s content seam is gone)');
+  23, 'schema threads: 23 functions, search_path set, executable only by the owner (notify, auto_resolve, workers; the draft''s content seam is gone)');
 select is(
   (select count(*)::int from pg_proc p where p.pronamespace = 'threads'::regnamespace),
-  22, 'schema threads: no other function');
+  23, 'schema threads: no other function (threads.spot is P4-T04''s)');
 select is(
   (select count(*)::int from pg_proc p
    where p.pronamespace = 'private'::regnamespace

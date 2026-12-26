@@ -5644,6 +5644,11 @@ isOneToOne: false
 "joiner_sheet_review":
 { Args: { "p_setup_id": string }; Returns: Json
                            },
+"kpi_measurement_records":
+{ Args: { "p_measurement_id": string }; Returns: {
+              "record_id": string,"record_type": string
+            }[]
+                           },
 "manages_brand":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },

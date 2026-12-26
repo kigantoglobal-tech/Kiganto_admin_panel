@@ -1,4 +1,5 @@
 import type { AppRole } from "@/lib/enums";
+import { istDateKey } from "@/lib/format";
 
 /**
  * The role home pages (P1-T19, docs/04 §2), pure parts: which layout a
@@ -92,6 +93,20 @@ export function istDayEnd(day: string): Date {
   return new Date(start.getTime() + 86_400_000);
 }
 
+/** The end of the week (Sunday, IST) that holds `day`, as an instant. */
+export function istWeekEnd(day: string): Date {
+  const weekday = (new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7;
+  return new Date(istDayEnd(day).getTime() + (6 - weekday) * 86_400_000);
+}
+
+/** Whole days in India since a moment, in words: "12 days". */
+export function daysWaiting(since: string, now: Date): string {
+  const day = (at: Date | string) =>
+    Date.parse(`${istDateKey(at)}T00:00:00Z`) / 86_400_000;
+  const days = Math.max(0, day(now) - day(since));
+  return days === 0 ? "since today" : plural(days, "day");
+}
+
 export interface TaskCounts {
   /** Not finished. */
   open: number;
@@ -99,6 +114,8 @@ export interface TaskCounts {
   overdue: number;
   /** Not finished, due from now to the end of today (IST); overdue ones are not counted twice. */
   dueToday: number;
+  /** Not finished, due from tomorrow to Sunday (IST). */
+  dueWeek: number;
   /** Submitted or under review: waiting for the reviewer's approval. */
   waitingApproval: number;
 }
@@ -109,11 +126,13 @@ export function countTasks(
   today: string,
 ): TaskCounts {
   const end = istDayEnd(today).getTime();
+  const week = istWeekEnd(today).getTime();
   const at = now.getTime();
   const counts: TaskCounts = {
     open: 0,
     overdue: 0,
     dueToday: 0,
+    dueWeek: 0,
     waitingApproval: 0,
   };
   for (const row of rows) {
@@ -122,6 +141,7 @@ export function countTasks(
     const due = new Date(row.due_at).getTime();
     if (due < at) counts.overdue += 1;
     else if (due < end) counts.dueToday += 1;
+    else if (due < week) counts.dueWeek += 1;
     if ((WAITING_APPROVAL_STATUSES as readonly string[]).includes(row.status)) {
       counts.waitingApproval += 1;
     }
@@ -198,46 +218,6 @@ export interface BoardStatusRow {
   person_id: string;
   day: string;
   status: string;
-}
-
-export interface BoardCounts {
-  /** People with a cell today. */
-  people: number;
-  submitted: number;
-  late: number;
-  /** Past the cut-off with nothing submitted: "Update not submitted" (G-10). */
-  missing: number;
-  dueToday: number;
-  /** "Update not submitted" cells in the whole range (the last 7 days). */
-  missingInRange: number;
-}
-
-export function countBoard(
-  rows: readonly BoardStatusRow[],
-  today: string,
-  excludePersonId: string | null,
-): BoardCounts {
-  const counts: BoardCounts = {
-    people: 0,
-    submitted: 0,
-    late: 0,
-    missing: 0,
-    dueToday: 0,
-    missingInRange: 0,
-  };
-  const people = new Set<string>();
-  for (const row of rows) {
-    if (row.person_id === excludePersonId) continue;
-    if (row.status === "missing") counts.missingInRange += 1;
-    if (row.day !== today) continue;
-    people.add(row.person_id);
-    if (row.status === "submitted") counts.submitted += 1;
-    else if (row.status === "late") counts.late += 1;
-    else if (row.status === "missing") counts.missing += 1;
-    else if (row.status === "due") counts.dueToday += 1;
-  }
-  counts.people = people.size;
-  return counts;
 }
 
 // ---------------------------------------------------------------- units

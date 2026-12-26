@@ -63,8 +63,10 @@ select is(
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s order by 1),
   array['candidates.name', 'candidates.source', 'integration_connections.secret_ref', 'joiner_setups.draft', 'people.auth_user_id',
-        'people_private.documents_due_on', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
-  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_due_on candidates.name and candidates.source (P4-T07)');
+        'people_private.documents_due_on', 'performance_reviews.correction_reason', 'performance_reviews.goals',
+        'performance_reviews.improvements', 'performance_reviews.kpi_snapshot', 'performance_reviews.person_comment',
+        'performance_reviews.score', 'performance_reviews.strengths', 'push_subscriptions.auth', 'push_subscriptions.p256dh'],
+  'the secret-like column list is exactly push_subscriptions.p256dh, auth, integration_connections.secret_ref, joiner_setups.draft, people.auth_user_id, people_private.documents_due_on, candidates.name, candidates.source and what a performance review says (P4-T05)');
 select is(
   array(select s.table_name || '.' || s.column_name from audit.secret_columns() s
         where not exists (select 1 from pg_attribute a

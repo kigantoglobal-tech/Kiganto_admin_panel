@@ -113,11 +113,12 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   └── (app)/                authenticated shell
         │       ├── layout.tsx        Sidebar, TopBar, BadgeProvider, PopoverProvider, MiniWindowDock, Realtime
         │       ├── page.tsx          role home router → components/home/<Role>Home.tsx
+        │       ├── home/[tile]/      the records behind a number of the home (P4-T10)
         │       ├── inbox/  brands/[slug]/  sales/[code]/  tasks/[key]/  projects/[code]/
         │       ├── updates/weekly/  calendar/  agency/{content,ads,seo,influencers}/
         │       ├── studio/  tech/  billing/  reports/  kpis/[code]/  people/[id]/
         │       ├── hiring/  decisions/  handover/  settings/
-        │       │   (people/_components/ holds JoinerSetupPanel, JoinersTable, SetupRequestCard)
+        │       │   (people/_components/ holds JoinerSetupPanel, JoinersTable, SetupRequestCard; people/[id]/_components/ the performance reviews)
         │       └── admin/{settings,alert-rules,role-profiles,integrations,imports,sync-runs,audit,people-roles}/
         │           each route: page.tsx (server), _components/*.tsx, actions.ts, queries.ts
         ├── components/
@@ -132,7 +133,7 @@ admin_panel/                          ← repository root (git init in P0-T02)
         │   ├── data/                 DataTable, StatusChip, KpiTile, FreshnessTag,
         │   │                         EmptyState, NoAccess, ErrorState, Money, When
         │   ├── forms/                PersonPicker, BrandPicker, ReasonPrompt, MoneyInput
-        │   └── home/                 one component per role home
+        │   └── home/                 one component per role home; tiles.ts: the words of every number, the sections of each role
         ├── lib/
         │   ├── supabase/             server.ts, browser.ts (publishable key only, NO service role); proxy.ts (session refresh),
         │   │                         routes.ts (public paths, safe ?next=), callback.ts, signout.ts, redirect.ts, env.ts,

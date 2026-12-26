@@ -64,7 +64,8 @@ select is(
 -- Expected arguments derived from spec/schema.json (pii flags, in column order) plus the secret-like columns:
 -- push_subscriptions.p256dh and auth, integration_connections.secret_ref, and (round 2, security review M1)
 -- joiner_setups.draft, the joiner panel autosave that holds the private step until Create. P1-T04 adds
--- people.auth_user_id and people_private.documents_due_on (hidden columns the audit readers may not read).
+-- people.auth_user_id and people_private.documents_due_on (hidden columns the audit readers may not read),
+-- and P4-T05 what a performance review says.
 select is(
   array(select c.relname || ':' || array_to_string(string_to_array(rtrim(encode(t.tgargs, 'escape'), '\000'), '\000'), ',')
         from pg_trigger t join pg_class c on c.oid = t.tgrelid
@@ -74,6 +75,7 @@ select is(
         'meeting_participants:id,external_email', 'opportunities:id,contact_email,contact_phone',
         'people:id,auth_user_id', 'people_costs:id,monthly_cost',
         'people_private:person_id,personal_email,personal_phone,date_of_birth,emergency_contact,documents_due_on',
+        'performance_reviews:id,correction_reason,goals,improvements,kpi_snapshot,person_comment,score,strengths',
         'push_subscriptions:id,auth,p256dh'],
   'masked columns per table match spec/schema.json pii flags plus the secret-like list');
 

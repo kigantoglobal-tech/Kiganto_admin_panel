@@ -3117,14 +3117,14 @@ isOneToOne: true
                   ]
                 },"performance_reviews": {
                   Row: {
-                    "completed_at": string | null,"created_at": string,"created_by": string | null,"cycle": string,"due_on": string,"id": string,"improvements": string | null,"kpi_snapshot": Json | null,"person_id": string,"reviewer_id": string,"score": number | null,"status": Database["public"]['Enums']["perf_review_status"] | null,"strengths": string | null,"updated_at": string,"updated_by": string | null
+                    "acknowledged_at": string | null,"completed_at": string | null,"correction_reason": string | null,"created_at": string,"created_by": string | null,"cycle": string,"due_on": string,"goals": Json | null,"id": string,"improvements": string | null,"kpi_snapshot": Json | null,"person_comment": string | null,"person_id": string,"replaces_id": string | null,"reviewer_id": string,"score": number | null,"status": Database["public"]['Enums']["perf_review_status"] | null,"strengths": string | null,"updated_at": string,"updated_by": string | null,"version": number
                   }
                   ComputedFields: never
                   Insert: {
-                    "completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cycle": string,"due_on": string,"id"?: string,"improvements"?: string | null,"kpi_snapshot"?: Json | null,"person_id": string,"reviewer_id": string,"score"?: number | null,"status"?: Database["public"]['Enums']["perf_review_status"] | null,"strengths"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "acknowledged_at"?: string | null,"completed_at"?: string | null,"correction_reason"?: string | null,"created_at"?: string,"created_by"?: string | null,"cycle": string,"due_on": string,"goals"?: Json | null,"id"?: string,"improvements"?: string | null,"kpi_snapshot"?: Json | null,"person_comment"?: string | null,"person_id": string,"replaces_id"?: string | null,"reviewer_id": string,"score"?: number | null,"status"?: Database["public"]['Enums']["perf_review_status"] | null,"strengths"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number
                   }
                   Update: {
-                    "completed_at"?: string | null,"created_at"?: string,"created_by"?: string | null,"cycle"?: string,"due_on"?: string,"id"?: string,"improvements"?: string | null,"kpi_snapshot"?: Json | null,"person_id"?: string,"reviewer_id"?: string,"score"?: number | null,"status"?: Database["public"]['Enums']["perf_review_status"] | null,"strengths"?: string | null,"updated_at"?: string,"updated_by"?: string | null
+                    "acknowledged_at"?: string | null,"completed_at"?: string | null,"correction_reason"?: string | null,"created_at"?: string,"created_by"?: string | null,"cycle"?: string,"due_on"?: string,"goals"?: Json | null,"id"?: string,"improvements"?: string | null,"kpi_snapshot"?: Json | null,"person_comment"?: string | null,"person_id"?: string,"replaces_id"?: string | null,"reviewer_id"?: string,"score"?: number | null,"status"?: Database["public"]['Enums']["perf_review_status"] | null,"strengths"?: string | null,"updated_at"?: string,"updated_by"?: string | null,"version"?: number
                   }
                   Relationships: [
                     {
@@ -3138,6 +3138,12 @@ isOneToOne: false
       columns: ["person_id"]
 isOneToOne: false
       referencedRelation: "people"
+      referencedColumns: ["id"]
+    },{
+      foreignKeyName: "performance_reviews_replaces_id_fkey"
+      columns: ["replaces_id"]
+isOneToOne: false
+      referencedRelation: "performance_reviews"
       referencedColumns: ["id"]
     },{
       foreignKeyName: "performance_reviews_reviewer_id_fkey"
@@ -5534,6 +5540,9 @@ isOneToOne: false
               "approver_name": string,"grant_ends_at": string,"has_access": boolean,"label": string,"open_requests": number,"pending_request_id": string,"pending_since": string,"scope_id": string,"scope_type": Database["public"]['Enums']["scope_type"]
             }[]
                            },
+"acknowledge_performance_review":
+{ Args: { "p_comment"?: string,"p_id": string }; Returns: undefined
+                           },
 "ads_accounts":
 { Args: { "p_brand_id"?: string }; Returns: {
               "ad_account_id": string,"budget": number,"budget_from": string,"cap_pct": number,"cap_state": string,"fresh": boolean,"last_check_on": string,"last_day": string,"month_spend": number,"needs_check": boolean,"next_check_on": string,"pace_days": number,"pace_pct": number,"pace_state": string,"plan_amount": number,"platform_accounts": number,"spend_at": string,"spend_today": number,"today": string,"up_to_date": boolean
@@ -5607,10 +5616,31 @@ isOneToOne: false
               "newest_alert_id": string,"open_count": number,"record_id": string,"record_type": string,"top_severity": Database["public"]['Enums']["severity"]
             }[]
                            },
+"alert_handover_people":
+{ Args: { "p_alert_id": string }; Returns: {
+              "person_id": string,"person_name": string,"role": Database["public"]['Enums']["app_role"]
+            }[]
+                           },
+"alert_make_task":
+{ Args: { "p_alert_id": string,"p_assignee_id"?: string,"p_description"?: string,"p_due_at"?: string,"p_priority"?: Database["public"]['Enums']["priority"],"p_title": string }; Returns: {
+              "created": boolean,"task_id": string
+            }[]
+                           },
 "alert_rules_overview":
 { Args: Record<PropertyKey, never>; Returns: {
               "can_edit": boolean,"code": string,"editable_columns": (string)[],"enabled": boolean,"escalation": Json,"escalation_in_force": Json,"manual_resolve": boolean,"name": string,"param_defaults": Json,"params": Json,"run_bucket": string,"runs": boolean,"schedule": string,"severity": Database["public"]['Enums']["severity"]
             }[]
+                           },
+"alert_rules_state":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "changed_at": string,"changed_by": string,"code": string,"first_also": (string)[],"limits": Json,"open_count": number,"standard_ladder": Json
+            }[]
+                           },
+"alert_window":
+{ Args: { "p_alert_id": string }; Returns: Json
+                           },
+"alert_window_act":
+{ Args: { "p_action": string,"p_alert_id": string,"p_note"?: string,"p_owner"?: string,"p_seen": string,"p_until"?: string }; Returns: Json
                            },
 "approve_budget_plan":
 { Args: { "p_plan_id": string,"p_seen": string }; Returns: undefined
@@ -5626,6 +5656,16 @@ isOneToOne: false
                            },
 "assign_policy":
 { Args: { "p_department_id"?: string,"p_person_id"?: string,"p_policy": string }; Returns: Json
+                           },
+"audit_coverage":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "column_name": string,"kind": string,"table_name": string
+            }[]
+                           },
+"audit_images":
+{ Args: { "p_ids": (number)[] }; Returns: {
+              "after": Json,"before": Json,"id": number
+            }[]
                            },
 "book_interview":
 { Args: { "p_candidate_id": string,"p_conflict_reason"?: string,"p_details": Json,"p_interview_id": string,"p_people": (string)[],"p_seen"?: Json,"p_version": string }; Returns: Json
@@ -5643,6 +5683,11 @@ isOneToOne: false
 "brand_work_lines":
 { Args: { "p_brand_id": string,"p_from": string,"p_to": string }; Returns: {
               "day": string,"hours": number,"line_id": string,"on_brand": boolean,"person_id": string,"person_name": string,"status": string,"task_hidden": boolean,"task_id": string,"task_key": string,"task_title": string
+            }[]
+                           },
+"brands_delivery":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "behind": number,"brand_id": string,"done": number,"not_counted": number,"open": number
             }[]
                            },
 "calendar_finish":
@@ -6019,6 +6064,9 @@ isOneToOne: false
 "can_set_ad_limits":
 { Args: { "p_brand_id": string }; Returns: boolean
                            },
+"can_start_performance_reviews":
+{ Args: Record<PropertyKey, never>; Returns: boolean
+                           },
 "can_start_remark":
 { Args: { "p_type": Database["public"]['Enums']["thread_type"] }; Returns: boolean
                            },
@@ -6089,6 +6137,11 @@ isOneToOne: false
 "close_meta_leads":
 { Args: { "p_count": number,"p_newest": string }; Returns: undefined
                            },
+"config_changes":
+{ Args: { "p_table": string }; Returns: {
+              "after": Json,"at": string,"before": Json,"changed_by": string,"id": number,"key": string
+            }[]
+                           },
 "content_item_reviewers":
 { Args: { "p_id": string }; Returns: {
               "id": string,"name": string
@@ -6098,6 +6151,9 @@ isOneToOne: false
 { Args: { "p_correction_note": string,"p_correction_qty": number,"p_id": string,"p_note": string,"p_seen": Json }; Returns: {
               "correction_note": string,"correction_qty": number,"id": string,"note": string
             }[]
+                           },
+"correct_performance_review":
+{ Args: { "p_id": string,"p_reason": string }; Returns: string
                            },
 "create_joiner":
 { Args: { "p_private"?: Json,"p_setup_id": string }; Returns: string
@@ -6213,6 +6269,17 @@ isOneToOne: false
 { Args: { "p_candidate_id"?: string }; Returns: {
               "asked_at": string,"can_open": boolean,"candidate_id": string,"candidate_name": string,"ends_at": string,"interview_id": string,"location": string,"meeting_id": string,"organizer_id": string,"organizer_name": string,"panel": Json,"requisition_id": string,"role_title": string,"starts_at": string,"status": string,"version": string,"wanted_by": string
             }[]
+                           },
+"home_kpis":
+{ Args: { "p_wanted": Json }; Returns: {
+              "code": string,"kpi": Json,"name": string,"scope": string,"scope_code": string,"scope_id": string
+            }[]
+                           },
+"home_records":
+{ Args: { "p_from"?: number,"p_key"?: string,"p_limit"?: number,"p_tile": string }; Returns: Json
+                           },
+"home_section":
+{ Args: { "p_key"?: string,"p_list"?: string,"p_rows"?: number,"p_tiles": (string)[] }; Returns: Json
                            },
 "import_rows":
 { Args: { "p_apply"?: boolean,"p_headers": (string)[],"p_import_id": string,"p_rows": Json }; Returns: Json
@@ -6337,6 +6404,11 @@ isOneToOne: false
 "move_requisition":
 { Args: { "p_id": string,"p_note"?: string,"p_seen": Database["public"]['Enums']["requisition_status"],"p_to": Database["public"]['Enums']["requisition_status"] }; Returns: undefined
                            },
+"my_alerts":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "detail": string,"first_seen_at": string,"id": string,"owner_id": string,"owner_name": string,"severity": Database["public"]['Enums']["severity"],"snoozed_until": string,"state": Database["public"]['Enums']["alert_state"],"title": string,"why": string
+            }[]
+                           },
 "my_department_ids":
 { Args: Record<PropertyKey, never>; Returns: (string)[]
                            },
@@ -6354,6 +6426,19 @@ isOneToOne: false
 "opportunity_stage_checks":
 { Args: { "p_opportunity_id": string }; Returns: {
               "blocked_reason": string,"stage": Database["public"]['Enums']["opp_stage"]
+            }[]
+                           },
+"performance_review_facts":
+{ Args: { "p_ids": (string)[] }; Returns: {
+              "can_acknowledge": boolean,"can_cancel": boolean,"can_correct": boolean,"can_edit": boolean,"can_manage": boolean,"can_share": boolean,"id": string,"person_left": boolean,"reviewer_ok": boolean,"text_version": string
+            }[]
+                           },
+"performance_review_kpis":
+{ Args: { "p_id": string }; Returns: Json
+                           },
+"performance_reviewers":
+{ Args: { "p_person_id": string }; Returns: {
+              "id": string,"name": string
             }[]
                            },
 "person_changes":
@@ -6425,6 +6510,9 @@ isOneToOne: false
 "save_meeting":
 { Args: { "p_conflict_reason"?: string,"p_details": Json,"p_guests"?: (string)[],"p_meeting_id": string,"p_people"?: Json,"p_seen"?: Json }; Returns: Json
                            },
+"save_performance_review":
+{ Args: { "p_goals": Json,"p_id": string,"p_improvements": string,"p_reason": string,"p_score": number,"p_seen": string,"p_strengths": string }; Returns: string
+                           },
 "save_person_private":
 { Args: { "p_details": Json,"p_documents_complete": boolean,"p_person_id": string,"p_version": string }; Returns: string
                            },
@@ -6482,8 +6570,16 @@ isOneToOne: false
 "set_person_role":
 { Args: { "p_person_id": string,"p_role": Database["public"]['Enums']["app_role"] }; Returns: undefined
                            },
+"settings_overview":
+{ Args: Record<PropertyKey, never>; Returns: {
+              "can_edit": boolean,"changed_at": string,"changed_by": string,"description": string,"in_use": boolean,"key": string,"rule": Json,"value": Json
+            }[]
+                           },
 "setup_request_card":
 { Args: { "p_request_id": string }; Returns: Json
+                           },
+"share_performance_review":
+{ Args: { "p_id": string,"p_seen": string }; Returns: undefined
                            },
 "social_sync_done":
 { Args: { "p_error"?: string,"p_note"?: string,"p_read_to": string,"p_social_account_id": string,"p_status"?: string }; Returns: undefined
@@ -6506,6 +6602,9 @@ isOneToOne: false
 { Args: { "p_brand_id"?: string }; Returns: {
               "brand_id": string,"deliverable": string,"id": string,"quantity_per_month": number,"service": string,"sow_version": number,"unit": string
             }[]
+                           },
+"start_performance_reviews":
+{ Args: { "p_cycle": string,"p_due_on": string,"p_person_id"?: string }; Returns: Json
                            },
 "start_thread":
 { Args: { "p_anchor": string,"p_assignee_id"?: string,"p_attachments"?: Json,"p_body": string,"p_due_at"?: string,"p_mentions"?: (string)[],"p_page_key": string,"p_priority"?: Database["public"]['Enums']["priority"],"p_record_id": string,"p_record_type": string,"p_type": Database["public"]['Enums']["thread_type"] }; Returns: string
@@ -6625,7 +6724,7 @@ isOneToOne: false
                            }
           }
           Enums: {
-            "access_status": "pending"|"approved"|"declined"|"expired"|"revoked"|"withdrawn","ad_objective": "sales"|"leads"|"traffic"|"awareness"|"app_installs"|"engagement","ad_platform": "meta"|"google","alert_state": "open"|"acknowledged"|"snoozed"|"resolved"|"auto_resolved","app_role": "founder"|"business_head"|"digital_marketing_head"|"operations_head"|"sales_head"|"sales_exec"|"sales_ops"|"account_manager"|"team_lead"|"employee"|"hr"|"talent"|"finance"|"portal_admin","blocker_status": "open"|"resolved"|"cancelled","brand_kind": "client"|"internal","brand_status": "onboarding"|"active"|"paused"|"notice"|"churned","call_kind": "sales_call"|"c1"|"c2"|"growth_plan"|"negotiation"|"account_review","call_status": "scheduled"|"completed"|"no_show"|"cancelled"|"rescheduled","candidate_stage": "sourced"|"screened"|"shortlisted"|"submitted"|"interview"|"offer"|"accepted"|"joined"|"rejected"|"withdrawn","checklist_status": "pending"|"done"|"not_applicable","connection_status": "connected"|"request_sent"|"token_expired"|"access_removed"|"payment_issue"|"disconnected","contact_channel": "call"|"email"|"whatsapp"|"meeting"|"other","content_format": "post"|"reel"|"story"|"carousel"|"short"|"video"|"blog"|"page"|"newsletter","content_status": "idea"|"brief"|"in_production"|"internal_review"|"changes_requested"|"client_review"|"approved"|"scheduled"|"published"|"cancelled","contract_status": "draft"|"active"|"paused"|"ended"|"cancelled","creative_format": "video"|"reel"|"static"|"carousel"|"collection"|"text","creator_status": "shortlisted"|"submitted"|"accepted"|"rejected"|"contracted"|"content_due"|"content_received"|"approved"|"live"|"paid"|"cancelled","decision_status": "open"|"decided"|"deferred"|"cancelled","delivery_state": "waiting"|"sending"|"sent"|"skipped"|"failed"|"provider_off","effort": "xs"|"s"|"m"|"l"|"xl","employment_status": "onboarding"|"active"|"on_leave"|"notice"|"exited","employment_type": "full_time"|"part_time"|"intern"|"contract"|"consultant","handoff_status": "requested"|"accepted"|"declined"|"done","health": "green"|"amber"|"red","import_status": "validating"|"ready"|"applied"|"failed"|"cancelled","invoice_kind": "pro_forma"|"tax_invoice"|"credit_note","invoice_source": "panel"|"finance_invoice","invoice_status": "draft"|"not_sent"|"sent"|"partially_paid"|"paid"|"void","issue_status": "open"|"responded"|"resolved"|"cancelled","joiner_setup_status": "draft"|"submitted"|"created"|"cancelled","kpi_unit": "pct"|"count"|"inr"|"days"|"hours"|"ratio"|"score","lead_source": "website"|"referral"|"meta_ads"|"google_ads"|"outbound"|"event"|"partner"|"crm"|"import"|"other","leave_status": "pending"|"approved"|"declined"|"cancelled","link_kind": "meta_ads_manager"|"google_ads"|"meta_business_suite"|"instagram"|"facebook"|"youtube_studio"|"linkedin"|"google_analytics"|"search_console"|"drive_folder"|"website"|"crm"|"brand_guidelines"|"other","meeting_kind": "client_call"|"internal"|"shoot"|"interview"|"review"|"other","member_role": "account_manager"|"team_lead"|"executor"|"reviewer"|"observer","message_kind": "message"|"system","milestone_status": "planned"|"in_progress"|"submitted"|"accepted"|"changes_requested"|"missed"|"cancelled","notif_priority": "low"|"normal"|"high"|"critical","opp_stage": "lead"|"contacted"|"c1"|"c2"|"growth_plan"|"proposal"|"negotiation"|"pro_forma"|"payment"|"sow"|"onboarding"|"active"|"review"|"lost"|"nurture","participant_role": "raiser"|"assignee"|"mentioned"|"watcher","payment_method": "bank_transfer"|"upi"|"card"|"cheque"|"cash"|"other","perf_review_status": "draft"|"submitted"|"acknowledged","period_type": "day"|"week"|"month"|"quarter"|"cycle","pricing_model": "retainer"|"project"|"performance"|"hybrid","priority": "low"|"normal"|"high"|"urgent","project_kind": "retainer_delivery"|"campaign"|"website"|"app"|"saas"|"ecommerce"|"chatbot"|"ai_agent"|"automation"|"ai_creative"|"consulting"|"shoot_series"|"seo"|"internal"|"product","project_status": "proposal_drafting"|"awaiting_approval"|"proposal_sent"|"planning"|"build"|"uat"|"live"|"active"|"on_hold"|"done"|"cancelled","proposal_status": "drafting"|"in_review"|"approved"|"sent"|"revised"|"accepted"|"rejected"|"expired","provider": "meta"|"google_ads"|"ga4"|"search_console"|"google_calendar"|"google_drive"|"google_sheets"|"gmail"|"whatsapp"|"youtube"|"linkedin"|"kiganto_crm"|"finance_invoice"|"resend"|"web_push","qualification": "unqualified"|"qualified"|"disqualified","report_kind": "daily"|"weekly"|"monthly"|"quarterly","request_status": "open"|"in_progress"|"resolved"|"cancelled","requisition_status": "draft"|"approved"|"open"|"on_hold"|"filled"|"cancelled","review_decision": "approved"|"changes_requested"|"rejected","rsvp": "needs_action"|"accepted"|"declined"|"tentative","run_status": "running"|"ok"|"partial"|"failed","scope_type": "unit"|"department"|"brand"|"project","seo_issue_status": "open"|"in_progress"|"fixed"|"wont_fix","setup_request_kind": "department_lead"|"unit_head"|"scope_grant"|"brand_account_manager"|"brand_member"|"project_member","severity": "critical"|"high"|"medium"|"low","sheet_column_type": "text"|"number"|"money"|"date"|"yes_no"|"list","sheet_setup_by": "hr"|"joiner"|"none","social_platform": "instagram"|"facebook"|"youtube"|"linkedin"|"x"|"whatsapp","sow_status": "draft"|"in_review"|"approved"|"sent"|"signed"|"superseded","studio_stage": "brief"|"scheduled"|"shoot_generate"|"edit"|"internal_review"|"client_review"|"changes"|"delivered"|"cancelled","studio_type": "shoot"|"photo"|"video"|"raw_content"|"edit"|"design"|"animation"|"ugc"|"ai_creative","task_source": "manual"|"remark"|"alert"|"decision"|"template"|"recurring"|"improvement"|"import","task_status": "draft"|"assigned"|"acknowledged"|"in_progress"|"blocked"|"submitted"|"under_review"|"changes_requested"|"approved"|"closed"|"cancelled","thread_status": "open"|"answered"|"done_check"|"resolved"|"reopened"|"cancelled","thread_type": "instruction"|"question"|"feedback"|"decision"|"escalation"|"note","work_sheet_status": "pending"|"created"|"linked"|"sync_error"|"archived"
+            "access_status": "pending"|"approved"|"declined"|"expired"|"revoked"|"withdrawn","ad_objective": "sales"|"leads"|"traffic"|"awareness"|"app_installs"|"engagement","ad_platform": "meta"|"google","alert_state": "open"|"acknowledged"|"snoozed"|"resolved"|"auto_resolved","app_role": "founder"|"business_head"|"digital_marketing_head"|"operations_head"|"sales_head"|"sales_exec"|"sales_ops"|"account_manager"|"team_lead"|"employee"|"hr"|"talent"|"finance"|"portal_admin","blocker_status": "open"|"resolved"|"cancelled","brand_kind": "client"|"internal","brand_status": "onboarding"|"active"|"paused"|"notice"|"churned","call_kind": "sales_call"|"c1"|"c2"|"growth_plan"|"negotiation"|"account_review","call_status": "scheduled"|"completed"|"no_show"|"cancelled"|"rescheduled","candidate_stage": "sourced"|"screened"|"shortlisted"|"submitted"|"interview"|"offer"|"accepted"|"joined"|"rejected"|"withdrawn","checklist_status": "pending"|"done"|"not_applicable","connection_status": "connected"|"request_sent"|"token_expired"|"access_removed"|"payment_issue"|"disconnected","contact_channel": "call"|"email"|"whatsapp"|"meeting"|"other","content_format": "post"|"reel"|"story"|"carousel"|"short"|"video"|"blog"|"page"|"newsletter","content_status": "idea"|"brief"|"in_production"|"internal_review"|"changes_requested"|"client_review"|"approved"|"scheduled"|"published"|"cancelled","contract_status": "draft"|"active"|"paused"|"ended"|"cancelled","creative_format": "video"|"reel"|"static"|"carousel"|"collection"|"text","creator_status": "shortlisted"|"submitted"|"accepted"|"rejected"|"contracted"|"content_due"|"content_received"|"approved"|"live"|"paid"|"cancelled","decision_status": "open"|"decided"|"deferred"|"cancelled","delivery_state": "waiting"|"sending"|"sent"|"skipped"|"failed"|"provider_off","effort": "xs"|"s"|"m"|"l"|"xl","employment_status": "onboarding"|"active"|"on_leave"|"notice"|"exited","employment_type": "full_time"|"part_time"|"intern"|"contract"|"consultant","handoff_status": "requested"|"accepted"|"declined"|"done","health": "green"|"amber"|"red","import_status": "validating"|"ready"|"applied"|"failed"|"cancelled","invoice_kind": "pro_forma"|"tax_invoice"|"credit_note","invoice_source": "panel"|"finance_invoice","invoice_status": "draft"|"not_sent"|"sent"|"partially_paid"|"paid"|"void","issue_status": "open"|"responded"|"resolved"|"cancelled","joiner_setup_status": "draft"|"submitted"|"created"|"cancelled","kpi_unit": "pct"|"count"|"inr"|"days"|"hours"|"ratio"|"score","lead_source": "website"|"referral"|"meta_ads"|"google_ads"|"outbound"|"event"|"partner"|"crm"|"import"|"other","leave_status": "pending"|"approved"|"declined"|"cancelled","link_kind": "meta_ads_manager"|"google_ads"|"meta_business_suite"|"instagram"|"facebook"|"youtube_studio"|"linkedin"|"google_analytics"|"search_console"|"drive_folder"|"website"|"crm"|"brand_guidelines"|"other","meeting_kind": "client_call"|"internal"|"shoot"|"interview"|"review"|"other","member_role": "account_manager"|"team_lead"|"executor"|"reviewer"|"observer","message_kind": "message"|"system","milestone_status": "planned"|"in_progress"|"submitted"|"accepted"|"changes_requested"|"missed"|"cancelled","notif_priority": "low"|"normal"|"high"|"critical","opp_stage": "lead"|"contacted"|"c1"|"c2"|"growth_plan"|"proposal"|"negotiation"|"pro_forma"|"payment"|"sow"|"onboarding"|"active"|"review"|"lost"|"nurture","participant_role": "raiser"|"assignee"|"mentioned"|"watcher","payment_method": "bank_transfer"|"upi"|"card"|"cheque"|"cash"|"other","perf_review_status": "draft"|"submitted"|"acknowledged"|"cancelled","period_type": "day"|"week"|"month"|"quarter"|"cycle","pricing_model": "retainer"|"project"|"performance"|"hybrid","priority": "low"|"normal"|"high"|"urgent","project_kind": "retainer_delivery"|"campaign"|"website"|"app"|"saas"|"ecommerce"|"chatbot"|"ai_agent"|"automation"|"ai_creative"|"consulting"|"shoot_series"|"seo"|"internal"|"product","project_status": "proposal_drafting"|"awaiting_approval"|"proposal_sent"|"planning"|"build"|"uat"|"live"|"active"|"on_hold"|"done"|"cancelled","proposal_status": "drafting"|"in_review"|"approved"|"sent"|"revised"|"accepted"|"rejected"|"expired","provider": "meta"|"google_ads"|"ga4"|"search_console"|"google_calendar"|"google_drive"|"google_sheets"|"gmail"|"whatsapp"|"youtube"|"linkedin"|"kiganto_crm"|"finance_invoice"|"resend"|"web_push","qualification": "unqualified"|"qualified"|"disqualified","report_kind": "daily"|"weekly"|"monthly"|"quarterly","request_status": "open"|"in_progress"|"resolved"|"cancelled","requisition_status": "draft"|"approved"|"open"|"on_hold"|"filled"|"cancelled","review_decision": "approved"|"changes_requested"|"rejected","rsvp": "needs_action"|"accepted"|"declined"|"tentative","run_status": "running"|"ok"|"partial"|"failed","scope_type": "unit"|"department"|"brand"|"project","seo_issue_status": "open"|"in_progress"|"fixed"|"wont_fix","setup_request_kind": "department_lead"|"unit_head"|"scope_grant"|"brand_account_manager"|"brand_member"|"project_member","severity": "critical"|"high"|"medium"|"low","sheet_column_type": "text"|"number"|"money"|"date"|"yes_no"|"list","sheet_setup_by": "hr"|"joiner"|"none","social_platform": "instagram"|"facebook"|"youtube"|"linkedin"|"x"|"whatsapp","sow_status": "draft"|"in_review"|"approved"|"sent"|"signed"|"superseded","studio_stage": "brief"|"scheduled"|"shoot_generate"|"edit"|"internal_review"|"client_review"|"changes"|"delivered"|"cancelled","studio_type": "shoot"|"photo"|"video"|"raw_content"|"edit"|"design"|"animation"|"ugc"|"ai_creative","task_source": "manual"|"remark"|"alert"|"decision"|"template"|"recurring"|"improvement"|"import","task_status": "draft"|"assigned"|"acknowledged"|"in_progress"|"blocked"|"submitted"|"under_review"|"changes_requested"|"approved"|"closed"|"cancelled","thread_status": "open"|"answered"|"done_check"|"resolved"|"reopened"|"cancelled","thread_type": "instruction"|"question"|"feedback"|"decision"|"escalation"|"note","work_sheet_status": "pending"|"created"|"linked"|"sync_error"|"archived"
           }
           CompositeTypes: {
             [_ in never]: never
@@ -6745,7 +6844,7 @@ export const Constants = {
           }
         },"public": {
           Enums: {
-            "access_status": ["pending", "approved", "declined", "expired", "revoked", "withdrawn"],"ad_objective": ["sales", "leads", "traffic", "awareness", "app_installs", "engagement"],"ad_platform": ["meta", "google"],"alert_state": ["open", "acknowledged", "snoozed", "resolved", "auto_resolved"],"app_role": ["founder", "business_head", "digital_marketing_head", "operations_head", "sales_head", "sales_exec", "sales_ops", "account_manager", "team_lead", "employee", "hr", "talent", "finance", "portal_admin"],"blocker_status": ["open", "resolved", "cancelled"],"brand_kind": ["client", "internal"],"brand_status": ["onboarding", "active", "paused", "notice", "churned"],"call_kind": ["sales_call", "c1", "c2", "growth_plan", "negotiation", "account_review"],"call_status": ["scheduled", "completed", "no_show", "cancelled", "rescheduled"],"candidate_stage": ["sourced", "screened", "shortlisted", "submitted", "interview", "offer", "accepted", "joined", "rejected", "withdrawn"],"checklist_status": ["pending", "done", "not_applicable"],"connection_status": ["connected", "request_sent", "token_expired", "access_removed", "payment_issue", "disconnected"],"contact_channel": ["call", "email", "whatsapp", "meeting", "other"],"content_format": ["post", "reel", "story", "carousel", "short", "video", "blog", "page", "newsletter"],"content_status": ["idea", "brief", "in_production", "internal_review", "changes_requested", "client_review", "approved", "scheduled", "published", "cancelled"],"contract_status": ["draft", "active", "paused", "ended", "cancelled"],"creative_format": ["video", "reel", "static", "carousel", "collection", "text"],"creator_status": ["shortlisted", "submitted", "accepted", "rejected", "contracted", "content_due", "content_received", "approved", "live", "paid", "cancelled"],"decision_status": ["open", "decided", "deferred", "cancelled"],"delivery_state": ["waiting", "sending", "sent", "skipped", "failed", "provider_off"],"effort": ["xs", "s", "m", "l", "xl"],"employment_status": ["onboarding", "active", "on_leave", "notice", "exited"],"employment_type": ["full_time", "part_time", "intern", "contract", "consultant"],"handoff_status": ["requested", "accepted", "declined", "done"],"health": ["green", "amber", "red"],"import_status": ["validating", "ready", "applied", "failed", "cancelled"],"invoice_kind": ["pro_forma", "tax_invoice", "credit_note"],"invoice_source": ["panel", "finance_invoice"],"invoice_status": ["draft", "not_sent", "sent", "partially_paid", "paid", "void"],"issue_status": ["open", "responded", "resolved", "cancelled"],"joiner_setup_status": ["draft", "submitted", "created", "cancelled"],"kpi_unit": ["pct", "count", "inr", "days", "hours", "ratio", "score"],"lead_source": ["website", "referral", "meta_ads", "google_ads", "outbound", "event", "partner", "crm", "import", "other"],"leave_status": ["pending", "approved", "declined", "cancelled"],"link_kind": ["meta_ads_manager", "google_ads", "meta_business_suite", "instagram", "facebook", "youtube_studio", "linkedin", "google_analytics", "search_console", "drive_folder", "website", "crm", "brand_guidelines", "other"],"meeting_kind": ["client_call", "internal", "shoot", "interview", "review", "other"],"member_role": ["account_manager", "team_lead", "executor", "reviewer", "observer"],"message_kind": ["message", "system"],"milestone_status": ["planned", "in_progress", "submitted", "accepted", "changes_requested", "missed", "cancelled"],"notif_priority": ["low", "normal", "high", "critical"],"opp_stage": ["lead", "contacted", "c1", "c2", "growth_plan", "proposal", "negotiation", "pro_forma", "payment", "sow", "onboarding", "active", "review", "lost", "nurture"],"participant_role": ["raiser", "assignee", "mentioned", "watcher"],"payment_method": ["bank_transfer", "upi", "card", "cheque", "cash", "other"],"perf_review_status": ["draft", "submitted", "acknowledged"],"period_type": ["day", "week", "month", "quarter", "cycle"],"pricing_model": ["retainer", "project", "performance", "hybrid"],"priority": ["low", "normal", "high", "urgent"],"project_kind": ["retainer_delivery", "campaign", "website", "app", "saas", "ecommerce", "chatbot", "ai_agent", "automation", "ai_creative", "consulting", "shoot_series", "seo", "internal", "product"],"project_status": ["proposal_drafting", "awaiting_approval", "proposal_sent", "planning", "build", "uat", "live", "active", "on_hold", "done", "cancelled"],"proposal_status": ["drafting", "in_review", "approved", "sent", "revised", "accepted", "rejected", "expired"],"provider": ["meta", "google_ads", "ga4", "search_console", "google_calendar", "google_drive", "google_sheets", "gmail", "whatsapp", "youtube", "linkedin", "kiganto_crm", "finance_invoice", "resend", "web_push"],"qualification": ["unqualified", "qualified", "disqualified"],"report_kind": ["daily", "weekly", "monthly", "quarterly"],"request_status": ["open", "in_progress", "resolved", "cancelled"],"requisition_status": ["draft", "approved", "open", "on_hold", "filled", "cancelled"],"review_decision": ["approved", "changes_requested", "rejected"],"rsvp": ["needs_action", "accepted", "declined", "tentative"],"run_status": ["running", "ok", "partial", "failed"],"scope_type": ["unit", "department", "brand", "project"],"seo_issue_status": ["open", "in_progress", "fixed", "wont_fix"],"setup_request_kind": ["department_lead", "unit_head", "scope_grant", "brand_account_manager", "brand_member", "project_member"],"severity": ["critical", "high", "medium", "low"],"sheet_column_type": ["text", "number", "money", "date", "yes_no", "list"],"sheet_setup_by": ["hr", "joiner", "none"],"social_platform": ["instagram", "facebook", "youtube", "linkedin", "x", "whatsapp"],"sow_status": ["draft", "in_review", "approved", "sent", "signed", "superseded"],"studio_stage": ["brief", "scheduled", "shoot_generate", "edit", "internal_review", "client_review", "changes", "delivered", "cancelled"],"studio_type": ["shoot", "photo", "video", "raw_content", "edit", "design", "animation", "ugc", "ai_creative"],"task_source": ["manual", "remark", "alert", "decision", "template", "recurring", "improvement", "import"],"task_status": ["draft", "assigned", "acknowledged", "in_progress", "blocked", "submitted", "under_review", "changes_requested", "approved", "closed", "cancelled"],"thread_status": ["open", "answered", "done_check", "resolved", "reopened", "cancelled"],"thread_type": ["instruction", "question", "feedback", "decision", "escalation", "note"],"work_sheet_status": ["pending", "created", "linked", "sync_error", "archived"]
+            "access_status": ["pending", "approved", "declined", "expired", "revoked", "withdrawn"],"ad_objective": ["sales", "leads", "traffic", "awareness", "app_installs", "engagement"],"ad_platform": ["meta", "google"],"alert_state": ["open", "acknowledged", "snoozed", "resolved", "auto_resolved"],"app_role": ["founder", "business_head", "digital_marketing_head", "operations_head", "sales_head", "sales_exec", "sales_ops", "account_manager", "team_lead", "employee", "hr", "talent", "finance", "portal_admin"],"blocker_status": ["open", "resolved", "cancelled"],"brand_kind": ["client", "internal"],"brand_status": ["onboarding", "active", "paused", "notice", "churned"],"call_kind": ["sales_call", "c1", "c2", "growth_plan", "negotiation", "account_review"],"call_status": ["scheduled", "completed", "no_show", "cancelled", "rescheduled"],"candidate_stage": ["sourced", "screened", "shortlisted", "submitted", "interview", "offer", "accepted", "joined", "rejected", "withdrawn"],"checklist_status": ["pending", "done", "not_applicable"],"connection_status": ["connected", "request_sent", "token_expired", "access_removed", "payment_issue", "disconnected"],"contact_channel": ["call", "email", "whatsapp", "meeting", "other"],"content_format": ["post", "reel", "story", "carousel", "short", "video", "blog", "page", "newsletter"],"content_status": ["idea", "brief", "in_production", "internal_review", "changes_requested", "client_review", "approved", "scheduled", "published", "cancelled"],"contract_status": ["draft", "active", "paused", "ended", "cancelled"],"creative_format": ["video", "reel", "static", "carousel", "collection", "text"],"creator_status": ["shortlisted", "submitted", "accepted", "rejected", "contracted", "content_due", "content_received", "approved", "live", "paid", "cancelled"],"decision_status": ["open", "decided", "deferred", "cancelled"],"delivery_state": ["waiting", "sending", "sent", "skipped", "failed", "provider_off"],"effort": ["xs", "s", "m", "l", "xl"],"employment_status": ["onboarding", "active", "on_leave", "notice", "exited"],"employment_type": ["full_time", "part_time", "intern", "contract", "consultant"],"handoff_status": ["requested", "accepted", "declined", "done"],"health": ["green", "amber", "red"],"import_status": ["validating", "ready", "applied", "failed", "cancelled"],"invoice_kind": ["pro_forma", "tax_invoice", "credit_note"],"invoice_source": ["panel", "finance_invoice"],"invoice_status": ["draft", "not_sent", "sent", "partially_paid", "paid", "void"],"issue_status": ["open", "responded", "resolved", "cancelled"],"joiner_setup_status": ["draft", "submitted", "created", "cancelled"],"kpi_unit": ["pct", "count", "inr", "days", "hours", "ratio", "score"],"lead_source": ["website", "referral", "meta_ads", "google_ads", "outbound", "event", "partner", "crm", "import", "other"],"leave_status": ["pending", "approved", "declined", "cancelled"],"link_kind": ["meta_ads_manager", "google_ads", "meta_business_suite", "instagram", "facebook", "youtube_studio", "linkedin", "google_analytics", "search_console", "drive_folder", "website", "crm", "brand_guidelines", "other"],"meeting_kind": ["client_call", "internal", "shoot", "interview", "review", "other"],"member_role": ["account_manager", "team_lead", "executor", "reviewer", "observer"],"message_kind": ["message", "system"],"milestone_status": ["planned", "in_progress", "submitted", "accepted", "changes_requested", "missed", "cancelled"],"notif_priority": ["low", "normal", "high", "critical"],"opp_stage": ["lead", "contacted", "c1", "c2", "growth_plan", "proposal", "negotiation", "pro_forma", "payment", "sow", "onboarding", "active", "review", "lost", "nurture"],"participant_role": ["raiser", "assignee", "mentioned", "watcher"],"payment_method": ["bank_transfer", "upi", "card", "cheque", "cash", "other"],"perf_review_status": ["draft", "submitted", "acknowledged", "cancelled"],"period_type": ["day", "week", "month", "quarter", "cycle"],"pricing_model": ["retainer", "project", "performance", "hybrid"],"priority": ["low", "normal", "high", "urgent"],"project_kind": ["retainer_delivery", "campaign", "website", "app", "saas", "ecommerce", "chatbot", "ai_agent", "automation", "ai_creative", "consulting", "shoot_series", "seo", "internal", "product"],"project_status": ["proposal_drafting", "awaiting_approval", "proposal_sent", "planning", "build", "uat", "live", "active", "on_hold", "done", "cancelled"],"proposal_status": ["drafting", "in_review", "approved", "sent", "revised", "accepted", "rejected", "expired"],"provider": ["meta", "google_ads", "ga4", "search_console", "google_calendar", "google_drive", "google_sheets", "gmail", "whatsapp", "youtube", "linkedin", "kiganto_crm", "finance_invoice", "resend", "web_push"],"qualification": ["unqualified", "qualified", "disqualified"],"report_kind": ["daily", "weekly", "monthly", "quarterly"],"request_status": ["open", "in_progress", "resolved", "cancelled"],"requisition_status": ["draft", "approved", "open", "on_hold", "filled", "cancelled"],"review_decision": ["approved", "changes_requested", "rejected"],"rsvp": ["needs_action", "accepted", "declined", "tentative"],"run_status": ["running", "ok", "partial", "failed"],"scope_type": ["unit", "department", "brand", "project"],"seo_issue_status": ["open", "in_progress", "fixed", "wont_fix"],"setup_request_kind": ["department_lead", "unit_head", "scope_grant", "brand_account_manager", "brand_member", "project_member"],"severity": ["critical", "high", "medium", "low"],"sheet_column_type": ["text", "number", "money", "date", "yes_no", "list"],"sheet_setup_by": ["hr", "joiner", "none"],"social_platform": ["instagram", "facebook", "youtube", "linkedin", "x", "whatsapp"],"sow_status": ["draft", "in_review", "approved", "sent", "signed", "superseded"],"studio_stage": ["brief", "scheduled", "shoot_generate", "edit", "internal_review", "client_review", "changes", "delivered", "cancelled"],"studio_type": ["shoot", "photo", "video", "raw_content", "edit", "design", "animation", "ugc", "ai_creative"],"task_source": ["manual", "remark", "alert", "decision", "template", "recurring", "improvement", "import"],"task_status": ["draft", "assigned", "acknowledged", "in_progress", "blocked", "submitted", "under_review", "changes_requested", "approved", "closed", "cancelled"],"thread_status": ["open", "answered", "done_check", "resolved", "reopened", "cancelled"],"thread_type": ["instruction", "question", "feedback", "decision", "escalation", "note"],"work_sheet_status": ["pending", "created", "linked", "sync_error", "archived"]
           }
         }
 } as const

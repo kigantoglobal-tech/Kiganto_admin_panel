@@ -5,7 +5,7 @@
 -- Everything happens in 2025: the week Mon 3 to Sun 9 March, the month March, the quarter January to March, IST. A cohort
 -- of March is followed to 30 April. Office hours 09:30 to 18:30, Monday to Saturday. Fixtures are fictional and rolled back.
 begin;
-select plan(91);
+select plan(94);
 
 -- ---- helpers -------------------------------------------------------------------------------------------
 create function pg_temp.i(p text) returns uuid language sql immutable as $$ select md5('p4t02p:' || p)::uuid $$;
@@ -333,6 +333,10 @@ select is(array[pg_temp.after($$update public.leave_requests set decided_at = nu
         'not_counted:no_joining_day=1'], 'L-2: every incomplete row says what is missing');
 select is(pg_temp.after($$insert into public.performance_reviews (id, person_id, cycle, reviewer_id, due_on, status, created_at) values (pg_temp.i('V9'), pg_temp.i('h2'), '2025-Q1', pg_temp.i('f'), '2025-03-20', 'draft', pg_temp.at('01-05 10:00'))$$, 'HR-04'),
   '1/3 33.33 [3] complete', 'L-4: the review of someone who had left before it was due is left out');
+-- P4-T05: a correction is no second review that was due, and a cancelled one is none.
+select is(pg_temp.after($$insert into public.performance_reviews (id, person_id, cycle, version, replaces_id, reviewer_id, due_on, status, completed_at, created_at) values (pg_temp.i('V8'), pg_temp.i('c1'), '2025-Q1', 2, pg_temp.i('V1'), pg_temp.i('f'), '2025-03-20', 'submitted', pg_temp.at('03-28 10:00'), pg_temp.at('01-05 10:00'))$$, 'HR-04'), pg_temp.after($$select 1$$, 'HR-04'), 'HR-04: a correction shared after the due day counts as nothing');
+select is(pg_temp.after($$insert into public.performance_reviews (id, person_id, cycle, version, replaces_id, reviewer_id, due_on, status, completed_at, created_at) values (pg_temp.i('V7'), pg_temp.i('c1'), '2024-Q4', 1, null, pg_temp.i('f'), '2025-03-20', 'cancelled', null, pg_temp.at('01-05 10:00'))$$, 'HR-04'), pg_temp.after($$select 1$$, 'HR-04'), 'HR-04: a cancelled review counts as nothing');
+select isnt(pg_temp.after($$insert into public.performance_reviews (id, person_id, cycle, version, replaces_id, reviewer_id, due_on, status, completed_at, created_at) values (pg_temp.i('V6'), pg_temp.i('c1'), '2024-Q4', 1, null, pg_temp.i('f'), '2025-03-20', 'draft', null, pg_temp.at('01-05 10:00'))$$, 'HR-04'), pg_temp.after($$select 1$$, 'HR-04'), 'HR-04 control: a draft past its due day counts');
 select is(pg_temp.then_(array[$$select pg_temp.edit('employee_onboarding_items', 'done_at = ''2025-03-06 10:00+05:30''', 't.id = pg_temp.i(''E2'')', pg_temp.at('04-02 10:00'))$$], 'HR-02'), '1/3 33.33 [4] complete',
   'R-3, HR-02: a late tick typed again after the month is still late');
 

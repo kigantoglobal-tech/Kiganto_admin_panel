@@ -3,17 +3,18 @@
 -- anything on an ad platform (Q-25).
 --
 --   A. Columns (spec, G-03): ad_accounts.time_zone, archived_at, archived_by; ad_change_log.expected_effect.
---   B. An account: only its own rules here, the policies (P1-T04) stay. Entered as "request_sent"; its number and
---      platform stay once it was read; caps, budgets, targets, objective and owner are the Team Lead's and the Digital
+--   B. An account: only its own rules here, the policies (P1-T04) stay. Entered as "request_sent"; its number,
+--      platform and time zone stay once it was read, and the sync writes the platform's own time zone; caps, budgets, targets, objective and owner are the Team Lead's and the Digital
 --      Marketing Head's (column guard); archived, never deleted, and then not read any more.
---      TODO(user question, 2026-12-26): limits not for Employees, and no accounts entered by the Portal Admin (docs/04 note 9).
+--      TODO(user question, 2026-12-26): limits not for Employees, and no accounts entered by the Portal Admin (docs/04 note 11).
 --   C. Change log and tracking checks: what someone recorded stays theirs.
 --   D. private.ads_state: one definition of today's spend against the cap, the month's pace and the days that were
 --      really read, for the pages and for the alert rules (2 of 2). public.ads_accounts and public.ads_totals give it
 --      to the readers of an ad account, and to nobody else.
 --
--- Changed in place, one line each, because other tasks own the rest: private.column_guard_rules,
--- private.stale_sources. public.ads_sync_targets (P3-T02) is re-created: an archived account is not read.
+-- Changed in place, a line or two each, because other tasks own the rest: private.column_guard_rules,
+-- private.stale_sources, private.archive_columns, public.ads_sync_write (P3-T02; both platforms go through it).
+-- public.ads_sync_targets (P3-T02) is re-created: an archived account is not read.
 
 -- ---- A ----------------------------------------------------------------------------------------------
 alter table public.ad_accounts
@@ -24,7 +25,7 @@ alter table public.ad_change_log add column expected_effect text;
 alter table public.ad_accounts add foreign key (archived_by) references public.people(id);
 create index on public.ad_accounts (archived_by);
 comment on column public.ad_accounts.currency is 'Account currency: entered with the account, then as the platform says [filled by: tl, dmh, emp, integ.meta, integ.google_ads]';
-comment on column public.ad_accounts.time_zone is 'The account''s time zone at the platform: its days begin and end there [filled by: tl, dmh, emp]';
+comment on column public.ad_accounts.time_zone is 'The account''s time zone at the platform: its days begin and end there. Entered with the account, then as the platform says [filled by: tl, dmh, emp, integ.meta, integ.google_ads]';
 comment on column public.ad_accounts.monthly_budget is 'Approved monthly budget (paise); empty: the platform''s share of the brand''s approved budget plan, when the brand has one account there [filled by: tl, dmh]';
 comment on column public.ad_accounts.archived_at is 'When the account was archived (kept, never deleted, with its figures). It is not read any more and raises no alerts [filled by: sys]';
 comment on column public.ad_accounts.archived_by is 'Who archived it [filled by: sys]';
@@ -41,6 +42,7 @@ alter table public.ad_accounts
 
 do $$
 declare
+  v_pair text[];
   v_def text := pg_get_functiondef('private.column_guard_rules()'::regprocedure);
   v_line constant text := '(''ad_campaigns'', ''only'', ''*'', array[''planned_launch_on'', ''priority''],';
   v_columns constant text := 'array[''objective'', ''daily_cap'', ''monthly_budget'', ''roas_floor'', ''cpl_target'', ''cpa_target'', ''owner_id''], '
@@ -59,10 +61,39 @@ begin
     raise exception 'P3-T04: the accounts of private.stale_sources were not found';
   end if;
   execute replace(v_def, 'where a.connection_status = ''connected''', 'where a.archived_at is null and a.connection_status = ''connected''');
+
+  -- What the platform says about the account now has its time zone too: the days are cut there, so a wrong one makes a
+  -- part of a day look like the whole. A name Postgres does not know is left out: it must not stop the account.
+  v_def := pg_get_functiondef('public.ads_sync_write(uuid, jsonb)'::regprocedure);
+  foreach v_pair slice 1 in array array[
+    ['connection_status = x.status, updated_at = now()',
+     'connection_status = x.status, time_zone = coalesce(x.time_zone, a.time_zone), updated_at = now()'],
+    ['(r ->> ''status'')::public.connection_status as status' || E'\n        from jsonb_array_elements(p_rows) r where r ->> ''kind'' = ''account''',
+     '(r ->> ''status'')::public.connection_status as status,' || E'\n               '
+       || '(select z.name from pg_catalog.pg_timezone_names z where z.name = r ->> ''time_zone'' and (z.name ~ ''/'' or z.name = ''UTC'')) as time_zone'
+       || E'\n        from jsonb_array_elements(p_rows) r where r ->> ''kind'' = ''account'''],
+    ['(a.name, a.currency, a.connection_status) is distinct from (coalesce(x.name, a.name), coalesce(x.currency, a.currency), x.status)',
+     '(a.name, a.currency, a.connection_status, a.time_zone)' || E'\n        '
+       || 'is distinct from (coalesce(x.name, a.name), coalesce(x.currency, a.currency), x.status, coalesce(x.time_zone, a.time_zone))']] loop
+    if position(v_pair[1] in v_def) = 0 then
+      raise exception 'P3-T04: the account part of public.ads_sync_write was not found: %', v_pair[1];
+    end if;
+    v_def := replace(v_def, v_pair[1], v_pair[2]);
+  end loop;
+  execute v_def;
+
+  -- The message names no function: four tables use this trigger now.
+  v_def := pg_get_functiondef('private.archive_columns()'::regprocedure);
+  if v_def !~ 'own function \([a-z_, ]+\)' then
+    raise exception 'P3-T04: the message of private.archive_columns was not found';
+  end if;
+  execute regexp_replace(v_def, 'own function \([a-z_, ]+\)', 'own function');
 end $$;
 
 create function private.ad_account_rules() returns trigger
   language plpgsql security invoker set search_path = public, pg_temp as $$
+declare
+  v_read boolean;
 begin
   new.time_zone := coalesce(new.time_zone, 'Asia/Kolkata');
   if (tg_op = 'INSERT' or new.time_zone is distinct from old.time_zone) and new.time_zone <> 'Asia/Kolkata'
@@ -76,9 +107,16 @@ begin
     if new.connection_status is distinct from 'request_sent' then
       raise exception using errcode = '42501', message = 'A new ad account starts as access requested; the platform says when it is connected';
     end if;
-  elsif (new.platform, new.external_id) is distinct from (old.platform, old.external_id)
-        and (old.last_synced_at is not null or exists (select 1 from public.ad_metrics_daily m where m.ad_account_id = old.id)) then
-    raise exception using errcode = '22023', message = 'This account has been read, so its number stays';
+  elsif (new.platform, new.external_id, new.time_zone) is distinct from (old.platform, old.external_id, old.time_zone) then
+    v_read := old.last_synced_at is not null or exists (select 1 from public.ad_metrics_daily m where m.ad_account_id = old.id);
+    if v_read and new.time_zone is distinct from old.time_zone then
+      raise exception using errcode = '22023', message = 'This account has been read, so its time zone is the platform''s';
+    elsif v_read then
+      raise exception using errcode = '22023', message = 'This account has been read, so its number stays';
+    elsif new.time_zone is distinct from old.time_zone and coalesce(public.my_role() not in ('team_lead', 'digital_marketing_head'), true) then
+      -- Moving the account's midnight would end an alert about today's cap.
+      raise exception using errcode = '42501', message = 'Only a Team Lead or the Digital Marketing Head changes the time zone';
+    end if;
   end if;
   if new.currency is distinct from 'INR' and num_nonnulls(new.daily_cap, new.monthly_budget, new.cpl_target, new.cpa_target) > 0
      and (tg_op = 'INSERT' or (new.daily_cap, new.monthly_budget, new.cpl_target, new.cpa_target)
@@ -88,7 +126,7 @@ begin
   return new;
 end $$;
 comment on function private.ad_account_rules() is
-  'P3-T04: ad_accounts for every writer: a real time zone. For a signed-in person also: a new account starts as request_sent, the number and platform of an account that was read stay, and an account not in rupees has no rupee limits.';
+  'P3-T04: ad_accounts for every writer: a real time zone. For a signed-in person also: a new account starts as request_sent, the number, platform and time zone of an account that was read stay (before that only a Team Lead or the Digital Marketing Head corrects the time zone), and an account not in rupees has no rupee limits.';
 create trigger ad_account_rules before insert or update on public.ad_accounts
   for each row execute function private.ad_account_rules();
 create trigger archive_columns before insert or update on public.ad_accounts
@@ -99,7 +137,7 @@ create function public.can_set_ad_limits(p_brand_id uuid) returns boolean
   select coalesce(public.my_role() in ('team_lead', 'digital_marketing_head') and public.can_edit_brand_work(p_brand_id, 'performance_ads'), false);
 $$;
 comment on function public.can_set_ad_limits(uuid) is
-  'P3-T04 (docs/04 §3 note 9): who sets caps, budgets, targets and owner of a brand''s ad accounts and archives one: the Team Lead or the Digital Marketing Head who may write the brand''s ads. The column guard decides; this is for the page and for set_ad_account_archived.';
+  'P3-T04 (docs/04 §3 note 11): who sets caps, budgets, targets and owner of a brand''s ad accounts and archives one: the Team Lead or the Digital Marketing Head who may write the brand''s ads. The column guard decides; this is for the page and for set_ad_account_archived.';
 
 create function public.set_ad_account_archived(p_ad_account_id uuid, p_archived boolean) returns void
   language plpgsql volatile security definer set search_path = public, pg_temp as $$
@@ -116,12 +154,15 @@ begin
   if p_archived <> (v.archived_at is not null) then
     update public.ad_accounts
     set archived_at = case when p_archived then now() end,
-        archived_by = case when p_archived then public.current_person_id() end
+        archived_by = case when p_archived then public.current_person_id() end,
+        -- Nobody read it while it was archived. As if new, the next night reads 35 days back, and until then no sum
+        -- is shown: the gap must not look like days without spend.
+        history_read_at = case when p_archived then history_read_at end
     where id = v.id;
   end if;
 end $$;
 comment on function public.set_ad_account_archived(uuid, boolean) is
-  'P3-T04: archives an ad account or brings it back (can_set_ad_limits only). Its figures, change log and checks stay.';
+  'P3-T04: archives an ad account or brings it back (can_set_ad_limits only). Its figures, change log and checks stay. Brought back, its first read (35 days) is due again.';
 
 -- As in 20261226020000, without the archived ones.
 create or replace function public.ads_sync_targets(p_provider text)
@@ -186,9 +227,11 @@ create trigger ads_evidence before insert or update on public.tracking_checks
 -- One row per account at p_now. A day counts as read when the account was read after the day had ended in its own
 -- time zone; nothing is worked out over days that were not read (G-10).
 --   today          the account's date now
---   last_day       the newest whole day that was read (at most yesterday)
---   fresh          read in the last 3 hours, and the source is not late (alerts.source_stale)
---   up_to_date     yesterday was read to its end, and the source is not late
+--   last_day       the newest whole day that was read (at most yesterday); empty: never read
+--   fresh          this account was read in the last 3 hours
+--   up_to_date     yesterday was read to its end
+--                  Both by the account's own last read. The source as a whole (alerts.source_stale) is late as soon as
+--                  one account of any client cannot be read; that says nothing about the figures of the others.
 --   spend_today    the newest snapshot of today; empty: not read yet today, or not in rupees
 --   budget         the account's own monthly budget; else the platform's share of the brand's approved budget plan of
 --                  this month (P3-T10; the channel is called Meta or Google, "ads" may follow), when the brand has only
@@ -203,15 +246,13 @@ create function private.ads_state(p_now timestamptz default now(), p_ids uuid[] 
                  cap_pct numeric, budget bigint, budget_from text, plan_amount bigint, platform_accounts int, month_start date,
                  month_spend bigint, pace_days int, pace_pct numeric, needs_check boolean, last_check_on date, next_check_on date)
   language sql stable security definer set search_path = public, pg_temp as $$
-  with late as materialized (
-    select v.platform, alerts.source_stale(v.provider, p_now) as is_late
-    from (values ('meta'::public.ad_platform, 'meta'), ('google', 'google_ads')) v(platform, provider)
-  ), a as materialized (
-    select x.*, l.is_late, (p_now at time zone x.time_zone)::date as day_now,
-           least((p_now at time zone x.time_zone)::date, (x.last_synced_at at time zone x.time_zone)::date) - 1 as read_to,
+  with a as materialized (
+    select x.*, (p_now at time zone x.time_zone)::date as day_now,
+           case when x.last_synced_at is not null then
+             least((p_now at time zone x.time_zone)::date, (x.last_synced_at at time zone x.time_zone)::date) - 1 end as read_to,
            date_trunc('month', p_now at time zone x.time_zone)::date as month1,
            coalesce(x.currency = 'INR', false) as inr
-    from public.ad_accounts x join late l on l.platform = x.platform
+    from public.ad_accounts x
     where p_ids is null or x.id = any (p_ids)
   ), facts as (
     select a.*, s.spend_today as spent, s.captured_at, m.spend as month_spent, p.amount as planned, n.accounts,
@@ -244,8 +285,8 @@ create function private.ads_state(p_now timestamptz default now(), p_ids uuid[] 
                        and upper(k.status) in ('ACTIVE', 'WITH_ISSUES', 'ENABLED')) as runs) w on true
   )
   select f.id, f.brand_id, f.platform, f.owner_id, f.archived_at is not null, f.inr, f.day_now, f.read_to,
-         coalesce(f.last_synced_at >= p_now - interval '3 hours', false) and not f.is_late,
-         coalesce(f.read_to = f.day_now - 1, false) and not f.is_late,
+         coalesce(f.last_synced_at >= p_now - interval '3 hours', false),
+         coalesce(f.read_to = f.day_now - 1, false),
          f.spent, f.captured_at,
          case when f.inr then trunc(f.spent * 100.0 / f.daily_cap, 4) end,
          case when f.inr then f.money end,
@@ -283,7 +324,9 @@ comment on function public.ads_accounts(uuid) is
 -- Sums over whole days, for one account's campaigns or for every account the caller may read. The page divides sum by
 -- sum (G-11) and never sees a day's ratio. Periods, in the account's own days: yesterday, last_7 and last_30 (up to
 -- yesterday), month (the 1st to yesterday).
---   complete   every day of the period was read. When false every sum is empty: a part would look like the whole (G-10)
+--   complete   every day of the period was read. When false every sum is empty: a part would look like the whole (G-10).
+--              Before the first nightly read is finished not even yesterday is sure: the hourly job reads from the day
+--              the account came in.
 --   a sum      0 when nothing ran; empty when a day of it is not known (not in rupees, or no such number)
 -- A campaign that did not run in a period has no row for it.
 create function public.ads_totals(p_brand_id uuid default null, p_ad_account_id uuid default null, p_by_campaign boolean default false)
@@ -302,7 +345,7 @@ begin
     where (p_brand_id is null or x.brand_id = p_brand_id) and (p_ad_account_id is null or x.id = p_ad_account_id)
       and public.can_see_brand_work(x.brand_id, 'performance_ads')
   ), w as (
-    select a.*, v.name, v.start, coalesce(a.read_to >= a.yesterday and (a.history or v.name = 'yesterday') and v.start <= a.yesterday, false) as whole
+    select a.*, v.name, v.start, coalesce(a.read_to >= a.yesterday and a.history and v.start <= a.yesterday, false) as whole
     from a cross join lateral (values ('yesterday', a.yesterday), ('last_7', a.yesterday - 6), ('last_30', a.yesterday - 29),
                                       ('month', date_trunc('month', a.yesterday + 1)::date)) v(name, start)
   )

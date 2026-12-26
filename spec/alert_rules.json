@@ -499,7 +499,7 @@
   "name": "Creative fatigued",
   "condition": "Frequency above 3.5 in 7 days and CTR down more than 30% week on week.",
   "first_to": "Ads owner",
-  "escalation": "Studio Team Lead (replacement brief).",
+  "escalation": "Performance Ads Team Lead. Studio gets the replacement brief as a handoff.",
   "severity": "low",
   "schedule": "Daily 08:00",
   "clears_when": "Ad paused or replaced.",

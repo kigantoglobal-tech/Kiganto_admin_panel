@@ -32,6 +32,7 @@ import {
   type Period,
   periodLabel,
   PLATFORM,
+  platformLink,
   roas,
   roasText,
   type Row,
@@ -177,7 +178,12 @@ export function CapCell({
         }
       />
       <span className={NOTE}>
-        {pct}% of the cap{state.cap_state === "over" ? ": reached" : ""}
+        {pct}% of the cap
+        {state.cap_state === "over"
+          ? ": reached"
+          : state.cap_state
+            ? ": near the cap"
+            : ""}
       </span>
       {old}
     </span>
@@ -298,7 +304,10 @@ function SumCells({
   const target = (paise: number | null, value: number | null) =>
     paise === null || value === null
       ? { missed: false }
-      : { limit: `target ${formatRupees(paise)}`, missed: value > paise };
+      : {
+          limit: `${value > paise ? "over the target of" : "target"} ${formatRupees(paise)}`,
+          missed: value > paise,
+        };
   return (
     <>
       <td
@@ -310,7 +319,7 @@ function SumCells({
         <Against
           limit={
             a.objective === "sales" && ratio !== null
-              ? `floor ${roasText(floor)}`
+              ? `${ratio < floor ? "under the floor of" : "floor"} ${roasText(floor)}`
               : undefined
           }
           missed={a.objective === "sales" && ratio !== null && ratio < floor}
@@ -329,6 +338,17 @@ function SumCells({
       <td className={NUM}>{pctText(ctr(sums))}</td>
       <td className={NUM}>{costText(costPer(sums.spend, sums.clicks))}</td>
     </>
+  );
+}
+
+/** The newest days are never final, so nobody cuts a good campaign too early. */
+export function LateNote() {
+  return (
+    <p className="text-muted-foreground text-xs" data-late-note="">
+      Conversions are still added to the last days: up to 7 days later at Meta,
+      30 days or more at Google Ads. Until then ROAS looks lower, and costs per
+      purchase and lead higher, than they will be.
+    </p>
   );
 }
 
@@ -402,6 +422,7 @@ export function GroupTable({ rows, period }: { rows: Row[]; period: Period }) {
         together, and neither are currencies. Every ratio is the total divided
         by the total, never an average of averages.
       </p>
+      <LateNote />
     </div>
   );
 }
@@ -450,7 +471,7 @@ export function AccountsTable({
           <th scope="row" className={cn(TD, NAME, "font-normal")}>
             <Link
               href={`${BASE}/${a.id}`}
-              className="text-link font-medium underline-offset-4 hover:underline"
+              className={cn(TEXT_LINK, "font-medium")}
             >
               {accountLabel(a)}
             </Link>
@@ -672,6 +693,18 @@ export function CampaignsTable({
                   goTo={`${BASE}/${a.id}`}
                   place="Ads"
                 />
+                {/* Google's own link would need a number we do not have. */}
+                {a.platform === "meta" ? (
+                  <a
+                    href={platformLink(a, c.external_id).href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Open ${label} in Ads Manager (opens in a new tab)`}
+                    className={cn(TEXT_LINK, "text-xs")}
+                  >
+                    Ads Manager
+                  </a>
+                ) : null}
               </span>
             </th>
             <td className={cn(TD, "whitespace-nowrap")}>

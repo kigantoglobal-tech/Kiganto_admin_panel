@@ -12960,9 +12960,11 @@
      "by": [
       "tl",
       "dmh",
-      "emp"
+      "emp",
+      "integ.meta",
+      "integ.google_ads"
      ],
-     "desc": "The account's time zone at the platform: its days begin and end there",
+     "desc": "The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says",
      "imp": false,
      "pii": false
     },

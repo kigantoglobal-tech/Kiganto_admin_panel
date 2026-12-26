@@ -230,8 +230,8 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
 ### F12. Performance ads
 
 - **Connect:** partner or manager access only (F5). One `ad_accounts` row per platform account, with daily cap, monthly budget, ROAS floor and CPL or CPA targets.
-  - Entered on `/agency/ads/new` or the brand's Ads tab: platform, number (digits only), currency, time zone. It starts as `request_sent`; only the platform says that it is connected.
-  - Once it was read, its platform and number stay. An account that is no longer used is archived, not deleted: it is not read any more, raises no alerts, and keeps its figures.
+  - Entered on `/agency/ads/new` or the brand's Ads tab: platform, number (digits only), currency, time zone. It starts as `request_sent`; only the platform says that it is connected. The sync replaces the name, currency and time zone by the platform's own.
+  - Once it was read, its platform, number and time zone stay. An account that is no longer used is archived, not deleted: it is not read any more, raises no alerts, and keeps its figures. Brought back, it is read again from 35 days back, and shows no sums until that is done.
   - Caps, budget and targets are in rupees. An account in another currency has none, and its money is not shown.
   - **Monthly budget:** the account's own; when it is empty, the platform's share of the brand's approved budget plan of the month (F23, channel "Meta" or "Google"), as long as the brand has one account there.
 - **Pages:** `/agency/ads`, `/agency/ads/[id]` and the brand's Ads tab: today against the cap, the month against its pace, yesterday, the last 7 and 30 days and the month.

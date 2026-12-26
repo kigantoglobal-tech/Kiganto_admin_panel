@@ -42,6 +42,7 @@ import {
   daysFrom,
   DaysTable,
   lastRead,
+  LateNote,
   PaceCell,
   PeriodTable,
   TEXT_LINK,
@@ -60,6 +61,7 @@ import {
   loadChecks,
   loadDays,
   loadOwners,
+  loadStudioId,
   LOG_LIMIT,
   type OneAccount,
 } from "../_lib/data";
@@ -150,10 +152,14 @@ export default async function AdAccountPage({
       writes ? loadBrands() : [],
       limits ? loadOwners(a.brand_id) : [],
     ]);
-  const adAlerts = await loadAlertBadges(
-    "ad_creative",
-    (ads?.rows ?? []).filter((ad) => ad.fatigued).map((ad) => ad.id),
-  );
+  const tired = (ads?.rows ?? []).filter((ad) => ad.fatigued);
+  const [adAlerts, studio] = await Promise.all([
+    loadAlertBadges(
+      "ad_creative",
+      tired.map((ad) => ad.id),
+    ),
+    tired.length > 0 ? loadStudioId() : null,
+  ]);
   const label = accountLabel(a);
   const why = whyNoTotal(
     a,
@@ -299,6 +305,7 @@ export default async function AdAccountPage({
           totals={totals}
           periods={PERIODS}
         />
+        <LateNote />
         {!lastDay ? null : days === null ? (
           failed("days")
         ) : (
@@ -339,7 +346,10 @@ export default async function AdAccountPage({
               plan={
                 writes
                   ? (c) => (
-                      <Disclosure label="Launch plan">
+                      <Disclosure
+                        label="Launch plan"
+                        about={c.name ?? c.external_id}
+                      >
                         <CampaignForm
                           campaign={{
                             id: c.id,
@@ -382,11 +392,18 @@ export default async function AdAccountPage({
             <AdsTable account={a} rows={ads.rows} alerts={adAlerts} />
           </>
         )}
-        {ads?.rows.some((ad) => ad.fatigued) ? (
+        {tired.length > 0 ? (
           <p className="text-sm">
-            <Link href="/handoffs/new" className={TEXT_LINK}>
+            <Link
+              href={`/handoffs/new?brand=${a.brand_id}${studio ? `&to=${studio}` : ""}`}
+              className={TEXT_LINK}
+            >
               Ask Studio for a replacement
             </Link>
+            <span className="text-muted-foreground block text-xs">
+              Name the ad in the handoff&apos;s remarks: Studio does not see
+              this page.
+            </span>
           </p>
         ) : null}
       </Section>
@@ -453,8 +470,15 @@ export default async function AdAccountPage({
             brands === null ? (
               failed("brands")
             ) : (
-              <Disclosure label="Change the brand, number or time zone">
+              <Disclosure
+                label={
+                  a.last_synced_at
+                    ? "Change the brand"
+                    : "Change the brand, number or time zone"
+                }
+              >
                 <DetailsForm
+                  zone={limits}
                   account={{ ...a, version: versionOf({ ...a }, DETAILS) }}
                   brands={
                     brands.some((b) => b.id === a.brand_id)
@@ -526,7 +550,6 @@ function AccountAlerts({
     <section aria-label="Alerts on this account">
       <ul className="bg-card divide-y rounded-xl border">
         {alerts.map((alert) => {
-          const href = alertHref(`/agency/ads/${id}`, `alert=${alert.id}`);
           return (
             <li
               key={alert.id}
@@ -534,15 +557,13 @@ function AccountAlerts({
               className="group/badge flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-2 text-sm"
             >
               <StatusChip enumName="severity" value={alert.severity} />
-              <Link
-                href={href}
-                className="min-w-0 flex-1 basis-48 underline-offset-4 hover:underline"
-              >
+              {/* Not a link: it is about the page we are on, and the panel has no alert window yet (P1-T13). */}
+              <div className="min-w-0 flex-1 basis-48">
                 <span className="font-medium">{alert.title}</span>
                 <span className="text-muted-foreground block text-xs">
                   {alert.detail}
                 </span>
-              </Link>
+              </div>
               {alert.state !== "open" ? (
                 <StatusChip enumName="alert_state" value={alert.state} />
               ) : null}
@@ -554,8 +575,9 @@ function AccountAlerts({
                 recordId={alert.id}
                 label={`Alert: ${alert.title}`}
                 startPageKey="ads"
-                goTo={href}
+                goTo={alertHref(`/agency/ads/${id}`, `alert=${alert.id}`)}
                 place="Alerts"
+                className="opacity-100"
               />
             </li>
           );
@@ -633,7 +655,10 @@ function Entry({
         {entry.by ?? "someone not recorded"}
       </p>
       {writes ? (
-        <Disclosure label={mine ? "Change this entry" : "Write the result"}>
+        <Disclosure
+          label={mine ? "Change this entry" : "Write the result"}
+          about={`change of ${day}`}
+        >
           <ChangeForm entry={entry} campaigns={choices} mine={mine} />
         </Disclosure>
       ) : null}

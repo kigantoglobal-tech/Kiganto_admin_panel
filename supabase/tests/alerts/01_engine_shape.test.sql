@@ -120,8 +120,8 @@ select is((select count(*)::int from public.alert_rules a where alerts.params_pr
 
 -- ---------------------------------------------------------------- default ladders
 select is((select count(*)::int from alerts.rules() r where alerts.ladder_problem(alerts.ladder(r.code)) is not null
-             or (jsonb_array_length(alerts.ladder(r.code)) = 0 and r.code not in ('meeting_conflict', 'integration_stale', 'ad_spend_cap'))), 0,
-          'every rule has a valid default ladder, its parameters filled in (meeting_conflict raises its own alert for the Head of Sales, client calls only: P2-T08; integration_stale its own for the Digital Marketing Head, ads data only: P3-T01; ad_spend_cap its own at 100%: P3-T04)');
+             or (jsonb_array_length(alerts.ladder(r.code)) = 0 and r.code not in ('meeting_conflict', 'integration_stale', 'ad_spend_cap', 'roas_below_floor'))), 0,
+          'every rule has a valid default ladder, its parameters filled in (meeting_conflict raises its own alert for the Head of Sales, client calls only: P2-T08; integration_stale its own for the Digital Marketing Head, ads data only: P3-T01; ad_spend_cap and roas_below_floor tell the Digital Marketing Head at their second step: P3-T04)');
 select is(alerts.ladder('task_overdue'),
           '[{"to": ["team_lead"], "level": 1, "after_hours": 72}, {"to": ["business_head", "founder"], "level": 3, "after_hours": 168}]'::jsonb,
           'task_overdue: the Team Lead (round 3, QA note 6) after tl_after_days, the Business Head and the Founder after top_after_days');
@@ -175,8 +175,8 @@ select is((select array_agg(column_name::text order by column_name) from informa
 -- ---------------------------------------------------------------- triggers
 select is((select string_agg(tgname, ', ' order by tgname) from pg_trigger
            where tgrelid = 'public.alerts'::regclass and not tgisinternal),
-          '_stamp_actor, alerts_20_guard, alerts_21_guard_delegate, alerts_25_handover, alerts_30_after_update, audit_row_change, audit_truncate',
-          'alerts: the triggers (P1-T17 adds alerts_21_guard_delegate)');
+          '_stamp_actor, alerts_20_guard, alerts_21_guard_delegate, alerts_25_handover, alerts_30_after_update, alerts_40_tell_ads_head, audit_row_change, audit_truncate',
+          'alerts: the triggers (P1-T17 adds alerts_21_guard_delegate, P3-T04 alerts_40_tell_ads_head)');
 select is((select string_agg(tgname, ', ' order by tgname) from pg_trigger
            where tgrelid = 'public.alert_rules'::regclass and not tgisinternal and tgtype & 2 = 2),
           'guard_alert_rules, values_check', 'alert_rules: P1-T04''s guard, then the values check (BEFORE triggers fire in name order)');

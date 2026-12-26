@@ -96,6 +96,7 @@ describe("every action and loader", () => {
       () => data.loadChanges(ID),
       () => data.loadChecks(ID),
       () => data.loadOwners(BRAND),
+      () => data.loadStudioId(),
       () => data.loadBrands(),
       () => data.loadBrandRights(BRAND),
     ];
@@ -184,6 +185,24 @@ describe("entering an account", () => {
     };
     expect((await actions.addAccount({}, form(NEW))).error).toBe(
       "You cannot make this change on this brand.",
+    );
+    result = {
+      data: null,
+      error: {
+        code: "22023",
+        message:
+          "This account has been read, so its time zone is the platform's",
+      },
+    };
+    expect(
+      (
+        await actions.saveDetails(
+          {},
+          form({ id: ID, seen: "[1,2,3,4]", ...NEW }),
+        )
+      ).error,
+    ).toBe(
+      "This account has been read, so its time zone is the one set at the platform.",
     );
     result = { data: null, error: { code: "XX000", message: "secret inside" } };
     expect((await actions.addAccount({}, form(NEW))).error).not.toContain(

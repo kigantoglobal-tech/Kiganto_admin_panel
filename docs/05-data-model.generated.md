@@ -1144,7 +1144,7 @@ Each brand's Meta ad account and Google Ads customer, connected through partner 
 | `external_id` | text | required, imp | Team Lead (department head), Digital Marketing Head (Agency), Employee | The account number, digits only: no act_, no dashes |
 | `name` | text |  | Meta Marketing API / Graph API sync, Google Ads API sync | Account name |
 | `currency` | text | default `'INR'` | Team Lead (department head), Digital Marketing Head (Agency), Employee, Meta Marketing API / Graph API sync, Google Ads API sync | Account currency: entered with the account, then as the platform says |
-| `time_zone` | text | default `'Asia/Kolkata'` | Team Lead (department head), Digital Marketing Head (Agency), Employee | The account's time zone at the platform: its days begin and end there |
+| `time_zone` | text | default `'Asia/Kolkata'` | Team Lead (department head), Digital Marketing Head (Agency), Employee, Meta Marketing API / Graph API sync, Google Ads API sync | The account's time zone at the platform: its days begin and end there. Entered with the account, then as the platform says |
 | `connection_status` | enum connection_status | default `'request_sent'` | System (computed or set automatically), Meta Marketing API / Graph API sync, Google Ads API sync | Health of the link |
 | `objective` | enum ad_objective | imp | Team Lead (department head), Digital Marketing Head (Agency) | Main objective |
 | `daily_cap` | money (paise) | imp | Team Lead (department head), Digital Marketing Head (Agency) | Daily spend cap (paise); alerts at 85% and 100% |

@@ -334,6 +334,18 @@ export async function loadOwners(brandId: string): Promise<Option[]> {
     .sort((a, b) => a.label.localeCompare(b.label));
 }
 
+/** Studio's department, which gets the replacement of a tired ad as a handoff (docs/02 F9). */
+export async function loadStudioId(): Promise<string | null> {
+  await requireMe();
+  const supabase = await createClient();
+  const { data } = await supabase
+    .from("departments")
+    .select("id")
+    .eq("code", "studio")
+    .maybeSingle();
+  return (data as { id: string } | null)?.id ?? null;
+}
+
 /** Brands an account can be entered on: those this person opens and that have not left. */
 export async function loadBrands(): Promise<Option[] | null> {
   await requireMe();

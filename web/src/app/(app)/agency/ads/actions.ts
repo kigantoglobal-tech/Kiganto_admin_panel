@@ -41,6 +41,14 @@ const ADS_WORDS: Words = [
     /in rupees, and this account is not/,
     "Caps, budgets and targets are in rupees, and this account is in another currency.",
   ],
+  [
+    /so its time zone is the platform/,
+    "This account has been read, so its time zone is the one set at the platform.",
+  ],
+  [
+    /changes the time zone/,
+    "Only a Team Lead or the Digital Marketing Head changes the time zone.",
+  ],
   [/This is not a time zone/, "Choose a time zone from the list."],
   [
     /This is archived/,

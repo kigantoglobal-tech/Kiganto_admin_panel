@@ -67,13 +67,16 @@ function NumberFields({
   start,
   errors,
   locked = false,
+  zone = true,
 }: {
   id: string;
   brands: readonly Option[];
   start: Fields;
   errors: Fields;
-  /** The account was read: its platform and number stay (the database refuses it too). */
+  /** The account was read: its platform, number and time zone stay (the database refuses it too). */
   locked?: boolean;
+  /** May type the time zone. */
+  zone?: boolean;
 }) {
   const zones = [
     ...new Set([...(start.time_zone ? [start.time_zone] : []), ...TIME_ZONES]),
@@ -97,7 +100,7 @@ function NumberFields({
           <input type="hidden" name="external_id" value={start.external_id} />
           <p className="text-muted-foreground text-sm">
             The platform and the number stay, because this account has been read
-            already.
+            already. The time zone is the platform&apos;s own.
           </p>
         </>
       ) : (
@@ -131,21 +134,30 @@ function NumberFields({
           </Field>
         </>
       )}
-      <Field
-        id={`${id}-zone`}
-        label="Time zone"
-        hint="As set in the ad account. Its days begin and end there."
-        error={errors.time_zone}
-      >
-        <FormSelect
+      {locked || !zone ? (
+        <input type="hidden" name="time_zone" value={start.time_zone} />
+      ) : (
+        <Field
           id={`${id}-zone`}
-          name="time_zone"
-          defaultValue={start.time_zone ?? "Asia/Kolkata"}
-          className={WIDE}
+          label="Time zone"
+          hint="As set in the ad account. The platform's own setting replaces it at the first read."
+          error={errors.time_zone}
         >
-          <Options of={zones} />
-        </FormSelect>
-      </Field>
+          <FormSelect
+            id={`${id}-zone`}
+            name="time_zone"
+            defaultValue={start.time_zone ?? "Asia/Kolkata"}
+            className={WIDE}
+          >
+            <Options of={zones} />
+          </FormSelect>
+        </Field>
+      )}
+      {locked || zone ? null : (
+        <p className="text-muted-foreground text-sm">
+          A Team Lead or the Digital Marketing Head corrects the time zone.
+        </p>
+      )}
     </>
   );
 }
@@ -159,7 +171,7 @@ const MONEY = [
   [
     "monthly_budget",
     "Monthly budget (₹)",
-    "Leave it empty to use the platform's share of the brand's approved budget plan.",
+    "Leave it empty to use the share of the channel Meta or Google in the brand's approved budget plan.",
   ],
   ["cpl_target", "Target cost per lead (₹)", undefined],
   ["cpa_target", "Target cost per purchase (₹)", undefined],
@@ -322,20 +334,31 @@ type Versioned = Account & { version: string };
 export function DetailsForm({
   account,
   brands,
+  zone,
 }: {
   account: Versioned;
   brands: readonly Option[];
+  zone: boolean;
 }) {
   const filled = useFilled(account, "version");
-  return <DetailsFields key={filled.round} filled={filled} brands={brands} />;
+  return (
+    <DetailsFields
+      key={filled.round}
+      filled={filled}
+      brands={brands}
+      zone={zone}
+    />
+  );
 }
 
 function DetailsFields({
   filled,
   brands,
+  zone,
 }: {
   filled: Filled<Versioned>;
   brands: readonly Option[];
+  zone: boolean;
 }) {
   const [state, action, pending] = useFilledAction(saveDetails, filled);
   const { start } = filled;
@@ -350,6 +373,7 @@ function DetailsFields({
         id="details"
         brands={brands}
         locked={start.last_synced_at !== null}
+        zone={zone}
         start={
           state.values ?? {
             brand_id: start.brand_id,

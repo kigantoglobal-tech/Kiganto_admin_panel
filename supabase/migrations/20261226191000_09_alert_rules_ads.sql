@@ -11,11 +11,18 @@
 -- Owner: the ads owner (ad_accounts.owner_id) while they can open the account, else the Performance Ads Team Lead,
 -- else the Digital Marketing Head, the Business Head or the Founder (alerts.ads_owner).
 --
--- Late data (docs/03 §5 "How the engine runs"). A rule on synced figures raises nothing while its source is late or
--- the account itself was not read. But the engine clears what a rule no longer returns, and "not read" is not "back to
--- normal": so an alert that is open already stays while the last figures that were read still say so
--- (alerts.is_open). ad_account_disconnected reads the account's status, not its figures: a refused token is what makes
--- the source late, so it is not silenced.
+-- Late data (docs/03 §5 "How the engine runs"). A rule on synced figures raises nothing while the account itself was
+-- not read. It goes by the account's own last read, not by the whole source (alerts.source_stale): one broken account
+-- of one client must not silence the alerts of all the others. Only creative_fatigue also asks for the source, because
+-- its figures come from the nightly job alone and an account does not say which job read it.
+-- But the engine clears what a rule no longer returns, and "not read" is not "back to normal": so an alert that is
+-- open already stays while the last figures that were read still say so (alerts.is_open), and a step is never closed
+-- without the next one taking its place. ad_account_disconnected reads the account's status, not its figures: a
+-- refused token is what makes the source late, so it is not silenced.
+--
+-- Two steps. The cap at 100% and the second bad day of ROAS are alerts of their own, which take the place of the
+-- first: the owner is told again, everybody sees one alert, and alerts.tell_ads_head (section B) tells the Digital
+-- Marketing Head about it at once. The engine's ladder goes by time only, and cannot do that.
 -- Accounts whose access is awaited (request_sent), archived accounts and accounts of brands that have left raise
 -- nothing; accounts not in rupees raise nothing about money.
 --
@@ -26,13 +33,13 @@ create function alerts.registry_ads()
   returns table (code text, bucket text, first_also text[], ladder jsonb, cleared text)
   language sql immutable set search_path = public, pg_temp as $$
   values
-    -- Spec: "Digital Marketing Head at 100%". A ladder goes by time, not by severity, so that is a hit of its own.
+    -- Spec: "Digital Marketing Head at 100%": told by alerts.tell_ads_head, not by a ladder.
     ('ad_spend_cap', 'hourly', '{}'::text[], '[]'::jsonb,
      'Cleared: a new day began, the cap was raised, or the spend reached the next step.'),
-    -- Spec: "Digital Marketing Head after 2 days in a row": raised on the first morning, still true on the second.
-    ('roas_below_floor', 'daily', '{}',
-     '[{"level": 2, "to": ["digital_marketing_head"], "after_hours": 23}]',
-     'Cleared: ROAS is back at or above the floor, or little was spent.'),
+    -- Spec: "Digital Marketing Head after 2 days in a row": as above. By the days themselves: a ladder would also
+    -- count a day that nobody read.
+    ('roas_below_floor', 'daily', '{}', '[]',
+     'Cleared: ROAS is back at or above the floor, little was spent, or it was a second day in a row.'),
     -- Spec: "Digital Marketing Head", no time given for the next two: after 1 working day.
     ('budget_pacing_off', 'daily', '{}',
      '[{"level": 2, "to": ["digital_marketing_head"], "after_working_days": 1}]',
@@ -43,7 +50,8 @@ create function alerts.registry_ads()
      '[{"level": 1, "to": ["digital_marketing_head"], "after_working_days": 1, "owner_role": "employee"},
        {"level": 2, "to": ["digital_marketing_head"], "after_working_days": 1, "owner_role": "team_lead"}]',
      'Cleared: the account is connected again, or it was archived.'),
-    -- Spec: "Studio Team Lead (replacement brief)": the alert's department is Studio, so team_lead is theirs.
+    -- Studio gets the replacement as a handoff from the ads team (F9), with the brand and a page they can open: its
+    -- Team Lead reads neither the account nor the ad (docs/04), so an alert would lead them nowhere.
     ('creative_fatigue', 'daily', '{}',
      '[{"level": 1, "to": ["team_lead"], "after_working_days": 1}]',
      'Cleared: the ad was paused or replaced, or people respond to it again.'),
@@ -98,8 +106,8 @@ create function alerts.ads_watched(p_now timestamptz)
 $$;
 
 -- ad_spend_cap: warn_pct (85) and over_pct (100) of the daily cap, by the newest snapshot of the account's own day.
--- One alert for each step, account and day, so the owner is told again when the cap is reached; that step is high and
--- also goes to the Digital Marketing Head.
+-- One alert for each step, account and day; the one at 100% is high. While the account is not read, 100% is raised only
+-- in the place of an open 85%: spend does not go down again within a day, so what was read stays true.
 create function alerts.rule_ad_spend_cap(p_now timestamptz default now()) returns setof alerts.hit
   language sql volatile security definer set search_path = public, pg_temp as $$
   with near as (
@@ -107,40 +115,43 @@ create function alerts.rule_ad_spend_cap(p_now timestamptz default now()) return
     from alerts.ads_watched(p_now) w
     where w.cap_pct >= least(alerts.num('ad_spend_cap', 'warn_pct', 85), alerts.num('ad_spend_cap', 'over_pct', 100))
   ), told as (
-    select n.*, 'ad_spend_cap:' || n.id || ':' || n.today || case when n.is_over then ':over' else ':near' end as k, n.owner_id as person from near n
-    union all
-    select n.*, 'ad_spend_cap:' || n.id || ':' || n.today || ':over:head', h.id
-    from near n cross join lateral (select setup.holder('digital_marketing_head') as id) h
-    where n.is_over and h.id is distinct from n.owner_id
+    select n.*, 'ad_spend_cap:' || n.id || ':' || n.today as step from near n
   )
-  select t.k, 'ad_account'::text, t.id, t.person,
+  select t.step || case when t.is_over then ':over' else ':near' end, 'ad_account'::text, t.id, t.owner_id,
          case when t.is_over then alerts.max_severity(alerts.rule_severity('ad_spend_cap'), 'high') else alerts.rule_severity('ad_spend_cap') end,
-         -- Who reads the account sees both alerts of the cap, so the head's says whose it is.
-         case when t.k like '%:head' then 'Daily cap reached, for the Digital Marketing Head: '
-              when t.is_over then 'Daily cap reached: ' else 'Near the daily cap: ' end || t.platform,
+         case when t.is_over then 'Daily cap reached: ' else 'Near the daily cap: ' end || t.platform,
          'Today''s spend is at ' || floor(t.cap_pct) || '% of the daily cap. The panel does not pause anything: decide in '
            || case when t.platform = 'Meta' then 'Ads Manager.' else 'Google Ads.' end,
          t.path, null::text, t.brand_id, t.department_id
   from told t
-  where t.fresh or alerts.is_open(t.k);
+  where t.fresh or alerts.is_open(t.step || ':near') or (t.is_over and alerts.is_open(t.step || ':over'));
 $$;
 
 -- roas_below_floor: the last whole day's revenue over spend, on a sales account that spent more than min_spend_rupees.
+-- The day before it was under the floor too: the second step (":again"), which stays until a good day, also when the
+-- first day's conversions still come in.
 create function alerts.rule_roas_below_floor(p_now timestamptz default now()) returns setof alerts.hit
   language sql volatile security definer set search_path = public, pg_temp as $$
-  select ('roas_below_floor:' || w.id)::text, 'ad_account'::text, w.id, w.owner_id, alerts.rule_severity('roas_below_floor'),
-         'ROAS below the floor: ' || w.platform,
+  select k.key || case when s.again then ':again' else '' end, 'ad_account'::text, w.id, w.owner_id, alerts.rule_severity('roas_below_floor'),
+         case when s.again then 'ROAS below the floor, 2 days in a row: ' else 'ROAS below the floor: ' end || w.platform,
          'ROAS on ' || alerts.day_text(w.last_day) || ' was ' || to_char(trunc(m.revenue::numeric / m.spend, 2), 'FM999990.00')
-           || ', the floor is ' || to_char(f.floor, 'FM999990.00') || '.',
+           || ', the floor is ' || to_char(f.floor, 'FM999990.00') || '. Conversions of the last days still come in, so it may go up.',
          w.path, null::text, w.brand_id, w.department_id
   from alerts.ads_watched(p_now) w
   join public.ad_accounts a on a.id = w.id
   join public.ad_metrics_daily m on m.ad_account_id = w.id and m.campaign_id is null and m.date = w.last_day
   cross join lateral (select coalesce(a.roas_floor, 2.0) as floor) f
+  cross join lateral (select 'roas_below_floor:' || w.id as key) k
+  cross join lateral (
+    select alerts.is_open(k.key || ':again')
+           or exists (select 1 from public.ad_metrics_daily b
+                      where b.ad_account_id = w.id and b.campaign_id is null and b.date = w.last_day - 1
+                        and b.spend > alerts.num('roas_below_floor', 'min_spend_rupees', 2000) * 100
+                        and b.revenue < f.floor * b.spend) as again) s
   where w.in_rupees and a.objective = 'sales'
     and m.spend > alerts.num('roas_below_floor', 'min_spend_rupees', 2000) * 100
     and m.revenue < f.floor * m.spend
-    and (w.up_to_date or alerts.is_open('roas_below_floor:' || w.id));
+    and (w.up_to_date or alerts.is_open(k.key) or alerts.is_open(k.key || ':again'));
 $$;
 
 -- budget_pacing_off: outside low_pct (80) to high_pct (110) of the month's pace, once 5 whole days have passed.
@@ -191,11 +202,13 @@ create function alerts.rule_creative_fatigue(p_now timestamptz default now()) re
   select ('creative_fatigue:' || c.id)::text, 'ad_creative'::text, c.id, w.owner_id, alerts.rule_severity('creative_fatigue'),
          'Creative fatigued: ' || w.platform,
          'People saw this ad ' || to_char(c.frequency_7d, 'FM9990.0') || ' times on average in 7 days, and its CTR fell by '
-           || round(abs(c.ctr_change_pct)) || '% in a week. It needs a replacement from Studio.',
-         w.path, 'ad=' || c.id, w.brand_id, (select d.id from public.departments d where d.code = 'studio')
-  from alerts.ads_watched(p_now) w join public.ad_creatives c on c.ad_account_id = w.id
+           || round(abs(c.ctr_change_pct)) || '% in a week. Ask Studio for a replacement: the account''s page starts the handoff.',
+         w.path, 'ad=' || c.id, w.brand_id, w.department_id
+  from (values ('Meta', alerts.source_stale('meta', p_now)), ('Google Ads', alerts.source_stale('google_ads', p_now))) l(platform, is_late)
+  join alerts.ads_watched(p_now) w on w.platform = l.platform
+  join public.ad_creatives c on c.ad_account_id = w.id
   where c.fatigued and lower(c.status) in ('active', 'enabled')
-    and (w.up_to_date or alerts.is_open('creative_fatigue:' || c.id));
+    and ((w.up_to_date and not l.is_late) or alerts.is_open('creative_fatigue:' || c.id));
 $$;
 
 -- tracking_check_due: a priority campaign is running and nobody checked the tracking for `days` (7) days; never
@@ -211,7 +224,29 @@ create function alerts.rule_tracking_check_due(p_now timestamptz default now()) 
   where w.needs_check and w.next_check_on <= work.local_date(p_now);
 $$;
 
-revoke all on function alerts.registry_ads(), alerts.ads_owner(uuid, uuid), alerts.is_open(text), alerts.ads_watched(timestamptz),
+-- ---- B. The Digital Marketing Head at the second step ---------------------------------------------------------------
+-- When a second step opens, they are told as an escalation tells people, and the alert's history says so. Not an
+-- escalation of the engine's: the owner may still say "I'm on it". They read every ad account's alerts (docs/04 §3).
+create function alerts.tell_ads_head() returns trigger
+  language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  v_head uuid := setup.holder('digital_marketing_head');
+  v_told int;
+begin
+  if v_head is null or v_head = new.owner_id then
+    return null;
+  end if;
+  v_told := alerts.tell(new, 'alert_escalated', 'escalated', array[v_head], new.title);
+  perform alerts.log(new.id, 'escalated', 'For the Digital Marketing Head: ' || alerts.name_of(v_head) || '; told ' || coalesce(v_told, 0) || ' of 1', new.first_seen_at);
+  return null;
+end $$;
+comment on function alerts.tell_ads_head() is
+  'P3-T04: tells the Digital Marketing Head at once when an ad account reaches its daily cap, or its ROAS is under the floor for a second day.';
+create trigger alerts_40_tell_ads_head after insert on public.alerts
+  for each row when (new.rule_code in ('ad_spend_cap', 'roas_below_floor') and new.dedupe_key ~ ':(over|again)$')
+  execute function alerts.tell_ads_head();
+
+revoke all on function alerts.registry_ads(), alerts.tell_ads_head(), alerts.ads_owner(uuid, uuid), alerts.is_open(text), alerts.ads_watched(timestamptz),
   alerts.rule_ad_spend_cap(timestamptz), alerts.rule_roas_below_floor(timestamptz), alerts.rule_budget_pacing_off(timestamptz),
   alerts.rule_ad_account_disconnected(timestamptz), alerts.rule_creative_fatigue(timestamptz), alerts.rule_tracking_check_due(timestamptz)
   from public, anon, authenticated, service_role;

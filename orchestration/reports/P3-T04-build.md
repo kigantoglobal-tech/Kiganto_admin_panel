@@ -110,3 +110,86 @@ python spec/spec.py: 114 tables, 1659 columns, 46 alert rules, 2591 schema tests
 - The link in an email about a remark on an ad account still opens the list, where the account is outlined.
 - No CSV export.
 - LOG.md and BUILD_PLAN.md are left to the coordinator.
+
+# Round 2
+
+Answers `P3-T04-review.md` (FAIL: 3 Medium, 10 Low) and the browser failure of the first CI run. Started from 6da201c. The two unmerged migrations were changed in place. Nothing committed. Where round 1 above says something else (two alerts at 100%, lateness by the source, Studio's Team Lead, who types the time zone), this part holds.
+
+## The browser failure: the test was wrong
+
+`?alert=` opens nothing on any page yet. The alert window (P1-T13's AlertPopover) was never built: `DeepLinkOpener.tsx` reads only `?thread=`, `AlertBadge.tsx` and `InboxLayout.tsx` carry a TODO for it, and `q-threads-review.spec.ts` says "today it opens nothing". The brand's alert strip has the same link and the same silence. My test expected a window that does not exist.
+
+The page was poor all the same: on the account's page the alert linked to the page it was already on. The title is plain text there now, and the alert's remark button, always visible, opens its chat in the middle of the screen. The test clicks that button. When the alert window is built, every alert list gets it in one place.
+
+I read the four later tests line by line against the pages, with the changes below. Changed: one alert at 100%, a campaign's link, no sums after "Bring back", and the label "Change the brand" once an account was read.
+
+## What was fixed
+
+| Point | Fix | Test that fails without it |
+|---|---|---|
+| **M-1** | Every ads rule goes by the account's own last read, not by the source. A 100% alert may always take the place of an open 85% one: spend does not go down within a day. Only `creative_fatigue` still waits for the source too, because its figures come from the nightly job alone | `alerts/09`: "the broken account of another client silences nobody"; "85% is never closed without 100% taking its place". The wrong pin is gone |
+| **M-2** | "Bring back" empties `history_read_at`, so the next night reads 35 days. Until then there are no sums and no pace | `triggers/ads`, 6 tests |
+| **M-3** | `sync-meta` sends `timezone_name`; `ads_sync_write` stores it as it does the currency. Before the first read only a Team Lead or the Digital Marketing Head changes the zone, afterwards nobody | `triggers/ads` (both parts), `meta.test.ts`, `ads.test.tsx` |
+| **L-1** | Each Meta campaign links to itself in Ads Manager. Google Ads has none: its links need a number we do not have | `ads.test.tsx`, e2e |
+| **L-2** | One alert at 100%. It takes the place of the first, and a trigger on `alerts` tells the Digital Marketing Head at once and writes it into the alert's history | `alerts/09`, e2e |
+| **L-3** | Two bad days are two days with figures. The second step takes the place of the first alert and tells the Digital Marketing Head | `alerts/09`: "that is no second day" |
+| **L-4** | The alert stays with the ads owner, then goes to the Performance Ads Team Lead. "Ask Studio for a replacement" opens the handoff form with Studio and the brand filled in | `alerts/09`, `ads.test.tsx` |
+| **L-5** | "under the floor of", "over the target of", "near the cap" | `ads.test.tsx` |
+| **L-6** | Never read: no last day, not up to date | `triggers/ads` |
+| **L-7** | A sentence under the results, and one in the ROAS alert | `ads.test.tsx`, `alerts/09` |
+| **L-8** | The budget plan form names the channels the Ads pages read; so does the monthly budget field | none, only words |
+| **L-9** | The four rules have tests | `alerts/09` (2), `triggers/ads` (2) |
+| **L-10** | Note 11; the archive message names no function; "Launch plan" and the change log's buttons say what they are about | `ads.test.tsx` for the buttons |
+
+**Also found:** "Yesterday" was shown as complete before the first nightly read had finished. An account connected at noon would have said that nothing was spent the day before. It now waits for the first nightly read, like the other periods.
+
+## For the coordinator: Google Ads (branch p3-t03)
+
+`ads_sync_write_google` calls `ads_sync_write`, so the SQL needs nothing. In `supabase/functions/sync-google-ads/`:
+
+1. `google.ts`, `mapRecord`, case `"account"`, after `currency`:
+   ```ts
+   time_zone: text(raw.data.timeZone),
+   ```
+2. `google.test.ts`: the two comparisons of an account row get the field between `currency` and `status`: `time_zone: "Asia/Calcutta"` for the Tea Store (line 147), `time_zone: "America/Los_Angeles"` for Export Co (line 289).
+3. `supabase/tests/integrations/04_google_ads.test.sql`, both rows of the Tea Store between BEGIN and END: `"currency":"INR","time_zone":"Asia/Calcutta","status":"connected"`.
+
+`customer.time_zone` is already in the query. Until this is in, a Google account keeps the time zone that was typed, and after its first read nobody can correct it in the panel. So merge the two together.
+
+## Decisions
+
+- **ROAS goes by the account's own read too**, not only the cap and pacing as you asked: the reason is the same.
+- **ROAS works in steps like the cap**, not by a ladder: a ladder counts hours, also over a day nobody read.
+- **The trigger `alerts_40_tell_ads_head` sits on the shared table `alerts`**, but only fires for new `ad_spend_cap` and `roas_below_floor` alerts of the second step. The alternative was a change of `alerts.run`.
+- **A time zone Postgres does not know** is left out, and the stored one stays, so one odd name cannot stop an account.
+
+## Shared things changed in this round
+
+`public.ads_sync_write` and `private.archive_columns` (both in place; the migration stops if the text is not found), `sync-meta/meta.ts`, `Disclosure` in `brands/_components/BrandForms.tsx` (an optional name for screen readers), `BudgetForms.tsx` (one paragraph), `handoffs/new/page.tsx` and `HandoffForms.tsx` (`?to=` and `?brand=`), `spec/spec.py` (two texts), docs/02, 03, 04, 08.
+
+**Types need not be regenerated:** no column and no function signature changed.
+
+## Commands run and real output
+
+```
+kdb kdb-t304 ready: 106 migrations; alerts/, rls/, schema/, integrations/ and four files of triggers/
+kdb summary: files=76 tests=10414 failed_files=1
+  FAIL alerts/01_engine_shape: the pinned list of triggers on alerts did not know alerts_40_tell_ads_head
+after adding it there: alerts/01 27, alerts/09_ads_rules 64, triggers/ads 82, all ok; the others were not run again
+
+function tests (Node shim)   sync-meta/meta.test.ts 22 passed, _shared/runner.test.ts 35 passed, 0 failed
+web, affected                Test Files 30 passed, Tests 373 passed
+typecheck, lint, format:check   clean
+clientserver.py: found 0      linkscan.py: 3 links, all underlined
+python spec/spec.py: 115 tables, 1674 columns, 46 alert rules, 2614 schema tests
+```
+
+**Mutants** (2, in the scratch folder, both caught): a 100% alert not allowed to take the place of an open 85% one while the account is late (2 tests fail); "Bring back" keeps `history_read_at` (3 tests fail).
+
+Not run, as told: `kdb.sh all`, `pnpm build`, the browser tests. Deno's own type check of `sync-meta` runs only in CI.
+
+## Not done
+
+- The alert window itself (`?alert=`). It is missing for every page, not only for Ads.
+- The change in `sync-google-ads` (above).
+- An alert or a page note when a budget plan uses another channel name than Meta or Google: only the hint on the form.

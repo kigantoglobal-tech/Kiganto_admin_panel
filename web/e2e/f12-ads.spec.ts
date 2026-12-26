@@ -310,6 +310,8 @@ test.describe("F12: performance ads", () => {
     );
     await expect(alertsOf(page)).toContainText("Daily cap reached: Meta");
     await expect(alertsOf(page)).toContainText("High");
+    // It took the place of the first one: everybody sees one alert.
+    await expect(alertsOf(page).getByRole("listitem")).toHaveCount(1);
     await expect(alertsOf(page)).not.toContainText("Near the daily cap");
     // The owner was told of both.
     expect(
@@ -318,11 +320,13 @@ test.describe("F12: performance ads", () => {
         { who: WORKER.person },
       ),
     ).toBe("2");
+    // Its remarks open in the middle of the screen, over this page.
     await alertsOf(page)
-      .getByRole("link", { name: /Daily cap reached/ })
-      .first()
+      .getByRole("button", { name: /Alert: Daily cap reached: Meta$/ })
       .click();
-    await expect(page.getByRole("dialog")).toContainText("Daily cap reached");
+    await expect(
+      page.getByRole("dialog", { name: /Daily cap reached: Meta/ }),
+    ).toBeVisible();
     // The Employee does not raise the cap.
     await page.goto(path);
     await expect(
@@ -361,6 +365,12 @@ test.describe("F12: performance ads", () => {
     await expect(
       page.getByRole("rowheader", { name: /E2E54 <b>Winter<\/b> menu/ }),
     ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: /^Open E2E54 .*Winter.* in Ads Manager/ }),
+    ).toHaveAttribute(
+      "href",
+      new RegExp(`act=${NUMBER}&selected_campaign_ids=5401$`),
+    );
     await expect(page.locator("[data-fatigued=true]")).toContainText(
       "Fatigued: seen 3.6 times, CTR down 41%",
     );
@@ -433,6 +443,10 @@ test.describe("F12: performance ads", () => {
     await page.goto(path);
     await page.getByRole("button", { name: "Bring back" }).click();
     await expect(page.locator("[data-last-read]")).toContainText("Read ");
+    // Nobody read it meanwhile: no sum until the next night has read it whole.
+    await expect(page.locator('[data-period="last_7"] td').first()).toHaveText(
+      "The first 35 days are still being read",
+    );
   });
 
   test("the pages pass axe and fit with their forms open, at desktop and 375 px", async () => {
@@ -454,7 +468,7 @@ test.describe("F12: performance ads", () => {
           "Record a change",
           "Write the result",
           "Record a tracking check",
-          "Change the brand, number or time zone",
+          "Change the brand",
         ],
       ]) {
         await page.goto(url);

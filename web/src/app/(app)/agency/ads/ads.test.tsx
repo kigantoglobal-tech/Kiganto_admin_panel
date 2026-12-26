@@ -33,6 +33,7 @@ const load = vi.hoisted(() => ({
   loadChanges: vi.fn(),
   loadChecks: vi.fn(),
   loadOwners: vi.fn(),
+  loadStudioId: vi.fn(),
   loadBrands: vi.fn(),
   loadBrandRights: vi.fn(),
 }));
@@ -66,6 +67,22 @@ vi.mock("./actions", () => ({
   addCheck: act,
 }));
 vi.mock("@/app/(app)/brands/actions", () => ({}));
+vi.mock("@/app/(app)/handoffs/actions", () => ({
+  requestHandoff: act,
+  moveHandoff: act,
+}));
+vi.mock("@/app/(app)/tasks/_lib/data", () => ({
+  loadFormOptions: async () => ({
+    departments: [
+      { id: "d0000000-0000-4000-8000-000000000001", label: "Studio" },
+      { id: "d0000000-0000-4000-8000-000000000002", label: "Performance ads" },
+    ],
+    people: [],
+    brands: [
+      { id: "b0000000-0000-4000-8000-000000000001", label: "Demo Foods" },
+    ],
+  }),
+}));
 vi.mock("@/app/(app)/blockers/actions", () => ({
   raiseBlocker: vi.fn(),
   editBlocker: vi.fn(),
@@ -73,14 +90,16 @@ vi.mock("@/app/(app)/blockers/actions", () => ({
 
 import { AdsTab } from "@/app/(app)/brands/[slug]/_components/Ads";
 import AdAccountPage from "./[id]/page";
-import { LimitsForm } from "./_components/forms";
-import { LIMITS, versionOf } from "./_lib/model";
+import NewHandoffPage from "@/app/(app)/handoffs/new/page";
+import { DetailsForm, LimitsForm } from "./_components/forms";
+import { DETAILS, LIMITS, versionOf } from "./_lib/model";
 import NewAdAccountPage from "./new/page";
 import AdsPage from "./page";
 
 // Fictional (G-13).
 const ID = "54000000-0000-4000-8000-000000000001";
 const BRAND = "b0000000-0000-4000-8000-000000000001";
+const STUDIO = "d0000000-0000-4000-8000-000000000001";
 const account = (over: Partial<Account> = {}): Account => ({
   id: ID,
   brand_id: BRAND,
@@ -249,6 +268,7 @@ beforeEach(() => {
       by: "Vik F.",
     },
   ]);
+  load.loadStudioId.mockResolvedValue(STUDIO);
   load.loadOwners.mockResolvedValue([{ id: "p1", label: "Vik F." }]);
   load.loadBrands.mockResolvedValue([{ id: BRAND, label: "Demo Foods" }]);
   load.loadBrandRights.mockResolvedValue({ writes: true, limits: true });
@@ -259,7 +279,7 @@ describe("/agency/ads", () => {
   it("shows the cap, the pace and the ratios, each with its number", async () => {
     await list();
     expect(text("[data-cap]")).toContain("₹8,500 of ₹10,000");
-    expect(text("[data-cap]")).toContain("85% of the cap");
+    expect(text("[data-cap]")).toContain("85% of the cap: near the cap");
     expect(text("[data-pace]")).toContain("₹1,97,500 of ₹3,10,000");
     expect(text("[data-pace]")).toContain(
       "79% of its pace to Fri 25 Dec: too slow",
@@ -267,6 +287,9 @@ describe("/agency/ads", () => {
     const table = within(screen.getByRole("region", { name: "Ad accounts" }));
     expect(table.getByText("1.40")).toHaveClass("text-status-critical"); // under the floor of 2.00
     expect(table.getByText("₹714.29")).toHaveClass("text-status-critical"); // over the target of ₹500
+    // Said in words too, not by the colour alone.
+    expect(table.getByText("under the floor of 2.00")).toBeInTheDocument();
+    expect(table.getByText("over the target of ₹500")).toBeInTheDocument();
     expect(table.getByText("1.00%")).toBeInTheDocument();
     expect(text("[data-last-sync=meta]")).toBe(
       "Meta: last read Sat 26 Dec, 11:30 am.",
@@ -394,6 +417,89 @@ describe("/agency/ads", () => {
 });
 
 describe("/agency/ads/[id]", () => {
+  it("links each Meta campaign to itself in Ads Manager; Google has no such link", async () => {
+    await one();
+    const link = screen.getByRole("link", {
+      name: "Open <img src=x onerror=alert(1)> in Ads Manager (opens in a new tab)",
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      "https://adsmanager.facebook.com/adsmanager/manage/campaigns?act=123456789&selected_campaign_ids=77",
+    );
+    expect(link).toHaveAttribute("rel", "noopener noreferrer");
+    cleanup();
+    const loaded = await load.loadAccount();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      account: account({ platform: "google", external_id: "1234567890" }),
+    });
+    await one();
+    expect(screen.queryByRole("link", { name: /in Ads Manager/ })).toBeNull();
+  });
+
+  it("an alert is said here, with its remarks; it is no link to the page we are on", async () => {
+    const loaded = await load.loadAccount();
+    load.loadAccount.mockResolvedValue({
+      ...loaded,
+      alerts: [
+        {
+          id: "e1",
+          title: "Daily cap reached: Meta",
+          detail: "Today's spend is at 100% of the daily cap.",
+          severity: "high",
+          state: "open",
+          first_seen_at: "2026-12-26T06:00:00Z",
+        },
+      ],
+    });
+    await one();
+    const list = within(
+      screen.getByRole("region", { name: "Alerts on this account" }),
+    );
+    expect(list.getByText("Daily cap reached: Meta")).toBeInTheDocument();
+    expect(list.queryByRole("link")).toBeNull();
+    expect(
+      list.getByRole("button", {
+        name: "Remarks on Alert: Daily cap reached: Meta",
+      }),
+    ).toBeInTheDocument();
+  });
+
+  it("says that the last days are not final, and tells each launch plan apart", async () => {
+    await one();
+    expect(text("[data-late-note]")).toContain("up to 7 days later at Meta");
+    expect(
+      [...document.querySelectorAll("summary[aria-label]")].map((e) =>
+        e.getAttribute("aria-label"),
+      ),
+    ).toEqual([
+      "Launch plan: <img src=x onerror=alert(1)>",
+      `Launch plan: ${LONG}`,
+      "Change this entry: change of Tue 22 Dec",
+    ]);
+  });
+
+  it("a tired ad leads to a handoff to Studio for this brand", async () => {
+    await one();
+    const link = screen.getByRole("link", {
+      name: "Ask Studio for a replacement",
+    });
+    expect(link).toHaveAttribute(
+      "href",
+      `/handoffs/new?brand=${BRAND}&to=${STUDIO}`,
+    );
+    cleanup();
+    render(await NewHandoffPage(query({ brand: BRAND, to: STUDIO })));
+    const value = (label: string) =>
+      (screen.getByLabelText(label) as HTMLSelectElement).value;
+    expect(value("Receiving department")).toBe(STUDIO);
+    expect(value("Brand (optional)")).toBe(BRAND);
+    cleanup();
+    render(await NewHandoffPage(query({ brand: "elsewhere", to: "<b>" })));
+    expect(value("Receiving department")).toBe("");
+    expect(value("Brand (optional)")).toBe("");
+  });
+
   it("shows names from the platform as text, and lets a long one break", async () => {
     await one();
     expect(document.querySelector("img")).toBeNull();
@@ -512,6 +618,40 @@ describe("/agency/ads/[id]", () => {
     load.loadAccount.mockResolvedValue("error");
     await one();
     expect(screen.getByText(/could not be loaded/)).toBeInTheDocument();
+  });
+});
+
+describe("the details form", () => {
+  const form = (over: Partial<Account>, zone: boolean) => {
+    const a = account(over);
+    render(
+      <DetailsForm
+        account={{ ...a, version: versionOf({ ...a }, DETAILS) }}
+        brands={[{ id: BRAND, label: "Demo Foods" }]}
+        zone={zone}
+      />,
+    );
+    return [...document.querySelectorAll("label")].map((l) => l.textContent);
+  };
+  it("number and time zone only until the first read, the zone not for an Employee", async () => {
+    expect(form({}, true)).toEqual(["Brand"]);
+    cleanup();
+    expect(form({ last_synced_at: null }, true)).toEqual([
+      "Brand",
+      "Platform",
+      "Account number",
+      "Time zone",
+    ]);
+    cleanup();
+    expect(form({ last_synced_at: null }, false)).toEqual([
+      "Brand",
+      "Platform",
+      "Account number",
+    ]);
+    await flush(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save details" }));
+    });
+    expect(sent[0].time_zone).toBe("Asia/Kolkata");
   });
 });
 

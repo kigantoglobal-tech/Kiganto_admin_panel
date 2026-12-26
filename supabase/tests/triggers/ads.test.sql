@@ -4,7 +4,7 @@
 -- hr, talent, fin, admin. Reach (rls/16_agency): b1 is read by founder, bh, dmh, hos, am, tl, emp and written by dmh,
 -- tl, emp; b3 is read by founder, bh, dmh, hos, am and written by dmh.
 begin;
-select plan(65);
+select plan(82);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -93,7 +93,10 @@ select is(pg_temp.matrix(format('update public.ad_accounts set daily_cap = 20000
 select is((select string_agg(c || '=' || pg_temp.try(10, format('update public.ad_accounts set %I = %s where id = %L', c, v, pg_temp.a(1)), false), ' ' order by c)
            from (values ('monthly_budget', '5'), ('roas_floor', '3'), ('cpl_target', '5'), ('cpa_target', '5'), ('objective', '''leads'''), ('owner_id', quote_literal(pg_temp.p(10)))) x(c, v)),
   'cpa_target=42501 cpl_target=42501 monthly_budget=42501 objective=42501 owner_id=42501 roas_floor=42501', 'nor budget, targets, objective or owner by the Employee');
-select is(pg_temp.try(10, format('update public.ad_accounts set time_zone = ''Asia/Dubai'' where id = %L', pg_temp.a(4))), '1', 'the Employee corrects the time zone');
+select is(pg_temp.matrix(format('update public.ad_accounts set time_zone = ''Asia/Dubai'' where id = %L', pg_temp.a(4))), '0 0 1 0 0 0 0 0 1 42501 0 0 0 0',
+  'the time zone, before the first read: the Team Lead and the Digital Marketing Head, not the Employee');
+select is(pg_temp.matrix(format('update public.ad_accounts set time_zone = ''America/Denver'' where id = %L', pg_temp.a(1))), '0 0 22023 0 0 0 0 0 22023 22023 0 0 0 0',
+  'after it: nobody, so nobody moves midnight under an open alert');
 select is(pg_temp.matrix(format('select 1 from (select public.set_ad_account_archived(%L, true)) x', pg_temp.a(1))),
   '42501 42501 1 42501 42501 42501 42501 42501 1 42501 42501 42501 42501 42501', 'archived by the Team Lead or the Digital Marketing Head');
 select is((select string_agg(pg_temp.val(n, format('select public.can_set_ad_limits(%L)', pg_temp.b(1)))::boolean::int::text, '' order by n) from generate_series(1, 14) n), '00100000100000', 'can_set_ad_limits says the same');
@@ -108,9 +111,11 @@ select is((select string_agg(pg_temp.try(3, format($q$ insert into public.ad_acc
 select is(pg_temp.try(3, format('update public.ad_accounts set external_id = ''3299'' where id = %L', pg_temp.a(1))), '22023: This account has been read, so its number stays', 'a number that was read stays');
 select is(pg_temp.try(3, format('update public.ad_accounts set external_id = ''3299'', platform = ''google'' where id = %L', pg_temp.a(4))), '1', 'one that was never read is corrected');
 select is(pg_temp.try(3, format('update public.ad_accounts set brand_id = %L where id = %L', pg_temp.b(3), pg_temp.a(1))), '1', 'an account entered on the wrong brand is moved');
-select is(pg_temp.try(3, format('update public.ad_accounts set time_zone = ''Mars/Base'' where id = %L', pg_temp.a(1))), '22023: This is not a time zone', 'a time zone that does not exist');
-select is(pg_temp.try(3, format('update public.ad_accounts set time_zone = ''IST'' where id = %L', pg_temp.a(1))), '22023: This is not a time zone', 'a short name that means several');
+select is(pg_temp.try(3, format('update public.ad_accounts set time_zone = ''Mars/Base'' where id = %L', pg_temp.a(4))), '22023: This is not a time zone', 'a time zone that does not exist');
+select is(pg_temp.try(3, format('update public.ad_accounts set time_zone = ''IST'' where id = %L', pg_temp.a(4))), '22023: This is not a time zone', 'a short name that means several');
 select is(pg_temp.try(3, format('update public.ad_accounts set daily_cap = 5 where id = %L', pg_temp.a(3))), '22023: Caps, budgets and targets are in rupees, and this account is not', 'no rupee cap on an account in dollars');
+select is(pg_temp.try(3, format($q$ insert into public.ad_accounts (brand_id, platform, external_id, currency, daily_cap) values (%L, 'meta', '3200099', 'USD', 5) $q$, pg_temp.b(1))),
+  '22023: Caps, budgets and targets are in rupees, and this account is not', 'nor on a new one');
 select is(pg_temp.try(3, format('update public.ad_accounts set roas_floor = 3 where id = %L', pg_temp.a(3))), '1', 'a ROAS floor has no currency');
 select is((select string_agg(pg_temp.try(3, format('update public.ad_accounts set %s where id = %L', x, pg_temp.a(1)), false), ' ' order by n)
            from unnest(array['daily_cap = 0', 'monthly_budget = -1', 'roas_floor = ''NaN''', 'cpa_target = 10000000000001', 'daily_cap = null']) with ordinality t(x, n)), '23514 23514 23514 23514 1', 'a limit is above 0, or empty');
@@ -122,6 +127,16 @@ select is(pg_temp.try(3, format('update public.ad_accounts set daily_cap = 5 whe
 select is((select string_agg(external_id, ' ' order by external_id) from public.ads_sync_targets('meta') where external_id like '32000%'), '320001 320003', 'and not read any more');
 select is(pg_temp.val(3, format('select public.set_ad_account_archived(%L, false)::text || ''back''', pg_temp.a(4))), 'back', 'brought back');
 select is((select archived_at is null and archived_by is null from public.ad_accounts where id = pg_temp.a(4)), true, 'with nothing left over');
+-- Account 1 was read all along, then lay in the archive for a while: nobody knows what it spent meanwhile.
+select is(pg_temp.val(3, format('select public.set_ad_account_archived(%L, true)::text || ''gone''', pg_temp.a(1))), 'gone', 'account 1 is archived');
+select is((select history_read_at is not null from public.ad_accounts where id = pg_temp.a(1)), true, 'its first read is remembered while it is there');
+select is(pg_temp.val(3, format('select public.set_ad_account_archived(%L, false)::text || ''back''', pg_temp.a(1))), 'back', 'and brought back');
+update public.ad_accounts set last_synced_at = now() where id = pg_temp.a(1);  -- the first hourly run
+select is((select is_new from public.ads_sync_targets('meta') where external_id = '320001'), true, 'the next night reads 35 days back, as for a new one');
+select is(pg_temp.val(3, format($q$ select string_agg(distinct concat_ws(' ', complete, coalesce(spend::text, 'none')), ',') from public.ads_totals(null, %L) $q$, pg_temp.a(1))), 'f none',
+  'until then no sum is shown: the gap is not "nothing spent"');
+select is((select coalesce(month_spend::text, 'none') || ' ' || coalesce(pace_pct::text, 'none') from private.ads_state(now(), array[pg_temp.a(1)])), 'none none', 'nor a pace');
+update public.ad_accounts set history_read_at = now() where id = pg_temp.a(1);
 select is(pg_temp.val(3, format('select public.set_ad_account_archived(%L, null)::text', pg_temp.a(4))), '22023: Say whether to archive the account or bring it back', 'null is no answer');
 select is(position('a.archived_at is null and a.connection_status = ''connected''' in pg_get_functiondef('private.stale_sources(timestamptz)'::regprocedure)) > 0, true, 'an archived account is not counted as late');
 
@@ -140,6 +155,9 @@ select is(pg_temp.val(3, 'select 1 from public.ads_totals(null, null, true)'), '
 select is(pg_temp.val(3, format($q$ select concat_ws(' ', coalesce(spend::text, 'none'), coalesce(revenue::text, 'none'), impressions, clicks, complete) from public.ads_totals(null, %L) where period = 'yesterday' $q$, pg_temp.a(3))),
   'none none 2000 20 t', 'in dollars: no money, never 0; the counts stay');
 select is(pg_temp.val(3, format($q$ select string_agg(distinct concat_ws(' ', complete, coalesce(spend::text, 'none'), coalesce(clicks::text, 'none')), ',') from public.ads_totals(null, %L) $q$, pg_temp.a(4))), 'f none none', 'never read: nothing, not 0');
+update public.ad_metrics_daily set leads = null where ad_account_id = pg_temp.a(1) and campaign_id is null and date = (select today from day) - 2;
+select is(pg_temp.val(3, format($q$ select concat_ws(' ', complete, coalesce(leads::text, 'none'), purchases) from public.ads_totals(null, %L) where period = 'last_7' $q$, pg_temp.a(1))), 't none 14',
+  'one day without a number of leads: no sum of leads, never a smaller one');
 delete from public.ad_metrics_daily where ad_account_id = pg_temp.a(2);
 select is(pg_temp.val(3, format($q$ select concat_ws(' ', complete, spend, clicks) from public.ads_totals(null, %L) where period = 'last_7' $q$, pg_temp.a(2))), 't 0 0', 'read, and nothing ran: that is 0');
 update public.ad_accounts set last_synced_at = (select today from day)::timestamp at time zone 'Asia/Kolkata' - interval '1 minute' where id = pg_temp.a(1);
@@ -148,7 +166,7 @@ update public.ad_accounts set last_synced_at = (select today from day)::timestam
 select is(pg_temp.val(3, format($q$ select spend from public.ads_totals(null, %L) where period = 'yesterday' $q$, pg_temp.a(1))), '100000', 'read at midnight: yesterday is whole');
 update public.ad_accounts set last_synced_at = now(), history_read_at = null where id = pg_temp.a(1);
 select is(pg_temp.val(3, format($q$ select string_agg(period || ' ' || complete, ', ' order by period) from public.ads_totals(null, %L) where period <> 'month' $q$, pg_temp.a(1))),
-  'last_30 false, last_7 false, yesterday true', 'the first nightly read is not finished: only yesterday is known');
+  'last_30 false, last_7 false, yesterday false', 'the first nightly read is not finished: not even yesterday is sure');
 update public.ad_accounts set history_read_at = now() where id = pg_temp.a(1);
 
 -- ================================================================ today and the month (private.ads_state)
@@ -161,6 +179,22 @@ select is((select concat_ws(' ', today, last_day, month_spend, pace_days, pace_p
   '2027-04-11 2027-04-10 1000000 10 100.00', 'ten days of thirty and a third of the budget: 100% of pace');
 select is((select concat_ws(' ', month_start, coalesce(pace_days::text, 'none'), coalesce(month_spend::text, 'none')) from private.ads_state('2027-05-01 02:00+00', array[pg_temp.a(2)])), '2027-05-01 none none', 'the 1st: no whole day yet');
 select is((select up_to_date::text || ' ' || fresh from private.ads_state('2027-04-12 02:00+00', array[pg_temp.a(2)])), 'false false', 'not read since yesterday morning: not up to date');
+
+select is((select coalesce(last_day::text, 'none') || ' ' || up_to_date || ' ' || fresh from private.ads_state(now(), array[pg_temp.a(4)])), 'none false false', 'never read: no last day, and not up to date');
+
+-- ================================================================ what the sync says about an account (public.ads_sync_write)
+create function pg_temp.sync(zone text) returns text language sql volatile as $$
+  select public.ads_sync_write(pg_temp.a(1), json_build_array(json_build_object('kind', 'account', 'name', 'Demo Meta', 'currency', 'INR', 'status', 'connected', 'time_zone', zone))::jsonb)
+         || ' ' || (select a.time_zone from public.ad_accounts a where a.id = pg_temp.a(1));
+$$;
+select is(pg_temp.sync('America/Los_Angeles'), '1 Asia/Kolkata', 'the row is written');
+select is((select time_zone from public.ad_accounts where id = pg_temp.a(1)), 'America/Los_Angeles', 'the platform''s time zone replaces what somebody typed');
+select is(pg_temp.sync('America/Los_Angeles'), '0 America/Los_Angeles', 'the same again writes nothing');
+select is(pg_temp.sync('Mars/Base'), '0 America/Los_Angeles', 'a name Postgres does not know changes nothing and stops nothing');
+select is(pg_temp.sync(null), '0 America/Los_Angeles', 'nor does none');
+select is(pg_temp.sync('Asia/Calcutta'), '1 America/Los_Angeles', 'Google''s name for India''s zone is known too');
+select is((select (now() at time zone time_zone) = (now() at time zone 'Asia/Kolkata') from public.ad_accounts where id = pg_temp.a(1)), true, 'and is the same zone');
+update public.ad_accounts set time_zone = 'Asia/Kolkata' where id = pg_temp.a(1);
 
 -- ================================================================ change log
 select is(pg_temp.try(10, format($q$ insert into public.ad_change_log (ad_account_id, campaign_id, changed_by, change, reason, expected_effect) values (%L, %L, %L, 'Budget +10%%', 'ROAS held', 'More orders by Friday') $q$, pg_temp.a(1), pg_temp.a(11), pg_temp.p(10))), '1', 'what, why and the expected effect');

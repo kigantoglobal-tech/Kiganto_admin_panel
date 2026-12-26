@@ -2,7 +2,7 @@
 -- archived and left accounts and, for money, for accounts not in rupees (docs/02 F12, docs/03 §5).
 -- Mon 15 Mar 2027 is the day of most of it: 14 whole days of a month of 31.
 begin;
-select plan(57);
+select plan(64);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 
@@ -101,32 +101,41 @@ select is((select count(*)::int from public.alerts where rule_code = 'ad_spend_c
 select pg_temp.spent(1, '2027-03-15 08:30+00', 1000000);
 select pg_temp.read_at('2027-03-15 08:30+00');
 select pg_temp.run('ad_spend_cap', '2027-03-15 08:31+00');
-select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:over, 01:2027-03-15:over:head, 06:2027-03-15:near', '100%: the next step replaces the first');
+select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:over, 06:2027-03-15:near', '100%: the next step takes the place of the first, one alert at a time');
 select is((select severity::text || ' ' || title from pg_temp.live('ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over')), 'high Daily cap reached: Meta', 'at 100% it is high');
-select is(pg_temp.told('ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over') || ' / ' || pg_temp.told('ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over:head'),
-  'alert_raised 92 / alert_raised 03', 'the owner is told again, and the Digital Marketing Head at once');
+select is(pg_temp.told('ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over'), 'alert_escalated 03, alert_raised 92', 'the owner is told again, and the Digital Marketing Head at once');
+select is((select a.escalation_level || ' ' || string_agg(e.kind || ' ' || coalesce(e.note, '-'), ', ' order by e.kind) from public.alerts a join public.alert_events e on e.alert_id = a.id
+           where a.dedupe_key = 'ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over' group by a.escalation_level), '0 escalated For the Digital Marketing Head: ' || alerts.name_of(pg_temp.p(3)) || '; told 1 of 1, raised -',
+  'the alert''s history says so, and its owner may still say "I''m on it"');
 select is((select string_agg(pg_temp.sees(p, 'ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over')::text, '' order by p) from unnest(array[2, 8, 11, 13, 14, 92]) p),
   '110001', 'seen by the Business Head, the brand''s Account Manager and the owner; not by HR, Finance or the Portal Admin');
--- The source goes late: what is open stays, nothing new is raised.
+-- One account of another client cannot be read, so the whole source counts as late. This one was read: it is judged by itself.
 insert into public.sync_runs (provider, job, status, started_at, finished_at, up_to_date)
 values ('meta', 'meta.spend.hourly', 'ok', '2027-03-15 08:00+00', '2027-03-15 08:01+00', false);
 select ok(alerts.source_stale('meta', '2027-03-15 09:00+00'), 'the Meta source is late');
-select pg_temp.spent(6, '2027-03-15 08:45+00', 1200000);
+select pg_temp.spent(6, '2027-03-15 08:45+00', 1500000);
 select pg_temp.run('ad_spend_cap', '2027-03-15 09:00+00');
-select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:over, 01:2027-03-15:over:head', 'late source: open alerts stay, the new step is not raised');
+select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:over, 06:2027-03-15:over', 'the broken account of another client silences nobody: 06 goes on to 100%');
 update public.ad_accounts set daily_cap = 5000000 where id = pg_temp.a(1);
 select pg_temp.run('ad_spend_cap', '2027-03-15 09:15+00');
-select is(pg_temp.keys('ad_spend_cap'), '', 'the cap raised clears it, also while the source is late');
+select is(pg_temp.keys('ad_spend_cap'), '06:2027-03-15:over', 'the cap raised clears it, also while the source is late');
 select is((select resolution_note from public.alerts where dedupe_key = 'ad_spend_cap:' || pg_temp.a(1) || ':2027-03-15:over'),
   'Cleared: a new day began, the cap was raised, or the spend reached the next step.', 'and says why');
 update public.sync_runs set up_to_date = true where job = 'meta.spend.hourly';
 update public.ad_accounts set daily_cap = 1000000 where id = pg_temp.a(1);
--- The account itself was not read for more than 3 hours, while the source is fine.
+-- The account itself was not read for more than 3 hours (08:30 to 11:31).
 select pg_temp.run('ad_spend_cap', '2027-03-15 11:31+00');
-select is(pg_temp.keys('ad_spend_cap'), '', 'an account not read for over 3 hours raises nothing');
+select is(pg_temp.keys('ad_spend_cap'), '06:2027-03-15:over', 'an account not read for over 3 hours raises nothing new; what is open stays');
+update public.ad_accounts set daily_cap = 1111111 where id = pg_temp.a(1);
 select pg_temp.read_at('2027-03-15 11:30+00');
 select pg_temp.run('ad_spend_cap', '2027-03-15 11:31+00');
-select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:over, 01:2027-03-15:over:head, 06:2027-03-15:over, 06:2027-03-15:over:head', 'read again: raised');
+select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:near, 06:2027-03-15:over', 'read again: 90% of the new cap is raised');
+select pg_temp.spent(1, '2027-03-15 12:00+00', 1666667);
+select pg_temp.run('ad_spend_cap', '2027-03-15 15:00+00');
+select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:over, 06:2027-03-15:over', 'the read broke off after the spend: 85% is never closed without 100% taking its place');
+select pg_temp.run('ad_spend_cap', '2027-03-15 15:15+00');
+select is(pg_temp.keys('ad_spend_cap'), '01:2027-03-15:over, 06:2027-03-15:over', 'and 100% stays while nothing newer is read');
+update public.ad_accounts set daily_cap = 1000000 where id = pg_temp.a(1);
 select pg_temp.read_at('2027-03-15 18:31+00');
 select pg_temp.run('ad_spend_cap', '2027-03-15 18:31+00');
 select is(pg_temp.keys('ad_spend_cap'), '', 'after midnight in India yesterday''s spend counts no more');
@@ -141,6 +150,14 @@ select pg_temp.read_at('2027-03-16 07:01+00');
 select pg_temp.run('ad_spend_cap', '2027-03-16 07:01+00');
 select is(pg_temp.keys('ad_spend_cap'), '', 'and it clears when that day ends');
 
+-- The Digital Marketing Head owns the account: one alert, told once.
+update public.ad_accounts set owner_id = pg_temp.p(3) where id = pg_temp.a(1);
+select pg_temp.spent(1, '2027-03-16 08:00+00', 1000000);
+select pg_temp.read_at('2027-03-16 08:00+00');
+select pg_temp.run('ad_spend_cap', '2027-03-16 08:01+00');
+select is(pg_temp.told('ad_spend_cap:' || pg_temp.a(1) || ':2027-03-16:over'), 'alert_raised 03', 'the Digital Marketing Head owns it: told once, as the owner');
+update public.ad_accounts set owner_id = pg_temp.p(92) where id = pg_temp.a(1);
+
 -- ---------------------------------------------------------------- roas_below_floor: Tue 16 Mar, 08:00 IST = 02:30 UTC
 insert into public.ad_metrics_daily (ad_account_id, date, spend, revenue)
 select pg_temp.a(v.n), v.d::date, v.s, v.r from (values
@@ -148,21 +165,26 @@ select pg_temp.a(v.n), v.d::date, v.s, v.r from (values
 select pg_temp.read_at('2027-03-16 02:00+00');
 select pg_temp.run('roas_below_floor', '2027-03-16 02:30+00');
 select is(pg_temp.keys('roas_below_floor'), '01', 'under the default floor of 2.0; not at 2,000 rupees of spend or less, nor in dollars');
-select is((select severity || ' ' || detail from pg_temp.live('roas_below_floor:' || pg_temp.a(1))), 'medium ROAS on Mon 15 Mar was 1.99, the floor is 2.00.',
+select is((select severity || ' ' || detail from pg_temp.live('roas_below_floor:' || pg_temp.a(1))), 'medium ROAS on Mon 15 Mar was 1.99, the floor is 2.00. Conversions of the last days still come in, so it may go up.',
   'the day, the ratio (cut, not rounded up to the floor) and the floor');
 update public.ad_accounts set roas_floor = 1.99 where id = pg_temp.a(1);
 select pg_temp.run('roas_below_floor', '2027-03-16 02:31+00');
 select is(pg_temp.keys('roas_below_floor'), '', 'a floor of its own is used');
 update public.ad_accounts set roas_floor = 3 where id = pg_temp.a(1);
 select pg_temp.run('roas_below_floor', '2027-03-16 02:32+00');
-select is((select escalation_level from pg_temp.live('roas_below_floor:' || pg_temp.a(1))), 0, 'one day: only the owner');
-insert into public.ad_metrics_daily (ad_account_id, date, spend, revenue) values (pg_temp.a(1), '2027-03-16', 1000000, 2900000);
-select pg_temp.read_at('2027-03-17 02:00+00');
 select pg_temp.run('roas_below_floor', '2027-03-17 02:30+00');
-select is((select escalation_level from pg_temp.live('roas_below_floor:' || pg_temp.a(1))), 2, 'the second morning in a row: the Digital Marketing Head');
+select is(pg_temp.keys('roas_below_floor') || ' ' || pg_temp.told('roas_below_floor:' || pg_temp.a(1)), '01 alert_raised 92, alert_raised 92',
+  'one bad day, and the next was not read: that is no second day, so only the owner knows');
+insert into public.ad_metrics_daily (ad_account_id, date, spend, revenue) values (pg_temp.a(1), '2027-03-16', 1000000, 2900000);
+select pg_temp.read_at('2027-03-17 02:40+00');
+select pg_temp.run('roas_below_floor', '2027-03-17 02:41+00');
+select is(pg_temp.keys('roas_below_floor'), '01:again', 'two bad days in a row: the second step takes the place of the first');
+select is(pg_temp.told('roas_below_floor:' || pg_temp.a(1) || ':again'), 'alert_escalated 03, alert_raised 92', 'and the Digital Marketing Head is told');
+update public.ad_metrics_daily set revenue = 9000000 where ad_account_id = pg_temp.a(1) and date = '2027-03-15';
 select pg_temp.run('roas_below_floor', '2027-03-18 02:30+00');
-select is((select detail from pg_temp.live('roas_below_floor:' || pg_temp.a(1))), 'ROAS on Tue 16 Mar was 2.90, the floor is 3.00.',
-  'the 17th was not read: the alert stays, on the last day that was');
+select is((select dedupe_key || ' ' || split_part(detail, ' Conv', 1) from pg_temp.live('roas_below_floor:' || pg_temp.a(1) || ':again')),
+  'roas_below_floor:' || pg_temp.a(1) || ':again ROAS on Tue 16 Mar was 2.90, the floor is 3.00.',
+  'the 17th was not read: it stays, on the last day that was, also when the first day''s conversions came in later');
 insert into public.ad_metrics_daily (ad_account_id, date, spend, revenue) values (pg_temp.a(1), '2027-03-17', 1000000, 3000000);
 select pg_temp.read_at('2027-03-18 02:35+00');
 select pg_temp.run('roas_below_floor', '2027-03-18 02:36+00');
@@ -192,6 +214,10 @@ update public.ad_metrics_daily set spend = 800000 where ad_account_id = pg_temp.
 update public.ad_metrics_daily set spend = 1100000 where ad_account_id = pg_temp.a(6);
 select pg_temp.run('budget_pacing_off', '2027-03-06 02:32+00');
 select is(pg_temp.keys('budget_pacing_off'), '', 'exactly 80% and 110% are inside: cleared');
+update public.ad_metrics_daily set spend = 100 where ad_account_id = pg_temp.a(1);
+select pg_temp.run('budget_pacing_off', '2027-03-07 02:30+00');
+select is(pg_temp.keys('budget_pacing_off'), '', 'yesterday was not read: nothing new');
+update public.ad_metrics_daily set spend = 800000 where ad_account_id = pg_temp.a(1);
 -- The budget plan of the brand (P3-T10) stands in only for a brand's one account of a platform.
 update public.ad_accounts set monthly_budget = null where id = pg_temp.a(1);
 insert into public.budget_plans (brand_id, month, total, splits, status, approved_by, approved_at) values
@@ -250,14 +276,18 @@ from (values (101, 1, 'active', true), (102, 1, 'paused', true), (103, 1, 'activ
 select pg_temp.run('creative_fatigue', '2027-03-17 02:30+00');
 select is(pg_temp.keys('creative_fatigue'), '', 'yesterday was not read: nothing new');
 select pg_temp.read_at('2027-03-17 02:00+00');
+update public.sync_runs set up_to_date = false where job = 'meta.spend.hourly';
+select pg_temp.run('creative_fatigue', '2027-03-17 02:30+00');
+select is(pg_temp.keys('creative_fatigue'), '', 'nor while the source is late: the signs come from the nightly job alone');
+update public.sync_runs set up_to_date = true where job = 'meta.spend.hourly';
 select pg_temp.run('creative_fatigue', '2027-03-17 02:31+00');
 select is((select string_agg(right(record_id::text, 3), ',') from public.alerts where rule_code = 'creative_fatigue' and state = 'open'), '101',
   'an active, tired ad; not a paused one, one that is fine or not known, nor one of an archived account');
 select is((select severity || ' ' || record_type || ' ' || detail || ' ' || link_path || '?' || split_part(link_query, '&', 1) from pg_temp.live('creative_fatigue:' || pg_temp.a(101))),
-  'low ad_creative People saw this ad 3.6 times on average in 7 days, and its CTR fell by 41% in a week. It needs a replacement from Studio. '
+  'low ad_creative People saw this ad 3.6 times on average in 7 days, and its CTR fell by 41% in a week. Ask Studio for a replacement: the account''s page starts the handoff. '
   '/agency/ads/54000000-0000-4000-8000-000000000001?ad=54000000-0000-4000-8000-000000000101', 'why, and where');
 select pg_temp.run('creative_fatigue', '2027-03-18 02:32+00');
-select is(pg_temp.told('creative_fatigue:' || pg_temp.a(101)), 'alert_escalated 93, alert_raised 92', 'not read since: it stays, and goes on to the Studio Team Lead after a working day');
+select is(pg_temp.told('creative_fatigue:' || pg_temp.a(101)), 'alert_escalated 91, alert_raised 92', 'not read since: it stays, and goes on to the Performance Ads Team Lead; Studio could not open it, and gets a handoff');
 update public.ad_creatives set status = 'paused' where id = pg_temp.a(101);
 select pg_temp.run('creative_fatigue', '2027-03-18 02:33+00');
 select is((select state::text from public.alerts where dedupe_key = 'creative_fatigue:' || pg_temp.a(101)), 'auto_resolved', 'paused: cleared');

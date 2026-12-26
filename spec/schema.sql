@@ -1814,7 +1814,7 @@ comment on column public.ad_accounts.platform is 'meta or google [filled by: tl,
 comment on column public.ad_accounts.external_id is 'The account number, digits only: no act_, no dashes [filled by: tl, dmh, emp]';
 comment on column public.ad_accounts.name is 'Account name [filled by: integ.meta, integ.google_ads]';
 comment on column public.ad_accounts.currency is 'Account currency: entered with the account, then as the platform says [filled by: tl, dmh, emp, integ.meta, integ.google_ads]';
-comment on column public.ad_accounts.time_zone is 'The account''s time zone at the platform: its days begin and end there [filled by: tl, dmh, emp]';
+comment on column public.ad_accounts.time_zone is 'The account''s time zone at the platform: its days begin and end there. Entered with the account, then as the platform says [filled by: tl, dmh, emp, integ.meta, integ.google_ads]';
 comment on column public.ad_accounts.connection_status is 'Health of the link [filled by: sys, integ.meta, integ.google_ads]';
 comment on column public.ad_accounts.objective is 'Main objective [filled by: tl, dmh]';
 comment on column public.ad_accounts.daily_cap is 'Daily spend cap (paise); alerts at 85% and 100% [filled by: tl, dmh]';

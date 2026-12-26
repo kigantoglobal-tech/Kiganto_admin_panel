@@ -289,6 +289,8 @@ export function mapRecord(raw: Raw, target: Pick<MetaTarget, "objective">): Row 
         kind: "account",
         name: text(raw.data.name),
         currency: text(raw.data.currency),
+        // The zone its days are cut in; the panel works with this one, not with what somebody typed (P3-T04).
+        time_zone: text(raw.data.timezone_name),
         status: accountStatus(raw.data.account_status, raw.data.disable_reason),
       };
     case "spend":

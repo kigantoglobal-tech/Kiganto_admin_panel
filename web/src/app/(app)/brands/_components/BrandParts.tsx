@@ -5,6 +5,7 @@ import type { EnumValue } from "@/lib/enums";
 import { MISSING_LABEL } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { type BrandTab, isHealthStale, isInternal } from "../_lib/brand";
+import { AnnounceArea } from "./Filled";
 
 const TAG =
   "bg-card text-muted-foreground inline-flex h-5 shrink-0 items-center rounded-full border px-2 text-xs leading-none font-medium whitespace-nowrap";
@@ -75,10 +76,13 @@ export function BrandTabs({
 export function Panel({
   id,
   title,
+  announces = false,
   children,
 }: {
   id: string;
   title: string;
+  /** Has forms that go with their row (archive, bring back): their result is said here. */
+  announces?: boolean;
   children: ReactNode;
 }) {
   return (
@@ -87,10 +91,18 @@ export function Panel({
       aria-labelledby={`${id}-heading`}
       className="flex flex-col gap-3"
     >
-      <h2 id={`${id}-heading`} className="text-lg font-semibold">
+      <h2
+        id={`${id}-heading`}
+        tabIndex={announces ? -1 : undefined}
+        className="focus-visible:ring-ring/50 w-fit rounded text-lg font-semibold outline-none focus-visible:ring-3"
+      >
         {title}
       </h2>
-      {children}
+      {announces ? (
+        <AnnounceArea headingId={`${id}-heading`}>{children}</AnnounceArea>
+      ) : (
+        children
+      )}
     </section>
   );
 }

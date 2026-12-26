@@ -406,7 +406,7 @@ create table public.brands (
 alter table public.brands enable row level security;
 comment on table public.brands is 'Every client brand and Kiganto''s own internal brands.';
 comment on column public.brands.id is 'Primary key [filled by: sys]';
-comment on column public.brands.slug is 'URL key, e.g. urban-threads [filled by: am, sales_head]';
+comment on column public.brands.slug is 'URL key, e.g. urban-threads. Made from the name when left blank; a new name keeps it, so old links work [filled by: am, sales_head]';
 comment on column public.brands.name is 'Brand name [filled by: am, sales_head]';
 comment on column public.brands.legal_name is 'For invoices [filled by: am, finance]';
 comment on column public.brands.kind is 'client or internal [filled by: sales_head, bh]';
@@ -447,6 +447,8 @@ create table public.brand_contacts (
   receives_daily_report boolean default false,
   whatsapp_opt_in boolean default false,
   whatsapp_opt_in_at timestamptz,
+  archived_at timestamptz,
+  archived_by uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -467,6 +469,8 @@ comment on column public.brand_contacts.is_approver is 'Approves creatives [fill
 comment on column public.brand_contacts.receives_daily_report is 'Gets the 7:30 report [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in is 'Agreed to WhatsApp messages (record when) [filled by: am]';
 comment on column public.brand_contacts.whatsapp_opt_in_at is 'When consent was given [filled by: am]';
+comment on column public.brand_contacts.archived_at is 'When the contact was archived (kept, never deleted). Archived contacts receive nothing: every reader leaves them out [filled by: sys]';
+comment on column public.brand_contacts.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.brand_contacts.created_at is 'Created [filled by: sys]';
 comment on column public.brand_contacts.created_by is 'Creator [filled by: sys]';
 comment on column public.brand_contacts.updated_at is 'Last change [filled by: sys]';
@@ -506,6 +510,8 @@ create table public.brand_links (
   kind public.link_kind not null,
   label text,
   url text not null,
+  archived_at timestamptz,
+  archived_by uuid,
   created_at timestamptz default now() not null,
   created_by uuid default current_person_id(),
   updated_at timestamptz default now() not null,
@@ -518,6 +524,8 @@ comment on column public.brand_links.brand_id is 'Brand [filled by: am, tl]';
 comment on column public.brand_links.kind is 'Which platform [filled by: am, tl]';
 comment on column public.brand_links.label is 'Button text [filled by: am, tl]';
 comment on column public.brand_links.url is 'https address only [filled by: am, tl]';
+comment on column public.brand_links.archived_at is 'When the link was archived (kept, never deleted) [filled by: sys]';
+comment on column public.brand_links.archived_by is 'Who archived it [filled by: sys]';
 comment on column public.brand_links.created_at is 'Created [filled by: sys]';
 comment on column public.brand_links.created_by is 'Creator [filled by: sys]';
 comment on column public.brand_links.updated_at is 'Last change [filled by: sys]';
@@ -3975,6 +3983,7 @@ alter table public.brands add foreign key (opportunity_id) references public.opp
 alter table public.brands add foreign key (created_by) references public.people(id);
 alter table public.brands add foreign key (updated_by) references public.people(id);
 alter table public.brand_contacts add foreign key (brand_id) references public.brands(id);
+alter table public.brand_contacts add foreign key (archived_by) references public.people(id);
 alter table public.brand_contacts add foreign key (created_by) references public.people(id);
 alter table public.brand_contacts add foreign key (updated_by) references public.people(id);
 alter table public.brand_members add foreign key (brand_id) references public.brands(id);
@@ -3983,6 +3992,7 @@ alter table public.brand_members add foreign key (department_id) references publ
 alter table public.brand_members add foreign key (created_by) references public.people(id);
 alter table public.brand_members add foreign key (updated_by) references public.people(id);
 alter table public.brand_links add foreign key (brand_id) references public.brands(id);
+alter table public.brand_links add foreign key (archived_by) references public.people(id);
 alter table public.brand_links add foreign key (created_by) references public.people(id);
 alter table public.brand_links add foreign key (updated_by) references public.people(id);
 alter table public.client_issues add foreign key (brand_id) references public.brands(id);
@@ -4401,10 +4411,12 @@ create index on public.brands (sector_id);
 create index on public.brands (account_manager_id);
 create index on public.brands (opportunity_id);
 create index on public.brand_contacts (brand_id);
+create index on public.brand_contacts (archived_by);
 create index on public.brand_members (brand_id);
 create index on public.brand_members (person_id);
 create index on public.brand_members (department_id);
 create index on public.brand_links (brand_id);
+create index on public.brand_links (archived_by);
 create index on public.client_issues (brand_id);
 create index on public.client_issues (owner_id);
 create index on public.client_issues (department_id);

@@ -184,3 +184,87 @@ format exit 0
 ?? web/src/components/home/tiles.test.ts
 ?? web/src/components/home/tiles.ts
 ```
+
+# Round 2 (2026-12-27)
+
+On head 6baad45, after the combined review (3 Medium, 10 Low) and GitHub's first run. Nothing committed. **Types need not be regenerated**: no function the pages call changed its shape.
+
+## What changed
+
+| Finding | Now |
+|---|---|
+| **Q-1** the fee on the contract | A running contract counts with the higher of its own fee and its running lines (docs/02 F4). Each line stays with its unit. What the contract costs above its lines is a row of its own: with the unit when all its lines are of that unit, else outside the units, "not split by service". A line without a fee in a contract that has one says "No monthly fee of its own"; "No fee recorded" only when neither has one. The same price is used for contracts signed and ended in the last 7 days |
+| **Q-2** what waits for my decision | A new helper, `private.home_waiting`, asks the function or policy that decides each kind: joiners and set-up requests for stand-ins, milestones for the heads and the Business Head, leave, access requests, projects, budget plans, tasks and handoffs alike |
+| **Q-3** three KPIs on a card | The test now expects three on each of the four cards. **That line was never reached in GitHub's run**, see below |
+| Q-4 | Handoffs by `can_write_handoff`: not one's own request, not an employee who covers a Team Lead |
+| Q-5 | "Health changed to amber or red", no longer in the critical colour |
+| Q-6 | A lost deal of an internal brand no longer counts |
+| Q-7 | A SOW without a deal has no link |
+| Q-8 | "Overloaded" and ad accounts: the highest first |
+| Q-9 | A number too far down says "There are no records this far down" |
+| Q-10 | A made-up key is only ever shown as itself |
+| Q-11 | The update numbers come from the database's count, however many people there are. "Today's update" asks for one's own row only: it had the same limit of 1,000 |
+| Q-12 | Fixtures on both edges; both mutants are caught |
+| Q-13 | The functions are called directly |
+
+**What the test of Q-2 does.** As each of the 14 roles, with three stand-ins active and one that is over, it tries the real decision on every waiting record of every kind, rolls it back, and compares with the home. It found one thing the review had not: approving a task is decided by `can_write_task`, not by `can_review`, and sales, HR, Talent, Finance and the Founder are refused even when a task names them as its reviewer. They are not shown such a task.
+
+**One exception, on purpose:** a task that names another reviewer is not in "Waiting for my decision", though a Team Lead or head could decide it. It is counted under "Reviews waiting". A head could decide nearly every submitted task of their people, so the list would bury what is really asked of them; and asking the access rule for 600 submitted tasks takes 0.4 to 2 seconds. The test checks that nothing else is left out.
+
+## The page that scrolled sideways at 375 px
+
+**Cause:** a grid without a column of its own on a phone is as wide as its longest line, even one that is cut short. It was not the department cards but "Team work", with a long task title. Rendered from the real components: Team work 254 px too wide, "My tasks" inside the home's grid 271 px, the department cards 12 px. So **any** manager's or personal home with a long task title was affected; the Digital Marketing Head was only the first with such titles.
+
+**Fix:** a shrinking column for every grid of the home, long names may break. A unit test refuses a grid without one.
+
+**GitHub's run hid more than it showed.** The file ran in "serial" mode, where the first failure skips everything after it: only the Founder and the Business Head had passed; the eleven roles after the Digital Marketing Head and the last two tests never ran. Both home specs now run every role whatever happens before. The test's own tasks have long titles, and the Operations Head oversees a unit there, so their cards have numbers.
+
+Because those pages had never been in a browser, I rendered the whole home of all 14 roles and three list pages from the real components with the real CSS, long names and three-digit numbers, and opened them in Edge on this PC (no stack, no browser test run; the temporary test is removed):
+
+```
+375 px and 1280 px, 14 homes and 3 lists, two of them also in the night theme:
+0 px too wide on every page, every section loaded, axe (WCAG 2.2 AA): no violation
+```
+
+The data were stand-ins. Blockers, handoffs, raised decisions and the KPI tiles were empty there, and the remark badges were a stand-in.
+
+## Output
+
+**Database**, on a fresh build of the final tree (131 migrations): `kpis/*`, `access/*`, `rls/00` to `03` and `90`, `schema/*`, `triggers/deliverables`:
+
+```
+ok kpis/06_home.test.sql plan=51 ok=51 not_ok=0 errors=0
+kdb summary: files=18 tests=3700 failed_files=0
+```
+
+The fixtures of `f01-homes` and their clean-up ran once there too, in a rolled-back transaction.
+
+**Web:** home, brands, the home page, the list page, sign-in checks and the two source scans:
+
+```
+typecheck exit 0
+lint exit 0
+All matched files use Prettier code style!
+ Test Files  39 passed (39)
+      Tests  523 passed (523)
+```
+
+**Speed** on the data of round 1: the calls of the Founder's home measured together are 178 ms. Two things of the present page are not in that sum: the three KPIs switched on since (63 ms more when all twelve were measured in round 1) and today's update board (21 ms). Added up about 260 ms, so still under 300, but that total is a sum and was not measured in one go. "Waiting for my decision" is 9 ms for the Founder, up to 15 ms for others.
+
+| Mutant | Caught by `06_home` |
+|---|---|
+| A won deal still in stage payment is in the unit pipeline (survived the review) | #2, #30 |
+| Lost deals over 8 days (survived the review) | #2 |
+| The whole fee of a contract counts beside its lines | #27, #28, #29 |
+| A joiner only for the named approver | #44, #45, #48 |
+
+## Decisions that changed
+
+- Leave requests: no longer the direct manager only, but whoever the database lets decide (everyone above in the line, HR). This replaces point 4 of round 1.
+- Draft budget plans of past months are listed too: they can still be approved.
+- Still open, **TODO(user question, 2026-12-26)**: is "revenue booked" the monthly fees only, or also one-time fees?
+
+## Not done
+
+- `kdb.sh all`, `pnpm build` and the browser tests, as agreed. **The two home specs have still not run on this version**, and most of `f01-homes` has never run at all.
+- Someone with very many reviews of their own waits for that section: about 3 ms for each.

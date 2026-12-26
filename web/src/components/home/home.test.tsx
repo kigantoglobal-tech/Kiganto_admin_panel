@@ -287,3 +287,25 @@ describe("home loaders and sections call requireMe()", () => {
     },
   );
 });
+
+/**
+ * A grid without a column of its own on a phone is as wide as its longest
+ * line, also one that is cut short: the page then scrolls sideways
+ * (P4-T10 round 2, found at 375 px with long task titles).
+ */
+it("gives every grid of the home a column that can shrink on a phone", () => {
+  const dir = dirname(fileURLToPath(import.meta.url));
+  const loose = readdirSync(dir)
+    .filter((f) => f.endsWith(".tsx") && !f.includes(".test."))
+    .flatMap((f) =>
+      [
+        ...readFileSync(join(dir, f), "utf8").matchAll(
+          /"(?:[^"\n]* )?grid [^"\n]*"/g,
+        ),
+      ]
+        .map((m) => m[0])
+        .filter((c) => !c.includes(" grid-cols-1"))
+        .map((c) => `${f}: ${c}`),
+    );
+  expect(loose).toEqual([]);
+});

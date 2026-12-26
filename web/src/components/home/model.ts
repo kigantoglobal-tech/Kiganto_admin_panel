@@ -220,46 +220,6 @@ export interface BoardStatusRow {
   status: string;
 }
 
-export interface BoardCounts {
-  /** People with a cell today. */
-  people: number;
-  submitted: number;
-  late: number;
-  /** Past the cut-off with nothing submitted: "Update not submitted" (G-10). */
-  missing: number;
-  dueToday: number;
-  /** "Update not submitted" cells in the whole range (the last 7 days). */
-  missingInRange: number;
-}
-
-export function countBoard(
-  rows: readonly BoardStatusRow[],
-  today: string,
-  excludePersonId: string | null,
-): BoardCounts {
-  const counts: BoardCounts = {
-    people: 0,
-    submitted: 0,
-    late: 0,
-    missing: 0,
-    dueToday: 0,
-    missingInRange: 0,
-  };
-  const people = new Set<string>();
-  for (const row of rows) {
-    if (row.person_id === excludePersonId) continue;
-    if (row.status === "missing") counts.missingInRange += 1;
-    if (row.day !== today) continue;
-    people.add(row.person_id);
-    if (row.status === "submitted") counts.submitted += 1;
-    else if (row.status === "late") counts.late += 1;
-    else if (row.status === "missing") counts.missing += 1;
-    else if (row.status === "due") counts.dueToday += 1;
-  }
-  counts.people = people.size;
-  return counts;
-}
-
 // ---------------------------------------------------------------- units
 
 /** The four business units of the Founder and Business Head grid (docs/04 §2), in spec order. */

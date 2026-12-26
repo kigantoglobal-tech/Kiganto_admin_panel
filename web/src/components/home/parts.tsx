@@ -337,12 +337,12 @@ export function RecordRows({
             {href ? (
               <Link
                 href={href}
-                className="text-link min-w-0 flex-1 basis-48 font-medium break-words underline-offset-4 hover:underline"
+                className="text-link min-w-0 flex-1 basis-48 font-medium wrap-anywhere underline-offset-4 hover:underline"
               >
                 {name}
               </Link>
             ) : (
-              <span className="min-w-0 flex-1 basis-48 font-medium break-words">
+              <span className="min-w-0 flex-1 basis-48 font-medium wrap-anywhere">
                 {name}
               </span>
             )}
@@ -355,6 +355,9 @@ export function RecordRows({
               <span className="text-xs font-medium tabular-nums">
                 {amountText(row.amount, words.amount)}
               </span>
+            ) : null}
+            {words.none && row.amount === null && !row.missing ? (
+              <span className="text-xs">{words.none}</span>
             ) : null}
             {row.missing && words.missing ? (
               <span className="text-xs">{words.missing}</span>

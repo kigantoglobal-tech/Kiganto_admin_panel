@@ -101,16 +101,13 @@ export async function loadBrands(
       .select("id")
       .in("status", ["ended", "cancelled"])
       .limit(1000),
-    // P4-T10, newer than the generated types. TODO: drop the casts once database.ts is regenerated.
-    supabase.rpc("brands_delivery" as never),
+    supabase.rpc("brands_delivery"),
   ]);
   if (brands.error) return null;
-  const month = new Map(
-    (
-      (delivery.data ?? []) as unknown as (BrandDelivery & {
-        brand_id: string;
-      })[]
-    ).map(({ brand_id, ...lines }) => [brand_id, lines]),
+  const month = new Map<string, BrandDelivery>(
+    ((delivery.data ?? []) as (BrandDelivery & { brand_id: string })[]).map(
+      ({ brand_id, ...lines }) => [brand_id, lines],
+    ),
   );
   const rows = (brands.data ?? []) as unknown as (Omit<
     BrandListRow,

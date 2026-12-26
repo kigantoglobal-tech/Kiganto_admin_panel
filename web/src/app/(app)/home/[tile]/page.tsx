@@ -55,7 +55,11 @@ export default async function HomeRecordsPage({
   const asked = one(query.key);
   const key = readKey(asked);
   if (asked && !key) notFound();
-  const from = Math.max(0, Number.parseInt(one(query.from) ?? "0", 10) || 0);
+  // The database counts to a million; a higher number in the address is still "this far down".
+  const from = Math.min(
+    1_000_000,
+    Math.max(0, Number.parseInt(one(query.from) ?? "0", 10) || 0),
+  );
   const words = wordsOf(tile);
   const answer = await loadRecords(tile, key, from);
   const part = key ? keyWords(tile, key).label : null;

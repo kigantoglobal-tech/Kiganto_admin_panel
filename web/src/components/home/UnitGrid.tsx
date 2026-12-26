@@ -196,7 +196,7 @@ export async function UnitGrid({ ctx }: { ctx: HomeContext }) {
         <>
           <ul
             aria-label="Business units"
-            className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4"
+            className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-4"
           >
             {answer.units.map((unit) => (
               <UnitCard
@@ -285,8 +285,8 @@ function UnitCard({
       className="bg-card group/badge flex flex-col gap-3 rounded-xl border p-4"
     >
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <h3 className="text-base font-semibold">{unit.name}</h3>
+        <div className="min-w-0">
+          <h3 className="text-base font-semibold wrap-anywhere">{unit.name}</h3>
           {unit.tagline ? (
             <p className="text-muted-foreground text-xs">{unit.tagline}</p>
           ) : null}
@@ -357,7 +357,7 @@ function UnitCard({
           }
         />
         {money("unit-pipeline", "Deals in the pipeline")}
-        {money("unit-revenue", "Contract lines booked")}
+        {money("unit-revenue", "Contract fees booked")}
       </TileRow>
     </li>
   );

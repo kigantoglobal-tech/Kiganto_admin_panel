@@ -34,6 +34,7 @@ export function tileNote(
         `${amountText(value.amount, "inr", true)}${tile === "pipeline" || tile === "unit-pipeline" || tile === "unit-revenue" ? " a month" : ""}`,
       );
     if (value.missing > 0) parts.push(`${value.missing} without an amount`);
+    if (parts.length === 0 && words.none) parts.push(words.none.toLowerCase());
   }
   if (tile === "pipeline" && value.oldest)
     parts.push(`longest ${daysWaiting(value.oldest, now)}`);

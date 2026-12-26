@@ -97,7 +97,7 @@ describe("a section", () => {
     expect(rpc).toHaveBeenCalledWith("home_section", {
       p_tiles: ["pipeline"],
       p_list: "pipeline",
-      p_key: null,
+      p_key: undefined,
       p_rows: 5,
     });
     const c1 = tile("pipeline:c1")!;
@@ -309,7 +309,7 @@ describe("the four units", () => {
           },
           "unit-revenue": {
             ...num(1),
-            keys: { agency: num(1, { amount: 100000_00 }) },
+            keys: { agency: num(1, { amount: 100000_00 }), studio: num(1) },
           },
         },
       }),
@@ -356,6 +356,9 @@ describe("the four units", () => {
     expect(tile("unit-revenue:agency")).toHaveAttribute(
       "href",
       "/home/unit-revenue?key=agency",
+    );
+    expect(tile("unit-revenue:studio")).toHaveTextContent(
+      "no monthly fee of its own",
     );
     expect(tile("unit-overdue:tech")).toHaveAttribute("data-value", "0");
     expect(tile("unit-overdue:other")).toHaveAttribute("data-value", "1");
@@ -444,6 +447,44 @@ describe("the list behind a number", () => {
       "/home/invoices-unpaid?key=overdue&from=25",
     );
     expect(screen.queryByRole("link", { name: "Earlier records" })).toBeNull();
+  });
+
+  it("says of a fee that it is not split, and of a line that it has none of its own", async () => {
+    says({
+      total: 2,
+      amount: 300000_00,
+      missing: 0,
+      from: 0,
+      rows: [
+        record({
+          type: "contract",
+          key: "other",
+          amount: 300000_00,
+          label: "Demo · contract 7, not split by service",
+        }),
+        record({
+          type: "contract_service",
+          id: "l",
+          key: "agency",
+          label: "Demo · SEO",
+        }),
+      ],
+    });
+    await open("unit-revenue");
+    const [rest, line] = screen.getAllByRole("listitem");
+    expect(rest).toHaveTextContent("not split by service");
+    expect(rest).toHaveTextContent("₹3,00,000");
+    expect(line).toHaveTextContent("No monthly fee of its own");
+    expect(line).not.toHaveTextContent("No fee recorded");
+  });
+
+  it("goes no further down than the database counts, and says there is nothing there", async () => {
+    says({ total: 3, amount: null, missing: 0, from: 1_000_000, rows: [] });
+    await open("my-open", { from: "99999999999" });
+    expect(rpc.mock.calls[0][1]).toMatchObject({ p_from: 1_000_000 });
+    expect(
+      screen.getByText("There are no records this far down."),
+    ).toBeInTheDocument();
   });
 
   it("tells a number of another role, a failure and an empty list apart", async () => {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { APP_ROLES } from "@/lib/enums";
 import {
   alertHref,
-  countBoard,
   countBySeverity,
   countTasks,
   HOME_PAGE_PATTERN,
@@ -125,28 +124,5 @@ describe("alerts", () => {
     ["/tasks", "a=<script>", "/tasks"],
   ])("follows only app paths: %s + %s", (path, query, want) => {
     expect(alertHref(path, query)).toBe(want);
-  });
-});
-
-describe("countBoard (daily_update_board statuses)", () => {
-  it("counts today's cells and the last 7 days' missing ones, without me", () => {
-    const rows = [
-      { person_id: "me", day: "2026-12-24", status: "missing" },
-      { person_id: "p1", day: "2026-12-24", status: "submitted" },
-      { person_id: "p2", day: "2026-12-24", status: "late" },
-      { person_id: "p3", day: "2026-12-24", status: "due" },
-      { person_id: "p4", day: "2026-12-24", status: "missing" },
-      { person_id: "p5", day: "2026-12-24", status: "leave" },
-      { person_id: "p1", day: "2026-12-23", status: "missing" },
-      { person_id: "p2", day: "2026-12-22", status: "off" },
-    ];
-    expect(countBoard(rows, "2026-12-24", "me")).toEqual({
-      people: 5,
-      submitted: 1,
-      late: 1,
-      missing: 1,
-      dueToday: 1,
-      missingInRange: 2,
-    });
   });
 });

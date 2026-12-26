@@ -40,7 +40,7 @@ export async function Departments({ title }: { title: string }) {
       ) : (
         <ul
           aria-label="Departments"
-          className="grid gap-3 md:grid-cols-2 2xl:grid-cols-4"
+          className="grid grid-cols-1 gap-3 md:grid-cols-2 2xl:grid-cols-4"
         >
           {answer.departments.map((department) => (
             <li
@@ -49,7 +49,9 @@ export async function Departments({ title }: { title: string }) {
               className="flex flex-col gap-3 rounded-lg border p-3"
             >
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <h3 className="text-sm font-semibold">{department.name}</h3>
+                <h3 className="min-w-0 text-sm font-semibold wrap-anywhere">
+                  {department.name}
+                </h3>
                 <Link
                   href={`/kpis?department=${department.id}`}
                   aria-label={`Scorecard of ${department.name}`}

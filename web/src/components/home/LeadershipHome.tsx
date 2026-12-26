@@ -35,7 +35,7 @@ export async function LeadershipHome({ ctx }: { ctx: HomeContext }) {
       <Slot>
         <TeamUpdatesSection ctx={ctx} />
       </Slot>
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Slot>
           <MyAlertsSection ctx={ctx} />
         </Slot>

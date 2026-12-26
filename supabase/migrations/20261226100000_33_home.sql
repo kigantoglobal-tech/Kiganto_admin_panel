@@ -25,8 +25,8 @@ create type private.home_fact as (
 
 -- roles   who has the tile
 -- later   the table of a module without a page yet: until it holds a row the caller may see, the tile is left out
--- newest  the list starts with the newest, not with what waits longest
-create function private.home_tiles() returns table (tile text, roles text[], later text, newest boolean)
+-- sort    'newest': the list starts with the newest; 'amount': with the highest; else with what waits longest
+create function private.home_tiles() returns table (tile text, roles text[], later text, sort text)
   language sql immutable set search_path = public, pg_temp as $$
   with g (who, roles) as (values
     ('all', '{founder,business_head,digital_marketing_head,operations_head,sales_head,sales_exec,sales_ops,account_manager,team_lead,employee,hr,talent,finance,portal_admin}'::text[]),
@@ -48,10 +48,10 @@ create function private.home_tiles() returns table (tile text, roles text[], lat
     ('routing', '{sales_head,sales_ops}'),
     ('dmh', '{digital_marketing_head}'), ('team_lead', '{team_lead}'), ('sales_head', '{sales_head}'), ('sales_exec', '{sales_exec}'),
     ('hr', '{hr}'), ('talent', '{talent}'), ('finance', '{finance}'), ('admin', '{portal_admin}'))
-  select t.tile, g.roles, t.later, coalesce(t.newest, false)
+  select t.tile, g.roles, t.later, t.sort
   from (values
     -- one's own
-    ('my-open', 'all', null::text, null::boolean), ('my-overdue', 'all', null, null), ('my-due-today', 'all', null, null),
+    ('my-open', 'all', null::text, null::text), ('my-overdue', 'all', null, null), ('my-due-today', 'all', null, null),
     ('my-due-week', 'all', null, null), ('my-waiting-approval', 'all', null, null), ('my-alerts', 'all', null, null),
     ('my-remarks', 'all', null, null), ('my-meetings', 'all', null, null), ('approvals', 'not_admin', null, null),
     -- the team
@@ -59,29 +59,29 @@ create function private.home_tiles() returns table (tile text, roles text[], lat
     ('handoffs-requested', 'work', null, null), ('handoffs-overdue', 'work', null, null),
     ('decisions-decider-overdue', 'top', null, null), ('decisions-others-overdue', 'top', null, null),
     ('decisions-owner-overdue', 'raises', null, null), ('board', 'board', null, null), ('board-missing-7d', 'board', null, null),
-    ('weekly-summaries', 'team', null, null), ('capacity', 'team_lead', null, null), ('qc-waiting', 'quality', null, null),
+    ('weekly-summaries', 'team', null, null), ('capacity', 'team_lead', null, 'amount'), ('qc-waiting', 'quality', null, null),
     -- units, departments, the last 7 days
     ('unit-overdue', 'top', null, null), ('unit-alerts', 'top', null, null), ('unit-brands', 'top', null, null),
-    ('unit-pipeline', 'top', null, null), ('unit-revenue', 'top', null, null), ('changes', 'top', null, true),
+    ('unit-pipeline', 'top', null, null), ('unit-revenue', 'top', null, null), ('changes', 'top', null, 'newest'),
     ('dept-overdue', 'heads', null, null), ('dept-review', 'heads', null, null),
     ('dept-handoffs', 'heads', null, null), ('dept-alerts', 'heads', null, null),
     -- brands
     ('brands-health', 'clients', null, null), ('deliverables', 'brands', null, null), ('client-issues', 'brands', null, null),
-    ('ad-spend', 'dmh', null, null), ('reports-due', 'clients', 'client_reports', null), ('renewals', 'contracts', null, null),
+    ('ad-spend', 'dmh', null, 'amount'), ('reports-due', 'clients', 'client_reports', null), ('renewals', 'contracts', null, null),
     -- sales and money
     ('pipeline', 'sales_head', null, null), ('calls-unowned', 'routing', null, null), ('my-calls', 'calls', null, null),
     ('proposals-waiting', 'proposals', null, null), ('sows-unsigned', 'contracts', null, null), ('my-leads', 'sales_exec', null, null),
     ('follow-ups', 'follow', null, null), ('leads-unrouted', 'routing', null, null), ('invoices-to-send', 'to_send', null, null),
-    ('invoices-unpaid', 'finance', null, null), ('payments-month', 'finance', null, true),
+    ('invoices-unpaid', 'finance', null, null), ('payments-month', 'finance', null, 'newest'),
     -- people
     ('joiners', 'hr', null, null), ('joiner-items', 'hr', null, null), ('people-changes', 'hr', null, null),
     ('leave-waiting', 'hr', null, null), ('hr-requests', 'hr', null, null), ('appraisals', 'hr', 'performance_reviews', null),
     ('requisitions', 'talent', null, null), ('candidates', 'talent', null, null), ('interviews', 'talent', null, null),
     ('people-setup', 'admin', null, null)
-  ) t(tile, who, later, newest) join g on g.who = t.who;
+  ) t(tile, who, later, sort) join g on g.who = t.who;
 $$;
 comment on function private.home_tiles() is
-  'P4-T10 (docs/04 §2 and §3): the numbers of the home pages: which roles have each, the table a tile of a module without a page waits for, and whether its list starts with the newest.';
+  'P4-T10 (docs/04 §2 and §3): the numbers of the home pages: which roles have each, the table a tile of a module without a page waits for, and how its list is sorted.';
 
 -- ---- Readings with the owner's rights ---------------------------------------------------------------------------
 -- Each asks first what the caller may see. Three of them exist for speed: a policy that asks a function for every row
@@ -163,21 +163,111 @@ create function private.home_top_alerts() returns table (id uuid, severity publi
   where (select public.is_top()) and a.state in ('open', 'acknowledged', 'snoozed');
 $$;
 comment on function private.home_top_alerts() is 'P4-T10: every open alert, for the Founder and the Business Head only (docs/04 §3 Alerts: R all).';
+-- What a client pays a month for a contract is its own fee, or its lines when they add up to more (docs/02 F4). So a
+-- running contract gives its running lines, and the part of its fee that is above their sum as a row of its own: with the
+-- unit when every line is of that unit, else without one ("not split by service"). Added up, a contract is the higher of
+-- the two and no rupee counts twice. missing: neither the contract nor the line has any fee.
 create function private.home_top_fees()
-  returns table (record_type text, id uuid, service_id uuid, start_on date, monthly_fee bigint, one_time_fee bigint, account_manager_id uuid)
+  returns table (record_type text, id uuid, unit_id uuid, start_on date, monthly_fee bigint, missing boolean, account_manager_id uuid)
   language sql stable security definer set search_path = public, pg_temp as $$
   with t as materialized (select work.local_date(now()) as day),
-  c as (select k.*, b.account_manager_id as manager from t cross join public.contracts k join public.brands b on b.id = k.brand_id and b.kind = 'client'
-        where (select public.is_top()) and k.status = 'active' and k.start_on <= t.day and coalesce(k.end_on >= t.day, true))
-  select 'contract_service', l.id, l.service_id, coalesce(l.start_on, c.start_on), l.monthly_fee, l.one_time_fee, c.manager
-  from t cross join c join public.contract_services l on l.contract_id = c.id
-  where coalesce(l.start_on <= t.day, true) and coalesce(l.end_on >= t.day, true)
+  c as materialized (
+    select k.*, b.account_manager_id as manager from t cross join public.contracts k join public.brands b on b.id = k.brand_id and b.kind = 'client'
+    where (select public.is_top()) and k.status = 'active' and k.start_on <= t.day and coalesce(k.end_on >= t.day, true)
+  ), l as materialized (
+    select x.contract_id, x.id, s.unit_id, x.start_on, x.monthly_fee, x.one_time_fee
+    from t cross join public.contract_services x join c on c.id = x.contract_id join public.services s on s.id = x.service_id
+    where coalesce(x.start_on <= t.day, true) and coalesce(x.end_on >= t.day, true)
+  )
+  select 'contract_service', l.id, l.unit_id, coalesce(l.start_on, c.start_on), l.monthly_fee,
+         num_nonnulls(l.monthly_fee, l.one_time_fee, c.monthly_fee, c.one_time_fee) = 0, c.manager
+  from l join c on c.id = l.contract_id
   union all
-  select 'contract', c.id, null, c.start_on, c.monthly_fee, c.one_time_fee, c.manager
-  from c where not exists (select 1 from public.contract_services l where l.contract_id = c.id);
+  select 'contract', c.id, a.unit_id, c.start_on, case when c.monthly_fee > a.sum then c.monthly_fee - a.sum end,
+         num_nonnulls(c.monthly_fee, c.one_time_fee) = 0, c.manager
+  from c cross join lateral (select count(*) as lines, coalesce(sum(l.monthly_fee), 0)::bigint as sum,
+                                    case when count(distinct l.unit_id) = 1 then min(l.unit_id::text)::uuid end as unit_id
+                             from l where l.contract_id = c.id) a
+  where c.monthly_fee > a.sum or a.lines = 0;
 $$;
 comment on function private.home_top_fees() is
-  'P4-T10: the lines that run today of active client contracts with their fees, and the contracts without a line; for the Founder and the Business Head only (docs/04 §6).';
+  'P4-T10 (docs/02 F4): the monthly fees of running client contracts, by line, and the part of a contract''s fee that no line has; each contract adds up to the higher of its fee and its lines. For the Founder and the Business Head only (docs/04 §6).';
+
+-- Everything the caller can decide, by the function or policy that decides each kind. As the owner, because someone who
+-- covers for a colleague may decide joiners they cannot otherwise read. Where no function answers and the condition stands
+-- inside a trigger or the deciding function (decisions, SOWs, requisitions, who is barred from a milestone, which roles
+-- decide no task) it is named here; 06_home tries every decision as every role, so a rule that changes there fails here.
+--   Asked of nobody else: a task names its reviewer and is that person's, or whoever covers for them; a head could decide
+--   nearly every task of their people, and those are "Reviews waiting". A task without a reviewer is everybody's who may.
+--   A decision asked of the other of the two is a kind of its own, decision_other.
+create function private.home_waiting() returns setof private.home_fact
+  language plpgsql stable security definer set search_path = public, pg_temp as $$
+#variable_conflict use_column
+declare
+  me uuid := public.current_person_id();
+  v_top boolean := coalesce(public.is_top(), false);
+  v_reviews boolean := public.my_role() in ('business_head', 'digital_marketing_head', 'operations_head', 'account_manager', 'team_lead', 'employee');
+  v_for uuid[];
+begin
+  if me is null or public.my_role() = 'portal_admin' then
+    return;
+  end if;
+  -- Me, and those whose approvals I cover today: known first, so that a policy is asked only about their records.
+  v_for := me || array(select distinct d.from_person_id from public.delegations d where d.to_person_id = me and public.delegated_to_me(d.from_person_id, 'approvals'));
+  return query
+  -- guard_columns and decisions_update: only the Founder or the Business Head decides.
+  select case when d.decider_id = any (v_for) then 'decision' else 'decision_other' end,
+         'decision'::text, d.id, d.created_at, null::bigint, false, d.owner_id
+  from public.decisions d where v_top and d.status = 'open' and public.can_raise_decision(d.owner_id, d.brand_id)
+  union all
+  select 'access_request', 'access_request', a.id, a.created_at, null, false, a.person_id
+  from public.access_requests_overview() a where a.can_decide
+  union all
+  select 'setup_request', 'setup_request', s.id, s.created_at, null, false, s.person_id
+  from public.setup_requests s where s.status = 'pending' and (public.setup_request_card(s.id) ->> 'can_decide')::boolean
+  union all
+  select 'joiner_setup', 'joiner_setup', j.id, coalesce(j.submitted_at, j.created_at), null, false, coalesce(j.submitted_by, j.created_by)
+  from public.joiner_setups j where j.status = 'submitted' and (public.joiner_sheet_review(j.id) ->> 'can_decide')::boolean
+  union all
+  -- approve_sow and decide_requisition: the Business Head and the Founder, nobody else.
+  select 'sow', 'sow', s.id, coalesce(s.review_requested_at, s.updated_at), null, false, s.written_by
+  from public.sows s where v_top and s.status = 'in_review'
+  union all
+  select 'requisition', 'requisition', r.id, r.created_at, null, false, r.requested_by
+  from public.requisitions r where v_top and r.status = 'draft'
+  union all
+  select 'project', 'project', p.id, coalesce(p.waiting_since, p.updated_at), null, false, p.owner_id
+  from public.projects p where p.status = 'awaiting_approval' and private.can_decide_proposal(p.id)
+  union all
+  select 'leave_request', 'leave_request', l.id, l.created_at, null, false, l.person_id
+  from public.leave_requests l join public.leave_facts(array(select x.id from public.leave_requests x where x.status = 'pending' order by x.created_at)) f on f.id = l.id
+  where f.can_decide
+  union all
+  select 'budget_plan', 'budget_plan', b.id, b.updated_at, null, false, b.created_by
+  from public.budget_plans b
+  where b.status = 'draft' and public.can_approve_budget_plan(b.brand_id)
+  union all
+  -- tech_milestones_flow and milestones_update.
+  select 'milestone', 'milestone', m.id, m.updated_at, null, false, p.owner_id
+  from public.milestones m join public.projects p on p.id = m.project_id
+  where m.status = 'submitted' and private.accepts_milestones(p.id) and public.can_work_on_project(p.id)
+    and (private.approves_own(me) or me <> all (coalesce(m.accept_barred_ids, '{}')))
+  union all
+  -- tasks_update; and work_tasks_flow: the Founder, sales, HR, Talent and Finance decide no task, also when one names them (D9, D13).
+  select 'task_review', 'task', t.id, coalesce(t.submitted_at, t.updated_at), null, false, t.assignee_id
+  from (select x.* from public.tasks x
+        where v_reviews and x.status in ('submitted', 'under_review') and (x.reviewer_id is null or x.reviewer_id = any (v_for))
+        offset 0) t
+  where not private.worked_on_task(t.id, me)
+    and public.can_write_task(t.id, t.department_id, t.brand_id, t.project_id, t.milestone_id, t.unit_id, t.assignee_id, t.reviewer_id, 'approved', t.first_pass, t.approved_at)
+  union all
+  select 'handoff', 'handoff', h.id, h.created_at, null, false, h.requested_by
+  from public.handoffs h
+  where h.status = 'requested' and public.can_edit_handoff_for(h.from_department_id, h.to_department_id, h.requested_by)
+    and public.can_write_handoff(h.id, h.from_department_id, h.to_department_id, h.brand_id, h.task_id, h.requested_by, 'accepted', me, now());
+end $$;
+comment on function private.home_waiting() is
+  'P4-T10: what the caller can decide now, for themself or someone they cover for, by the function or policy that decides each kind. 06_home compares it with what the database lets every role do.';
 
 -- The name and page of a record as the KPI pages show them, for a record the caller may open.
 create function private.home_record_card(p_type text, p_id uuid, out label text, out path text)
@@ -240,59 +330,9 @@ begin
                                             where p.meeting_id = m.id and p.person_id = me and p.removed_at is null
                                               and p.response is distinct from 'declined'));
 
-    -- ---- what waits for my decision. Who decides is the rule of each page and policy, not of this list ----
+    -- ---- what waits for my decision ----
     when 'approvals' then
-      return query
-      select 'decision'::text, 'decision'::text, d.id, d.created_at, null::bigint, false, d.owner_id
-      from public.decisions d where d.decider_id = me and d.status = 'open'
-      union all
-      select 'access_request', 'access_request', a.id, a.created_at, null, false, a.person_id
-      from public.access_requests_overview() a where a.status = 'pending' and a.routed_to_me and a.can_decide
-      union all
-      select 'setup_request', 'setup_request', s.id, s.created_at, null, false, s.person_id
-      from public.setup_requests s where s.approver_id = me and s.status = 'pending'
-      union all
-      select 'joiner_setup', 'joiner_setup', j.id, coalesce(j.submitted_at, j.created_at), null, false, j.submitted_by
-      from public.joiner_setups j where j.approver_id = me and j.status = 'submitted'
-      union all
-      -- Q-15: the Business Head and the Founder approve any SOW; nobody else does.
-      select 'sow', 'sow', s.id, coalesce(s.review_requested_at, s.updated_at), null, false, s.written_by
-      from public.sows s where v_role in ('founder', 'business_head') and s.status = 'in_review'
-      union all
-      select 'project', 'project', p.id, coalesce(p.waiting_since, p.updated_at), null, false, p.owner_id
-      from public.projects p
-      where p.status = 'awaiting_approval' and p.approved_at is null
-        and (p.approver_id = me or public.delegated_to_me(p.approver_id, 'approvals') or (p.approver_id is null and v_role = 'business_head'))
-        and (private.approves_own(me)
-             or me <> all (coalesce(p.approval_owner_ids, '{}') || coalesce(p.approval_asker_ids, '{}') || p.owner_id))
-      union all
-      -- The person's manager, or whoever covers the manager's approvals (F17, F21). HR has every request in its own tile.
-      -- TODO(user question, 2026-12-26): not shown to everyone above the manager.
-      select 'leave_request', 'leave_request', l.id, l.created_at, null, false, l.person_id
-      from public.leave_requests l join public.people p on p.id = l.person_id
-      where l.status = 'pending' and l.person_id <> me
-        and (p.manager_id = me or public.delegated_to_me(p.manager_id, 'approvals'))
-        and exists (select 1 from public.leave_facts(array[l.id]) f where f.can_decide)
-      union all
-      select 'budget_plan', 'budget_plan', b.id, b.updated_at, null, false, b.created_by
-      from public.budget_plans b
-      where v_role in ('account_manager', 'digital_marketing_head') and b.status = 'draft'
-        and b.month >= date_trunc('month', v_today)::date and public.can_approve_budget_plan(b.brand_id)
-      union all
-      select 'requisition', 'requisition', r.id, r.created_at, null, false, r.requested_by
-      from public.requisitions r where v_role in ('founder', 'business_head') and r.status = 'draft'
-      union all
-      select 'milestone', 'milestone', m.id, m.updated_at, null, false, p.owner_id
-      from public.milestones m join public.projects p on p.id = m.project_id
-      where v_role in ('team_lead', 'account_manager') and m.status = 'submitted'
-        and me <> all (coalesce(m.accept_barred_ids, '{}')) and private.accepts_milestones(p.id)
-      union all
-      select 'task_review', 'task', t.id, coalesce(t.submitted_at, t.updated_at), null, false, t.assignee_id
-      from public.tasks t where t.reviewer_id = me and t.assignee_id <> me and t.status in ('submitted', 'under_review')
-      union all
-      select 'handoff', 'handoff', h.id, h.created_at, null, false, h.requested_by
-      from public.handoffs h join public.departments d on d.id = h.to_department_id
-      where h.status = 'requested' and (d.lead_person_id = me or public.delegated_to_me(d.lead_person_id, 'approvals'));
+      return query select w.* from private.home_waiting() w;
 
     -- ---- the team ----
     when 'team-overdue', 'team-review' then
@@ -399,14 +439,13 @@ begin
       cross join lateral unnest(c.codes) k(code)
       where o.duplicate_of is null and coalesce(b.kind, 'client') = 'client' and o.won_at is null
         and o.stage in ('lead', 'contacted', 'c1', 'c2', 'growth_plan', 'proposal', 'negotiation', 'pro_forma', 'payment');
-    -- Monthly fees of the lines that run today of active client contracts. A line without any fee is missing; one with
-    -- only a one-time fee has no monthly fee. A contract without a line belongs to no unit.
+    -- The monthly fees of running client contracts (home_top_fees): by line, and what no line has.
     -- TODO(user question, 2026-12-26): is "revenue booked" the monthly fees, or also one-time fees?
     when 'unit-revenue' then
       return query
       select case when u.code in ('agency', 'studio', 'ai_studio', 'tech') then u.code else 'other' end, l.record_type, l.id,
-             l.start_on::timestamp at time zone v_zone, l.monthly_fee, l.monthly_fee is null and l.one_time_fee is null, l.account_manager_id
-      from private.home_top_fees() l left join public.services s on s.id = l.service_id left join public.business_units u on u.id = s.unit_id;
+             l.start_on::timestamp at time zone v_zone, l.monthly_fee, l.missing, l.account_manager_id
+      from private.home_top_fees() l left join public.business_units u on u.id = l.unit_id;
 
     -- ---- the departments the caller oversees, side by side (docs/04 §2) ----
     when 'dept-overdue', 'dept-review' then
@@ -431,7 +470,7 @@ begin
     -- ---- the last 7 days, today included ----
     when 'changes' then
       return query
-      select 'brand_worse'::text, 'brand'::text, b.id, b.health_since, null::bigint, false, b.account_manager_id
+      select 'brand_health'::text, 'brand'::text, b.id, b.health_since, null::bigint, false, b.account_manager_id
       from public.brands b
       where b.kind = 'client' and b.status <> 'churned' and b.health in ('amber', 'red') and b.health_since >= v_midnight - interval '7 days'
       union all
@@ -443,16 +482,21 @@ begin
       from public.opportunities o
       join lateral (select max(x.changed_at) as at from public.opportunity_stage_history x
                     where x.opportunity_id = o.id and x.to_stage = 'lost') h on h.at >= v_midnight - interval '7 days'
-      where o.stage = 'lost' and o.duplicate_of is null
+      left join public.brands b on b.id = o.brand_id
+      where o.stage = 'lost' and o.duplicate_of is null and coalesce(b.kind, 'client') = 'client'
       union all
-      select 'contract_signed', 'contract', c.id, c.signed_on::timestamp at time zone v_zone, c.monthly_fee,
-             c.monthly_fee is null and c.one_time_fee is null, b.account_manager_id
+      select 'contract_signed', 'contract', c.id, c.signed_on::timestamp at time zone v_zone, greatest(c.monthly_fee, l.monthly),
+             num_nonnulls(c.monthly_fee, c.one_time_fee, l.monthly, l.once) = 0, b.account_manager_id
       from public.contracts_public c join public.brands b on b.id = c.brand_id and b.kind = 'client'
+      cross join lateral (select sum(x.monthly_fee)::bigint as monthly, sum(x.one_time_fee) as once
+                          from public.contract_services_public x where x.contract_id = c.id and coalesce(x.end_on >= v_today, true)) l
       where c.signed_on between v_today - 6 and v_today and c.status <> 'cancelled'
       union all
-      select 'contract_ended', 'contract', c.id, c.end_on::timestamp at time zone v_zone, c.monthly_fee,
-             c.monthly_fee is null and c.one_time_fee is null, b.account_manager_id
+      select 'contract_ended', 'contract', c.id, c.end_on::timestamp at time zone v_zone, greatest(c.monthly_fee, l.monthly),
+             num_nonnulls(c.monthly_fee, c.one_time_fee, l.monthly, l.once) = 0, b.account_manager_id
       from public.contracts_public c join public.brands b on b.id = c.brand_id and b.kind = 'client'
+      cross join lateral (select sum(x.monthly_fee)::bigint as monthly, sum(x.one_time_fee) as once
+                          from public.contract_services_public x where x.contract_id = c.id and coalesce(x.end_on >= c.end_on, true)) l
       where c.end_on between v_today - 7 and v_today - 1 and c.status in ('active', 'paused', 'ended')
       union all
       select 'milestone_missed', 'milestone', m.id, m.due_on::timestamp at time zone v_zone, null, false, p.owner_id
@@ -687,7 +731,7 @@ begin
       select b.name || ' · ' || to_char(x.month, 'FMMonth YYYY'), '/brands/' || b.slug || '?tab=budget' into label, path
       from public.budget_plans x join public.brands b on b.id = x.brand_id where x.id = p_id;
     when 'contract' then
-      select b.name || ' · contract ' || coalesce(c.number, '(no number)'), '/brands/' || b.slug || '?tab=billing' into label, path
+      select b.name || ' · contract ' || coalesce(c.number, '(no number)') || case when p_tile = 'unit-revenue' then ', not split by service' else '' end, '/brands/' || b.slug || '?tab=billing' into label, path
       from public.contracts c join public.brands b on b.id = c.brand_id where c.id = p_id;
     when 'contract_service' then
       select b.name || ' · ' || s.name, '/brands/' || b.slug || '?tab=billing' into label, path
@@ -708,7 +752,8 @@ begin
              coalesce('/sales/' || o.code, '/brands/' || b.slug) into label, path
       from public.calls c left join public.opportunities o on o.id = c.opportunity_id left join public.brands b on b.id = c.brand_id where c.id = p_id;
     when 'sow' then
-      select coalesce(o.company_name || ' · ', b.name || ' · ', '') || 'SOW version ' || x.version, coalesce('/sales/' || o.code, '/brands/' || b.slug) into label, path
+      -- One without a deal (an import) has no page that shows it.
+      select coalesce(o.company_name || ' · ', b.name || ' · ', '') || 'SOW version ' || x.version, '/sales/' || o.code into label, path
       from public.sows x left join public.opportunities o on o.id = x.opportunity_id left join public.brands b on b.id = x.brand_id where x.id = p_id;
     when 'leave_request' then
       select coalesce(p.display_name, p.full_name) || ' · ' || to_char(l.from_date, 'FMDD Mon')
@@ -723,10 +768,20 @@ begin
     when 'joiner_setup' then
       select coalesce(j.full_name, 'A new joiner'), '/people?tab=joiners&' || case when p_tile = 'approvals' then 'joiner_approval=' else 'joiner=' end || j.id
         into label, path from public.joiner_setups j where j.id = p_id;
+      if label is null and p_tile = 'approvals' then
+        -- Someone who covers for the approver reads the sheet only through its window.
+        select r.v ->> 'full_name', '/people?tab=joiners&joiner_approval=' || p_id into label, path
+        from (select public.joiner_sheet_review(p_id) as v) r where r.v is not null;
+      end if;
     when 'setup_request' then
       select initcap(left(replace(s.kind::text, '_', ' '), 1)) || substr(replace(s.kind::text, '_', ' '), 2) || ' for ' || coalesce(p.display_name, p.full_name, 'a new joiner'),
              '/people?setup_request=' || s.id into label, path
       from public.setup_requests s left join public.people p on p.id = s.person_id where s.id = p_id;
+      if label is null and p_tile = 'approvals' then
+        select initcap(left(replace(r.v ->> 'kind', '_', ' '), 1)) || substr(replace(r.v ->> 'kind', '_', ' '), 2) || ' for ' || (r.v ->> 'joiner_name'),
+               '/people?setup_request=' || p_id into label, path
+        from (select public.setup_request_card(p_id) as v) r where r.v is not null;
+      end if;
     when 'access_request' then
       select coalesce(p.display_name, p.full_name) || ' asks for a ' || a.scope_type, '/access-requests?request=' || a.id into label, path
       from public.access_requests a join public.people p on p.id = a.person_id where a.id = p_id;
@@ -751,10 +806,11 @@ begin
   end case;
 end $$;
 
-create function private.home_rows(p_facts private.home_fact[], p_tile text, p_newest boolean, p_from int, p_limit int) returns jsonb
+create function private.home_rows(p_facts private.home_fact[], p_tile text, p_sort text, p_from int, p_limit int) returns jsonb
   language sql stable security invoker set search_path = public, pg_temp as $$
   with page as materialized (
-    select f.*, row_number() over (order by case when p_newest then f.at end desc nulls last, f.at asc nulls last, f.record_id, f.key) as pos
+    select f.*, row_number() over (order by case when p_sort = 'amount' then f.amount end desc nulls last, case when p_sort = 'newest' then f.at end desc nulls last,
+                                         f.at asc nulls last, f.record_id, f.key) as pos
     from unnest(p_facts) f
     order by pos offset p_from limit p_limit)
   select coalesce(jsonb_agg(jsonb_build_object('type', x.record_type, 'id', x.record_id, 'key', x.key, 'at', x.at, 'amount', x.amount,
@@ -797,7 +853,7 @@ begin
       if p_key is not null then
         select coalesce(array_agg(f), '{}') into v_facts from unnest(v_facts) f where f.key = p_key or starts_with(f.key, p_key || ':');
       end if;
-      v_rows := private.home_rows(v_facts, t.tile, t.newest, 0, least(greatest(coalesce(p_rows, 5), 0), 25));
+      v_rows := private.home_rows(v_facts, t.tile, t.sort, 0, least(greatest(coalesce(p_rows, 5), 0), 25));
     end if;
   end loop;
   return jsonb_build_object('tiles', v_tiles, 'rows', v_rows, 'units',
@@ -827,7 +883,7 @@ begin
   select coalesce(array_agg(f), '{}') into v_facts from private.home_facts(p_tile) f
   where p_key is null or f.key = p_key or starts_with(f.key, p_key || ':');
   return (select jsonb_build_object('total', count(*), 'amount', sum(f.amount), 'missing', count(*) filter (where f.missing), 'from', v_from,
-                   'rows', private.home_rows(v_facts, p_tile, t.newest, v_from, least(greatest(coalesce(p_limit, 25), 1), 50)))
+                   'rows', private.home_rows(v_facts, p_tile, t.sort, v_from, least(greatest(coalesce(p_limit, 25), 1), 50)))
           from unnest(v_facts) f);
 end $$;
 comment on function public.home_records(text, text, int, int) is
@@ -873,12 +929,12 @@ comment on function public.brands_delivery() is
   'P4-T10 (docs/09 §4 /brands): this month''s deliverable lines per brand the caller can open: behind, open, done, not counted yet. Nothing for Sales Ops.';
 
 revoke all on function private.home_tiles(), private.home_brands(), private.home_deliverables(), private.home_brand_units(), private.home_blockers(),
-  private.home_top_alerts(), private.home_top_fees(), private.home_record_card(text, uuid),
-  private.home_facts(text), private.home_card(text, uuid, text), private.home_rows(private.home_fact[], text, boolean, int, int),
+  private.home_top_alerts(), private.home_top_fees(), private.home_waiting(), private.home_record_card(text, uuid),
+  private.home_facts(text), private.home_card(text, uuid, text), private.home_rows(private.home_fact[], text, text, int, int),
   public.home_section(text[], text, text, int), public.home_records(text, text, int, int), public.home_kpis(jsonb), public.brands_delivery()
   from public, anon, service_role;
 grant execute on function private.home_tiles(), private.home_brands(), private.home_deliverables(), private.home_brand_units(), private.home_blockers(),
-  private.home_top_alerts(), private.home_top_fees(), private.home_record_card(text, uuid),
-  private.home_facts(text), private.home_card(text, uuid, text), private.home_rows(private.home_fact[], text, boolean, int, int),
+  private.home_top_alerts(), private.home_top_fees(), private.home_waiting(), private.home_record_card(text, uuid),
+  private.home_facts(text), private.home_card(text, uuid, text), private.home_rows(private.home_fact[], text, text, int, int),
   public.home_section(text[], text, text, int), public.home_records(text, text, int, int), public.home_kpis(jsonb), public.brands_delivery()
   to authenticated;

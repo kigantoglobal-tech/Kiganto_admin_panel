@@ -24,6 +24,8 @@ export interface TileWords {
   amount?: "inr" | "pct";
   /** What a row without its amount or reading says (G-10). */
   missing?: string;
+  /** What a row says that has no amount and needs none. */
+  none?: string;
   /** Its parts, in order. Each is a tile of its own, with its own list. */
   keys?: Readonly<Record<string, readonly [label: string, tone?: TileTone]>>;
 }
@@ -97,11 +99,12 @@ export const TILES = {
   approvals: {
     title: "Waiting for my decision",
     counts:
-      "What you can decide now, for yourself or for someone you cover for. What waits longest comes first.",
+      "What you can decide now, for yourself or for someone you cover for. What waits longest comes first. A task that names another reviewer waits for them: it is under Reviews waiting.",
     at: "Waiting since",
     who: "From",
     keys: {
       decision: ["Decisions", "attention"],
+      decision_other: ["Decisions asked of somebody else"],
       sow: ["SOWs to approve", "attention"],
       project: ["Project proposals", "attention"],
       budget_plan: ["Budget plans", "attention"],
@@ -261,11 +264,12 @@ export const TILES = {
   "unit-revenue": {
     title: "Monthly fees booked by unit",
     counts:
-      "Monthly fees of the contract lines that run today, client brands only. One-time fees are not added.",
+      "Monthly fees of the client contracts that run today, by the unit of each line. What a contract costs above its lines is a row of its own: with the unit when all its lines are of that unit, else outside the units, not split by service. One-time fees are not added.",
     at: "Since",
     who: "Account Manager",
     amount: "inr",
     missing: "No fee recorded",
+    none: "No monthly fee of its own",
   },
   changes: {
     title: "What changed in the last 7 days",
@@ -274,7 +278,7 @@ export const TILES = {
     amount: "inr",
     missing: "No amount recorded",
     keys: {
-      brand_worse: ["Brands turned amber or red", "critical"],
+      brand_health: ["Health changed to amber or red", "attention"],
       deal_lost: ["Deals lost", "attention"],
       contract_ended: ["Contracts ended", "attention"],
       milestone_missed: ["Milestones missed", "critical"],
@@ -633,21 +637,30 @@ export function isTile(value: string): value is TileId {
 
 export const wordsOf = (tile: TileId): TileWords => TILES[tile];
 
+/** A key comes from the address too: only what the list itself names, never what every object has. */
+function pick<T>(
+  list: Readonly<Record<string, T>> | undefined,
+  key: string,
+): T | undefined {
+  return list && Object.hasOwn(list, key) ? list[key] : undefined;
+}
+
 /** The words and tone of a part of a tile. Units, severities and departments are put together from their parts. */
 export function keyWords(
   tile: TileId,
   key: string,
   names: Readonly<Record<string, string>> = {},
 ): { label: string; tone: TileTone } {
-  const own = wordsOf(tile).keys?.[key];
+  const own = pick(wordsOf(tile).keys, key);
   if (own) return { label: own[0], tone: own[1] ?? "neutral" };
   const [first, second] = key.split(":");
-  const place = names[first] ?? UNIT_NAMES[first] ?? first.replaceAll("_", " ");
+  const place =
+    pick(names, first) ?? pick(UNIT_NAMES, first) ?? first.replaceAll("_", " ");
   if (!second) return { label: place, tone: "neutral" };
-  const part =
-    tile === "unit-brands"
-      ? wordsOf("brands-health").keys?.[second]
-      : SEVERITY_KEYS[second as keyof typeof SEVERITY_KEYS];
+  const part = pick<readonly [label: string, tone?: TileTone]>(
+    tile === "unit-brands" ? wordsOf("brands-health").keys : SEVERITY_KEYS,
+    second,
+  );
   return {
     label: `${place}, ${(part?.[0] ?? second).toLowerCase()}`,
     tone: part?.[1] ?? "neutral",
@@ -822,7 +835,7 @@ export const SECTIONS = {
     title: "Ad spend today against the cap",
     tiles: ["ad-spend"],
     list: "ad-spend",
-    listTitle: "Accounts",
+    listTitle: "Highest first",
     empty: "No ad accounts are entered yet.",
   },
   reports: {

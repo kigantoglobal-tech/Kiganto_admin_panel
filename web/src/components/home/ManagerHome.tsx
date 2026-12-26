@@ -57,7 +57,7 @@ export async function ManagerHome({ ctx }: { ctx: HomeContext }) {
           <TeamWorkSection ctx={ctx} />
         </Slot>
       ) : null}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <Slot>
           <TeamUpdatesSection ctx={ctx} />
         </Slot>
@@ -73,7 +73,7 @@ export async function ManagerHome({ ctx }: { ctx: HomeContext }) {
           <BlockersSection ctx={ctx} scope="all" />
         </Slot>
       ) : null}
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Slot>
           <MyTasksSection ctx={ctx} />
         </Slot>

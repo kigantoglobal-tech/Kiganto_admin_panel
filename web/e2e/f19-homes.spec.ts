@@ -248,7 +248,8 @@ test.describe("P1-T19 role homes", () => {
     "needs Supabase, KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
   );
   // One person signed in at a time: the seeded people are linked and unlinked in turn.
-  test.describe.configure({ mode: "serial" });
+  // Not "serial": there the first role that fails hides every role after it.
+  test.describe.configure({ mode: "default" });
 
   test.afterAll(() => {
     for (const who of EVERYONE) unlink(who);

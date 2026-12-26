@@ -7,7 +7,7 @@
 --   6  the departments and units side by side, home_kpis, and the delivery column of /brands
 -- Fixtures are fictional and rolled back. Triggers are off while they are written: they are data, not steps.
 begin;
-select plan(40);
+select plan(51);
 
 update public.people set auth_user_id = id where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create temp table users (n int primary key, who text not null, role text not null, id uuid not null) on commit drop;
@@ -79,7 +79,10 @@ from (values
   (7, 'social_media', 'agency', 1, 'tl', 'dmh', 'approved', now() - interval '4 days', null),
   (8, 'social_media', 'agency', 1, 'founder', 'bh', 'assigned', pg_temp.at(1, '00:00') - interval '1 millisecond', null),
   (9, 'social_media', 'agency', 1, 'bh', null, 'assigned', now() - interval '3 hours', null),
-  (10, 'social_media', 'agency', 1, 'oh', null, 'submitted', now() + interval '1 day', now() - interval '1 hour')) v(n, d, u, b, a, r, s, due, sub);
+  (10, 'social_media', 'agency', 1, 'oh', null, 'submitted', now() + interval '1 day', now() - interval '1 hour'),
+  -- Two name a reviewer whom the database lets decide no task.
+  (11, 'social_media', 'agency', 1, 'emp', 'hos', 'submitted', now() + interval '20 days', now()),
+  (12, 'social_media', 'agency', 1, 'emp', 'founder', 'submitted', now() + interval '20 days', now())) v(n, d, u, b, a, r, s, due, sub);
 insert into public.blockers (id, task_id, project_id, raised_by, owner_id, impact, severity, status, created_at)
 select pg_temp.x(120 + n), t, null, pg_temp.u('emp'), pg_temp.u(o), 'Home fixture', 'high', s::public.blocker_status, pg_temp.at(-age)
 from (values (1, pg_temp.x(101), 'tl', 'open', 2), (2, pg_temp.x(102), 'tl', 'open', 3), (3, pg_temp.x(103), 'oh', 'open', 7),
@@ -88,7 +91,9 @@ insert into public.handoffs (id, from_department_id, to_department_id, requested
 values (pg_temp.x(131), pg_temp.dept('studio'), pg_temp.dept('social_media'), pg_temp.u('emp'), pg_temp.d(-1), 'requested', now() - interval '2 days'),
        (pg_temp.x(132), pg_temp.dept('social_media'), pg_temp.dept('studio'), pg_temp.u('emp'), pg_temp.d(0), 'requested', now() - interval '1 day'),
        (pg_temp.x(133), pg_temp.dept('social_media'), pg_temp.dept('tech'), pg_temp.u('emp'), pg_temp.d(-3), 'accepted', now() - interval '6 days'),
-       (pg_temp.x(134), pg_temp.dept('social_media'), pg_temp.dept('tech'), pg_temp.u('emp'), pg_temp.d(-3), 'done', now() - interval '6 days');
+       (pg_temp.x(134), pg_temp.dept('social_media'), pg_temp.dept('tech'), pg_temp.u('emp'), pg_temp.d(-3), 'done', now() - interval '6 days'),
+       -- The Team Lead asked for it, so they do not accept it for their own department.
+       (pg_temp.x(135), pg_temp.dept('studio'), pg_temp.dept('social_media'), pg_temp.u('tl'), pg_temp.d(2), 'requested', now() - interval '1 day');
 insert into public.decisions (id, title, owner_id, decider_id, required_by, status, decided_at)
 values (pg_temp.x(141), 'Home decision late', pg_temp.u('dmh'), pg_temp.u('founder'), pg_temp.d(-1), 'open', null),
        (pg_temp.x(142), 'Home decision today', pg_temp.u('am'), pg_temp.u('founder'), pg_temp.d(0), 'open', null),
@@ -120,7 +125,13 @@ values (pg_temp.x(211), pg_temp.b(1), 'H-1', 'retainer', 'active', pg_temp.d(-90
        (pg_temp.x(214), pg_temp.b(4), 'H-4', 'retainer', 'active', pg_temp.d(-30), null, null, null, 5000000, null),
        (pg_temp.x(215), pg_temp.b(4), 'H-5', 'retainer', 'ended', pg_temp.d(-400), pg_temp.d(-1), null, null, 7700000, null),
        (pg_temp.x(216), pg_temp.b(6), 'H-6', 'retainer', 'active', pg_temp.d(-30), null, pg_temp.d(3), pg_temp.d(-1), 9999900, null),
-       (pg_temp.x(217), pg_temp.b(1), 'H-7', 'retainer', 'draft', pg_temp.d(-30), null, null, null, 8800000, null);
+       (pg_temp.x(217), pg_temp.b(1), 'H-7', 'retainer', 'draft', pg_temp.d(-30), null, null, null, 8800000, null),
+       -- The fee is on the contract: Rs 3,00,000 and two lines without a fee; Rs 5,00,000 and one line of Rs 1,00,000;
+       -- one unit with a line from tomorrow and one until yesterday; a line that starts today and one that ends today.
+       (pg_temp.x(801), pg_temp.b(4), 'H-8', 'retainer', 'active', pg_temp.d(-30), null, null, null, 30000000, null),
+       (pg_temp.x(802), pg_temp.b(2), 'H-9', 'retainer', 'active', pg_temp.d(-30), null, null, null, 50000000, null),
+       (pg_temp.x(803), pg_temp.b(1), 'H-10', 'retainer', 'active', pg_temp.d(-30), null, null, null, 20000000, null),
+       (pg_temp.x(804), pg_temp.b(1), 'H-11', 'retainer', 'active', pg_temp.d(-30), null, null, null, 8000000, null);
 insert into public.contract_services (id, contract_id, service_id, monthly_fee, one_time_fee, start_on, end_on)
 values (pg_temp.x(221), pg_temp.x(211), pg_temp.svc('social_media'), 10000001, null, null, null),
        (pg_temp.x(222), pg_temp.x(211), pg_temp.svc('video_production'), 20000000, null, null, null),
@@ -129,7 +140,16 @@ values (pg_temp.x(221), pg_temp.x(211), pg_temp.svc('social_media'), 10000001, n
        (pg_temp.x(225), pg_temp.x(213), pg_temp.svc('video_production'), null, null, null, null),
        (pg_temp.x(226), pg_temp.x(216), pg_temp.svc('social_media'), 9999900, null, null, null),
        (pg_temp.x(227), pg_temp.x(217), pg_temp.svc('social_media'), 8800000, null, null, null),
-       (pg_temp.x(228), pg_temp.x(212), pg_temp.svc('ai_agents'), 1000000, null, null, null);
+       (pg_temp.x(228), pg_temp.x(212), pg_temp.svc('ai_agents'), 1000000, null, null, null),
+       (pg_temp.x(811), pg_temp.x(801), pg_temp.svc('social_media'), null, null, null, null),
+       (pg_temp.x(812), pg_temp.x(801), pg_temp.svc('video_production'), null, null, null, null),
+       (pg_temp.x(813), pg_temp.x(802), pg_temp.svc('social_media'), 10000000, null, null, null),
+       (pg_temp.x(814), pg_temp.x(802), pg_temp.svc('ai_agents'), null, 500, null, null),
+       (pg_temp.x(815), pg_temp.x(803), pg_temp.svc('social_media'), 5000000, null, null, null),
+       (pg_temp.x(816), pg_temp.x(803), pg_temp.svc('video_production'), 4000000, null, pg_temp.d(1), null),
+       (pg_temp.x(817), pg_temp.x(803), pg_temp.svc('photography'), 3000000, null, null, pg_temp.d(-1)),
+       (pg_temp.x(818), pg_temp.x(804), pg_temp.svc('video_production'), 6000000, null, pg_temp.d(0), null),
+       (pg_temp.x(819), pg_temp.x(804), pg_temp.svc('social_media'), 1000000, null, null, pg_temp.d(0));
 
 -- A signed SOW with four lines of this month, and SOWs that are not signed.
 insert into public.sows (id, brand_id, opportunity_id, contract_id, version, status, start_on, signed_on, written_by, review_requested_at)
@@ -150,7 +170,8 @@ values (pg_temp.x(261), pg_temp.b(1), now() - interval '2 days', 'Home issue lat
        (pg_temp.x(264), pg_temp.b(2), now() - interval '2 days', 'Home issue solved', 'low', pg_temp.u('am'), now() - interval '1 day', 'resolved');
 insert into public.budget_plans (id, brand_id, month, total, splits, status, approved_by, approved_at)
 values (pg_temp.x(271), pg_temp.b(1), date_trunc('month', pg_temp.d(0))::date, 100, '[]', 'draft', null, null),
-       (pg_temp.x(272), pg_temp.b(2), date_trunc('month', pg_temp.d(0))::date, 100, '[]', 'approved', pg_temp.u('am'), now());
+       (pg_temp.x(272), pg_temp.b(2), date_trunc('month', pg_temp.d(0))::date, 100, '[]', 'approved', pg_temp.u('am'), now()),
+       (pg_temp.x(273), pg_temp.b(2), date_trunc('month', pg_temp.d(-40))::date, 100, '[]', 'draft', null, null);
 -- Ads: over, near, within, no cap, not read, not connected, archived.
 insert into public.ad_accounts (id, brand_id, platform, external_id, name, currency, connection_status, daily_cap, last_synced_at, archived_at)
 select pg_temp.x(280 + n), pg_temp.b(1), 'meta', '41' || n, 'Home account ' || n, 'INR', c::public.connection_status, cap, now() - sync, arch
@@ -164,11 +185,14 @@ select pg_temp.x(280 + n), greatest(now() - interval '5 minutes', pg_temp.at(0, 
 insert into public.projects (id, code, name, kind, unit_id, department_id, owner_id, brand_id, status, approver_id, waiting_since)
 values (pg_temp.x(301), 'HOME-1', 'Home project', 'website', pg_temp.unit('tech'), pg_temp.dept('tech'), pg_temp.u('emp'), pg_temp.b(1), 'build', null, null),
        (pg_temp.x(302), 'HOME-2', 'Home proposal', 'ai_agent', pg_temp.unit('tech'), pg_temp.dept('tech'), pg_temp.u('emp'), null, 'awaiting_approval', pg_temp.u('oh'), now() - interval '2 days'),
-       (pg_temp.x(303), 'HOME-3', 'Home proposal without an approver', 'ai_agent', pg_temp.unit('tech'), pg_temp.dept('tech'), pg_temp.u('emp'), null, 'awaiting_approval', null, now());
+       (pg_temp.x(303), 'HOME-3', 'Home proposal without an approver', 'ai_agent', pg_temp.unit('tech'), pg_temp.dept('tech'), pg_temp.u('emp'), null, 'awaiting_approval', null, now()),
+       -- Owned by the Team Lead and without a brand: only the head of the unit and the Business Head accept its milestone.
+       (pg_temp.x(304), 'HOME-4', 'Home project of the lead', 'campaign', pg_temp.unit('agency'), pg_temp.dept('social_media'), pg_temp.u('tl'), null, 'active', null, null);
 insert into public.milestones (id, project_id, name, due_on, status, accept_barred_ids)
 values (pg_temp.x(311), pg_temp.x(301), 'Home milestone missed', pg_temp.d(-2), 'in_progress', null),
        (pg_temp.x(312), pg_temp.x(301), 'Home milestone handed in', pg_temp.d(4), 'submitted', array[pg_temp.u('emp')]),
-       (pg_temp.x(313), pg_temp.x(301), 'Home milestone accepted', pg_temp.d(-2), 'accepted', null);
+       (pg_temp.x(313), pg_temp.x(301), 'Home milestone accepted', pg_temp.d(-2), 'accepted', null),
+       (pg_temp.x(314), pg_temp.x(304), 'Home milestone of the lead', pg_temp.d(5), 'submitted', array[pg_temp.u('tl')]);
 insert into public.incidents (id, project_id, severity, started_at) values (pg_temp.x(321), pg_temp.x(301), 'critical', now() - interval '1 day'), (pg_temp.x(322), pg_temp.x(301), 'low', now());
 insert into public.studio_items (id, brand_id, type, title, owner_id, due_on, stage)
 values (pg_temp.x(331), pg_temp.b(1), 'video', 'Home video', pg_temp.u('emp'), pg_temp.d(1), 'internal_review'), (pg_temp.x(332), pg_temp.b(1), 'video', 'Home cut', pg_temp.u('emp'), pg_temp.d(1), 'edit');
@@ -185,8 +209,14 @@ from (values
   (4, 'lost', '{social_media}', 700, 'exec', null, null, pg_temp.d(-1), null, null),
   (5, 'lead', '{social_media}', 500, null, null, null, null, null, null),
   (6, 'lead', '{social_media}', 999999999, 'exec', null, null, pg_temp.d(-1), null, pg_temp.x(405)),
-  (7, 'lead', '{social_media}', 600, 'exec', null, null, null, pg_temp.d(-3), null)) v(n, s, svc, v, o, m, won, f, nx, dup);
-insert into public.opportunity_stage_history (opportunity_id, from_stage, to_stage, changed_at) values (pg_temp.x(404), 'c1', 'lost', now() - interval '3 days');
+  (7, 'lead', '{social_media}', 600, 'exec', null, null, null, pg_temp.d(-3), null),
+  -- Paid and still in stage payment: won, so no longer in the pipeline of a unit. Two lost ones that do not count: 7 days ago, and an internal brand's.
+  (8, 'payment', '{web_development}', 77000, 'exec', null, now() - interval '1 hour', null, null, null),
+  (9, 'lost', '{social_media}', 88000, 'exec', null, null, null, null, null),
+  (10, 'lost', '{social_media}', 99000, 'exec', null, null, null, null, null)) v(n, s, svc, v, o, m, won, f, nx, dup);
+insert into public.opportunity_stage_history (opportunity_id, from_stage, to_stage, changed_at) values (pg_temp.x(404), 'c1', 'lost', now() - interval '3 days'),
+  (pg_temp.x(409), 'c1', 'lost', pg_temp.at(-7, '23:59:59')), (pg_temp.x(410), 'c1', 'lost', now() - interval '1 day');
+update public.opportunities set brand_id = pg_temp.b(6) where id = pg_temp.x(410);
 insert into public.calls (id, opportunity_id, kind, status, scheduled_at, owner_id)
 values (pg_temp.x(411), pg_temp.x(402), 'c1', 'scheduled', now() + interval '1 day', null), (pg_temp.x(412), pg_temp.x(402), 'c2', 'scheduled', now() + interval '9 days', null),
        (pg_temp.x(413), pg_temp.x(402), 'c1', 'scheduled', now() - interval '1 minute', pg_temp.u('exec')), (pg_temp.x(414), pg_temp.x(402), 'c1', 'completed', now() - interval '1 day', null),
@@ -209,7 +239,7 @@ values (pg_temp.x(441), pg_temp.x(431), 100000, 20000, pg_temp.d(0), null, null)
 -- People and hiring.
 insert into public.access_requests (id, person_id, scope_type, scope_id, reason, status) values (pg_temp.x(501), pg_temp.u('emp'), 'brand', pg_temp.b(4), 'Home fixture', 'pending');
 insert into public.setup_requests (id, person_id, kind, scope_id, approver_id, status)
-values (pg_temp.x(502), pg_temp.x(2), (enum_range(null::public.setup_request_kind))[1], pg_temp.b(1), pg_temp.u('am'), 'pending');
+values (pg_temp.x(502), pg_temp.x(2), 'brand_member', pg_temp.b(1), pg_temp.u('am'), 'pending');
 insert into public.joiner_setups (id, work_email, full_name, role, manager_id, approver_id, status, joining_on, submitted_at)
 values (pg_temp.x(503), 'home.j1@kigantoglobal.test', 'Home Joiner One', 'team_lead', pg_temp.u('dmh'), pg_temp.u('bh'), 'submitted', pg_temp.d(9), now() - interval '1 day'),
        (pg_temp.x(504), 'home.j2@kigantoglobal.test', 'Home Joiner Two', 'employee', pg_temp.u('tl'), null, 'draft', pg_temp.d(9), null);
@@ -273,17 +303,19 @@ insert into checks values
    where b.kind = 'client' and b.status in ('active', 'notice') group by 1$q$),
 ('unit-pipeline', $q$select k, count(*) from (select o.id, unnest(case when u.codes is null then '{other}' else u.codes end) k from public.opportunities o left join lateral (select array_agg(distinct bu.code) codes from unnest(o.services_interested) i join public.services s on s.code = i join public.business_units bu on bu.id = s.unit_id) u on true
    where o.duplicate_of is null and o.won_at is null and o.stage < 'sow') x group by 1$q$),
-('unit-revenue', $q$select u.code, count(*) from public.contract_services_public l join public.contracts k on k.id = l.contract_id join public.brands b on b.id = k.brand_id join public.services s on s.id = l.service_id join public.business_units u on u.id = s.unit_id
-   where b.kind = 'client' and k.status = 'active' and daterange(k.start_on, k.end_on, '[]') @> (now() at time zone 'Asia/Kolkata')::date and daterange(l.start_on, l.end_on, '[]') @> (now() at time zone 'Asia/Kolkata')::date group by 1
-   union all select 'other', count(*) from public.contracts k join public.brands b on b.id = k.brand_id where b.kind = 'client' and k.status = 'active' and k.id not in (select contract_id from public.contract_services) having count(*) > 0$q$),
+('unit-revenue', $q$with k as (select c.id, c.monthly_fee from public.contracts_public c join public.brands b on b.id = c.brand_id where b.kind = 'client' and c.status = 'active' and daterange(c.start_on, c.end_on, '[]') @> (now() at time zone 'Asia/Kolkata')::date),
+   l as (select l.contract_id, u.code, l.monthly_fee from public.contract_services_public l join public.services s on s.id = l.service_id join public.business_units u on u.id = s.unit_id where l.contract_id in (select id from k) and daterange(l.start_on, l.end_on, '[]') @> (now() at time zone 'Asia/Kolkata')::date)
+   select code, count(*) from (select code from l union all
+     select case when (select count(distinct code) from l where contract_id = k.id) = 1 then (select max(code) from l where contract_id = k.id) else 'other' end from k
+     where k.id not in (select contract_id from l) or k.monthly_fee > (select sum(coalesce(monthly_fee, 0)) from l where contract_id = k.id)) x group by 1$q$),
 ('dept-overdue', $q$select d.code, count(*) from public.tasks t join public.departments d on d.id = t.department_id where t.due_at < now() and t.status not in ('approved', 'closed', 'cancelled') and d.unit_id in (select id from public.business_units where head_person_id = me union select scope_id from public.access_grants where person_id = me and scope_type = 'unit') group by 1$q$),
 ('dept-review', $q$select d.code, count(*) from public.tasks t join public.departments d on d.id = t.department_id where t.status in ('submitted', 'under_review') and d.unit_id in (select id from public.business_units where head_person_id = me union select scope_id from public.access_grants where person_id = me and scope_type = 'unit') group by 1$q$),
 ('dept-handoffs', $q$select d.code, count(*) from public.handoffs h join public.departments d on d.id = h.to_department_id where h.status = 'requested' and d.unit_id in (select id from public.business_units where head_person_id = me union select scope_id from public.access_grants where person_id = me and scope_type = 'unit') group by 1$q$),
 ('dept-alerts', $q$select d.code, count(*) from public.alerts a join public.departments d on d.id = a.department_id where a.state not in ('resolved', 'auto_resolved') and d.unit_id in (select id from public.business_units where head_person_id = me union select scope_id from public.access_grants where person_id = me and scope_type = 'unit') group by 1$q$),
 ('changes', $q$with t as (select ((now() at time zone 'Asia/Kolkata')::date - 6) as d0, (((now() at time zone 'Asia/Kolkata')::date - 6)::timestamp at time zone 'Asia/Kolkata') as t0) select k, n from (
-   select 'brand_worse' k, count(*) n from public.brands, t where kind = 'client' and health <> 'green' and status <> 'churned' and health_since >= t0
+   select 'brand_health' k, count(*) n from public.brands, t where kind = 'client' and health <> 'green' and status <> 'churned' and health_since >= t0
    union all select 'deal_won', count(*) from public.opportunities, t where won_at >= t0
-   union all select 'deal_lost', count(distinct opportunity_id) from public.opportunity_stage_history h join public.opportunities o on o.id = h.opportunity_id, t where to_stage = 'lost' and o.stage = 'lost' and changed_at >= t0
+   union all select 'deal_lost', count(distinct h.opportunity_id) from public.opportunity_stage_history h join public.opportunities o on o.id = h.opportunity_id left join public.brands b on b.id = o.brand_id, t where b.kind is distinct from 'internal' and to_stage = 'lost' and o.stage = 'lost' and changed_at >= t0
    union all select 'contract_signed', count(*) from public.contracts c join public.brands b on b.id = c.brand_id, t where b.kind = 'client' and signed_on >= d0
    union all select 'contract_ended', count(*) from public.contracts c join public.brands b on b.id = c.brand_id, t where b.kind = 'client' and end_on >= d0 - 1 and end_on < d0 + 6
    union all select 'milestone_missed', count(*) from public.milestones, t where due_on >= d0 - 1 and due_on < d0 + 6 and status <> 'accepted'
@@ -345,18 +377,6 @@ select is((select string_agg(tile, ' ' order by tile) from (select tile from got
      and not (tile = 'board' and exists (select 1 from public.holidays where day = pg_temp.d(0)))), null,
   'the fixtures give every tile something to count for at least one role');
 
--- What waits for a decision, by hand: who decides what.
-select is(pg_temp.values_of($$ select (select string_agg(k.key || '=' || (k.value ->> 'n'), ',' order by k.key) from jsonb_each(public.home_section('{approvals}') -> 'tiles' -> 'approvals' -> 'keys') k) $$),
-  -- founder: 2 decisions, the SOW and the requisition. bh: 1 decision, the joiner, the project nobody is named for, the SOW, the requisition, and 5 seeded task reviews.
-  (select string_agg(x, ' ' order by n) from unnest(array[
-    'decision=2,requisition=1,sow=1',
-    'decision=1,joiner_setup=1,project=1,requisition=1,sow=1,task_review=' || (select count(*) from public.tasks where reviewer_id = pg_temp.u('bh') and status in ('submitted', 'under_review')),
-    'budget_plan=1', 'project=1,task_review=1', 'leave_request=1', '-', '-',
-    'budget_plan=1,milestone=1,setup_request=1',
-    'access_request=1,handoff=1,leave_request=1,task_review=' || (select count(*) from public.tasks where reviewer_id = pg_temp.u('tl') and assignee_id <> pg_temp.u('tl') and status in ('submitted', 'under_review')),
-    '-', '-', '-', '-', '-']) with ordinality u(x, n)),
-  'what waits for each person''s decision, by kind: only what they decide themselves');
-
 -- =====================================================================================================
 -- 2. The list behind a number
 -- =====================================================================================================
@@ -396,6 +416,11 @@ select is(pg_temp.val(pg_temp.u('dmh'), $$ select string_agg(x ->> 'label', ', '
   'what waits longest comes first');
 select is(pg_temp.val(pg_temp.u('bh'), $$ select string_agg((x ->> 'at')::timestamptz::text, ',' order by o) = string_agg((x ->> 'at')::timestamptz::text, ',' order by (x ->> 'at')::timestamptz desc) from jsonb_array_elements(public.home_records('changes', null, 0, 50) -> 'rows') with ordinality y(x, o) $$),
   'true', 'the list of changes starts with the newest');
+select is((select string_agg(pg_temp.val(pg_temp.u(v.who), format('select string_agg(x ->> ''amount'', '','' order by o) = string_agg(x ->> ''amount'', '','' order by (x ->> ''amount'')::bigint desc nulls last) from jsonb_array_elements(public.home_records(%L, null, 0, 50) -> ''rows'') with ordinality y(x, o)', v.tile)), ' ')
+           from (values ('tl', 'capacity'), ('dmh', 'ad-spend')) v(who, tile)), 'true true', 'who is furthest over their capacity, and the account furthest over its cap, come first');
+insert into public.sows (id, brand_id, opportunity_id, version, status) values (pg_temp.x(236), null, pg_temp.x(402), 1, 'draft');
+select is(pg_temp.val(pg_temp.u('am'), $$ select string_agg(distinct coalesce(x ->> 'path', 'no link'), ' ' order by coalesce(x ->> 'path', 'no link')) from jsonb_array_elements(public.home_records('sows-unsigned', 'draft') -> 'rows') x $$), '/sales/OPP-4102 no link',
+  'a SOW opens its deal; one without a deal has no page that shows it, so no link');
 select is(pg_temp.val(pg_temp.u('bh'), $$ select jsonb_array_length(public.home_records('unit-overdue', null, 0, 100000) -> 'rows') <= 50 and jsonb_array_length(public.home_records('unit-overdue', null, -5, 0) -> 'rows') = 1 $$), 'true',
   'a page holds 1 to 50 records, whatever is asked');
 
@@ -423,14 +448,14 @@ select is((select string_agg(x.tile || ':' || pg_temp.has(x.tile), ' | ' order b
 select is(pg_temp.val(pg_temp.x(3), $$ select (public.home_section('{my-open,my-alerts}') ->> 'tiles') || coalesce(public.home_records('my-open')::text, ' none') $$), '{} none', 'someone who is not signed in to the panel gets nothing');
 select is((select string_agg(p.oid::regprocedure::text, ', ') from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and (has_function_privilege('anon', p.oid, 'execute') or has_function_privilege('service_role', p.oid, 'execute')) and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), null,
   'anon and the service role run none of these functions');
-select is((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and p.prosecdef and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), 'home_blockers home_brand_units home_brands home_deliverables home_record_card home_top_alerts home_top_fees',
+select is((select string_agg(p.proname, ' ' order by p.proname) from pg_proc p where p.proname ~ '^(home_|brands_delivery)' and p.prosecdef and p.pronamespace in ('public'::regnamespace, 'private'::regnamespace)), 'home_blockers home_brand_units home_brands home_deliverables home_record_card home_top_alerts home_top_fees home_waiting',
   'only these helpers run with the owner''s rights; every count is the caller''s own reading (RLS)');
 select is(pg_temp.values_of($$ select md5(coalesce(string_agg(x::text, ',' order by x), '')) from private.home_brands() x $$), pg_temp.values_of($$ select md5(coalesce(string_agg(id::text, ',' order by id), '')) from public.brands $$),
   'home_brands is exactly the brands each of the 14 roles can read');
 select is(pg_temp.values_of($$ select md5(coalesce(string_agg(x.id::text, ',' order by x.id), '')) from private.home_blockers() x $$), pg_temp.values_of($$ select md5(coalesce(string_agg(id::text, ',' order by id), '')) from public.blockers where status = 'open' $$),
   'home_blockers is exactly the open blockers each of the 14 roles can read');
 select is(pg_temp.values_of($$ select count(*) from private.home_top_alerts() $$) || ' | ' || pg_temp.values_of($$ select count(*) from private.home_top_fees() $$),
-  (select n || ' ' || n || repeat(' 0', 12) from (select count(*)::text as n from public.alerts where state in ('open', 'acknowledged', 'snoozed')) x) || ' | 6 6' || repeat(' 0', 12),
+  (select n || ' ' || n || repeat(' 0', 12) from (select count(*)::text as n from public.alerts where state in ('open', 'acknowledged', 'snoozed')) x) || ' | 17 17' || repeat(' 0', 12),
   'every open alert, and the fees, only for the Founder and the Business Head');
 select is(pg_temp.values_of($$ select count(*) from private.home_brand_units() b where not public.can_see_brand(b.brand_id) $$), btrim(repeat('0 ', 14)), 'the units of a brand are told only to those who can open the brand');
 select is(pg_temp.val(pg_temp.u('emp'), format($$ select coalesce(label, 'nothing') from private.home_record_card('contract', %L) $$, pg_temp.x(211))), 'nothing', 'a record''s name is told only to those who can open it');
@@ -440,9 +465,18 @@ select is(pg_temp.val(pg_temp.u('emp'), format($$ select coalesce(label, 'nothin
 -- =====================================================================================================
 create function pg_temp.sum_of(p text, t text, k text) returns text language sql as $$
   select pg_temp.val(pg_temp.u(p), format($q$select concat_ws(' ', x ->> 'n', coalesce(x ->> 'amount', '-'), x ->> 'missing') from (select public.home_section(array[%1$L]) -> 'tiles' -> %1$L -> 'keys' -> %2$L as x) y$q$, t, k)) $$;
-select is(pg_temp.sum_of('founder', 'unit-revenue', 'agency') || ' | ' || pg_temp.sum_of('bh', 'unit-revenue', 'studio') || ' | ' || pg_temp.sum_of('bh', 'unit-revenue', 'tech') || ' | ' || pg_temp.sum_of('bh', 'unit-revenue', 'other'),
-  '1 10000001 0 | 2 20000000 1 | 1 - 0 | 1 5000000 0',
-  'monthly fees of a unit: the lines that run today, in paise; a line without any fee is counted as missing, a one-time fee is no monthly fee, and a contract without lines is outside the units');
+select is(concat_ws(' | ', pg_temp.sum_of('founder', 'unit-revenue', 'agency'), pg_temp.sum_of('bh', 'unit-revenue', 'studio'), pg_temp.sum_of('bh', 'unit-revenue', 'ai_studio'),
+                    pg_temp.sum_of('bh', 'unit-revenue', 'tech'), pg_temp.sum_of('bh', 'unit-revenue', 'other')),
+  '6 41000001 0 | 4 26000000 1 | 2 1000000 0 | 1 - 0 | 4 76000000 0',
+  'monthly fees of a unit, in paise: the lines that run today, and the rest of a contract''s fee when all its lines are of the unit; else that rest is outside the units. Missing only where neither the contract nor the line has a fee');
+select is(pg_temp.val(pg_temp.u('founder'), $$ select public.home_section('{unit-revenue}') -> 'tiles' -> 'unit-revenue' ->> 'amount' $$),
+  (select sum(greatest(c.monthly_fee, (select sum(l.monthly_fee) from public.contract_services l where l.contract_id = c.id and coalesce(l.start_on <= pg_temp.d(0), true) and coalesce(l.end_on >= pg_temp.d(0), true))))::text
+   from public.contracts c join public.brands b on b.id = c.brand_id and b.kind = 'client' where c.status = 'active'),
+  'added up, every contract counts once: the higher of its own fee and its running lines');
+select is(pg_temp.val(pg_temp.u('bh'), $$ select string_agg((x ->> 'label') || '=' || coalesce(x ->> 'amount', '-'), ' | ' order by (x ->> 'amount')::bigint desc) from jsonb_array_elements(public.home_records('unit-revenue', 'other') -> 'rows') x $$),
+  (select string_agg(b.name || ' · contract ' || v.c || ', not split by service=' || v.a, ' | ' order by v.a desc)
+   from (values (2, 'H-9', 40000000), (4, 'H-8', 30000000), (4, 'H-4', 5000000), (1, 'H-11', 1000000)) v(brand, c, a) join public.brands b on b.id = pg_temp.b(v.brand)),
+  'the part of a fee that no line has is a row of its own that says so: Rs 4,00,000 of 5, all of 3, a contract without lines, and Rs 10,000 beside a line that starts and one that ends today');
 select is(pg_temp.sum_of('founder', 'unit-pipeline', 'tech') || ' | ' || pg_temp.sum_of('founder', 'unit-pipeline', 'ai_studio') || ' | ' || pg_temp.sum_of('founder', 'unit-pipeline', 'other'), '1 1100001 0 | 1 1100001 0 | 1 - 1',
   'a deal for two units is in both with its whole value; one without a value says so; a won deal and a duplicate are not in the pipeline');
 select is(pg_temp.sum_of('hos', 'pipeline', 'c1'),
@@ -487,6 +521,103 @@ select is(pg_temp.values_of($$ select string_agg(b.slug || ':' || concat_ws('/',
       from public.brands b cross join lateral public.brand_deliverables(b.id, 1) l where public.my_role() <> 'sales_ops' group by b.slug) x $$),
   'the delivery column of /brands is what the brand page counts, for everyone who can open the brand, and nothing for Sales Ops');
 select isnt(pg_temp.val(pg_temp.u('am'), $$ select done from public.brands_delivery() $$), null, 'the Account Manager has a brand with lines this month');
+
+-- =====================================================================================================
+-- 7. What waits for my decision: everything the database lets me decide, tried out, for every role and kind
+-- =====================================================================================================
+do $$
+declare
+  t text;
+begin
+  foreach t in array '{tasks,sows,projects,milestones,handoffs,decisions,budget_plans,leave_requests,joiner_setups,setup_requests,access_requests,requisitions}'::text[] loop
+    execute format('alter table public.%I enable trigger user', t);
+  end loop;
+end $$;
+-- Covering somebody: the Operations Head for the Business Head, the Digital Marketing Head for the Account Manager, an
+-- employee for the Team Lead; and one that is over.
+insert into public.delegations (from_person_id, to_person_id, starts_on, ends_on, covers)
+values (pg_temp.u('bh'), pg_temp.u('oh'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'), (pg_temp.u('am'), pg_temp.u('dmh'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'),
+       (pg_temp.u('tl'), pg_temp.u('emp'), pg_temp.d(-1), pg_temp.d(3), '{approvals}'), (pg_temp.u('bh'), pg_temp.u('talent'), pg_temp.d(-9), pg_temp.d(-1), '{approvals}');
+-- Each kind: what waits, and the decision itself. sure: only a decision that goes through counts. The others are functions
+-- that first ask who is calling and then refuse what the caller has not seen; past the first question the caller may decide.
+create temp table kinds (kind text, waits text, decide text, sure boolean) on commit drop;
+insert into kinds values
+  ('decision', 'select id from public.decisions where status = ''open''', 'update public.decisions set status = ''decided'', decision = ''Yes'' where id = %L', true),
+  ('sow', 'select id from public.sows where status = ''in_review''', 'select public.approve_sow(%L, null)', false),
+  ('requisition', 'select id from public.requisitions where status = ''draft''', 'select public.decide_requisition(%L, null, true)', false),
+  ('project', 'select id from public.projects where status = ''awaiting_approval''', 'select public.decide_project_proposal(%L, true)', false),
+  ('budget_plan', 'select id from public.budget_plans where status = ''draft''', 'select public.approve_budget_plan(%L, null)', false),
+  ('joiner_setup', 'select id from public.joiner_setups where status = ''submitted''', 'select public.decide_joiner_setup(%L, false, ''Home'')', true),
+  ('setup_request', 'select id from public.setup_requests where status = ''pending''', 'select public.decide_setup_request(%L, false, ''Home'')', true),
+  ('access_request', 'select id from public.access_requests where status = ''pending''', 'select public.decide_access_request(%L, false, ''Home'')', true),
+  ('leave_request', 'select id from public.leave_requests where status = ''pending''', 'update public.leave_requests set status = ''declined'' where id = %L', true),
+  ('milestone', 'select id from public.milestones where status = ''submitted''', 'update public.milestones set status = ''changes_requested'' where id = %L', true),
+  -- Of tasks only those that name me, someone I cover for, or nobody: see private.home_waiting.
+  ('task_review', 'select id from public.tasks where status in (''submitted'', ''under_review'')', 'update public.tasks set status = ''approved'' where id = %L', true),
+  ('handoff', 'select id from public.handoffs where status = ''requested''', 'update public.handoffs set status = ''accepted'' where id = %L', true);
+create function pg_temp.may(p uuid, q text, p_sure boolean) returns boolean language plpgsql as $$
+declare
+  n bigint;
+  res boolean;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', p, 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  begin
+    execute q;
+    get diagnostics n = row_count;
+    raise exception using errcode = 'XT003', message = n::text;
+  exception
+    when sqlstate 'XT003' then res := sqlerrm <> '0';
+    when insufficient_privilege then res := false;
+    when others then res := not p_sure;
+  end;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return res;
+end $$;
+create temp table truth (who text, kind text, id uuid, may boolean, named uuid) on commit drop;
+do $$
+declare
+  k record;
+  r uuid;
+begin
+  for k in select * from kinds loop
+    for r in execute k.waits loop
+      insert into truth select u.who, k.kind, r, pg_temp.may(u.id, format(k.decide, r), k.sure),
+                               case when k.kind = 'task_review' then (select t.reviewer_id from public.tasks t where t.id = r) end from users u;
+    end loop;
+  end loop;
+end $$;
+create temp table listed (who text, kind text, id uuid, label text) on commit drop;
+grant all on listed to authenticated;
+do $$
+declare
+  u record;
+begin
+  for u in select * from pg_temp.users loop
+    perform set_config('request.jwt.claims', json_build_object('sub', u.id, 'role', 'authenticated')::text, true);
+    set local role authenticated;
+    insert into pg_temp.listed
+    select u.who, replace(x ->> 'key', '_other', ''), (x ->> 'id')::uuid, x ->> 'label'
+    from generate_series(0, 5) p cross join lateral jsonb_array_elements(public.home_records('approvals', null, p * 50, 50) -> 'rows') x;
+    reset role;
+  end loop;
+end $$;
+select is((select string_agg(format('%s %s %s: home %s, database %s', coalesce(t.who, l.who), coalesce(t.kind, l.kind), right(coalesce(t.id, l.id)::text, 3), l.id is not null, coalesce(t.may, false)), '; ' order by t.kind, t.who)
+           from (select * from truth t where t.may and (t.named is null or t.named = pg_temp.u(t.who)
+                   or exists (select 1 from public.delegations d where d.from_person_id = t.named and d.to_person_id = pg_temp.u(t.who) and pg_temp.d(0) between d.starts_on and d.ends_on))) t
+           full join listed l on (l.who, l.kind, l.id) = (t.who, t.kind, t.id) where t.id is null or l.id is null), null,
+  'for every role and every kind, the home lists exactly what the database lets that person decide, for themselves and for those they cover for');
+select is((select string_agg(distinct kind, ' ' order by kind) from truth t where t.may and not exists (select 1 from listed l where (l.who, l.kind, l.id) = (t.who, t.kind, t.id))), 'task_review',
+  'what somebody could decide and the home does not list is only the review of a task that names another reviewer');
+select is((select string_agg(x, ' ' order by x) from (select distinct kind as x from kinds except select kind from listed) y), null, 'every kind is somebody''s to decide here');
+select is((select string_agg(who || ' ' || kind, ', ') from listed where nullif(label, '') is null), null, 'every one has a name, also for someone who covers for the approver');
+select is((select string_agg(distinct kind, ' ' order by kind) from listed where who = 'oh' and kind in ('joiner_setup', 'milestone', 'project')), 'joiner_setup milestone project',
+  'covering for the Business Head: the Operations Head has the joiner that waits for them');
+select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(314)), 'bh dmh', 'the milestone of a project the Team Lead owns waits for the head of the unit and the Business Head');
+select is((select string_agg(who, ' ' order by who) from listed where id = pg_temp.x(135)), 'bh dmh', 'a handoff the Team Lead asked for themselves is not theirs to accept, nor for whoever covers for them');
+select is(pg_temp.val(pg_temp.u('founder'), $$ select string_agg(k.key, ' ' order by k.key) from jsonb_each(public.home_section('{approvals}') -> 'tiles' -> 'approvals' -> 'keys') k where k.key like 'decision%' $$), 'decision decision_other',
+  'decisions asked of the other of the two are named as such');
 
 select * from finish();
 rollback;

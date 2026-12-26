@@ -215,7 +215,9 @@ export async function loadMyUpdateToday(
       .select("daily_update_required")
       .eq("id", me.person.id)
       .maybeSingle(),
-    supabase.rpc("daily_update_board", { p_from: today, p_to: today }),
+    supabase
+      .rpc("daily_update_board", { p_from: today, p_to: today })
+      .eq("person_id", me.person.id),
     supabase
       .from("daily_updates_public")
       .select("id, submitted_at, is_late")
@@ -238,25 +240,6 @@ export async function loadMyUpdateToday(
         }
       : null,
   };
-}
-
-/** The update board I can see (public.daily_update_board, P1-T15) for the last 7 days to today. */
-export async function loadBoardRows(
-  from: string,
-  to: string,
-): Promise<BoardStatusRow[] | null> {
-  await requireMe();
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc("daily_update_board", {
-    p_from: from,
-    p_to: to,
-  });
-  if (error) return null;
-  return ((data ?? []) as BoardStatusRow[]).map((row) => ({
-    person_id: row.person_id,
-    day: row.day,
-    status: row.status,
-  }));
 }
 
 // ---------------------------------------------------------------- numbers and their records (P4-T10)
@@ -318,32 +301,20 @@ export interface HomeKpi {
   kpi: KpiRow | null;
 }
 
-/**
- * The functions of 20261226100000_33_home.sql, newer than the generated types.
- * TODO: call supabase.rpc directly once database.ts is regenerated.
- */
-async function homeRpc<T>(
-  name: "home_section" | "home_records" | "home_kpis",
-  args: Record<string, unknown>,
-): Promise<{ ok: true; data: T | null } | { ok: false }> {
-  const supabase = await createClient();
-  const { data, error } = await supabase.rpc(name as never, args as never);
-  return error ? { ok: false } : { ok: true, data: data as T | null };
-}
-
 /** One section: its numbers, and the first rows of one of its lists. null: it could not be read. */
 export async function loadSection(
   tiles: readonly TileId[],
   list?: { tile: TileId; key?: string; rows?: number },
 ): Promise<SectionAnswer | null> {
   await requireMe();
-  const answer = await homeRpc<SectionAnswer>("home_section", {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("home_section", {
     p_tiles: [...tiles],
-    p_list: list?.tile ?? null,
-    p_key: list?.key ?? null,
+    p_list: list?.tile,
+    p_key: list?.key,
     p_rows: list?.rows ?? LIST_ROWS,
   });
-  return answer.ok ? answer.data : null;
+  return error ? null : (data as unknown as SectionAnswer | null);
 }
 
 /** A page of the records behind a number; "none" when the number is not the person's. null: it could not be read. */
@@ -353,14 +324,15 @@ export async function loadRecords(
   from: number,
 ): Promise<RecordsAnswer | "none" | null> {
   await requireMe();
-  const answer = await homeRpc<RecordsAnswer>("home_records", {
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("home_records", {
     p_tile: tile,
-    p_key: key,
+    p_key: key ?? undefined,
     p_from: from,
     p_limit: RECORDS_PER_PAGE,
   });
-  if (!answer.ok) return null;
-  return answer.data ?? "none";
+  if (error) return null;
+  return (data as unknown as RecordsAnswer | null) ?? "none";
 }
 
 /** Some KPIs of several scorecards; only those the person may open come back. null: they could not be read. */
@@ -368,6 +340,9 @@ export async function loadKpis(
   wanted: readonly { scope: "unit" | "department"; of: string; code: string }[],
 ): Promise<HomeKpi[] | null> {
   await requireMe();
-  const answer = await homeRpc<HomeKpi[]>("home_kpis", { p_wanted: wanted });
-  return answer.ok ? (answer.data ?? []) : null;
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("home_kpis", {
+    p_wanted: wanted.map((item) => ({ ...item })),
+  });
+  return error ? null : ((data ?? []) as unknown as HomeKpi[]);
 }

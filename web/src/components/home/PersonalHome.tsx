@@ -44,7 +44,7 @@ export async function PersonalHome({ ctx }: { ctx: HomeContext }) {
   const role = ctx.me.role;
   return (
     <div className="flex flex-col gap-4" data-home="personal">
-      <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <Slot>
           <MyTasksSection ctx={ctx} />
         </Slot>
@@ -72,7 +72,7 @@ export async function PersonalHome({ ctx }: { ctx: HomeContext }) {
       ) : null}
       {/* HR, Talent and Finance do not open /blockers or /handoffs (P1-T16). */}
       {handoffsAccess(role) ? (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
           <Slot>
             <BlockersSection ctx={ctx} scope="mine" />
           </Slot>

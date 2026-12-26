@@ -97,6 +97,9 @@ function addPeople() {
 function addRecords() {
   localSql(
     `update public.people set manager_id = :'tl' where id = :'emp';
+     -- The Operations Head oversees the Agency here, so their cards have numbers.
+     insert into public.access_grants (id, person_id, scope_type, scope_id, reason, granted_by)
+     select 'e2e69000-0000-4000-8000-000000000170', :'ops', 'unit', id, 'E2E69', :'bh' from public.business_units where code = 'agency';
      insert into public.brands (id, slug, name, kind, status, account_manager_id, health, health_reason, health_updated_at, health_since)
      values ('e2e69000-0000-4000-8000-000000000100', 'e2e69-brand', 'E2E69 Brand', 'client', 'active', :'am', 'red', 'E2E69', now(), now());
      insert into public.contracts (id, brand_id, number, pricing_model, status, start_on, renewal_on, monthly_fee, signed_on)
@@ -110,7 +113,8 @@ function addRecords() {
      values ('e2e69000-0000-4000-8000-000000000110', 'OPP-6901', 'E2E69 Deal', 'other', 'proposal', now() - interval '9 days', '{seo_ai_search}', 5000000, :'exec', :'am', work.local_date(now()) - 1),
             ('e2e69000-0000-4000-8000-000000000111', 'OPP-6902', 'E2E69 Lead', 'other', 'lead', now(), '{seo_ai_search}', null, null, null, null);
      insert into public.tasks (id, key, title, department_id, unit_id, brand_id, assigned_by, assignee_id, reviewer_id, status, due_at, submitted_at, effort)
-     select ('e2e69000-0000-4000-8000-0000000001' || v.n)::uuid, 'KG-69' || v.n, 'E2E69 task ' || v.n, d.id, d.unit_id, 'e2e69000-0000-4000-8000-000000000100',
+     select ('e2e69000-0000-4000-8000-0000000001' || v.n)::uuid, 'KG-69' || v.n,
+            'E2E69 task ' || v.n || ' with a title that is far longer than a telephone is wide, as titles in real work often are', d.id, d.unit_id, 'e2e69000-0000-4000-8000-000000000100',
             :'tl', :'emp', :'tl', v.s::public.task_status, now() + v.due, v.sent, 'xl'
      from (values (20, 'in_progress', interval '-2 days', null::timestamptz), (21, 'submitted', interval '-1 day', now()), (22, 'assigned', interval '30 days', null)) v(n, s, due, sent)
      join public.departments d on d.code = 'seo';
@@ -129,6 +133,7 @@ function addRecords() {
       am: byRole("account_manager").person,
       exec: byRole("sales_exec").person,
       founder: byRole("founder").person,
+      ops: byRole("operations_head").person,
       bh: byRole("business_head").person,
     },
   );
@@ -145,6 +150,7 @@ function removeRecords() {
      delete from public.alert_events where alert_id in (select id from e2e69_alerts);
      delete from public.alerts where id in (select id from e2e69_alerts);
      delete from public.notifications where recipient_id::text like 'e2e69000-%' or actor_id::text like 'e2e69000-%' or record_id::text like 'e2e69000-%';
+     delete from public.access_grants where id::text like 'e2e69000-%';
      delete from public.requisition_events where requisition_id::text like 'e2e69000-%';
      delete from public.requisitions where id::text like 'e2e69000-%';
      delete from public.hr_requests where id::text like 'e2e69000-%';
@@ -295,7 +301,7 @@ const MUST_SHOW: Readonly<Record<AppRole, readonly string[]>> = {
   founder: ["approvals", "unit-revenue", "changes", "decisions-others-overdue"],
   business_head: ["approvals", "unit-pipeline", "unit-brands"],
   digital_marketing_head: ["dept-overdue", "brands-health"],
-  operations_head: [],
+  operations_head: ["dept-overdue"],
   sales_head: ["pipeline", "leads-unrouted"],
   sales_exec: ["my-leads", "follow-ups"],
   sales_ops: ["leads-unrouted", "follow-ups"],
@@ -325,7 +331,8 @@ test.describe("F1 homes: every number and its list", () => {
     !ready,
     "needs Supabase, KIGANTO_TEST_SIGN_IN=on, E2E_TEST_PASSWORD and the local E2E_DATABASE_URL",
   );
-  test.describe.configure({ mode: "serial" });
+  // In order and one at a time, but not "serial": there the first role that fails hides every role after it.
+  test.describe.configure({ mode: "default" });
 
   test.beforeAll(() => {
     removeRecords();
@@ -368,7 +375,8 @@ test.describe("F1 homes: every number and its list", () => {
           await expect(main).not.toContainText("₹");
 
         // The first number that is not 0 opens a list with as many records.
-        const first = shown.find((s) => Number(s.value) > 0)!;
+        const first = shown.find((s) => Number(s.value) > 0);
+        if (!first) throw new Error(`${who.role} has no number above 0`);
         const path = `/home/${first.tile}${first.key ? `?key=${encodeURIComponent(first.key)}` : ""}`;
         await page.locator(`a[data-count][href="${path}"]`).first().click();
         await expect(page).toHaveURL(
@@ -392,7 +400,7 @@ test.describe("F1 homes: every number and its list", () => {
     });
   }
 
-  test("Founder: the four units equal counts straight from the tables, and the fee without an amount says so", async ({
+  test("Founder: the four units equal counts straight from the tables, and a line without a fee of its own says so", async ({
     browser,
     request,
   }) => {
@@ -423,15 +431,18 @@ test.describe("F1 homes: every number and its list", () => {
           ),
         );
       }
+      for (const unit of ["agency", "studio", "ai_studio", "tech"])
+        await expect(
+          page.locator(`[data-unit="${unit}"] [data-unit-kpi]`),
+        ).toHaveCount(3);
+      // The contract's fee is all on its Agency line; the Studio line has none of its own.
+      await page.goto("/home/unit-revenue?key=studio");
       await expect(
-        page.locator('[data-count="unit-revenue:studio"]'),
-      ).toContainText(/without an amount/);
-      await expect(
-        page.locator('[data-unit="tech"] [data-unit-kpi]'),
-      ).toHaveCount(2);
+        page.getByRole("listitem").filter({ hasText: "E2E69 Brand" }),
+      ).toContainText("No monthly fee of its own");
       // The decision that waits opens where it is decided.
+      await page.goto("/home/approvals?key=decision");
       await page
-        .locator('[data-home-section="approvals"]')
         .getByRole("link", { name: "E2E69 decision", exact: true })
         .click();
       await expect(page).toHaveURL(

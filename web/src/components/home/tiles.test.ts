@@ -41,7 +41,7 @@ function databaseTiles(): Map<string, AppRole[]> {
   return new Map(
     [...text.matchAll(/\('([a-z0-9-]+)', '([a-z_]+)', (?:null|'[a-z_]+')/g)]
       .filter((m) => groups.has(m[2]))
-      .map((m) => [m[1], groups.get(m[2])!]),
+      .map((m) => [m[1], groups.get(m[2])!] as const),
   );
 }
 
@@ -119,6 +119,12 @@ describe("the tiles of the home pages", () => {
       }).label,
     ).toBe("Social and content");
     expect(keyWords("approvals", "something_new").label).toBe("something new");
+    // What every object has is not a word of ours (Q-10).
+    expect(keyWords("unit-alerts", "constructor").label).toBe("constructor");
+    expect(keyWords("unit-alerts", "agency:constructor").label).toBe(
+      "Agency, constructor",
+    );
+    expect(keyWords("my-alerts", "valueOf").label).toBe("valueOf");
   });
 });
 

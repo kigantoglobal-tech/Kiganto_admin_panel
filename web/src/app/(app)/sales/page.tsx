@@ -10,6 +10,7 @@ import { cn } from "@/lib/utils";
 import { loadAlertBadges } from "../tasks/_shared/alert-badges";
 import { CallsBoard } from "./_components/CallsBoard";
 import { PipelineBoard, PipelineTable } from "./_components/Pipeline";
+import { RoutingQueue } from "./_components/Routing";
 import { salesAccess } from "./_lib/access";
 import {
   type CallWindow,
@@ -17,6 +18,7 @@ import {
   loadPlannedCalls,
   PIPELINE_LIMIT,
 } from "./_lib/data";
+import { loadRouting } from "./_lib/leads";
 import { SHOWS, type Show } from "./_lib/stages";
 
 export const metadata: Metadata = { title: "Sales · Kiganto OS" };
@@ -69,10 +71,15 @@ export default async function SalesPage({
   };
 
   const now = new Date();
-  const [pipeline, planned] = await Promise.all([
+  const [pipeline, planned, routing] = await Promise.all([
     loadPipeline(current.id),
     loadPlannedCalls(calls, now),
+    access.seesRouting ? loadRouting() : null,
   ]);
+  // P2-T09. First on the page for Sales Ops, whose work it is.
+  const queue = access.seesRouting ? (
+    <RoutingQueue routing={routing} canRoute={access.assignOwner} now={now} />
+  ) : null;
   const alerts = pipeline
     ? await loadAlertBadges(
         "opportunity",
@@ -94,6 +101,7 @@ export default async function SalesPage({
         ) : null}
       </div>
 
+      {me.role === "sales_ops" ? queue : null}
       <CallsBoard
         load={planned}
         which={calls}
@@ -102,7 +110,7 @@ export default async function SalesPage({
         now={now}
       />
 
-      {/* P2-T09 (lead intake): the routing queue goes here, _components/Routing*. */}
+      {me.role === "sales_ops" ? null : queue}
 
       <section aria-labelledby="deals" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">

@@ -2,6 +2,8 @@ import { requireMe } from "@/lib/auth/require-me";
 import type { EnumValue } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
 import type { Me } from "@/lib/auth/me";
+import { loadRights } from "../../tech/_lib/data";
+import type { Rights } from "../../tech/_lib/model";
 import {
   projectValueAccess,
   projectValueColumn,
@@ -57,6 +59,8 @@ export interface MilestoneRow {
   status: EnumValue<"milestone_status">;
   acceptance_criteria: string | null;
   accepted_at: string | null;
+  /** They handed it in, or owned the project then or since: they do not accept it. */
+  accept_barred_ids: string[] | null;
 }
 
 export interface MemberRow {
@@ -194,6 +198,8 @@ export type ProjectLoad =
       milestones: MilestoneRow[];
       members: MemberRow[];
       tasks: ProjectTaskRow[];
+      /** What the viewer may do here (tech_project_rights, for every project). Null: it could not be asked. */
+      rights: Rights | null;
     }
   | { state: "missing" }
   | { state: "error" };
@@ -216,11 +222,13 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
     waiting_since: string | null;
     approver: Named | null;
   };
-  const [values, milestones, members, tasks] = await Promise.all([
+  const [values, milestones, members, tasks, rights] = await Promise.all([
     loadValues(supabase, me, [raw]),
     supabase
       .from("milestones")
-      .select("id, name, due_on, status, acceptance_criteria, accepted_at")
+      .select(
+        "id, name, due_on, status, acceptance_criteria, accepted_at, accept_barred_ids",
+      )
       .eq("project_id", raw.id)
       .order("due_on", { ascending: true }),
     supabase
@@ -237,11 +245,13 @@ export async function loadProject(code: string): Promise<ProjectLoad> {
       .eq("project_id", raw.id)
       .order("due_at", { ascending: true })
       .limit(200),
+    loadRights(raw.id),
   ]);
   if (!values || milestones.error || members.error || tasks.error)
     return { state: "error" };
   return {
     state: "found",
+    rights,
     project: {
       ...toRow(raw, values),
       description: raw.description,

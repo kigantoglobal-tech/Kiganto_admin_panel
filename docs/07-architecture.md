@@ -88,6 +88,7 @@ Defined in [`FILE_STRUCTURE.md`](../FILE_STRUCTURE.md): one repository with `app
 | production | project `kiganto-os-prod` (Pro plan, its own organisation) | not chosen yet (P5-T06): Vercel Pro or a paid Netlify plan | real | CI on merge to `main`, after a manual approval in GitHub |
 
 - Migrations reach staging and production only through `supabase db push` in CI. Nobody edits the production schema in the dashboard.
+- **One table is outside the spec:** `kpi.runs`, the log of the nightly KPI runs and their errors (P4-T01, accepted in its review). It holds no business data, is not reachable through the API and refuses every role. Everything else starts in `spec/spec.py`.
 - Each environment has its own Google OAuth client, VAPID keys, email sender and integration tokens.
 - **Staging on Netlify's free plan** (P1-T27, checked 25 Dec 2026; sources in docs/11, "The Netlify free plan"):
   - The site is **public**. A private project on the free plan opens for the account owner only. So the test sign-in (`/login/test`) is refused on every Netlify deploy, staging included, and the deploy's smoke check fails if it answers.

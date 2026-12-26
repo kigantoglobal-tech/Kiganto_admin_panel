@@ -6,7 +6,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { NewTaskForm } from "../_components/NewTaskForm";
 import { tasksAccess } from "../_lib/access";
-import { loadFormOptions } from "../_lib/data";
+import { loadFormOptions, loadSowLines } from "../_lib/data";
 import { isoToIstLocal } from "../_lib/schema";
 
 export const metadata: Metadata = { title: "New task · Kiganto OS" };
@@ -45,7 +45,10 @@ export default async function NewTaskPage() {
       </div>
     );
   }
-  const options = await loadFormOptions();
+  const [options, sowLines] = await Promise.all([
+    loadFormOptions(),
+    loadSowLines(),
+  ]);
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col gap-1">
@@ -66,6 +69,7 @@ export default async function NewTaskPage() {
       ) : (
         <NewTaskForm
           options={options}
+          sowLines={sowLines}
           meId={me.person.id}
           defaultDue={defaultDue(new Date())}
           defaultDepartment={me.department?.id ?? null}

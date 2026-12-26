@@ -45,9 +45,6 @@ interface Wanted {
  * The few KPIs a card shows: delivery on time and work right the first time
  * for every unit, and one of the unit's own.
  * TODO(user question, 2026-12-26): which KPIs tell the Founder most.
- * The own ones of Studio, AI Studio and Tech are measured once P4-T03 is
- * merged; then take the comment signs away. Until then a card would only say
- * "Not measured yet".
  */
 export const UNIT_KPIS: Readonly<Record<GridUnit, readonly Wanted[]>> = {
   agency: [
@@ -58,17 +55,17 @@ export const UNIT_KPIS: Readonly<Record<GridUnit, readonly Wanted[]>> = {
   studio: [
     { scope: "unit", of: "studio", code: "BH-01" },
     { scope: "unit", of: "studio", code: "FND-05" },
-    // { scope: "department", of: "studio", code: "STU-01" },
+    { scope: "department", of: "studio", code: "STU-01" },
   ],
   ai_studio: [
     { scope: "unit", of: "ai_studio", code: "BH-01" },
     { scope: "unit", of: "ai_studio", code: "FND-05" },
-    // { scope: "department", of: "ai", code: "AI-04" },
+    { scope: "department", of: "ai", code: "AI-04" },
   ],
   tech: [
     { scope: "unit", of: "tech", code: "BH-01" },
     { scope: "unit", of: "tech", code: "FND-05" },
-    // { scope: "department", of: "tech", code: "TEC-04" },
+    { scope: "department", of: "tech", code: "TEC-04" },
   ],
 };
 

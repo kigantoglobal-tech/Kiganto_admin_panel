@@ -162,10 +162,9 @@ describe("addresses", () => {
       "/\\x",
       "/a b",
       "javascript:x",
-      "/reports/1",
     ])
       expect(recordHref(bad)).toBeNull();
-    expect(recordHref("/reportsold")).toBe("/reportsold");
+    expect(recordHref("/reports/1")).toBe("/reports/1");
   });
 });
 

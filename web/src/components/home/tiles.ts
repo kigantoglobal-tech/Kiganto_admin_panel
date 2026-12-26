@@ -691,9 +691,8 @@ export function amountText(
 
 /**
  * Pages other tasks still bring. A row's link to one is left out until then.
- * After the merge of P3-T09 take "/reports" out.
  */
-export const PAGES_TO_COME: readonly string[] = ["/reports"];
+export const PAGES_TO_COME: readonly string[] = [];
 
 /** An app path from the database, or null for anything else, and for a page that is not there yet. */
 export function recordHref(path: string | null): string | null {

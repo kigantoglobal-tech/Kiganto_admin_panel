@@ -153,6 +153,8 @@ export const dealSchema = z.object({
 export const moveSchema = z
   .object({
     stage: z.enum(ENUM_VALUES.opp_stage, "Choose a stage."),
+    /** The stage the page showed. */
+    seen_stage: z.enum(ENUM_VALUES.opp_stage).optional(),
     note: optionalText(2000),
     lost_reason: optionalText(1000),
     nurture_until: optionalDate,

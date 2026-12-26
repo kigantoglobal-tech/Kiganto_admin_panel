@@ -387,7 +387,7 @@ select is(pg_temp.matrix($q$ update public.influencer_campaigns set budget = 500
   pg_temp.want('0 0 1 0 0 0 0 0 1 1 0 0 0 0'), 'influencer_campaigns update (IC2, b6): DMH, TL, Employee');
 select is(pg_temp.matrix($q$ update public.influencer_campaigns set brand_id = 'b0000000-0000-4000-8000-000000000003'
                              where id = '16410000-0000-4000-8000-000000000001' $q$),
-  pg_temp.want('0 0 1 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: moving IC1 to b3: only the DMH reaches b3 influencer work');
+  pg_temp.want('0 0 42501 0 0 0 0 0 42501 42501 0 0 0 0'), 'R2: moving IC1 to b3: refused to all (P3-T07: a campaign stays on its brand, for the DMH too, who reaches b3)');
 
 -- CC1 (IC1, CR1): the IC1 readers.
 select is(pg_temp.matrix('select 1 from public.campaign_creators'),
@@ -400,6 +400,7 @@ select is(pg_temp.matrix($q$ insert into public.campaign_creators (campaign_id, 
     values ('16410000-0000-4000-8000-000000000002', '16400000-0000-4000-8000-000000000001') returning id $q$),
   pg_temp.want('42501 42501 1 42501 42501 42501 42501 42501 1 1 42501 42501 42501 42501'),
   'campaign_creators insert (IC2, CR1): IC2''s writers, who all read CR1 through IC1');
+update public.campaign_creators set status = 'submitted' where id = '16420000-0000-4000-8000-000000000001';  -- P3-T07: accepted follows submitted
 select is(pg_temp.matrix($q$ update public.campaign_creators set status = 'accepted' where id = '16420000-0000-4000-8000-000000000001' $q$),
   pg_temp.want('0 0 1 0 0 0 0 1 1 1 0 0 0 0'), 'campaign_creators update (CC1): IC1''s writers and the AM of b1 (approval)');
 

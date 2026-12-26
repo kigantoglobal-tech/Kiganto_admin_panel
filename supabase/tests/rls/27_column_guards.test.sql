@@ -140,6 +140,7 @@ select is(
         'business_units.guard_head_person_id -> guard_top_only_columns 23',
         'calls.guard_calls -> guard_calls 23',
         'campaign_creators.guard_columns -> guard_columns 23',
+        'campaign_creators.guard_creator_stage -> guard_creator_stage 23',
         'candidates.guard_columns -> guard_columns 23',
         'candidates.guard_stamp_stage -> guard_stamp_stage 23',
         'competitor_snapshots.guard_columns -> guard_columns 23',
@@ -148,16 +149,21 @@ select is(
         'contract_services.guard_contract_services -> guard_contract_services 21',
         'contracts.guard_columns -> guard_columns 23',
         'contracts.guard_contracts -> guard_contracts 23',
+        'creator_outreach.guard_creator_outreach -> guard_creator_outreach 23',
+        'creators.guard_creators -> guard_creators 23',
         'daily_updates.guard_daily_updates -> guard_daily_updates 23',
         'decisions.guard_columns -> guard_columns 23',
         'decisions.guard_decisions -> guard_decisions 23',
         'departments.guard_columns -> guard_columns 23',
         'departments.guard_lead_person_id -> guard_top_only_columns 23',
         'growth_plans.guard_growth_plans -> guard_growth_plans 23',
+        'handoffs.guard_handoff_studio_item -> guard_handoff_studio_item 23',
         'handoffs.guard_handoffs -> guard_handoffs 19',
         'hr_requests.guard_request_decisions -> guard_request_decisions 19',
         'imports.guard_columns -> guard_columns 23',
         'imports.guard_imports -> guard_imports 23',
+        'influencer_campaigns.guard_influencer_campaigns -> guard_influencer_campaigns 23',
+        'integration_connections.guard_columns -> guard_integration_connections 23',  -- P3-T01
         'invoices.guard_columns -> guard_columns 23',
         'invoices.guard_invoices -> guard_invoices 23',
         'leave_requests.guard_request_decisions -> guard_request_decisions 19',
@@ -175,6 +181,7 @@ select is(
         'proposals.guard_columns -> guard_columns 23',
         'proposals.guard_proposal_preparer -> guard_proposal_preparer 7',
         'proposals.guard_proposals -> guard_proposals 23',
+        'reviews.guard_studio_reviews -> guard_studio_reviews 23',
         'role_profiles.guard_columns -> guard_columns 23',
         'saved_views.guard_columns -> guard_columns 23',
         'seo_keywords.guard_columns -> guard_columns 23',
@@ -186,6 +193,7 @@ select is(
         'social_accounts.guard_columns -> guard_columns 23',
         'sow_items.guard_sow_items -> guard_sow_items 21',
         'sows.guard_sows -> guard_sows 23',
+        'studio_items.guard_studio_items -> guard_studio_items 23',
         'tasks.guard_tasks -> guard_tasks 23'],
   'the guard triggers (BEFORE ROW; 7 insert, 19 update, 23 insert or update): the list in the 05c header (round 3: alerts out; billing, deliverables, role profiles, synced tables and the stamping guards in; P2-T02: the sales guards, contract_services and sow_items after the row, 21)');
 select is(
@@ -257,7 +265,8 @@ select is_empty(
                          'guard_request_decisions', 'guard_setup_approver', 'guard_imports', 'guard_settings', 'guard_daily_updates',
                          'guard_proposals', 'guard_contracts', 'guard_decisions', 'guard_stamp_health', 'guard_stamp_stage',
                          'guard_content_items', 'guard_calls', 'guard_contract_services', 'guard_growth_plans', 'guard_opportunities',
-                         'guard_proposal_follow_ups', 'guard_sows', 'guard_sow_items', 'column_guard_rules')
+                         'guard_proposal_follow_ups', 'guard_sows', 'guard_sow_items', 'guard_creators', 'guard_creator_outreach',
+                          'guard_influencer_campaigns', 'guard_creator_stage', 'column_guard_rules')
        and (p.prosecdef or p.proconfig is distinct from array['search_path=public, pg_temp']
             or has_function_privilege('public', p.oid, 'EXECUTE')
             or has_function_privilege('anon', p.oid, 'EXECUTE')

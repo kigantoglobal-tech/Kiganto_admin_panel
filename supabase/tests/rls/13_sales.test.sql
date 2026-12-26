@@ -4,7 +4,7 @@
 --   onboarding_items
 -- Fictional rows only, inside a rolled-back transaction.
 begin;
-select plan(60);
+select plan(61);
 
 -- ---- sign-in -----------------------------------------------------------------------------------------
 -- The seeded people have auth_user_id null. Inside this transaction each one is linked to a fictional
@@ -180,8 +180,12 @@ select is(pg_temp.matrix($q$ update public.growth_plans set summary = 'T03' wher
   'growth_plans update: who edits the opportunity; the preparing Team Lead reads only');
 select is(pg_temp.matrix($q$ insert into public.proposals (opportunity_id, version, value)
                              values ('c0000000-0000-4000-8000-000000000006', 2, 19000000) returning id $q$),
+  'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 1 | ops 42501 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
+  'proposals insert with a price (OPP-0006): who edits the opportunity, but not Sales Ops (P2-T02 review M-1)');
+select is(pg_temp.matrix($q$ insert into public.proposals (opportunity_id, version)
+                             values ('c0000000-0000-4000-8000-000000000006', 2) returning id $q$),
   'founder 42501 | bh 1 | dmh 42501 | oh 42501 | hos 1 | exec 1 | ops 1 | am 1 | tl 42501 | emp 42501 | hr 42501 | talent 42501 | fin 42501 | admin 42501',
-  'proposals insert (OPP-0006): who edits the opportunity');
+  'proposals insert without a price (OPP-0006): who edits the opportunity');
 -- P1-T04b: approving (status approved, approved_at) is public.approve_proposal()'s; the row's writers
 -- are shown here with an ordinary column (27_column_guards tests the approval).
 select is(pg_temp.matrix($q$ update public.proposals set file_url = 'https://example.test/p1'

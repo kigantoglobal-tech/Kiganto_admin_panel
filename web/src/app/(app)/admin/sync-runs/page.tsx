@@ -8,7 +8,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
 import { ENUM_VALUES, enumLabel } from "@/lib/enums";
 import { createClient } from "@/lib/supabase/server";
-import { integrationsAccess } from "../integrations/_lib/integrations";
 import { RunsTable } from "./_components/RunsTable";
 import {
   pick,
@@ -72,18 +71,13 @@ export default async function SyncRunsPage({
         <h1 className="text-2xl font-semibold">Sync runs</h1>
         <p className="text-muted-foreground max-w-3xl text-sm">
           What each sync read and wrote, and what went wrong. Emails and pushes
-          that could not be sent are listed too.
-          {integrationsAccess(me.role) === "none" ? null : (
-            <>
-              {" "}
-              <Link
-                href="/admin/integrations"
-                className="text-link underline-offset-4 hover:underline"
-              >
-                Open integrations
-              </Link>
-            </>
-          )}
+          that could not be sent are listed too.{" "}
+          <Link
+            href="/admin/integrations"
+            className="text-link underline-offset-4 hover:underline"
+          >
+            Open integrations
+          </Link>
         </p>
       </div>
       <form

@@ -8,7 +8,13 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { AppRole } from "@/lib/enums";
-import { errorText, SOURCES } from "./_lib/integrations";
+import {
+  type Connection,
+  errorText,
+  type Health,
+  healthSummary,
+  SOURCES,
+} from "./_lib/integrations";
 import IntegrationsPage from "./page";
 
 const requireMe = vi.fn();
@@ -65,7 +71,7 @@ describe("/admin/integrations", () => {
     expect(screen.getAllByText("Not connected")).toHaveLength(SOURCES.length);
   });
 
-  it.each(["business_head", "employee", "digital_marketing_head"] as const)(
+  it.each(["employee", "digital_marketing_head"] as const)(
     "%s: no access, and nothing is read",
     async (role) => {
       await renderAs(role);
@@ -76,17 +82,25 @@ describe("/admin/integrations", () => {
     },
   );
 
-  it("the Founder reads and changes nothing", async () => {
-    rows.data = [META];
-    health.data = [
-      { connection_id: ID, token_stored: true, stale_since: null },
-    ];
-    await renderAs("founder");
-    expect(card("meta").getByText("Connected")).toBeInTheDocument();
-    expect(card("meta").getByText("Stored")).toBeInTheDocument();
-    expect(card("meta").getByText("No date recorded")).toBeInTheDocument();
-    expect(screen.queryByRole("button")).toBeNull();
-  });
+  it.each(["founder", "business_head"] as const)(
+    "%s: reads and changes nothing",
+    async (role) => {
+      rows.data = [META];
+      health.data = [
+        {
+          connection_id: ID,
+          token_stored: true,
+          stale_since: null,
+          last_run_failed: false,
+        },
+      ];
+      await renderAs(role);
+      expect(card("meta").getByText("Connected")).toBeInTheDocument();
+      expect(card("meta").getByText("Stored")).toBeInTheDocument();
+      expect(card("meta").getByText("No date recorded")).toBeInTheDocument();
+      expect(screen.queryByRole("button")).toBeNull();
+    },
+  );
 
   it("says late, expired, missing and refused in words", async () => {
     const other = (n: number) => ID.replace(/1$/, String(n));
@@ -96,6 +110,7 @@ describe("/admin/integrations", () => {
         ...META,
         id: other(2),
         provider: "google_ads",
+        secret_ref: "integ_google_ads",
         status: "token_expired",
         last_error: "http_401",
         token_expires_at: "2020-01-01T00:00:00Z",
@@ -115,14 +130,39 @@ describe("/admin/integrations", () => {
         connection_id: ID,
         token_stored: true,
         stale_since: "2026-12-24T09:00:00Z",
+        last_run_failed: false,
       },
-      { connection_id: other(2), token_stored: true, stale_since: null },
-      { connection_id: other(3), token_stored: false, stale_since: null },
-      { connection_id: other(4), token_stored: false, stale_since: null },
-      { connection_id: other(5), token_stored: true, stale_since: null },
+      {
+        connection_id: other(2),
+        token_stored: true,
+        stale_since: null,
+        last_run_failed: false,
+      },
+      {
+        connection_id: other(3),
+        token_stored: false,
+        stale_since: null,
+        last_run_failed: false,
+      },
+      {
+        connection_id: other(4),
+        token_stored: false,
+        stale_since: null,
+        last_run_failed: false,
+      },
+      {
+        connection_id: other(5),
+        token_stored: true,
+        stale_since: null,
+        last_run_failed: false,
+      },
     ];
     await renderAs("founder");
     expect(card("meta").getByText("Data out of date")).toBeInTheDocument();
+    expect(card("meta").getByText("Out of date since")).toBeInTheDocument();
+    expect(
+      card("google_ads").getByText(/Make a new token .* integ_google_ads/),
+    ).toBeInTheDocument();
     expect(card("google_ads").getByText("Token expired")).toBeInTheDocument();
     expect(
       card("google_ads").getByText("The token was refused"),
@@ -160,6 +200,94 @@ describe("/admin/integrations", () => {
     });
   });
 
+  it("late and failing come before waiting and connected, as the alert says", async () => {
+    const state = async (row: object, h: object | null) => {
+      cleanup();
+      rows.data = [{ ...META, ...row }];
+      health = h
+        ? {
+            data: [
+              {
+                connection_id: ID,
+                token_stored: true,
+                stale_since: null,
+                last_run_failed: false,
+                ...h,
+              },
+            ],
+            error: null,
+          }
+        : { data: null, error: { code: "57014" } };
+      await renderAs("founder");
+      return document.querySelector('[data-provider="meta"] [data-tone]')
+        ?.textContent;
+    };
+    const late = { stale_since: "2026-12-24T09:00:00Z" };
+    const waiting = { status: "request_sent", last_ok_at: null };
+    // Set up, every run fails, past the limit; and again after a break.
+    expect(await state(waiting, { ...late, last_run_failed: true })).toBe(
+      "Data out of date",
+    );
+    expect(await state({ status: "request_sent" }, late)).toBe(
+      "Data out of date",
+    );
+    expect(await state(waiting, { last_run_failed: true })).toBe(
+      "Last sync failed",
+    );
+    expect(
+      await state({ last_error: "http_403" }, { last_run_failed: true }),
+    ).toBe("Last sync failed");
+    expect(await state({ last_error: "no_accounts" }, {})).toBe(
+      "No accounts to read",
+    );
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await state({}, null)).toBe("Health not known");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      /could not be checked/,
+    );
+    warn.mockRestore();
+  });
+
+  it("the first save keeps its message after the page is read again", async () => {
+    requireMe.mockResolvedValue(meFor("portal_admin"));
+    const { rerender } = render(await IntegrationsPage());
+    fireEvent.click(screen.getByRole("button", { name: "Set up Meta" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    const saved = await screen.findByText("Saved.");
+    expect(saved).toHaveFocus();
+    rows.data = [{ ...META, status: "request_sent", last_ok_at: null }];
+    rerender(await IntegrationsPage());
+    expect(card("meta").getByText("Saved.")).toBeInTheDocument();
+    expect(card("meta").getByText("1234567890")).toBeInTheDocument();
+  });
+
+  it("the keyboard goes to the question and back", async () => {
+    rows.data = [META];
+    await renderAs("portal_admin");
+    fireEvent.click(screen.getByRole("button", { name: "Disconnect Meta" }));
+    expect(screen.getByText(/Syncing from Meta stops/)).toHaveFocus();
+    fireEvent.click(screen.getByRole("button", { name: "Keep it" }));
+    expect(
+      screen.getByRole("button", { name: "Disconnect Meta" }),
+    ).toHaveFocus();
+  });
+
+  it("a server that does not answer keeps what was typed", async () => {
+    saveConnection.mockRejectedValue(new Error("Failed to fetch"));
+    await renderAs("portal_admin");
+    fireEvent.click(screen.getByRole("button", { name: "Set up Meta" }));
+    fireEvent.change(screen.getByLabelText("Business Manager ID"), {
+      target: { value: "1234567890" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /did not answer/,
+    );
+    expect(screen.getByLabelText("Business Manager ID")).toHaveValue(
+      "1234567890",
+    );
+  });
+
   it("disconnecting asks first", async () => {
     rows.data = [META];
     await renderAs("portal_admin");
@@ -181,7 +309,40 @@ describe("/admin/integrations", () => {
     warn.mockRestore();
   });
 
-  it("an unknown code is shown as a code", () => {
-    expect(errorText("graph.190")).toBe("Error graph.190");
+  it("codes have words; an unknown one is shown as a code", () => {
+    expect(errorText("graph.190")).toBe("The token was refused");
+    expect(errorText("graph.17")).toBe("The provider refused the request");
+    expect(errorText("connector_error")).toMatch(/fault in our sync/);
+    expect(errorText("report_23505")).toBe("Error report_23505");
+    expect(errorText("constructor")).toBe("Error constructor");
+  });
+
+  it("the home tile counts from the same states", () => {
+    const meta: Connection = { ...META, status: "connected" };
+    const h: Health = {
+      connection_id: ID,
+      token_stored: true,
+      stale_since: null,
+      last_run_failed: false,
+    };
+    const off: Connection = {
+      ...meta,
+      id: "x",
+      provider: "ga4",
+      secret_ref: null,
+    };
+    expect(healthSummary([], [])).toMatchObject({ text: "Not connected" });
+    expect(healthSummary([meta, off], [h])).toEqual({
+      text: "All working",
+      tone: "ok",
+      connected: 1,
+    });
+    expect(
+      healthSummary([meta], [{ ...h, stale_since: "2026-12-24T09:00:00Z" }]),
+    ).toMatchObject({ text: "1 needs attention", tone: "attention" });
+    expect(
+      healthSummary([{ ...meta, status: "token_expired" }], [h]),
+    ).toMatchObject({ text: "1 needs attention", tone: "critical" });
+    expect(healthSummary([meta], null)).toMatchObject({ tone: "attention" });
   });
 });

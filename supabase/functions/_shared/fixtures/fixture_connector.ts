@@ -52,7 +52,8 @@ export function createFixtureConnector(options: FixtureOptions = {}) {
     provider: "youtube",
     job: options.job ?? "fixture.views.daily",
     alertRules: options.alertRules,
-    window: (now) => lastDays(now, options.days ?? 7),
+    hosts: ["api.fixture.test"],
+    window: (now, lastComplete) => lastDays(now, options.days ?? 7, lastComplete),
     listTargets: () => Promise.resolve([...(options.targets ?? TARGETS)]),
     async fetchPage(ctx, target, window, cursor) {
       const query = new URLSearchParams({ from: window.from, to: window.to, ...(cursor ? { after: cursor } : {}) });

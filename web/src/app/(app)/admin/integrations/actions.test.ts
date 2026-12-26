@@ -90,6 +90,39 @@ describe("saveConnection", () => {
     },
   );
 
+  it.each([
+    ["meta", "1234567890", "integ_meta_two", true],
+    ["linkedin", "1234567890", "integ_meta", false],
+    ["linkedin", "1234567890", "integ_linkedinx", false],
+    ["meta", "AbCdEfGhIjKlMnOpQrStUv", "integ_meta", false],
+    ["youtube", "yt@kigantoglobal.test", "integ_youtube", true],
+    ["youtube", "@GOCSPX-abcdef", "integ_youtube", false],
+    ["youtube", "Summer@2026", "integ_youtube", false],
+    ["kiganto_crm", "kiganto-main", "integ_kiganto_crm", true],
+    ["kiganto_crm", "Summer2026", "integ_kiganto_crm", false],
+  ])("%s, %s, %s: sent %s", async (provider, accountRef, secretRef, ok) => {
+    const answer = await saveConnection({
+      ...EDIT,
+      provider,
+      accountRef,
+      secretRef,
+    });
+    expect(answer.ok).toBe(ok);
+    expect(calls.length > 0).toBe(ok);
+    if (!ok) expect(JSON.stringify(answer)).not.toContain(accountRef);
+  });
+
+  it("a second connection of a provider, from another tab: said in words", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    result = { data: null, error: { code: "23505" } };
+    await expect(saveConnection(EDIT)).resolves.toEqual({
+      ok: false,
+      message:
+        "This source is set up already. Reload the page and change it there.",
+    });
+    warn.mockRestore();
+  });
+
   it.each(["founder", "business_head", "employee"] as const)(
     "%s: nothing is sent",
     async (role) => {

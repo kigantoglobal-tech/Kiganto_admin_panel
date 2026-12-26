@@ -129,13 +129,14 @@ Built in P3-T01: `supabase/functions/_shared/connector.ts` (the interface), `run
 interface Connector<T extends Target, Raw, Row> {
   provider: Provider;                                   // enum provider
   job: string;                                          // e.g. 'meta.insights.hourly'
+  hosts: readonly string[];                             // the only hosts it may call, e.g. ['graph.facebook.com']
   alertRules?: string[];                                // rules to run when the run ends
-  window(now): Window;                                  // the days to read, e.g. lastDays(now, 7)
+  window(now, lastComplete): Window;                    // the days to read, e.g. lastDays(now, 7, lastComplete)
   listTargets(ctx): Promise<T[]>;                       // e.g. connected ad_accounts
   fetchPage(ctx, target, window, cursor): Promise<Page<Raw>>;  // one page and the next cursor
   map(raw, target): Row | null;                         // pure; unit-tested against fixtures
   upsert(rows, target): Promise<number>;                // on the natural key, at most 500 rows
-  targetDone?(target, outcome): Promise<void>;          // its own last_synced_at and status
+  targetDone?(target, outcome): Promise<void>;          // its own last_synced_at and status; ok only for today's window
 }
 ```
 
@@ -143,20 +144,27 @@ What the runner does for every connector:
 
 - **One run per connection.** The lock is the running `sync_runs` row, on a 5-minute lease. A run that died is closed as `failed`, `lease_expired`, by the next one.
 - **Records the run:** records read, written and unusable, accounts read and failed, a short error code. One account that fails does not stop the others; the run is then `partial`.
-- **Waits and retries:** a server error or timeout is tried 4 times in all; a rate limit is waited out when there is time.
-- **Stops at 40 seconds** and saves its place (window, target, cursor) after every page. The job's next run goes on from there.
-- **Token:** read from Vault by the run that holds the lock, never logged or stored. Errors are codes only (`http_403`, `graph.190`), never a provider's text or link.
+- **Waits and retries:** a server error or timeout is tried 4 times in all; a rate limit is waited out when there is time. When there is not, that account is left for the next run and the others go on; refused again there, with no page in between, it counts as failed. Two accounts limited in a row stop the run: the limit is then the whole connection's.
+- **Shares the time:** while others wait, one account takes at most half of the time that is left, then goes to the end of the line.
+- **Ends every account:** a next page that repeats, more than 1,000 pages in one window, or an answer over 5 MB fails that account only. An empty next page is the end.
+- **Stops at 40 seconds** and saves its place (window, accounts, cursors) after every page. The job's next run goes on from there, and then reads today's window too. A run that read only older days is recorded as `catching_up`: it does not count as a sync, so the page and `integration_stale` keep saying the data is old.
+- **Token:** read from Vault by the run that holds the lock, never logged or stored, and sent only to the connector's `hosts`: https, no user name in the address, no other port, no redirect. A run stops at its next page when the connection is disconnected or given another Vault name. Errors are codes from a fixed list (`http_403`, `graph.190`), never a provider's text, link, account or name.
 - **`LIVE_CALLS`** unset: nothing is called and no run is recorded.
 
 ### How to add a connector
 
-1. **Connector:** copy the shape of `_shared/fixtures/fixture_connector.ts`. Record the provider's answers as fixtures, without tokens or real names, and test with `runConnector` as `_shared/runner.test.ts` does. Put the token in a header, not in the URL. Return the cursor value only, never the provider's "next" link.
+1. **Connector:** copy the shape of `_shared/fixtures/fixture_connector.ts`. Record the provider's answers as fixtures, without tokens or real names, and test with `runConnector` as `_shared/runner.test.ts` does. Put the token in a header, not in the URL. Return the cursor value only, never the provider's "next" link, and put a cursor or an account id into the address with `URLSearchParams` or `encodeURIComponent` only.
+   - `hosts`: every host it calls, the token endpoint too. Use `ctx.call` for every request, never `fetch`.
+   - `window(now, lastComplete)`: start at `lastComplete` or earlier, or days are lost after an outage longer than the window (`lastDays` does it, up to 90 days). It speaks for the run as a whole: an account that failed on its own for longer than the window needs its own backfill, from its `last_synced_at`.
+   - Rate limits: throw kind `rate_limit` with the provider's wait. Meta's are per ad account, and the runner then goes on with the others. When one account must be given up at once, throw kind `target`.
+   - A refused token stops the run without `targetDone`: accounts that show their own `connection_status` have to be marked by the connector.
+   - A new error code goes into `CODES` in `runner.ts` and into `private.sync_error_code`, in a new migration (`runner.test.ts` compares the two: point it at that migration). Provider error numbers need no entry: `graph.`, `google.`, `youtube.` or `linkedin.` and up to 6 digits.
 2. **Function `sync-<name>`:** `Deno.serve((req) => handleSync(req, "sync-<name>", [connectors], { store: createSyncStore(db), fetch, live: liveFromEnv(env), log, cronSecret }))`, with `verify_jwt = false` in `config.jsonc` as `dispatch` has.
 3. **Migration:** a function `private.sync_registry_<name>()` returning `(job, function_name, provider, cadence, cron, token)`: cadence `hourly` or `daily`, cron in UTC, token `vault`. End with `select private.schedule_sync_jobs(true);`. Nothing else is needed for the schedule or for `integration_stale`.
 4. **CI:** a step for the new function in `.github/workflows/ci.yml`.
 
 ### How to connect a provider (Portal Admin)
 
-1. Supabase, **Integrations**, **Vault**, **Add new secret**: name `integ_<provider>`, for example `integ_meta`; secret: the token.
+1. Supabase, **Integrations**, **Vault**, **Add new secret**: name `integ_<provider>`, for example `integ_meta`, or `integ_<provider>_<something>`; secret: the token. A connection can only name a token of its own provider.
 2. In the panel, **Integrations**, **Set up**: the account id, that Vault name, and the expiry date if the token has one. The panel has no field for the token itself.
 3. To replace a token, edit the secret in Vault. To stop, **Disconnect** in the panel and remove the secret from Vault.

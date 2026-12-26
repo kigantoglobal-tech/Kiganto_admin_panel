@@ -2,7 +2,7 @@
 
 import { Save, Unplug } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
 import { disconnect, saveConnection, type SaveResult } from "../actions";
 import {
@@ -49,16 +49,37 @@ export function ConnectionForm({
     text: string;
   } | null>(null);
   const [busy, startTransition] = useTransition();
+  // Where the keyboard goes when the button that was pressed is gone.
+  const focusNext = useRef<"question" | "disconnect" | "message" | null>(null);
+  const question = useRef<HTMLParagraphElement>(null);
+  const disconnectButton = useRef<HTMLButtonElement>(null);
+  const answer = useRef<HTMLParagraphElement>(null);
+  useEffect(() => {
+    const to = {
+      question: question.current,
+      disconnect: disconnectButton.current,
+      message: answer.current,
+    };
+    if (focusNext.current && to[focusNext.current]) {
+      to[focusNext.current]?.focus();
+      focusNext.current = null;
+    }
+  });
 
   function run(action: () => Promise<SaveResult>, done: string) {
     startTransition(async () => {
-      const result = await action();
+      const result = await action().catch(() => ({
+        ok: false as const,
+        message:
+          "The server did not answer. What you typed is still here: try again in a moment.",
+      }));
       setMessage(
         result.ok
           ? { tone: "ok", text: done }
           : { tone: "error", text: result.message },
       );
       if (result.ok) {
+        focusNext.current = "message";
         setOpen(false);
         setConfirming(false);
         router.refresh();
@@ -84,10 +105,15 @@ export function ConnectionForm({
         </Button>
         {connected && !confirming ? (
           <Button
+            ref={disconnectButton}
             type="button"
             size="sm"
             variant="ghost"
-            onClick={() => setConfirming(true)}
+            onClick={() => {
+              focusNext.current = "question";
+              setMessage(null);
+              setConfirming(true);
+            }}
             aria-label={`Disconnect ${name}`}
           >
             <Unplug aria-hidden="true" />
@@ -101,7 +127,7 @@ export function ConnectionForm({
           aria-label={`Disconnect ${name}?`}
           className="flex flex-col gap-2 rounded-lg border p-3 text-sm"
         >
-          <p>
+          <p ref={question} tabIndex={-1} className="outline-none">
             Syncing from {name} stops. What was already read stays. Remove the
             token from Supabase Vault as well.
           </p>
@@ -121,7 +147,10 @@ export function ConnectionForm({
               size="sm"
               variant="outline"
               disabled={busy}
-              onClick={() => setConfirming(false)}
+              onClick={() => {
+                focusNext.current = "disconnect";
+                setConfirming(false);
+              }}
             >
               Keep it
             </Button>
@@ -205,6 +234,8 @@ export function ConnectionForm({
       ) : null}
       {message ? (
         <p
+          ref={answer}
+          tabIndex={-1}
           role={message.tone === "error" ? "alert" : "status"}
           className={
             message.tone === "error"

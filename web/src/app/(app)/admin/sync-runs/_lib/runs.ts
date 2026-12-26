@@ -8,9 +8,9 @@ export function readsSyncRuns(role: AppRole): boolean {
 
 export const RUNS_LIMIT = 100;
 
-/** resume is not read: whether a run has more to do is all the page needs. */
+/** resume, the saved place, is readable by nobody signed in; has_more says whether there is one. */
 export const RUN_COLUMNS =
-  "id, provider, job, status, started_at, finished_at, rows_in, rows_upserted, rows_failed, targets_total, targets_failed, error, more:resume->>target";
+  "id, provider, job, status, started_at, finished_at, rows_in, rows_upserted, rows_failed, targets_total, targets_failed, error, has_more";
 
 export const runSchema = z.object({
   id: z.string(),
@@ -25,7 +25,7 @@ export const runSchema = z.object({
   targets_total: z.number().nullable(),
   targets_failed: z.number().nullable(),
   error: z.string().nullable(),
-  more: z.string().nullable(),
+  has_more: z.boolean().nullable(),
 });
 export type Run = z.infer<typeof runSchema>;
 

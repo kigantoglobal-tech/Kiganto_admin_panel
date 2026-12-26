@@ -53,9 +53,9 @@ const fixture = (n: number, role: Person["role"], name: string): Person => ({
   name,
   role,
 });
-const ADMIN = fixture(1, "portal_admin", "E2E Portal Admin Fixture");
-const HEAD = fixture(2, "business_head", "E2E Business Head Fixture");
-const EMPLOYEE = fixture(3, "employee", "E2E Employee Fixture");
+const ADMIN = fixture(1, "portal_admin", "E2E 51 Portal Admin");
+const HEAD = fixture(2, "business_head", "E2E 51 Business Head");
+const EMPLOYEE = fixture(3, "employee", "E2E 51 Employee");
 
 function unlink(who: Person) {
   localSql(
@@ -151,10 +151,10 @@ test.describe("integrations and sync runs", () => {
     const name = card.getByLabel("Name of the token in Vault");
     await name.fill("Fixture-Token-Not-A-Credential-0001");
     await card.getByRole("button", { name: "Save" }).click();
-    await expect(card.getByRole("alert")).toContainText("starts with integ_");
+    await expect(card.getByRole("alert")).toContainText("integ_youtube");
     await expect(card.getByRole("alert")).not.toContainText("Fixture-Token");
 
-    await name.fill("integ_e2e_youtube");
+    await name.fill("integ_youtube_e2e51");
     await card.getByRole("button", { name: "Save" }).click();
     await expect(card.getByText("Saved.")).toBeVisible();
     await expect(card.getByText("Not stored yet")).toBeVisible();
@@ -172,7 +172,7 @@ test.describe("integrations and sync runs", () => {
     ).toBe("disconnected:none");
   });
 
-  test("the Business Head reads runs, not connections", async ({
+  test("the Business Head reads connections and runs, and changes nothing", async ({
     page,
     request,
   }) => {
@@ -182,9 +182,9 @@ test.describe("integrations and sync runs", () => {
       { run: RUN },
     );
     await openAs(page, request, HEAD, "/admin/integrations");
-    await expect(
-      page.getByText("You do not have access to this"),
-    ).toBeVisible();
+    const card = page.locator('li[data-provider="youtube"]');
+    await expect(card.getByText("Not connected")).toBeVisible();
+    await expect(card.getByRole("button")).toHaveCount(0);
     await page.goto("/admin/sync-runs?provider=youtube");
     const row = page.locator(`tr[data-run-id="${RUN}"]`);
     await expect(row).toContainText("5 read · 4 written · 1 unusable");

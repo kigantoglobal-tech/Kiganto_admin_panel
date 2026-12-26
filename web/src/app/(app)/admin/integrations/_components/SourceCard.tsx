@@ -8,6 +8,7 @@ import {
   errorText,
   expiryState,
   type Health,
+  nextStep,
   type Source,
   tokenText,
   type Tone,
@@ -37,6 +38,7 @@ export function SourceCard({
 }) {
   const name = enumLabel("provider", source.provider);
   const state = connectionState(source, connection, health);
+  const step = nextStep(source, connection, health);
   const expiry = expiryState(connection?.token_expires_at ?? null, now);
   return (
     <li
@@ -86,6 +88,14 @@ export function SourceCard({
               missing: "None yet",
             })}
           </dd>
+          {health?.stale_since ? (
+            <>
+              <dt className="text-muted-foreground">Out of date since</dt>
+              <dd className="text-status-attention">
+                {formatDateTime(health.stale_since, { now })}
+              </dd>
+            </>
+          ) : null}
           {connection.last_error ? (
             <>
               <dt className="text-muted-foreground">Last problem</dt>
@@ -94,6 +104,7 @@ export function SourceCard({
           ) : null}
         </dl>
       ) : null}
+      {step ? <p className="text-sm break-words">{step}</p> : null}
       {connection ? (
         <Link
           href={`/admin/sync-runs?provider=${source.provider}`}

@@ -1,67 +1,41 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { z } from "zod";
 import { ErrorState } from "@/components/data/ErrorState";
 import { NoAccess } from "@/components/data/NoAccess";
 import { buttonVariants } from "@/components/ui/button";
 import { requireMe } from "@/lib/auth/require-me";
-import { createClient } from "@/lib/supabase/server";
 import { SourceCard } from "./_components/SourceCard";
-import {
-  CONNECTION_COLUMNS,
-  connectionSchema,
-  healthSchema,
-  integrationsAccess,
-  SOURCES,
-} from "./_lib/integrations";
+import { integrationsAccess, SOURCES } from "./_lib/integrations";
+import { loadIntegrations } from "./_lib/load";
 
 export const metadata: Metadata = { title: "Integrations · Kiganto OS" };
 
 /**
  * /admin/integrations (P3-T01, docs/08): the company's connections and their
- * health. Reads integration_connections as the person (RLS) and
- * integration_health() for the two things the table cannot say: whether a
- * token is stored, and since when the data is late. No token reaches this
- * page or this server.
+ * health (_lib/load.ts). No token reaches this page or this server.
  */
 export default async function IntegrationsPage() {
   const me = await requireMe();
   const access = integrationsAccess(me.role);
   if (access === "none") {
-    const readsRuns = me.role === "business_head";
     return (
       <div className="flex flex-col gap-6">
         <h1 className="text-2xl font-semibold">Integrations</h1>
         <NoAccess
           actions={
-            <Link
-              href={readsRuns ? "/admin/sync-runs" : "/"}
-              className={buttonVariants({ variant: "outline" })}
-            >
-              {readsRuns ? "Open sync runs" : "Go to home"}
+            <Link href="/" className={buttonVariants({ variant: "outline" })}>
+              Go to home
             </Link>
           }
         >
-          Connections are set up by the Portal Admin and read by the Founder.
+          Connections are set up by the Portal Admin, and read by the Founder
+          and the Business Head.
         </NoAccess>
       </div>
     );
   }
 
-  const supabase = await createClient();
-  const [rows, health] = await Promise.all([
-    supabase
-      .from("integration_connections")
-      .select(CONNECTION_COLUMNS)
-      .order("created_at"),
-    supabase.rpc("integration_health"),
-  ]);
-  if (rows.error || health.error)
-    console.warn(
-      `[integrations] read: ${rows.error?.code ?? health.error?.code ?? "no code"}`,
-    );
-  const connections = z.array(connectionSchema).safeParse(rows.data);
-  const states = z.array(healthSchema).safeParse(health.data);
+  const { connections, health } = await loadIntegrations();
   const now = new Date();
 
   return (
@@ -75,30 +49,35 @@ export default async function IntegrationsPage() {
           push are set up on the server.
         </p>
       </div>
-      {rows.error || !connections.success ? (
+      {connections !== null && health === null ? (
+        <p role="status" className="text-status-attention text-sm">
+          Which tokens are stored and how old the data is could not be checked.
+          Try again in a moment.
+        </p>
+      ) : null}
+      {connections === null ? (
         <ErrorState description="The connections could not be loaded. Nothing was changed. Try again in a moment." />
       ) : (
         <ul className="grid gap-4 lg:grid-cols-2" aria-label="Sources">
-          {SOURCES.flatMap((source) => {
-            const own = connections.data.filter(
-              (row) => row.provider === source.provider,
-            );
-            return (own.length > 0 ? own : [null]).map((connection) => (
+          {SOURCES.map((source) => {
+            // One connection per provider (a unique index). The key stays the
+            // same when it is first made, so the form keeps its message.
+            const connection =
+              connections.find((row) => row.provider === source.provider) ??
+              null;
+            return (
               <SourceCard
-                key={connection?.id ?? source.provider}
+                key={source.provider}
                 source={source}
                 connection={connection}
                 health={
-                  (states.success &&
-                    states.data.find(
-                      (row) => row.connection_id === connection?.id,
-                    )) ||
+                  health?.find((row) => row.connection_id === connection?.id) ??
                   null
                 }
                 canWrite={access === "write"}
                 now={now}
               />
-            ));
+            );
           })}
         </ul>
       )}

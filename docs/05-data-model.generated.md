@@ -2349,17 +2349,18 @@ Files uploaded to Supabase Storage (growth plans, SOWs, proposals). Drive links 
 Company-level connections. Secrets live in Supabase Vault; only the reference is here.
 
 - **Updated:** Once per provider
-- **Who can see it (RLS):** Portal Admin, Founder.
+- **Who can see it (RLS):** Portal Admin; Founder and Business Head read.
 
 | Column | Type | Rules | Who fills it | Meaning |
 |---|---|---|---|---|
 | `provider` | enum provider | required | Portal Admin (IT) | Which system |
 | `account_ref` | text |  | Portal Admin (IT) | Business Manager id, MCC id, sender address |
 | `status` | enum connection_status | default `'request_sent'` | System (computed or set automatically) | Health |
-| `scopes` | text[] |  | Portal Admin (IT) | Granted scopes |
-| `secret_ref` | text |  | Portal Admin (IT) | Vault secret name, integ_... (never the secret) |
+| `scopes` | text[] |  | System (computed or set automatically) | Granted scopes |
+| `secret_ref` | text |  | Portal Admin (IT) | Vault secret name, integ_<provider> or integ_<provider>_... (never the secret) |
 | `token_expires_at` | timestamptz |  | Portal Admin (IT) | When the token stops working, if it does |
 | `connected_by` | uuid | → `people` | System (computed or set automatically) | Who |
+| `connected_at` | timestamptz |  | System (computed or set automatically) | When this secret name was set; lateness counts from here |
 | `last_ok_at` | timestamptz |  | System (computed or set automatically) | Last success |
 | `last_error` | text |  | System (computed or set automatically) | Last error |
 
@@ -2385,7 +2386,11 @@ Every sync job run.
 | `error` | text |  | System (computed or set automatically) | First error, a short code (never a provider's text) |
 | `connection_id` | uuid | → `integration_connections` | System (computed or set automatically) | The connection it ran for; one running run each |
 | `lease_until` | timestamptz |  | System (computed or set automatically) | A running run past this has died |
-| `resume` | jsonb |  | System (computed or set automatically) | Where the next run goes on (window, target, page); empty when complete |
+| `resume` | jsonb |  | System (computed or set automatically) | Where the next run goes on (window, targets, pages); empty when complete. Nobody signed in reads it |
+| `has_more` | boolean | computed | System (computed or set automatically) | Something is left for the next run |
+| `up_to_date` | boolean |  | System (computed or set automatically) | False when the run read older days only, which is not a fresh sync |
+| `complete_at` | timestamptz |  | System (computed or set automatically) | Every account was read up to this time; the next run reads from there |
+| `secret_ref` | text |  | System (computed or set automatically) | The Vault name the run started with. Nobody signed in reads it |
 
 ### imports
 

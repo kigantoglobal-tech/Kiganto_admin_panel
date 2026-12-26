@@ -4,13 +4,15 @@
 // tested in supabase/tests/integrations/*.test.sql.
 import { assert, assertEquals } from "@std/assert";
 import { CRON_SIGNATURE_HEADER, cronSignature, MIN_SECRET_LENGTH } from "./auth.ts";
-import { createCall, lastDays, retryAfter, SyncError } from "./connector.ts";
+import { createCall, lastDays, MAX_ANSWER_BYTES, retryAfter, SyncError } from "./connector.ts";
 import { API, createFixtureConnector, FIXTURE_TOKEN, fixtureFetch, PAGES, TARGETS } from "./fixtures/fixture_connector.ts";
 import {
+  CODES,
   createSyncStore,
   type Finish,
   handleSync,
   liveFromEnv,
+  MAX_PAGES,
   parseResume,
   type Resume,
   type RpcClient,
@@ -24,6 +26,17 @@ import { Secret } from "./vault.ts";
 const T0 = Date.parse("2026-12-24T09:00:00Z");
 const [ALPHA, BETA, GAMMA] = [TARGETS[1].id, TARGETS[2].id, TARGETS[0].id];
 const CONNECTION = "c1000000-0000-4000-8000-000000000001";
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const WEEK = { from: "2026-12-18", to: "2026-12-24" };
+/** A saved place of the week up to T0. */
+const place = (after: string | null, open: [string, string | null, number][] = []): Resume => ({
+  at: new Date(T0).toISOString(),
+  window: WEEK,
+  after,
+  open: open.map(([target, cursor, pages]) => ({ target, cursor, pages, waited: false })),
+  failed: null,
+});
 
 interface Run {
   id: string;
@@ -44,7 +57,14 @@ function world(options: { token?: string | null; ready?: boolean } = {}) {
       if (runs.some((r) => r.status === "running")) return Promise.resolve({ state: "busy" });
       const run: Run = { id: `run-${runs.length + 1}`, status: "running", resume: runs.at(-1)?.resume ?? null };
       runs.push(run);
-      return Promise.resolve({ state: "started", runId: run.id, accountRef: "123", resume: run.resume });
+      const complete = runs.map((x) => x.finish?.completeAt).filter((x) => typeof x === "string").sort().at(-1);
+      return Promise.resolve({
+        state: "started",
+        runId: run.id,
+        accountRef: "123",
+        resume: run.resume,
+        lastComplete: complete ? new Date(complete) : null,
+      });
     },
     secret: () => Promise.resolve(options.token === null ? null : new Secret(options.token ?? FIXTURE_TOKEN)),
     progress: (id, _counts, resume) => {
@@ -123,67 +143,235 @@ Deno.test("a token that is gone from Vault closes the run as failed, with no cal
   assertEquals([out.state, out.error, net.calls.length], ["failed", "token_missing", 0]);
 });
 
-Deno.test("out of time: the place is saved, and the next runs finish the same window", async () => {
+Deno.test("out of time: the place is saved, and the next run finishes that window before today's", async () => {
   const w = world();
   const f = createFixtureConnector({ targets: TARGETS.slice(1) });
   const net = fixtureFetch();
-  // Every page takes 25 s of a 40 s budget: two pages a run.
+  // Every page takes 25 s of a 40 s budget. Alpha's share is used after one page, and beta waits: beta's turn.
   w.hook.onProgress = () => (w.clock.t += 25_000);
   const [first] = await runConnector(f.connector, w.deps(net.fetch));
   assertEquals([first.state, first.error, first.more, first.rows_in], ["partial", "time_limit", true, 3]);
-  const window = { from: "2026-12-18", to: "2026-12-24" };
-  assertEquals(w.runs[0].resume, { window, target: ALPHA, cursor: "p3", done: false });
-  w.clock.t = T0 + 24 * 3_600_000; // the next day: still the window that was started
+  assertEquals(net.calls, ["alpha/", "beta/"]);
+  assertEquals(w.runs[0].resume, place(BETA, [[ALPHA, "p2", 1]]));
+  assertEquals([w.runs[0].finish?.upToDate, w.runs[0].finish?.completeAt], [true, null]);
+  // The next day: the same window to its end first. No time is left for today's: said, and not a fresh sync.
+  net.calls.length = 0;
+  w.clock.t = T0 + DAY;
   const [second] = await runConnector(f.connector, w.deps(net.fetch));
-  assertEquals([second.state, second.more, second.targets_total], ["ok", false, 2]);
-  assertEquals(net.calls, ["alpha/", "alpha/p2", "alpha/p3", "beta/"]);
-  assert(String(net.inits.length) === "4" && w.places.every((p) => p.window.to === "2026-12-24"));
-  // And the run after that starts a new window.
-  await runConnector(f.connector, w.deps(net.fetch));
-  assertEquals(w.places.at(-1)?.window.to, "2026-12-25");
+  assertEquals(net.calls, ["alpha/p2", "alpha/p3"]);
+  assertEquals([second.state, second.error, second.more], ["partial", "catching_up", true]);
+  assertEquals([w.runs[1].finish?.upToDate, w.runs[1].finish?.completeAt], [false, new Date(T0).toISOString()]);
+  // With time to spare the run after that reads today's window to its end.
+  w.hook.onProgress = () => {};
+  const [third] = await runConnector(f.connector, w.deps(net.fetch));
+  assertEquals([third.state, third.more, w.runs[2].finish?.upToDate, w.runs[2].resume], ["ok", false, true, null]);
+  assertEquals(w.places.at(-1)?.window, { from: "2026-12-19", to: "2026-12-25" });
   assertEquals(f.rows.size, 5);
+});
+
+Deno.test("after an outage: the old window's rest, then every day since the last complete one, in one run", async () => {
+  const w = world();
+  const f = createFixtureConnector();
+  await runConnector(f.connector, w.deps(fixtureFetch().fetch));
+  // A day later the token is refused at beta. It is replaced 12 days after that.
+  w.clock.t = T0 + DAY;
+  const refused = fixtureFetch((c) => (c === "beta" ? { status: 401 } : null));
+  await runConnector(f.connector, w.deps(refused.fetch));
+  assertEquals([w.runs[1].status, w.runs[1].finish?.connectionStatus], ["partial", "token_expired"]);
+  w.clock.t = T0 + 13 * DAY;
+  const net = fixtureFetch();
+  w.places.length = 0;
+  const [out] = await runConnector(f.connector, w.deps(net.fetch));
+  assertEquals(net.calls, ["gamma/", "beta/", "alpha/", "alpha/p2", "alpha/p3", "beta/", "gamma/"]);
+  assertEquals(w.places[0].window.to, "2026-12-25");
+  // Not only the last 7 days: from the last day on which every account was read.
+  assertEquals(w.places.at(-1)?.window, { from: "2026-12-25", to: "2027-01-06" });
+  assertEquals([out.more, out.targets_total, w.runs[2].finish?.upToDate], [false, 3, true]);
+  // Months later the window stays within its limit.
+  assertEquals(lastDays(new Date("2026-12-24T09:00:00Z"), 7, new Date("2025-01-01T00:00:00Z")), { from: "2026-09-26", to: "2026-12-24" });
 });
 
 Deno.test("a run that died is taken up from its last saved page", async () => {
   const w = world();
   const net = fixtureFetch();
   const f = createFixtureConnector();
-  w.runs.push({ id: "run-0", status: "failed", resume: { window: { from: "2026-12-18", to: "2026-12-24" }, target: ALPHA, cursor: null, done: true } });
-  await runConnector(f.connector, w.deps(net.fetch));
-  assertEquals(net.calls, ["beta/", "gamma/"], "alpha was finished");
-  // Died after the very last page: nothing is left, so it is a fresh run and not an empty one.
-  w.runs.push({ id: "run-x", status: "failed", resume: { window: { from: "2026-12-18", to: "2026-12-24" }, target: GAMMA, cursor: null, done: true } });
+  w.runs.push({ id: "run-0", status: "failed", resume: place(ALPHA, [[ALPHA, "p3", 2]]) });
+  const [out] = await runConnector(f.connector, w.deps(net.fetch));
+  assertEquals(net.calls.slice(0, 3), ["beta/", "gamma/", "alpha/p3"], "alpha goes on; those not begun come first");
+  // Then a second look at today's window, while there is time.
+  assertEquals([net.calls.length, out.more, out.targets_total], [8, false, 3]);
+  // Died after the very last page: nothing is left of it, so today's window is read.
+  w.runs.push({ id: "run-x", status: "failed", resume: place(GAMMA) });
   net.calls.length = 0;
   await runConnector(f.connector, w.deps(net.fetch));
   assertEquals(net.calls.length, 5);
 });
 
-Deno.test("a saved page the provider no longer knows: the target is read again from its start", async () => {
+Deno.test("a second look that runs out of time leaves the run ok, and says there is more", async () => {
   const w = world();
   const net = fixtureFetch();
-  w.runs.push({ id: "run-0", status: "partial", resume: { window: { from: "2026-12-18", to: "2026-12-24" }, target: ALPHA, cursor: "old", done: false } });
-  const [out] = await runConnector(createFixtureConnector().connector, w.deps(net.fetch));
-  assertEquals(net.calls.slice(0, 2), ["alpha/old", "alpha/"]);
-  assertEquals(out.targets_failed, 0);
+  w.runs.push({ id: "run-0", status: "partial", resume: place(BETA) });
+  const f = createFixtureConnector({ targets: TARGETS.map((t) => (t.id === GAMMA ? { ...t, channel: "beta" } : t)) });
+  w.hook.onProgress = () => (w.clock.t += 25_000);
+  const [out] = await runConnector(f.connector, w.deps(net.fetch));
+  assertEquals([out.state, out.error, out.more], ["ok", null, true]);
+  assertEquals([w.runs[1].finish?.upToDate, w.runs[1].finish?.completeAt], [true, new Date(T0).toISOString()]);
 });
 
-Deno.test("rate limit: waits as told when there is time, else ends partial with its place", async () => {
+Deno.test("a saved page the provider no longer knows: the target is read again from its start, once", async () => {
+  const w = world();
+  const net = fixtureFetch();
+  w.runs.push({ id: "run-0", status: "partial", resume: place(GAMMA, [[ALPHA, "old", 7]]) });
+  const [out] = await runConnector(createFixtureConnector().connector, w.deps(net.fetch));
+  assertEquals(net.calls.slice(0, 3), ["alpha/old", "alpha/", "alpha/p2"]);
+  assertEquals(out.targets_failed, 0);
+  assertEquals(w.places[0].open[0].pages, 8, "the pages read before still count");
+});
+
+Deno.test("rate limit: waited out when there is time; else that account waits for the next run and the others go on", async () => {
   const w = world();
   const net = fixtureFetch((_c, _p, n) => (n === 2 ? { status: 429, headers: { "retry-after": "5" } } : null));
   const [out] = await runConnector(createFixtureConnector().connector, w.deps(net.fetch));
   assertEquals([out.targets_failed, w.clock.t - T0], [0, 5_000]);
   assertEquals(net.calls.slice(0, 3), ["alpha/", "alpha/p2", "alpha/p2"]);
 
+  // An hour's limit on alpha alone (Meta's are per ad account), day after day.
   const long = world();
-  const slow = fixtureFetch((_c, _p, n) => (n >= 2 ? { status: 429, headers: { "retry-after": "3600" } } : null));
-  const [cut] = await runConnector(createFixtureConnector().connector, long.deps(slow.fetch));
-  assertEquals([cut.state, cut.error, cut.more, slow.calls.length, long.clock.t], ["partial", "rate_limited", true, 2, T0]);
-  assertEquals((long.runs[0].resume as Resume).cursor, "p2");
+  const f = createFixtureConnector();
+  const slow = fixtureFetch((c) => (c === "alpha" ? { status: 429, headers: { "retry-after": "3600" } } : null));
+  const states: unknown[] = [];
+  for (let day = 0; day < 3; day += 1) {
+    long.clock.t = T0 + day * DAY;
+    slow.calls.length = 0;
+    const [run] = await runConnector(f.connector, long.deps(slow.fetch));
+    states.push([run.state, run.error, run.more, slow.calls.includes("beta/") && slow.calls.includes("gamma/")]);
+  }
+  assertEquals(states, Array(3).fill(["partial", "rate_limited", true, true]));
+  assertEquals((long.runs[0].resume as Resume).open, [{ target: ALPHA, cursor: null, pages: 0, waited: true }]);
+  // Refused again the next day, with no page in between: that window ends without alpha, as a failure of alpha's.
+  assertEquals(f.done.filter((d) => d.target === ALPHA).map((d) => d.outcome.ok), [false, false]);
 
-  // Refused from the first page: nothing was read, so it does not count as a sync.
+  // Refused from the first page for everyone: two are enough to know. Nothing was read: not a sync.
   const shut = world();
-  const [none] = await runConnector(createFixtureConnector().connector, shut.deps(fixtureFetch(() => ({ status: 429, headers: { "retry-after": "3600" } })).fetch));
-  assertEquals([none.state, none.error], ["failed", "rate_limited"]);
+  const none = fixtureFetch(() => ({ status: 429, headers: { "retry-after": "3600" } }));
+  const [stopped] = await runConnector(createFixtureConnector().connector, shut.deps(none.fetch));
+  assertEquals([stopped.state, stopped.error, none.calls], ["failed", "rate_limited", ["alpha/", "beta/"]]);
+});
+
+Deno.test("an account that only times out holds up nobody else", async () => {
+  const w = world();
+  const hang = Object.assign(new Error("x"), { name: "TimeoutError" });
+  const net = fixtureFetch((c) => {
+    if (c !== "alpha") return null;
+    w.clock.t += 15_000;
+    return hang;
+  });
+  const [out] = await runConnector(createFixtureConnector().connector, w.deps(net.fetch));
+  assertEquals(net.calls, ["alpha/", "alpha/", "beta/", "gamma/"]);
+  assertEquals([out.state, out.error, out.more], ["partial", "timeout", true]);
+});
+
+Deno.test("an account that never ends takes its share only, and fails after MAX_PAGES", async () => {
+  const w = world();
+  const f = createFixtureConnector();
+  const net = fixtureFetch((c, p) => {
+    w.clock.t += 500;
+    return c === "alpha" ? { status: 200, body: { data: [], paging: { after: `p${Number(p.slice(1) || 1) + 1}` } } } : null;
+  });
+  const [first] = await runConnector(f.connector, w.deps(net.fetch));
+  assertEquals([net.calls.includes("beta/"), net.calls.includes("gamma/"), first.error], [true, true, "time_limit"]);
+  let runs = 1;
+  for (; f.done.every((d) => d.target !== ALPHA) && runs < 40; runs += 1) await runConnector(f.connector, w.deps(net.fetch));
+  assertEquals(f.done.find((d) => d.target === ALPHA)?.outcome, { ok: false, code: "too_many_pages", status: null });
+  assert(net.calls.filter((c) => c.startsWith("alpha/")).length >= MAX_PAGES && runs < 20);
+});
+
+Deno.test("pages that go round, an empty next page, and an answer that is too large", async () => {
+  const round = world();
+  const circle = fixtureFetch((c, p) => (c === "alpha" ? { status: 200, body: { data: [], paging: { after: p === "p2" ? "p3" : "p2" } } } : null));
+  const [out] = await runConnector(createFixtureConnector().connector, round.deps(circle.fetch));
+  assertEquals([out.error, out.more, circle.calls], ["page_repeats", false, ["alpha/", "alpha/p2", "alpha/p3", "beta/", "gamma/"]]);
+
+  const empty = world();
+  const end = fixtureFetch((c) => (c === "alpha" ? { status: 200, body: { data: [], paging: { after: "" } } } : null));
+  await runConnector(createFixtureConnector().connector, empty.deps(end.fetch));
+  assertEquals(end.calls, ["alpha/", "beta/", "gamma/"]);
+
+  let sent = 0;
+  const flood = () =>
+    new ReadableStream<Uint8Array>({
+      pull(c) {
+        sent += 1;
+        c.enqueue(new Uint8Array(1_000_000).fill(32));
+      },
+    });
+  for (const answer of [() => new Response(flood()), () => new Response("{}", { headers: { "content-length": String(MAX_ANSWER_BYTES + 1) } })]) {
+    const error = await createCall(() => Promise.resolve(answer()), ["api.fixture.test"])(API).then(() => null, (e) => e as SyncError);
+    assertEquals([error?.kind, error?.code], ["target", "too_large"]);
+  }
+  assert(sent < 12, "it stopped reading");
+});
+
+Deno.test("a failed account is not forgotten when the run is also cut", async () => {
+  const w = world();
+  const limited = fixtureFetch((c) => (c === "alpha" ? { status: 403 } : c === "gamma" ? { status: 429, headers: { "retry-after": "3600" } } : null));
+  const [first] = await runConnector(createFixtureConnector().connector, w.deps(limited.fetch));
+  assertEquals([first.state, first.error, first.targets_failed, first.more], ["partial", "http_403", 1, true]);
+  // The next run reads what was left; alpha's failure is still that window's.
+  w.clock.t = T0 + HOUR;
+  const f = createFixtureConnector({ targets: [TARGETS[0], TARGETS[1]] });
+  const [second] = await runConnector(f.connector, w.deps(fixtureFetch().fetch));
+  assertEquals([second.state, second.error, second.more], ["partial", "http_403", false]);
+  const [third] = await runConnector(createFixtureConnector({ targets: [TARGETS[2]] }).connector, w.deps(fixtureFetch().fetch));
+  assertEquals([third.state, third.error], ["ok", null]);
+});
+
+Deno.test("no accounts at all is said, and is not a full success; when every account fails nothing is complete", async () => {
+  const w = world();
+  const [out] = await runConnector(createFixtureConnector({ targets: [] }).connector, w.deps(fixtureFetch().fetch));
+  assertEquals([out.state, out.error, out.targets_total, w.runs[0].finish?.completeAt], ["partial", "no_accounts", 0, null]);
+  const all = world();
+  await runConnector(createFixtureConnector().connector, all.deps(fixtureFetch(() => ({ status: 403 })).fetch));
+  assertEquals([all.runs[0].status, all.runs[0].finish?.completeAt, all.runs[0].resume], ["failed", null, null]);
+});
+
+Deno.test("the token goes to the connector's own hosts and nowhere else", async () => {
+  const asked: string[] = [];
+  const call = createCall((url) => {
+    asked.push(url);
+    return Promise.resolve(new Response("{}"));
+  }, ["api.fixture.test"]);
+  const code = (url: string) => call(url).then(() => "ok", (e) => (e as SyncError).code);
+  for (const url of [
+    "https://evil.test/x",
+    "https://api.fixture.test@evil.test/x",
+    "https://user:pass@api.fixture.test/x",
+    "https://api.fixture.test:8443/x",
+    "https://api.fixture.test.evil.test/x",
+    "https://sub.api.fixture.test/x",
+    "https://169.254.169.254/latest",
+    "https://localhost/x",
+    "https:\\\\evil.test\\@api.fixture.test/",
+    new URL("//evil.test/x", API).href,
+    "//api.fixture.test/x",
+    "/x",
+    "",
+  ]) {
+    assertEquals([url, await code(url)], [url, "host_not_allowed"]);
+  }
+  assertEquals([await code("http://api.fixture.test/"), await code("file:///etc/x")], ["not_https", "not_https"]);
+  assertEquals(asked, []);
+  assertEquals([await code(`${API}/a?b=//evil.test`), await code("https://API.fixture.test:443/a")], ["ok", "ok"]);
+  assertEquals(asked, [`${API}/a?b=//evil.test`, "https://api.fixture.test/a"]);
+  // A connector that puts the cursor into the address, or asks elsewhere: refused, and nothing is sent.
+  const w = world();
+  const net = fixtureFetch();
+  const bad = createFixtureConnector();
+  bad.connector.fetchPage = async (ctx, _t, _w, cursor) => {
+    await ctx.call(new URL(cursor ?? "https://evil.test/", API).href, { headers: { Authorization: `Bearer ${ctx.secret.reveal()}` } });
+    return { records: [], next: null };
+  };
+  assertEquals([(await runConnector(bad.connector, w.deps(net.fetch)))[0].error, net.calls], ["host_not_allowed", []]);
 });
 
 Deno.test("usage over the provider's mark: pauses between pages", async () => {
@@ -244,6 +432,10 @@ Deno.test("a next page that is a link, holds the token, or repeats is refused", 
   for (const [after, code] of [
     [`${API}/alpha/daily?access_token=x`, "unsafe_cursor"],
     [`c-${FIXTURE_TOKEN}`, "unsafe_cursor"],
+    ["//evil.test/x", "unsafe_cursor"],
+    [" \\\\evil.test", "unsafe_cursor"],
+    ["a\nb", "unsafe_cursor"],
+    ["c".repeat(2001), "unsafe_cursor"],
   ]) {
     const w = world();
     const net = fixtureFetch((c) => (c === "alpha" ? { status: 200, body: { data: [], paging: { after } } } : null));
@@ -283,6 +475,9 @@ Deno.test("Secret hides itself; JSON secrets are read by field", () => {
   assertEquals([String(s), `${s}`, JSON.stringify({ s }), Object.keys(s).length], ["[secret]", "[secret]", '{"s":"[secret]"}', 0]);
   assertEquals([s.field("refresh_token"), s.field("nope")], ["Refresh-Fixture-01", undefined]);
   assertEquals([s.appearsIn("x Refresh-Fixture-01 y"), s.appearsIn("an id"), new Secret("plain").field("a")], [true, false, undefined]);
+  // The shape of a Google client file: the secret is one level down.
+  const nested = new Secret(JSON.stringify({ installed: { client_secret: "Client-Fixture-02", uris: ["Listed-Fixture-03"] } }));
+  assertEquals(["Client-Fixture-02", "Listed-Fixture-03", "installed"].map((x) => nested.appearsIn(`a ${x}`)), [true, true, false]);
 });
 
 Deno.test("codes, places, windows and Retry-After", async () => {
@@ -293,16 +488,27 @@ Deno.test("codes, places, windows and Retry-After", async () => {
     "unspecified_error",
     "unspecified_error",
   ]);
-  assertEquals([parseResume(null), parseResume({ target: "a", cursor: null }), parseResume({ target: "a", cursor: null, window: { from: "x", to: "y" } })], [null, null, null]);
+  // An account, a brand or a name is no code.
+  assertEquals(["act_1234567890", "brand_acme_foods.no_access", "graph.1234567890", "google.permission_denied"].map((c) => safeCode(c)), Array(4).fill("unspecified_error"));
+  const good = place(ALPHA, [[ALPHA, "p2", 1]]);
+  assertEquals(parseResume(good), good);
+  for (const bad of [null, { ...good, at: "x" }, { ...good, window: { from: "x", to: "y" } }, { ...good, open: [{ target: 1 }] }, { ...good, open: null }]) {
+    assertEquals(parseResume(bad), null);
+  }
   // 20:00 UTC is already the next day in India.
   assertEquals(lastDays(new Date("2026-12-24T20:00:00Z"), 7), { from: "2026-12-19", to: "2026-12-25" });
   assertEquals(retryAfter(new Headers({ "retry-after": "Thu, 24 Dec 2026 09:00:30 GMT" }), T0), 30_000);
   assertEquals(retryAfter(new Headers(), T0), undefined);
-  const call = createCall(() => Promise.resolve(new Response("<html>", { status: 200 })));
+  const call = createCall(() => Promise.resolve(new Response("<html>", { status: 200 })), ["api.fixture.test"]);
   for (const [url, code] of [["http://api.fixture.test/", "not_https"], [API, "bad_json"]]) {
     const error = await call(url).then(() => null, (e) => e as SyncError);
     assertEquals(error?.code, code);
   }
+});
+
+Deno.test("the codes that may be stored are the database's list", async () => {
+  const sql = await Deno.readTextFile(new URL("../../migrations/20261225110000_28_integrations.sql", import.meta.url));
+  assertEquals(sql.match(/any \('\{(token_missing[a-z_,]+)\}'/)?.[1].split(","), [...CODES]);
 });
 
 Deno.test("handleSync: the signed cron call only, and the job its body names", async () => {
@@ -334,7 +540,7 @@ Deno.test("createSyncStore: the five RPCs, by name; errors carry a code only", a
   const seen: [string, Record<string, unknown>][] = [];
   const answers: Record<string, unknown> = {
     sync_connections: [{ connection_id: CONNECTION, ready: true }],
-    sync_start: { state: "started", run_id: "r1", account_ref: null, resume: null },
+    sync_start: { state: "started", run_id: "r1", account_ref: null, resume: null, last_complete_at: "2026-12-10T09:00:00+00:00" },
     sync_secret: FIXTURE_TOKEN,
     sync_progress: true,
     sync_finish: true,
@@ -349,7 +555,10 @@ Deno.test("createSyncStore: the five RPCs, by name; errors carry a code only", a
   const [out] = await runConnector(createFixtureConnector().connector, { ...w.deps(fixtureFetch().fetch), store: createSyncStore(db) });
   assertEquals(out.state, "partial");
   assertEquals([...new Set(seen.map(([name]) => name))], ["sync_connections", "sync_start", "sync_secret", "sync_progress", "sync_finish"]);
-  assertEquals(seen.at(-1)?.[1].p_status, "partial");
+  const last = seen.at(-1)![1];
+  assertEquals([last.p_status, last.p_up_to_date, last.p_complete_at], ["partial", true, new Date(T0).toISOString()]);
+  // The last complete run reached the window.
+  assertEquals((seen.find(([name]) => name === "sync_progress")![1].p_resume as Resume).window, { from: "2026-12-10", to: "2026-12-24" });
   const broken = createSyncStore({ rpc: () => ({ abortSignal: () => Promise.resolve({ data: null, error: { code: "57014" } }) }) });
   const error = await broken.start(CONNECTION, "x").then(() => null, (e) => e as Error);
   assertEquals(error?.message, "sync_start failed (57014)");

@@ -2,6 +2,7 @@ import { cleanup, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
 import type { AppRole } from "@/lib/enums";
+import { loadRunsSummary } from "./_lib/load";
 import {
   durationText,
   pick,
@@ -14,7 +15,7 @@ import SyncRunsPage from "./page";
 const requireMe = vi.fn();
 vi.mock("@/lib/auth/require-me", () => ({ requireMe: () => requireMe() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
-let result: { data: unknown; error: unknown };
+let result: { data: unknown; error: unknown; count?: number | null };
 const calls: unknown[][] = [];
 vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({
@@ -24,6 +25,7 @@ vi.mock("@/lib/supabase/server", () => ({
         select: (columns: string) => (calls.push(["select", columns]), chain),
         order: () => chain,
         limit: () => chain,
+        gte: (column: string) => (calls.push(["gte", column]), chain),
         eq: (column: string, value: string) => (
           calls.push(["eq", column, value]),
           chain
@@ -47,7 +49,7 @@ const RUN: Run = {
   targets_total: 4,
   targets_failed: 1,
   error: "http_403",
-  more: null,
+  has_more: false,
 };
 
 beforeEach(() => {
@@ -69,7 +71,10 @@ describe("/admin/sync-runs", () => {
   });
 
   it("shows a run's counts, its problem in words and its code", async () => {
-    result.data = [RUN, { ...RUN, id: "r2", error: "time_limit", more: "x" }];
+    result.data = [
+      RUN,
+      { ...RUN, id: "r2", error: "time_limit", has_more: true },
+    ];
     await renderAs("business_head");
     expect(
       screen.getAllByText("1,200 read · 1,199 written · 1 unusable")[0],
@@ -77,13 +82,17 @@ describe("/admin/sync-runs", () => {
     expect(screen.getAllByText("1 of 4 failed")[0]).toBeInTheDocument();
     expect(screen.getAllByText("1 min 5 s")[0]).toBeInTheDocument();
     expect(screen.getAllByText("http_403")[0]).toBeInTheDocument();
+    expect(screen.getAllByText(/the next run goes on from here/)).toHaveLength(
+      2,
+    );
+    // The Business Head reads connections too (user decision 2026-12-25).
     expect(
-      screen.getAllByText(/the next run goes on from here/)[0],
-    ).toBeInTheDocument();
-    // The Business Head does not read connections: no link to that page.
-    expect(
-      screen.queryByRole("link", { name: "Open integrations" }),
-    ).toBeNull();
+      screen.getByRole("link", { name: "Open integrations" }),
+    ).toHaveAttribute("href", "/admin/integrations");
+    // The saved place itself is never asked for.
+    expect(calls.find(([name]) => name === "select")?.[1]).not.toMatch(
+      /resume|secret_ref/,
+    );
   });
 
   it.each(["employee", "digital_marketing_head", "hr"] as const)(
@@ -104,6 +113,19 @@ describe("/admin/sync-runs", () => {
     ]);
     expect(screen.getByText("No runs match")).toBeInTheDocument();
     expect(pick(["failed", "ok"], ["ok", "failed"])).toBe("failed");
+  });
+
+  it("the home's summary: read as the person; a database that does not answer is not a zero", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    requireMe.mockResolvedValue(meFor("portal_admin"));
+    const now = new Date("2026-12-24T09:00:00Z");
+    result = { data: [{ id: "r1" }], error: null, count: 2 };
+    expect(await loadRunsSummary(now)).toEqual({ any: true, failed: 2 });
+    expect(calls).toContainEqual(["eq", "status", "failed"]);
+    expect(calls).toContainEqual(["gte", "started_at"]);
+    result = { data: null, error: { code: "57014" }, count: null };
+    expect(await loadRunsSummary(now)).toBeNull();
+    warn.mockRestore();
   });
 
   it("missing counts are said to be missing", () => {

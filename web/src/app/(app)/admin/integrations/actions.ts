@@ -50,6 +50,12 @@ function answer(
         message:
           "The database refused a value. Check the account and the Vault name.",
       };
+    if (error.code === "23505")
+      return {
+        ok: false,
+        message:
+          "This source is set up already. Reload the page and change it there.",
+      };
     return {
       ok: false,
       message: "The connection could not be saved. Try again in a moment.",

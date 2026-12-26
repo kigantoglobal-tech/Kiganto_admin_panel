@@ -2,7 +2,7 @@
 -- after 30, once each, cleared by a sync; the Portal Admin first, the Digital Marketing Head for ads data.
 -- T is Monday 2 Feb 2037 10:00 IST (Vault stamps a stored token itself, so T must lie after it). The registry entries are this test's own.
 begin;
-select plan(28);
+select plan(35);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.t(h numeric) returns timestamptz language sql immutable as $$
@@ -87,7 +87,7 @@ insert into public.sync_runs (provider, job, connection_id, status, started_at, 
   ('meta', 't.meta.daily', 'c3020000-0000-4000-8000-000000000001', 'partial', pg_temp.t(61), pg_temp.t(61));
 select pg_temp.run(61);
 select is((select string_agg(distinct state || ' ' || resolution_note, ', ') from public.alerts
-           where dedupe_key like 'integration_stale:c3020000-0000-4000-8000-000000000001%'), 'auto_resolved Cleared: a sync worked again.', 'both alerts clear when every job works');
+           where dedupe_key like 'integration_stale:c3020000-0000-4000-8000-000000000001%'), 'auto_resolved Cleared: the data is up to date, or the connection was changed or taken off.', 'both alerts clear when every job works');
 
 -- One ad account that is not being read while the others are.
 insert into public.ad_accounts (id, brand_id, platform, external_id, connection_status, last_synced_at, created_at)
@@ -110,10 +110,55 @@ select is((select since from private.stale_sources(pg_temp.t(61)) where provider
 insert into public.sync_runs (provider, job, status, started_at, finished_at) values ('google_calendar', 'sync-calendar', 'ok', pg_temp.t(60), pg_temp.t(60));
 select is((select count(*)::int from private.stale_sources(pg_temp.t(61)) where provider = 'google_calendar'), 0, 'its runs count without a connection id');
 
+-- Set up again after a break, or a moment ago with an account that was connected long before: counted from then.
+update public.integration_connections set last_ok_at = pg_temp.t(-1440), connected_at = pg_temp.t(100), created_at = pg_temp.t(-2000) where provider = 'youtube';
+insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at) values
+  ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'ok', pg_temp.t(-1440), pg_temp.t(-1440));
+update public.integration_connections set connected_at = pg_temp.t(100) where provider = 'meta';
+delete from public.sync_runs where provider = 'meta';
+select is((select string_agg(provider || ' ' || coalesce(job, 'accounts'), ', ') from private.stale_sources(pg_temp.t(100.1)) where provider in ('meta', 'youtube')), null,
+  'connected again after 60 days, or with an old ad account: not late a minute later');
+select is((select concat_ws('/', since = pg_temp.t(100), synced) from private.stale_sources(pg_temp.t(131)) where provider = 'youtube'), 't/f',
+  'after its full time it is, counted from the new connection');
+
+-- A run that only caught up on older days is not a sync (QA Q-1).
+insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at, up_to_date) values
+  ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'partial', pg_temp.t(130), pg_temp.t(130), false);
+select is((select since from private.stale_sources(pg_temp.t(131)) where provider = 'youtube'), pg_temp.t(100), 'older days only: still late');
+update public.sync_runs set up_to_date = true where provider = 'youtube' and started_at = pg_temp.t(130);
+select is((select count(*)::int from private.stale_sources(pg_temp.t(131)) where provider = 'youtube'), 0, 'today''s too: not late');
+
+-- What the page is told: late, and whether the last run failed.
+create function pg_temp.health(p text) returns text language plpgsql as $$
+declare
+  res text;
+begin
+  perform set_config('request.jwt.claims', json_build_object('sub', 'a0000000-0000-4000-8000-000000000002', 'role', 'authenticated')::text, true);
+  execute 'set local role authenticated';
+  select concat_ws('/', h.stale_since is not null, h.last_run_failed) into res
+  from public.integration_health() h join public.integration_connections c on c.id = h.connection_id where c.provider::text = p;
+  execute 'reset role';
+  perform set_config('request.jwt.claims', '', true);
+  return res;
+end $$;
+delete from public.sync_runs where provider = 'youtube';
+update public.integration_connections set last_ok_at = now() - interval '1 hour', connected_at = now() - interval '5 days', created_at = now() - interval '9 days' where provider = 'youtube';
+insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at) values
+  ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'ok', now() - interval '2 hours', now() - interval '2 hours');
+select is(pg_temp.health('youtube'), 'f/f', 'the Business Head reads: in time, and the last run worked');
+insert into public.sync_runs (provider, job, connection_id, status, started_at, finished_at, error) values
+  ('youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'failed', now() - interval '1 hour', now() - interval '1 hour', 'http_403');
+select is(pg_temp.health('youtube'), 'f/t', 'the last run failed: said before the data is late');
+delete from public.sync_runs where provider = 'google_calendar';
+insert into public.sync_runs (provider, job, status, started_at, finished_at, error) values
+  ('google_calendar', 'sync-calendar', 'failed', now(), now(), 'http_403');
+select is(pg_temp.health('google_calendar'), 'f/t', 'and of Google Calendar, whose runs name no connection');
+delete from public.sync_runs where provider = 'youtube';
+
 -- The runner's own finish clears the alert at once (sync_finish runs the rule).
 update public.integration_connections set last_ok_at = now() - interval '5 days' where provider = 'youtube';
-insert into public.sync_runs (id, provider, job, connection_id, status, started_at, lease_until) values
-  ('c3040000-0000-4000-8000-000000000001', 'youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'running', now() - interval '4 days', now() + interval '5 minutes');
+insert into public.sync_runs (id, provider, job, connection_id, secret_ref, status, started_at, lease_until) values
+  ('c3040000-0000-4000-8000-000000000001', 'youtube', 't.youtube.daily', 'c3020000-0000-4000-8000-000000000002', 'integ_youtube_test', 'running', now() - interval '4 days', now() + interval '5 minutes');
 select alerts.run('all', now(), 'integration_stale');
 select isnt((pg_temp.live('c3020000-0000-4000-8000-000000000002')).id, null, 'late before the run ends');
 select public.sync_finish('c3040000-0000-4000-8000-000000000001', 'ok', '{}', null, null);

@@ -27,18 +27,22 @@ export class Secret {
     return typeof value === "string" && value !== "" ? value : undefined;
   }
 
-  /** Is the token, or any value of 8 characters or more inside a JSON one, in this text? */
+  /** Is the token, or any text of 8 characters or more anywhere inside a JSON one, in this text? */
   appearsIn(text: string): boolean {
-    const parts = Object.values(this.#fields()).filter((v): v is string => typeof v === "string" && v.length >= 8);
-    return [this.#value, ...parts].some((part) => part !== "" && text.includes(part));
+    const parts = [this.#value];
+    const walk = (value: unknown) => {
+      if (typeof value === "string") {
+        if (value.length >= 8) parts.push(value);
+      } else if (typeof value === "object" && value !== null) Object.values(value).forEach(walk);
+    };
+    walk(this.#fields());
+    return parts.some((part) => part !== "" && text.includes(part));
   }
 
   #fields(): Record<string, unknown> {
     try {
       const parsed: unknown = JSON.parse(this.#value);
-      return typeof parsed === "object" && parsed !== null && !Array.isArray(parsed)
-        ? (parsed as Record<string, unknown>)
-        : {};
+      return typeof parsed === "object" && parsed !== null ? (parsed as Record<string, unknown>) : {};
     } catch {
       return {};
     }

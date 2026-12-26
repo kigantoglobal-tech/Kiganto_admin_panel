@@ -148,7 +148,7 @@ The workflow's first step refuses to touch a database that does not say `staging
      $b = New-Object byte[] 32; [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b); ($b | ForEach-Object { $_.ToString('x2') }) -join ''
      ```
 
-2. Do **not** set `LIVE_CALLS`. Without it every email, push and WhatsApp send on staging is mocked: the staging people are fictional `kigantoglobal.test` addresses.
+2. Do **not** set `LIVE_CALLS`. Without it every email, push and WhatsApp send on staging is mocked: the staging people are fictional `kigantoglobal.test` addresses. It is one switch for the whole project: turning it on for email also turns on every sync that has a token in Vault (docs/08).
 3. `CRON_SECRET` and the Vault value in step 7 must always be the same; change them together.
 
 ### 7. Vault secrets

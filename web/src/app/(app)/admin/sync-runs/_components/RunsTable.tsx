@@ -25,7 +25,7 @@ function RunError({ run }: { run: Run }) {
 }
 
 const more = (run: Run) =>
-  run.more !== null && run.status !== "running"
+  run.has_more && (run.status === "partial" || run.status === "failed")
     ? "Not finished: the next run goes on from here."
     : null;
 

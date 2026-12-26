@@ -7,7 +7,7 @@
 --   F  the registry and its cron jobs
 -- Fixture tokens are made up and rolled back. Nothing is called (pg_net's worker reads committed rows only).
 begin;
-select plan(71);
+select plan(112);
 update public.people set auth_user_id = id
 where id::text ~ '^a0000000-0000-4000-8000-0000000000(0[1-9]|1[0-4])$';
 create function pg_temp.p(n int) returns uuid language sql immutable as $$
@@ -78,7 +78,7 @@ select is(
   (select string_agg(f || ' ' || r || '=' || has_function_privilege(r, f, 'EXECUTE'), ', ' order by f, r)
    from unnest(array['public.sync_connections(text)', 'public.sync_secret(uuid)', 'public.sync_start(uuid, text, int)',
                      'public.sync_progress(uuid, jsonb, jsonb, int)',
-                     'public.sync_finish(uuid, text, jsonb, text, jsonb, text, timestamptz, text[])']) f
+                     'public.sync_finish(uuid, text, jsonb, text, jsonb, text, timestamptz, text[], boolean, timestamptz)']) f
    cross join unnest(array['anon', 'authenticated', 'service_role']) r
    where has_function_privilege(r, f, 'EXECUTE') is distinct from (r = 'service_role')), null,
   'the five runner RPCs: service_role only');
@@ -95,7 +95,7 @@ select is_empty(
   'and nobody signed in reads the Vault tables');
 select is_empty(
   $$ select p.proname::text from pg_proc p where p.pronamespace = 'private'::regnamespace
-       and p.proname in ('sync_jobs', 'sync_registry_calendar', 'token_stored', 'run_token', 'shows_token', 'sync_error_code',
+       and p.proname in ('sync_jobs', 'sync_registry_calendar', 'token_stored', 'secret_name_ok', 'run_token', 'run_token_value', 'shows_token', 'sync_error_code',
                          'check_resume', 'stale_sources', 'call_sync_job', 'schedule_sync_jobs', 'guard_integration_connections')
        and (has_function_privilege('authenticated', p.oid, 'EXECUTE') or has_function_privilege('service_role', p.oid, 'EXECUTE')
             or has_function_privilege('anon', p.oid, 'EXECUTE')) $$,
@@ -107,13 +107,14 @@ select is(pg_temp.matrix($$ select public.sync_secret(gen_random_uuid()) $$), re
 -- =====================================================================================================
 select is((select count(*)::int from public.sync_connections('youtube')), 0, 'nothing set up: no connection');
 insert into public.integration_connections (id, provider, account_ref, secret_ref)
-values ('c3010000-0000-4000-8000-000000000001', 'youtube', 'kiganto-test', 'integ_youtube_test');
+values ('c3010000-0000-4000-8000-000000000001', 'youtube', 'yt@kigantoglobal.test', 'integ_youtube_test');
 select is((select ready from public.sync_connections('youtube')), false, 'a name with no token in Vault is not ready');
 select is(pg_temp.start('none'), 'not_connected', 'and a run does not start');
 select is(public.sync_start(gen_random_uuid(), 'fixture.views.daily') ->> 'state', 'not_connected', 'nor on a connection that does not exist');
 select is((select count(*)::int from public.sync_runs where provider = 'youtube'), 0, 'and no run is recorded');
 select vault.create_secret('Fixture-Token-Not-A-Credential-0001', 'integ_youtube_test');
 select vault.create_secret('fixture-other-secret-0002', 'not_ours_test');
+select vault.create_secret('Fixture-Meta-Token-0003', 'integ_meta');
 
 -- =====================================================================================================
 -- B. What each role reads
@@ -121,35 +122,53 @@ select vault.create_secret('fixture-other-secret-0002', 'not_ours_test');
 insert into public.sync_runs (provider, job, status, finished_at, connection_id)
 values ('youtube', 'fixture.other.daily', 'ok', now(), 'c3010000-0000-4000-8000-000000000001');
 select is(pg_temp.matrix($$ select 1 from public.integration_connections where provider = 'youtube' $$),
-  '1 0 0 0 0 0 0 0 0 0 0 0 0 1', 'connections: the Founder and the Portal Admin (unchanged)');
+  '1 1 0 0 0 0 0 0 0 0 0 0 0 1', 'connections: the Founder, the Business Head and the Portal Admin (user decision 2026-12-25)');
 select is(pg_temp.matrix($$ select 1 from public.integration_health() $$),
-  '1 0 0 0 0 0 0 0 0 0 0 0 0 1', 'integration_health: the same two');
+  '1 1 0 0 0 0 0 0 0 0 0 0 0 1', 'integration_health: the same three');
+select is((select string_agg((pg_temp.run_as(n, $$ select 1 where public.can_see_record('integration_connection', 'c3010000-0000-4000-8000-000000000001') $$)), ' ' order by n)
+           from generate_series(1, 14) n), '1 1 0 0 0 0 0 0 0 0 0 0 0 1', 'and can_see_record, which remarks and alerts use');
 select is(pg_temp.matrix($$ select 1 from public.sync_runs where provider = 'youtube' $$),
-  '1 1 0 0 0 0 0 0 0 0 0 0 0 1', 'sync runs: the Founder, the Business Head and the Portal Admin (unchanged)');
+  '1 1 0 0 0 0 0 0 0 0 0 0 0 1', 'sync runs: the same three (unchanged)');
+select is(pg_temp.matrix($$ select resume from public.sync_runs $$) || '/' || pg_temp.matrix($$ select secret_ref from public.sync_runs $$),
+  repeat('42501 ', 13) || '42501/' || repeat('42501 ', 13) || '42501', 'nobody signed in reads a saved place or the Vault name of a run');
+select is(pg_temp.run_as(14, $$ select id, provider, job, status, has_more, up_to_date, complete_at, error from public.sync_runs where provider = 'youtube' $$), '1',
+  'the rest they do, and whether there is more to read');
 select is(pg_temp.act(14, $$ do $x$ begin
     if (select count(*) from public.integration_health() h where h.token_stored) <> 1 then raise exception 'no'; end if; end $x$ $$),
   'ok', 'the Portal Admin sees that a token is stored');
 select is((select string_agg(a.n, ',' order by a.n) from pg_proc p cross join unnest(p.proargnames) a(n)
-           where p.oid = 'public.integration_health()'::regprocedure), 'connection_id,stale_since,token_stored',
+           where p.oid = 'public.integration_health()'::regprocedure), 'connection_id,last_run_failed,stale_since,token_stored',
   'and integration_health has nothing else to say about it');
 
 -- =====================================================================================================
 -- C. What the Portal Admin may write
 -- =====================================================================================================
-select is(pg_temp.matrix($$ update public.integration_connections set account_ref = 'x1' where provider = 'youtube' $$),
+select is(pg_temp.matrix($$ update public.integration_connections set account_ref = 'x1@kigantoglobal.test' where provider = 'youtube' $$),
   '0 0 0 0 0 0 0 0 0 0 0 0 0 1', 'only the Portal Admin changes a connection');
-select is(pg_temp.act(14, $$ insert into public.integration_connections (provider, account_ref, secret_ref, status, last_ok_at, last_error, connected_by)
-    values ('linkedin', '1234', 'integ_linkedin_test', 'connected', now(), 'x', 'a0000000-0000-4000-8000-000000000001') $$), 'ok', 'the Portal Admin adds one');
-select is((select concat_ws('/', status, last_ok_at, last_error, connected_by) from public.integration_connections where provider = 'linkedin'),
-  'request_sent/a0000000-0000-4000-8000-000000000014', 'its health is not theirs to set: request sent, and they are who connected it');
+select is(pg_temp.act(14, $$ insert into public.integration_connections (provider, account_ref, secret_ref, status, last_ok_at, last_error, connected_by, scopes)
+    values ('linkedin', '1234', 'integ_linkedin_test', 'connected', now(), 'x', 'a0000000-0000-4000-8000-000000000001', '{abcdef0123456789abcdef0123456789}') $$), 'ok', 'the Portal Admin adds one');
+select is((select concat_ws('/', status, last_ok_at, last_error, scopes::text, connected_by, connected_at = now()) from public.integration_connections where provider = 'linkedin'),
+  'request_sent/a0000000-0000-4000-8000-000000000014/t', 'its health and scopes are not theirs to set: request sent, and they connected it, now');
+select is(pg_temp.run_as(14, $$ insert into public.integration_connections (provider, secret_ref) values ('linkedin', 'integ_linkedin_two') $$), '23505',
+  'a provider has one connection: a second one is refused');
 select is(pg_temp.run_as(14, format($$ update public.integration_connections set %s where provider = 'linkedin' $$, x)), '42501', 'refused: ' || x)
-from unnest(array['status = ''connected''', 'last_ok_at = now()', 'last_error = ''ok''', 'provider = ''meta''']) x;
+from unnest(array['status = ''connected''', 'last_ok_at = now()', 'last_error = ''ok''', 'provider = ''meta''', 'connected_at = now() - interval ''1 day''', 'scopes = ''{x}''']) x;
 select is(pg_temp.run_as(14, format($$ update public.integration_connections set secret_ref = %L where provider = 'linkedin' $$, x)), '22023', 'not a name we accept: ' || y)
 from (values ('Fixture-Token-Not-A-Credential-0001', 'a pasted token'), ('kiganto_cron_secret', 'another secret of ours'),
-             ('integ_EAAB12345', 'capitals'), ('', 'an empty name')) t(x, y);
+             ('integ_EAAB12345', 'capitals'), ('', 'an empty name'), ('integ_meta', 'the token of another provider'),
+             ('integ_linkedinx', 'a name that only begins like the provider'), ('integ_test', 'no provider in it')) t(x, y);
+select is((select string_agg(a.p || ' ' || b.p, ', ') from unnest(enum_range(null::public.provider)::text[]) a(p)
+           join unnest(enum_range(null::public.provider)::text[]) b(p) on starts_with(b.p, a.p || '_')), null,
+  'no provider''s name begins with another''s, so a name in Vault belongs to one provider');
 select is(pg_temp.run_as(14, format($$ update public.integration_connections set account_ref = %L where provider = 'linkedin' $$, x)), y, 'account_ref ' || z)
-from (values (repeat('Ab1', 15), '22023', 'refuses a token'), (repeat('9', 65), '22023', 'refuses a long text'), ('act_1234567890', '1', 'takes an id'),
-             ('a.very.long.name.for.a.mailbox@kigantoglobal.test', '1', 'takes an address')) t(x, y, z);
+from (values (repeat('Ab1', 15), '22023', 'refuses a token'), (repeat('9', 26), '22023', 'refuses a long number'), ('123-456-7890', '1', 'takes a number'),
+             ('AbCdEfGhIjKlMnOpQrStUv', '22023', 'refuses a 22-character key'), ('GOCSPX-abc def.ghi', '22023', 'refuses a client secret with a space'),
+             ('a.name@kigantoglobal.test', '22023', 'refuses an address where a number belongs')) t(x, y, z);
+select is(pg_temp.run_as(14, format($$ update public.integration_connections set account_ref = %L where provider = 'youtube' $$, x)), y, 'an address: ' || z)
+from (values ('a.very.long.name.for.a.mailbox@kigantoglobal.test', '1', 'taken'), ('svc-1@my-project.iam.gserviceaccount.com', '1', 'a service account''s, taken'),
+             ('@GOCSPX-abcdef', '22023', 'a secret with an @ is refused'), ('Summer@2026', '22023', 'and a password with one'), ('1234567890', '22023', 'and a number')) t(x, y, z);
+select is(pg_temp.run_as(14, format($$ insert into public.integration_connections (provider, account_ref) values ('kiganto_crm', %L) $$, x)), y, 'Kiganto CRM, whose accounts we do not know yet: ' || x)
+from (values ('kiganto-main', '1'), ('Summer2026', '22023'), ('abcdefghij0123456789x', '22023')) t(x, y);
 select ok(position('Fixture-Token' in pg_temp.act(14, $$ update public.integration_connections set secret_ref = 'Fixture-Token-Not-A-Credential-0001' where provider = 'linkedin' $$)) = 0,
   'the refusal does not repeat what was typed');
 select is(pg_temp.act(14, $$ update public.integration_connections set secret_ref = null where provider = 'linkedin' $$), 'ok', 'disconnect: the name is taken off');
@@ -170,10 +189,11 @@ select is(public.sync_progress(pg_temp.g('r1'), pg_temp.counts(5, 4, 1, 3, 0), '
 select is((pg_temp.run(pg_temp.g('r1'))).rows_upserted, 4, 'with its counts');
 select throws_ok(format($$ select public.sync_progress(%L, '{}', %L) $$, pg_temp.g('r1'), x), '22023', null, 'a saved place is refused with ' || y)
 from (values ('{"cursor": "https://graph.fixture.test/?after=1"}', 'a link in it'), ('{"cursor": "Fixture-Token-Not-A-Credential-0001"}', 'the token in it'),
-             (jsonb_build_object('cursor', repeat('x', 4001))::text, 'more than 4000 characters')) t(x, y);
-select is(public.sync_finish(pg_temp.g('r1'), 'partial', pg_temp.counts(5, 4, 1, 3, 0), 'time_limit', '{"target": "t1", "cursor": "p2"}'), true, 'it finishes, out of time');
-select is((select concat_ws('/', status, rows_in, rows_upserted, rows_failed, targets_total, targets_failed, error, lease_until) from pg_temp.run(pg_temp.g('r1'))),
-  'partial/5/4/1/3/0/time_limit', 'the run says how far it got, and the lease is gone');
+             (jsonb_build_object('cursor', repeat('x', 30001))::text, 'more than 30000 characters')) t(x, y);
+select is(public.sync_finish(pg_temp.g('r1'), 'partial', pg_temp.counts(5, 4, 1, 3, 0), 'time_limit', '{"target": "t1", "cursor": "p2"}', p_complete_at => now() - interval '2 days'), true,
+  'it finishes, out of time');
+select is((select concat_ws('/', status, rows_in, rows_upserted, rows_failed, targets_total, targets_failed, error, lease_until, has_more, up_to_date) from pg_temp.run(pg_temp.g('r1'))),
+  'partial/5/4/1/3/0/time_limit/t/t', 'the run says how far it got and that there is more, and the lease is gone');
 select is((select concat_ws('/', status, last_error, last_ok_at is not null) from pg_temp.conn()), 'connected/time_limit/t', 'the connection works');
 select is(public.sync_secret(pg_temp.g('r1')), null, 'a finished run gets no token');
 select is(array[public.sync_progress(pg_temp.g('r1'), '{}', null), public.sync_finish(pg_temp.g('r1'), 'ok', '{}', null, null)], array[false, false], 'nor can it write again');
@@ -182,6 +202,7 @@ select is(array[public.sync_progress(pg_temp.g('r1'), '{}', null), public.sync_f
 select pg_temp.start('r2', 'fixture.backfill.daily');
 select is((pg_temp.run(pg_temp.g('r2'))).status || coalesce((pg_temp.run(pg_temp.g('r2'))).resume::text, ''), 'running', 'another job has its own place: none');
 select is(public.sync_finish(pg_temp.g('r2'), 'ok', '{}', 'ignored_when_ok', null), true, 'and finishes');
+select is((select concat_ws('/', has_more, up_to_date, complete_at) from pg_temp.run(pg_temp.g('r2'))), 'f/t', 'nothing left; and it did not say that every account was read');
 select is((select concat_ws('/', status, last_error) from pg_temp.conn()), 'connected', 'a good run clears the last error');
 select pg_temp.start('r3');
 select is((pg_temp.run(pg_temp.g('r3'))).status || ' ' || ((pg_temp.run(pg_temp.g('r3'))).resume ->> 'cursor'), 'running p2', 'the next run of the first job goes on from its saved page');
@@ -194,16 +215,52 @@ select is(public.sync_finish(pg_temp.g('r3'), 'ok', '{}', null, null), false, 'i
 
 -- What a failure says about the connection.
 select is(public.sync_finish(pg_temp.g('r4'), 'failed', '{}', 'http_503', null), true, 'a failed run');
+select is((select up_to_date from pg_temp.run(pg_temp.g('r4'))), null, 'which says nothing about how new the data is');
 select is((select concat_ws('/', status, last_error) from pg_temp.conn()), 'connected/http_503', 'a bad hour at the provider is not a lost connection');
 select pg_temp.start('r5');
 select public.sync_finish(pg_temp.g('r5'), 'failed', '{}', 'graph.190', null, 'token_expired');
 select is((select concat_ws('/', status, last_error) from pg_temp.conn()), 'token_expired/graph.190', 'a refused token is');
 
+-- How far back the next run has to read, and a run that only caught up on older days (QA Q-1).
+select is((public.sync_start('c3010000-0000-4000-8000-000000000001', 'fixture.views.daily') ->> 'last_complete_at')::timestamptz, now() - interval '2 days',
+  'a run is told up to when every account was read');
+insert into pg_temp.v select 'r5b', id from public.sync_runs where status = 'running' and connection_id = 'c3010000-0000-4000-8000-000000000001';
+update public.integration_connections set last_ok_at = now() - interval '12 days', status = 'connected' where provider = 'youtube';
+select public.sync_finish(pg_temp.g('r5b'), 'partial', '{}', 'catching_up', '{"after": null}', p_up_to_date => false, p_complete_at => now() + interval '1 day');
+select is((select concat_ws('/', status, last_error, last_ok_at = now() - interval '12 days') from pg_temp.conn()), 'connected/catching_up/t', 'older days only: recorded, but the last good sync does not move');
+select is((select concat_ws('/', up_to_date, complete_at = now()) from pg_temp.run(pg_temp.g('r5b'))), 'f/t', 'the run says so, and nothing is complete later than now');
+
+-- A connection that is changed while its run is on (security L-2, L-3).
+select vault.create_secret('Fixture-Second-Token-0004', 'integ_youtube_second');
+select pg_temp.start('r5c');
+select public.sync_progress(pg_temp.g('r5c'), pg_temp.counts(1, 1, 0, 1, 0), '{"cursor": "kept"}');
+select is(pg_temp.act(14, $$ update public.integration_connections set secret_ref = 'integ_youtube_second' where provider = 'youtube' $$), 'ok', 'another token is named while a run is on');
+select is(public.sync_secret(pg_temp.g('r5c')), null, 'the run gets neither token any more');
+select throws_ok(format($$ select public.sync_finish(%L, 'failed', '{}', 'http_401', '{"cursor": "Fixture-Token-Not-A-Credential-0001"}') $$, pg_temp.g('r5c')), '22023', null,
+  'its saved place is still compared with the token it started with');
+select is(public.sync_finish(pg_temp.g('r5c'), 'failed', '{}', 'http_401', '{"cursor": "p9"}', 'token_expired'), true, 'the old token is refused');
+select is((select concat_ws('/', status, last_error) from pg_temp.conn()), 'request_sent', 'which says nothing about the new one');
+select pg_temp.start('r5d');
+select is(pg_temp.act(14, $$ update public.integration_connections set secret_ref = null where provider = 'youtube' $$), 'ok', 'disconnected while a run is on');
+select is(public.sync_progress(pg_temp.g('r5d'), pg_temp.counts(1, 1, 0, 1, 0), '{"cursor": "p10"}'), false, 'the run is told to stop at its next page');
+select is((select concat_ws('/', status, error, resume ->> 'cursor') from pg_temp.run(pg_temp.g('r5d'))), 'failed/token_changed/p9', 'and it is closed, with its last checked place');
+update public.integration_connections set secret_ref = 'integ_youtube_second' where provider = 'youtube';
+select pg_temp.start('r5e');
+delete from vault.secrets where name = 'integ_youtube_second';
+select public.sync_finish(pg_temp.g('r5e'), 'partial', '{}', 'time_limit', '{"cursor": "Fixture-Second-Token-0004"}');
+select is((pg_temp.run(pg_temp.g('r5e'))).resume ->> 'cursor', 'p9', 'with no token left to compare with, a new place is not taken');
+update public.integration_connections set secret_ref = 'integ_youtube_test' where provider = 'youtube';
+
 -- =====================================================================================================
 -- E. No token anywhere
 -- =====================================================================================================
-select vault.update_secret((select id from vault.secrets where name = 'integ_youtube_test'), '{"client_id": "fixture-client", "refresh_token": "fixturetokenlowercase"}');
+select vault.update_secret((select id from vault.secrets where name = 'integ_youtube_test'), '{"installed": {"client_id": "fixture-client", "keys": ["fixturetokenlowercase"]}}');
 select pg_temp.start('r6');
+select throws_ok(format($$ select public.sync_progress(%L, '{}', '{"cursor": "a-fixturetokenlowercase"}') $$, pg_temp.g('r6')), '22023', null, 'a value deep inside a JSON token is found too');
+select is((select string_agg(private.sync_error_code(pg_temp.g('r6'), x), ' ' order by o) from unnest(array['http_403', 'graph.190', 'page_repeats']) with ordinality u(x, o)),
+  'http_403 graph.190 page_repeats', 'the codes we know are stored');
+select is((select string_agg(distinct private.sync_error_code(pg_temp.g('r6'), x), ' ') from unnest(array['act_1234567890', 'brand_acme_foods.no_access', 'graph.1234567890', 'http_999', 'google.no_access']) x),
+  'unspecified_error', 'an account, a brand or anything else is not');
 select public.sync_finish(pg_temp.g('r6'), 'failed', '{}', 'fixturetokenlowercase', null);
 select pg_temp.start('r7');
 select public.sync_finish(pg_temp.g('r7'), 'failed', '{}', 'Error validating access token: Fixture-Token-Not-A-Credential-0001', null);
@@ -211,13 +268,21 @@ select is((select string_agg(distinct error, ',') from public.sync_runs where id
   'unspecified_error/unspecified_error', 'an error that is a token, or a provider''s sentence, is not stored');
 update public.integration_connections set secret_ref = 'not_ours_test' where provider = 'youtube';
 select is((select ready from public.sync_connections('youtube')), false, 'a connection cannot reach a Vault secret without the integ_ prefix, whoever wrote the row');
+update public.integration_connections set secret_ref = 'integ_meta' where provider = 'youtube';
+select is((select ready from public.sync_connections('youtube')), false, 'nor another provider''s token');
+select is(pg_temp.start('r8'), 'not_connected', 'and no run starts with it');
+update public.integration_connections set secret_ref = 'integ_youtube_test' where provider = 'youtube';
+select pg_temp.start('r9');
+update public.integration_connections set secret_ref = 'integ_meta' where provider = 'youtube';
+update public.sync_runs set secret_ref = 'integ_meta' where id = pg_temp.g('r9');
+select is(public.sync_secret(pg_temp.g('r9')), null, 'not even a run whose rows name it');
 update public.integration_connections set secret_ref = 'integ_youtube_test' where provider = 'youtube';
 select is(
   (select count(*)::int from (
      select to_jsonb(r)::text as t from public.sync_runs r union all select to_jsonb(c)::text from public.integration_connections c
      union all select to_jsonb(l)::text from public.audit_log l union all select to_jsonb(a)::text from public.alerts a
      union all select to_jsonb(n)::text from public.notifications n) x
-   where x.t ~* 'fixture-token|fixturetoken|fixture-other-secret'), 0,
+   where x.t ~* 'fixture-token|fixturetoken|fixture-other-secret|fixture-second|fixture-meta'), 0,
   'no run, connection, audit row, alert or notification holds a token');
 
 -- =====================================================================================================
@@ -245,6 +310,8 @@ create temp table req as select private.call_sync_job('fixture.views.daily') as 
 select is((select q.url || ' ' || convert_from(q.body, 'UTF8') || ' ' || (q.headers::text ~ 'fixture-cron|fixturetoken')::text
            from net.http_request_queue q where q.id = (select id from req)),
   'https://fixture.functions.test/functions/v1/sync-fixture {"job": "fixture.views.daily"} false', 'the call names the job and carries no secret');
+update public.integration_connections set secret_ref = 'integ_meta' where provider = 'youtube';
+select is(private.call_sync_job('fixture.views.daily'), null, 'another provider''s token is no connection');
 update public.integration_connections set secret_ref = null where provider = 'youtube';
 select is(private.call_sync_job('fixture.views.daily'), null, 'nothing connected: nothing is called');
 

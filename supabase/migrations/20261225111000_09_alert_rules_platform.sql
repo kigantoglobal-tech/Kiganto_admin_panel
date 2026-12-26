@@ -18,35 +18,40 @@ create or replace function private.stale_sources(p_now timestamptz default now()
   returns table (connection_id uuid, provider text, job text, since timestamptz, synced boolean, accounts int)
   language sql stable security definer set search_path = public, pg_temp as $$
   with src as (
-    select c.id, c.provider, c.created_at, c.last_ok_at, j.job, j.token,
+    select c.id, c.provider, c.created_at, c.last_ok_at, c.connected_at, j.job, j.token,
            case j.cadence when 'hourly' then interval '3 hours' else interval '30 hours' end as max_age,
            s.created_at as token_at
     from public.integration_connections c
     join private.sync_jobs() j on j.provider = c.provider::text
-    left join vault.secrets s on s.name = c.secret_ref and private.token_stored(c.secret_ref)
+    left join vault.secrets s on s.name = c.secret_ref and private.token_stored(c.provider::text, c.secret_ref)
     where case when j.token = 'vault' then c.secret_ref is not null and (s.id is not null or c.last_ok_at is not null)
                else c.last_ok_at is not null and (c.status = 'connected' or c.last_error is not null) end
   ), seen as (
     select src.*,
+      -- A run that only caught up on older days is not a sync (up_to_date false; null: not the runner's).
       (select r.finished_at from public.sync_runs r
        where r.provider = src.provider and r.job = src.job and r.status in ('ok', 'partial')
-         and (r.connection_id = src.id or r.connection_id is null)
+         and r.up_to_date is not false and (r.connection_id = src.id or r.connection_id is null)
        order by r.started_at desc limit 1) as ok_at,
       (select min(r.started_at) from public.sync_runs r
-       where r.provider = src.provider and r.job = src.job and r.connection_id = src.id) as first_run
+       where r.provider = src.provider and r.job = src.job and r.connection_id = src.id
+         and r.started_at >= coalesce(src.connected_at, '-infinity')) as first_run
     from src
   ), late as (
     -- Never succeeded: counted from its first try, or while it was never tried from when it could have been.
-    select x.id, x.provider::text as provider, x.job, x.since, x.ok_at is not null as synced
-    from (select seen.*, coalesce(ok_at, first_run, greatest(created_at, token_at, last_ok_at)) as since from seen) x
+    -- Never from before the connection was last set up: one made again after a break gets its full time.
+    select x.id, x.provider::text as provider, x.job, x.since, coalesce(x.ok_at >= x.since, false) as synced
+    from (select seen.*, greatest(coalesce(ok_at, first_run, greatest(created_at, token_at, last_ok_at)), connected_at) as since
+          from seen) x
     where x.since < p_now - x.max_age
   )
   select l.id, l.provider, l.job, l.since, l.synced, 0 from late l
   union all
-  select s.id, s.provider::text, null, min(coalesce(a.last_synced_at, a.created_at)), true, count(*)::int
-  from (select distinct src.id, src.provider from src where src.max_age = interval '3 hours') s
+  select s.id, s.provider::text, null, min(greatest(coalesce(a.last_synced_at, a.created_at), s.connected_at)), true, count(*)::int
+  from (select distinct src.id, src.provider, src.connected_at from src where src.max_age = interval '3 hours') s
   join public.ad_accounts a on (a.platform::text, s.provider::text) in (('meta', 'meta'), ('google', 'google_ads'))
-  where a.connection_status = 'connected' and coalesce(a.last_synced_at, a.created_at) < p_now - interval '3 hours'
+  where a.connection_status = 'connected'
+    and greatest(coalesce(a.last_synced_at, a.created_at), s.connected_at) < p_now - interval '3 hours'
     and not exists (select 1 from late l where l.id = s.id)
   group by s.id, s.provider;
 $$;
@@ -74,7 +79,7 @@ $$;
 create or replace function alerts.registry_platform()
   returns table (code text, bucket text, first_also text[], ladder jsonb, cleared text)
   language sql immutable set search_path = public, pg_temp as $$
-  values ('integration_stale', '15m', '{}'::text[], '[]'::jsonb, 'Cleared: a sync worked again.');
+  values ('integration_stale', '15m', '{}'::text[], '[]'::jsonb, 'Cleared: the data is up to date, or the connection was changed or taken off.');
 $$;
 comment on function alerts.registry_platform() is 'The platform rule (P3-T01): integration_stale.';
 
@@ -107,18 +112,24 @@ create or replace function alerts.rule_integration_stale(p_now timestamptz defau
   where t.owner_id is not null;
 $$;
 
--- What the integrations page may know beyond the rows it reads itself: whether a token is stored, and since
--- when the data is late. The Founder and the Portal Admin, the readers of integration_connections (docs/04 §3).
+-- What the integrations page and the Portal Admin's home may know beyond the rows they read themselves:
+-- whether a token is stored, since when the data is late, and whether the last run of a job failed. The Founder,
+-- the Business Head and the Portal Admin, the readers of integration_connections (docs/04 §3).
 create or replace function public.integration_health()
-  returns table (connection_id uuid, token_stored boolean, stale_since timestamptz)
+  returns table (connection_id uuid, token_stored boolean, stale_since timestamptz, last_run_failed boolean)
   language sql stable security definer set search_path = public, pg_temp as $$
-  select c.id, private.token_stored(c.secret_ref),
-         (select min(s.since) from private.stale_sources() s where s.connection_id = c.id)
+  select c.id, private.token_stored(c.provider::text, c.secret_ref),
+         (select min(s.since) from private.stale_sources() s where s.connection_id = c.id),
+         -- By provider: sync-calendar records its runs without a connection, and there is one connection each.
+         exists (select 1 from (select distinct on (r.job) r.status from public.sync_runs r
+                                where r.provider = c.provider and r.status <> 'running'
+                                  and r.started_at >= coalesce(c.connected_at, '-infinity')
+                                order by r.job, r.started_at desc) x where x.status = 'failed')
   from public.integration_connections c
-  where (select public.my_role()) in ('founder', 'portal_admin');
+  where (select public.my_role()) in ('founder', 'business_head', 'portal_admin');
 $$;
 comment on function public.integration_health() is
-  'P3-T01: per connection, whether a token is stored (never the token) and since when its data is late. Founder and Portal Admin; nothing for anyone else.';
+  'P3-T01: per connection, whether a token is stored (never the token), since when its data is late, and whether a job''s last run failed. Founder, Business Head and Portal Admin; nothing for anyone else.';
 
 revoke all on function private.stale_sources(timestamptz), alerts.source_stale(text, timestamptz), alerts.provider_name(text),
   alerts.registry_platform(), alerts.rule_integration_stale(timestamptz)

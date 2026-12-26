@@ -26149,7 +26149,7 @@
    "purpose": "Company-level connections. Secrets live in Supabase Vault; only the reference is here.",
    "nk": null,
    "when": "Once per provider",
-   "rls": "Portal Admin, Founder.",
+   "rls": "Portal Admin; Founder and Business Head read.",
    "bare": false,
    "columns": [
     {
@@ -26220,7 +26220,7 @@
      "fk": null,
      "default": null,
      "by": [
-      "admin"
+      "sys"
      ],
      "desc": "Granted scopes",
      "imp": false,
@@ -26236,7 +26236,7 @@
      "by": [
       "admin"
      ],
-     "desc": "Vault secret name, integ_... (never the secret)",
+     "desc": "Vault secret name, integ_<provider> or integ_<provider>_... (never the secret)",
      "imp": false,
      "pii": false
     },
@@ -26265,6 +26265,20 @@
       "sys"
      ],
      "desc": "Who",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "connected_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "When this secret name was set; lateness counts from here",
      "imp": false,
      "pii": false
     },
@@ -26584,7 +26598,65 @@
      "by": [
       "sys"
      ],
-     "desc": "Where the next run goes on (window, target, page); empty when complete",
+     "desc": "Where the next run goes on (window, targets, pages); empty when complete. Nobody signed in reads it",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "has_more",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [
+      "gen"
+     ],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Something is left for the next run",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "up_to_date",
+     "type": "boolean",
+     "sql": "boolean",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "False when the run read older days only, which is not a fresh sync",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "complete_at",
+     "type": "timestamptz",
+     "sql": "timestamptz",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "Every account was read up to this time; the next run reads from there",
+     "imp": false,
+     "pii": false
+    },
+    {
+     "name": "secret_ref",
+     "type": "text",
+     "sql": "text",
+     "flags": [],
+     "fk": null,
+     "default": null,
+     "by": [
+      "sys"
+     ],
+     "desc": "The Vault name the run started with. Nobody signed in reads it",
      "imp": false,
      "pii": false
     },

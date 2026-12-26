@@ -203,8 +203,10 @@ select is_empty(
                    and not has_column_privilege('authenticated', c.oid, a.attnum, 'SELECT'))
        -- P1-T14 round 2: projects hides only value (money, docs/04 §6); the project check reads id, owner,
        -- brand, department and unit, the columns projects_select itself uses, so no hidden column decides it.
-       and c.relname <> 'projects' $$,
-  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule)');
+       -- P3-T01 round 2: sync_runs hides the runner's own saved place and Vault name, from everyone; the check
+       -- is the reader's role, as in sync_runs_select.
+       and c.relname not in ('projects', 'sync_runs') $$,
+  'H-2: no record table that hides columns is checked by its row alone (projects: value only, not in its rule; sync_runs: by role only)');
 select is(
   array(select c.relname::text from pg_class c, pg_proc f
         where f.oid = 'private.can_read_record_content(text, uuid)'::regprocedure
@@ -315,9 +317,9 @@ select is(
         'meeting_participants.external_email', 'opportunities.contact_email', 'opportunities.contact_phone',
         'people.auth_user_id', 'people_costs.monthly_cost', 'people_private.date_of_birth',
         'people_private.documents_due_on', 'people_private.emergency_contact', 'people_private.personal_email',
-        'people_private.personal_phone', 'projects.value', 'proposals.monthly_value', 'proposals.value', 'work_sheets.google_file_id',
-        'work_sheets.url'],
-  'hidden columns: exactly these 35 are not selectable by authenticated (projects.value added by P1-T14 round 2)');
+        'people_private.personal_phone', 'projects.value', 'proposals.monthly_value', 'proposals.value', 'sync_runs.resume',
+        'sync_runs.secret_ref', 'work_sheets.google_file_id', 'work_sheets.url'],
+  'hidden columns: exactly these 37 are not selectable by authenticated (projects.value added by P1-T14 round 2, sync_runs by P3-T01 round 2)');
 select is_empty(
   $$ select c.relname || '.' || a.attname
      from pg_attribute a join pg_class c on c.oid = a.attrelid

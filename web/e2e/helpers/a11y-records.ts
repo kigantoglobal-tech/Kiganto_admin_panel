@@ -140,7 +140,11 @@ export const RECORDS: readonly (readonly [
   ],
   [
     "seo_keywords",
-    { id: ID.keyword, site_id: ID.site, keyword: `${LONG} hatchback` },
+    {
+      id: ID.keyword,
+      site_id: ID.site,
+      keyword: `${LONG.toLowerCase()} hatchback`,
+    },
   ],
   ["seo_issues", { id: ID.issue, site_id: ID.site, title: `${LONG} issue` }],
   [
@@ -333,14 +337,17 @@ const literal = (value: Value) =>
       ? `'${value.replaceAll("'", "''")}'`
       : String(value);
 
-export const ADD_SQL = RECORDS.map(
-  ([table, row]) =>
-    `insert into public.${table} (${Object.keys(row).join(", ")}) values (${Object.values(
+/** One statement a record, so one that is refused does not take the others with it. */
+export const ADD: readonly { table: string; sql: string }[] = RECORDS.map(
+  ([table, row]) => ({
+    table,
+    sql: `insert into public.${table} (${Object.keys(row).join(", ")}) values (${Object.values(
       row,
     )
       .map(literal)
       .join(", ")});`,
-).join("\n");
+  }),
+);
 
 /** Rows the database itself writes beside a record, by the column that points at it. */
 const BESIDE: readonly (readonly [string, string])[] = [

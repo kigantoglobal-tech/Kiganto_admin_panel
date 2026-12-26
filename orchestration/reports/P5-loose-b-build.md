@@ -235,3 +235,24 @@ Four mutants, all caught: saving over a newer row, dropping a kept rule, ignorin
 
 - **P2-T11:** `writesEveryTemplate` in `tasks/_lib/access.ts` must return `isTop(role)`; its migration already lets the Founder write. The test "who may not write reads" lists the Founder and changes with it.
 - **P5-loose-a (holidays):** nothing to do. The dates follow the table as soon as it is filled.
+
+# The accessibility test's own records (after GitHub's first run)
+
+The run stopped at `seo_keywords`: keywords are stored in lower case. The record is corrected. Everything below was run on a private database (`kdb looseb`, 136 migrations, both seeds), removed again afterwards.
+
+| Checked | Result |
+|---|---|
+| The 27 records, twice in a row, and once over what a broken run left | none refused |
+| Afterwards, every table of `public` and `auth` but the audit log, row by row | the same as before |
+| Every role linked and unlinked as the test does it | all 10 linked; people, accounts and setup steps as the seed left them |
+| Each record read as the role that opens its page, with RLS | 32 of 33. The Digital Marketing Head does not see Studio items, so the ad says "hidden from you": that is the page's normal text |
+| The rights the pages ask for (forms, KPI TL-01, handover list, candidate moves, project rights) | 17 of 17 |
+| All alert rules and the nightly job of recurring work, run while the records are there, with everybody signed in | 2 alerts and 2 notifications, both on these records; nothing left |
+
+The stand-in for Supabase Auth is not the real one, so signing in itself is shown only on GitHub.
+
+**So that the first list comes complete:**
+
+- Each record is added by itself. A refused one fails a test of its own and is a fault of its page; the other pages are looked at all the same.
+- A role that cannot sign in fails alone. Putting everything back goes on after a step that fails, and says which.
+- Faults are printed as they are found, so a test that runs out of time keeps its list. A page has 15 s to answer. Second looks stop after one minute a role, and a role has 7 minutes.

@@ -6,7 +6,7 @@ import {
   type Page,
   test,
 } from "@playwright/test";
-import { ADD_SQL, REMOVE_SQL } from "./helpers/a11y-records";
+import { ADD, REMOVE_SQL } from "./helpers/a11y-records";
 import { axeViolations } from "./helpers/axe";
 import {
   axeLine,
@@ -41,7 +41,9 @@ import {
 // looks. A page never stops the test: its faults are written down and all of
 // them are reported together at the end. A page with a fault is opened once
 // more, and only what is still wrong counts, so nothing is tried again as a
-// whole.
+// whole. Faults are printed as they are found: a test that runs out of time
+// keeps what it saw. A role that cannot sign in and a record that is refused
+// are faults of their own; the other roles and pages are looked at all the same.
 //
 // The pages and who opens them: helpers/routes.ts, checked against the file
 // tree. Records the seed does not have: helpers/a11y-records.ts (e2e86).
@@ -120,11 +122,45 @@ async function signInAs(page: Page, request: APIRequestContext, role: Role) {
   link(role);
 }
 
+/** Runs every step, also after one that fails, and says what failed. */
+function each(steps: readonly { what: string; run: () => void }[]): string[] {
+  return steps.flatMap(({ what, run }) => {
+    try {
+      run();
+      return [];
+    } catch (error) {
+      const said = (error as { stderr?: string }).stderr || String(error);
+      return [`${what}: ${said.split("\n").slice(0, 3).join(" ")}`];
+    }
+  });
+}
+
+const addRecords = () =>
+  each([
+    { what: "taking old records away", run: () => localSql(REMOVE_SQL) },
+    ...ADD.map(({ table, sql }) => ({
+      what: `the record in ${table}`,
+      run: () => localSql(sql),
+    })),
+  ]);
+
+/** The seeded people as the seed left them, and none of this file's records. */
+const putBack = () =>
+  each([
+    ...(Object.keys(PEOPLE) as Role[]).map((role) => ({
+      what: `unlinking ${role}`,
+      run: () => unlink(role),
+    })),
+    { what: "taking the records away", run: () => localSql(REMOVE_SQL) },
+  ]);
+
 // ---------------------------------------------------------------- one page
 
 /** Keeps what the policy refuses, from the first moment of every page. */
 async function newPage(browser: Browser): Promise<Page> {
   const context = await browser.newContext({ viewport: WIDE });
+  // A page that never answers is one fault, not the end of its role.
+  context.setDefaultNavigationTimeout(15_000);
   await context.addInitScript(() => {
     const kept: string[] = [];
     Object.assign(window, { refusedByPolicy: kept });
@@ -211,14 +247,24 @@ async function lookAt(
   }
 }
 
+/** A second look costs as much as the first: with many faults the first ones count as they are. */
+const SECOND_LOOKS_MS = 60_000;
+
 /** All pages of one role. What is wrong is looked at a second time. */
 async function lookAtAll(page: Page, role: Role | "nobody") {
   const looks: Look[] = [];
   const started = Date.now();
+  let again = 0;
   for (const visit of visitsOf(role)) {
     let faults = await lookAt(page, visit);
-    if (faults.length > 0) faults = await lookAt(page, visit);
-    looks.push({ as: role, path: visit.path, faults });
+    if (faults.length > 0 && again < SECOND_LOOKS_MS) {
+      const from = Date.now();
+      faults = await lookAt(page, visit);
+      again += Date.now() - from;
+    }
+    const look: Look = { as: role, path: visit.path, faults };
+    looks.push(look);
+    if (faults.length > 0) console.log(report([look]));
   }
   const seconds = Math.round((Date.now() - started) / 1000);
   console.log(`a11y: ${role}, ${looks.length} pages in ${seconds} s`);
@@ -242,13 +288,17 @@ test.describe("every page: accessible, 375 px, one badge call, nothing refused",
   // cost minutes and hide what is flaky.
   test.describe.configure({ mode: "default", retries: 0 });
 
+  // After a test that failed Playwright starts afresh, so both run again.
+  let refused: string[] = [];
   test.beforeAll(() => {
-    localSql(REMOVE_SQL);
-    localSql(ADD_SQL);
+    refused = addRecords();
   });
   test.afterAll(() => {
-    for (const role of Object.keys(PEOPLE) as Role[]) unlink(role);
-    localSql(REMOVE_SQL);
+    expect(putBack()).toEqual([]);
+  });
+
+  test("the records it looks at could be made", () => {
+    expect(refused, refused.join("\n")).toEqual([]);
   });
 
   test("nobody signed in", async ({ browser }) => {
@@ -260,7 +310,7 @@ test.describe("every page: accessible, 375 px, one badge call, nothing refused",
 
   for (const role of Object.keys(PEOPLE) as Role[]) {
     test(`as ${role}`, async ({ browser, request }) => {
-      test.setTimeout(240_000);
+      test.setTimeout(420_000);
       const page = await newPage(browser);
       await signInAs(page, request, role);
       await lookAtAll(page, role);

@@ -31,7 +31,7 @@ import {
 } from "@/app/(app)/tasks/_lib/access";
 import { weeklyAccess } from "@/app/(app)/updates/_lib/access";
 import {
-  ADD_SQL,
+  ADD,
   BESIDE_TABLES,
   ID,
   RECORDS,
@@ -251,7 +251,9 @@ describe("the records it makes", () => {
     // Every statement is held to this file's own ids.
     for (const statement of REMOVE_SQL.split(";").filter((s) => s.trim()))
       expect(statement).toContain("e2e86000-");
-    expect(ADD_SQL).not.toMatch(/undefined|\[object/);
-    expect(ADD_SQL.split("\n")).toHaveLength(RECORDS.length);
+    expect(ADD.map(({ table }) => table)).toEqual(
+      RECORDS.map(([name]) => name),
+    );
+    for (const { sql } of ADD) expect(sql).not.toMatch(/undefined|\[object/);
   });
 });

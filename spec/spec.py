@@ -850,8 +850,9 @@ qualified_leads: numeric @integ.crm -- Leads marked qualified in the client's CR
 purchases: numeric def:0 @integ.meta/integ.google_ads -- Purchases
 revenue: money def:0 @integ.meta/integ.google_ads -- Attributed revenue (paise)
 frequency: numeric(6,2) @integ.meta -- Meta frequency
+search_impression_share: numeric(5,4) @integ.google_ads -- Google Search: share of the possible impressions, 0 to 1 (0.0999: under 10%). Shown per day, never averaged
 synced_at: timestamptz @sys -- When pulled
-""", bare=True, when="Hourly for today, daily backfill of 7 days", rls="Same as the ad account.")
+""", bare=True, when="Hourly for today; every night the last 7 days again (Meta) or 31 (Google)", rls="Same as the ad account.")
 
 T("ad_spend_intraday", "Performance ads", "Today's spend snapshots for cap alerts.", """
 ad_account_id: uuid req fk:ad_accounts @integ.meta/integ.google_ads -- Account
@@ -1652,6 +1653,7 @@ rows_upserted: int @sys -- Written
 rows_failed: int @sys -- Read but not usable
 targets_total: int @sys -- Accounts, pages or sites to read
 targets_failed: int @sys -- Of those, how many failed
+operations: int @sys -- Requests that count against the provider's daily limit (Google Ads)
 error: text @sys -- First error, a short code (never a provider's text)
 connection_id: uuid fk:integration_connections @sys -- The connection it ran for; one running run each
 lease_until: timestamptz @sys -- A running run past this has died

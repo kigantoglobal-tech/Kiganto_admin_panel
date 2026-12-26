@@ -15,31 +15,34 @@ What to do when something is wrong with Kiganto OS: who does it, the exact steps
 
 **Who is who**
 
-| Role here | Who | May |
-|---|---|---|
-| Founder | Q-06 | say yes to anything that cannot be undone, approve deploys, answer data requests (Q-30) |
-| Business Head | Q-06 | the same, when the Founder is away |
-| IT | the Portal Admin, with access to the Supabase organisation `Kiganto Global Production`, the web host and GitHub | look and repair |
-| HR | HR | people, exits, private details |
-| Coordinator | whoever looks after the code | changes to the code, migrations, deploys |
+| Role here     | Who                                                                                                             | May                                                                                     |
+| ------------- | --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| Founder       | Q-06                                                                                                            | say yes to anything that cannot be undone, approve deploys, answer data requests (Q-30) |
+| Business Head | Q-06                                                                                                            | the same, when the Founder is away                                                      |
+| IT            | the Portal Admin, with access to the Supabase organisation `Kiganto Global Production`, the web host and GitHub | look and repair                                                                         |
+| HR            | HR                                                                                                              | people, exits, private details                                                          |
+| Coordinator   | whoever looks after the code                                                                                    | changes to the code, migrations, deploys                                                |
 
 **The private register** is one document in the Founder's Drive, open to the Founder, the Business Head and HR. It lists data requests, exits done by hand and incidents: number, date, who asked, what was done, by whom, who said yes. `LOG.md` gets the number only.
 
 **Find the right page**
 
-| What you see | Go to |
-|---|---|
-| Nobody, or one person, can sign in | Sign-in does not work |
-| Someone leaves today | Someone leaves today |
-| A phone or laptop is lost, or an account looks taken over | A lost laptop or a stolen account |
-| A key was pasted, sent or published | A leaked key |
-| Ads, SEO or calendar numbers are old | Data is out of date |
-| No emails, or no phone notifications | Emails or phone notifications do not arrive |
-| No alerts, or far too many | Alerts are silent, or there are too many |
-| A file was loaded with wrong rows | A wrong import |
-| A deploy is red | A deploy went wrong |
-| Data is gone, or the database is broken | Restore |
-| Somebody asks to see or delete their data | Personal data: requests and retention |
+| What you see                                              | Go to                                       |
+| --------------------------------------------------------- | ------------------------------------------- |
+| Nobody, or one person, can sign in                        | Sign-in does not work                       |
+| Someone leaves today                                      | Someone leaves today                        |
+| A phone or laptop is lost, or an account looks taken over | A lost laptop or a stolen account           |
+| A key was pasted, sent or published                       | A leaked key                                |
+| Ads, SEO or calendar numbers are old                      | Data is out of date                         |
+| No emails, or no phone notifications                      | Emails or phone notifications do not arrive |
+| No alerts, or far too many                                | Alerts are silent, or there are too many    |
+| A client got no report, or a wrong one                    | Client reports                              |
+| Something that happens at night did not happen            | Background jobs                             |
+| "Is that a fault, or just how it is?"                     | Known limits                                |
+| A file was loaded with wrong rows                         | A wrong import                              |
+| A deploy is red                                           | A deploy went wrong                         |
+| Data is gone, or the database is broken                   | Restore                                     |
+| Somebody asks to see or delete their data                 | Personal data: requests and retention       |
 
 ## Sign-in does not work
 
@@ -58,6 +61,7 @@ What to do when something is wrong with Kiganto OS: who does it, the exact steps
    ```
 
    If it stops at a certain hour: what was deployed or changed then?
+
 3. Repair: **Actions**, **Deploy production**, **Run workflow**, approve. It puts every sign-in setting back and names what was wrong.
 4. If Google refuses with "redirect_uri_mismatch": Google Cloud, **Clients**, `Kiganto OS production`: the redirect address must be `https://<project reference>.supabase.co/auth/v1/callback`.
 
@@ -70,13 +74,13 @@ from public.people p left join auth.users u on u.id = p.auth_user_id
 where p.work_email = '<address>';
 ```
 
-| Answer | Means | Do |
-|---|---|---|
-| no row | the person is not in the panel, or the address is spelt differently | HR adds or corrects them |
-| `exited`, or `exit_on` in the past | access has ended | if that is wrong: Re-hiring someone |
-| `banned_until` in the future | somebody closed the account | Bans and sessions |
-| `same_address` is false, or the address in Google is new | the Google address was changed | A Google address was changed |
-| everything looks right | the wrong Google account in the browser | sign out of Google, use a private window |
+| Answer                                                   | Means                                                               | Do                                       |
+| -------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------- |
+| no row                                                   | the person is not in the panel, or the address is spelt differently | HR adds or corrects them                 |
+| `exited`, or `exit_on` in the past                       | access has ended                                                    | if that is wrong: Re-hiring someone      |
+| `banned_until` in the future                             | somebody closed the account                                         | Bans and sessions                        |
+| `same_address` is false, or the address in Google is new | the Google address was changed                                      | A Google address was changed             |
+| everything looks right                                   | the wrong Google account in the browser                             | sign out of Google, use a private window |
 
 ## Someone leaves today
 
@@ -85,7 +89,7 @@ HR does this, on the last working day or the moment it is decided. When HR is aw
 1. **Hand over first.** **Handover** in the menu: choose the person, tick what moves, choose who takes it, **Check**, **Hand over**. If there is no time, do step 2 first: the list stays afterwards.
 2. **End the access.** **Admin**, **People and roles**, the person, **Set the last working day**. If they have already left, tick **They have already left: end their access now**. They are signed out at once and cannot sign in again.
    - With a last day in the future, access ends by itself at midnight (India) after that day.
-   - TODO(after merge): both pages come with P4-T09. Until then IT does it with the SQL below.
+   - Open work never stops an exit. What is still there shows under **Handover**, first in the list: "Can no longer sign in, with work still open".
 3. **Google Workspace:** IT suspends the account, moves the mailbox and the Drive files, and removes it from groups. Kiganto OS cannot do this.
 4. **Everything else** the person could open: Meta Business Manager, Google Ads, client accounts, GitHub, Supabase, the password manager. Change shared passwords they knew.
 5. Check:
@@ -98,7 +102,7 @@ HR does this, on the last working day or the moment it is decided. When HR is aw
 
    Expected: `exited`, `account_closed` true, `open_sessions` 0.
 
-**By SQL** (a repair; HR or the Business Head asks for it). The database signs the person out and closes the account by itself:
+**By SQL**, only when the panel cannot be used (a repair; HR or the Business Head asks for it). The database signs the person out and closes the account by itself:
 
 ```sql
 update public.people set employment_status = 'exited', exit_on = (now() at time zone 'Asia/Kolkata')::date
@@ -112,8 +116,8 @@ where work_email = '<address>';
 An exit closes the account for good. Bringing someone back needs two things: the record, and the account.
 
 1. HR and the Business Head agree on role, department and manager. They may differ from before.
-2. In the panel: **Admin**, **People and roles**, the person, **They work here again**. This does both. TODO(after merge): P4-T09.
-3. By SQL, as long as that page is not there. First end what is left of old sessions, then open the account:
+2. In the panel: **Admin**, **People and roles**, the person, **They work here again**. This does both, and first ends whatever is left of old sessions. For a role with more reach the Business Head or the Founder does it.
+3. By SQL, only when the panel cannot be used. First end what is left of old sessions, then open the account:
 
    ```sql
    begin;
@@ -124,6 +128,7 @@ An exit closes the account for good. Bringing someone back needs two things: the
    ```
 
    If only the first line is done, the person still cannot sign in, and the database shows them nothing: a closed account counts everywhere.
+
 4. Un-suspend the Google Workspace account.
 5. Check with the query for one person (Sign-in does not work): `active`, `exit_on` empty, `banned_until` empty. Then the person signs in.
 6. Their old brands and projects do **not** come back by themselves: a Team Lead adds them again.
@@ -180,6 +185,7 @@ Speed matters more than order. IT does this; HR or the Business Head says so.
    ```
 
    The internet address (`ip`) is a hint, not proof. Reading leaves no trace here, only changes and sign-ins do.
+
 5. If keys were on the laptop (password manager, GitHub, Supabase): A leaked key.
 6. When the person has a clean device: end the sessions once more, lift the ban, sign in.
 7. Write it into the private register. Was personal data within reach? Then the Founder decides with the legal adviser whether people or the Data Protection Board must be told, and by when.
@@ -188,22 +194,22 @@ Speed matters more than order. IT does this; HR or the Business Head says so.
 
 **Replace the key at its source, first of all.** Deleting the message or the commit does not help: assume it was read. IT does this; tell the Founder at once.
 
-| Key | Replace it here | Then put the new one here |
-|---|---|---|
-| `PROD_SUPABASE_ACCESS_TOKEN` | Supabase, as the production CI user, **Access Tokens**: revoke, make a new one | GitHub environment `production` |
-| `PROD_DB_PASSWORD` | Supabase, **Project Settings**, **Database**, **Reset database password** | GitHub environments `production` and `backup` (`PROD_BACKUP_DB_PASSWORD`) |
-| Supabase **secret** key (`sb_secret_`) | **Project Settings**, **API Keys**: make a new one, then delete the old one | nowhere: only Supabase's own functions use it. Deploy once, so that they take the new one |
-| `CRON_SECRET` | make a new value (docs/12 part 5) | function secret `CRON_SECRET` **and** Vault `kiganto_cron_secret`, right after each other |
-| Google sign-in client secret | Google Cloud, **Clients**, `Kiganto OS production`, **Add secret**, later delete the old one | Supabase, **Google** provider |
-| Gmail refresh token | the mailbox's Google account, **Security**, third-party access: remove `Kiganto OS mail` | make a new one (docs/12 part 11) |
-| `GMAIL_CLIENT_SECRET` | Google Cloud, **Clients**, `Kiganto OS mail` | function secret, and make a new refresh token |
-| `GOOGLE_CALENDAR_SA_KEY` or another Google service account key | Google Cloud, **IAM and admin**, **Service accounts**, **Keys**: delete, make a new one | function secret, or Vault `integ_...` |
-| Meta, YouTube, LinkedIn, WhatsApp token | in that provider's console | Vault, the same `integ_...` name |
-| `VAPID_PRIVATE_KEY` | make a new pair (docs/12 part 5) | function secrets and the web host; then deploy. **Everyone** must turn on phone notifications again |
-| `WEBSITE_LEAD_SECRET`, `META_APP_SECRET` | make new, or Meta app settings | function secret, and the website's server |
-| `VERCEL_TOKEN` or `PROD_NETLIFY_AUTH_TOKEN` | the web host, **Tokens** | GitHub environment `production` |
-| `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY` | Cloudflare, R2, **API Tokens** | GitHub environment `backup`. The copies are encrypted, so nobody could read them |
-| The **private** backup key (`AGE-SECRET-KEY-`) | make a new pair (docs/12 part 7) | `BACKUP_AGE_RECIPIENT`. The old key still opens the old copies: change the storage key too, and keep the old private key for 8 weeks |
+| Key                                                            | Replace it here                                                                              | Then put the new one here                                                                                                            |
+| -------------------------------------------------------------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `PROD_SUPABASE_ACCESS_TOKEN`                                   | Supabase, as the production CI user, **Access Tokens**: revoke, make a new one               | GitHub environment `production`                                                                                                      |
+| `PROD_DB_PASSWORD`                                             | Supabase, **Project Settings**, **Database**, **Reset database password**                    | GitHub environments `production` and `backup` (`PROD_BACKUP_DB_PASSWORD`)                                                            |
+| Supabase **secret** key (`sb_secret_`)                         | **Project Settings**, **API Keys**: make a new one, then delete the old one                  | nowhere: only Supabase's own functions use it. Deploy once, so that they take the new one                                            |
+| `CRON_SECRET`                                                  | make a new value (docs/12 part 5)                                                            | function secret `CRON_SECRET` **and** Vault `kiganto_cron_secret`, right after each other                                            |
+| Google sign-in client secret                                   | Google Cloud, **Clients**, `Kiganto OS production`, **Add secret**, later delete the old one | Supabase, **Google** provider                                                                                                        |
+| Gmail refresh token                                            | the mailbox's Google account, **Security**, third-party access: remove `Kiganto OS mail`     | make a new one (docs/12 part 11)                                                                                                     |
+| `GMAIL_CLIENT_SECRET`                                          | Google Cloud, **Clients**, `Kiganto OS mail`                                                 | function secret, and make a new refresh token                                                                                        |
+| `GOOGLE_CALENDAR_SA_KEY` or another Google service account key | Google Cloud, **IAM and admin**, **Service accounts**, **Keys**: delete, make a new one      | function secret, or Vault `integ_...`                                                                                                |
+| Meta, YouTube, LinkedIn, WhatsApp token                        | in that provider's console                                                                   | Vault, the same `integ_...` name                                                                                                     |
+| `VAPID_PRIVATE_KEY`                                            | make a new pair (docs/12 part 5)                                                             | function secrets and the web host; then deploy. **Everyone** must turn on phone notifications again                                  |
+| `WEBSITE_LEAD_SECRET`, `META_APP_SECRET`                       | make new, or Meta app settings                                                               | function secret, and the website's server                                                                                            |
+| `VERCEL_TOKEN` or `PROD_NETLIFY_AUTH_TOKEN`                    | the web host, **Tokens**                                                                     | GitHub environment `production`                                                                                                      |
+| `BACKUP_ACCESS_KEY_ID`, `BACKUP_SECRET_ACCESS_KEY`             | Cloudflare, R2, **API Tokens**                                                               | GitHub environment `backup`. The copies are encrypted, so nobody could read them                                                     |
+| The **private** backup key (`AGE-SECRET-KEY-`)                 | make a new pair (docs/12 part 7)                                                             | `BACKUP_AGE_RECIPIENT`. The old key still opens the old copies: change the storage key too, and keep the old private key for 8 weeks |
 
 Not secret, no need to change: the publishable key (`sb_publishable_`), the project reference, the panel's address, the public phone key, `age1...`.
 
@@ -222,7 +228,7 @@ select j.jobname, j.schedule, j.active,
 from cron.job j where j.jobname like 'kiganto-%' order by j.jobname;
 ```
 
-Times are in UTC: add 5:30 for India. What failed today, with the reason:
+The schedule is in UTC; the list below has India time. What failed today, with the reason:
 
 ```sql
 select j.jobname, d.start_time, d.return_message from cron.job_run_details d join cron.job j using (jobid)
@@ -240,6 +246,37 @@ end $$;
 
 If it says the jobs run only on staging or production, the mark `app.environment` is missing (docs/12 part 2).
 
+**What runs when, and what to do when one failed.** "Catches up" means: the next run does what was missed, so usually nothing is to do. "By hand" is safe to repeat.
+
+| Job (`kiganto-...`)                                                                                   | India time                                | If it failed                                                                                                                                                                                                               |
+| ----------------------------------------------------------------------------------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dispatch`                                                                                            | every minute                              | emails and phone messages wait up to 24 hours, then are dropped: Emails or phone notifications do not arrive                                                                                                               |
+| `digest`                                                                                              | every 15 minutes, sends at 9:00           | a morning without a digest; it is not sent later in the day than about noon                                                                                                                                                |
+| `alerts-15m`, `alerts-hourly`                                                                         | every 15 minutes; every hour              | catches up                                                                                                                                                                                                                 |
+| `alerts-daily`                                                                                        | 8:00, 9:00, 10:00                         | catches up at the next of the three; by hand `select alerts.run('daily');`                                                                                                                                                 |
+| `daily-update-reminder`                                                                               | every 15 minutes, all day                 | it reminds only between the reminder time and the cut-off (**Settings**), once a day for each person. Missed: that day has no reminder                                                                                     |
+| `threads-auto-resolve`                                                                                | every hour                                | catches up                                                                                                                                                                                                                 |
+| `revoke-exited-sessions`                                                                              | every hour                                | access has ended anyway; by hand `select * from public.revoke_exited_sessions();`                                                                                                                                          |
+| `setup-welcome`                                                                                       | 9:00                                      | catches up: `select setup.send_due_welcomes();`                                                                                                                                                                            |
+| `contracts-end`                                                                                       | 0:05                                      | a contract whose last day is over still says "active", so its fee still counts. By hand `select private.end_due_contracts();`. A warning "contract ... was not ended" names one that is stuck: the coordinator             |
+| `deliverables-open-month`                                                                             | 0:30                                      | on the 1st **This month** stays empty. Catches up the next night; by hand `select deliverables.open_month();`                                                                                                              |
+| `kpi-compute`                                                                                         | 1:00                                      | yesterday's numbers are missing; the pages say so. By hand `select kpi.compute_all();`, a few minutes. One KPI that fails does not stop the others: `select day, failures from kpi.runs order by started_at desc limit 3;` |
+| `kpi-late-ads`                                                                                        | 1:15                                      | ads KPIs of an earlier period miss late sales. By hand `select kpi.delivery_late_ads();`                                                                                                                                   |
+| the nightly syncs (`meta-...`, `google_ads-...`, `gsc-...`, `ga4-...`, `youtube-...`, `linkedin-...`) | between 1:30 and 9:30, each several times | the next run goes on where it stopped: Data is out of date                                                                                                                                                                 |
+| `hiring-retention`                                                                                    | 2:45                                      | catches up                                                                                                                                                                                                                 |
+| `retention-notifications`, `retention-ad-spend`                                                       | 4:00, 4:10                                | catches up. They delete for good: notifications older than 12 months, hourly ad spend older than 90 days, at most 100,000 rows a night. Never daily totals, never the audit log                                            |
+| `competitor-snapshots`                                                                                | Monday 6:00                               | the week has no lines to count. By hand on the same Monday `select private.open_competitor_snapshots();`                                                                                                                   |
+| `monthly-reports`                                                                                     | 6:11                                      | on the 1st no drafts. Catches up until the 5th; by hand `select private.monthly_reports_tick();`                                                                                                                           |
+| `client-reports`                                                                                      | every 5 minutes                           | Client reports                                                                                                                                                                                                             |
+| `sync-calendar`                                                                                       | every 15 minutes                          | clashes with Google times are not seen; catches up                                                                                                                                                                         |
+
+**Recurring work has no job yet.** The page **Recurring work** says "tonight", but no migration starts `tasks.create_recurring()` (seen 27 December 2026; reported to the coordinator). Until it is in the code, IT can start it once. It then runs at 0:15 every night, and is safe to repeat because no task is made twice:
+
+```sql
+select tasks.create_recurring();
+select cron.schedule('kiganto-tasks-recurring', '45 18 * * *', 'select tasks.create_recurring()');
+```
+
 The list of runs grows by some thousand rows a day. When the database gets large, IT may delete runs older than 30 days: `delete from cron.job_run_details where start_time < now() - interval '30 days';` That is a log, not company data.
 
 ## Data is out of date
@@ -248,13 +285,13 @@ You see it in **Admin**, **Integrations** ("Data out of date", "Last sync failed
 
 1. Look: **Admin**, **Sync runs**, filter by source and "Failed". The words there name the usual causes:
 
-   | It says | Do |
-   |---|---|
-   | The token was refused | make a new token at the provider and replace it in Vault under the same name (docs/08) |
-   | No access to an account | the client took the access away: the Account Manager asks for it again |
-   | The provider asked us to slow down, or did not answer | wait an hour; it tries again by itself |
-   | Token missing | the Vault name in **Integrations** and the name in Vault differ |
-   | A fault in our sync | the coordinator |
+   | It says                                               | Do                                                                                     |
+   | ----------------------------------------------------- | -------------------------------------------------------------------------------------- |
+   | The token was refused                                 | make a new token at the provider and replace it in Vault under the same name (docs/08) |
+   | No access to an account                               | the client took the access away: the Account Manager asks for it again                 |
+   | The provider asked us to slow down, or did not answer | wait an hour; it tries again by itself                                                 |
+   | Token missing                                         | the Vault name in **Integrations** and the name in Vault differ                        |
+   | A fault in our sync                                   | the coordinator                                                                        |
 
 2. Or by SQL:
 
@@ -270,6 +307,7 @@ You see it in **Admin**, **Integrations** ("Data out of date", "Last sync failed
    ```
 
    `401` means `CRON_SECRET` and Vault `kiganto_cron_secret` differ. No rows means that a Vault value is missing (docs/12 part 5). `LIVE_CALLS` not set means that nothing is called at all.
+
 4. Repair: one sync by hand: `select private.call_sync_job('<job as in the list>');` After an outage the next run fetches the missed days by itself.
 
 ## Emails or phone notifications do not arrive
@@ -284,13 +322,13 @@ The bell in the panel always works; only the messages outside are missing.
    from public.notifications where created_at > now() - interval '1 day' group by 1, 2 order by 3 desc;
    ```
 
-   | State | Means |
-   |---|---|
-   | `sent` | it left the panel. Look in the spam folder; the person's own settings may also hold it back |
-   | `skipped` | on purpose: quiet hours, already read, switched off by the person, or the hourly limit |
-   | `provider_off` | `LIVE_CALLS` or a key is missing. These messages are never sent later |
-   | `failed` | the reason stands beside it |
-   | everything "not due yet" and old | the job `kiganto-dispatch` does not run: Background jobs |
+   | State                            | Means                                                                                       |
+   | -------------------------------- | ------------------------------------------------------------------------------------------- |
+   | `sent`                           | it left the panel. Look in the spam folder; the person's own settings may also hold it back |
+   | `skipped`                        | on purpose: quiet hours, already read, switched off by the person, or the hourly limit      |
+   | `provider_off`                   | `LIVE_CALLS` or a key is missing. These messages are never sent later                       |
+   | `failed`                         | the reason stands beside it                                                                 |
+   | everything "not due yet" and old | the job `kiganto-dispatch` does not run: Background jobs                                    |
 
 2. `token_invalid_grant`: somebody changed the password of the sending mailbox, or took the access away. Make a new refresh token (docs/12 part 11, 1) and replace `GMAIL_REFRESH_TOKEN`.
 3. Google says the daily limit is reached: wait until tomorrow, and tell the coordinator.
@@ -298,6 +336,8 @@ The bell in the panel always works; only the messages outside are missing.
 5. After a repair, ask somebody for a test remark. Tell people that messages of the outage are in the panel, in the bell and the **Inbox**, but were not sent.
 
 ## Alerts are silent, or there are too many
+
+In the panel first: **Admin**, **Alert rules** shows for each rule whether it runs, how many alerts are open, its limits and who changed them last. By SQL:
 
 1. Look: when did the alert check run, and what did it raise?
 
@@ -308,20 +348,30 @@ The bell in the panel always works; only the messages outside are missing.
    ```
 
 2. **Silent:** `last_checked` is older than an hour: the jobs `kiganto-alerts-15m`, `-hourly` or `-daily` do not run: Background jobs. By hand, safe to repeat: `select alerts.run('15m');` (also `'hourly'`, `'daily'`).
-3. **One rule silent:** is `enabled` false? Is its source out of date? Rules on ads data wait for fresh numbers. Does the person who should get it lead the department? Alerts go to the lead set in the panel, and to the next one up when there is none.
-4. **Too many:** the Founder or the Business Head decides. Most of the time the dates are wrong, not the rule. One limit or one rule by SQL (a repair; it takes effect at the next check):
+3. **One rule silent:** does the page say **Off** or **Not running yet**? Is its source out of date? Rules on ads data wait for fresh numbers. Does the person who should get it lead the department? Alerts go to the lead set in the panel, and to the next one up when there is none.
+4. **Too many:** the Founder or the Business Head decides. Most of the time the dates are wrong, not the rule. **Admin**, **Alert rules**, the rule: change its limit, its severity or who is told later, or take off **Switched on**. It counts from the next time the rule runs, and the page keeps the earlier values. Times such as the cut-off of the daily update are under **Settings**.
+5. **One alert that nobody can solve now:** open it, **Snooze** (7 days in all for low and medium, 24 hours for high and critical) or **Hand over**. An alert clears itself when its cause is gone. Only a rule marked "A person must close it" shows **Resolve**.
 
-   ```sql
-   select params from public.alert_rules where code = '<code>';
-   update public.alert_rules set params = jsonb_set(params, '{<name of the limit>}', '<number>') where code = '<code>';
-   update public.alert_rules set enabled = false where code = '<code>';
-   ```
+## Client reports
 
-   Write down the old value first.
+The daily report goes out by itself at the time in **Settings** (7:30), about the day before, to the contacts marked **Gets the daily report**. The monthly one is a draft from the 1st; the Account Manager approves and sends it.
 
-TODO(after merge): the page **Alert rules** and the buttons to acknowledge or snooze an alert are not built on any branch seen on 26 December 2026. The database side is ready. Until then this section is the only way.
+1. Look: **Client reports**, the report. It says what it waits for, who got it and who did not, and why.
+
+   | It says                                           | Do                                                                                                                                                                                      |
+   | ------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+   | it waits for numbers                              | the ad account was not read to the end of the day yet: Data is out of date. It goes out by itself when they are there, until 9:00 pm. After that this day's report is not sent any more |
+   | Sending is switched off                           | `LIVE_CALLS` or the email keys: Emails or phone notifications do not arrive                                                                                                             |
+   | No answer came, so it may or may not have arrived | ask the client. The panel does not repeat it by itself, so that nobody gets it twice                                                                                                    |
+   | The service did not take it                       | look at the address; then **Send to those who do not have it**                                                                                                                          |
+
+2. **A wrong report went out:** monthly: **Correct this report**, change the text, approve and send; it arrives marked as corrected. Daily: write to the client yourself.
+3. **An ad account we lost** holds the daily report up every morning. Get the access back, or archive the account (**Ads**, the account, **Archive the account**).
+4. **A client wants no more reports:** take the tick off on the contact. "STOP" on WhatsApp does it by itself for that number.
 
 ## A wrong import
+
+The order of a first load, holidays before people, contracts before their services, is in docs/12 part 10. A file in the wrong order is refused, not half loaded.
 
 An import writes all its rows or none. There is no "undo" button, because people may already have worked on the rows.
 
@@ -333,6 +383,7 @@ An import writes all its rows or none. There is no "undo" button, because people
    ```
 
    Status `failed`, `ready` or `cancelled`: nothing was written, so there is nothing to repair. Correct the file and load it again.
+
 2. Look: what did it write? Put in the id:
 
    ```sql
@@ -340,7 +391,7 @@ An import writes all its rows or none. There is no "undo" button, because people
    where a.actor_id = i.created_by and a.at between i.applied_at - interval '1 minute' and i.applied_at order by a.id;
    ```
 
-3. **A few rows:** correct them in the panel. Nothing is deleted there; use the way each page offers: invoice **Void**, payment **Cancel payment**, brand member **Last day**, contact or link **Archive**, deal **Lost**, a person who never existed: Someone leaves today.
+3. **A few rows:** correct them in the panel. Nothing is deleted there; use the way each page offers: invoice **Void**, payment **Cancel payment**, brand member **Last day**, contact or link **Archive**, deal **Lost**, a person who never existed: Someone leaves today. **A holiday:** **Remove from the list**, a passed one for 7 days after it was added. **A contract from before the panel:** on the brand's **Billing** tab, **Contracts without a deal**: the Business Head and the Head of Sales correct number, dates and fees, Finance number, GST and days to pay. A contract that should not be there: **End contract**.
 4. **Many rows, noticed at once, before anyone worked on them:** talk to the coordinator, who writes the correction as a reviewed script. **Cannot be undone:** the Founder says yes; make a backup first.
 5. **Everything is wrong and nothing else happened since:** Restore, to the last backup before the import. All work since that backup is lost for everyone, so this is only for the days before go-live.
 
@@ -348,13 +399,13 @@ An import writes all its rows or none. There is no "undo" button, because people
 
 The jobs of **Deploy production** run in order and stop at the first red one. What was done stays done.
 
-| Red | What is live now | Do |
-|---|---|---|
-| **CI** | the old version | the coordinator fixes the code. Nothing was touched |
-| **A person must approve, and nothing is missing** | the old version | read its lines: they name the missing value and the part of docs/12. "Nobody has to approve": the repository became private, or somebody removed the reviewers |
+| Red                                                                    | What is live now                             | Do                                                                                                                                                                     |
+| ---------------------------------------------------------------------- | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **CI**                                                                 | the old version                              | the coordinator fixes the code. Nothing was touched                                                                                                                    |
+| **A person must approve, and nothing is missing**                      | the old version                              | read its lines: they name the missing value and the part of docs/12. "Nobody has to approve": the repository became private, or somebody removed the reviewers         |
 | **Database, functions, settings, then the app**, a step before the app | the old app; the database may already be new | fix the cause, then **Re-run failed jobs** and approve again. Migrations that are in stay in and are skipped. The old app works with the new database for a short time |
-| the same job, a step of the web host | the old app, the new database | the same. Often the 90-day token of the web host has ended |
-| **Smoke checks from outside** | the **new** version, for everyone | read the line. If the test sign-in answers, or sign-in is broken: go back at once |
+| the same job, a step of the web host                                   | the old app, the new database                | the same. Often the 90-day token of the web host has ended                                                                                                             |
+| **Smoke checks from outside**                                          | the **new** version, for everyone            | read the line. If the test sign-in answers, or sign-in is broken: go back at once                                                                                      |
 
 **Going back to the version before** (a repair; the Founder or the Business Head says so): on the web host, **Deployments**, the last good one, **Instant Rollback** (Netlify: **Deploys**, **Publish deploy**). This changes only the app. **The database never goes back:** every change of it only adds, and undoing it by hand loses data. If the old app does not work with the new database, the coordinator writes a correction and deploys that.
 
@@ -364,13 +415,13 @@ Afterwards Vercel keeps showing the version you went back to, until you undo the
 
 There are two, on purpose:
 
-| | Supabase's own | The nightly copy |
-|---|---|---|
-| When | every day | every night, 02:47 India time |
-| Kept | 7 days | 56 days (8 weeks), and always the newest 7 |
-| Where | in the same Supabase account | encrypted, in another company's storage |
-| Good for | "yesterday was still right" | the account is lost, or a mistake noticed after weeks |
-| Restore | one click, but the panel is down meanwhile | by hand, see below |
+|          | Supabase's own                             | The nightly copy                                      |
+| -------- | ------------------------------------------ | ----------------------------------------------------- |
+| When     | every day                                  | every night, 02:47 India time                         |
+| Kept     | 7 days                                     | 56 days (8 weeks), and always the newest 7            |
+| Where    | in the same Supabase account               | encrypted, in another company's storage               |
+| Good for | "yesterday was still right"                | the account is lost, or a mistake noticed after weeks |
+| Restore  | one click, but the panel is down meanwhile | by hand, see below                                    |
 
 Point-in-time recovery (restore to any minute) is not bought (Q-29 default). If it is bought one day, Supabase stops its daily backups, because the add-on replaces them; the nightly copy goes on.
 
@@ -378,13 +429,13 @@ Point-in-time recovery (restore to any minute) is not bought (Q-29 default). If 
 
 **When the nightly run is red**, open it. The red step tells you what to do:
 
-| Step | Do |
-|---|---|
-| Everything this run needs is present | add what the line names (docs/12 part 7) |
-| Copy the database | the password was changed, or the database is not reachable. "This database says ...": the reference points to another project |
+| Step                                         | Do                                                                                                                                                       |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Everything this run needs is present         | add what the line names (docs/12 part 7)                                                                                                                 |
+| Copy the database                            | the password was changed, or the database is not reachable. "This database says ...": the reference points to another project                            |
 | Read the copy from start to end and count it | "outside the dumped schemas": the coordinator adds the new schema in `scripts/backup-check.mjs`. Anything else: run it again; twice red: the coordinator |
-| Store, or Download it again | the storage key has ended, or the storage place is full or gone |
-| Delete copies past their time | the lock of the bucket is longer than 56 days. The new copy is safe |
+| Store, or Download it again                  | the storage key has ended, or the storage place is full or gone                                                                                          |
+| Delete copies past their time                | the lock of the bucket is longer than 56 days. The new copy is safe                                                                                      |
 
 **When there is no run at all:** GitHub switches night runs off by itself after 60 days without any change in a public repository. **Actions**, **Backup**, **Enable workflow**. Also look whether the variable `BACKUPS` is still `on`. GitHub writes about a red run only to the person who last changed the schedule, so do look yourself.
 
@@ -402,12 +453,12 @@ Point-in-time recovery (restore to any minute) is not bought (Q-29 default). If 
 
 **Cannot be undone. The Founder says yes.** First decide what you need:
 
-| Case | Way |
-|---|---|
-| One record was changed wrongly | no restore. The audit log holds the old values: `select at, action, before, after from public.audit_log where record_id = '<id>' order by at;` Correct it in the panel |
-| Some rows are gone or wrong, noticed after days | way B into a **new** project, then the coordinator copies back only those rows |
-| The whole database is broken, noticed today | way A |
-| The Supabase account or project is gone | way B |
+| Case                                            | Way                                                                                                                                                                    |
+| ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| One record was changed wrongly                  | no restore. The audit log holds the old values: `select at, action, before, after from public.audit_log where record_id = '<id>' order by at;` Correct it in the panel |
+| Some rows are gone or wrong, noticed after days | way B into a **new** project, then the coordinator copies back only those rows                                                                                         |
+| The whole database is broken, noticed today     | way A                                                                                                                                                                  |
+| The Supabase account or project is gone         | way B                                                                                                                                                                  |
 
 ### Way A: Supabase's own backup
 
@@ -432,6 +483,7 @@ You need: a computer with the private backup key, Ubuntu (on Windows: WSL), the 
    ```
 
    The manifest names `last_migration` and `commit`. The newest file in `supabase/migrations/` of that commit must start with that number. If it does not (a copy of staging can be ahead of `main`), find the right commit with `git log --all -- "supabase/migrations/<last_migration>*"`.
+
 4. Build the empty database from the code of that day. In the repository:
 
    ```bash
@@ -441,6 +493,7 @@ You need: a computer with the private backup key, Ubuntu (on Windows: WSL), the 
    ```
 
    Type the new password when it asks. **Without any seed option.** The last migration it applies must be the one in the manifest.
+
 5. Load the rows. All in one go: if one line fails, nothing is kept.
 
    ```bash
@@ -454,6 +507,7 @@ You need: a computer with the private backup key, Ubuntu (on Windows: WSL), the 
    ```
 
    `restore-empty.sql` takes out the few rows the migrations brought, because the copy brings them again. It refuses as soon as the database holds one person, so it cannot empty a database in use.
+
 6. Compare the numbers. This prints every table whose number of rows is not the one in the manifest; nothing printed is right:
 
    ```bash
@@ -486,20 +540,20 @@ Steps: Way B, 1 to 7. Leave `app.environment` out, set no key, turn on no provid
 
 Write one line in `LOG.md`, with this table under it (numbers only, never a name):
 
-| Restore drill | |
-|---|---|
-| Date, done by (role) | |
-| Copy of (staging or production), from | |
-| Newest migration in the copy | |
-| Download and open: minutes | |
-| Build the empty database: minutes | |
-| Load: minutes | |
-| Tables, rows in the copy | |
-| Tables whose numbers differ | must be 0 |
-| Longest gap: work that would have been lost | |
-| What did not work as this page says | |
-| Project and files deleted | yes or no |
-| Result | passed or failed |
+| Restore drill                               |                  |
+| ------------------------------------------- | ---------------- |
+| Date, done by (role)                        |                  |
+| Copy of (staging or production), from       |                  |
+| Newest migration in the copy                |                  |
+| Download and open: minutes                  |                  |
+| Build the empty database: minutes           |                  |
+| Load: minutes                               |                  |
+| Tables, rows in the copy                    |                  |
+| Tables whose numbers differ                 | must be 0        |
+| Longest gap: work that would have been lost |                  |
+| What did not work as this page says         |                  |
+| Project and files deleted                   | yes or no        |
+| Result                                      | passed or failed |
 
 A drill that failed is an incident: repair it and do it again within a week. **Not done yet** (26 December 2026): the steps were written from Supabase's own guide and the code, and have not been run.
 
@@ -537,7 +591,6 @@ select private.clear_candidate('<id>');
 - **What it does:** name, email, source, reasons, interview notes and places are emptied. The stages and their dates stay, for the numbers; who it was does not.
 - **Check:** the first query finds nothing; `select name, email, cleared_at from public.candidates where id = '<id>';` says "Details cleared".
 - **By hand as well:** Google Calendar entries, emails, CVs in Drive, and remarks that name the person. Talent looks for those.
-- TODO(after merge): Hiring and `private.clear_candidate` come with P4-T07.
 
 ### Someone at a client, a lead or a creator
 
@@ -595,14 +648,15 @@ Every change is kept, with the values before and after. Nobody can change or del
 
 ### How long things are kept
 
-| What | Meant to be kept (Q-30) | Does something delete it today? |
-|---|---|---|
-| Candidates not hired | 12 months after closing | yes, every night. TODO(after merge): P4-T07 |
-| Audit log | 7 years | no, by hand as above |
-| Notifications | 12 months | **no: no job is built.** TODO(Q-30) for the coordinator |
-| Today's ad spend by the hour | 90 days | **no: no job is built.** TODO(Q-30) for the coordinator |
-| People who left | their work stays; private details on request | by hand |
-| Nightly copies | 56 days | yes |
+| What                                   | Meant to be kept (Q-30)                      | Does something delete it today?                       |
+| -------------------------------------- | -------------------------------------------- | ----------------------------------------------------- |
+| Candidates not hired                   | 12 months after closing                      | yes, every night at 2:45                              |
+| Audit log                              | 7 years                                      | no, by hand as above                                  |
+| Notifications                          | 12 months, read or not                       | yes, every night at 4:00                              |
+| Ad spend by the hour                   | 90 days                                      | yes, every night at 4:10. The totals of each day stay |
+| Holidays, people, clients, work, money | as long as the company wants                 | no                                                    |
+| People who left                        | their work stays; private details on request | by hand                                               |
+| Nightly copies                         | 56 days                                      | yes                                                   |
 
 ## Limits against misuse
 
@@ -613,16 +667,52 @@ Every change is kept, with the values before and after. Nobody can change or del
   - **Decision: accepted for now.** Only people with a company account can try, and thousands of questions show in Supabase, **Logs**, **API**. If it ever matters, the coordinator can make every request cost the same time (P1-T04p review, L-1).
 - **Too much traffic from outside:** the web host's firewall. On Vercel: **Firewall**, the attack mode. A person then waits a few seconds; nobody is locked out.
 
+## Known limits
+
+Not faults: this is how the panel works today (27 December 2026).
+
+**Work and people**
+
+- Recurring tasks go to the lead of the department, without a brand, a brief or a reviewer. They need one line of SQL first (Background jobs).
+- The lead of a department and the head of a unit can be set in the panel only for a new joiner. For somebody who is already here: the SQL in docs/12 part 10.
+- No message is sent for performance reviews: not when one starts, not when one is due, not when one is shared.
+- On notice and on leave show only to HR, the Founder and the Business Head on the pages. Somebody with technical knowledge can still read the status through the database's public door.
+- Two holidays on the same day are not possible. A changed holiday does not move due times that are already set.
+- A person's own phone number, location and shown name are changed by HR.
+
+**Clients and money**
+
+- A client loaded from before the panel has a contract, but no SOW and so no planned deliverables.
+- Ending or pausing a contract tells nobody. It shows on the brand's **Billing** tab only.
+- The invoice for the month of a contract's last day is asked for in full.
+- An ended contract can be reopened for 7 days; later a new one is needed.
+- A due date that was wrong and noticed after its day still counts as missed in the KPIs.
+- An ad account that is not in rupees shows counts, but no amounts.
+
+**Connections**
+
+- No connection to Meta, Google, YouTube, LinkedIn or WhatsApp has been tried with a real account yet. docs/08 lists for each what to compare on the first day.
+- The panel only reads the ad platforms. It never pauses a campaign.
+- WhatsApp goes to clients only, not to staff.
+- A post is measured only when its link is recorded in the panel.
+
+**Behind the scenes**
+
+- Uploaded files are in no backup.
+- Expired access and expired cover stop working by their date, but their rows stay.
+- Every deploy to **staging** puts the role profiles back to the repository's version. Production keeps them.
+
 ## The calendar
 
-| When | What | Who |
-|---|---|---|
-| Every week | **Backup** green, **Sync runs** without failures, Supabase **Advisors** without red | IT |
-| Every month | the bills; database size; who holds the roles Founder, HR, Finance and Portal Admin | IT, Founder |
-| Every 80 days | new `VERCEL_TOKEN`, before the 90 days end; the same for staging's `NETLIFY_AUTH_TOKEN` | IT |
-| Every quarter | restore drill; people who left but still have an account somewhere (Someone leaves today, 4) | IT, HR |
-| Every year | new keys for Google service accounts; holidays of the next year (docs/12 part 10); the retention periods with the legal adviser | IT, HR, Founder |
-| Before a provider's date in docs/08 | for example a new Google Ads or Meta version | coordinator |
+| When                                | What                                                                                                                                                                   | Who             |
+| ----------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Every week                          | **Backup** green, **Sync runs** without failures, Supabase **Advisors** without red                                                                                    | IT              |
+| Every month                         | the bills; database size; who holds the roles Founder, HR, Finance and Portal Admin                                                                                    | IT, Founder     |
+| Every 50 days                       | LinkedIn, and Meta if its key has an end date: a new key in Vault, the new end date in **Integrations**                                                                | IT              |
+| Every 80 days                       | new `VERCEL_TOKEN`, before the 90 days end; the same for staging's `NETLIFY_AUTH_TOKEN`                                                                                | IT              |
+| Every quarter                       | restore drill; people who left but still have an account somewhere (Someone leaves today, 4)                                                                           | IT, HR          |
+| Every year                          | new keys for Google service accounts; HR loads the holidays of the next year before it begins (**People**, **Holidays**); the retention periods with the legal adviser | IT, HR, Founder |
+| Before a provider's date in docs/08 | for example a new Google Ads or Meta version                                                                                                                           | coordinator     |
 
 ## After every incident
 

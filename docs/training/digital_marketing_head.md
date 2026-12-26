@@ -2,49 +2,44 @@
 
 Read [For everyone](everyone.md) first. You run the Agency unit: Performance ads, Social media, SEO, Influencer and PR.
 
-## Your home page
+**Your Home:** **Agency departments** side by side, **Waiting for my decision**, **Client brands by health**, **Ad spend today against the cap**, **Client reports due**, **Client issues**, **Blockers by age**, **This month's deliverables**, **Weekly summaries**, **Team work**, updates, then your own tasks, alerts and KPIs.
 
-**Team work** (overdue, reviews waiting), **Team updates today**, **Handoffs waiting**, **Open blockers**, your own tasks and update, **My open alerts**, **My decisions waiting**, **Your KPIs**.
+## Every day
 
-## Your five jobs
+**1. Money first.** **Ads**, **With an open alert**. The panel never stops a campaign: **Open in Ads Manager**, act there, then **Record a change**.
 
-**1. The morning: money first**
-**Ads**: each account with today's spend against its cap, and the month against its budget. **With an open alert** shows only the ones that need you. The panel never stops a campaign by itself: open it with **Open in Ads Manager** and act there. Then write it in the change log.
+**2. Decide what waits.** The box **Waiting for my decision**: budget plans, access, work to review.
 
-**2. The week: departments side by side**
-**Weekly summaries** of your Team Leads (due Monday 11:00), **Blockers**, **Handoffs**. Answer with remarks.
+**3. Red and late.** Brands that are red, issues past their time, blockers older than a week. Click the number, write a remark.
 
-**3. Limits and targets of ad accounts**
-On an account, **Change the cap, budget and targets**. A higher cap also ends its alert, so say why in the change log.
+## Every week
 
-**4. Budget plans**
-On a brand, **Budget plan**: read the shares and the reasons, **Approve the plan**. Any change afterwards needs a new approval.
+**4. Weekly summaries** of your Team Leads, due Monday 11:00.
 
-**5. People on brands**
-On a brand, **Add a person**: from your unit, and only when the brand has a contract with a service of it.
+**5. Budget plans.** On a brand, **Budget plan**: read the shares and the reasons, **Approve the plan**. A later change needs a new approval.
 
-Also yours: SEO websites (**Add website**), creators, campaigns, Studio items for Agency brands, and decisions from above (**Raise decision**).
+## Every month
+
+**6. Client reports.** They leave by the 5th. The Account Managers write them; you may write, approve and send as well.
+
+**7. Limits.** On an ad account, **Change the cap, budget and targets**. A higher cap also ends its alert, so write why in the change log.
+
+## Now and then
+
+- **KPIs**: your scorecard, the unit's and each department's.
+- **People**, **Reviews**, **Reviews to write** for whoever reports to you.
+- **Add a person** to a brand, from your unit, when the brand has a contract with a service of it.
+- **Handover** when somebody leaves; **Raise decision** for what is above you.
 
 ## What you cannot do, and who can
 
-| | Ask |
-|---|---|
-| Add brands, change an Account Manager | Head of Sales or the Business Head |
-| See deals, contracts, invoices | the Account Manager |
-| Approve the use of a SOW | the Business Head or the Founder |
-| Connect Meta or Google | the Portal Admin |
+|                                         | Ask                                  |
+| --------------------------------------- | ------------------------------------ |
+| See deals, contracts, invoices          | the Account Manager                  |
+| Add a brand, change its Account Manager | Head of Sales or the Business Head   |
+| Pass QC on posts                        | a Team Lead who did not work on them |
+| Connect Meta or Google                  | the Portal Admin                     |
 
 ## Alerts you may get
 
-| Alert | Do this |
-|---|---|
-| Ad spend near or over cap, at 100% | check now: too high a budget, or too low a cap? |
-| ROAS below floor (sales for each rupee spent), for two days | talk to the ads owner; pause or change |
-| Budget pacing off | correct the daily budgets |
-| Ad account disconnected | the Account Manager asks the client for access again |
-| Data out of date | the Portal Admin is on it; decide nothing on old numbers |
-| Published without QC, Posts behind plan | the Social Team Lead first |
-| Client report not sent | the Account Manager |
-
-**To check before handing out**
-- TODO(after merge): Ads (P3-T04, P3-T03), Content calendar (P3-T05), SEO (P3-T06), Client reports (P3-T09), KPI pages of your unit (P4-T04), Home with the unit's numbers (P4-T10).
+**Ad spend near or over cap** (at 100%): check now, budget too high or cap too low? **ROAS below floor** (sales for each rupee spent), second morning: pause or change. **Budget pacing off**: correct the daily budgets. **Ad account disconnected**: the Account Manager asks the client. **Data out of date**: decide nothing on old numbers. **Published without QC**, **Posts behind plan**: the Social Team Lead. **Client report not sent**: the Account Manager.

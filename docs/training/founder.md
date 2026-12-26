@@ -1,50 +1,39 @@
 # Founder
 
-Read [For everyone](everyone.md) first; you write no daily update. You see everything except the private details of staff, which only HR reads.
+Read [For everyone](everyone.md) first; you owe no daily update. You see and may do everything, except: private details of staff (HR only), other people's updates, and your own leave.
 
-## Your home page
+**Your Home:** **Business units** side by side (overdue work, alerts, clients, pipeline, monthly fees, three KPIs), **Waiting for my decision**, **What changed in the last 7 days**, **Work across the company**, **Decisions past their date**, **Weekly summaries**, **Updates today, everyone**, **My open alerts**, **Remarks and meetings**, **My tasks**, **Your KPIs**. Every number opens its list.
 
-**Business units** side by side (overdue tasks, open alerts), **Decisions waiting for you**, **My open alerts**, **Work across the company**, **Open blockers**, **Handoffs waiting**, **Updates today, everyone**, **My tasks**, **Your KPIs**.
+## Every day, ten minutes
 
-## Your five jobs
+**1. Decide what waits.** The box **Waiting for my decision** holds decisions, SOWs, plans, hiring, leave, access. What was asked of the Business Head stands on its own line.
 
-**1. Decide**
-**Decisions**, **Waiting on me**: context, options, recommendation, by when. **Save decision**, or **Defer**. The person who asked is told.
+**2. Approve a SOW** (what we promise a client, before they sign). Open the deal, read the values on the page, **Approve SOW**. If one changes later, you are asked again.
 
-**2. Approve a SOW** (what we promise a client, before they sign)
-You get a message. Open the deal, **Approve this SOW**. The page shows exactly the values you approve; if one changes later, you are asked again. You and the Business Head can do this, nobody else.
+**3. What changed.** Brands that turned red, deals won and lost, people who left.
 
-**3. See amounts**
-A message comes each time the amount of a deal changes, or a price is below our minimum. Nothing waits for you: the amount itself is never approved. If it is wrong, write a remark on the deal.
+You get a message whenever the amount of a deal changes or is below our minimum. Nothing waits for you there: an amount is never approved. If it is wrong, write a remark on the deal.
 
-**4. The week in ten minutes**
-**Weekly summaries**, then **Brands** (which are red, and why), **Billing** with **Unpaid** and **Of that, overdue**, then **KPIs**. Click a number to see how it is counted and from which records.
+## Every week
 
-**5. Give and take away access**
-**Admin**, **People and roles**: roles, managers, last working day, units for the Operations Head.
+**4. Weekly summaries**, red brands, **Billing** with **Unpaid** and **Of that, overdue**.
 
-Also yours: each deploy to production (docs/12 part 8), requests about personal data and everything that cannot be undone (docs/runbook.md).
+**5. Decisions past their date**, yours and others'.
 
-## What you cannot do, and who can
+## Every month and quarter
 
-| | Who |
-|---|---|
-| Read private details (phone, birthday) | HR only |
-| Change or delete the audit log | nobody |
-| Delete anything | nobody: things are cancelled, ended or archived |
-| Decide something about yourself | the Business Head or HR |
+**6. KPIs.** **Targets and weights**: a KPI counts once it has a weight, a target and a baseline. The weights of a role add up to 100.
+
+**7. Reviews.** **People**, **Reviews**: you review the Business Head and whoever reports to you.
+
+**8. The rules.** **Admin**: **Settings** (times, minimums), **Alert rules** (limits, who is told, on or off), **People and roles**, **Audit log** (who changed what). Only you make somebody Founder or Business Head.
+
+Also yours: each deploy to production (docs/12, part 8), requests about personal data, and everything that cannot be undone ([the runbook](../runbook.md)).
+
+## What nobody can do
+
+Change or delete the audit log. Delete a record. Change a signed SOW: write a new version. Decide their own leave or write their own review.
 
 ## Alerts you may get
 
-| Alert | Do this |
-|---|---|
-| SOW waiting for approval | the Business Head did not decide for 3 days: decide |
-| Decision overdue | decide, or defer with a new day |
-| Invoice unpaid, after 30 days | your call to the client may help |
-| Brand turned red | ask the Account Manager for the plan, not for the reason |
-| Task overdue, after 7 days | ask the manager, not the person |
-
-**To check before handing out**
-- TODO(after merge): since P2-T11 you may also change what you could only read before: invoices, deals, tasks, content and more. Check the buttons.
-- TODO(after merge): **People and roles** (P4-T09), **Targets and weights** (P4-T04), Home with health, pipeline and revenue (P4-T10).
-- The menu shows **Settings**, **Alert rules** and **Audit log** under **Admin**; no page for them was found on any branch.
+**SOW waiting for approval**: the Business Head did not decide for 3 days. **Decision overdue**: decide, or **Defer** with a new day. **Invoice unpaid**, after 30 days: your call may help. **Brand turned red**: ask for the plan, not the reason. **Task overdue**, after 7 days: ask the manager.

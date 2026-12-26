@@ -23,11 +23,25 @@ import { pathToFileURL } from "node:url";
  *  on purpose: see docs/runbook.md, "What the nightly copy holds". */
 export const DATA_SCHEMAS = ["public", "private", "kpi", "deliverables"];
 /** Tables that must be in every dump, and those that are never empty once the first deploy is done. */
-export const MUST_EXIST = ["public.people", "public.brands", "public.tasks", "public.threads", "public.audit_log", "public.invoices", "public.settings", "public.business_units"];
-export const NEVER_EMPTY = ["public.settings", "public.business_units", "public.role_profiles"];
+export const MUST_EXIST = [
+  "public.people",
+  "public.brands",
+  "public.tasks",
+  "public.threads",
+  "public.audit_log",
+  "public.invoices",
+  "public.settings",
+  "public.business_units",
+];
+export const NEVER_EMPTY = [
+  "public.settings",
+  "public.business_units",
+  "public.role_profiles",
+];
 
 const COPY = /^COPY "([^"]+)"\."([^"]+)" \((.*)\) FROM stdin;$/;
-const TABLE = /^CREATE (?:UNLOGGED )?TABLE (?:IF NOT EXISTS )?"([^"]+)"\."([^"]+)"/;
+const TABLE =
+  /^CREATE (?:UNLOGGED )?TABLE (?:IF NOT EXISTS )?"([^"]+)"\."([^"]+)"/;
 
 /** Reads the lines of data.sql: rows per table, and every problem found. */
 export async function readData(lines) {
@@ -44,13 +58,19 @@ export async function readData(lines) {
       tables[open.name] += 1;
       if (line.split("\t").length !== open.columns && !open.bad) {
         open.bad = true;
-        problems.push(`${open.name}: row ${tables[open.name]} does not have ${open.columns} values`);
+        problems.push(
+          `${open.name}: row ${tables[open.name]} does not have ${open.columns} values`,
+        );
       }
       continue;
     }
     const m = COPY.exec(line);
     if (m) {
-      open = { name: `${m[1]}.${m[2]}`, columns: m[3].split('", "').length, bad: false };
+      open = {
+        name: `${m[1]}.${m[2]}`,
+        columns: m[3].split('", "').length,
+        bad: false,
+      };
       tables[open.name] = 0;
     } else if (line === "RESET ALL;") ended = true;
   }
@@ -71,17 +91,30 @@ export async function readSchema(lines) {
 
 export function compare(schemaTables, { tables, problems }) {
   const out = [...problems];
-  const outside = schemaTables.filter((t) => !DATA_SCHEMAS.includes(t.split(".")[0]));
-  if (outside.length > 0) out.push(`tables outside the dumped schemas: ${outside.join(", ")} (add the schema to DATA_SCHEMAS in scripts/backup-check.mjs)`);
-  const missing = schemaTables.filter((t) => !outside.includes(t) && !(t in tables));
-  if (missing.length > 0) out.push(`no rows section for: ${missing.join(", ")}`);
+  const outside = schemaTables.filter(
+    (t) => !DATA_SCHEMAS.includes(t.split(".")[0]),
+  );
+  if (outside.length > 0)
+    out.push(
+      `tables outside the dumped schemas: ${outside.join(", ")} (add the schema to DATA_SCHEMAS in scripts/backup-check.mjs)`,
+    );
+  const missing = schemaTables.filter(
+    (t) => !outside.includes(t) && !(t in tables),
+  );
+  if (missing.length > 0)
+    out.push(`no rows section for: ${missing.join(", ")}`);
   if (schemaTables.length === 0) out.push("schema.sql creates no table");
-  for (const t of MUST_EXIST) if (!(t in tables)) out.push(`${t} is not in the dump`);
+  for (const t of MUST_EXIST)
+    if (!(t in tables)) out.push(`${t} is not in the dump`);
   for (const t of NEVER_EMPTY) if (tables[t] === 0) out.push(`${t} is empty`);
   return [...new Set(out)];
 }
 
-const linesOf = (path) => createInterface({ input: createReadStream(path, "utf8"), crlfDelay: Infinity });
+const linesOf = (path) =>
+  createInterface({
+    input: createReadStream(path, "utf8"),
+    crlfDelay: Infinity,
+  });
 
 async function sha256(path) {
   const hash = createHash("sha256");
@@ -93,7 +126,10 @@ async function sha256(path) {
   return { sha256: hash.digest("hex"), bytes };
 }
 
-export async function checkDump(dir, { target = "", commit = "", lastMigration = "", now = new Date() } = {}) {
+export async function checkDump(
+  dir,
+  { target = "", commit = "", lastMigration = "", now = new Date() } = {},
+) {
   const files = {};
   for (const name of ["roles.sql", "schema.sql", "data.sql"]) {
     try {
@@ -101,19 +137,34 @@ export async function checkDump(dir, { target = "", commit = "", lastMigration =
     } catch {
       return { ok: false, problems: [`${name} could not be read`] };
     }
-    if (files[name].bytes === 0) return { ok: false, problems: [`${name} is empty`] };
+    if (files[name].bytes === 0)
+      return { ok: false, problems: [`${name} is empty`] };
   }
   const schemaTables = await readSchema(linesOf(join(dir, "schema.sql")));
   const data = await readData(linesOf(join(dir, "data.sql")));
   const problems = compare(schemaTables, data);
-  if (!["production", "staging"].includes(target)) problems.push("BACKUP_TARGET must be production or staging");
-  if (!/^\d{14}$/.test(lastMigration)) problems.push("BACKUP_LAST_MIGRATION must be the 14 digits of the newest migration");
+  if (!["production", "staging"].includes(target))
+    problems.push("BACKUP_TARGET must be production or staging");
+  if (!/^\d{14}$/.test(lastMigration))
+    problems.push(
+      "BACKUP_LAST_MIGRATION must be the 14 digits of the newest migration",
+    );
   const rows = Object.values(data.tables).reduce((a, b) => a + b, 0);
-  const manifest = { target, made_at: now.toISOString(), commit, last_migration: lastMigration, files, total_rows: rows, tables: data.tables };
+  const manifest = {
+    target,
+    made_at: now.toISOString(),
+    commit,
+    last_migration: lastMigration,
+    files,
+    total_rows: rows,
+    tables: data.tables,
+  };
   return { ok: problems.length === 0, problems, manifest };
 }
 
-const isMain = Boolean(process.argv[1]) && import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
+const isMain =
+  Boolean(process.argv[1]) &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
 if (isMain) {
   const [mode, dir] = process.argv.slice(2);
   if (mode === "schemas") {
@@ -124,10 +175,19 @@ if (isMain) {
     console.error("usage: node scripts/backup-check.mjs schemas | check <dir>");
     process.exit(2);
   }
-  const r = await checkDump(dir, { target: process.env.BACKUP_TARGET, commit: process.env.BACKUP_COMMIT, lastMigration: process.env.BACKUP_LAST_MIGRATION });
+  const r = await checkDump(dir, {
+    target: process.env.BACKUP_TARGET,
+    commit: process.env.BACKUP_COMMIT,
+    lastMigration: process.env.BACKUP_LAST_MIGRATION,
+  });
   if (r.manifest && r.ok) {
-    writeFileSync(join(dir, "manifest.json"), `${JSON.stringify(r.manifest, null, 2)}\n`);
-    console.log(`ok   the dump reads from start to end: ${Object.keys(r.manifest.tables).length} tables, ${r.manifest.total_rows} rows, newest migration ${r.manifest.last_migration}`);
+    writeFileSync(
+      join(dir, "manifest.json"),
+      `${JSON.stringify(r.manifest, null, 2)}\n`,
+    );
+    console.log(
+      `ok   the dump reads from start to end: ${Object.keys(r.manifest.tables).length} tables, ${r.manifest.total_rows} rows, newest migration ${r.manifest.last_migration}`,
+    );
   }
   for (const p of r.problems) console.log(`FAIL ${p}`);
   console.log(`backup-check: ${r.ok ? "PASS" : "FAIL"}`);

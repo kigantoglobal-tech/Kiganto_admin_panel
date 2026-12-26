@@ -2,60 +2,47 @@
 
 Read [For everyone](everyone.md) first.
 
-## Your home page
+**Your Home:** **My tasks** (overdue, today, this week), **Today's update**, **My open alerts**, **Waiting for my decision** (only if you cover for someone), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
 
-**My tasks** (overdue first), **Today's update**, **My open alerts**, **My blockers**, **Handoffs waiting** and **Your KPIs**.
+## Every day
 
-## Your five jobs
+**1. Your tasks.** **Tasks**, **My tasks**, open one. Read **Expected outcome** and **How it will be checked**. **Acknowledge** (I have seen it), **Start work**, and when done **Submit for review** with the link to your work. It comes back approved, or with a note: then **Start the changes** and submit again.
 
-**1. Do a task**
-1. **Tasks**, **My tasks**, open it. Read **Expected outcome** and **How it will be checked**.
-2. **Acknowledge**: I have seen it. **Start work** when you begin.
-3. Done? **Submit for review**, with the link to your work in **Evidence link**.
-4. It comes back with **Approve** or with a note what to change. Then **Start the changes** and submit again.
+**2. Stuck?** On the task, **Mark blocked**: why, and who can unblock it. That person is told. Later **Resume work**.
 
-**2. Say that you are stuck**
-1. On the task, **Mark blocked**: why, and who can unblock it. That person is told.
-2. When it goes on, **Resume work**.
-3. For something bigger: **Blockers**, **Raise blocker**. Your Team Lead names who solves it.
+**3. Your daily update**, before 7:00 pm, with your tasks and hours.
 
-**3. Plan your own work**
-**Tasks**, **New task**: title, department, yourself as **Assignee**, **Effort** and **Due**. You can make tasks only for yourself. For somebody else, ask your Team Lead.
+## When you need it
 
-**4. Ask another team for something**
-**Tasks**, **Handoffs**, **Request handoff**: which department, which brand, by when. Their Team Lead accepts or declines. Example: Ads needs new creatives from Studio.
+**4. Plan your own work.** **Tasks**, **New task**, with yourself as assignee. For others, ask your Team Lead.
 
-**5. The page of your department**
+**5. Ask another department.** **Handoffs**, **Request handoff**: which department, which brand, by when. Their Team Lead accepts or declines.
 
-| You work in | Your page | What you do there |
-|---|---|---|
-| Performance ads | **Ads** | enter ad accounts, write what you changed in the change log, do the weekly tracking check |
-| Social media | **Content calendar** | **New post**, move it along, **Mark as published** with the link |
-| SEO | **SEO** | add keywords and issues, set an issue to fixed |
-| Influencer and PR | **Influencers** | **New creator**, **Log outreach**, move creators through a campaign |
-| Studio | **Studio** | **New item**, brief, stages, **Final files** |
-| AI Studio, Tech | **AI and Tech** | defects, releases, incidents, evaluations, handing in milestones |
+**6. Your department's page**
 
-You see the brands you work on. A brand is missing? Ask its Account Manager to add you.
+| You work in       | Page                 | What you do there                                                                                                                                                                  |
+| ----------------- | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Performance ads   | **Ads**              | **Add an ad account**; after every change at the platform **Record a change** (what, why, what it should do) and later **Write the result**; **Record a tracking check** each week |
+| Social media      | **Content calendar** | **New post**, **Edit the post**, **To internal review**; after QC and the client **Mark as scheduled**, then **Mark as published** with the link                                   |
+| SEO               | **SEO**              | open a website: **Add a keyword**, **Add an issue**, **Change the issue** when it is fixed                                                                                         |
+| Influencer and PR | **Influencers**      | **New creator**, **Log outreach**, move creators through a campaign                                                                                                                |
+| Studio            | **Studio**           | **New item**, brief, stages, **Final files**                                                                                                                                       |
+| AI Studio, Tech   | **AI and Tech**      | defects, releases, incidents, evaluations; hand in milestones                                                                                                                      |
+
+A post or a Studio item is checked by someone who did not work on it. That is a rule, not distrust.
+
+**7. Your numbers.** **KPIs**: closed on time, right the first time, updates sent, remarks answered.
 
 ## What you cannot do, and who can
 
-| | Ask |
-|---|---|
-| Give a task to somebody else, change its due date, approve it | your Team Lead |
-| See prices, contracts, invoices, sales | nobody needs to; the Account Manager if work depends on it |
-| Approve your own work | somebody who did not work on it |
-| Change your department, manager or working days | HR |
+|                                                      | Ask                                         |
+| ---------------------------------------------------- | ------------------------------------------- |
+| Give work to somebody else, move a due date, approve | your Team Lead                              |
+| Open a brand you do not see                          | its Account Manager adds you                |
+| Set a cap, a budget or a target                      | the Team Lead or the Digital Marketing Head |
+| See prices, contracts, deals                         | nobody needs to                             |
+| Change your department, manager or working days      | HR                                          |
 
 ## Alerts you may get
 
-| Alert | Do this |
-|---|---|
-| Task overdue | finish it, or ask your Team Lead for a new date before it is late |
-| Daily update missing | write it; also possible the next morning |
-| Remark not answered | answer, or **Mark done** |
-| Get-started steps not done | finish the list on your home page |
-| Studio item late, Posts behind plan, Ad spend near or over cap | open it, fix it or tell your Team Lead today |
-
-**To check before handing out**
-- TODO(after merge): Ads (P3-T04), Content calendar (P3-T05) and SEO (P3-T06) were read on their own branches, not here.
+**Task overdue**: finish it, or ask for a new date before it is late. **Daily update missing**: write it, the next morning too. **Remark not answered**: answer, or **Mark done**. **Ad spend near or over cap**, **ROAS below floor**, **Creative fatigued**, **Tracking check due**: open the account, act at the platform, record the change. **Posts behind plan**, **Studio item late**: fix it, or tell your Team Lead today.

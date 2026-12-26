@@ -1,56 +1,42 @@
 # HR
 
-Read [For everyone](everyone.md) first. You look after people: joining, details, leave, questions, leaving. You alone read the private details.
+Read [For everyone](everyone.md) first. You look after people: joining, details, leave, questions, reviews, leaving. You alone read the private details.
 
-## Your home page
+**Your Home:** **My tasks**, **Today's update**, **My open alerts**, **People and joiners**, **Leave and HR requests**, **Appraisals**, **Remarks and meetings**, **Updates today, everyone** (submitted or missing, never the content), **Your KPIs**.
 
-**My tasks**, **Today's update**, **My open alerts**, **Updates today, everyone** (submitted or missing, never what is in them), **Your KPIs**.
+## Every day
 
-## Your five jobs
+**1. Requests.** **People**, **HR requests**: **Start**, then **Mark answered**. The Business Head and the Founder can read them too. **People**, **Leave**: the manager decides; you step in when nobody else can. Balances are in HRMS.
 
-**1. A new colleague**
-1. The Google account must exist first (IT).
-2. **People**, **New joiner**: work email, name, role, department, manager, first week. It saves as a draft.
-3. **Create**. If you may not give that role yourself, it says **Send for approval**, and the Business Head or the Founder decides.
-4. The welcome email, the first steps and the checklist are made by themselves. **People**, **Joiners** shows how far each one is.
-5. When the papers are there: the person, **Private details**, tick **All joining documents are received**.
+**2. Joiners.** **People**, **Joiners**: who has not signed in, whose papers are missing.
 
-**2. Leave**
-**People**, **Leave**, **Waiting for a decision**. The manager decides; you may do it when nobody else can. Balances are in HRMS, not here.
+## When it comes
 
-**3. Questions to HR**
-**People**, **HR requests**: **Start**, then **Mark answered**. Only HR reads them.
+**3. A new colleague.** IT makes the Google account first. **New joiner**: address, name, role, department, manager, first week. It saves as a draft. **Create**, or **Send for approval** when the role needs the Business Head or the Founder. Welcome email, first steps and checklist come by themselves. Later: the person, **Private details**, tick **All joining documents are received**.
 
-**4. Policies**
-**People**, **Policies**, **Assign a policy**: to everyone, a department or one person. **Who has acknowledged** shows what is missing. A new version needs a new name, for example "Leave policy 2027".
+**4. A change of role, department or manager.** **Admin**, **People and roles**, **Save role and place**. Access follows at once.
 
-**5. Somebody leaves**
-1. **Handover**: choose the person, move their work with the manager.
-2. **Admin**, **People and roles**, **Set the last working day**. Access ends that night. Already gone? **They have already left: end their access now**.
-3. Tell IT to close the Google account and everything else.
+**5. Somebody leaves.** **Handover** first: tick, choose who takes it, **Check**, **Hand over**. Then **People and roles**, **Set the last working day**: access ends that night. Already gone: **They have already left: end their access now**. Tell IT to close the Google account. They come back: **They work here again**.
 
-Many people at once: **Admin**, **Imports**, `people.csv`, at most 150 rows.
+## Every quarter and year
+
+**6. Reviews.** **People**, **Reviews**, **Start reviews**: the quarter, the day, everyone or one person. The panel names the nearest manager as reviewer and tells you who was left out. **No reminder is sent**, so look at **Appraisals** on Home and ask. You can change the reviewer.
+
+**7. Holidays.** **People**, **Holidays**, **Add a holiday**, or the whole year with `holidays.csv` in **Imports**. Do this before the year begins: without it, due times count those days as working days.
+
+**8. Policies.** **People**, **Policies**, **Assign a policy**. **Who has acknowledged** shows what is missing. A new version needs a new name.
 
 **Never enter** salary, bank, PAN or Aadhaar numbers. They belong in payroll.
 
 ## What you cannot do, and who can
 
-| | Ask |
-|---|---|
-| Give a role with more reach, such as Team Lead or Account Manager | it goes to the Business Head or the Founder |
-| Read what is in a daily update | the person's managers |
-| See deals, invoices, clients' numbers | nobody needs to |
-| Change your own record, answer your own request | another HR person or the Business Head |
+|                                                | Ask                                       |
+| ---------------------------------------------- | ----------------------------------------- |
+| Give a role with more reach, such as Team Lead | the Business Head or the Founder approves |
+| Read what is in a daily update                 | the person's managers                     |
+| See KPIs made of money                         | the Business Head                         |
+| Change your own record                         | another HR person or the Business Head    |
 
 ## Alerts you may get
 
-| Alert | Do this |
-|---|---|
-| Joining documents due | ask for them; two days after joining |
-| New joiner has not signed in | does the Google account exist? Did the email arrive? |
-| Joiner sheet still a draft | finish it, or cancel it |
-
-**To check before handing out**
-- TODO(after merge): **Handover** and **People and roles** (P4-T09). Until then nobody can mark a leaver in the panel; IT does it (docs/runbook.md).
-- TODO(after merge): performance reviews (P4-T05) are not built; **Hiring** (P4-T07) is in your menu to read.
-- There is no page for the holidays of the year; the coordinator enters them.
+**Joining documents due**: ask for them. **New joiner has not signed in**: does the Google account exist, did the email arrive? **Joiner sheet still a draft**: finish or cancel it.

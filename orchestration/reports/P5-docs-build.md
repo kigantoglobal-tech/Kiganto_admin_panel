@@ -83,3 +83,53 @@ Four mutants, each caught by one test in `workflows.test.mjs`: `--include-seed` 
 - Runbook: People and roles, They work here again, Handover (P4-T09); `private.clear_candidate` (P4-T07); alert buttons and Alert rules.
 - docs/12: the Business Head loads `people.csv` (P2-T11); Ads, Content calendar, SEO, KPI targets, WhatsApp, Google Ads.
 - Training: each page ends with "To check before handing out". Words of Ads, Content calendar, SEO, Client reports, KPI pages, Hiring, Handover and People and roles come from those branches' unfinished code.
+
+# Part two (2026-12-27): the open places filled
+
+On 24b355fd (p5-docs joined with p1-foundation, Phases 3 and 4 in it). Documents only; nothing committed, no code changed. The words of holidays, contracts, full rights and recurring work were read in `p5-loose-a` (b50fb2e8), `p5-loose-b` (824ae3dd) and `p2-t11` (4bbb433e): **these pages are right once those three are merged.** Where this part says something else than part one, this part holds.
+
+## Filled
+
+| What | Where |
+|---|---|
+| All `TODO(after merge)`: none left in `docs/` | runbook, docs/12, training |
+| Every role page written again: Home, five to eight jobs by day, week and month, alerts, KPIs, reviews | `docs/training/*.md` |
+| Overview for the user | `docs/training/start-here.md` |
+| Every background job with its India time, what is missing when it fails, and the line to run by hand; client reports; retention; known limits | `docs/runbook.md` |
+| "It worked when" after each part, what costs money, what to decide first; the load order with settings, holidays, people, brands, contracts, services | `docs/12-production-setup.md` |
+
+SQL in the pages was checked against the migrations by reading. **None of it was run.**
+
+## Faults found in the panel, not changed
+
+1. **Recurring work is never created.** No migration on any branch schedules `tasks.create_recurring()`: it stands only in a comment of `20261223170000_06_triggers_work.sql`. docs/02 lists it at 00:15, and the new page says "Its first tasks are created tonight". The runbook gives IT the two lines that start it, as a job named `kiganto-tasks-recurring`; use that name in the migration, then it is replaced and not doubled.
+2. **The lead of a department or head of a unit cannot be set for someone who already works here.** Only the New joiner panel asks for it. Alerts, recurring work and handoffs depend on it. docs/12 has the SQL.
+3. **A client loaded with `contracts.csv` has no SOW and can get none** without a deal, so it never has planned deliverables. TODO(user question).
+4. **`payments.csv` cannot be used:** it wants `invoice_id`, the internal id. `invoices.csv` had the same fault and now takes `contract_number`.
+5. **The Portal Admin's role asks for a daily update, but `/updates` refuses that role**, so "Daily update missing" is raised for them. Until the seed says `false`, HR unticks it on the record.
+6. Wrong words: Imports says "the Portal Admin loads every sheet", and the Portal Admin's Home says imports bring in "brands, people and work". Their rows for those are refused.
+7. docs/02 still lists a `housekeeping` job. It does not exist (also in the loose ends A report).
+8. On staging each deploy still puts the role profiles back (part one).
+
+Solved since part one: the alert window and its buttons, Alert rules, Settings and Audit log, the Get started links, holidays, retention, contracts of existing clients, Finance's part of a contract.
+
+## For the merge
+
+- `scripts/smoke-app.mjs` is changed here (`SMOKE_TARGET`) and in `p5-loose-b` (checks of the content policy). Keep both: their checks, and the messages from `HELP`. `smoke-app.test.mjs` runs on both.
+- `docs/07` §9 is changed here; `FILE_STRUCTURE.md` too.
+- After P2-T11 and loose ends A are both in, the Founder and the Business Head should also keep the holidays list (`keepsHolidays`); the pages name HR only.
+
+## Still open, and why
+
+- The restore drill, the first real run of both workflows, and every connection: they need accounts and a person.
+- User questions: a one-time load of SOWs, a copy of uploaded files, Sentry, the retention periods (Q-30), and those in part one's list that are not solved above.
+
+## Checks
+
+```
+grep "TODO(after merge)" docs          nothing
+node --test scripts/                   tests 71, pass 71, fail 0
+prettier --check (without web's plugin) all files of this task: clean. Older scripts and docs are not formatted by it and were left
+labels                                 every bold screen word on the training pages found in web/src or in the names of the alert rules
+links, and places named in the runbook none broken
+```

@@ -14,21 +14,27 @@ Words used here:
 
 ## The order
 
-| Part | What | Who |
-|---|---|---|
-| 1 | Decide first | Founder |
-| 2 | The production database | Founder or IT |
-| 3 | The web host and the panel's address | Founder or IT; then wait for the DNS record |
-| 4 | Google sign-in for production | Workspace admin |
-| 5 | Keys for the server part | IT |
-| 6 | GitHub | IT |
-| 7 | Backups | Founder and IT |
-| 8 | The first deploy | Founder approves |
-| 9 | The first people and the first sign-in | Founder, HR, IT |
-| 10 | Your data | Business Head, HR, Finance, Account Managers |
-| 11 | Email, phone notifications and connections | IT, Ads lead |
-| 12 | Go-live day | Founder |
-| 13 | Day one and week one | IT, everyone |
+| Part | What                                       | Who                                          |
+| ---- | ------------------------------------------ | -------------------------------------------- |
+| 1    | Decide first                               | Founder                                      |
+| 2    | The production database                    | Founder or IT                                |
+| 3    | The web host and the panel's address       | Founder or IT; then wait for the DNS record  |
+| 4    | Google sign-in for production              | Workspace admin                              |
+| 5    | Keys for the server part                   | IT                                           |
+| 6    | GitHub                                     | IT                                           |
+| 7    | Backups                                    | Founder and IT                               |
+| 8    | The first deploy                           | Founder approves                             |
+| 9    | The first people and the first sign-in     | Founder, HR, IT                              |
+| 10   | Your data                                  | Business Head, HR, Finance, Account Managers |
+| 11   | Email, phone notifications and connections | IT, Ads lead                                 |
+| 12   | Go-live day                                | Founder                                      |
+| 13   | Day one and week one                       | IT, everyone                                 |
+
+**Every part ends with "It worked when".** Do not go on before that is true.
+
+**What costs money** (each marked with **Costs money** where it comes up): Supabase Pro in part 2, the web host in part 3, storage above 10 GB in part 7, WhatsApp messages in part 11. Nothing else on this page does.
+
+**What must be decided before you pay for anything:** the table in part 1, above all the web host, the address and whether the repository stays public.
 
 Do the parts in this order. One exception: ask for the Google Ads and Meta approvals of part 11 now (Q-23, Q-24). Other companies decide how long they take, and it can be weeks.
 
@@ -36,44 +42,46 @@ Do the parts in this order. One exception: ask for the Google Ads and Meta appro
 
 Prices were read on 26 December 2026 on the pages linked here. They are in US dollars, without tax, and they change: look again before you pay. **Paying is the Founder's decision (Q-31), never an agent's.**
 
-| What | Plan | A month | Source |
-|---|---|---|---|
-| Supabase, production | Pro | $25. Includes one small server ($10 of credit), 8 GB of database, 100 GB of files, daily backups kept 7 days | [Supabase pricing](https://supabase.com/pricing) |
-| Web host | Vercel Pro (default here) | $20 for a developer seat, with $20 of usage included | [Vercel pricing](https://vercel.com/pricing) |
-| | or Netlify Pro | $20, with 3,000 credits | [Netlify pricing](https://www.netlify.com/pricing/) |
-| Second backup | Cloudflare R2 (default here) | $0 up to 10 GB; above that about 2 cents a GB | [R2 pricing](https://developers.cloudflare.com/r2/pricing/) |
-| GitHub | Free while the repository is public | $0 | [GitHub pricing](https://github.com/pricing) |
-| | Team, only if it becomes private | $4 a person | same page. Read part 1, decision 2 first |
-| Restore to any minute (optional, Q-29) | Supabase add-on | about $100 for 7 days of history | [Supabase backups](https://supabase.com/docs/guides/platform/backups) |
-| Error monitoring (optional) | Sentry | $0 for one user, $29 for a team | [Sentry pricing](https://sentry.io/pricing/) |
-| WhatsApp (later, Q-27) | for each message | see Meta's rate card for India | docs/08 |
-| Email from your own Google mailbox, Google and Meta connections, the address | existing | $0 | docs/07 §11 |
+| What                                                                         | Plan                                | A month                                                                                                      | Source                                                                |
+| ---------------------------------------------------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------------- |
+| Supabase, production                                                         | Pro                                 | $25. Includes one small server ($10 of credit), 8 GB of database, 100 GB of files, daily backups kept 7 days | [Supabase pricing](https://supabase.com/pricing)                      |
+| Web host                                                                     | Vercel Pro (default here)           | $20 for a developer seat, with $20 of usage included                                                         | [Vercel pricing](https://vercel.com/pricing)                          |
+|                                                                              | or Netlify Pro                      | $20, with 3,000 credits                                                                                      | [Netlify pricing](https://www.netlify.com/pricing/)                   |
+| Second backup                                                                | Cloudflare R2 (default here)        | $0 up to 10 GB; above that about 2 cents a GB                                                                | [R2 pricing](https://developers.cloudflare.com/r2/pricing/)           |
+| GitHub                                                                       | Free while the repository is public | $0                                                                                                           | [GitHub pricing](https://github.com/pricing)                          |
+|                                                                              | Team, only if it becomes private    | $4 a person                                                                                                  | same page. Read part 1, decision 2 first                              |
+| Restore to any minute (optional, Q-29)                                       | Supabase add-on                     | about $100 for 7 days of history                                                                             | [Supabase backups](https://supabase.com/docs/guides/platform/backups) |
+| Error monitoring (optional)                                                  | Sentry                              | $0 for one user, $29 for a team                                                                              | [Sentry pricing](https://sentry.io/pricing/)                          |
+| WhatsApp (later, Q-27)                                                       | for each message                    | see Meta's rate card for India                                                                               | docs/08                                                               |
+| Email from your own Google mailbox, Google and Meta connections, the address | existing                            | $0                                                                                                           | docs/07 §11                                                           |
 
 With the defaults that is **about $45 a month**: Supabase and one Vercel seat.
 
 ## Part 1. Decide first
 
-| # | Question | Default used on this page |
-|---|---|---|
-| 1 | **Which web host?** The panel runs on both. | **Vercel Pro.** It can run the pages in Mumbai, next to the database (`web/vercel.json` says so already). Netlify also works; its differences are at the end of part 3. |
-| 2 | **Does the repository stay public?** Your approval before each deploy (Q-06) is a GitHub feature that needs a **public** repository, or GitHub's Enterprise plan. On the Team plan a private repository has no approval button ([GitHub's page](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)). | **Stays public** for now. The repository holds no secrets, no client data and no real names of staff. If you make it private on Team, deploys to production **stop**: the deploy checks that the approval exists before it does anything. |
-| 3 | **Which address?** (Q-05) | `os.kiganto.com` |
-| 4 | **Who approves a deploy?** (Q-06, answered) | The Founder; the Business Head is the backup |
-| 5 | **Where do the nightly copies go?** (Q-29) | Cloudflare R2, kept 8 weeks. Any storage that speaks "S3" works, for example Amazon S3 in Mumbai |
-| 6 | **Restore to any minute?** (Q-29) | Not at the start. With daily backups, at worst one day of work is lost. If that is too much, buy the add-on before go-live |
-| 7 | **Who answers questions about personal data?** (Q-30) | The Founder. Confirm the retention periods with your legal adviser |
+| #   | Question                                                                                                                                                                                                                                                                                                                                           | Default used on this page                                                                                                                                                                                                                 |
+| --- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1   | **Which web host?** The panel runs on both.                                                                                                                                                                                                                                                                                                        | **Vercel Pro.** It can run the pages in Mumbai, next to the database (`web/vercel.json` says so already). Netlify also works; its differences are at the end of part 3.                                                                   |
+| 2   | **Does the repository stay public?** Your approval before each deploy (Q-06) is a GitHub feature that needs a **public** repository, or GitHub's Enterprise plan. On the Team plan a private repository has no approval button ([GitHub's page](https://docs.github.com/en/actions/reference/workflows-and-actions/deployments-and-environments)). | **Stays public** for now. The repository holds no secrets, no client data and no real names of staff. If you make it private on Team, deploys to production **stop**: the deploy checks that the approval exists before it does anything. |
+| 3   | **Which address?** (Q-05)                                                                                                                                                                                                                                                                                                                          | `os.kiganto.com`                                                                                                                                                                                                                          |
+| 4   | **Who approves a deploy?** (Q-06, answered)                                                                                                                                                                                                                                                                                                        | The Founder; the Business Head is the backup                                                                                                                                                                                              |
+| 5   | **Where do the nightly copies go?** (Q-29)                                                                                                                                                                                                                                                                                                         | Cloudflare R2, kept 8 weeks. Any storage that speaks "S3" works, for example Amazon S3 in Mumbai                                                                                                                                          |
+| 6   | **Restore to any minute?** (Q-29)                                                                                                                                                                                                                                                                                                                  | Not at the start. With daily backups, at worst one day of work is lost. If that is too much, buy the add-on before go-live                                                                                                                |
+| 7   | **Who answers questions about personal data?** (Q-30)                                                                                                                                                                                                                                                                                              | The Founder. Confirm the retention periods with your legal adviser                                                                                                                                                                        |
 
 Write the answers in `QUESTIONS.md`, or tell the coordinator.
 
-**Not solved yet: read this before you plan the date.** These need a small piece of work, not a click:
+**What the panel cannot take over from before.** Read this before you plan the date:
 
-- **Contracts of clients you already have.** A contract is added on a deal, and no file loads one. A client that never was a deal in the panel has no place to get one. Without a contract, "invoice not sent" and "renewal due" stay silent for that client. TODO(user question): should a one-time load be built?
-- **Company holidays** have no page yet. The coordinator enters them with the lines in part 10.
-- **Alert buttons.** Alerts are raised and shown, but there is no button to say "I'm on it" or to snooze one, and no page to change a limit (docs/runbook.md, Alerts are silent, or there are too many).
+- **The SOW of a client you already have.** A SOW (the signed list of what we deliver each month) belongs to a deal in the panel, and no file loads one. A client loaded with its contract has invoices, renewals, ads, posts and reports, but **This month** on its page stays empty: "No signed SOW yet". TODO(user question): should a one-time load be built for these too?
+- **Payments** by file. `payments.csv` asks for the panel's own invoice id, which nobody has. Finance enters the payments of open invoices by hand.
+- **A contract of a client from before 2010**, or one without a number, is refused.
+
+It worked when: the seven answers are written down, and somebody owns each of the parts below.
 
 ## Part 2. The production database
 
-1. **A separate organisation.** In [supabase.com/dashboard](https://supabase.com/dashboard), with your own account: the organisation menu at the top left, **New organization**. Name `Kiganto Global Production`, type **Company**, plan **Pro**. Add the company card.
+1. **A separate organisation.** **Costs money** (Pro). In [supabase.com/dashboard](https://supabase.com/dashboard), with your own account: the organisation menu at the top left, **New organization**. Name `Kiganto Global Production`, type **Company**, plan **Pro**. Add the company card.
    - Why separate: the staging deploy key works for a whole organisation. If production were in the same one, a leak on staging would open production.
    - Never invite the staging CI user (docs/11 step 3) to it.
 2. **The project.** **New project**: name `kiganto-os-prod`, region **South Asia (Mumbai)**.
@@ -91,24 +99,27 @@ Write the answers in `QUESTIONS.md`, or tell the coordinator.
    ```
 
    If the first line says "permission denied", stop and tell the coordinator.
+
 4. **Close the other way in.** **Authentication**, **Sign In / Providers**: turn **Email** off and save. A new project accepts sign-ups by email until you do this. Google stays off too until part 9.
 5. **Note four values.** They are not secrets, but each has its place:
 
-   | Call it | Where to find it |
-   |---|---|
-   | `PROD_PROJECT_REF` | the 20 letters and digits after `/project/` in the address bar |
-   | `PROD_DB_POOLER_HOST` | **Connect** (top of the page), **Session pooler**: the part between `@` and `:5432`. It looks like `aws-1-ap-south-1.pooler.supabase.com` |
-   | `PROD_SUPABASE_PUBLISHABLE_KEY` | **Project Settings**, **API Keys**: the **publishable** key, it starts with `sb_publishable_`. **Never** the secret key, `sb_secret_` |
-   | the project's address | `https://<project reference>.supabase.co` |
+   | Call it                         | Where to find it                                                                                                                          |
+   | ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+   | `PROD_PROJECT_REF`              | the 20 letters and digits after `/project/` in the address bar                                                                            |
+   | `PROD_DB_POOLER_HOST`           | **Connect** (top of the page), **Session pooler**: the part between `@` and `:5432`. It looks like `aws-1-ap-south-1.pooler.supabase.com` |
+   | `PROD_SUPABASE_PUBLISHABLE_KEY` | **Project Settings**, **API Keys**: the **publishable** key, it starts with `sb_publishable_`. **Never** the secret key, `sb_secret_`     |
+   | the project's address           | `https://<project reference>.supabase.co`                                                                                                 |
 
 6. **A user for the deploy.** As on staging (docs/11 step 3), but with its own mailbox: in a private browser window make a second Supabase account, for example with a group address for CI, with two-factor sign-in. Invite it to `Kiganto Global Production` **only**, role **Administrator**. Signed in as that user: avatar, **Account preferences**, **Access Tokens**, **Generate new token**, name `kiganto-os production deploy`. Save it as `PROD_SUPABASE_ACCESS_TOKEN`.
 7. **Backups.** **Database**, **Backups**: the page says daily backups are on. The first one appears after the first night.
+
+It worked when: the check in line 3 says `production` and `0`, **Email** is off, and the password manager holds `PROD_DB_PASSWORD` and `PROD_SUPABASE_ACCESS_TOKEN`.
 
 ## Part 3. The web host and the panel's address
 
 These steps are for Vercel. Its screens change; if a setting is not where this page says, use the search box in **Settings**.
 
-1. Sign up at [vercel.com](https://vercel.com) with the shared IT admin account and make a **new team** on **Pro**, for production only. Two-factor sign-in on.
+1. **Costs money** (Pro). Sign up at [vercel.com](https://vercel.com) with the shared IT admin account and make a **new team** on **Pro**, for production only. Two-factor sign-in on.
 2. **Add New**, **Project**, **Import** next to the Kiganto OS repository. If it is not listed, **Adjust GitHub App Permissions** and allow this one repository only.
    - **Root Directory:** `web`. **Framework Preset:** Next.js.
    - Add no variables yet. Click **Deploy**. This first build may fail; that is fine, and nobody can sign in to it.
@@ -117,13 +128,14 @@ These steps are for Vercel. Its screens change; if a setting is not where this p
    2. **Functions**, **Function Region**: Mumbai, `bom1`.
    3. **Environment Variables**, for **Production** only:
 
-      | Name | Value |
-      |---|---|
-      | `NEXT_PUBLIC_SUPABASE_URL` | the project's address from part 2 |
-      | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key from part 2 |
-      | `NEXT_PUBLIC_VAPID_PUBLIC_KEY` | the **public** phone key from part 5 |
+      | Name                                   | Value                                |
+      | -------------------------------------- | ------------------------------------ |
+      | `NEXT_PUBLIC_SUPABASE_URL`             | the project's address from part 2    |
+      | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | the publishable key from part 2      |
+      | `NEXT_PUBLIC_VAPID_PUBLIC_KEY`         | the **public** phone key from part 5 |
 
       Never add `KIGANTO_TEST_SIGN_IN`. The app refuses it here, and every deploy checks that.
+
    4. **General**: copy the **Project ID** into the password manager as `VERCEL_PROJECT_ID`. Team **Settings**, **General**: the **Team ID** is `VERCEL_ORG_ID`.
 4. Avatar, **Account Settings**, **Tokens**, **Create Token**: name `kiganto-os production deploy`, only this team, expiry 90 days. Save it as `VERCEL_TOKEN`, and put a reminder in your calendar a week before it ends.
 5. **The address.** Project **Settings**, **Domains**, **Add Existing**: type `os.kiganto.com`. Vercel shows one DNS record of the type **CNAME**. Whoever manages the domain (Q-05) enters it exactly as shown, where the domain's DNS records are kept. Change nothing else there: email runs on the other records.
@@ -132,12 +144,16 @@ These steps are for Vercel. Its screens change; if a setting is not where this p
 
 **If you choose Netlify instead:** use a **separate Netlify account**, not the staging one, on the Pro plan. Make the project as in docs/11 step 2, with production's values and the project set to **Public**. Choose a functions region near Mumbai if your plan offers it. The secrets are then `PROD_NETLIFY_AUTH_TOKEN` and `PROD_NETLIFY_SITE_ID`, and `PROD_WEB_HOST` in part 6 is `netlify`.
 
+It worked when: Vercel shows the domain as valid, the three variables are there for **Production**, and `VERCEL_TOKEN`, `VERCEL_ORG_ID` and `VERCEL_PROJECT_ID` are in the password manager.
+
 ## Part 4. Google sign-in for production
 
 1. [console.cloud.google.com](https://console.cloud.google.com), project `kiganto-os`, **Google Auth Platform**, **Audience**: it says **Internal**. Then only your Workspace accounts can even try.
 2. **Clients**, **Create client**, **Web application**, name `Kiganto OS production`.
    - Authorised redirect URI: `https://<project reference>.supabase.co/auth/v1/callback`, with **production's** reference.
 3. Save the client ID and secret in the password manager. Do **not** enter them in Supabase yet: that is part 9, after the first deploy. The check that decides who may sign in comes with that deploy.
+
+It worked when: the client `Kiganto OS production` shows production's address, and both values are in the password manager.
 
 ## Part 5. Keys for the server part
 
@@ -155,20 +171,23 @@ These steps are for Vercel. Its screens change; if a setting is not where this p
 
 3. Supabase, project `kiganto-os-prod`, **Edge Functions**, **Secrets**, add:
 
-   | Name | Value |
-   |---|---|
-   | `APP_URL` | the panel's address, exactly as in part 3 |
-   | `CRON_SECRET` | from 1 |
+   | Name          | Value                                     |
+   | ------------- | ----------------------------------------- |
+   | `APP_URL`     | the panel's address, exactly as in part 3 |
+   | `CRON_SECRET` | from 1                                    |
 
    Nothing else yet. **Do not set `LIVE_CALLS` before go-live day**: it is the main switch for every email, phone notification and connection.
+
 4. **Integrations**, **Vault**, **Secrets**, **Add new secret**, twice. Vault is Supabase's locked drawer; the background jobs read from it.
 
-   | Name | Secret |
-   |---|---|
+   | Name                    | Secret                                                 |
+   | ----------------------- | ------------------------------------------------------ |
    | `kiganto_functions_url` | `https://<project reference>.supabase.co/functions/v1` |
-   | `kiganto_cron_secret` | the same value as `CRON_SECRET` |
+   | `kiganto_cron_secret`   | the same value as `CRON_SECRET`                        |
 
    The deploy compares the two and stops if they differ. Change them only together.
+
+It worked when: **Edge Functions**, **Secrets** lists two names, Vault lists two names, and the web host has the public phone key.
 
 ## Part 6. GitHub
 
@@ -178,28 +197,32 @@ These steps are for Vercel. Its screens change; if a setting is not where this p
    - **Deployment branches and tags**: **Selected branches and tags**, add `main`, and nothing else.
 2. In the same environment, **Add environment secret** for each row. Type the name exactly.
 
-   | Name | From |
-   |---|---|
+   | Name                         | From           |
+   | ---------------------------- | -------------- |
    | `PROD_SUPABASE_ACCESS_TOKEN` | part 2, line 6 |
-   | `PROD_DB_PASSWORD` | part 2, line 2 |
-   | `VERCEL_TOKEN` | part 3, line 4 |
-   | `VERCEL_ORG_ID` | part 3, line 3 |
-   | `VERCEL_PROJECT_ID` | part 3, line 3 |
+   | `PROD_DB_PASSWORD`           | part 2, line 2 |
+   | `VERCEL_TOKEN`               | part 3, line 4 |
+   | `VERCEL_ORG_ID`              | part 3, line 3 |
+   | `VERCEL_PROJECT_ID`          | part 3, line 3 |
 
    They must not also be **Repository secrets**: a workflow on any branch could read them there.
+
 3. **Settings**, **Secrets and variables**, **Actions**, **Variables**, **New repository variable**, for each row:
 
-   | Name | Value |
-   |---|---|
-   | `PROD_APP_ORIGIN` | the panel's address, no `/` at the end |
-   | `PROD_PROJECT_REF` | part 2, line 5 |
-   | `PROD_SUPABASE_PUBLISHABLE_KEY` | part 2, line 5 |
-   | `PROD_DB_POOLER_HOST` | part 2, line 5 |
-   | `PROD_WEB_HOST` | `vercel` (or `netlify`) |
+   | Name                            | Value                                  |
+   | ------------------------------- | -------------------------------------- |
+   | `PROD_APP_ORIGIN`               | the panel's address, no `/` at the end |
+   | `PROD_PROJECT_REF`              | part 2, line 5                         |
+   | `PROD_SUPABASE_PUBLISHABLE_KEY` | part 2, line 5                         |
+   | `PROD_DB_POOLER_HOST`           | part 2, line 5                         |
+   | `PROD_WEB_HOST`                 | `vercel` (or `netlify`)                |
 
    Leave `PROD_DEPLOY` out until part 8. That one switches production deploys on.
+
 4. **The main branch is protected.** docs/11 step 4.5 did this. Check: **Settings**, **Rules**, **Rulesets**, `main` is **Active**, with **Require a pull request before merging** and the four checks. From now on `main` changes only through a pull request.
    - The checks of a pull request keep their names. New: after a merge, the checks of `main` run inside **Deploy production**, no longer as a run of their own.
+
+It worked when: the environment `production` shows two reviewers, the branch `main` and five secrets, and **Variables** lists the five names. The first deploy checks all of it and names what is missing.
 
 ## Part 7. Backups
 
@@ -220,33 +243,36 @@ Supabase copies the database every day and keeps 7 days. That copy lives in the 
    It prints a line `Public key: age1...` and a line `AGE-SECRET-KEY-1...`. Save both in the password manager, in an entry that the **Founder and the Business Head** can both open, and keep the private key on paper in the safe as well.
    - **Without the private key every copy is worthless.** Nobody can make it again, not GitHub and not the coordinator.
    - The private key never goes into GitHub, Supabase or a chat.
-2. **The storage place** (Cloudflare R2). Make an account at [dash.cloudflare.com](https://dash.cloudflare.com) with the company mailbox, two-factor sign-in on. **R2 object storage**, **Create bucket**, name `kiganto-os-backups`, location Asia-Pacific if offered, not public.
+
+2. **The storage place** (Cloudflare R2). **Costs money** above 10 GB. Make an account at [dash.cloudflare.com](https://dash.cloudflare.com) with the company mailbox, two-factor sign-in on. **R2 object storage**, **Create bucket**, name `kiganto-os-backups`, location Asia-Pacific if offered, not public.
    - **Settings** of the bucket, **Bucket lock rules**, **Add rule**: prefix `kiganto-os/production/`, 50 days. Then nobody can delete or change a copy in that time, not even with the key from the next line.
    - **R2** overview, **API Tokens**, **Manage**, create a token: permission **Object Read & Write**, only this bucket. Save **Access Key ID** as `BACKUP_ACCESS_KEY_ID` and **Secret Access Key** as `BACKUP_SECRET_ACCESS_KEY`. The storage address is `https://<account id>.r2.cloudflarestorage.com`.
 3. **GitHub**, **Settings**, **Environments**, **New environment**, name exactly `backup`. No reviewers, because it runs at night. **Deployment branches and tags**: `main` only. Secrets of this environment:
 
-   | Name | Value |
-   |---|---|
-   | `PROD_BACKUP_DB_PASSWORD` | the same as `PROD_DB_PASSWORD` |
-   | `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY` | from 2 |
-   | `STAGING_BACKUP_DB_PASSWORD` | the staging database password, for the test in 5 |
+   | Name                                                  | Value                                            |
+   | ----------------------------------------------------- | ------------------------------------------------ |
+   | `PROD_BACKUP_DB_PASSWORD`                             | the same as `PROD_DB_PASSWORD`                   |
+   | `BACKUP_ACCESS_KEY_ID` and `BACKUP_SECRET_ACCESS_KEY` | from 2                                           |
+   | `STAGING_BACKUP_DB_PASSWORD`                          | the staging database password, for the test in 5 |
 
 4. Repository variables:
 
-   | Name | Value |
-   |---|---|
-   | `BACKUP_AGE_RECIPIENT` | the **public** key, `age1...` |
-   | `BACKUP_BUCKET` | `kiganto-os-backups` |
-   | `BACKUP_ENDPOINT` | the storage address from 2 |
+   | Name                                              | Value                                               |
+   | ------------------------------------------------- | --------------------------------------------------- |
+   | `BACKUP_AGE_RECIPIENT`                            | the **public** key, `age1...`                       |
+   | `BACKUP_BUCKET`                                   | `kiganto-os-backups`                                |
+   | `BACKUP_ENDPOINT`                                 | the storage address from 2                          |
    | `STAGING_BACKUP_REF` and `STAGING_DB_POOLER_HOST` | staging's project reference and session pooler host |
-   | `BACKUP_KEEP_DAYS` | only if you want another number than 56 |
-   | `BACKUP_REGION` | only for Amazon S3, for example `ap-south-1` |
+   | `BACKUP_KEEP_DAYS`                                | only if you want another number than 56             |
+   | `BACKUP_REGION`                                   | only for Amazon S3, for example `ap-south-1`        |
 
 5. **Try it with staging first:** **Actions**, **Backup**, **Run workflow**, `staging`. Green means: copied, read from start to end, encrypted, stored, downloaded again, opened and compared.
 6. **Do the first restore drill** with that copy (docs/runbook.md, Restore drill). Do this before real data comes in: a backup that nobody ever restored may not work.
 7. After the first production deploy (part 8), run it once for `production`. Then add the repository variable `BACKUPS` with the value `on`. From then on it runs every night at 02:47 India time, and a missing key makes the run fail instead of staying silent.
 
 **What the copies do not hold:** files that people uploaded into the panel, such as attachments on remarks. Supabase's own daily backup does not hold them either ([Supabase says so](https://supabase.com/docs/guides/platform/backups)). Keep important documents in Google Drive and link them. TODO(user question): should uploaded files be copied as well?
+
+It worked when: the staging run is green, the drill is written into LOG.md, and after part 8 the run for `production` is green too.
 
 ## Part 8. The first deploy
 
@@ -261,6 +287,8 @@ Supabase copies the database every day and keeps 7 days. That copy lives in the 
 7. Expected: all green. `WARN` lines are normal at this point for: Google is off, nobody has signed in, `LIVE_CALLS` is not set, email and push are off, no daily backup yet.
 8. If a step is red: docs/runbook.md, A deploy went wrong. The short version: fix the cause and use **Re-run failed jobs**. Never undo the database.
 9. **Prove that the fence works.** Ask the coordinator to try a direct push to `main` and to show you GitHub's refusal. The next morning, check **Database**, **Backups** in Supabase.
+
+It worked when: all four jobs of **Deploy production** are green, and the panel's address shows the sign-in page.
 
 **What a later deploy changes, and what not.** Names of units, departments, services, KPIs and alert rules come from the code, so a name changed by hand goes back at the next deploy. What people set in the panel stays: settings, alert limits, KPI targets and weights, and role profiles.
 
@@ -300,6 +328,10 @@ Then switch Google on:
    select at, actor_role, ip from public.audit_log where action = 'sign_in' order by at desc limit 5;
    ```
 
+   The Founder sees the same in the panel: **Admin**, **Audit log**, what happened: signed in.
+
+It worked when: four people see their own **Home**, and an account that is not in the panel is refused.
+
 ## Part 10. Your data
 
 **First switch the background jobs off**, so that nobody gets alerts about half-entered data. SQL Editor:
@@ -312,29 +344,27 @@ Do not deploy in this time. If you must, run the line again afterwards.
 
 Use the files in `templates/import/` (its README explains the columns). In the panel: **Admin**, **Imports**, choose the **Sheet**, choose the **CSV file**, **Check file**, read the problems, correct the file, then **Apply**. Nothing is written until every row is right. Keep the filled files in the company's Drive, never in the repository.
 
-| Order | What | Who | How |
-|---|---|---|---|
-| 1 | Holidays of the year | coordinator | the SQL below. Due dates and response times skip these days |
-| 2 | Everyone who works here | Business Head | `people.csv`, at most 150 rows a file, managers above the people who report to them. Write `active` for people who already work here: they get no welcome email. TODO(after merge): this needs the full rights of P2-T11; without them HR loads only employees, sales executives and talent |
-| 3 | Private details | HR only | `people_private.csv`. Never salary, bank, PAN or Aadhaar numbers |
-| 4 | Who leads which department and unit | coordinator | the SQL below. Many alerts go to these people |
-| 5 | Brands | Business Head | `brands.csv`. Check the file for doubles first: the panel does not compare names |
-| 6 | Who works on which brand | Business Head | `brand_members.csv` |
-| 7 | Client contacts, links, Drive folders | Account Managers | on each brand: **Add a contact**, **Add a link** |
-| 8 | Open deals | Sales Operations | **Sales**, **New lead**, then move it to its stage |
-| 9 | Contracts of existing clients | open | see part 1, "Not solved yet" |
-| 10 | Unpaid invoices and their payments | Finance | `invoices.csv`, then `payments.csv`; or **Billing**, **Add invoice** |
-| 11 | People costs, if wanted | Finance or HR | `people_costs.csv` |
-| 12 | Ad accounts, social accounts, websites, creators | Team Leads | on their pages. TODO(after merge): Ads, Content calendar and SEO come with P3-T04, P3-T05 and P3-T06 |
-| 13 | Running tasks and projects | Team Leads | **Tasks**, **New task**; for AI and Tech **New project**. Only what is really open |
-| 14 | KPI weights and targets | Founder, Business Head | **KPIs**, **Targets and weights** (Q-22). Without a target a KPI shows "Tracking only". TODO(after merge): P4-T04 |
+| Order | What                                             | Who                            | How                                                                                                                                                                                                               |
+| ----- | ------------------------------------------------ | ------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | The rules                                        | Founder, Business Head         | **Admin**, **Settings**: office hours, cut-off of the daily update, answer times, smallest amounts, time of the client report. Each says what it changes                                                          |
+| 2     | Holidays of the year                             | HR                             | `holidays.csv`, or **People**, **Holidays**, **Add a holiday**. **First**, because every due time that is worked out later skips these days, and due times that are set do not move                               |
+| 3     | Everyone who works here                          | Business Head                  | `people.csv`, at most 150 rows a file, managers above the people who report to them. Write `active` for people who already work here: they get no welcome email                                                   |
+| 4     | Private details                                  | HR only                        | `people_private.csv`. Never salary, bank, PAN or Aadhaar numbers                                                                                                                                                  |
+| 5     | Who leads which department and unit              | coordinator                    | the SQL below; for people who are already here no page sets it. Many alerts, all recurring work and the reviews depend on it                                                                                      |
+| 6     | What the Operations Head oversees                | Business Head                  | **Admin**, **People and roles**, the person, **Give more to oversee**                                                                                                                                             |
+| 7     | Brands                                           | Business Head                  | `brands.csv`, with their status and Account Manager. Check the file for doubles first: the panel does not compare names                                                                                           |
+| 8     | Who works on which brand                         | Business Head                  | `brand_members.csv`. Before the contracts: the other roles can do it only afterwards                                                                                                                              |
+| 9     | Contracts of clients you already have            | Business Head or Head of Sales | `contracts.csv`. Each needs its number, its status today and its end date, or no end date at all. Fees in rupees in the columns that end in `_inr`. Nobody gets a message                                         |
+| 10    | The services in those contracts                  | the same                       | `contract_services.csv`: the contract's number, the service, its fee. This opens the brand for the departments that work on it. If the services do not add up to the fee, the check says so; it does not stop you |
+| 11    | Client contacts, links, Drive folders            | Account Managers               | on each brand: **Add a contact**, **Add a link**. **Do not tick "Gets the daily report" yet**: once sending is on, that client gets an email every morning                                                        |
+| 12    | Open deals                                       | Sales Operations               | **Sales**, **New lead**, then move it to its stage                                                                                                                                                                |
+| 13    | Unpaid invoices and what was paid on them        | Finance                        | `invoices.csv` (the contract by its number), then each payment by hand: the invoice, **Record a payment**                                                                                                         |
+| 14    | People costs, if wanted                          | Finance or HR                  | `people_costs.csv`                                                                                                                                                                                                |
+| 15    | Ad accounts, social accounts, websites, creators | Team Leads                     | **Ads**, **Add an ad account**; **Content calendar**, **Social accounts**; **SEO**, **Add website**; **Influencers**, **New creator**. Caps and targets too                                                       |
+| 16    | Running tasks, projects and recurring work       | Team Leads                     | **Tasks**, **New task**; **AI and Tech**, **New project**; **Tasks**, **Recurring work**. Only what is really open                                                                                                |
+| 17    | KPI weights and targets                          | Founder, Business Head         | **KPIs**, **Targets and weights** (Q-22). A KPI counts once it has a weight, a target and a baseline; until then it says "Tracking only"                                                                          |
 
-Holidays:
-
-```sql
-insert into public.holidays (day, name) values ('2027-01-26', 'Republic Day'), ('<yyyy-mm-dd>', '<name>')
-on conflict (day) do update set name = excluded.name;
-```
+A contract or a brand loaded wrongly: docs/runbook.md, A wrong import. The invoice for a loaded contract is asked for from the **next** month on.
 
 Leads of departments and heads of units, one line each. `select code, name from public.departments;` and the same for `public.business_units` show the codes:
 
@@ -346,13 +376,18 @@ update public.business_units u set head_person_id = p.id from public.people p wh
 Then check. Every number should be 0, or you know why it is not:
 
 ```sql
+select 'holidays still to come: this one should not be 0' as what, count(*) from public.holidays where day >= current_date union all
 select 'department without a lead' as what, count(*) from public.departments where lead_person_id is null
 union all select 'person without a manager', count(*) from public.people where manager_id is null and employment_status = 'active' and role <> 'founder'
 union all select 'client brand without an Account Manager', count(*) from public.brands where account_manager_id is null and kind = 'client'
+union all select 'active client brand without a running contract', count(*) from public.brands b where b.kind = 'client' and b.status = 'active'
+  and not exists (select 1 from public.contracts c where c.brand_id = b.id and c.status in ('active', 'paused'))
 union all select 'import that failed or waits', count(*) from public.imports where status::text not in ('applied', 'cancelled');
 ```
 
 Run **Backup** for `production` now, and every evening while data is being entered.
+
+It worked when: the check above holds no surprise, **Billing**, **Renewals** shows the contracts, and two Account Managers say that their brands are right.
 
 ## Part 11. Email, phone notifications and connections
 
@@ -366,18 +401,21 @@ Prepare all of this before go-live day. Nothing goes out while `LIVE_CALLS` is n
 2. **Phone notifications:** function secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` (part 5) and `VAPID_SUBJECT` = `mailto:admin@kigantoglobal.com`. The public key is also on the web host (part 3); if you added it after the last deploy, deploy once more.
 3. **Connections.** The steps for each are in [docs/08](08-integrations.md). Each key goes into **Vault** under a name that starts with `integ_`. In the panel, **Admin**, **Integrations**, **Set up** holds only the account number and that name.
 
-   | Connection | Who | Wait for |
-   |---|---|---|
-   | Google Calendar and Meet (Q-20) | Workspace admin | the decision whether one key may reach every calendar |
-   | Meta ads, Instagram and Facebook (Q-24) | Ads lead and IT | Meta's app review |
-   | Google Ads (Q-23) | Ads lead | Google's Basic access. TODO(after merge): P3-T03 |
-   | Search Console and Google Analytics | IT and SEO lead | each client adds the service account. TODO(after merge): P3-T06 |
-   | YouTube, LinkedIn | Social lead and IT | LinkedIn's approval. TODO(after merge): P3-T05 |
-   | Website form and Meta lead ads | website developer | docs/11, "Lead intake" |
-   | WhatsApp (Q-27) | Founder | the number and the approved message templates. TODO(after merge): P3-T09 |
+   | Connection                              | Who                | Wait for                                                                                                        |
+   | --------------------------------------- | ------------------ | --------------------------------------------------------------------------------------------------------------- |
+   | Google Calendar and Meet (Q-20)         | Workspace admin    | the decision whether one key may reach every calendar                                                           |
+   | Meta ads, Instagram and Facebook (Q-24) | Ads lead and IT    | Meta's app review                                                                                               |
+   | Google Ads (Q-23)                       | Ads lead           | Google's Basic access, in a Google Cloud project of its own                                                     |
+   | Search Console and Google Analytics     | IT and SEO lead    | each client adds the service account to its website                                                             |
+   | YouTube, LinkedIn                       | Social lead and IT | LinkedIn's approval; its key ends after about 60 days                                                           |
+   | Website form and Meta lead ads          | website developer  | docs/11, "Lead intake"                                                                                          |
+   | WhatsApp for client reports (Q-27)      | Founder            | the number and Meta's approval of the message. **Costs money** for each message. Without it reports go by email |
 
    None of these has to be ready on go-live day. What is not connected says so in the panel.
+
 4. **Sentry** (error monitoring) is in the plan, but the app does not send anything to it yet. Skip it; errors are in the logs of Supabase and the web host. TODO(user question): add it?
+
+It worked when: the last settings check of **Deploy production** says "function secrets for email are all set" and the same for push, and **Admin**, **Integrations** shows each connection you prepared as set up.
 
 ## Part 12. Go-live day
 
@@ -389,6 +427,7 @@ The Founder goes through this list with IT, in the morning of a working day. In 
 - [ ] The last **Deploy production** is green, and so is a **Backup** of `production` from today.
 - [ ] Supabase, **Database**, **Backups** shows daily backups. The repository variable `BACKUPS` is `on`.
 - [ ] The check at the end of part 10 shows no surprise.
+- [ ] No client contact is marked "Gets the daily report" yet, unless that client expects it: `select count(*) from public.brand_contacts where receives_daily_report;`
 - [ ] Two people sign in and look: an Account Manager sees only their own brands; an employee sees no prices and no **Sales** in the menu.
 - [ ] The training notes (`docs/training/`) went to everyone, and everyone knows the address and the day.
 
@@ -402,29 +441,32 @@ The Founder goes through this list with IT, in the morning of a working day. In 
    ```
 
    Expected: every row says `true`. If a job you expect is missing, see docs/runbook.md, Background jobs.
+
 2. **Wait one hour.** The first alerts appear in the panel. While `LIVE_CALLS` is not set, a message that falls due is marked "not sent" and is never sent later. So the pile of alerts about old data stays out of everyone's mail.
-3. Look at **Home** of the Founder and of one Team Lead. Many alerts about old due dates are normal. Correct the dates now, not the rules.
+3. Look at **Home** of the Founder and of one Team Lead. Many alerts about old due dates are normal. Correct the dates now, not the rules. A rule that is wrong for us: **Admin**, **Alert rules**.
 4. Supabase, **Edge Functions**, **Secrets**: `LIVE_CALLS` = `1`.
 5. Test on yourself. In **Settings**, click **Turn on push on this device**. Ask somebody to write you a remark: the bell shows it at once, and your phone within a minute or two. Leave it unread: the email arrives after about 30 minutes.
 6. **Actions**, **Deploy production**, **Run workflow**, and approve it. This publishes nothing new, but it checks every setting. Expected: no `WARN` about jobs, `LIVE_CALLS`, email or push.
-7. Tell everyone to sign in.
+7. Tell everyone to sign in, and give them [docs/training/start-here.md](training/start-here.md).
+8. The next days, one client at a time: tick **Gets the daily report** on a contact, look at the report the next morning, then the next client.
 
 **If it goes wrong today:** delete the secret `LIVE_CALLS` and switch the jobs off with the line in part 10. Nobody loses work, and the panel stays usable. Then take the time to find the cause.
 
 ## Part 13. Day one and week one
 
-| When | Look at | All right means | If not |
-|---|---|---|---|
-| Day one, noon | who has signed in (the line below) | more than half | HR asks the others. A missing Google account is the usual cause |
-| Day one, 19:30 | **Updates**, **Team** | "Submitted" for most | Team Leads remind people |
-| Day two, 09:15 | your mailbox | one morning digest | docs/runbook.md, Emails or phone notifications do not arrive |
-| Every morning, week one | GitHub, **Actions**, **Backup** | green, from last night | docs/runbook.md, Backups |
-| Every morning, week one | **Admin**, **Sync runs** and **Integrations** | "None failed in the last 24 hours" | docs/runbook.md, Data is out of date |
-| Day two and three | **KPIs** | numbers are there; many say "Tracking only" or "Data incomplete" | that is right in the first weeks |
-| Monday, 11:00 | **Weekly summaries** | every department has one | Team Leads |
-| The 1st and the 5th | **This month** on a brand; **Billing**, **To send** | lines are there; invoices are sent | Account Managers, Finance |
-| End of week one | usage and bill of Supabase and the web host | far below the included amounts | tell the coordinator before anything is upgraded |
-| End of week one | ask three people what took too long | | give it to the coordinator |
+| When                    | Look at                                       | All right means                                                  | If not                                                          |
+| ----------------------- | --------------------------------------------- | ---------------------------------------------------------------- | --------------------------------------------------------------- |
+| Day one, noon           | who has signed in (the line below)            | more than half                                                   | HR asks the others. A missing Google account is the usual cause |
+| Day one, 19:30          | **Updates**, **Team**                         | "Submitted" for most                                             | Team Leads remind people                                        |
+| Day two, 08:00          | Background jobs (docs/runbook.md)             | every job ran in the night, none failed                          | docs/runbook.md, Background jobs                                |
+| Day two, 09:15          | your mailbox                                  | one morning digest                                               | docs/runbook.md, Emails or phone notifications do not arrive    |
+| Every morning, week one | GitHub, **Actions**, **Backup**               | green, from last night                                           | docs/runbook.md, Backups                                        |
+| Every morning, week one | **Admin**, **Sync runs** and **Integrations** | "None failed in the last 24 hours"                               | docs/runbook.md, Data is out of date                            |
+| Day two and three       | **KPIs**                                      | numbers are there; many say "Tracking only" or "Data incomplete" | that is right in the first weeks                                |
+| Monday, 11:00           | **Weekly summaries**                          | every department has one                                         | Team Leads                                                      |
+| The 1st and the 5th     | **Client reports**; **Billing**, **To send**  | a draft for each client brand; reports and invoices are sent     | Account Managers, Finance                                       |
+| End of week one         | usage and bill of Supabase and the web host   | far below the included amounts                                   | tell the coordinator before anything is upgraded                |
+| End of week one         | ask three people what took too long           |                                                                  | give it to the coordinator                                      |
 
 ```sql
 select count(*) filter (where first_sign_in_at is not null) as signed_in, count(*) as everyone

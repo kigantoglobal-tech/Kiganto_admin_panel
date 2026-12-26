@@ -1,55 +1,45 @@
 # Team Lead
 
-Read [For everyone](everyone.md) first. You run a department: its people, its work, and what it owes other departments.
+Read [For everyone](everyone.md) first. You run a department: its people, its work, and what it owes others.
 
-## Your home page
+**Your Home:** **Waiting for my decision**, **Waiting for quality control**, **Capacity** (who has too much), **This month's deliverables**, **Client issues**, **Weekly summaries**, **Team work**, **Team updates today**, **Handoffs waiting**, **Open blockers**, then your own tasks, alerts, decisions and KPIs.
 
-**Team work** (overdue, reviews waiting), **Team updates today**, **Handoffs waiting**, **Open blockers**, your own tasks and update, **My open alerts**, **My decisions waiting**, **Your KPIs**.
+## Every day
 
-## Your five jobs
+**1. Decide what waits.** The first box on Home holds work to review, handoffs, leave, access requests. In **Tasks**, **Review queue**: **Start review**, then **Approve** or **Request changes** with a note that says what.
 
-**1. Give work**
-**Tasks**, **New task**: title, **Expected outcome**, department, brand, **Assignee**, **Reviewer**, **Priority**, **Effort** and **Due**. If a client pays for it, choose the **SOW line it delivers**: then it counts for the month by itself. (SOW: the signed list of what we deliver.)
+**2. Ten minutes for the team.** **Updates**, **Team**: who submitted, who is blocked? **Blockers**: each open one needs an owner, a next action and a review date (**Manage the blocker**).
 
-**2. Review work, the same day**
-1. **Tasks**, **Review queue**, open the task, **Start review**.
-2. **Approve**, or **Request changes** with a note that says exactly what.
-3. **Close** it when nothing more follows.
+**3. Handoffs** within one working day: **Accept** or **Decline** with a reason, then **Make the task for this handoff**. At the end **Mark done** with notes and links.
 
-**3. Morning round, ten minutes**
-1. **Updates**, **Team**: who submitted, who is blocked. Answer with a remark on the update.
-2. **Blockers**: every open one needs an owner, a next action and a review date. Click it, **Manage the blocker**.
-3. **Handoffs**, **Coming to my department**: **Accept** or **Decline** with a reason within one working day. After accepting, **Make the task for this handoff**. At the end, **Mark done** with notes and links.
+**4. Give work.** **New task**: outcome, assignee, reviewer, effort, due date. If a client pays for it, choose the **SOW line it delivers**: then it counts for the month by itself. (SOW: the signed list of what we deliver.)
 
-**4. The weekly summary, by Monday 11:00**
-**Weekly summaries**: milestones, deliverables, client issues, blockers, next priorities, decisions needed. **Submit summary**.
+## Every week and month
 
-**5. Keep the month's promise**
-On a brand, **This month** shows for each line what was promised and what was delivered. The panel counts it from finished work. Only if the count is wrong: **Correct the count**, with a reason.
+**5. The weekly summary, by Monday 11:00.** **Weekly summaries**, **Submit summary**.
 
-Also yours: a decision from above (**Decisions**, **Raise decision**), leave of your team (**People**, **Leave**), people on a brand (**Add a person**), your department's page with its settings, and a new colleague (**Hiring**, **Raise a requisition**).
+**6. Keep the month's promise.** On a brand, **This month**: promised and delivered. The count comes from finished work; only if it is wrong, **Correct the count** with a reason.
+
+**7. Quality.** You do QC on posts (**Pass QC**) and the internal review of Studio items, but never on what you worked on yourself.
+
+**8. Work that comes back.** **Tasks**, **Recurring work**, **Add recurring work**: a monthly report, a weekly check. The tasks come to you, and you hand them on.
+
+## Now and then
+
+- **KPIs**, **Targets and weights**: targets for your people and your department.
+- **People**, **Reviews**, **Reviews to write**: score, what went well, what to improve, goals. It saves by itself. **Share the review** fixes it, with the KPI numbers of the period. HR starts the reviews.
+- **Hiring**, **Raise a requisition**; later the interviews and your feedback.
+- **Handover**, when somebody leaves: tick, choose who takes it, **Check**, **Hand over**.
+- Your department's settings: caps and targets in **Ads**, **Social accounts** and **QC checklists**, **Add website** in **SEO**.
 
 ## What you cannot do, and who can
 
-| | Ask |
-|---|---|
-| Review work you did yourself | another Team Lead or your head |
-| See prices, contracts, invoices, deals | the Account Manager |
-| Change a role, a manager or a department | HR or the Business Head |
-| Decide your own leave | your manager |
+|                              | Ask                                     |
+| ---------------------------- | --------------------------------------- |
+| Review your own work         | another Team Lead, or the Business Head |
+| See prices, contracts, deals | the Account Manager                     |
+| Change a role or a manager   | HR or the Business Head                 |
 
 ## Alerts you may get
 
-| Alert | Do this |
-|---|---|
-| Review waiting | decide today |
-| Task blocked too long, Blocker without owner | name an owner and a day, or raise it to your head |
-| Handoff not accepted | accept or decline |
-| Weekly summary missing | write it, even if short |
-| SOW deliverables behind | plan the missing work, and tell the Account Manager before the client asks |
-| Published without QC | do the check afterwards, with the reason |
-| Access request waiting | **Access requests**, **Approve** or **Decline** |
-| Person overloaded | move work, or raise a requisition |
-
-**To check before handing out**
-- TODO(after merge): Hiring (P4-T07), Handover for your team (P4-T09), KPI targets (**Targets and weights**, P4-T04), and the settings of Ads, Content calendar and SEO.
+**Review waiting**: decide today. **Task blocked too long**, **Blocker without owner or review date**: name an owner and a day. **Handoff not accepted**: answer. **Weekly summary missing**: write it, even if short. **SOW deliverables behind**: plan the rest and tell the Account Manager before the client asks. **Published without QC**: do it afterwards, with the reason. **Person overloaded**: move work, or raise a requisition.

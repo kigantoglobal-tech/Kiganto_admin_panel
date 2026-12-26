@@ -1,42 +1,35 @@
 # Sales Operations
 
-Read [For everyone](everyone.md) first. You make sure that no lead gets lost and that the pipeline is clean. You see every deal, but no prices.
+Read [For everyone](everyone.md) first. You make sure no lead gets lost and the pipeline is clean. You see every deal, but no prices.
 
-## Your home page
+**Your Home:** **My tasks**, **Today's update**, **My open alerts**, **Routing and follow-ups** (leads without an owner, follow-ups due, calls without an owner), **Remarks and meetings**, **My blockers**, **Handoffs waiting**, **Your KPIs**.
 
-**My tasks**, **Today's update**, **My open alerts**, **My blockers**, **Handoffs waiting**, **Your KPIs**. Your main page is **Sales**, with **Leads to assign** on top.
+## Every day
 
-## Your five jobs
+**1. Assign each lead within two working hours.** **Sales**, **Leads to assign**: read **What they wrote**, choose the **Lead owner**, **Assign**.
 
-**1. Assign each lead within two working hours**
-**Sales**, **Leads to assign**: read **What they wrote**, choose the **Lead owner**, **Assign**. The page shows how much time is left.
+**2. Doubles.** **Possible duplicate** shows deals with the same email, phone or company. Compare, then **Mark as duplicate** with the code of the other deal. Both stay; one leaves the open deals.
 
-**2. Doubles**
-**Possible duplicate** shows deals with the same email, phone or company. Compare, then **Mark as duplicate** with the code of the other deal. Both stay; only one stays in the list of open deals.
+**3. Leads by phone or email.** **New lead**: company, contact, **Source**, city, services.
 
-**3. Add leads that came by phone or email**
-**New lead**: company, contact, **Source**, city, services.
+**4. Leads from Meta that did not arrive.** The page says how many wait. Add them by hand from Meta's Leads Centre, then **They are all added**.
 
-**4. Leads from Meta that did not arrive**
-The page says how many wait. Add them by hand from Meta's Leads Centre, then click **They are all added**.
+## Every week
 
-**5. The weekly clean-up**
-Go through **Open deals** as a table: no owner, no source, no next step, no follow-up date? Fill it, or write a remark to the owner.
+**5. The clean-up.** **Open deals** as a table: no owner, no source, no next step, no follow-up day? Fill it, or write a remark to the owner.
+
+**6. Late follow-ups.** On Home you see everyone's. Ask the owner.
 
 ## What you cannot do, and who can
 
-| | Ask |
-|---|---|
-| See or write prices and contracts | the Head of Sales |
-| Read or write a SOW | the Account Manager |
-| Delete a lead | nobody: mark it as a duplicate, or disqualify it with a reason |
+|                                   | Ask                                                                |
+| --------------------------------- | ------------------------------------------------------------------ |
+| See or write prices and contracts | the Head of Sales                                                  |
+| Read or write a SOW               | the Account Manager                                                |
+| Delete a lead                     | nobody: mark it as a duplicate, or **Disqualify** it with a reason |
 
 ## Alerts you may get
 
-| Alert | Do this |
-|---|---|
-| Deal stuck in a stage, on a deal you own | give it a next step |
-| Task overdue, Remark not answered | as for everyone |
+The ones everyone gets, and **Deal stuck in a stage** when you own the deal: give it a next step.
 
-**To check before handing out**
-- TODO(after merge): the five KPIs of Sales Operations (P4-T02).
+**Your KPIs:** leads assigned in time, complete records, doubles, follow-ups with an owner and a day, the weekly report in time.

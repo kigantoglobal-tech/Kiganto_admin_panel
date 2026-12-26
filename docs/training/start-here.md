@@ -1,0 +1,49 @@
+# Start here
+
+## What it is
+
+Kiganto OS is the company's own panel: clients, deals, invoices, work, ads, posts, people and numbers in one place, in the browser. Everyone signs in with their company Google account and sees only what their role needs. It replaces private sheets and "who has the latest version?".
+
+Four things make it different from a sheet:
+
+- **Questions stay with the thing they are about.** A remark on a task or a brand reaches the right person, with a day to answer by.
+- **It speaks up.** When something is late or wrong, an alert goes to the person who can fix it, then to the next one up.
+- **Missing is shown as missing.** "Update not submitted" and "Data incomplete" are never shown as zero.
+- **Nothing is deleted.** Things are cancelled, ended or archived, and the history stays.
+
+What it does **not** do: it does not change anything in Ads Manager or Google Ads, it does not pay or send invoices, it keeps no salaries and no leave balances, and it never asks for a client's password.
+
+## Who does what in the first week
+
+| Who                                 | Day one                                                                                 | During the week                                                              |
+| ----------------------------------- | --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| **Everyone**                        | sign in, **Get started** on Home, phone notifications on, first daily update            | the daily update before 7:00 pm; look at **Inbox** twice a day               |
+| **Founder**                         | goes through the go-live list with IT (docs/12, part 12)                                | **Decisions**, SOWs to approve, weights and targets of the KPIs              |
+| **Business Head**                   | checks **People and roles**: does everyone have the right role, department and manager? | contracts of clients from before; decisions; red brands                      |
+| **HR**                              | who has not signed in? (**People**)                                                     | leave requests, joiners, the holiday list                                    |
+| **Portal Admin (IT)**               | the morning look: **Sync runs**, **Integrations**, the backup                           | sign-in problems, connections                                                |
+| **Head of Sales, Sales Operations** | every lead has an owner                                                                 | open deals have a next step and a date                                       |
+| **Account Managers**                | contacts and links on each brand, **Review health**                                     | client issues, invoices, the first monthly report                            |
+| **Team Leads**                      | who submitted? what is blocked?                                                         | running tasks entered, recurring work set up, weekly summary by Monday 11:00 |
+| **Finance**                         | unpaid invoices are in                                                                  | **To send** by the 5th                                                       |
+
+In the first days there will be many alerts about old dates. That is normal. Correct the date, not the rule.
+
+## Something is wrong: where to look
+
+| You see                                     | Look here                                                                |
+| ------------------------------------------- | ------------------------------------------------------------------------ |
+| "This account cannot sign in to Kiganto OS" | right Google account? Then HR: are you in **People**, with this address? |
+| "You do not have access"                    | **Request access** on that page                                          |
+| A wrong number                              | click it: it shows what was counted. Then a remark on it                 |
+| "Data incomplete", "Not measured yet"       | something was not filled in; the KPI's page says what it reads           |
+| Old numbers on ads, posts or SEO            | the Portal Admin, **Sync runs**                                          |
+| No emails, no phone notifications           | **Settings** first, then the Portal Admin                                |
+| A page says it could not be loaded          | wait a minute, reload once; then a remark on the page                    |
+| Nothing works for anyone                    | IT, with [the runbook](../runbook.md)                                    |
+
+## Which paper for whom
+
+- [For everyone](everyone.md) and one page per role in this folder: how to work with the panel.
+- [docs/12](../12-production-setup.md): setting it up and going live, for the Founder and IT.
+- [The runbook](../runbook.md): when something breaks, when somebody leaves, when data must be deleted.

@@ -163,6 +163,11 @@ function removeDealData() {
     `create temp table e2e203_deals as select id from public.opportunities where company_name = :'company';
      create temp table e2e203_threads as select id from public.threads
        where record_type = 'opportunity' and record_id in (select id from e2e203_deals);
+     -- The brand and the checklist the onboarding made (P2-T05).
+     create temp table e2e203_brands as select id from public.brands where opportunity_id in (select id from e2e203_deals);
+     delete from public.onboarding_items where opportunity_id in (select id from e2e203_deals);
+     delete from public.platform_access where brand_id in (select id from e2e203_brands);
+     delete from public.brand_members where brand_id in (select id from e2e203_brands);
      delete from public.notifications where thread_id in (select id from e2e203_threads)
         or (record_type = 'opportunity' and record_id in (select id from e2e203_deals))
         or recipient_id in (:'a', :'b', :'c');
@@ -181,6 +186,8 @@ function removeDealData() {
      delete from public.growth_plans where opportunity_id in (select id from e2e203_deals);
      delete from public.calls where opportunity_id in (select id from e2e203_deals);
      delete from public.opportunity_stage_history where opportunity_id in (select id from e2e203_deals);
+     update public.opportunities set brand_id = null where id in (select id from e2e203_deals);
+     delete from public.brands where id in (select id from e2e203_brands);
      delete from public.opportunities where id in (select id from e2e203_deals);`,
     { company: COMPANY, a: AM.person, b: BH.person, c: EXEC.person },
   );

@@ -396,8 +396,8 @@ select is(
   (select array_agg(tablename::text order by tablename) from pg_policies
    where schemaname = 'public' and cmd = 'SELECT' and qual ~ 'private\.visible_'
      and qual !~ '(can_see_brand|can_see_task|can_see_project|can_see_opportunity)\('),
-  '{brand_contacts,brand_links,brand_members,budget_plans,calls,client_issues,client_reports,competitors,defects,evaluations,growth_plans,incidents,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,project_members,proposals,recommendations,releases,task_events}'::text[],
-  'the 21 child tables of brands, tasks, projects and opportunities read the parent''s visible ids and call no per-row lookup');
+  '{brand_contacts,brand_links,brand_members,budget_plans,calls,client_issues,client_reports,competitors,defects,evaluations,growth_plans,incidents,milestones,monthly_deliverables,onboarding_items,opportunity_stage_history,platform_access,project_members,proposals,recommendations,releases,task_events}'::text[],
+  'the 22 child tables of brands, tasks, projects and opportunities read the parent''s visible ids and call no per-row lookup');
 -- Child rows (fictional) under every fixture parent and 5 of the hidden brands and tasks.
 create temp table t90_brands on commit drop as
 select id from public.brands where slug not like 'zzh-%' or slug in ('zzh-1', 'zzh-2', 'zzh-3', 'zzh-4', 'zzh-5');

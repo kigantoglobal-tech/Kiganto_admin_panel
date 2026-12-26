@@ -527,15 +527,27 @@ next_follow_up_on: date @am/sales -- Next chase
 
 T("onboarding_items", "Sales", "Client onboarding checklist (blueprint 6.3). Not applicable needs a reason.", """
 brand_id: uuid req fk:brands @sys -- Brand
+opportunity_id: uuid fk:opportunities @sys -- The deal this onboarding belongs to; a second deal of the brand has its own checklist
 item_code: text req @sys -- signed_scope, commercials, contacts, goals, assets_access, owners_assigned, timeline, cadence, kickoff, final_review
 label: text req @sys -- Checklist text
 owner_id: uuid fk:people @am -- Who does it
 due_on: date @am -- Due
 status: enum:checklist_status req def:'pending' @am/tl -- pending, done, not_applicable
 na_reason: text @am -- Required for not_applicable
-done_by: uuid fk:people @sys -- Who ticked it
+done_by: uuid fk:people @sys -- Who closed it (done or not applicable); empty when the panel read it from the records
 done_at: timestamptz @sys -- When
 """, when="During onboarding", rls="Same as the brand.")
+
+T("platform_access", "Sales", "Access to the client's accounts, one row per platform: partner or manager access only, never a password (G-07).", """
+brand_id: uuid req fk:brands @sys/am -- Brand
+platform: text req @sys/am -- meta_business, google_ads, google_analytics, search_console, youtube, linkedin
+status: text req def:'not_requested' @am -- not_requested, request_sent, connected, not_needed
+not_needed_reason: text @am -- Required for not_needed
+requested_at: timestamptz @sys -- When the request was sent
+requested_by: uuid fk:people @sys -- Who sent it
+connected_at: timestamptz @sys -- When the access was confirmed
+connected_by: uuid fk:people @sys -- Who confirmed it
+""", when="During onboarding; when access is lost", rls="Same as the brand.")
 
 # ---------------- Billing ----------------
 T("invoices", "Billing", "Pro forma and monthly invoices. If Finance Invoice (in Kiganto CRM) issues them, this is a synced copy.", """
@@ -682,7 +694,7 @@ from_department_id: uuid req fk:departments @tl/emp -- Asking department
 to_department_id: uuid req fk:departments @tl/emp -- Receiving department
 task_id: uuid fk:tasks @sys -- Task created for the receiver
 brand_id: uuid fk:brands @tl/emp -- Brand
-requested_by: uuid fk:people @sys -- Who asked
+requested_by: uuid fk:people @sys -- Who sent it
 due_on: date req @tl/emp -- Agreed date
 status: enum:handoff_status def:'requested' @tl -- requested, accepted, declined, done
 accepted_by: uuid fk:people @tl -- Receiving Team Lead
@@ -1668,7 +1680,8 @@ UNIQUES = {
     "kpi_measurements": [("unique", "kpi_code subject_type subject_id period_start period_end")],
     "kpi_targets": [("unique", "kpi_code scope_type scope_id period_type effective_from")],
     "alerts": [("where state in ('open','acknowledged','snoozed')", "dedupe_key")],
-    "onboarding_items": [("unique", "brand_id item_code")],
+    "onboarding_items": [("unique", "brand_id opportunity_id item_code")],
+    "platform_access": [("unique", "brand_id platform")],
     "invoices": [("where kind = 'tax_invoice' and status <> 'void'", "brand_id contract_id period_month")],
     "budget_plans": [("unique", "brand_id month")],
     "client_reports": [("unique", "brand_id kind service_code period_start")],

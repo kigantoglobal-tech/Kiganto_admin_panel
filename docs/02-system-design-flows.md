@@ -85,7 +85,7 @@ Each flow below lists: the trigger, the steps, the records written, the alerts, 
 | pro_forma | Pro forma invoice issued (`invoices.kind = pro_forma`) | AM, Finance | — |
 | payment | Final invoice paid, sales deed signed (`contracts.signed_on`) | Finance, Head of Sales | `won_at` set |
 | sow | SOW written with Team Leads, approved by the Business Head or Founder, then signed by the client (F5) | AM | **Cannot move to onboarding until the latest SOW version is approved and signed, and the fee and the term of the deal's contract are the approved ones**, also when the deal comes back from nurture or lost. `sow_approval_waiting` and `sow_not_signed` after 3 days |
-| onboarding | Checklist done (F5) | AM | The SOW and the contract's fee and term are checked again before active |
+| onboarding | Checklist done (F5) | AM | **Cannot move to active until every checklist item is done or not applicable.** The SOW and the contract's fee and term are checked again |
 | active | Brand live, SOW lines become monthly deliverables (F6) | system | — |
 
 - Every stage change writes `opportunity_stage_history`, which drives conversion KPIs and days-in-stage.
@@ -121,9 +121,16 @@ User decision, 2026-12-25 (Q-15): **the amount of a deal is never approved in th
   - Once the deal is active, its contract is renewed and re-dated as usual, and the term no longer counts.
   - A line added by mistake is taken off before signing (`sow_items.archived_at`). That clears the approval, and the line counts nowhere.
 - **Steps:**
-  1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW.
-  2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review.
-  3. **Platform access.** Ask the client to grant **partner access** in Meta Business Manager and **manager-account access** in Google Ads (Kiganto's MCC). `ad_accounts.connection_status` goes from `request_sent` to `connected` when the sync can read the account. **Never ask for or store a client password.**
+  1. Create `brands` (or link an existing one) and `brand_members`: the AM plus a Team Lead for each department in the SOW. The database does this when the deal moves to onboarding, once, whoever moves it.
+     - A deal whose contract is on a brand uses that brand. Another existing brand is linked on the deal page before the move, by those who write both. A company with the name of an existing brand is not made a second time: the move is refused until the deal is linked.
+     - Without an Account Manager on the deal the move is refused. A department without a Team Lead shows as missing; nobody is guessed.
+  2. Generate 10 `onboarding_items`: signed scope, commercials, contacts, goals, assets and access, owners assigned, timeline, reporting cadence, kickoff, final review. Each deal has its own ten. The owner is the AM and they are due in 7 days, until someone changes that; the kickoff has no day until it is planned.
+     - The panel checks four from the records, and nobody ticks them: signed scope (the SOW), contacts (day to day, who approves creatives, who receives the daily report), assets and access (every platform connected or not needed, and the Drive folder), owners assigned.
+     - A person ticks the others. A tick is refused while the records say otherwise: a contract at another fee or term, a kickoff still to come, a final review before the rest.
+     - Not applicable needs a reason. An item opened again opens the final review too.
+     - When the deal becomes active the brand does too, and the checklist is kept as it was.
+     - A deal without a contract shows "No contract recorded" and is not stopped by it. TODO(user question, 2026-12-26): should it be?
+  3. **Platform access.** Ask the client to grant **partner access** in Meta Business Manager and **manager-account access** in Google Ads (Kiganto's MCC). `ad_accounts.connection_status` goes from `request_sent` to `connected` when the sync can read the account. **Never ask for or store a client password.** Until the syncs exist, `platform_access` holds each platform's state (not requested, request sent, connected, not needed) with who and when; a person confirms the connection.
   4. Add `brand_links` (Drive folder, Ads Manager, analytics) and `brand_contacts` (who receives the daily report and who approves creatives).
   5. Kickoff meeting (F16) with a Meet link.
 - **Alerts:** `onboarding_incomplete`, `ad_account_disconnected`.

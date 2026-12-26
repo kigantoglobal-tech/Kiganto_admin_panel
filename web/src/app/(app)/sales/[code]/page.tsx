@@ -26,6 +26,8 @@ import { Calls } from "./_components/Calls";
 import { Contracts, Invoices } from "./_components/Contracts";
 import { DealRemarks } from "./_components/DealRemarks";
 import { GrowthPlan } from "./_components/GrowthPlan";
+import { loadOnboarding } from "./_components/Onboarding.data";
+import { Onboarding } from "./_components/Onboarding";
 import { Fact, Facts, Muted, Section } from "./_components/parts";
 import { BelowMinimum, Proposals, serviceNames } from "./_components/Proposals";
 import { Sow } from "./_components/Sow";
@@ -125,7 +127,10 @@ export default async function DealPageView({
 
   const { deal, names, services, people } = load;
   const now = new Date();
-  const alerts = await loadAlertBadges("opportunity", [deal.id]);
+  const [alerts, onboarding] = await Promise.all([
+    loadAlertBadges("opportunity", [deal.id]),
+    loadOnboarding(deal),
+  ]);
   const dealRef = { id: deal.id, code: deal.code };
   const contact = (value: string | null) =>
     access.seesContacts ? (value ?? "Not recorded yet") : HIDDEN;
@@ -292,14 +297,7 @@ export default async function DealPageView({
       <Contracts page={load} dealRef={dealRef} access={access} now={now} />
       <Sow page={load} dealRef={dealRef} access={access} now={now} />
 
-      <Section id="onboarding" title="Onboarding">
-        {/* P2-T05: the brand and the onboarding checklist go here, _components/Onboarding*. */}
-        <Muted>
-          {load.sows.some((sow) => sow.status === "signed")
-            ? "The SOW is signed, so this deal can go to onboarding after the SOW stage."
-            : "Onboarding starts once the SOW is approved and the client has signed it."}
-        </Muted>
-      </Section>
+      <Onboarding load={onboarding} page={load} now={now} />
 
       <Section id="history" title="Stage history">
         <ol

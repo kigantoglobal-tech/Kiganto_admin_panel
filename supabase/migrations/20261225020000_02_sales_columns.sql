@@ -65,6 +65,37 @@ create or replace function public.can_see_sow_row(p_sow_id uuid, p_brand_id uuid
     from private.me() me), false);
 $$;
 
+-- 02_rls_helpers' function (review L-9): a contract that a SOW of the deal names already stays acceptable when it is
+-- moved off the deal. Else the Account Manager could no longer change that SOW, not even take the contract out.
+create or replace function public.can_edit_sow_for(p_brand_id uuid, p_opportunity_id uuid, p_contract_id uuid)
+  returns boolean
+  language sql stable security definer set search_path = public, pg_temp as $$
+  select coalesce((
+    select me.role = 'account_manager'
+       and case
+             when p_brand_id is not null then
+               public.manages_brand(p_brand_id)
+               and (p_contract_id is null
+                    or exists (select 1 from public.contracts c
+                               where c.id = p_contract_id and c.brand_id = p_brand_id))
+               and (p_opportunity_id is null
+                    or exists (select 1 from public.opportunities o
+                               where o.id = p_opportunity_id
+                                 and (o.brand_id = p_brand_id
+                                      or (o.brand_id is null and o.account_manager_id = me.id))))
+             when p_opportunity_id is not null then
+               exists (select 1 from public.opportunities o
+                       where o.id = p_opportunity_id and o.account_manager_id = me.id)
+               and (p_contract_id is null
+                    or exists (select 1 from public.contracts c
+                               where c.id = p_contract_id and c.opportunity_id = p_opportunity_id)
+                    or exists (select 1 from public.sows s
+                               where s.opportunity_id = p_opportunity_id and s.contract_id = p_contract_id))
+             else false
+           end
+    from private.me() me), false);
+$$;
+
 -- An amount is never negative.
 alter table public.proposals add constraint proposals_amounts_check
   check (value >= 0 and monthly_value >= 0 and term_months > 0);

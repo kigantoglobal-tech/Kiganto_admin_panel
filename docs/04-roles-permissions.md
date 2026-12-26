@@ -82,7 +82,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 
 ⁶ 2026-12-25, coordinator's choice, told to the user (P2-T06 security review M-1): the Account Manager reads the invoices and payments of their own brands and marks an invoice sent. They may take "sent" back until the due date has passed (India time); after that only Finance does, because it would restart the unpaid alert (coordinator's decision, 2026-12-25, R-2). While it is not sent they may also correct its month, contract or brand. Adding an invoice, its amounts, voiding it or bringing it back, credit notes and payments are Finance's (`private.writes_billing()`). Before this the row said "S W".
 
-⁷ User decision, 2026-12-25 (Q-15): the Business Head and the Founder approve any SOW, one they wrote themselves included; nobody else approves one (function `approve_sow`). The amount of a deal is not approved by anyone. The SOW is read by delivery teams, so it holds no price: the approver sees the price and the contract's fee and term through `sow_approval_values`, which answers only those two. Keep prices out of the SOW file too, because everyone who reads the SOW can open its link.
+⁷ User decision, 2026-12-25 (Q-15): the Business Head and the Founder approve any SOW, one they wrote themselves included; nobody else approves one (function `approve_sow`). The amount of a deal is not approved by anyone. The SOW is read by delivery teams, so it holds no price: the approver sees the price and the contract's fee, pricing and term through `sow_approval_values`, which answers only those two. Keep prices out of the SOW file too, because everyone who reads the SOW can open its link.
 
 ## 4. How RLS is written
 

@@ -52,6 +52,12 @@ export function CallsBoard({
           ))}
         </nav>
       </div>
+      {load?.cut ? (
+        <p role="status" className="text-status-attention text-sm">
+          There are more calls than this list shows. The earliest ones are left
+          out: record the old calls on their deals.
+        </p>
+      ) : null}
       {load === null ? (
         <ErrorState description="The calls could not be loaded. Try again in a moment." />
       ) : load.calls.length === 0 ? (
@@ -59,7 +65,7 @@ export function CallsBoard({
           No planned calls here. Plan a call from its deal.
         </p>
       ) : (
-        <div className="overflow-x-auto rounded-xl border">
+        <div className="relative overflow-x-auto rounded-xl border">
           <table className="w-full text-[13px]" aria-label="Planned calls">
             <thead className="bg-muted/40 text-muted-foreground text-left">
               <tr>

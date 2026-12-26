@@ -75,11 +75,14 @@ create or replace function alerts.rule_call_unclaimed(p_now timestamptz default 
 $$;
 
 -- call_notes_missing: a held call whose form is not complete by 20:00 IST that day (midnight for a call held
--- after 20:00). Account reviews are on the brand.
+-- after 20:00). Account reviews are on the brand. Whoever took the call hears of it if they can open the deal or the
+-- brand (review L-8: a Team Lead may join a call without seeing the deal), else the Account Manager.
 create or replace function alerts.rule_call_notes_missing(p_now timestamptz default now()) returns setof alerts.hit
   language sql stable security definer set search_path = public, pg_temp as $$
   select ('call_notes_missing:' || c.id)::text, case when o.id is not null then 'opportunity' else 'brand' end::text,
-         coalesce(o.id, b.id), alerts.sales_owner(array[c.owner_id, o.account_manager_id, o.owner_id, b.account_manager_id]),
+         coalesce(o.id, b.id), alerts.sales_owner(array[
+           case when threads.person_sees(c.owner_id, case when o.id is not null then 'opportunity' else 'brand' end, coalesce(o.id, b.id), null) then c.owner_id end,
+           o.account_manager_id, o.owner_id, b.account_manager_id]),
          alerts.rule_severity('call_notes_missing'),
          'Call notes missing' || coalesce(': ' || o.code, ''),
          'The call was held on ' || alerts.at_text(c.held_at) || ' and its form is not complete.',

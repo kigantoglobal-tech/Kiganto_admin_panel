@@ -205,3 +205,91 @@ One mistake the new tests caught while I worked: an unknown length was read as 1
 ## Decision needed
 
 Must a deal have a contract at the approved fee and term before it becomes active? Default: no, as now. A yes closes the first limit; it belongs with the onboarding checklist (P2-T05).
+
+# Round 3
+
+The findings of `P2-T03-review.md`, on top of `deb1cd9`. Nothing is committed. The three sales migrations are changed in place; there is no new one.
+
+## Points
+
+| Finding | What | Test |
+|---|---|---|
+| M-1 | Sales Ops cannot set, change or empty a price, by insert, update or upsert: 42501, `price_role`. A version without a price stays allowed. | `triggers/sales`, `rls/13_sales` (its pin is split: with and without a price) |
+| M-2a | Each typed field remembers what it showed and which version. If someone else changed that field, the form says so, shows their value, and sends the old version, so the database refuses. "Load the new values" replaces only those fields. Fields nobody typed in follow the new record, as before. | `forms.test.tsx` (4), each re-rendering the open form |
+| M-2b | A refused call save or draft reloads the page, so the form gets the new version | `actions.test.ts` (2) |
+| M-2c | `move_opportunity` takes the stage the person saw and refuses with `stage_changed`. After someone else's move the picker chooses nothing, instead of one stage further. | `triggers/sales` (2), `actions.test.ts`, `forms.test.tsx` (2) |
+| L-1 | The pricing model and performance terms count like the fee: they clear the approval, shut the gate after signing, are in `sow_approval_values`, and are told once for each real change. Like the fee, this also holds after the deal was active. The contract shows its performance terms. | `triggers/sales` (6), `sales.test.ts` |
+| L-2 | The hint asks for what happened and when, says to leave out amounts and who reads the note | `page.test.tsx` |
+| L-3 | The same SOW sent again asks nobody twice. After a change, or after an approval was taken back, they are asked again. | `triggers/sales` (2) |
+| L-4 | A test for each of the four rules | `triggers/sales` (4) |
+| L-5 | F3 goes on to "active", and ends by withdrawing version 2 | not run, see below |
+| L-6 | `relative` on both tables and the board | `page.test.tsx` |
+| L-7 | "New SOW version" asks first when a version is signed. "Withdraw this version" for one that is not signed; it is kept as "Withdrawn", and the signed one counts again. | `page.test.tsx`, `forms.test.tsx`, `actions.test.ts` |
+| L-8 | `call_notes_missing` goes to whoever took the call only if they can open the deal; else to the Account Manager | `alerts/09_sales_rules` |
+| L-9 | A contract the SOW names already stays acceptable after it moves off the deal, so the Account Manager can change the SOW and take the contract out | `triggers/sales` |
+| L-11 | Service lines that add up to more than the contract's own fee count as the price | `triggers/sales` |
+| L-12 | A rejected proposal is named so; the onboarding text comes from the database's own check; a line with only a one-time fee; the call list keeps the latest 100 and says when some are left out; "Not now" sends no draft | `triggers/sales`, `page`, `data` and `forms` tests |
+
+**Left, L-10** (SOWs without a deal share one version count). I built it and took it out again: the table has a unique key on deal and version that treats "no deal" as one value, so the first
+SOW of a second client would have been refused. It needs another key in the schema and a look at the import, which is more than a small change. Nothing breaks today; the numbers only look odd.
+
+**Left, L-12:** a draft every 5 seconds for the SOW form. Each draft of an approved SOW would clear its approval, so it needs a place for drafts outside the record. That is more than a small change.
+
+**F3 and P2-T05:** "active" has no checklist gate in this branch, so the spec goes straight on. Once P2-T05 adds it, the spec must tick the checklist first; a comment marks the place.
+
+## What the siblings must know (P2-T04, P2-T05, P2-T09)
+
+| Change | Name |
+|---|---|
+| New last argument, optional | `public.move_opportunity(..., p_seen_stage opp_stage default null)`. Calls without it work as before and do not check the stage. |
+| New last argument, optional | `private.tell_deal_amount(p_opportunity, p_term_left, p_pricing_left)` |
+| New keys in `sow_approval_values` | `contract_pricing`, `contract_pricing_differs` |
+| New error codes (`details`) | `price_role` (42501), `stage_changed` (P0001) |
+| New private functions | `deal_contract_pricing`, `has_performance`, `sow_pricing_held`, `pricing_text` |
+| New private table | `sow_requests` (`sow_id`, `asked`) |
+| New private columns | `sow_contract_prices.pricing`; `deal_amounts.contract_pricing`, `deal_amounts.pricing_told` |
+| Deleting a SOW in a test's cleanup | takes its rows in `private.sow_contract_prices` and `private.sow_requests` along (`on delete cascade`) |
+| Same name, new behaviour | `private.contract_blocker` (one more reason), `private.deal_contract_price` (lines above the fee), `private.sales_stage_blocker` (rejected proposal), `public.can_edit_sow_for`, `alerts.rule_call_notes_missing` |
+| Web | `currentSow(sows)` in `_lib/sow-approval.ts`: use it instead of `sows[0]`, which may be a withdrawn version. `ActionButton` has `confirm`. `StageMover` sends `seen_stage`. `loadPlannedCalls` also returns `cut`. |
+
+- P2-T05 adds its gate in `private.sales_stage_blocker`: take this version's text.
+- No column or function was removed or renamed.
+
+## Tests
+
+All database results come from kdb. `kdb.sh all` on the final tree, on a fresh database:
+
+```
+FAIL auth/session_check.test.sql plan=41 ok=40 not_ok=1 errors=0
+not ok 10 - sign-out: the session's refresh tokens went with it
+kdb summary: files=116 tests=12427 failed_files=1
+```
+
+`auth/session_check` #10 is the known kdb gap.
+
+**This was the second full run.** The first had 15 failed files:
+- One was the known gap, and 13 came from an incomplete database: `kdb.sh up` had lost at least two long-merged migrations (`20261223022442`, `20261223100000`) without a message, while other databases were starting. A check that every function the migrations create exists
+  found 14 missing. I rebuilt it, the check found 658 of 658, and I ran everything again. **`kdb.sh up` should get such a check**: every helper can hit this.
+- `rls/37` #234 and #235 were mine, from L-10 (see above). My own test had missed it, because it called only the counting function.
+
+`triggers/sales.test.sql` has 163 tests (was 144), `alerts/09_sales_rules` 37 (was 36), `rls/13_sales` 61 (was 60). `python spec/spec.py` gives no diff.
+
+| Web | Result |
+|---|---|
+| `pnpm typecheck`, `lint`, `format:check` | exit 0 each |
+| `pnpm test` | exit 0, 115 files, 1,747 tests (105 in the sales folder) |
+
+**Mutants** (2 runs; the control and restored runs were clean):
+- The review's four surviving changes, all at once: 4 tests fail, each of the new L-4 tests (the output named three; the fourth line was cut off).
+- The form sends the page's version instead of the one typed over: 1 test fails.
+
+Not run: e2e, `pnpm build`, Deno, the real Supabase stack. The spec's cleanup SQL was run on kdb.
+
+**`web/src/types/database.ts` must be regenerated** (`move_opportunity` has `p_seen_stage`). Typecheck passes before and after, because the arguments are passed as a variable.
+
+## Limits to know
+
+- A contract's pricing is compared as a whole. If the approver saw "retainer" and it becomes "project" at the same fees, the approval is cleared.
+- If the approver saw no contract, "retainer", "project" and "hybrid" are all accepted at the approved fee; only a performance part differs.
+- 30 real price changes still send 30 messages: each real change is told, as decided.
+- The stage check protects the page and `move_opportunity`. A direct update of `opportunities.stage` still has only the gates.

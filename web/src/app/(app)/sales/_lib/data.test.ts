@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { meFor } from "@/components/layout/testing";
-import { loadDeal } from "./data";
+import { CALLS_LIMIT, loadDeal, loadPlannedCalls } from "./data";
 
 vi.mock("@/lib/auth/require-me", () => ({
   requireMe: async () => meFor("account_manager"),
@@ -40,6 +40,26 @@ vi.mock("@/lib/supabase/server", () => ({
 
 beforeEach(() => {
   reads = [];
+});
+
+describe("planned calls", () => {
+  it("drops the oldest when there are too many, and says so", async () => {
+    ROWS.calls = Array.from({ length: CALLS_LIMIT + 1 }, (_, index) => ({
+      id: `k${index}`,
+      owner_id: null,
+    }));
+    const load = await loadPlannedCalls("today", new Date());
+    delete ROWS.calls;
+    const read = reads.find((item) => item.table === "calls");
+    expect(read?.steps).toContainEqual([
+      "order",
+      ["scheduled_at", { ascending: false }],
+    ]);
+    expect(load?.cut).toBe(true);
+    // The latest came first; the list is in time order again.
+    expect(load?.calls).toHaveLength(CALLS_LIMIT);
+    expect(load?.calls.at(-1)?.id).toBe("k0");
+  });
 });
 
 describe("a deal's SOW lines", () => {

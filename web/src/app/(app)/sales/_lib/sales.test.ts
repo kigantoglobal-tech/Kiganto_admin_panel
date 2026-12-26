@@ -103,6 +103,14 @@ describe("what to do next after a refusal", () => {
       "#contracts",
     ],
     [
+      "The pricing model or the performance terms of the contract are not what was approved with SOW version 1. Set them back, or write a new SOW version.",
+      "#contracts",
+    ],
+    [
+      "The client rejected the latest proposal version. Send a new version first.",
+      "#proposals",
+    ],
+    [
       "The dates or the length of the contract are not what was approved with SOW version 1. Set them back, or write a new SOW version.",
       "#contracts",
     ],
@@ -285,6 +293,8 @@ describe("what the approver of a SOW sees", () => {
         contract_monthly_fee: null,
         contract_one_time_fee: null,
         contract_fee_differs: null,
+        contract_pricing: [],
+        contract_pricing_differs: null,
         contract_terms: [],
         contract_term_differs: null,
       };
@@ -296,6 +306,8 @@ describe("what the approver of a SOW sees", () => {
         "No contract fee yet",
         "No contract yet",
         "No contract yet",
+        "No contract yet",
+        "No contract yet",
       ]);
       expect(lines(none, "contract_fee_differs")?.warn).toBe(false);
     });
@@ -304,6 +316,14 @@ describe("what the approver of a SOW sees", () => {
         contract_monthly_fee: 9_000_000,
         contract_one_time_fee: 0,
         contract_fee_differs: true,
+        contract_pricing: [
+          { pricing_model: "retainer", performance_terms: null },
+          {
+            pricing_model: "performance",
+            performance_terms: { rate: 10, basis: "ad_spend_pct" },
+          },
+        ],
+        contract_pricing_differs: true,
         contract_terms: [
           { start_on: "2027-02-01", end_on: "2027-07-31", term_months: 6 },
           { start_on: "2027-02-01", end_on: null, term_months: null },
@@ -317,7 +337,15 @@ describe("what the approver of a SOW sees", () => {
       expect(terms).toHaveLength(2);
       expect(terms[0]).toMatch(/2027 to .*2027, 6 months$/);
       expect(terms[1]).toMatch(/2027 to no end date, months not set$/);
-      for (const key of ["contract_fee_differs", "contract_term_differs"]) {
+      expect(lines(contract, "contract_pricing")?.lines).toEqual([
+        "Retainer",
+        "Performance, performance terms rate: 10, basis: ad_spend_pct",
+      ]);
+      for (const key of [
+        "contract_fee_differs",
+        "contract_pricing_differs",
+        "contract_term_differs",
+      ]) {
         expect(lines(contract, key)?.warn).toBe(true);
         expect(lines(contract, key)?.lines[0]).toMatch(/^Different: /);
       }

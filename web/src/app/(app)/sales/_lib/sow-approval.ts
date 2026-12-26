@@ -47,6 +47,15 @@ export function sowStep(status: SowStatus): { label: string; tone: Tone } {
   );
 }
 
+/** The version that counts: the newest one not withdrawn or replaced. */
+export function currentSow<T extends { status: SowStatus }>(
+  newestFirst: readonly T[],
+): T | undefined {
+  return (
+    newestFirst.find((sow) => sow.status !== "superseded") ?? newestFirst[0]
+  );
+}
+
 type Db = Awaited<ReturnType<typeof createClient>>;
 
 /** What the approver approves; null for anyone who does not approve, or on an error. */

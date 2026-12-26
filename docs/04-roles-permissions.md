@@ -56,7 +56,7 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 | Content¹², ads¹¹, SEO¹⁰, influencer, studio⁸ | R | R | S W | S | R | — | — | S | S W | S W | — | — | — | — |
 | Daily updates | R | R | S | S | S | O W | O W | O W, brand lines⁵ | S | O W | submitted or missing | O W | O W | — |
 | Weekly summaries | R | R | S | S | S | — | — | — | S W | — | — | — | — | — |
-| People directory | R | R | R | R | R | R | R | R | R | R | RW | R | R | R |
+| People directory¹⁸ | RW | RW | R | R | R | R | R | R | R | R | RW | R | R | R |
 | People private | flag only | — | — | — | — | — | — | — | — | — | RW | — | — | — |
 | People costs | R | R | — | — | — | — | — | — | — | — | RW¹ | — | RW | — |
 | KPIs and targets | RW | RW | S | S | S | O | O | O | S W targets | O | R, no money⁹ | O | O | — |
@@ -94,6 +94,8 @@ R = read, W = write, O = own records only, S = scoped (own brands, own departmen
 ¹⁰ SEO (P3-T06), no reach changed. Within the W of this row, the columns the spec gives to the Team Lead (`@tl`) are not the Employee's, and the database refuses them: adding or changing a website and its Google properties, a keyword's target, priority and tracking, an issue's severity, priority, month, owner and due date. The Employee adds keywords and issues, sets the page a keyword should lead to, and an issue's text, status and days. The numbers and how a source was read are the sync's only. The Portal Admin sets up the two connections and sees no website (§1).
 ¹¹ Ads (P3-T04, 2026-12-26, builder's default, to be confirmed by the user). No read or write right is widened. (a) The people of this row's W enter ad accounts, record changes and tracking checks and plan launches. The daily cap, monthly budget, ROAS floor, cost targets, objective and owner of an account, and archiving it, are only the Team Lead's and the Digital Marketing Head's: raising the cap also ends the alert about it. The column guard enforces it. The time zone is typed when the account is entered, corrected by the same two until the first read, and by nobody after it: then it is the platform's. (b) The Portal Admin enters no ad accounts: they are business records (§1). They get one alert for a connection whose accounts are disconnected, with a count and no brand. (c) Who reads an ad account also sees its share of the brand's approved budget plan of the month, as the account's budget.
 ¹⁴ Defaults of P4-T07, 2026-12-26, to be confirmed by the user. (a) **Requisitions:** Team Leads raise them for their department, Talent and the Business Head for any. The Founder or the Business Head approves, their own too, and nobody else (user decision, 2026-12-26); the page and the history show who raised it and who last changed the department, role or reason, and the Founder is told when the Business Head approves their own. After approval Talent and the Business Head open, hold, fill or cancel. (b) **Candidates:** Talent and the Business Head change the details and move a candidate through every step (only HR or the Business Head says someone joined); the hiring Team Lead adds one and moves them up to the interviews or out; HR records the answer to the offer and the joining. (c) **Interviewers** are only people this row already lets see the candidate: Founder, Business Head, HR, Talent, the department's Team Lead. An employee does not interview in the panel, because they would then see personal data nobody gave them. (d) **Feedback** is each interviewer's own, sent once. Everyone who sees the candidate reads it, except an interviewer who has not sent theirs yet. (e) **The meeting** of an interview carries the role and no name, agenda, outcome or guest, because the managers of everyone on it can read a meeting; its place does not name the candidate either. Whoever may book for a candidate calls it off, whoever booked it. An interviewer on approved leave is shown as busy, never as on leave. Talent sees every interview on the Hiring page; the Calendar shows a person only the meetings they may read. (f) No candidate is named in a notification, an alert, the search or the audit log.
+
+¹⁸ 2026-12-26, P4-T09: the Founder and the Business Head write a person's role, unit, department, manager and last working day through Admin, People and roles, HR within its limits; the table is in §7. The other fields of the record stay HR's. Nobody changes their own. HR takes an exit back only for the roles it may give, because coming back gives everything the post gives (review M-2).
 
 ## 4. How RLS is written
 
@@ -180,6 +182,19 @@ These are implemented as **views with `security_invoker = true`**, plus column g
 ## 7. New people and role changes
 
 Access is never granted by hand for a role's normal reach. Adding a person with a role (F27) gives them exactly the rows that role, unit and department allow, because every policy reads `people.role`, `unit_id`, `department_id` and `manager_id` live. Changing those columns changes access at once. Only reach beyond the role (the Operations Head's units, an employee added to a brand) needs `access_grants` or `brand_members`. The role profile's joiner checklist reminds the right person to add them.
+
+**Changing people** (Admin, People and roles; P4-T09). Role, unit, department, manager and last working day:
+
+| Who | Whom | Limits |
+|---|---|---|
+| Founder | everyone but themselves | none |
+| Business Head | everyone below the Founder and the Business Head, but themselves | never makes a Founder or Business Head |
+| HR | the same people as the Business Head | roles only between employee, sales executive and talent; the manager only of those three, chosen from the managing posts and never themselves or someone below them; never moves a Team Lead to another department or a unit head to another unit; after an exit brings back only those three roles |
+| Portal Admin | reads the page | changes nobody (§1) |
+
+For everyone: a department belongs to its unit, a manager works here and does not report to the person, however many levels below, and the last Founder and the last Portal Admin who can sign in keep their role and access. Units and departments for an Operations Head to oversee are given by the Business Head or the Founder. Each change shows who made it and when; who is on notice is hidden from the Portal Admin (§6), and access from HR.
+
+**Handing over work** (F24, `/handover`) gives nobody a right: every record moves as a single change by the same person would. HR therefore moves people, joiner items, candidates, performance reviews and covers, and sees only the number of tasks, brands and deals.
 
 HR can create people and joiner sheets, but cannot by itself grant reach that belongs to others. In the New joiner panel such reach becomes `setup_requests`, approved by: the Business Head (department lead, units to oversee), the Founder (unit head), the Head of Sales (brands to a new Account Manager), the brand's Account Manager or the department's Team Lead (brands and projects to join), and Sales Operations (lead routing). Approval runs a `security definer` function that applies exactly that one change and audits it.
 
